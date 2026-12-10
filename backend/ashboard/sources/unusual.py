@@ -45,7 +45,7 @@ def to_event(item: UnusualItem, session: date) -> Anomaly | None:
     return Anomaly(
         id=f"{session.isoformat()}:{symbol}:{item.index}:{item.time.isoformat()}",
         symbol=symbol,
-        name=item.name or item.code,
+        name=item.name if kind == "stock" else item.name or item.code,
         time=item.time.isoformat(),
         kind=kind,
         direction=direction_of(item.desc),

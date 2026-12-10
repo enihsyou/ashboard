@@ -67,6 +67,11 @@
   flex: 1;
 }
 
+.split-section .charts-full-plot,
+.split-section .charts-with-legend {
+  min-block-size: 54px;
+}
+
 .turnover-section {
   flex: 1.25;
 }
@@ -137,21 +142,10 @@
   grid-auto-rows: minmax(0, 1fr);
 }
 
-.apac-panel {
-  position: relative;
-}
-
-.apac-panel .ticker-list {
-  margin-inline-start: clamp(27px, 2.48vw, 65px);
-}
-
 .asia-map {
-  position: absolute;
-  left: 7px;
-  top: 28%;
-  width: clamp(30px, 2.7vw, 65px);
-  height: auto;
-  color: color-mix(in srgb, var(--accent) 46%, var(--rule));
+  width: 19px;
+  height: 19px;
+  color: var(--accent);
   pointer-events: none;
 }
 
@@ -309,83 +303,8 @@
   gap: 4px 9px;
 }
 
-.anomaly-list {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--rule) transparent;
-}
-
-.anomaly-list li {
-  display: grid;
-  grid-template-columns: 8ch minmax(0, 1fr) 6.5ch minmax(60px, auto);
-  align-items: center;
-  gap: 7px;
-  min-height: clamp(23px, 5.4svh, 33px);
-  padding: 0 5px 0 6px;
-  border-inline-start: 2px solid var(--event-ink, transparent);
-  font-size: 12px;
-}
-
-.anomaly-list li + li {
-  margin-top: 2px;
-}
-
-.anomaly-list li strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: 520;
-}
-
-.anomaly-list time, .anomaly-code {
-  color: var(--muted);
-}
-
-.event-up {
-  --event-ink: var(--up);
-  background: var(--up-bg);
-}
-
-.event-down {
-  --event-ink: var(--down);
-  background: var(--down-bg);
-}
-
-.event-neutral {
-  --event-ink: var(--muted);
-  background: var(--surface-alt);
-}
-
-.anomaly-type {
-  color: var(--event-ink);
-  text-align: end;
-}
-
-@media (min-width: 1400px) and (max-height: 570px) {
-  .split-section .charts-full-plot,
-  .split-section .charts-with-legend {
-    min-block-size: 54px;
-  }
-
-  .anomaly-list li {
-    min-height: clamp(22px, 5.1svh, 27px);
-  }
-}
-
 @media (max-width: 870px) {
   .rank-detail {
     right: 0;
-  }
-}
-
-@media (max-width: 350px) {
-  .anomaly-list li {
-    grid-template-columns: 8ch minmax(0, 1fr) minmax(60px, auto);
-  }
-
-  .anomaly-code {
-    display: none;
   }
 }

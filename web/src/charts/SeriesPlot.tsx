@@ -31,7 +31,7 @@ interface SeriesPlotProps<T> {
   compact?: boolean;
   spark?: boolean;
   format: (value: number) => string;
-  bars?: (point: T) => number;
+  bars?: { series: readonly Series<T>[]; signed?: boolean };
   detail?: (point: T) => readonly TipRow[];
   annotations?: readonly Anomaly[];
 }
@@ -63,7 +63,8 @@ export function SeriesPlot<T extends TimedPoint>({
   const right = Math.max(left, width - 3);
   const plotEnd = Math.max(5, height - (spark ? 2 : 20));
   const top = spark ? (annotations.length > 0 ? 14 : 3) : 6;
-  const bottom = Math.max(top + 1, plotEnd - (bars ? Math.min(26, plotEnd * 0.28) : 0));
+  const stripHeight = bars ? Math.min(bars.signed ? 68 : 26, (plotEnd - top) * 0.32) : 0;
+  const bottom = Math.max(top + 1, plotEnd - stripHeight);
   const xPosition = (position: number) => left + ((position - from) / Math.max(1, to - from)) * (right - left);
   const x = (index: number) => xPosition(positions[index] ?? from);
   const domain = chartDomain(
@@ -74,8 +75,14 @@ export function SeriesPlot<T extends TimedPoint>({
   const activeIndex = inspection ? Math.min(points.length - 1, inspection.index) : -1;
   const activePoint = points[activeIndex];
   const newest = points.at(-1);
-  const barMax = bars ? Math.max(1, ...points.map(bars)) : 1;
-  const barWidth = Math.max(0.6, Math.min(9, ((right - left) / Math.max(1, to - from)) * 0.8));
+  const barValues = bars?.series.map((item) => ({ item, values: points.map(item.value) })) ?? [];
+  const barMax = Math.max(1, ...barValues.flatMap(({ values }) => values.map((value) => Math.abs(value ?? 0))));
+  const barGroupWidth = Math.min(9, ((right - left) / Math.max(1, to - from)) * 0.92);
+  const barWidth = barGroupWidth / Math.max(1, barValues.length);
+  const showStripLabel = bars?.signed && stripHeight >= 40;
+  const barTop = bottom + (showStripLabel ? 14 : 2);
+  const barZero = bars?.signed ? (barTop + plotEnd) / 2 : plotEnd;
+  const barScale = Math.max(0, barZero - barTop) / barMax;
   const viewportReady = width > 10 && height > 10;
   const axisTicks = mainland
     ? [{ minute: 0, time: "09:30" }, ...(width >= 105 ? [{ minute: mainlandRecess, time: "午休" }] : []),
@@ -104,7 +111,8 @@ export function SeriesPlot<T extends TimedPoint>({
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     if (points.length === 0 || right <= left) return;
     const rect = event.currentTarget.getBoundingClientRect();
-    const hovered = from + ((event.clientX - rect.left - left) / (right - left)) * (to - from);
+    const pointerX = (event.clientX - rect.left) * (width / rect.width);
+    const hovered = from + ((pointerX - left) / (right - left)) * (to - from);
     setInspection({
       index: nearestIndex(positions, hovered),
       position: { x: event.clientX, y: event.clientY },
@@ -124,7 +132,7 @@ export function SeriesPlot<T extends TimedPoint>({
     if (event.key === "Home") index = 0;
     if (event.key === "End") index = points.length - 1;
     const rect = event.currentTarget.getBoundingClientRect();
-    setInspection({ index, position: { x: rect.left + x(index), y: rect.top + top } });
+    setInspection({ index, position: { x: rect.left + x(index) * (rect.width / width), y: rect.top + top * (rect.height / height) } });
   }
 
   const className = spark
@@ -157,11 +165,21 @@ export function SeriesPlot<T extends TimedPoint>({
             <line className="charts-reference" x1={xPosition(mainlandRecess)} x2={xPosition(mainlandRecess)}
               y1={top} y2={plotEnd} />
           )}
-          {bars && points.map((point, index) => {
-            const barHeight = (bars(point) / barMax) * (plotEnd - bottom - 2);
-            return <rect key={point.time} className="charts-minute-bar" x={x(index) - barWidth / 2}
-              y={plotEnd - barHeight} width={barWidth} height={Math.max(0, barHeight)} />;
-          })}
+          {showStripLabel && <text className="charts-tick" x={left} y={bottom + 11}>较前一分钟</text>}
+          {bars?.signed && <line className="charts-reference" x1={left} x2={right} y1={barZero} y2={barZero} />}
+          {barValues.map(({ item, values }, groupIndex) => (
+            <g key={item.label} className={`charts-${item.color}`}>
+              {values.map((value, index) => {
+                if (!value) return null;
+                const barHeight = Math.abs(value) * barScale;
+                return (
+                  <rect key={index} className={bars?.signed ? "charts-delta-bar" : "charts-minute-bar"}
+                    x={x(index) - barGroupWidth / 2 + groupIndex * barWidth}
+                    y={value > 0 ? barZero - barHeight : barZero} width={barWidth} height={barHeight} />
+                );
+              })}
+            </g>
+          ))}
           {series.map((item) => {
             const current = newest ? item.value(newest) : null;
             return (

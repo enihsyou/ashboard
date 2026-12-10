@@ -11,6 +11,7 @@ const phaseLabels: Record<MarketSnapshot['phase'], string> = {
 }
 
 export type Theme = keyof typeof copy.controls.themes
+export type Layout = keyof typeof copy.controls.modes
 
 export function MarketHeader({
   snapshot,
@@ -18,12 +19,16 @@ export function MarketHeader({
   connection,
   theme,
   onThemeChange,
+  layout,
+  onLayoutChange,
 }: {
   snapshot?: MarketSnapshot
   demo: boolean
   connection: 'connecting' | 'connected' | 'reconnecting'
   theme: Theme
   onThemeChange: (theme: Theme) => void
+  layout: Layout
+  onLayoutChange: (layout: Layout) => void
 }) {
   const status = snapshot?.demo || demo
     ? copy.status.demo
@@ -52,7 +57,17 @@ export function MarketHeader({
           </time>
         )}
         <select
-          className="theme-control"
+          className="view-control"
+          aria-label={copy.controls.modeLabel}
+          value={layout}
+          onChange={(event) => onLayoutChange(event.currentTarget.value as Layout)}
+        >
+          {Object.entries(copy.controls.modes).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+        <select
+          className="view-control"
           aria-label={copy.controls.themeLabel}
           value={theme}
           onChange={(event) => onThemeChange(event.currentTarget.value as Theme)}

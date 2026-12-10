@@ -108,6 +108,7 @@ class Anomaly(ResponseModel):
     direction: Direction
     label: str
     value: str | None = None
+    quote: Quote | None = None
 
 
 class Anomalies(ResponseModel):

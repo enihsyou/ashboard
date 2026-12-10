@@ -1,8 +1,8 @@
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import type { BreadthBin, BreadthPoint } from "../contract";
 import { ChartTip, type TipPosition } from "./ChartTip";
-import { floorNumber } from "./geometry";
-import { SeriesPlot } from "./SeriesPlot";
+import { floorNumber, mainlandMinute } from "./geometry";
+import { SeriesPlot, type Series } from "./SeriesPlot";
 import { usePlotSize } from "./usePlotSize";
 
 interface DistributionProps {
@@ -20,7 +20,8 @@ function Distribution({ bins }: DistributionProps) {
 
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
-    const index = Math.floor((event.clientY - rect.top - top) / rowHeight);
+    const pointerY = (event.clientY - rect.top) * (height / rect.height);
+    const index = Math.floor((pointerY - top) / rowHeight);
     setActive(bins[index] ? { index, position: { x: event.clientX, y: event.clientY } } : undefined);
   }
 
@@ -34,7 +35,8 @@ function Distribution({ bins }: DistributionProps) {
     const offset = event.key === "ArrowDown" ? 1 : -1;
     const index = active ? Math.max(0, Math.min(bins.length - 1, active.index + offset)) : 0;
     const rect = event.currentTarget.getBoundingClientRect();
-    setActive({ index, position: { x: rect.left + width / 2, y: rect.top + top + rowHeight * (index + 0.5) } });
+    const rowY = top + rowHeight * (index + 0.5);
+    setActive({ index, position: { x: rect.left + rect.width / 2, y: rect.top + rowY * (rect.height / height) } });
   }
 
   return (
@@ -56,10 +58,10 @@ function Distribution({ bins }: DistributionProps) {
             const mid = top + (index + 0.5) * rowHeight;
             const size = Math.min(12, rowHeight * 0.76);
             const color = bin.direction === "neutral" ? "muted" : bin.direction;
-            const label = bin.label.replace(/^[≤≥]/u, "");
+            const label = bin.label.replace(/^[<>≤≥]/u, "");
             const axisValue = Number.parseFloat(label.replace("−", "-"));
-            const showLabel = rowHeight >= 15
-              || (axisValue % 5 === 0 && (axisValue === 0 || Math.abs(axisValue) === 10 || rowHeight >= 3.6));
+            const showLabel = bin.label === label && (rowHeight >= 15
+              || (axisValue % 5 === 0 && (axisValue === 0 || Math.abs(axisValue) === 10 || rowHeight >= 3.6)));
             return (
               <g key={bin.range} className={`charts-${color}`}>
                 {active?.index === index && (
@@ -90,18 +92,47 @@ interface BreadthChartProps extends DistributionProps {
   points: readonly BreadthPoint[];
 }
 
+interface BreadthMinute extends BreadthPoint {
+  upDelta: number | null;
+  downDelta: number | null;
+}
+
+const deltaBars: readonly Series<BreadthMinute>[] = [
+  { label: "上涨家数较前一分钟", color: "up", value: (point) => point.upDelta },
+  { label: "下跌家数较前一分钟", color: "down", value: (point) => point.downDelta },
+];
+
 export function BreadthChart({ points, bins }: BreadthChartProps) {
+  const minutes: BreadthMinute[] = points.map((point, index) => {
+    const prior = points[index - 1];
+    const adjacent = prior && mainlandMinute(point.time) - mainlandMinute(prior.time) === 1;
+    return {
+      ...point,
+      upDelta: adjacent ? point.up - prior.up : null,
+      downDelta: adjacent ? point.down - prior.down : null,
+    };
+  });
+  const hasDeltas = minutes.some((point) => point.upDelta !== null);
+
   return (
     <div className={`charts-breadth${bins.length > 0 ? " charts-breadth-with-bins" : ""}`}>
       <SeriesPlot
         label="涨跌家数分时"
-        points={points}
+        points={minutes}
         mainland
         format={(value) => `${floorNumber.format(value)} 家`}
         series={[
           { label: "上涨", color: "up", value: (point) => point.up },
           { label: "下跌", color: "down", value: (point) => point.down },
         ]}
+        bars={hasDeltas ? { series: deltaBars, signed: true } : undefined}
+        detail={(point) => deltaBars.flatMap((item) => {
+          const delta = item.value(point);
+          return delta === null ? [] : [{
+            name: item.label,
+            value: `${delta > 0 ? "+" : ""}${floorNumber.format(delta)} 家`,
+          }];
+        })}
       />
       {bins.length > 0 && <Distribution bins={bins} />}
     </div>

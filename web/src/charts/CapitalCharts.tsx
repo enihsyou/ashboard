@@ -30,7 +30,7 @@ export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) 
         reference={0}
         format={formatAmount}
         series={turnoverSeries}
-        bars={(point) => point.minute}
+        bars={{ series: [{ label: "单分钟成交额", color: "accent", value: (point) => point.minute }] }}
         detail={(point) => [
           { name: "单分钟", value: formatAmount(point.minute) },
           { name: "较前一分钟", value: point.minute_change === null ? "—"
