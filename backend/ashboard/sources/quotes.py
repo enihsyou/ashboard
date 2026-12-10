@@ -28,14 +28,15 @@ DOMESTIC_INDEXES = (
 )
 HK_INDEX = (27, "HZ5017", "恒生科技", "港", None)
 ASIA = (
-    (12, "NK0Y", "日经225期指", "东京", "JPY"),
-    (12, "C_NQTW", "纳斯达克中国台湾", "台北", None),
-    (12, "D_NQKR", "纳斯达克韩国", "首尔", None),
+    (12, "N225", "日经225", "东京", "JPY"),
+    (12, "TWII", "台湾加权", "台北", "TWD"),
+    (12, "KS11", "韩国 KOSPI", "首尔", "KRW"),
 )
 GLOBAL = (
     (16, "GC00W", "COMEX 黄金主连", "COMEX", "USD"),
     (17, "CL00W", "WTI 原油主连", "NYMEX", "USD"),
 )
+NQ_FUTURE = (18, "NQ00Y", "小型纳指当月连续", "CME", "USD")
 STAT_ARCHIVE_LIMIT = 8 * 1024 * 1024
 
 
@@ -116,13 +117,18 @@ def domestic_indexes(client: TdxClient, feed: Feed) -> list[Quote]:
     return indexes
 
 
+def unavailable_quote(instrument: tuple[int, str, str, str, str | None]) -> Quote:
+    _, symbol, name, market, currency = instrument
+    return Quote(symbol=symbol, name=name, market=market, currency=currency)
+
+
 def external_quote(
     client: ExTdxClient, instrument: tuple[int, str, str, str, str | None]
 ) -> Quote:
     venue, symbol, name, market, currency = instrument
     quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
-        return Quote(symbol=symbol, name=name, market=market, currency=currency)
+        return unavailable_quote(instrument)
     rows = request(symbol, lambda: client.get_minute_time_data(venue, symbol))
     points = [
         PricePoint(time=f"{row.hour % 24:02}:{row.minute:02}", price=row.price)

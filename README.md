@@ -12,7 +12,7 @@ pnpm --dir web install --frozen-lockfile
 uv run uvicorn ashboard.app:app --port 8000
 ```
 
-另开一个终端运行 `pnpm --dir web dev`，打开 Vite 给出的网址。加 `?demo=1` 可在任意时段查看明确标注的演示行情。浏览器用 1920 × 461 CSS 像素检查电视布局，用普通窗口检查桌面布局。
+另开一个终端运行 `pnpm --dir web dev`，打开 Vite 给出的网址。加 `?demo=1` 可在任意时段查看明确标注的演示行情。右上角的「电视比例」按 1920 × 461 的比例预览六列布局，「自动布局」按实际窗口重排。
 
 构建并通过后端提供网页：
 

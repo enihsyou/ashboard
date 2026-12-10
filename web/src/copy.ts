@@ -36,10 +36,10 @@ export const copy = {
       hs: '沪深',
       hsj: '沪深京',
     },
-    modeLabel: '视图',
+    modeLabel: '页面比例',
     modes: {
-      compact: '紧凑',
-      desk: '桌面',
+      auto: '自动布局',
+      tv: '电视比例',
     },
     themeLabel: '主题',
     themes: {
@@ -93,7 +93,7 @@ export const copy = {
     title: '全球市场',
     spotGold: '现货黄金',
     wtiCrude: 'WTI原油',
-    eMiniNasdaq: 'E-mini纳指',
+    eMiniNasdaq: '小型纳指当月连续',
   },
 
   /** Column 5: Speed movers (涨速前5 上 / 跌速前5 下) */

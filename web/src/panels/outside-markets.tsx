@@ -66,8 +66,7 @@ function Ticker({ name, city, quote }: { name: string; city?: string; quote?: Qu
 
 export function ApacPanel({ quotes }: { quotes?: Quote[] }) {
   return (
-    <Panel title="亚太联动" className="apac-panel">
-      <AsiaMap quotes={quotes} />
+    <Panel title="亚太联动" icon={<AsiaMap quotes={quotes} />}>
       <div className="ticker-list">
         {apacMarkets.map(({ city, name }, index) => (
           <Ticker key={city} name={name} city={city} quote={quotes?.[index]} />

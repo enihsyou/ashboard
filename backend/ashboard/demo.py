@@ -76,14 +76,14 @@ def demo_snapshot() -> MarketSnapshot:
         quote("hk-hstech", "恒生科技", 5311.15, -0.36, "香港"),
     ]
     apac = [
-        quote("nikkei", "日经225", 50588.13, 0.62, "东京"),
-        quote("taiex", "台湾加权", 27672.95, 0.44, "台北"),
-        quote("kospi", "韩国 KOSPI", 4128.71, -0.21, "首尔"),
+        Quote(symbol="N225", name="日经225", market="东京", currency="JPY"),
+        Quote(symbol="TWII", name="台湾加权", market="台北", currency="TWD"),
+        Quote(symbol="KS11", name="韩国 KOSPI", market="首尔", currency="KRW"),
     ]
     globals_ = [
         quote("xauusd", "现货黄金", 4296.38, 0.25, "全球"),
         quote("wti", "WTI 原油", 60.36, -0.31, "NYMEX"),
-        quote("nq", "E-mini 纳指", 25754.25, 0.18, "CME"),
+        Quote(symbol="NQ00Y", name="小型纳指当月连续", market="CME", currency="USD"),
     ]
     stock_catalog = [
         ("sh688120", "华海清科", 112.83, 7.43, "上海"),
@@ -164,6 +164,7 @@ def demo_snapshot() -> MarketSnapshot:
             if stock.change_pct and stock.change_pct > 0
             else "快速下跌",
             value=f"{stock.change_pct:+.2f}%" if stock.change_pct is not None else None,
+            quote=stock,
         )
         for index, stock in enumerate([*stocks, *stocks[:4]])
     ]

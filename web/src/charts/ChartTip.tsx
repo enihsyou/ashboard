@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+
 export interface TipPosition {
   x: number;
   y: number;
@@ -20,7 +22,7 @@ export function ChartTip({ position, heading, rows }: ChartTipProps) {
   const fitsBelow = position.y + 42 + rows.length * 24 < window.innerHeight;
   const vertical = fitsBelow ? { top: position.y + 10 } : { bottom: window.innerHeight - position.y + 6 };
 
-  return (
+  return createPortal(
     <div className="charts-tip" role="tooltip" style={{ left: Math.max(6, left), width, ...vertical }}>
       <strong>{heading}</strong>
       <dl>
@@ -31,6 +33,6 @@ export function ChartTip({ position, heading, rows }: ChartTipProps) {
           </div>
         ))}
       </dl>
-    </div>
+    </div>, document.body,
   );
 }

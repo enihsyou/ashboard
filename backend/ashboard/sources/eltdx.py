@@ -17,18 +17,20 @@ from ashboard.models import (
     FlowValues,
     Funding,
     MarketSnapshot,
-    Quote,
     Turnover,
 )
+from ashboard.sources.anomaly_quotes import with_anomaly_quotes
 from ashboard.sources.quotes import (
     ASIA,
     GLOBAL,
     HK_INDEX,
+    NQ_FUTURE,
     domestic_indexes,
     external_quote,
     free_float_shares,
     ranking,
     request,
+    unavailable_quote,
 )
 from ashboard.sources.totals import (
     MARKET_SCOPE,
@@ -100,7 +102,9 @@ class EltdxSource:
         breadth = breadth_points(today)
         bins, distribution_feed = self._read_distribution(mac, trade_date, market_feed)
         shares = self._read_free_float(client, trade_date, prior_date)
-        anomalies = self._read_anomalies(mac, trade_date, now, closed=closed)
+        anomalies = self._read_anomalies(
+            client, mac, trade_date, now, market_feed, closed=closed
+        )
 
         return MarketSnapshot(
             source="eltdx",
@@ -111,10 +115,10 @@ class EltdxSource:
                 *domestic_indexes(client, market_feed),
                 external_quote(external, HK_INDEX),
             ],
-            apac=[external_quote(external, instrument) for instrument in ASIA],
+            apac=[unavailable_quote(instrument) for instrument in ASIA],
             globals=[
                 *(external_quote(external, instrument) for instrument in GLOBAL),
-                Quote(symbol="NQ", name="E-mini 纳指", market="CME", currency="USD"),
+                unavailable_quote(NQ_FUTURE),
             ],
             breadth=Breadth(
                 feed=market_feed if summary is not None or breadth else Feed(),
@@ -191,7 +195,14 @@ class EltdxSource:
         return self._shares
 
     def _read_anomalies(
-        self, mac: MacClient, session: date | None, now: datetime, *, closed: bool
+        self,
+        client: TdxClient,
+        mac: MacClient,
+        session: date | None,
+        now: datetime,
+        feed: Feed,
+        *,
+        closed: bool,
     ) -> Anomalies:
         if session is None:
             return Anomalies()
@@ -201,7 +212,8 @@ class EltdxSource:
             or checked_at >= self._anomaly_expiry
             or self._anomalies is None
         ):
-            self._anomalies = self.events.read(mac, session, now, closed=closed)
+            events = self.events.read(mac, session, now, closed=closed)
+            self._anomalies = with_anomaly_quotes(client, events, feed)
             self._anomaly_expiry = checked_at + (120 if closed else 10)
         return self._anomalies
 

@@ -46,6 +46,8 @@ export interface components {
              * @default null
              */
             value: string | null;
+            /** @default null */
+            quote: components["schemas"]["Quote"] | null;
         };
         /** Breadth */
         Breadth: {

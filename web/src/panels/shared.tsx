@@ -7,19 +7,21 @@ export function Panel({
   title,
   feed,
   meta,
+  icon,
   className = '',
   children,
 }: {
   title: string
   feed?: Feed
   meta?: string
+  icon?: ReactNode
   className?: string
   children: ReactNode
 }) {
   return (
     <section className={`dashboard-panel ${className}`}>
       <header className="panel-title">
-        <h2>{title}</h2>
+        <h2>{title}{icon}</h2>
         {(meta || feed) && <span className="panel-meta">{meta ?? feedLabel(feed)}</span>}
       </header>
       {children}

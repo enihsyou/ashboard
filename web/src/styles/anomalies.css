@@ -1,0 +1,74 @@
+.anomaly-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.anomaly-list li {
+  display: grid;
+  grid-template-columns: 7.8ch minmax(2em, 1fr) minmax(2em, .8fr) 6.5ch minmax(4em, .95fr);
+  align-items: center;
+  column-gap: clamp(3px, .4vw, 7px);
+  min-height: clamp(23px, 5.4svh, 33px);
+  padding-inline: 6px 5px;
+  border-inline-start: 2px solid var(--event-ink, transparent);
+  font-size: 12px;
+}
+
+.anomaly-list li + li {
+  margin-top: 2px;
+}
+
+.anomaly-list li strong,
+.anomaly-type {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.anomaly-list li strong {
+  font-weight: 520;
+}
+
+.anomaly-list time,
+.anomaly-chart > span {
+  color: var(--muted);
+}
+
+.anomaly-chart {
+  --sparkline-height: 15px;
+  min-width: 0;
+  text-align: center;
+}
+
+.anomaly-change,
+.anomaly-type {
+  text-align: end;
+}
+
+.anomaly-type {
+  color: var(--event-ink);
+}
+
+.event-up {
+  --event-ink: var(--up);
+  background: var(--up-bg);
+}
+
+.event-down {
+  --event-ink: var(--down);
+  background: var(--down-bg);
+}
+
+.event-neutral {
+  --event-ink: var(--muted);
+  background: var(--surface-alt);
+}
+
+@container dashboard-frame (min-width: 1400px) and (max-height: 570px) {
+  .anomaly-list li {
+    min-height: clamp(22px, 5.1cqh, 27px);
+  }
+}
