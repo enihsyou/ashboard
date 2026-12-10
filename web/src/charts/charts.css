@@ -1,0 +1,209 @@
+.charts-plot,
+.charts-legend {
+  --charts-up: var(--chart-up, light-dark(#b73346, #f78292));
+  --charts-down: var(--chart-down, light-dark(#167758, #63d4ad));
+  --charts-accent: var(--chart-accent, light-dark(#266aab, #83bcfd));
+  --charts-muted: var(--chart-muted, light-dark(#526878, #a1b6c6));
+  --charts-amber: var(--chart-amber, light-dark(#95630e, #e8b865));
+  --charts-violet: var(--chart-violet, light-dark(#7652aa, #bd9af4));
+  --charts-grid: var(--chart-grid, light-dark(#dae5eb, #3a4d5c));
+  --charts-surface: var(--chart-surface, light-dark(#f8fbfd, #1d2a35));
+  --charts-text: var(--chart-text, light-dark(#243646, #e9f2f8));
+}
+
+.charts-up { color: var(--charts-up); }
+.charts-down { color: var(--charts-down); }
+.charts-accent { color: var(--charts-accent); }
+.charts-muted { color: var(--charts-muted); }
+.charts-amber { color: var(--charts-amber); }
+.charts-violet { color: var(--charts-violet); }
+
+.charts-plot {
+  position: relative;
+  min-inline-size: 0;
+  color: var(--charts-text);
+  font-variant-numeric: tabular-nums;
+}
+
+.charts-plot:focus-visible {
+  outline: 1px solid var(--charts-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.charts-full-plot {
+  flex: 1 1 auto;
+  min-block-size: 72px;
+}
+
+.charts-spark {
+  inline-size: 100%;
+  block-size: var(--sparkline-height, 42px);
+}
+
+.charts-spark-compact {
+  block-size: var(--sparkline-height, 25px);
+}
+
+.charts-svg {
+  position: absolute;
+  inset: 0;
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.charts-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--charts-muted);
+  font-size: 11px;
+}
+
+.charts-grid,
+.charts-reference,
+.charts-annotation-line,
+.charts-crosshair {
+  fill: none;
+  stroke-width: 1;
+  stroke: var(--charts-grid);
+}
+
+.charts-reference,
+.charts-annotation-line {
+  stroke-dasharray: 2 3;
+}
+
+.charts-crosshair {
+  stroke: var(--charts-muted);
+}
+
+.charts-annotation-line {
+  stroke: currentcolor;
+}
+
+.charts-series {
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.charts-spark-compact .charts-series {
+  stroke-width: 1.1;
+}
+
+.charts-dashed {
+  stroke-dasharray: 3 3;
+}
+
+.charts-marker,
+.charts-bin-bar,
+.charts-annotation-label {
+  fill: currentcolor;
+}
+
+.charts-bin-bar {
+  opacity: 0.75;
+}
+
+.charts-bin-highlight,
+.charts-minute-bar {
+  fill: var(--charts-accent);
+  opacity: 0.22;
+}
+
+.charts-tick,
+.charts-annotation-label {
+  font-size: 11px;
+}
+
+.charts-tick {
+  fill: var(--charts-muted);
+}
+
+.charts-breadth,
+.charts-with-legend {
+  display: flex;
+  flex: 1 1 auto;
+  min-block-size: 72px;
+  min-inline-size: 0;
+}
+
+.charts-breadth-with-bins {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(67px, 40%);
+  gap: 7px;
+}
+
+.charts-distribution {
+  border-inline-start: 1px solid var(--charts-grid);
+}
+
+.charts-with-legend {
+  flex-direction: column;
+}
+
+.charts-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 9px;
+  color: var(--charts-muted);
+  font-size: 11px;
+}
+
+.charts-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.charts-legend i {
+  display: inline-block;
+  width: 9px;
+  border-top: 2px solid currentcolor;
+}
+
+.charts-legend .charts-legend-dashed {
+  border-top-style: dashed;
+}
+
+.charts-tip {
+  position: fixed;
+  z-index: 25;
+  pointer-events: none;
+  box-sizing: border-box;
+  max-block-size: calc(100dvh - 12px);
+  overflow: hidden;
+  padding: 6px 8px;
+  border: 1px solid var(--charts-grid);
+  border-radius: 4px;
+  background: var(--charts-surface);
+  color: var(--charts-text);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.charts-tip dl {
+  margin: 3px 0 0;
+}
+
+.charts-tip dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.charts-tip dt {
+  color: var(--charts-muted);
+}
+
+.charts-tip dd {
+  margin: 0;
+  text-align: end;
+  overflow-wrap: anywhere;
+}

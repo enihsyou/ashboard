@@ -1,0 +1,131 @@
+from datetime import datetime
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict
+
+Availability = Literal["live", "partial", "unavailable", "delayed", "closed"]
+Direction = Literal["up", "down", "neutral"]
+
+
+class ResponseModel(BaseModel):
+    model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+class Feed(ResponseModel):
+    status: Availability = "unavailable"
+    scope: str | None = None
+    as_of: datetime | None = None
+
+
+class PricePoint(ResponseModel):
+    time: str
+    price: float
+
+
+class Quote(ResponseModel):
+    symbol: str
+    name: str
+    price: float | None = None
+    previous_close: float | None = None
+    change: float | None = None
+    change_pct: float | None = None
+    speed_pct: float | None = None
+    amount: float | None = None
+    actual_turnover_pct: float | None = None
+    currency: str | None = None
+    market: str | None = None
+    feed: Feed = Feed()
+    points: list[PricePoint] = []
+
+
+class BreadthPoint(ResponseModel):
+    time: str
+    up: int
+    down: int
+
+
+class BreadthBin(ResponseModel):
+    label: str
+    range: str
+    count: int
+    direction: Direction
+
+
+class Breadth(ResponseModel):
+    feed: Feed = Feed()
+    distribution_feed: Feed = Feed()
+    up: int | None = None
+    down: int | None = None
+    flat: int | None = None
+    sentiment: str | None = None
+    points: list[BreadthPoint] = []
+    bins: list[BreadthBin] = []
+
+
+class TurnoverPoint(ResponseModel):
+    time: str
+    today: float
+    previous: float | None = None
+    minute: float
+    minute_change: float | None = None
+
+
+class Turnover(ResponseModel):
+    feed: Feed = Feed()
+    forecast: float | None = None
+    points: list[TurnoverPoint] = []
+
+
+class FlowValues(ResponseModel):
+    super_large: float
+    large: float
+    medium: float
+    small: float
+
+
+class FlowPoint(FlowValues):
+    time: str
+
+
+class Funding(ResponseModel):
+    feed: Feed = Feed()
+    current: FlowValues | None = None
+    points: list[FlowPoint] = []
+
+
+class Rankings(ResponseModel):
+    feed: Feed = Feed()
+    rising: list[Quote] = []
+    falling: list[Quote] = []
+
+
+class Anomaly(ResponseModel):
+    id: str
+    symbol: str
+    name: str
+    time: str
+    kind: Literal["stock", "board"]
+    direction: Direction
+    label: str
+    value: str | None = None
+
+
+class Anomalies(ResponseModel):
+    feed: Feed = Feed()
+    items: list[Anomaly] = []
+
+
+class MarketSnapshot(ResponseModel):
+    source: str
+    generated_at: datetime
+    trade_date: str | None = None
+    phase: Literal["preopen", "open", "break", "closed", "unknown"] = "unknown"
+    demo: bool = False
+    indexes: list[Quote] = []
+    apac: list[Quote] = []
+    globals: list[Quote] = []
+    breadth: Breadth = Breadth()
+    turnover: Turnover = Turnover()
+    funding: Funding = Funding()
+    rankings: Rankings = Rankings()
+    anomalies: Anomalies = Anomalies()

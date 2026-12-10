@@ -1,0 +1,67 @@
+import type { MarketSnapshot } from '../contract'
+import { copy } from '../copy'
+import { formatMarketTime } from '../presentation'
+
+const phaseLabels: Record<MarketSnapshot['phase'], string> = {
+  preopen: copy.header.marketStatus.preMarket,
+  open: copy.header.marketStatus.trading,
+  break: copy.header.marketStatus.middayBreak,
+  closed: copy.header.marketStatus.closed,
+  unknown: copy.status.waiting,
+}
+
+export type Theme = keyof typeof copy.controls.themes
+
+export function MarketHeader({
+  snapshot,
+  demo,
+  connection,
+  theme,
+  onThemeChange,
+}: {
+  snapshot?: MarketSnapshot
+  demo: boolean
+  connection: 'connecting' | 'connected' | 'reconnecting'
+  theme: Theme
+  onThemeChange: (theme: Theme) => void
+}) {
+  const status = snapshot?.demo || demo
+    ? copy.status.demo
+    : snapshot ? phaseLabels[snapshot.phase] : copy.status.waiting
+
+  return (
+    <header className="market-header">
+      <div className="brand">
+        <span className="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 18 18">
+            <path d="M2 13l4-5 3 3 6-7m-4 0h4v4" fill="none" stroke="currentColor"
+              strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+          </svg>
+        </span>
+        <h1>{copy.header.brand}</h1>
+      </div>
+      <div className="market-status">
+        <span className={`status-label ${snapshot ? 'status-active' : ''}`}>{status}</span>
+        {connection === 'reconnecting' && (
+          <span className="status-warn" role="status">行情重连中</span>
+        )}
+        {snapshot && (
+          <time dateTime={snapshot.generated_at} title={copy.header.updatedAt}>
+            {snapshot.trade_date && <span className="trade-date">{snapshot.trade_date.slice(5)} </span>}
+            {formatMarketTime(snapshot.generated_at)}
+          </time>
+        )}
+        <select
+          className="theme-control"
+          aria-label={copy.controls.themeLabel}
+          value={theme}
+          onChange={(event) => onThemeChange(event.currentTarget.value as Theme)}
+        >
+          {Object.entries(copy.controls.themes).map(([value, label]) => (
+            <option key={value} value={value}>{label}</option>
+          ))}
+        </select>
+      </div>
+    </header>
+  )
+}
