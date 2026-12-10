@@ -26,7 +26,7 @@ DOMESTIC_INDEXES = (
     ("sz399006", "创业板指", "深"),
     ("sh000688", "科创50", "沪"),
 )
-HK_INDEX = (27, "HZ5017", "恒生科技", "港", None)
+HK_INDEX = (27, "HZ5017", "恒生科技", "港", "HKD")
 ASIA = (
     (12, "N225", "日经225", "东京", "JPY"),
     (12, "TWII", "台湾加权", "台北", "TWD"),
@@ -95,9 +95,30 @@ def domestic_indexes(client: TdxClient, feed: Feed) -> list[Quote]:
     indexes: list[Quote] = []
     for symbol, name, market in DOMESTIC_INDEXES:
         row = by_code.get(symbol)
-        points = price_points(
-            request(symbol, lambda symbol=symbol: client.minutes.today(symbol))
+        series = request(
+            symbol,
+            lambda symbol=symbol: client.bars.get(
+                symbol, period="1min", kind="index", count=240
+            ),
         )
+        if series is not None and series.bars:
+            session = series.bars[-1].time.date()
+            # For these indices TDX's minute volume is a scaled turnover field.
+            points = [
+                PricePoint(
+                    time=bar.time.strftime("%H:%M"),
+                    price=bar.close,
+                    amount=bar.amount
+                    if isfinite(bar.amount) and bar.amount >= 0
+                    else None,
+                )
+                for bar in series.bars
+                if bar.time.date() == session and isfinite(bar.close) and bar.close > 0
+            ]
+        else:
+            points = price_points(
+                request(symbol, lambda symbol=symbol: client.minutes.today(symbol))
+            )
         indexes.append(
             make_quote(
                 symbol,
@@ -106,6 +127,7 @@ def domestic_indexes(client: TdxClient, feed: Feed) -> list[Quote]:
                 last=row.last_price if row else 0,
                 previous=row.pre_close_price if row else 0,
                 points=points,
+                currency="CNY",
                 feed=feed
                 if row and points
                 else Feed(
@@ -129,17 +151,11 @@ def external_quote(
     quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
         return unavailable_quote(instrument)
-    rows = request(symbol, lambda: client.get_minute_time_data(venue, symbol))
-    points = [
-        PricePoint(time=f"{row.hour % 24:02}:{row.minute:02}", price=row.price)
-        for row in rows or []
-        if isfinite(row.price) and row.price > 0
-    ]
-    # EX quotes provide no timestamp. The Hong Kong minute bars carry local dates.
+    points: list[PricePoint] = []
     feed = Feed(status="partial")
-    if venue == 27:
+    if instrument == HK_INDEX:
         bars = request(
-            symbol, lambda: client.get_instrument_bars(7, venue, symbol, count=1)
+            symbol, lambda: client.get_instrument_bars(7, venue, symbol, count=330)
         )
         if bars:
             local_zone = ZoneInfo("Asia/Hong_Kong")
@@ -153,6 +169,28 @@ def external_quote(
                 930 <= hhmm < 1200 or 1300 <= hhmm < 1600
             )
             feed = Feed(status="closed" if closed else "partial", as_of=as_of)
+            # HZ5017 EX bar amounts are in HKD millions, verified against MAC EX quotes.
+            points = [
+                PricePoint(
+                    time=f"{bar.hour:02}:{bar.minute:02}",
+                    price=bar.close,
+                    amount=bar.amount * 1_000_000
+                    if isfinite(bar.amount) and bar.amount >= 0
+                    else None,
+                )
+                for bar in bars
+                if (bar.year, bar.month, bar.day)
+                == (as_of.year, as_of.month, as_of.day)
+                and isfinite(bar.close)
+                and bar.close > 0
+            ]
+    if not points:
+        rows = request(symbol, lambda: client.get_minute_time_data(venue, symbol))
+        points = [
+            PricePoint(time=f"{row.hour % 24:02}:{row.minute:02}", price=row.price)
+            for row in rows or []
+            if isfinite(row.price) and row.price > 0
+        ]
 
     return make_quote(
         symbol,

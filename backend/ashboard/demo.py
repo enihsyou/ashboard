@@ -38,6 +38,7 @@ def demo_snapshot() -> MarketSnapshot:
         pct: float,
         market: str,
         speed: float | None = None,
+        show_volume: bool = False,
     ) -> Quote:
         previous = price / (1 + pct / 100)
         points = [
@@ -49,6 +50,9 @@ def demo_snapshot() -> MarketSnapshot:
                     + previous * sin(index / 8 + len(name)) / 530,
                     3,
                 ),
+                volume=round((22 + 90 / (index + 4) + 9 * sin(index / 3)) * 10_000)
+                if show_volume
+                else None,
             )
             for index, time in enumerate(minutes)
         ]
@@ -70,10 +74,10 @@ def demo_snapshot() -> MarketSnapshot:
         )
 
     indexes = [
-        quote("sh000001", "上证指数", 3421.80, 0.68, "上海"),
-        quote("sz399006", "创业板指", 3152.09, 1.18, "深圳"),
-        quote("sh000688", "科创50", 1339.74, 0.92, "上海"),
-        quote("hk-hstech", "恒生科技", 5311.15, -0.36, "香港"),
+        quote("sh000001", "上证指数", 3421.80, 0.68, "上海", show_volume=True),
+        quote("sz399006", "创业板指", 3152.09, 1.18, "深圳", show_volume=True),
+        quote("sh000688", "科创50", 1339.74, 0.92, "上海", show_volume=True),
+        quote("hk-hstech", "恒生科技", 5311.15, -0.36, "香港", show_volume=True),
     ]
     apac = [
         Quote(symbol="N225", name="日经225", market="东京", currency="JPY"),

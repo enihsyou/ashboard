@@ -67,8 +67,7 @@
   flex: 1;
 }
 
-.split-section .charts-full-plot,
-.split-section .charts-with-legend {
+.split-section .charts-full-plot {
   min-block-size: 54px;
 }
 
@@ -178,7 +177,7 @@
   font-weight: 540;
 }
 
-.ticker-heading span, .ticker-state {
+.ticker-heading span {
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;

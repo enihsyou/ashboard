@@ -33,6 +33,8 @@ export function MarketHeader({
   const status = snapshot?.demo || demo
     ? copy.status.demo
     : snapshot ? phaseLabels[snapshot.phase] : copy.status.waiting
+  const marketTime = snapshot?.turnover.feed.as_of
+  const displayTime = marketTime ?? snapshot?.generated_at
 
   return (
     <header className="market-header">
@@ -50,10 +52,10 @@ export function MarketHeader({
         {connection === 'reconnecting' && (
           <span className="status-warn" role="status">行情重连中</span>
         )}
-        {snapshot && (
-          <time dateTime={snapshot.generated_at} title={copy.header.updatedAt}>
-            {snapshot.trade_date && <span className="trade-date">{snapshot.trade_date.slice(5)} </span>}
-            {formatMarketTime(snapshot.generated_at)}
+        {displayTime && (
+          <time dateTime={displayTime} title={copy.header.updatedAt}>
+            {marketTime && snapshot?.trade_date && <span className="trade-date">{snapshot.trade_date.slice(5)} </span>}
+            {formatMarketTime(displayTime)}
           </time>
         )}
         <select

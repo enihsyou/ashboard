@@ -173,7 +173,7 @@ export function SeriesPlot<T extends TimedPoint>({
                 if (!value) return null;
                 const barHeight = Math.abs(value) * barScale;
                 return (
-                  <rect key={index} className={bars?.signed ? "charts-delta-bar" : "charts-minute-bar"}
+                  <rect key={index} className={bars?.signed ? "charts-delta-bar" : spark ? "charts-volume-bar" : "charts-minute-bar"}
                     x={x(index) - barGroupWidth / 2 + groupIndex * barWidth}
                     y={value > 0 ? barZero - barHeight : barZero} width={barWidth} height={barHeight} />
                 );

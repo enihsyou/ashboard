@@ -1,5 +1,4 @@
 .charts-plot,
-.charts-legend,
 .charts-tip {
   --charts-up: var(--chart-up, light-dark(#b73346, #f78292));
   --charts-down: var(--chart-down, light-dark(#167758, #63d4ad));
@@ -122,6 +121,11 @@
   opacity: 0.22;
 }
 
+.charts-volume-bar {
+  fill: var(--charts-accent);
+  opacity: 0.5;
+}
+
 .charts-tick,
 .charts-annotation-label {
   font-size: 11px;
@@ -131,8 +135,7 @@
   fill: var(--charts-muted);
 }
 
-.charts-breadth,
-.charts-with-legend {
+.charts-breadth {
   display: flex;
   flex: 1 1 auto;
   min-block-size: 72px;
@@ -147,35 +150,6 @@
 
 .charts-distribution {
   border-inline-start: 1px solid var(--charts-grid);
-}
-
-.charts-with-legend {
-  flex-direction: column;
-}
-
-.charts-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1px 9px;
-  color: var(--charts-muted);
-  font-size: 11px;
-}
-
-.charts-legend span {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  white-space: nowrap;
-}
-
-.charts-legend i {
-  display: inline-block;
-  width: 9px;
-  border-top: 2px solid currentcolor;
-}
-
-.charts-legend .charts-legend-dashed {
-  border-top-style: dashed;
 }
 
 .charts-tip {

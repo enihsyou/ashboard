@@ -20,6 +20,8 @@ class Feed(ResponseModel):
 class PricePoint(ResponseModel):
     time: str
     price: float
+    volume: float | None = None
+    amount: float | None = None
 
 
 class Quote(ResponseModel):

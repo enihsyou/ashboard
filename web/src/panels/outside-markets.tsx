@@ -1,7 +1,7 @@
 import { Sparkline } from '../charts'
 import type { Quote } from '../contract'
 import { copy } from '../copy'
-import { formatDelta, formatMarketTime, formatPrice, quoteFeedLabel, tone } from '../presentation'
+import { formatDelta, formatPrice, quoteFeedLabel, tone } from '../presentation'
 import { Panel } from './shared'
 
 const apacMarkets = [
@@ -30,36 +30,28 @@ function AsiaMap({ quotes }: { quotes?: Quote[] }) {
 }
 
 function Ticker({ name, city, quote }: { name: string; city?: string; quote?: Quote }) {
-  const state = quote?.feed.status === 'partial' && quote.price != null && !quote.feed.as_of
-    ? '时效待核'
-    : quote ? quoteFeedLabel(quote.feed) : ''
+  const state = quoteFeedLabel(quote?.feed)
   return (
     <article className="ticker">
       <div className="ticker-heading">
         <h3>{quote?.name ?? name}</h3>
-        <span>{city ?? quote?.currency}</span>
+        <span>{[city ?? quote?.currency, state].filter(Boolean).join(' · ')}</span>
       </div>
       <div className="ticker-values">
         <strong>{formatPrice(quote?.price)}</strong>
-        <span className={tone(quote?.change_pct)}>{formatDelta(quote?.change_pct, '%')}</span>
+        {quote?.change_pct != null && <span className={tone(quote.change_pct)}>{formatDelta(quote.change_pct, '%')}</span>}
         {quote?.change != null && <span className={tone(quote.change)}>{formatDelta(quote.change)}</span>}
       </div>
-      <div className="ticker-chart">
-        <Sparkline
-          points={quote?.points ?? []}
-          previousClose={quote?.previous_close}
-          label={`${quote?.name ?? name}分时`}
-          compact
-        />
-      </div>
-      {state && (
-        <p className="ticker-state">
-          {state}
-          {quote?.feed.as_of && (
-            <time dateTime={quote.feed.as_of}> {formatMarketTime(quote.feed.as_of).slice(0, 5)}</time>
-          )}
-        </p>
-      )}
+      {quote?.points.length ? (
+        <div className="ticker-chart">
+          <Sparkline
+            points={quote.points}
+            previousClose={quote.previous_close}
+            label={`${quote.name}分时`}
+            compact
+          />
+        </div>
+      ) : null}
     </article>
   )
 }

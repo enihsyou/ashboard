@@ -14,11 +14,12 @@ const fundingTiers = [
 
 function FundingSection({ data }: { data?: Funding }) {
   const hasSeries = Boolean(data?.points.length)
+  const scope = feedLabel(data?.feed)
   return (
     <section className={hasSeries ? 'split-section' : 'split-section funding-summary'} aria-label="资金">
       <div className="section-title">
         <h3>{data?.points.length ? labels.capitalFlowLabel : '四档资金净额'}</h3>
-        {data?.feed && <span className="panel-meta">{feedLabel(data.feed)}</span>}
+        {scope && <span className="panel-meta">{scope}</span>}
       </div>
       {data?.current && (
         <ul className="funding-values">
