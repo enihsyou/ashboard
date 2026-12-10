@@ -61,9 +61,16 @@ export function SeriesPlot<T extends TimedPoint>({
   const to = mainland ? mainlandDuration : (positions.at(-1) ?? from);
   const left = 2;
   const right = Math.max(left, width - 3);
-  const plotEnd = Math.max(5, height - (spark ? 2 : 20));
-  const top = spark ? (annotations.length > 0 ? 14 : 3) : 6;
-  const stripHeight = bars ? Math.min(bars.signed ? 68 : 26, (plotEnd - top) * 0.32) : 0;
+  const sortedAnnotations = mainland && points.length
+    ? [...annotations].sort((a, b) => b.time.localeCompare(a.time))
+    : [];
+  const rising = sortedAnnotations.find((item) => item.direction === "up");
+  const falling = sortedAnnotations.find((item) => item.direction === "down");
+  const marks = [rising, falling].filter((item) => item !== undefined);
+  const top = spark ? (rising ? 14 : 3) : 6;
+  const endWithoutLabels = height - (spark ? 2 : 20);
+  const plotEnd = Math.max(5, endWithoutLabels - (falling ? 13 : 0));
+  const stripHeight = bars ? Math.min(bars.signed ? 68 : 26, Math.max(0, endWithoutLabels - top) * 0.32) : 0;
   const bottom = Math.max(top + 1, plotEnd - stripHeight);
   const xPosition = (position: number) => left + ((position - from) / Math.max(1, to - from)) * (right - left);
   const x = (index: number) => xPosition(positions[index] ?? from);
@@ -88,25 +95,6 @@ export function SeriesPlot<T extends TimedPoint>({
     ? [{ minute: 0, time: "09:30" }, ...(width >= 105 ? [{ minute: mainlandRecess, time: "午休" }] : []),
       { minute: mainlandDuration, time: "15:00" }]
     : [{ minute: from, time: points[0]?.time }, { minute: to, time: newest?.time }];
-  const visibleAnnotations = mainland
-    ? annotations.filter((item) => {
-      const minute = mainlandMinute(item.time);
-      return minute >= Math.max(0, positions[0] ?? 0) && minute <= Math.min(to, positions.at(-1) ?? -1);
-    }).sort((a, b) => b.time.localeCompare(a.time))
-    : [];
-  const marks: { item: Anomaly; x: number; y: number }[] = [];
-  if (width >= 85) {
-    for (const item of visibleAnnotations) {
-      const minute = mainlandMinute(item.time);
-      const markX = xPosition(minute);
-      const nearest = points[nearestIndex(positions, minute)];
-      const value = nearest ? series[0]?.value(nearest) : null;
-      if (value != null && marks.every((mark) => Math.abs(mark.x - markX) >= 75)) {
-        marks.push({ item, x: markX, y: y(value) });
-      }
-      if (marks.length === 3) break;
-    }
-  }
 
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     if (points.length === 0 || right <= left) return;
@@ -136,7 +124,7 @@ export function SeriesPlot<T extends TimedPoint>({
   }
 
   const className = spark
-    ? `charts-plot charts-spark${compact ? " charts-spark-compact" : ""}`
+    ? `charts-plot charts-spark${compact ? " charts-spark-compact" : ""}${marks.length ? " charts-spark-annotated" : ""}`
     : "charts-plot charts-full-plot";
 
   return (
@@ -144,7 +132,8 @@ export function SeriesPlot<T extends TimedPoint>({
       ref={ref}
       className={className}
       role="group"
-      aria-label={points.length ? `${label}，用方向键查看分钟明细` : `${label}暂无数据`}
+      aria-label={points.length ? [label, ...marks.map((item) => `${item.time} ${item.name} ${item.label}`),
+        "用方向键查看分钟明细"].join("，") : `${label}暂无数据`}
       tabIndex={points.length ? 0 : undefined}
       onPointerMove={inspectPointer}
       onPointerDown={inspectPointer}
@@ -197,16 +186,33 @@ export function SeriesPlot<T extends TimedPoint>({
               {tick.time?.slice(0, 5)}
             </text>
           ))}
-          {marks.map(({ item, x: markX, y: markY }) => (
-            <g key={item.id} className={`charts-${item.direction === "neutral" ? "muted" : item.direction}`}>
-              <line className="charts-annotation-line" x1={markX} x2={markX} y1={12} y2={markY} />
-              <circle className="charts-marker" cx={markX} cy={markY} r={2} />
-              <text className="charts-annotation-label" x={markX < width / 2 ? markX + 3 : markX - 3}
-                y={10} textAnchor={markX < width / 2 ? "start" : "end"}>
-                {item.name.slice(0, Math.min(6, Math.floor(width / 20)))}
-              </text>
-            </g>
-          ))}
+          {marks.map((item) => {
+            const time = item.time.slice(0, 5);
+            const minute = mainlandMinute(time);
+            const match = points.findIndex((point) => point.time.slice(0, 5) === time);
+            const point = points[match < 0 ? nearestIndex(positions, minute) : match];
+            const inRange = minute >= 0 && minute <= to
+              && time >= (points[0]?.time.slice(0, 5) ?? "") && time <= (newest?.time.slice(0, 5) ?? "");
+            const value = inRange && point ? series[0]?.value(point) : null;
+            const markX = xPosition(Math.max(from, Math.min(to, minute)));
+            const above = item.direction === "up";
+            const labelY = above ? 11 : height - 2;
+            const capacity = Math.floor((right - left) / 11);
+            const name = item.name.length > capacity ? `${item.name.slice(0, Math.max(0, capacity - 1))}…` : item.name;
+            const halfWidth = name.length * 5.5;
+            const labelX = Math.max(left + halfWidth, Math.min(markX, right - halfWidth));
+            return (
+              <g key={item.id} className={`charts-${item.direction}`}>
+                <title>{[item.time, item.name, item.label, item.value].filter(Boolean).join(" ")}</title>
+                {value != null && <>
+                  <line className="charts-annotation-line" x1={markX} x2={markX}
+                    y1={above ? labelY + 2 : labelY - 11} y2={y(value)} />
+                  <circle className="charts-marker" cx={markX} cy={y(value)} r={2} />
+                </>}
+                <text className="charts-annotation-label" x={labelX} y={labelY} textAnchor="middle">{name}</text>
+              </g>
+            );
+          })}
           {activePoint && (
             <line className="charts-crosshair" x1={x(activeIndex)} x2={x(activeIndex)} y1={top} y2={plotEnd} />
           )}
@@ -222,8 +228,9 @@ export function SeriesPlot<T extends TimedPoint>({
               return { name: item.label, value: value === null ? "—" : format(value) };
             }),
             ...(detail?.(activePoint) ?? []),
-            ...visibleAnnotations.filter((item) => item.time.slice(0, 5) === activePoint.time.slice(0, 5))
-              .slice(0, 3).map((item) => ({ name: item.name, value: item.label })),
+            ...[...marks, ...sortedAnnotations.filter((item) => !marks.includes(item))]
+              .filter((item) => item.time.slice(0, 5) === activePoint.time.slice(0, 5))
+              .slice(0, 3).map((item) => ({ name: item.name, value: item.value ? `${item.label} ${item.value}` : item.label })),
           ]}
         />
       )}
