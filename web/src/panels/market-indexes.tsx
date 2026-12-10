@@ -15,7 +15,7 @@ export function MarketIndexes({
     <section className="index-grid" aria-label="核心指数">
       {indexNames.map((name, index) => {
         const quote = quotes?.[index]
-        const status = quote ? quoteFeedLabel(quote.feed) : ''
+        const status = index === 3 ? quoteFeedLabel(quote?.feed) : ''
         return (
           <article className="index-tile" key={name}>
             <div>
@@ -35,6 +35,8 @@ export function MarketIndexes({
                 label={`${name}分时`}
                 annotations={index === 0 ? boardEvents : undefined}
                 mainland={index < 3}
+                showVolume
+                currency={quote?.currency}
               />
             </div>
           </article>

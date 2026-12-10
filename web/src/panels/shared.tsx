@@ -18,11 +18,12 @@ export function Panel({
   className?: string
   children: ReactNode
 }) {
+  const metadata = meta ?? feedLabel(feed)
   return (
     <section className={`dashboard-panel ${className}`}>
       <header className="panel-title">
         <h2>{title}{icon}</h2>
-        {(meta || feed) && <span className="panel-meta">{meta ?? feedLabel(feed)}</span>}
+        {metadata && <span className="panel-meta">{metadata}</span>}
       </header>
       {children}
     </section>

@@ -188,6 +188,16 @@ export interface components {
             time: string;
             /** Price */
             price: number;
+            /**
+             * Volume
+             * @default null
+             */
+            volume: number | null;
+            /**
+             * Amount
+             * @default null
+             */
+            amount: number | null;
         };
         /** Quote */
         Quote: {

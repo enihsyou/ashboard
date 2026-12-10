@@ -150,14 +150,14 @@
 
 .index-chart {
   min-width: 0;
-  --sparkline-height: 40px;
+  --sparkline-height: 62px;
 }
 
 .dashboard-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   /* Keep the scrollable event list from sizing the entire grid row. */
-  grid-auto-rows: clamp(320px, 41svh, 400px);
+  grid-auto-rows: clamp(320px, 40svh, 400px);
   align-content: start;
   gap: 10px;
   flex: 1;
@@ -242,7 +242,7 @@
   }
 
   .index-chart {
-    --sparkline-height: 22px;
+    --sparkline-height: 42px;
   }
 
   .market-status {

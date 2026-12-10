@@ -1,4 +1,4 @@
-import type { Availability, Feed } from './contract'
+import type { Feed } from './contract'
 import { copy } from './copy'
 
 const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 })
@@ -18,14 +18,6 @@ const marketTime = new Intl.DateTimeFormat('zh-CN', {
   second: '2-digit',
   hourCycle: 'h23',
 })
-
-const availabilityLabels: Record<Availability, string> = {
-  live: copy.status.live,
-  partial: copy.status.partial,
-  unavailable: '暂无数据源',
-  delayed: copy.status.delayed,
-  closed: copy.status.rest,
-}
 
 export function formatInteger(value: number | null | undefined) {
   return value == null ? '—' : integer.format(value)
@@ -63,12 +55,9 @@ export function formatMarketTime(value: string) {
 }
 
 export function feedLabel(feed: Feed | undefined) {
-  if (!feed) return copy.status.waiting
-  if (feed.status === 'live') return feed.scope ?? ''
-  return [feed.scope, availabilityLabels[feed.status]].filter(Boolean).join(' · ')
+  return feed?.scope === copy.controls.scopes.hsj ? '' : feed?.scope ?? ''
 }
 
-export function quoteFeedLabel(feed: Feed) {
-  if (feed.status === 'live') return ''
-  return availabilityLabels[feed.status]
+export function quoteFeedLabel(feed: Feed | undefined) {
+  return feed?.status === 'closed' ? copy.status.rest : ''
 }
