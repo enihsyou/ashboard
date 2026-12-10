@@ -1,0 +1,72 @@
+:root {
+  color-scheme: light dark;
+  --page: light-dark(#edf2f4, #0e171e);
+  --surface: light-dark(#f9fbfc, #152229);
+  --surface-alt: light-dark(#edf4f6, #1a2a32);
+  --ink: light-dark(#182d36, #e6eff3);
+  --muted: light-dark(#4d6771, #a3bac3);
+  --rule: light-dark(#d7e3e7, #2b404a);
+  --accent: light-dark(#167681, #80d1d4);
+  --accent-bg: light-dark(#e0eff0, #193942);
+  --up: light-dark(#af3046, #ff8295);
+  --down: light-dark(#05775a, #70d7ae);
+  --up-bg: light-dark(#faeaee, #3e2934);
+  --down-bg: light-dark(#e3f2eb, #223d37);
+  --warn: light-dark(#8c550b, #edbd73);
+  --chart-up: var(--up);
+  --chart-down: var(--down);
+  --chart-accent: light-dark(#256f88, #82bfd4);
+  --chart-muted: var(--muted);
+  --chart-grid: var(--rule);
+  --chart-surface: var(--surface);
+  --chart-text: var(--ink);
+
+  background: var(--page);
+  color: var(--ink);
+  font-family: 'MiSans VF', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-synthesis: none;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body, h1, h2, h3, p, ol, ul {
+  margin: 0;
+}
+
+ol, ul {
+  list-style: none;
+  padding: 0;
+}
+
+button, select {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.positive {
+  color: var(--up);
+}
+
+.negative {
+  color: var(--down);
+}
+
+.neutral {
+  color: var(--muted);
+}

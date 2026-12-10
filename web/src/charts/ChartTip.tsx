@@ -1,0 +1,36 @@
+export interface TipPosition {
+  x: number;
+  y: number;
+}
+
+export interface TipRow {
+  name: string;
+  value: string;
+}
+
+interface ChartTipProps {
+  position: TipPosition;
+  heading: string;
+  rows: readonly TipRow[];
+}
+
+export function ChartTip({ position, heading, rows }: ChartTipProps) {
+  const width = Math.min(196, window.innerWidth - 12);
+  const left = Math.min(position.x + 12, window.innerWidth - width - 6);
+  const fitsBelow = position.y + 42 + rows.length * 24 < window.innerHeight;
+  const vertical = fitsBelow ? { top: position.y + 10 } : { bottom: window.innerHeight - position.y + 6 };
+
+  return (
+    <div className="charts-tip" role="tooltip" style={{ left: Math.max(6, left), width, ...vertical }}>
+      <strong>{heading}</strong>
+      <dl>
+        {rows.map(({ name, value }, index) => (
+          <div key={`${name}-${index}`}>
+            <dt>{name}</dt>
+            <dd>{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}

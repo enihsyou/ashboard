@@ -1,0 +1,214 @@
+from datetime import datetime, timedelta
+from math import sin
+from zoneinfo import ZoneInfo
+
+from ashboard.models import (
+    Anomalies,
+    Anomaly,
+    Breadth,
+    BreadthBin,
+    BreadthPoint,
+    Feed,
+    FlowPoint,
+    Funding,
+    MarketSnapshot,
+    PricePoint,
+    Quote,
+    Rankings,
+    Turnover,
+    TurnoverPoint,
+)
+
+BEIJING = ZoneInfo("Asia/Shanghai")
+
+
+def demo_snapshot() -> MarketSnapshot:
+    date = datetime(2026, 12, 10, 13, 34, tzinfo=BEIJING)
+    day = date.replace(hour=0, minute=0)
+    minutes = [
+        (day + timedelta(minutes=minute)).strftime("%H:%M")
+        for minute in [*range(571, 691), *range(781, 815)]
+    ]
+    feed = Feed(status="live", scope="沪深京", as_of=date)
+
+    def quote(
+        symbol: str,
+        name: str,
+        price: float,
+        pct: float,
+        market: str,
+        speed: float | None = None,
+    ) -> Quote:
+        previous = price / (1 + pct / 100)
+        points = [
+            PricePoint(
+                time=time,
+                price=round(
+                    previous
+                    + (price - previous) * (index + 1) / len(minutes)
+                    + previous * sin(index / 8 + len(name)) / 530,
+                    3,
+                ),
+            )
+            for index, time in enumerate(minutes)
+        ]
+        points[-1].price = price
+        return Quote(
+            symbol=symbol,
+            name=name,
+            price=price,
+            previous_close=previous,
+            change=price - previous,
+            change_pct=pct,
+            speed_pct=speed,
+            amount=price * 31000000 if speed is not None else None,
+            actual_turnover_pct=abs(pct) * 0.67 if speed is not None else None,
+            market=market,
+            currency="CNY" if market in {"上海", "深圳", "北京"} else None,
+            feed=Feed(status="live", as_of=date),
+            points=points,
+        )
+
+    indexes = [
+        quote("sh000001", "上证指数", 3421.80, 0.68, "上海"),
+        quote("sz399006", "创业板指", 3152.09, 1.18, "深圳"),
+        quote("sh000688", "科创50", 1339.74, 0.92, "上海"),
+        quote("hk-hstech", "恒生科技", 5311.15, -0.36, "香港"),
+    ]
+    apac = [
+        quote("nikkei", "日经225", 50588.13, 0.62, "东京"),
+        quote("taiex", "台湾加权", 27672.95, 0.44, "台北"),
+        quote("kospi", "韩国 KOSPI", 4128.71, -0.21, "首尔"),
+    ]
+    globals_ = [
+        quote("xauusd", "现货黄金", 4296.38, 0.25, "全球"),
+        quote("wti", "WTI 原油", 60.36, -0.31, "NYMEX"),
+        quote("nq", "E-mini 纳指", 25754.25, 0.18, "CME"),
+    ]
+    stock_catalog = [
+        ("sh688120", "华海清科", 112.83, 7.43, "上海"),
+        ("sz300059", "东方财富", 27.16, 4.81, "深圳"),
+        ("sh603019", "中科曙光", 88.29, 5.23, "上海"),
+        ("sz000066", "中国长城", 17.82, 6.31, "深圳"),
+        ("sz000948", "南天信息", 22.14, 4.33, "深圳"),
+        ("sh600938", "中国海油", 26.72, -3.64, "上海"),
+        ("sh603799", "华友钴业", 56.24, -3.74, "上海"),
+        ("sz300433", "蓝思科技", 23.26, -2.42, "深圳"),
+        ("sh600309", "万华化学", 63.77, -2.39, "上海"),
+        ("sh600036", "招商银行", 42.87, -1.75, "上海"),
+    ]
+    stocks = [
+        quote(*item, speed=(2.5 - index * 0.26) if index < 5 else (index - 15) * 0.19)
+        for index, item in enumerate(stock_catalog)
+    ]
+
+    breadth_points = [
+        BreadthPoint(
+            time=time,
+            up=round(3590 + 3.4 * index + 148 * sin(index / 16)),
+            down=round(1470 - 3.6 * index - 82 * sin(index / 17)),
+        )
+        for index, time in enumerate(minutes)
+    ]
+    distribution = [
+        BreadthBin(
+            label=f"{level:+d}%" if level else "0%",
+            range=f"{level:+d}% 档" if level else "平盘",
+            count=(
+                round(750 / (1 + abs(level - 1) ** 1.7))
+                if level >= 0
+                else round(390 / abs(level) ** 1.6)
+            ),
+            direction="up" if level > 0 else "down" if level < 0 else "neutral",
+        )
+        for level in range(10, -11, -1)
+    ]
+
+    turnover_points: list[TurnoverPoint] = []
+    today = previous = 0.0
+    last_minute: float | None = None
+    for index, time in enumerate(minutes):
+        minute = (6.4 + 25 / (index + 4) + 1.7 * sin(index / 5)) * 1e9
+        today += minute
+        previous += minute * (0.88 + 0.09 * sin(index / 17))
+        turnover_points.append(
+            TurnoverPoint(
+                time=time,
+                today=today,
+                previous=previous,
+                minute=minute,
+                minute_change=None if last_minute is None else minute - last_minute,
+            )
+        )
+        last_minute = minute
+
+    funding_points = [
+        FlowPoint(
+            time=time,
+            super_large=(index * 0.12 + sin(index / 12)) * 1e9,
+            large=(index * 0.047 + 2 * sin(index / 19)) * 1e9,
+            medium=(-index * 0.053 + sin(index / 9)) * 1e9,
+            small=(-index * 0.096 + sin(index / 14)) * 1e9,
+        )
+        for index, time in enumerate(minutes)
+    ]
+    events = [
+        Anomaly(
+            id=f"demo-{index}",
+            symbol=stock.symbol,
+            name=stock.name,
+            time=f"13:{34 - index // 2:02d}:{50 - (index % 2) * 24:02d}",
+            kind="stock",
+            direction="up" if stock.change_pct and stock.change_pct > 0 else "down",
+            label="快速拉升"
+            if stock.change_pct and stock.change_pct > 0
+            else "快速下跌",
+            value=f"{stock.change_pct:+.2f}%" if stock.change_pct is not None else None,
+        )
+        for index, stock in enumerate([*stocks, *stocks[:4]])
+    ]
+    events.extend(
+        [
+            Anomaly(
+                id="demo-board-1",
+                symbol="sh880472",
+                name="证券",
+                time="10:16:00",
+                kind="board",
+                direction="up",
+                label="加速拉升",
+            ),
+            Anomaly(
+                id="demo-board-2",
+                symbol="sh880491",
+                name="半导体",
+                time="13:28:00",
+                kind="board",
+                direction="down",
+                label="快速下跌",
+            ),
+        ]
+    )
+    return MarketSnapshot(
+        source="演示行情",
+        generated_at=date,
+        trade_date=date.date().isoformat(),
+        phase="open",
+        demo=True,
+        indexes=indexes,
+        apac=apac,
+        globals=globals_,
+        breadth=Breadth(
+            feed=feed,
+            distribution_feed=feed,
+            up=breadth_points[-1].up,
+            down=breadth_points[-1].down,
+            flat=144,
+            points=breadth_points,
+            bins=distribution,
+        ),
+        turnover=Turnover(feed=feed, points=turnover_points),
+        funding=Funding(feed=feed, current=funding_points[-1], points=funding_points),
+        rankings=Rankings(feed=feed, rising=stocks[:5], falling=stocks[5:]),
+        anomalies=Anomalies(feed=feed, items=events),
+    )

@@ -1,0 +1,391 @@
+.index-status {
+  margin-inline-start: 7px;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.empty-state {
+  min-height: 24px;
+  flex: 1;
+  display: grid;
+  place-items: center;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.primary-chart {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.breadth-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+  margin-block: 1px 6px;
+  padding-block: 5px;
+  border-block: 1px solid var(--rule);
+}
+
+.breadth-summary div {
+  display: grid;
+  gap: 1px;
+}
+
+.breadth-summary div + div {
+  border-inline-start: 1px solid var(--rule);
+  padding-inline-start: 8px;
+}
+
+.breadth-summary span {
+  font-size: 11px;
+}
+
+.breadth-summary strong {
+  font-size: clamp(18px, 1.21vw, 25px);
+  font-weight: 580;
+  line-height: 1.16;
+}
+
+.sentiment, .distribution-status {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.distribution-status {
+  margin-top: 5px;
+}
+
+.split-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  flex: 1;
+}
+
+.turnover-section {
+  flex: 1.25;
+}
+
+.funding-summary {
+  flex: 0 0 auto;
+}
+
+.split-section + .split-section {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--rule);
+}
+
+.section-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.section-title h3, .rank-group h3 {
+  font-size: 12px;
+  font-weight: 550;
+}
+
+.turnover-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-height: 24px;
+  font-size: 11px;
+}
+
+.turnover-summary strong {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.funding-values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 3px 10px;
+  margin-block: 3px;
+}
+
+.funding-values li {
+  min-width: 0;
+  display: flex;
+  gap: 3px;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+}
+
+.funding-values li span {
+  color: var(--muted);
+}
+
+.funding-values strong {
+  font-weight: 520;
+}
+
+.ticker-list {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.apac-panel {
+  position: relative;
+}
+
+.apac-panel .ticker-list {
+  margin-inline-start: clamp(27px, 2.48vw, 65px);
+}
+
+.asia-map {
+  position: absolute;
+  left: 7px;
+  top: 28%;
+  width: clamp(30px, 2.7vw, 65px);
+  height: auto;
+  color: color-mix(in srgb, var(--accent) 46%, var(--rule));
+  pointer-events: none;
+}
+
+.asia-map > circle {
+  stroke: var(--surface);
+  stroke-width: .9px;
+}
+
+.ticker {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  padding-block: 4px 5px;
+}
+
+.ticker + .ticker {
+  border-top: 1px solid var(--rule);
+}
+
+.ticker-heading, .ticker-values {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 7px;
+}
+
+.ticker-heading h3 {
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 540;
+}
+
+.ticker-heading span, .ticker-state {
+  color: var(--muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ticker-values {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  font-size: 11px;
+}
+
+.ticker-values strong {
+  font-size: 16px;
+  font-weight: 580;
+}
+
+.ticker-chart {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+  --sparkline-height: clamp(22px, 8.2svh, 54px);
+}
+
+.rank-group {
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.rank-group + .rank-group {
+  padding-top: 5px;
+  margin-top: 5px;
+  border-top: 1px solid var(--rule);
+}
+
+.rank-list {
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-auto-rows: minmax(0, 1fr);
+}
+
+.rank-row, .rank-columns {
+  display: grid;
+  grid-template-columns: minmax(32px, 1fr) 6.2ch 7.3ch 6.2ch minmax(18px, .6fr);
+  gap: 4px;
+  align-items: center;
+  font-size: 11px;
+}
+
+.rank-row {
+  position: relative;
+}
+
+.rank-columns {
+  color: var(--muted);
+  text-align: end;
+}
+
+.rank-row > :nth-child(4) {
+  text-align: end;
+}
+
+.rank-row + .rank-row {
+  border-top: 1px solid var(--rule);
+}
+
+.rank-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 515;
+}
+
+.rank-row strong {
+  font-weight: 570;
+  text-align: end;
+}
+
+.rank-price {
+  color: var(--muted);
+  text-align: end;
+}
+
+.rank-chart {
+  min-width: 0;
+  --sparkline-height: 14px;
+}
+
+.rank-detail {
+  display: none;
+  position: absolute;
+  right: 100%;
+  inset-block-end: 0;
+  width: max-content;
+  min-width: 154px;
+  z-index: 4;
+  margin: 0 5px 0 0;
+  padding: 7px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--surface);
+  pointer-events: none;
+}
+
+.rank-detail dt {
+  color: var(--muted);
+}
+
+.rank-detail dd {
+  text-align: end;
+  margin: 0;
+}
+
+.rank-row:hover:not(:has(.rank-chart :hover)) .rank-detail,
+.rank-row:focus > .rank-detail {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 9px;
+}
+
+.anomaly-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--rule) transparent;
+}
+
+.anomaly-list li {
+  display: grid;
+  grid-template-columns: 8ch minmax(0, 1fr) 6.5ch minmax(60px, auto);
+  align-items: center;
+  gap: 7px;
+  min-height: clamp(23px, 5.4svh, 33px);
+  padding: 0 5px 0 6px;
+  border-inline-start: 2px solid var(--event-ink, transparent);
+  font-size: 12px;
+}
+
+.anomaly-list li + li {
+  margin-top: 2px;
+}
+
+.anomaly-list li strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 520;
+}
+
+.anomaly-list time, .anomaly-code {
+  color: var(--muted);
+}
+
+.event-up {
+  --event-ink: var(--up);
+  background: var(--up-bg);
+}
+
+.event-down {
+  --event-ink: var(--down);
+  background: var(--down-bg);
+}
+
+.event-neutral {
+  --event-ink: var(--muted);
+  background: var(--surface-alt);
+}
+
+.anomaly-type {
+  color: var(--event-ink);
+  text-align: end;
+}
+
+@media (min-width: 1400px) and (max-height: 570px) {
+  .split-section .charts-full-plot,
+  .split-section .charts-with-legend {
+    min-block-size: 54px;
+  }
+
+  .anomaly-list li {
+    min-height: clamp(22px, 5.1svh, 27px);
+  }
+}
+
+@media (max-width: 870px) {
+  .rank-detail {
+    right: 0;
+  }
+}
+
+@media (max-width: 350px) {
+  .anomaly-list li {
+    grid-template-columns: 8ch minmax(0, 1fr) minmax(60px, auto);
+  }
+
+  .anomaly-code {
+    display: none;
+  }
+}
