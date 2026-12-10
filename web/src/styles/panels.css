@@ -92,7 +92,7 @@
   gap: 5px;
 }
 
-.section-title h3, .rank-group h3 {
+.section-title h3 {
   font-size: 12px;
   font-weight: 550;
 }
@@ -141,21 +141,11 @@
   grid-auto-rows: minmax(0, 1fr);
 }
 
-.asia-map {
-  width: 19px;
-  height: 19px;
-  color: var(--accent);
-  pointer-events: none;
-}
-
-.asia-map > circle {
-  stroke: var(--surface);
-  stroke-width: .9px;
-}
-
 .ticker {
   display: flex;
   flex-direction: column;
+  justify-content: center;
+  gap: 3px;
   min-height: 0;
   padding-block: 4px 5px;
 }
@@ -166,25 +156,29 @@
 
 .ticker-heading, .ticker-values {
   display: flex;
-  justify-content: space-between;
-  align-items: baseline;
   gap: 4px 7px;
+}
+
+.ticker-heading {
+  align-items: center;
 }
 
 .ticker-heading h3 {
   min-width: 0;
+  overflow-wrap: anywhere;
   font-size: 12px;
   font-weight: 540;
 }
 
-.ticker-heading span {
+.ticker-meta {
+  margin-inline-start: auto;
   color: var(--muted);
   font-size: 11px;
   white-space: nowrap;
 }
 
 .ticker-values {
-  justify-content: flex-start;
+  align-items: baseline;
   flex-wrap: wrap;
   font-size: 11px;
 }
@@ -196,11 +190,8 @@
 
 .ticker-chart {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 0;
-  --sparkline-height: clamp(22px, 8.2svh, 54px);
+  min-width: 24px;
+  --sparkline-height: clamp(20px, 6svh, 36px);
 }
 
 .rank-group {
@@ -225,7 +216,7 @@
 
 .rank-row, .rank-columns {
   display: grid;
-  grid-template-columns: minmax(32px, 1fr) 6.2ch 7.3ch 6.2ch minmax(18px, .6fr);
+  grid-template-columns: 1.5ch minmax(32px, 1fr) minmax(18px, .6fr) 6.2ch 7.3ch 6.2ch;
   gap: 4px;
   align-items: center;
   font-size: 11px;
@@ -240,7 +231,7 @@
   text-align: end;
 }
 
-.rank-row > :nth-child(4) {
+.rank-change {
   text-align: end;
 }
 

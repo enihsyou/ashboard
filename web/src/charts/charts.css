@@ -45,6 +45,10 @@
   block-size: var(--sparkline-height, 25px);
 }
 
+.charts-spark-annotated {
+  min-block-size: 58px;
+}
+
 .charts-svg {
   position: absolute;
   inset: 0;
@@ -144,12 +148,12 @@
 
 .charts-breadth-with-bins {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(67px, 40%);
+  grid-template-rows: minmax(72px, 1fr) minmax(36px, 38%);
   gap: 7px;
 }
 
 .charts-distribution {
-  border-inline-start: 1px solid var(--charts-grid);
+  border-block-start: 1px solid var(--charts-grid);
 }
 
 .charts-tip {
