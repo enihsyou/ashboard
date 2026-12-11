@@ -56,7 +56,8 @@ export function MarketHeader({
     }
   }, [open])
 
-  const status = snapshot ? phaseLabels[snapshot.phase] : copy.status.waiting
+  const status = snapshot ? phaseLabels[snapshot.phase]
+    : connection === 'reconnecting' ? '加载失败' : copy.status.waiting
 
   return (
     <header

@@ -28,7 +28,7 @@ export function useMarketStream() {
 
     fetch('/api/snapshot', { signal: request.signal })
       .then(async (response) => {
-        if (!response.ok) return
+        if (!response.ok) throw new Error(`Snapshot request failed: ${response.status}`)
         const next = await response.json() as MarketSnapshot
         if (!request.signal.aborted && !receivedStreamSnapshot) setSnapshot(next)
       })

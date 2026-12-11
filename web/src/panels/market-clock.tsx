@@ -29,7 +29,7 @@ export function MarketClock({ snapshot }: { snapshot?: MarketSnapshot }) {
   )
   return (
     <span className="clock-time">
-      <span className="clock-label">北京时间，查看选项</span>
+      <span className="clock-label">北京时间，显示设置</span>
       <time
         dateTime={iso}
         data-warning={warning?.color}

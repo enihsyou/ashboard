@@ -47,6 +47,9 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate
     breadth,
     turnover: update.turnover ?? snapshot.turnover,
     funding: update.funding ?? snapshot.funding,
+    shanghai_funding: update.shanghai_funding === undefined
+      ? snapshot.shanghai_funding
+      : update.shanghai_funding,
     rankings: update.rankings ?? snapshot.rankings,
     anomalies: update.anomalies ?? snapshot.anomalies,
   }
