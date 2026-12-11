@@ -27,33 +27,16 @@ export function MarketClock({ snapshot, demo }: { snapshot?: MarketSnapshot; dem
   const warning = demo ? undefined : deadlines.find(({ at, active }) =>
     active && seconds >= at - 60 && seconds < at,
   )
-  const open = sameSession && snapshot?.phase === 'open'
-    && (seconds >= secondsAt(9, 30) && seconds < secondsAt(11, 30)
-      || seconds >= secondsAt(13, 0) && seconds < secondsAt(15, 0))
-  const collectedAt = open ? snapshot?.breadth.feed.as_of : undefined
-  const updatedAt = collectedAt ?? snapshot?.turnover.feed.as_of
-  const delay = !demo && collectedAt
-    ? Math.max(0, Math.floor((now.getTime() - Date.parse(collectedAt)) / 1000))
-    : null
-
   return (
-    <>
-      <span className="clock-time">
-        <span className="clock-label">北京时间，查看选项</span>
-        <time
-          dateTime={iso}
-          data-warning={warning?.color}
-          style={warning && { '--clock-stroke': `${(seconds - warning.at + 60) / 59}px` } as CSSProperties}
-        >
-          {clock}
-        </time>
-      </span>
-      {updatedAt && (
-        <span className="clock-freshness" title={collectedAt ? '沪深京最近一次采集时间' : '沪深京最新分时数据时间'}>
-          <time dateTime={updatedAt} aria-label={`最新数据 ${formatMarketTime(updatedAt)}`}>{formatMarketTime(updatedAt)}</time>
-          {delay !== null && <span>延迟+{delay}秒</span>}
-        </span>
-      )}
-    </>
+    <span className="clock-time">
+      <span className="clock-label">北京时间，查看选项</span>
+      <time
+        dateTime={iso}
+        data-warning={warning?.color}
+        style={warning && { '--clock-stroke': `${(seconds - warning.at + 60) / 59}px` } as CSSProperties}
+      >
+        {clock}
+      </time>
+    </span>
   )
 }
