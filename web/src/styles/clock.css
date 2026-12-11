@@ -19,7 +19,7 @@
 .clock-display {
   display: grid;
   grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-areas: 'time status' 'time freshness';
+  grid-template-areas: 'time status';
   align-items: center;
   column-gap: 8px;
 }
@@ -64,18 +64,6 @@
 
 .clock-warning {
   color: var(--warn);
-}
-
-.clock-freshness {
-  grid-area: freshness;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: end;
-  gap: 0 4px;
-  color: var(--muted);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
 }
 
 .clock-brand {
