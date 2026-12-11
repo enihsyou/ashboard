@@ -1,0 +1,134 @@
+import asyncio
+import unittest
+from threading import Event
+from unittest.mock import patch
+
+from ashboard.app import app
+from ashboard.models import MarketUpdate
+from ashboard.service import MarketService
+
+
+class SampleSource:
+    def __init__(self):
+        self.loop = asyncio.get_running_loop()
+        self.started = asyncio.Queue()
+        self.release = Event()
+        self.release.set()
+
+    def collectors(self):
+        return {"index quotes": (3600, self.read)}
+
+    def close(self):
+        pass
+
+    def read(self):
+        self.loop.call_soon_threadsafe(self.started.put_nowait, None)
+        if not self.release.wait(3):
+            raise TimeoutError("test did not release collector")
+        return MarketUpdate(trade_date="2026-12-11")
+
+
+class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
+    async def asyncSetUp(self):
+        self.source = SampleSource()
+        self.market = MarketService(self.source, "test")
+        self.enterContext(patch("ashboard.app.market", self.market))
+        self.enterContext(patch("ashboard.app.source", self.source))
+        self.enterContext(
+            patch("ashboard.service.market_schedule", return_value=(False, 3600))
+        )
+        self.addAsyncCleanup(self.market.close)
+        self.addCleanup(self.source.release.set)
+
+    async def request(self, path, receive, send):
+        await app(
+            {
+                "type": "http",
+                "asgi": {"version": "3.0", "spec_version": "2.3"},
+                "http_version": "1.1",
+                "method": "GET",
+                "scheme": "http",
+                "path": path,
+                "query_string": b"",
+                "headers": [],
+            },
+            receive,
+            send,
+        )
+
+    async def connect(self, *, block_send=False):
+        disconnected = asyncio.Event()
+        first = asyncio.Future()
+
+        async def receive():
+            await disconnected.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message["type"] == "http.response.body" and not first.done():
+                first.set_result(message["body"])
+                if block_send:
+                    await asyncio.Future()
+
+        task = asyncio.create_task(self.request("/api/events", receive, send))
+
+        async def disconnect():
+            disconnected.set()
+            await asyncio.wait_for(task, 1)
+
+        self.addAsyncCleanup(disconnect)
+        return await asyncio.wait_for(first, 1), disconnect
+
+    async def test_snapshot_does_not_start_collection_without_sse(self):
+        messages = []
+
+        async def receive():
+            return {"type": "http.request"}
+
+        async def send(message):
+            messages.append(message)
+
+        async with app.router.lifespan_context(app):
+            await self.request("/api/snapshot", receive, send)
+            self.assertEqual(messages[0]["status"], 200)
+            self.assertIsNone(self.market._worker)
+            self.assertTrue(self.source.started.empty())
+
+    async def test_clients_share_collection_and_last_disconnect_pauses_it(self):
+        first, disconnect_first = await self.connect()
+        self.assertTrue(first.startswith(b"event: snapshot"))
+        await asyncio.wait_for(self.source.started.get(), 1)
+        await asyncio.wait_for(self.market.after(0), 1)
+        worker = self.market._worker
+
+        second, disconnect_second = await self.connect(block_send=True)
+        self.assertIn(b"2026-12-11", second)
+        await disconnect_first()
+        self.assertFalse(worker.done())
+        self.assertIs(self.market._worker, worker)
+        self.assertTrue(self.source.started.empty())
+
+        await disconnect_second()
+        await asyncio.wait_for(asyncio.shield(worker), 1)
+        self.assertTrue(self.source.started.empty())
+
+        snapshot, disconnect = await self.connect()
+        self.assertIn(b"2026-12-11", snapshot)
+        await asyncio.wait_for(self.source.started.get(), 1)
+        await asyncio.wait_for(self.market.after(1), 1)
+        await disconnect()
+
+    async def test_reconnect_waits_for_dispatched_read(self):
+        self.source.release.clear()
+        _, disconnect = await self.connect()
+        await asyncio.wait_for(self.source.started.get(), 1)
+        worker = self.market._worker
+        await disconnect()
+
+        _, disconnect_again = await self.connect()
+        self.assertIs(self.market._worker, worker)
+        self.assertTrue(self.source.started.empty())
+        self.source.release.set()
+        await asyncio.wait_for(self.source.started.get(), 1)
+        await asyncio.wait_for(self.market.after(1), 1)
+        await disconnect_again()

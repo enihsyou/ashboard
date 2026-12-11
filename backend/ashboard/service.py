@@ -1,11 +1,12 @@
 import asyncio
 import logging
-from collections.abc import Callable
-from contextlib import suppress
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
 from typing import Protocol
 
 from ashboard.models import MarketSnapshot, MarketUpdate, Quote
+from ashboard.schedule import market_schedule
 
 log = logging.getLogger(__name__)
 
@@ -84,19 +85,47 @@ class MarketService:
         )
         self.updated = asyncio.Condition()
         self.revision = 0
+        self._subscribers = 0
+        self._stop = asyncio.Event()
+        self._worker: asyncio.Task[None] | None = None
         self._latest: dict[str, tuple[int, object]] = {}
         self._latest_indexes: dict[str, dict[str, tuple[int, Quote]]] = {
             "index_quotes": {},
             "index_charts": {},
         }
 
-    async def run(self, stop: asyncio.Event) -> None:
-        await asyncio.gather(
-            *(
-                self._collect(stop, name, interval, read)
-                for name, (interval, read) in self.source.collectors().items()
+    @contextmanager
+    def subscribe(self) -> Iterator[None]:
+        if self._subscribers == 0:
+            self._stop = asyncio.Event()
+            if self._worker is None or self._worker.done():
+                self._worker = asyncio.create_task(self._run())
+        self._subscribers += 1
+        try:
+            yield
+        finally:
+            self._subscribers -= 1
+            if self._subscribers == 0:
+                self._stop.set()
+
+    async def close(self) -> None:
+        self._stop.set()
+        if self._worker is not None:
+            await self._worker
+            self._worker = None
+
+    async def _run(self) -> None:
+        while not self._stop.is_set():
+            # Drain dispatched reads before a reconnect starts another collection.
+            stop = self._stop
+            await asyncio.gather(
+                *(
+                    self._collect(stop, name, interval, read)
+                    for name, (interval, read) in self.source.collectors().items()
+                )
             )
-        )
+            if stop is self._stop:
+                return
 
     async def _collect(
         self,
@@ -108,6 +137,7 @@ class MarketService:
         loop = asyncio.get_running_loop()
         while not stop.is_set():
             started = loop.time()
+            _, until_boundary = market_schedule(name, datetime.now(UTC))
             try:
                 update = await asyncio.to_thread(read)
             except Exception:
@@ -132,7 +162,14 @@ class MarketService:
                                 self._latest[field] = self.revision, value
                         self.updated.notify_all()
             with suppress(TimeoutError):
-                delay = max(0.1, interval - (loop.time() - started))
+                active, boundary = market_schedule(name, datetime.now(UTC))
+                if loop.time() - started >= until_boundary:
+                    continue
+                delay = (
+                    min(max(0.1, interval - (loop.time() - started)), boundary)
+                    if active
+                    else boundary
+                )
                 await asyncio.wait_for(stop.wait(), timeout=delay)
 
     async def after(self, revision: int) -> tuple[int, MarketUpdate]:

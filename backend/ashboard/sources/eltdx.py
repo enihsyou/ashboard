@@ -54,7 +54,7 @@ MARKET_INDEX = "sh880001"
 
 def market_feed(now: datetime, last_minute: datetime | None) -> Feed:
     phase = trading_phase(now, last_minute)
-    closed = phase in {"closed", "preopen"} or (
+    closed = phase in {"closed", "preopen", "break"} or (
         last_minute is not None and last_minute.date() != now.date()
     )
     return Feed(
