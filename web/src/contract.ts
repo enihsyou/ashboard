@@ -168,14 +168,26 @@ export interface components {
         };
         /** FlowPoint */
         FlowPoint: {
-            /** Super Large */
-            super_large: number;
-            /** Large */
-            large: number;
-            /** Medium */
-            medium: number;
-            /** Small */
-            small: number;
+            /**
+             * Super Large
+             * @default null
+             */
+            super_large: number | null;
+            /**
+             * Large
+             * @default null
+             */
+            large: number | null;
+            /**
+             * Medium
+             * @default null
+             */
+            medium: number | null;
+            /**
+             * Small
+             * @default null
+             */
+            small: number | null;
             /**
              * Main Net
              * @default null
@@ -191,14 +203,26 @@ export interface components {
         };
         /** FlowValues */
         FlowValues: {
-            /** Super Large */
-            super_large: number;
-            /** Large */
-            large: number;
-            /** Medium */
-            medium: number;
-            /** Small */
-            small: number;
+            /**
+             * Super Large
+             * @default null
+             */
+            super_large: number | null;
+            /**
+             * Large
+             * @default null
+             */
+            large: number | null;
+            /**
+             * Medium
+             * @default null
+             */
+            medium: number | null;
+            /**
+             * Small
+             * @default null
+             */
+            small: number | null;
             /**
              * Main Net
              * @default null
@@ -220,6 +244,11 @@ export interface components {
              *     }
              */
             feed: components["schemas"]["Feed"];
+            /**
+             * Source
+             * @default null
+             */
+            source: string | null;
             /** @default null */
             current: components["schemas"]["FlowValues"] | null;
             /**
@@ -481,11 +510,14 @@ export interface components {
              *         "scope": null,
              *         "status": "loading"
              *       },
+             *       "source": null,
              *       "current": null,
              *       "points": []
              *     }
              */
             funding: components["schemas"]["Funding"];
+            /** @default null */
+            shanghai_funding: components["schemas"]["FlowValues"] | null;
             /**
              * @default {
              *       "feed": {
@@ -624,6 +656,8 @@ export interface components {
             turnover: components["schemas"]["Turnover"] | null;
             /** @default null */
             funding: components["schemas"]["Funding"] | null;
+            /** @default null */
+            shanghai_funding: components["schemas"]["FlowValues"] | null;
             /** @default null */
             rankings: components["schemas"]["Rankings"] | null;
             /** @default null */

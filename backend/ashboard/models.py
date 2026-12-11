@@ -93,10 +93,10 @@ class Turnover(ResponseModel):
 
 
 class FlowValues(ResponseModel):
-    super_large: float
-    large: float
-    medium: float
-    small: float
+    super_large: float | None = None
+    large: float | None = None
+    medium: float | None = None
+    small: float | None = None
     main_net: float | None = None
     main_buy_net: float | None = None
 
@@ -107,6 +107,7 @@ class FlowPoint(FlowValues):
 
 class Funding(ResponseModel):
     feed: Feed = Feed()
+    source: str | None = None
     current: FlowValues | None = None
     points: list[FlowPoint] = []
 
@@ -153,6 +154,7 @@ class MarketSnapshot(ResponseModel):
     breadth: Breadth = Breadth()
     turnover: Turnover = Turnover()
     funding: Funding = Funding()
+    shanghai_funding: FlowValues | None = None
     rankings: Rankings = Rankings()
     anomalies: Anomalies = Anomalies()
     anomaly_charts: AnomalyCharts = AnomalyCharts()
@@ -173,6 +175,7 @@ class MarketUpdate(BaseModel):
     breadth_distribution: BreadthDistribution | None = None
     turnover: Turnover | None = None
     funding: Funding | None = None
+    shanghai_funding: FlowValues | None = None
     rankings: Rankings | None = None
     anomalies: Anomalies | None = None
     anomaly_charts: AnomalyCharts | None = None
