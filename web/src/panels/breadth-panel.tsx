@@ -24,7 +24,9 @@ export function BreadthPanel({ data }: { data?: Breadth }) {
       </div>
       {data?.sentiment && <p className="sentiment">市场情绪 · {data.sentiment}</p>}
       <div className="primary-chart">
-        {hasChart && data ? <BreadthChart points={data.points} bins={data.bins} /> : <Empty feed={data?.feed} />}
+        {hasChart && data
+          ? <BreadthChart points={data.points} bins={data.bins} />
+          : <Empty feed={data?.feed} />}
       </div>
       {distributionScope && distributionScope !== feedLabel(data?.feed)
         && <p className="distribution-status">分布 · {distributionScope}</p>}
