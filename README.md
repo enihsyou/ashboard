@@ -4,7 +4,7 @@
 
 ## 界面预览
 
-![超宽矮屏布局，亮色主题，内置演示行情](docs/dashboard-tv.webp)
+![超宽矮屏布局，亮色主题](docs/dashboard-tv.webp)
 
 版本功能见 [更新日志](CHANGELOG.md)，模块与数据说明见 [架构说明](docs/ARCHITECTURE.md)。
 
@@ -20,7 +20,7 @@ pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev:all
 ```
 
-打开 `http://localhost:5173/`。前端和后端代码修改后会自动更新，按 `Ctrl+C` 停止。使用内置演示行情可运行 `ASHBOARD_DEMO=1 pnpm --dir web dev:all`。
+打开 `http://localhost:5173/`。前端和后端代码修改后会自动更新，按 `Ctrl+C` 停止。
 
 也可以构建前端，由后端单独提供页面：
 
@@ -28,18 +28,10 @@ pnpm --dir web dev:all
 uv sync --locked
 pnpm --dir web install --frozen-lockfile
 pnpm --dir web build
-ASHBOARD_DEMO=1 uv run uvicorn ashboard.app:app --port 8000
-```
-
-在浏览器打开 `http://127.0.0.1:8000/`。`ASHBOARD_DEMO=1` 使用内置行情，可离线演示。
-
-使用以下命令连接实时行情。
-
-```sh
 uv run uvicorn ashboard.app:app --port 8000
 ```
 
-实时服务下也可在网址后加上 `?demo=1`，让当前页面显示演示行情。悬停或点击左上角时钟，或用键盘聚焦时钟后按 Enter，可切换主题和布局。
+在浏览器打开 `http://127.0.0.1:8000/`。悬停或点击左上角时钟，或用键盘聚焦时钟后按 Enter，可切换主题和布局。
 
 界面使用小米 MiSans VF 字体。 [MiSans](https://hyperos.mi.com/font/)
 
@@ -47,12 +39,6 @@ uv run uvicorn ashboard.app:app --port 8000
 
 ```sh
 docker build -t ashboard .
-docker run --rm -p 127.0.0.1:8000:8000 -e ASHBOARD_DEMO=1 ashboard
-```
-
-实时行情容器使用以下命令启动。
-
-```sh
 docker run --rm -p 127.0.0.1:8000:8000 ashboard
 ```
 

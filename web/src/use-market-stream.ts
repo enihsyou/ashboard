@@ -4,14 +4,13 @@ import { mergeMarketUpdate } from './merge-market-update'
 
 type Connection = 'connecting' | 'connected' | 'reconnecting'
 
-export function useMarketStream(demo: boolean) {
+export function useMarketStream() {
   const [snapshot, setSnapshot] = useState<MarketSnapshot>()
   const [connection, setConnection] = useState<Connection>('connecting')
 
   useEffect(() => {
-    const suffix = demo ? '?demo=1' : ''
     const request = new AbortController()
-    const events = new EventSource('/api/events' + suffix)
+    const events = new EventSource('/api/events')
     let receivedStreamSnapshot = false
 
     events.addEventListener('snapshot', (event: MessageEvent<string>) => {
@@ -27,7 +26,7 @@ export function useMarketStream(demo: boolean) {
     })
     events.onerror = () => setConnection('reconnecting')
 
-    fetch('/api/snapshot' + suffix, { signal: request.signal })
+    fetch('/api/snapshot', { signal: request.signal })
       .then(async (response) => {
         if (!response.ok) return
         const next = await response.json() as MarketSnapshot
@@ -41,7 +40,7 @@ export function useMarketStream(demo: boolean) {
       request.abort()
       events.close()
     }
-  }, [demo])
+  }, [])
 
   return { snapshot, connection }
 }

@@ -11,7 +11,6 @@ import { useMarketStream } from './use-market-stream'
 
 const themeStorageKey = 'ashboard:theme'
 const layoutStorageKey = 'ashboard:layout'
-const demo = new URLSearchParams(window.location.search).get('demo') === '1'
 
 function storedTheme(): Theme {
   const saved = window.localStorage.getItem(themeStorageKey)
@@ -23,7 +22,7 @@ export function App() {
   const [layout, setLayout] = useState<Layout>(() =>
     window.localStorage.getItem(layoutStorageKey) === 'tv' ? 'tv' : 'auto',
   )
-  const { snapshot, connection } = useMarketStream(demo)
+  const { snapshot, connection } = useMarketStream()
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -41,7 +40,6 @@ export function App() {
           <div className="header-dock">
             <MarketHeader
               snapshot={snapshot}
-              demo={demo}
               connection={connection}
               theme={theme}
               onThemeChange={setTheme}

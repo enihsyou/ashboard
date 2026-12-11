@@ -5,7 +5,7 @@ import { formatMarketTime } from '../presentation'
 
 const secondsAt = (hour: number, minute: number) => hour * 3600 + minute * 60
 
-export function MarketClock({ snapshot, demo }: { snapshot?: MarketSnapshot; demo: boolean }) {
+export function MarketClock({ snapshot }: { snapshot?: MarketSnapshot }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
@@ -24,7 +24,7 @@ export function MarketClock({ snapshot, demo }: { snapshot?: MarketSnapshot; dem
     { at: secondsAt(13, 0), color: 'open', active: sameSession && snapshot?.phase === 'break' },
     { at: secondsAt(14, 57), color: 'close', active: sameSession && snapshot?.phase === 'open' },
   ]
-  const warning = demo ? undefined : deadlines.find(({ at, active }) =>
+  const warning = deadlines.find(({ at, active }) =>
     active && seconds >= at - 60 && seconds < at,
   )
   return (
