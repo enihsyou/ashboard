@@ -2,6 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from datetime import date
+from importlib.metadata import version
 from os import environ
 from pathlib import Path
 from re import fullmatch
@@ -35,7 +36,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         await asyncio.to_thread(source.close)
 
 
-app = FastAPI(title="A 股行情看板", lifespan=lifespan)
+app = FastAPI(title="A 股行情看板", version=version("ashboard"), lifespan=lifespan)
 
 
 @app.get("/api/snapshot", response_model=MarketSnapshot)

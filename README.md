@@ -4,7 +4,7 @@
 
 ## 界面预览
 
-![超宽矮屏布局，亮色主题](docs/dashboard-tv.webp)
+![超宽矮屏布局，浅色主题](docs/dashboard-tv.webp)
 
 版本功能见 [更新日志](CHANGELOG.md)，模块与数据说明见 [架构说明](docs/ARCHITECTURE.md)。
 
@@ -12,7 +12,7 @@
 
 需要 Python 3.12、Node.js 22 LTS（22.13 起）或 24 LTS、`uv` 与 `pnpm` 12.23.0。在仓库根目录执行以下命令。
 
-首次安装依赖后，启动开发服务器：
+安装依赖后启动开发服务器，页面运行在 `http://localhost:5173/`。前后端代码修改后会自动更新，按 `Ctrl+C` 停止。
 
 ```sh
 uv sync --locked
@@ -20,9 +20,7 @@ pnpm --dir web install --frozen-lockfile
 pnpm --dir web dev:all
 ```
 
-打开 `http://localhost:5173/`。前端和后端代码修改后会自动更新，按 `Ctrl+C` 停止。
-
-也可以构建前端，由后端单独提供页面：
+也可以构建前端后由后端直接提供页面，启动后访问 `http://127.0.0.1:8000/`。
 
 ```sh
 uv sync --locked
@@ -31,9 +29,9 @@ pnpm --dir web build
 uv run uvicorn ashboard.app:app --port 8000
 ```
 
-在浏览器打开 `http://127.0.0.1:8000/`。悬停或点击左上角时钟，或用键盘聚焦时钟后按 Enter，可切换主题和布局。
+悬停或点击左上角时钟，或用键盘聚焦时钟后按 Enter，可切换主题和布局。
 
-界面使用小米 MiSans VF 字体。 [MiSans](https://hyperos.mi.com/font/)
+界面使用小米 [MiSans VF](https://hyperos.mi.com/font/) 字体。
 
 ## Docker 启动
 
@@ -42,7 +40,7 @@ docker build -t ashboard .
 docker run --rm -p 127.0.0.1:8000:8000 ashboard
 ```
 
-自托管时使用单个 worker 即可。
+自托管时保持单个 worker 即可。
 
 ## 使用说明
 
