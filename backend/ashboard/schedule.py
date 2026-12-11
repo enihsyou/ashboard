@@ -10,7 +10,12 @@ MAINLAND = (
     (time(13), time(15)),
 )
 HONG_KONG = ((time(9, 30), time(12)), (time(13), time(16)))
-SESSIONS = {"Hong Kong": HONG_KONG}
+SESSIONS = {
+    "Hong Kong": HONG_KONG,
+    "N225": ((time(8), time(10, 30)), (time(11, 30), time(14, 30))),
+    "KS11": ((time(8), time(14, 30)),),
+    "TWII": ((time(9), time(13, 30)),),
+}
 
 
 def market_schedule(name: str, now: datetime) -> tuple[bool, float]:

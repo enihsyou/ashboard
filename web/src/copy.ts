@@ -82,17 +82,9 @@ export const copy = {
   /** Column 3: APAC markets */
   apac: {
     title: '亚太市场',
-    nikkei225: '东京日经225',
-    taiwanWeighted: '台北台湾加权',
-    kospi: '首尔韩国KOSPI',
-  },
-
-  /** Column 4: Global commodities & futures */
-  globals: {
-    title: '全球市场',
-    spotGold: '现货黄金',
-    wtiCrude: 'WTI原油',
-    eMiniNasdaq: '小型纳指当月连续',
+    nikkei225: '日经 225',
+    taiwanWeighted: '台湾加权',
+    kospi: '韩国 KOSPI',
   },
 
   /** Column 5: Speed movers (涨速前5 上 / 跌速前5 下) */

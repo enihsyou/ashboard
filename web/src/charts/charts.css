@@ -45,6 +45,19 @@
   block-size: var(--sparkline-height, 25px);
 }
 
+.charts-timed-spark {
+  block-size: var(--sparkline-height, 64px);
+}
+
+.charts-timed-spark .charts-tick {
+  font-size: 10px;
+}
+
+.charts-outside-hours {
+  fill: var(--charts-muted);
+  opacity: 0.17;
+}
+
 .charts-svg {
   position: absolute;
   inset: 0;

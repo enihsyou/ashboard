@@ -147,14 +147,25 @@ class MarketService:
         read: Callable[[], MarketUpdate | None],
     ) -> None:
         loop = asyncio.get_running_loop()
+        closed_retries = 0
         while not stop.is_set():
             started = loop.time()
             _, until_boundary = market_schedule(name, datetime.now(UTC))
+            failed_nikkei = False
             try:
                 update = await asyncio.to_thread(read)
             except Exception:
                 log.exception("Market collection failed: %s", name)
+                failed_nikkei = name == "N225"
             else:
+                failed_nikkei = (
+                    name == "N225"
+                    and update is not None
+                    and any(
+                        quote.symbol == "N225" and quote.chart_state == "failed"
+                        for quote in update.apac or ()
+                    )
+                )
                 if update is not None and update.model_fields_set:
                     async with self.updated:
                         update.generated_at = datetime.now(UTC)
@@ -177,9 +188,14 @@ class MarketService:
                 active, boundary = market_schedule(name, datetime.now(UTC))
                 if loop.time() - started >= until_boundary:
                     continue
+                if active or not failed_nikkei:
+                    closed_retries = 0
+                retry = not active and failed_nikkei and closed_retries < 3
+                if retry:
+                    closed_retries += 1
                 delay = (
                     min(max(0.1, interval - (loop.time() - started)), boundary)
-                    if active
+                    if active or retry
                     else boundary
                 )
                 await asyncio.wait_for(stop.wait(), timeout=delay)

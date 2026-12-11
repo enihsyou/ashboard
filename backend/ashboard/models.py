@@ -43,6 +43,7 @@ class Quote(ResponseModel):
     feed: Feed = Feed()
     points: list[PricePoint] = []
     chart_state: LoadState = "loading"
+    sessions: list[tuple[int, int]] = []
 
 
 class BreadthPoint(ResponseModel):

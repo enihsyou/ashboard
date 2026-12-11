@@ -18,6 +18,7 @@ from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
 from ashboard.models import Feed, PricePoint, Quote, Rankings
+from ashboard.schedule import market_schedule
 from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, MARKET_SCOPE
 
 log = logging.getLogger(__name__)
@@ -30,16 +31,10 @@ DOMESTIC_INDEXES = (
     ("sh000688", "科创50", "沪"),
 )
 HK_INDEX = (27, "HZ5017", "恒生科技", "港", "HKD")
-ASIA = (
-    (12, "N225", "日经225", "东京", "JPY"),
-    (12, "TWII", "台湾加权", "台北", "TWD"),
-    (12, "KS11", "韩国 KOSPI", "首尔", "KRW"),
-)
 GLOBAL = (
     (16, "GC00W", "COMEX 黄金主连", "COMEX", "USD"),
     (17, "CL00W", "WTI 原油主连", "NYMEX", "USD"),
 )
-NQ_FUTURE = (18, "NQ00Y", "小型纳指当月连续", "CME", "USD")
 STAT_ARCHIVE_LIMIT = 8 * 1024 * 1024
 
 
@@ -225,6 +220,7 @@ def external_quote(
         last=quote.price,
         previous=quote.pre_close,
         points=points,
+        chart_state="failed" if rows is None else "ready",
         currency=currency,
         feed=Feed(status="partial"),
     )
@@ -234,7 +230,7 @@ def hang_seng_tech(client: ExTdxClient) -> Quote:
     venue, symbol, name, market, currency = HK_INDEX
     quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
-        return unavailable_quote(HK_INDEX)
+        return unavailable_quote(HK_INDEX, failed=quote is None)
 
     bars = request(
         f"{symbol} minute bars",
@@ -258,13 +254,13 @@ def hang_seng_tech(client: ExTdxClient) -> Quote:
     points: list[PricePoint] = []
     if dated_bars:
         last_time, last = dated_bars[-1]
+        as_of = min(last_time, minute)
+        feed.as_of = as_of
         # The snapshot has no clock. The minute bar can timestamp it when their
         # prices agree, allowing for an update between the two requests.
         price = round(quote.price, 2)
         if round(last.low, 2) <= price <= round(last.high, 2):
-            as_of = min(last_time, minute)
-            hhmm = now.hour * 100 + now.minute
-            open_now = now.weekday() < 5 and (930 <= hhmm < 1200 or 1300 <= hhmm < 1600)
+            open_now, _ = market_schedule("Hong Kong", now)
             status = "closed"
             if open_now:
                 status = "delayed" if now - as_of > timedelta(minutes=2) else "live"
@@ -290,6 +286,7 @@ def hang_seng_tech(client: ExTdxClient) -> Quote:
         last=quote.price,
         previous=quote.pre_close,
         points=points,
+        chart_state="failed" if bars is None else "ready",
         currency=currency,
         feed=feed,
     )
