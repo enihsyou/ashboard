@@ -11,12 +11,11 @@
 
 .anomaly-list li {
   display: grid;
-  grid-template-columns: 8ch minmax(0, 4.25em) minmax(0, 1fr) 8ch 4.5em;
+  grid-template-columns: max-content minmax(0, 4.25em) minmax(0, 1fr) 7ch clamp(5em, 24%, 7em);
   align-items: center;
   column-gap: 4px;
   min-height: clamp(23px, 5.4svh, 33px);
-  padding-inline: 6px 5px;
-  border-inline-start: 2px solid var(--event-ink, transparent);
+  padding-inline: 2px;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
@@ -25,14 +24,10 @@
   margin-top: 2px;
 }
 
-.anomaly-list li strong,
-.anomaly-type {
+.anomaly-list li strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.anomaly-list li strong {
   font-weight: 520;
 }
 
@@ -68,6 +63,8 @@
 
 .anomaly-type {
   color: var(--event-ink);
+  line-height: 1.15;
+  overflow-wrap: anywhere;
 }
 
 .event-up {
