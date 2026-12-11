@@ -11,23 +11,26 @@ function mergeIndexes(
     bySymbol.set(quote.symbol, {
       ...quote,
       points: bySymbol.get(quote.symbol)?.points ?? quote.points,
+      chart_state: bySymbol.get(quote.symbol)?.chart_state ?? quote.chart_state,
     })
   }
   for (const chart of index_charts ?? []) {
     const quote = bySymbol.get(chart.symbol)
-    bySymbol.set(chart.symbol, quote ? { ...quote, points: chart.points } : chart)
+    if (chart.chart_state === 'failed' && quote?.points.length) continue
+    bySymbol.set(chart.symbol, quote ? { ...quote, points: chart.points, chart_state: chart.chart_state } : chart)
   }
   if (hong_kong) bySymbol.set(hong_kong.symbol, hong_kong)
   return [...bySymbol.values()]
 }
 
 export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate): MarketSnapshot {
-  const { breadth_counts, breadth_points, breadth_distribution } = update
-  const breadth = breadth_counts || breadth_points || breadth_distribution
+  const { breadth_counts, breadth_points, breadth_points_state, breadth_distribution } = update
+  const breadth = breadth_counts || breadth_points || breadth_points_state || breadth_distribution
     ? {
       ...snapshot.breadth,
       ...breadth_counts,
       points: breadth_points ?? snapshot.breadth.points,
+      points_state: breadth_points_state ?? snapshot.breadth.points_state,
       bins: breadth_distribution?.bins ?? snapshot.breadth.bins,
       distribution_feed: breadth_distribution?.feed ?? snapshot.breadth.distribution_feed,
     }

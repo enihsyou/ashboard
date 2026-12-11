@@ -1,18 +1,23 @@
-import type { ReactNode } from 'react'
-import type { Feed } from '../contract'
-import { copy } from '../copy'
+import { use, type ReactNode } from 'react'
+import type { Feed, LoadState } from '../contract'
+import { feedLoadState, loadMessage, StreamFailed } from '../data-status'
 import { feedLabel } from '../presentation'
+import { DelayClock } from './delay-clock'
 
 export function Panel({
   title,
   feed,
+  delayAsOf,
   meta,
+  headerEnd,
   className = '',
   children,
 }: {
-  title: string
+  title: ReactNode
   feed?: Feed
+  delayAsOf?: string | null
   meta?: string
+  headerEnd?: ReactNode
   className?: string
   children: ReactNode
 }) {
@@ -20,15 +25,17 @@ export function Panel({
   return (
     <section className={`dashboard-panel ${className}`}>
       <header className="panel-title">
-        <h2>{title}</h2>
+        <h2>{title}{delayAsOf && <DelayClock asOf={delayAsOf} />}</h2>
         {metadata && <span className="panel-meta">{metadata}</span>}
+        {headerEnd}
       </header>
       {children}
     </section>
   )
 }
 
-export function Empty({ feed, label }: { feed?: Feed; label?: string }) {
-  const message = label ?? (feed?.status === 'unavailable' ? '暂无数据源' : copy.status.waiting)
-  return <div className="empty-state">{message}</div>
+export function Empty({ feed, state = feedLoadState(feed), label = '暂无数据' }: {
+  feed?: Feed; state?: LoadState; label?: string
+}) {
+  return <div className="empty-state" role="status">{loadMessage(state, label, use(StreamFailed))}</div>
 }

@@ -38,15 +38,24 @@ def apply_update(
         indexes = {quote.symbol: quote for quote in snapshot.indexes}
         for chart in update.index_charts or ():
             previous = indexes.get(chart.symbol)
+            if chart.chart_state == "failed" and previous and previous.points:
+                continue
             indexes[chart.symbol] = (
-                previous.model_copy(update={"points": chart.points})
+                previous.model_copy(
+                    update={"points": chart.points, "chart_state": chart.chart_state}
+                )
                 if previous
                 else chart
             )
         for quote in update.index_quotes or ():
             previous = indexes.get(quote.symbol)
             indexes[quote.symbol] = (
-                quote.model_copy(update={"points": previous.points})
+                quote.model_copy(
+                    update={
+                        "points": previous.points,
+                        "chart_state": previous.chart_state,
+                    }
+                )
                 if previous
                 else quote
             )
@@ -65,6 +74,8 @@ def apply_update(
         )
     if update.breadth_points is not None:
         breadth["points"] = update.breadth_points
+    if update.breadth_points_state is not None:
+        breadth["points_state"] = update.breadth_points_state
     if update.breadth_distribution is not None:
         breadth["distribution_feed"] = update.breadth_distribution.feed
         breadth["bins"] = update.breadth_distribution.bins
@@ -187,4 +198,4 @@ class MarketService:
                 ]
                 if quotes:
                     changed[field] = quotes
-            return self.revision, MarketUpdate.model_construct(**changed)
+            return self.revision, MarketUpdate.model_construct(None, **changed)

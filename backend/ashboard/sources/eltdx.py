@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime
+from threading import Event
 from time import monotonic
 from zoneinfo import ZoneInfo
 
@@ -17,6 +18,7 @@ from ashboard.models import (
     Feed,
     FlowValues,
     Funding,
+    LoadState,
     MarketUpdate,
     Turnover,
 )
@@ -70,9 +72,9 @@ class EltdxSource:
         self._mac: dict[str, MacClient] = {}
         self._external: dict[str, ExTdxClient] = {}
         self._session: tuple[datetime | None, date | None] = (None, None)
+        self._market_history_loaded = Event()
+        self._market_history_state: LoadState = "loading"
         self.events = EventWindow()
-        self._distribution_session: date | None = None
-        self._distribution_expiry = 0.0
         self._share_session: date | None = None
         self._share_expiry = 0.0
         self._shares: dict[str, float] = {}
@@ -149,6 +151,12 @@ class EltdxSource:
         )
 
     def _market_history(self) -> MarketUpdate:
+        try:
+            return self._read_market_history()
+        finally:
+            self._market_history_loaded.set()
+
+    def _read_market_history(self) -> MarketUpdate:
         client = self._tdx_client("market history")
         series = request(
             "market minute bars",
@@ -158,10 +166,21 @@ class EltdxSource:
         )
         now = datetime.now(SHANGHAI)
         if series is None or not series.bars:
-            return MarketUpdate(phase=trading_phase(now, self._session[0]))
+            self._market_history_state = "failed" if series is None else "ready"
+            update = MarketUpdate(
+                phase=trading_phase(now, self._session[0]),
+                breadth_points_state=self._market_history_state,
+            )
+            if self._session[0] is None:
+                update.turnover = Turnover(
+                    feed=Feed(status="unavailable" if series is None else "closed")
+                )
+            return update
         today, previous = latest_session(series.bars)
+        self._market_history_state = "ready"
         last_minute = today[-1].time.astimezone(SHANGHAI)
-        self._session = (last_minute, previous[-1].time.date() if previous else None)
+        previous_date = previous[-1].time.date() if previous else None
+        self._session = (last_minute, previous_date)
         chart_feed = market_feed(now, last_minute).model_copy(
             update={"as_of": last_minute}
         )
@@ -169,6 +188,7 @@ class EltdxSource:
             trade_date=last_minute.date().isoformat(),
             phase=trading_phase(now, last_minute),
             breadth_points=breadth_points(today),
+            breadth_points_state="ready",
             turnover=Turnover(feed=chart_feed, points=turnover_points(today, previous)),
         )
 
@@ -187,10 +207,6 @@ class EltdxSource:
 
     def _distribution(self) -> MarketUpdate | None:
         last_minute, _ = self._session
-        trade_date = last_minute.date() if last_minute is not None else None
-        now = monotonic()
-        if trade_date == self._distribution_session and now < self._distribution_expiry:
-            return None
         mac = self._mac_client("distribution")
         quotes = request(
             "A-share distribution",
@@ -203,10 +219,12 @@ class EltdxSource:
             ),
         )
         feed = market_feed(datetime.now(SHANGHAI), last_minute)
-        self._distribution_session = trade_date
-        self._distribution_expiry = now + (240 if feed.status == "closed" else 15)
-        if not quotes:
-            return MarketUpdate(breadth_distribution=BreadthDistribution())
+        if quotes is None:
+            return MarketUpdate(
+                breadth_distribution=BreadthDistribution(
+                    feed=Feed(status="unavailable")
+                )
+            )
         complete = {row.market for row in quotes} == {0, 1, 2} and len(quotes) < 6_400
         if not complete:
             feed = Feed(status="partial", as_of=feed.as_of)
@@ -217,6 +235,7 @@ class EltdxSource:
         )
 
     def _rankings(self) -> MarketUpdate:
+        self._market_history_loaded.wait()
         client = self._tdx_client("rankings")
         last_minute, prior_date = self._session
         trade_date = last_minute.date() if last_minute is not None else None

@@ -18,10 +18,11 @@ def openapi_schema() -> dict:
     aliases = {
         "Availability": schemas["Feed"]["properties"]["status"],
         "Direction": schemas["Anomaly"]["properties"]["direction"],
+        "LoadState": schemas["Quote"]["properties"]["chart_state"],
     }
     return {
         "openapi": "3.1.0",
-        "info": {"title": "A股行情看板", "version": "1.0.0"},
+        "info": {"title": "A 股行情看板", "version": "1.0.0"},
         "paths": {},
         "components": {"schemas": schemas | aliases},
     }

@@ -1,21 +1,25 @@
-import type { PricePoint } from "../contract";
-import { decimalNumber, type TradingSession } from "./geometry";
+import type { LoadState, PricePoint } from "../contract";
+import { decimalNumber, type MarketTimeAxis, type TradingSession } from "./geometry";
 import { SeriesPlot } from "./SeriesPlot";
 
 interface SparklineProps {
   points: readonly PricePoint[];
+  chartState?: LoadState;
   previousClose?: number | null;
   label: string;
   compact?: boolean;
   session?: TradingSession;
+  timeAxis?: MarketTimeAxis;
 }
 
 export function Sparkline({
   points,
+  chartState,
   previousClose,
   label,
   compact,
   session,
+  timeAxis,
 }: SparklineProps) {
   const last = points.at(-1)?.price;
   const baseline = previousClose ?? points[0]?.price;
@@ -25,8 +29,10 @@ export function Sparkline({
     <SeriesPlot
       label={label}
       points={points}
+      chartState={chartState}
       reference={previousClose ?? undefined}
       session={session}
+      timeAxis={timeAxis}
       compact={compact}
       spark
       format={(price) => decimalNumber.format(price)}

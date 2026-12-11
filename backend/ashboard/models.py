@@ -3,7 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
 
-Availability = Literal["live", "partial", "unavailable", "delayed", "closed"]
+Availability = Literal["loading", "live", "partial", "unavailable", "delayed", "closed"]
+LoadState = Literal["loading", "failed", "ready"]
 Direction = Literal["up", "down", "neutral"]
 MarketPhase = Literal["preopen", "open", "break", "closed", "unknown"]
 
@@ -13,7 +14,7 @@ class ResponseModel(BaseModel):
 
 
 class Feed(ResponseModel):
-    status: Availability = "unavailable"
+    status: Availability = "loading"
     scope: str | None = None
     as_of: datetime | None = None
 
@@ -41,6 +42,7 @@ class Quote(ResponseModel):
     market: str | None = None
     feed: Feed = Feed()
     points: list[PricePoint] = []
+    chart_state: LoadState = "loading"
 
 
 class BreadthPoint(ResponseModel):
@@ -72,6 +74,7 @@ class BreadthDistribution(ResponseModel):
 class Breadth(BreadthCounts):
     distribution_feed: Feed = Feed()
     points: list[BreadthPoint] = []
+    points_state: LoadState = "loading"
     bins: list[BreadthBin] = []
 
 
@@ -112,6 +115,8 @@ class Rankings(ResponseModel):
     feed: Feed = Feed()
     rising: list[Quote] = []
     falling: list[Quote] = []
+    rising_state: LoadState = "loading"
+    falling_state: LoadState = "loading"
 
 
 class Anomaly(ResponseModel):
@@ -164,6 +169,7 @@ class MarketUpdate(BaseModel):
     globals: list[Quote] | None = None
     breadth_counts: BreadthCounts | None = None
     breadth_points: list[BreadthPoint] | None = None
+    breadth_points_state: LoadState | None = None
     breadth_distribution: BreadthDistribution | None = None
     turnover: Turnover | None = None
     funding: Funding | None = None

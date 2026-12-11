@@ -220,7 +220,7 @@
   grid-auto-rows: minmax(0, 1fr);
 }
 
-.rank-row, .rank-columns {
+.rank-row, .rankings-panel .panel-title:has(.rank-column) {
   display: grid;
   grid-template-columns: 1.5ch minmax(32px, 4.25em) minmax(18px, 1fr) 6.2ch 6.2ch;
   gap: 4px;
@@ -232,9 +232,14 @@
   position: relative;
 }
 
-.rank-columns {
+.rankings-panel .panel-title:has(.rank-column) h2 {
+  grid-column: span 3;
+}
+
+.rank-column {
   color: var(--muted);
   text-align: end;
+  white-space: nowrap;
 }
 
 .rank-change {
