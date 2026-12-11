@@ -1,6 +1,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from os import environ
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -19,10 +20,15 @@ market = MarketService(
     source, "eltdx", (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1])
 )
 demo_market = demo_snapshot()
+demo_only = environ.get("ASHBOARD_DEMO") == "1"
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    if demo_only:
+        yield
+        return
+
     stop = asyncio.Event()
     worker = asyncio.create_task(market.run(stop))
     try:
@@ -38,15 +44,16 @@ app = FastAPI(title="A 股行情看板", lifespan=lifespan)
 
 @app.get("/api/snapshot", response_model=MarketSnapshot)
 async def snapshot(demo: bool = False) -> MarketSnapshot:
-    return demo_market if demo else market.snapshot
+    return demo_market if demo or demo_only else market.snapshot
 
 
 @app.get("/api/events", response_class=EventSourceResponse)
 async def events(demo: bool = False) -> AsyncIterator[ServerSentEvent]:
-    current = demo_market if demo else market.snapshot
+    show_demo = demo or demo_only
+    current = demo_market if show_demo else market.snapshot
     revision = market.revision
     yield ServerSentEvent(raw_data=current.model_dump_json(), event="snapshot")
-    if demo:
+    if show_demo:
         await asyncio.Future()
     while True:
         revision, update = await market.after(revision)
@@ -56,7 +63,9 @@ async def events(demo: bool = False) -> AsyncIterator[ServerSentEvent]:
         )
 
 
-dist = Path("web/dist").resolve()
+dist = Path(
+    environ.get("ASHBOARD_WEB_DIST", Path(__file__).resolve().parents[2] / "web/dist")
+)
 if dist.is_dir():
     app.mount("/assets", StaticFiles(directory=dist / "assets"), name="assets")
 

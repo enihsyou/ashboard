@@ -1,5 +1,5 @@
 /**
- * Centralized Simplified Chinese UI copy for the 1920x461 TV A-share market dashboard.
+ * Centralized Simplified Chinese UI copy for the A-share market dashboard.
  * Optimized for across-the-room readability with concise, market-native terminology.
  */
 export const copy = {

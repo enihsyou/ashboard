@@ -1,6 +1,7 @@
 import { FundingChart } from '../charts'
 import type { Funding } from '../contract'
 import { formatAmount, tone } from '../presentation'
+import { useNumberFlash } from '../use-number-flash'
 import { Empty, Panel } from './shared'
 
 const aggregateFlows = [
@@ -14,6 +15,18 @@ const fundingTiers = [
   ['small', '小单'],
 ] as const
 
+function FundingValue({ label, amount }: { label: string; amount: number | null | undefined }) {
+  const displayed = formatAmount(amount, true)
+  const valueRef = useNumberFlash<HTMLElement>(amount, displayed, true)
+
+  return (
+    <li>
+      <span>{label}</span>
+      <strong className={tone(amount)} ref={valueRef}>{displayed}</strong>
+    </li>
+  )
+}
+
 export function FundingPanel({ data }: { data?: Funding }) {
   const current = data?.current
   const availableAggregates = aggregateFlows.filter(([key]) => current?.[key] != null)
@@ -23,10 +36,7 @@ export function FundingPanel({ data }: { data?: Funding }) {
       {current && (
         <ul className="funding-values">
           {[...availableAggregates, ...fundingTiers].map(([key, label]) => (
-            <li key={key}>
-              <span>{label}</span>
-              <strong className={tone(current[key])}>{formatAmount(current[key], true)}</strong>
-            </li>
+            <FundingValue key={key} label={label} amount={current[key]} />
           ))}
         </ul>
       )}

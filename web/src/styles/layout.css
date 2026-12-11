@@ -6,10 +6,10 @@
 
 .dashboard-frame[data-layout='tv'] {
   width: 1920px;
-  height: 461px;
+  height: 460px;
   /* Safari before 26 needs a unitless ratio without typed division. */
-  zoom: min(tan(atan2(min(100vw, 2460px), 1920px)), tan(atan2(100svh, 461px)));
-  zoom: min(calc(min(100vw, 2460px) / 1920px), calc(100svh / 461px));
+  zoom: min(tan(atan2(min(100vw, 2460px), 1920px)), tan(atan2(100svh, 460px)));
+  zoom: min(calc(min(100vw, 2460px) / 1920px), calc(100svh / 460px));
   container-type: size;
 }
 

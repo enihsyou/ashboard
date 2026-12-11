@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
+from struct import unpack_from
+from typing import cast
 
 from eltdx import MacClient
 from eltdx.exceptions import EltdxError
+from eltdx.mac.commands import UnusualCmd
 from eltdx.mac.models import UnusualItem
 
 from ashboard.models import Anomalies, Anomaly, Direction, Feed
@@ -25,9 +28,23 @@ UP_WORDS = (
     "盘中强势",
 )
 DOWN_WORDS = ("卖出", "下跌", "回落", "跳水", "冲跌", "放量跌", "压盘", "盘中弱势")
-# eltdx omits the payload sign that distinguishes the two directions of 0x16.
-UNUSUAL_LABELS = {0x16: "盘中强弱势", 0x1D: "急速拉升", 0x1E: "急速下跌"}
+UNUSUAL_LABELS = {0x1D: "急速拉升", 0x1E: "急速下跌"}
 STOCK_PREFIXES = {0: ("00", "30"), 1: ("60", "68"), 2: ("920", "4", "8")}
+
+
+class MarketUnusualCmd(UnusualCmd):
+    def parse_response(self, body: bytes) -> list[UnusualItem]:
+        rows = super().parse_response(body)
+        for index, row in enumerate(rows):
+            if row.unusual_type == 0x16:
+                # gotdx reads the signed change after the subtype byte in each 32-byte record.
+                (change,) = unpack_from("<f", body, 2 + index * 32 + 16)
+                rows[index] = replace(
+                    row,
+                    desc="盘中弱势" if change < 0 else "盘中强势",
+                    value=f"{change * 100:.2f}%",
+                )
+        return rows
 
 
 def direction_of(label: str) -> Direction:
@@ -95,7 +112,10 @@ class EventWindow:
         overlap = 1 if state.last is not None else 0
         while start <= MAX_OFFSET:
             count = min(PAGE_SIZE, MAX_OFFSET + 1 - start)
-            rows = client.get_unusual(market, start=start, count=count)
+            rows = cast(
+                list[UnusualItem],
+                client._execute(MarketUnusualCmd(market, start, count)),
+            )
             if overlap and (not rows or rows[0] != state.last):
                 state = self.markets[market] = MarketEvents()
                 start, overlap = 0, 0
