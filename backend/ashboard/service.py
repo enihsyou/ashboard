@@ -15,7 +15,7 @@ class MarketSource(Protocol):
 
 class MarketService:
     def __init__(
-        self, source: MarketSource, source_name: str, interval: float = 15
+        self, source: MarketSource, source_name: str, interval: float = 5
     ) -> None:
         self.source = source
         self.source_name = source_name
@@ -26,7 +26,9 @@ class MarketService:
         self.updated = asyncio.Condition()
 
     async def run(self, stop: asyncio.Event) -> None:
+        loop = asyncio.get_running_loop()
         while not stop.is_set():
+            started = loop.time()
             try:
                 current = await asyncio.to_thread(self.source.read)
             except Exception:
@@ -38,7 +40,8 @@ class MarketService:
                 self.snapshot = current
                 self.updated.notify_all()
             with suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), timeout=self.interval)
+                delay = max(1.0, self.interval - (loop.time() - started))
+                await asyncio.wait_for(stop.wait(), timeout=delay)
 
     async def after(self, previous: MarketSnapshot) -> MarketSnapshot:
         async with self.updated:
