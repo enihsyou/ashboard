@@ -12,7 +12,7 @@ from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
 
 from ashboard.models import (
-    AnomalyCharts,
+    Anomalies,
     BreadthCounts,
     BreadthDistribution,
     Feed,
@@ -20,14 +20,15 @@ from ashboard.models import (
     Funding,
     LoadState,
     MarketUpdate,
+    PricePoint,
     Quote,
     Turnover,
 )
 from ashboard.sources.anomaly_quotes import (
-    anomaly_price_points,
-    recent_stock_names,
+    anomaly_stock_names,
     with_anomaly_quotes,
 )
+from ashboard.sources.minute_bars import minute_bar_count
 from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.overseas import read_apac_quote
 from ashboard.sources.quotes import (
@@ -49,7 +50,7 @@ from ashboard.sources.totals import (
     trading_phase,
     turnover_points,
 )
-from ashboard.sources.unusual import EventWindow
+from ashboard.sources.unusual import EventWindow, read_stock_history
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 MARKET_INDEX = "sh880001"
@@ -81,10 +82,8 @@ class EltdxSource:
         self._share_session: date | None = None
         self._share_expiry = 0.0
         self._shares: dict[str, float] = {}
-        self._anomaly_expiry = 0.0
-        self._anomaly_chart_target: tuple[date, tuple[str, ...]] | None = None
-        self._last_anomaly_chart_target: tuple[date, tuple[str, ...]] | None = None
-        self._anomaly_chart_expiry = 0.0
+        self._anomaly_chart_session: date | None = None
+        self._anomaly_chart_cache: dict[str, tuple[float, list[PricePoint]]] = {}
 
     def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
         return {
@@ -97,7 +96,6 @@ class EltdxSource:
             "distribution": (15, self._distribution),
             "rankings": (5, self._rankings),
             "anomalies": (5, self._anomalies),
-            "anomaly charts": (1, self._anomaly_charts),
             "funding": (15, self._funding),
             "N225": (60, lambda: self._apac("N225")),
             "KS11": (60, lambda: self._apac("KS11")),
@@ -276,58 +274,95 @@ class EltdxSource:
         )
 
     def _anomalies(self) -> MarketUpdate | None:
+        self._market_history_loaded.wait()
         last_minute, _ = self._session
         if last_minute is None:
-            return None
+            if self._market_history_state == "loading":
+                return None
+            return MarketUpdate(
+                anomalies=Anomalies(
+                    feed=Feed(
+                        status="unavailable"
+                        if self._market_history_state == "failed"
+                        else "closed",
+                    )
+                )
+            )
         trade_date = last_minute.date()
-        checked_at = monotonic()
-        if trade_date == self.events.session and checked_at < self._anomaly_expiry:
-            return None
         now = datetime.now(SHANGHAI)
+        if (
+            now.date() != trade_date
+            and now.weekday() < 5
+            and now.hour < 15
+            and (now.hour, now.minute) >= (9, 15)
+        ):
+            return None
         feed = market_feed(now, last_minute)
         closed = feed.status == "closed"
         mac = self._mac_client("anomalies")
         events = self.events.read(mac, trade_date, now, closed=closed)
-        events.trade_date = trade_date.isoformat()
-        names = recent_stock_names(events)
-        self._anomaly_chart_target = (trade_date, tuple(sorted(names)))
+        names = anomaly_stock_names(events)
         anomalies = with_anomaly_quotes(
             self._tdx_client("anomalies"), events, names, feed
         )
-        self._anomaly_expiry = checked_at + (120 if closed else 5)
         return MarketUpdate(anomalies=anomalies)
 
-    def _anomaly_charts(self) -> MarketUpdate | None:
-        target = self._anomaly_chart_target
-        last_minute, _ = self._session
-        if target is None or last_minute is None or target[0] != last_minute.date():
-            return None
-        checked_at = monotonic()
-        if (
-            target == self._last_anomaly_chart_target
-            and checked_at < self._anomaly_chart_expiry
+    def read_anomaly_history(
+        self, trade_date: date, offsets: tuple[int, ...]
+    ) -> Anomalies | None:
+        page = request(
+            "anomaly history",
+            lambda: read_stock_history(
+                self._mac_client("older anomalies"), trade_date, offsets
+            ),
+        )
+        if page is None or not page.items:
+            return page
+        feed = market_feed(datetime.now(SHANGHAI), self._session[0])
+        page.feed = feed
+        return with_anomaly_quotes(
+            self._tdx_client("older anomalies"), page, anomaly_stock_names(page), feed
+        )
+
+    def read_anomaly_chart(
+        self, trade_date: date, symbol: str
+    ) -> list[PricePoint] | None:
+        if self._anomaly_chart_session != trade_date:
+            self._anomaly_chart_cache.clear()
+            self._anomaly_chart_session = trade_date
+        now = datetime.now(SHANGHAI)
+        cached = self._anomaly_chart_cache.get(symbol)
+        if cached and (
+            (trade_date < now.date() and cached[1]) or monotonic() - cached[0] < 30
         ):
-            return None
-        trade_date, symbols = target
-        feed = market_feed(datetime.now(SHANGHAI), last_minute)
-        self._last_anomaly_chart_target = target
-        self._anomaly_chart_expiry = checked_at + (
-            120 if feed.status == "closed" else 5
-        )
-        points = (
-            anomaly_price_points(
-                self._tdx_client("anomaly charts"), trade_date, symbols
+            return cached[1]
+
+        points = {point.time: point for point in cached[1]} if cached else {}
+        count = 240
+        if points:
+            last = datetime.combine(
+                trade_date, datetime.strptime(max(points), "%H:%M").time(), SHANGHAI
             )
-            if symbols
-            else {}
+            count = minute_bar_count(last, now, count)
+        client = self._tdx_client("anomaly chart")
+        series = request(
+            "anomaly minute bars",
+            lambda: client.bars.get(symbol, period="1min", count=count),
         )
-        if points is None:
+        if series is None:
             return None
-        return MarketUpdate(
-            anomaly_charts=AnomalyCharts(
-                trade_date=trade_date.isoformat(), points=points
-            )
-        )
+        for bar in series.bars:
+            if bar.time.date() == trade_date and isfinite(bar.close) and bar.close > 0:
+                label = bar.time.strftime("%H:%M")
+                points[label] = PricePoint(time=label, price=bar.close)
+        result = [points[label] for label in sorted(points)]
+        if (
+            len(self._anomaly_chart_cache) >= 300
+            and symbol not in self._anomaly_chart_cache
+        ):
+            self._anomaly_chart_cache.pop(next(iter(self._anomaly_chart_cache)))
+        self._anomaly_chart_cache[symbol] = monotonic(), result
+        return result
 
     def _funding(self) -> MarketUpdate | None:
         self._market_history_loaded.wait()

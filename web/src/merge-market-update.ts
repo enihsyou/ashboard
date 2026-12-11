@@ -49,6 +49,5 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate
     funding: update.funding ?? snapshot.funding,
     rankings: update.rankings ?? snapshot.rankings,
     anomalies: update.anomalies ?? snapshot.anomalies,
-    anomaly_charts: update.anomaly_charts ?? snapshot.anomaly_charts,
   }
 }

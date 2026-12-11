@@ -137,11 +137,7 @@ class Anomalies(ResponseModel):
     feed: Feed = Feed()
     trade_date: str | None = None
     items: list[Anomaly] = []
-
-
-class AnomalyCharts(ResponseModel):
-    trade_date: str | None = None
-    points: dict[str, list[PricePoint]] = {}
+    history_cursor: str | None = None
 
 
 class MarketSnapshot(ResponseModel):
@@ -158,7 +154,6 @@ class MarketSnapshot(ResponseModel):
     shanghai_funding: FlowValues | None = None
     rankings: Rankings = Rankings()
     anomalies: Anomalies = Anomalies()
-    anomaly_charts: AnomalyCharts = AnomalyCharts()
 
 
 class MarketUpdate(BaseModel):
@@ -179,4 +174,3 @@ class MarketUpdate(BaseModel):
     shanghai_funding: FlowValues | None = None
     rankings: Rankings | None = None
     anomalies: Anomalies | None = None
-    anomaly_charts: AnomalyCharts | None = None

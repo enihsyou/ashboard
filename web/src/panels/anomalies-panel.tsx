@@ -1,77 +1,167 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
-import type { Anomalies, AnomalyCharts, PricePoint } from '../contract'
+import type { Anomalies, MarketSnapshot, PricePoint } from '../contract'
 import { copy } from '../copy'
+import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
 import { Empty, Panel } from './shared'
 
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
+const pendingCharts = new Map<string, Promise<PricePoint[] | undefined>>()
 
-function AnomalySparkline({ points, previousClose, name }: {
-  points?: PricePoint[]
+function loadChart(url: string) {
+  const pending = pendingCharts.get(url)
+  if (pending) return pending
+
+  const request = fetch(url)
+    .then(async (response) => response.ok ? await response.json() as PricePoint[] : undefined)
+    .catch(() => undefined)
+    .finally(() => pendingCharts.delete(url))
+  pendingCharts.set(url, request)
+  return request
+}
+
+function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   previousClose?: number | null
   name: string
+  symbol: string
+  tradeDate?: string | null
+  phase?: MarketSnapshot['phase']
 }) {
-  const [revealOnArrival] = useState(() => !points?.length)
+  const container = useRef<HTMLDivElement>(null)
+  const [history, setHistory] = useState<PricePoint[] | null>()
+  const state = Array.isArray(history) ? 'ready' : history === null ? 'failed' : 'loading'
+
+  useEffect(() => {
+    if (!container.current || !tradeDate) return
+    let active = true
+    let timer: number | undefined
+    const refresh = () => {
+      void loadChart(`/api/anomalies/${tradeDate}/${symbol}/chart`).then((result) => {
+        if (active) setHistory((previous) => result ?? previous ?? null)
+      })
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      window.clearInterval(timer)
+      if (!entry?.isIntersecting) return
+      refresh()
+      if (phase === 'open') timer = window.setInterval(refresh, 30_000)
+    })
+    observer.observe(container.current)
+    return () => {
+      active = false
+      window.clearInterval(timer)
+      observer.disconnect()
+    }
+  }, [phase, symbol, tradeDate])
 
   return (
-    <div className={revealOnArrival ? 'anomaly-chart anomaly-chart-reveal' : 'anomaly-chart'}>
-      {points?.length
-        ? <Sparkline points={points} previousClose={previousClose}
+    <div ref={container} className="anomaly-chart anomaly-chart-reveal">
+      {history?.length
+        ? <Sparkline points={history} previousClose={previousClose}
             label={`${name}分时`} compact session="mainland" />
-        : <span aria-label="暂无分时">—</span>}
+        : <span>{loadMessage(state, '暂无分时')}</span>}
     </div>
   )
 }
 
-export function AnomaliesPanel({ data, charts }: { data?: Anomalies; charts?: AnomalyCharts }) {
+export function AnomaliesPanel({ data, phase }: { data?: Anomalies; phase?: MarketSnapshot['phase'] }) {
+  return (
+    <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel">
+      {data?.items.length
+        ? <AnomalyList key={data.trade_date} data={data} phase={phase} />
+        : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
+    </Panel>
+  )
+}
+
+function AnomalyList({ data, phase }: { data: Anomalies; phase?: MarketSnapshot['phase'] }) {
   const list = useRef<HTMLOListElement>(null)
   const previousIds = useRef<Set<string | undefined> | undefined>(undefined)
-  const hasFeed = data != null && data.feed.status !== 'unavailable'
-  const stocks = data?.items.filter((item) => item.kind === 'stock') ?? []
-  const chartPoints = data?.trade_date === charts?.trade_date ? charts?.points : undefined
+  const loadingPage = useRef(false)
+  const [history, setHistory] = useState<(Pick<Anomalies, 'items' | 'history_cursor'> & {
+    liveItems: Anomalies['items']
+  })>()
+  const [pageStatus, setPageStatus] = useState<'loading' | 'failed'>()
+  const cursor = history ? history.history_cursor : data.history_cursor
+  const items = new Map((history?.items ?? []).map((item) => [item.id, item]))
+  for (const item of data.items) items.set(item.id, item)
+  if (history && history.liveItems !== data.items) {
+    // Keep the connection to the older pages as the live window advances.
+    setHistory({ ...history, items: [...items.values()], liveItems: data.items })
+  }
+  const stocks = [...items.values()].filter((item) => item.kind === 'stock')
+  stocks.sort((left, right) => right.time.localeCompare(left.time))
+
+  async function loadOlder() {
+    if (!cursor || !data.trade_date || loadingPage.current) return
+    loadingPage.current = true
+    setPageStatus('loading')
+    try {
+      const response = await fetch(`/api/anomalies/${data.trade_date}/history?before=${encodeURIComponent(cursor)}`)
+      if (!response.ok) throw new Error(`Anomaly history request failed: ${response.status}`)
+      const page = await response.json() as Anomalies
+      setHistory((previous) => ({
+        items: [...(previous?.items ?? data.items), ...page.items],
+        history_cursor: page.history_cursor,
+        liveItems: previous?.liveItems ?? data.items,
+      }))
+      setPageStatus(undefined)
+    } catch {
+      setPageStatus('failed')
+    } finally {
+      loadingPage.current = false
+    }
+  }
 
   useLayoutEffect(() => {
-    if (!hasFeed) return
     const rows = Array.from(list.current?.querySelectorAll<HTMLLIElement>('[data-event-id]') ?? [])
     const previous = previousIds.current
-    previousIds.current = new Set(rows.map((row) => row.dataset.eventId))
+    previousIds.current = new Set(data.items.map((item) => item.id))
     if (!previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     for (const row of rows) {
-      if (previous.has(row.dataset.eventId)) continue
+      if (!previousIds.current.has(row.dataset.eventId) || previous.has(row.dataset.eventId)) continue
       row.animate([
         { opacity: 0.55, transform: 'translateY(-5px)', backgroundColor: 'color-mix(in srgb, var(--event-ink) 18%, transparent)' },
         { opacity: 1, transform: 'translateY(0)', backgroundColor: 'transparent' },
       ], { duration: 420, easing: 'ease-out' })
     }
-  }, [data?.items, hasFeed])
+  }, [data.items])
 
   return (
-    <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel">
-      {stocks.length ? (
-        <ol className="anomaly-list" ref={list} aria-label={copy.anomalies.title} tabIndex={0}>
-          {stocks.map((item) => {
-            const percent = item.quote?.change_pct
-            const points = chartPoints?.[item.symbol]
-            const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
-            return (
-              <li key={item.id} data-event-id={item.id} className={eventClasses[item.direction]}>
-                <time dateTime={item.time}>{item.time}</time>
-                <strong title={name}>{name}</strong>
-                <AnomalySparkline points={points} previousClose={item.quote?.previous_close} name={name} />
-                <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
-                  {formatDelta(percent, '%')}
-                </span>
-                <span className="anomaly-type" title={item.value ? `${item.label} · ${item.value}` : item.label}>
-                  {item.label}
-                </span>
-              </li>
-            )
-          })}
-        </ol>
-      ) : <Empty feed={data?.feed} label={data?.feed.status === 'live' ? copy.anomalies.empty : undefined} />}
-    </Panel>
+    <ol className="anomaly-list" ref={list} aria-label={copy.anomalies.title} tabIndex={0}
+      onScroll={({ currentTarget }) => {
+        if (pageStatus !== 'failed' && currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64) {
+          void loadOlder()
+        }
+      }}>
+      {stocks.map((item) => {
+        const percent = item.quote?.change_pct
+        const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
+        return (
+          <li key={item.id} data-event-id={item.id} className={eventClasses[item.direction]}>
+            <time dateTime={item.time}>{item.time}</time>
+            <strong title={name}>{name}</strong>
+            <AnomalySparkline previousClose={item.quote?.previous_close} name={name}
+              symbol={item.symbol} tradeDate={data?.trade_date} phase={phase} />
+            <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
+              {formatDelta(percent, '%')}
+            </span>
+            <span className="anomaly-type" title={item.value ? `${item.label} · ${item.value}` : item.label}>
+              {item.label}
+            </span>
+          </li>
+        )
+      })}
+      {cursor && <li className="anomaly-page-loader">
+        {pageStatus === 'loading'
+          ? <span role="status"><span className="anomaly-spinner" aria-hidden="true" />加载中</span>
+          : <button type="button" onClick={() => { void loadOlder() }}>
+              {pageStatus === 'failed' ? '加载失败，重试' : '加载更多'}
+            </button>}
+      </li>}
+    </ol>
   )
 }
