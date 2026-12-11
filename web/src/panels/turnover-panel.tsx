@@ -2,6 +2,7 @@ import { FundingChart, TurnoverChart } from '../charts'
 import type { Funding, Turnover } from '../contract'
 import { copy } from '../copy'
 import { feedLabel, formatAmount, tone } from '../presentation'
+import { useNumberFlash } from '../use-number-flash'
 import { Empty, Panel } from './shared'
 
 const labels = copy.turnoverAndCapital
@@ -47,6 +48,8 @@ export function TurnoverPanel({
 }) {
   const latest = turnover?.points.at(-1)
   const difference = latest && latest.previous != null ? latest.today - latest.previous : null
+  const displayed = formatAmount(latest?.today)
+  const numberRef = useNumberFlash<HTMLElement>(latest?.today, displayed)
 
   return (
     <Panel title={labels.title} feed={turnover?.feed} className="turnover-panel">
@@ -58,7 +61,7 @@ export function TurnoverPanel({
           )}
         </div>
         <div className="turnover-summary">
-          <strong>{formatAmount(latest?.today)}</strong>
+          <strong ref={numberRef}>{displayed}</strong>
           {difference != null && (
             <span title="较上一交易日同刻" className={tone(difference)}>较昨 {formatAmount(difference, true)}</span>
           )}
