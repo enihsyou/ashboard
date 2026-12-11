@@ -59,7 +59,7 @@
   display: grid;
   place-items: center;
   color: var(--charts-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .charts-grid,
@@ -120,7 +120,7 @@
 }
 
 .charts-tick {
-  font-size: 11px;
+  font-size: 12px;
   fill: var(--charts-muted);
 }
 
@@ -153,7 +153,7 @@
   border-radius: 4px;
   background: var(--charts-surface);
   color: var(--charts-text);
-  font-size: 11px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
 }
 

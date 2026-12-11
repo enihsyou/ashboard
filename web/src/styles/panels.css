@@ -1,7 +1,7 @@
 .index-status {
   margin-inline-start: 7px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
 }
 
@@ -77,7 +77,7 @@
 }
 
 .breadth-summary span {
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
@@ -89,7 +89,7 @@
 
 .sentiment, .distribution-status {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .distribution-status {
@@ -106,7 +106,7 @@
   align-items: baseline;
   gap: 0 6px;
   min-height: 24px;
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .turnover-summary strong {
@@ -128,7 +128,7 @@
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .funding-values li span {
@@ -172,21 +172,21 @@
 .ticker-heading h3 {
   min-width: 0;
   overflow-wrap: anywhere;
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 540;
 }
 
 .ticker-meta {
   margin-inline-start: auto;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
 .ticker-values {
   align-items: baseline;
   flex-wrap: wrap;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .ticker-values strong {
@@ -222,10 +222,10 @@
 
 .rank-row, .rank-columns {
   display: grid;
-  grid-template-columns: 1.5ch minmax(32px, 4.25em) minmax(18px, 1fr) 6.2ch 7.3ch 6.2ch;
+  grid-template-columns: 1.5ch minmax(32px, 4.25em) minmax(18px, 1fr) 6.2ch 6.2ch;
   gap: 4px;
   align-items: center;
-  font-size: 11px;
+  font-size: 13px;
 }
 
 .rank-row {
@@ -255,11 +255,6 @@
 
 .rank-row strong {
   font-weight: 570;
-  text-align: end;
-}
-
-.rank-price {
-  color: var(--muted);
   text-align: end;
 }
 

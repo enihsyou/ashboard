@@ -12,6 +12,18 @@
 
 需要 Python 3.12、Node.js 22 LTS（22.13 起）或 24 LTS、`uv` 与 `pnpm` 12.23.0。在仓库根目录执行以下命令。
 
+首次安装依赖后，启动开发服务器：
+
+```sh
+uv sync --locked
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web dev:all
+```
+
+打开 `http://localhost:5173/`。前端和后端代码修改后会自动更新，按 `Ctrl+C` 停止。使用内置演示行情可运行 `ASHBOARD_DEMO=1 pnpm --dir web dev:all`。
+
+也可以构建前端，由后端单独提供页面：
+
 ```sh
 uv sync --locked
 pnpm --dir web install --frozen-lockfile

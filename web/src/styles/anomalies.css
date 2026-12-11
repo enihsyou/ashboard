@@ -16,7 +16,7 @@
   column-gap: 4px;
   min-height: clamp(23px, 5.4svh, 33px);
   padding-inline: 2px;
-  font-size: 12px;
+  font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
 
