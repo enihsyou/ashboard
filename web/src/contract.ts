@@ -14,6 +14,11 @@ export interface components {
              */
             feed: components["schemas"]["Feed"];
             /**
+             * Trade Date
+             * @default null
+             */
+            trade_date: string | null;
+            /**
              * Items
              * @default []
              */
@@ -49,6 +54,21 @@ export interface components {
             /** @default null */
             quote: components["schemas"]["Quote"] | null;
         };
+        /** AnomalyCharts */
+        AnomalyCharts: {
+            /**
+             * Trade Date
+             * @default null
+             */
+            trade_date: string | null;
+            /**
+             * Points
+             * @default {}
+             */
+            points: {
+                [key: string]: components["schemas"]["PricePoint"][];
+            };
+        };
         /** Breadth */
         Breadth: {
             /**
@@ -59,14 +79,6 @@ export interface components {
              *     }
              */
             feed: components["schemas"]["Feed"];
-            /**
-             * @default {
-             *       "status": "unavailable",
-             *       "scope": null,
-             *       "as_of": null
-             *     }
-             */
-            distribution_feed: components["schemas"]["Feed"];
             /**
              * Up
              * @default null
@@ -87,6 +99,14 @@ export interface components {
              * @default null
              */
             sentiment: string | null;
+            /**
+             * @default {
+             *       "status": "unavailable",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            distribution_feed: components["schemas"]["Feed"];
             /**
              * Points
              * @default []
@@ -408,15 +428,15 @@ export interface components {
              *         "scope": null,
              *         "status": "unavailable"
              *       },
+             *       "up": null,
+             *       "down": null,
+             *       "flat": null,
+             *       "sentiment": null,
              *       "distribution_feed": {
              *         "as_of": null,
              *         "scope": null,
              *         "status": "unavailable"
              *       },
-             *       "up": null,
-             *       "down": null,
-             *       "flat": null,
-             *       "sentiment": null,
              *       "points": [],
              *       "bins": []
              *     }
@@ -465,10 +485,124 @@ export interface components {
              *         "scope": null,
              *         "status": "unavailable"
              *       },
+             *       "trade_date": null,
              *       "items": []
              *     }
              */
             anomalies: components["schemas"]["Anomalies"];
+            /**
+             * @default {
+             *       "trade_date": null,
+             *       "points": {}
+             *     }
+             */
+            anomaly_charts: components["schemas"]["AnomalyCharts"];
+        };
+        /** BreadthCounts */
+        BreadthCounts: {
+            /**
+             * @default {
+             *       "status": "unavailable",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Up
+             * @default null
+             */
+            up: number | null;
+            /**
+             * Down
+             * @default null
+             */
+            down: number | null;
+            /**
+             * Flat
+             * @default null
+             */
+            flat: number | null;
+            /**
+             * Sentiment
+             * @default null
+             */
+            sentiment: string | null;
+        };
+        /** BreadthDistribution */
+        BreadthDistribution: {
+            /**
+             * @default {
+             *       "status": "unavailable",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Bins
+             * @default []
+             */
+            bins: components["schemas"]["BreadthBin"][];
+        };
+        /** MarketUpdate */
+        MarketUpdate: {
+            /**
+             * Generated At
+             * @default null
+             */
+            generated_at: string | null;
+            /**
+             * Trade Date
+             * @default null
+             */
+            trade_date: string | null;
+            /**
+             * Phase
+             * @default null
+             */
+            phase: ("preopen" | "open" | "break" | "closed" | "unknown") | null;
+            /**
+             * Index Quotes
+             * @default null
+             */
+            index_quotes: components["schemas"]["Quote"][] | null;
+            /**
+             * Index Charts
+             * @default null
+             */
+            index_charts: components["schemas"]["Quote"][] | null;
+            /** @default null */
+            hong_kong: components["schemas"]["Quote"] | null;
+            /**
+             * Apac
+             * @default null
+             */
+            apac: components["schemas"]["Quote"][] | null;
+            /**
+             * Globals
+             * @default null
+             */
+            globals: components["schemas"]["Quote"][] | null;
+            /** @default null */
+            breadth_counts: components["schemas"]["BreadthCounts"] | null;
+            /**
+             * Breadth Points
+             * @default null
+             */
+            breadth_points: components["schemas"]["BreadthPoint"][] | null;
+            /** @default null */
+            breadth_distribution: components["schemas"]["BreadthDistribution"] | null;
+            /** @default null */
+            turnover: components["schemas"]["Turnover"] | null;
+            /** @default null */
+            funding: components["schemas"]["Funding"] | null;
+            /** @default null */
+            rankings: components["schemas"]["Rankings"] | null;
+            /** @default null */
+            anomalies: components["schemas"]["Anomalies"] | null;
+            /** @default null */
+            anomaly_charts: components["schemas"]["AnomalyCharts"] | null;
         };
         /**
          * Status
@@ -492,6 +626,7 @@ export type $defs = Record<string, never>;
 export type operations = Record<string, never>;
 export type Anomalies = components["schemas"]["Anomalies"];
 export type Anomaly = components["schemas"]["Anomaly"];
+export type AnomalyCharts = components["schemas"]["AnomalyCharts"];
 export type Breadth = components["schemas"]["Breadth"];
 export type BreadthBin = components["schemas"]["BreadthBin"];
 export type BreadthPoint = components["schemas"]["BreadthPoint"];
@@ -505,5 +640,8 @@ export type Rankings = components["schemas"]["Rankings"];
 export type Turnover = components["schemas"]["Turnover"];
 export type TurnoverPoint = components["schemas"]["TurnoverPoint"];
 export type MarketSnapshot = components["schemas"]["MarketSnapshot"];
+export type BreadthCounts = components["schemas"]["BreadthCounts"];
+export type BreadthDistribution = components["schemas"]["BreadthDistribution"];
+export type MarketUpdate = components["schemas"]["MarketUpdate"];
 export type Availability = components["schemas"]["Availability"];
 export type Direction = components["schemas"]["Direction"];

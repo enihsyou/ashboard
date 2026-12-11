@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from ashboard.models import (
     Anomalies,
     Anomaly,
+    AnomalyCharts,
     Breadth,
     BreadthBin,
     BreadthPoint,
@@ -200,7 +201,7 @@ def demo_snapshot() -> MarketSnapshot:
             if stock.change_pct and stock.change_pct > 0
             else "快速下跌",
             value=f"{stock.change_pct:+.2f}%" if stock.change_pct is not None else None,
-            quote=stock,
+            quote=stock.model_copy(update={"points": []}),
         )
         for index, stock in enumerate([*stocks, *stocks[:4]])
     ]
@@ -246,5 +247,11 @@ def demo_snapshot() -> MarketSnapshot:
         turnover=Turnover(feed=feed, points=turnover_points),
         funding=Funding(feed=feed, current=current_flow, points=funding_points),
         rankings=Rankings(feed=feed, rising=stocks[:5], falling=stocks[5:]),
-        anomalies=Anomalies(feed=feed, items=events),
+        anomalies=Anomalies(
+            feed=feed, trade_date=date.date().isoformat(), items=events
+        ),
+        anomaly_charts=AnomalyCharts(
+            trade_date=date.date().isoformat(),
+            points={stock.symbol: stock.points for stock in stocks},
+        ),
     )

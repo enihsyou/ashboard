@@ -88,15 +88,31 @@ def make_quote(
     )
 
 
-def domestic_indexes(client: TdxClient, feed: Feed, mac: MacClient) -> list[Quote]:
+def domestic_quotes(client: TdxClient) -> list[Quote]:
     codes = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
     quotes = request(
         "index quotes", lambda: client.quotes.get_snapshots(codes, on_missing="skip")
     )
     by_code = {quote.full_code: quote for quote in quotes or []}
+    return [
+        make_quote(
+            symbol,
+            name,
+            market,
+            last=row.last_price,
+            previous=row.pre_close_price,
+            points=[],
+            currency="CNY",
+            feed=Feed(),
+        )
+        for symbol, name, market in DOMESTIC_INDEXES
+        if (row := by_code.get(symbol)) is not None
+    ]
+
+
+def domestic_charts(client: TdxClient, mac: MacClient, feed: Feed) -> list[Quote]:
     indexes: list[Quote] = []
     for symbol, name, market in DOMESTIC_INDEXES:
-        row = by_code.get(symbol)
         series = request(
             symbol,
             lambda symbol=symbol: client.bars.get(
@@ -155,23 +171,17 @@ def domestic_indexes(client: TdxClient, feed: Feed, mac: MacClient) -> list[Quot
                 }
                 for point in points:
                     point.momentum = momentum.get(point.time)
-        indexes.append(
-            make_quote(
-                symbol,
-                name,
-                market,
-                last=row.last_price if row else 0,
-                previous=row.pre_close_price if row else 0,
-                points=points,
-                currency="CNY",
-                feed=feed
-                if row and points
-                else Feed(
-                    status="partial" if row or points else "unavailable",
-                    as_of=feed.as_of,
-                ),
+        if points:
+            indexes.append(
+                Quote(
+                    symbol=symbol,
+                    name=name,
+                    market=market,
+                    currency="CNY",
+                    points=points,
+                    feed=feed,
+                )
             )
-        )
     return indexes
 
 

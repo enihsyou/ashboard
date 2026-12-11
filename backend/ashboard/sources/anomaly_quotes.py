@@ -1,21 +1,27 @@
+from datetime import date
+
 from eltdx import TdxClient
 
-from ashboard.models import Anomalies, Feed
+from ashboard.models import Anomalies, Feed, PricePoint
 from ashboard.sources.quotes import make_quote, price_points, request
 
 RECENT_STOCK_LIMIT = 16
 EXCHANGES = {"sh": "沪", "sz": "深", "bj": "京"}
 
 
-def with_anomaly_quotes(
-    client: TdxClient, anomalies: Anomalies, feed: Feed
-) -> Anomalies:
-    names = {}
+def recent_stock_names(anomalies: Anomalies) -> dict[str, str]:
+    names: dict[str, str] = {}
     for item in anomalies.items:
         if item.kind == "stock":
             names.setdefault(item.symbol, item.name)
         if len(names) == RECENT_STOCK_LIMIT:
             break
+    return names
+
+
+def with_anomaly_quotes(
+    client: TdxClient, anomalies: Anomalies, names: dict[str, str], feed: Feed
+) -> Anomalies:
     if not names:
         return anomalies
 
@@ -26,13 +32,6 @@ def with_anomaly_quotes(
     if not snapshots:
         return anomalies
 
-    minutes = (
-        request(
-            "anomaly intraday",
-            lambda: client.minutes.today([row.full_code for row in snapshots]),
-        )
-        or {}
-    )
     quotes = {
         row.full_code: make_quote(
             row.full_code,
@@ -40,7 +39,7 @@ def with_anomaly_quotes(
             EXCHANGES[row.full_code[:2]],
             last=row.last_price,
             previous=row.pre_close_price,
-            points=price_points(minutes.get(row.full_code)),
+            points=[],
             feed=feed,
             currency="CNY",
         )
@@ -56,3 +55,16 @@ def with_anomaly_quotes(
             ]
         }
     )
+
+
+def anomaly_price_points(
+    client: TdxClient, trade_date: date, symbols: tuple[str, ...]
+) -> dict[str, list[PricePoint]] | None:
+    minutes = request("anomaly intraday", lambda: client.minutes.today(symbols))
+    if minutes is None:
+        return None
+    return {
+        symbol: price_points(series)
+        for symbol, series in minutes.items()
+        if series.trading_date is None or series.trading_date == trade_date
+    }

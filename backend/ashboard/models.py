@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict
 
 Availability = Literal["live", "partial", "unavailable", "delayed", "closed"]
 Direction = Literal["up", "down", "neutral"]
+MarketPhase = Literal["preopen", "open", "break", "closed", "unknown"]
 
 
 class ResponseModel(BaseModel):
@@ -55,13 +56,21 @@ class BreadthBin(ResponseModel):
     direction: Direction
 
 
-class Breadth(ResponseModel):
+class BreadthCounts(ResponseModel):
     feed: Feed = Feed()
-    distribution_feed: Feed = Feed()
     up: int | None = None
     down: int | None = None
     flat: int | None = None
     sentiment: str | None = None
+
+
+class BreadthDistribution(ResponseModel):
+    feed: Feed = Feed()
+    bins: list[BreadthBin] = []
+
+
+class Breadth(BreadthCounts):
+    distribution_feed: Feed = Feed()
     points: list[BreadthPoint] = []
     bins: list[BreadthBin] = []
 
@@ -119,14 +128,20 @@ class Anomaly(ResponseModel):
 
 class Anomalies(ResponseModel):
     feed: Feed = Feed()
+    trade_date: str | None = None
     items: list[Anomaly] = []
+
+
+class AnomalyCharts(ResponseModel):
+    trade_date: str | None = None
+    points: dict[str, list[PricePoint]] = {}
 
 
 class MarketSnapshot(ResponseModel):
     source: str
     generated_at: datetime
     trade_date: str | None = None
-    phase: Literal["preopen", "open", "break", "closed", "unknown"] = "unknown"
+    phase: MarketPhase = "unknown"
     demo: bool = False
     indexes: list[Quote] = []
     apac: list[Quote] = []
@@ -136,3 +151,23 @@ class MarketSnapshot(ResponseModel):
     funding: Funding = Funding()
     rankings: Rankings = Rankings()
     anomalies: Anomalies = Anomalies()
+    anomaly_charts: AnomalyCharts = AnomalyCharts()
+
+
+class MarketUpdate(BaseModel):
+    generated_at: datetime | None = None
+    trade_date: str | None = None
+    phase: MarketPhase | None = None
+    index_quotes: list[Quote] | None = None
+    index_charts: list[Quote] | None = None
+    hong_kong: Quote | None = None
+    apac: list[Quote] | None = None
+    globals: list[Quote] | None = None
+    breadth_counts: BreadthCounts | None = None
+    breadth_points: list[BreadthPoint] | None = None
+    breadth_distribution: BreadthDistribution | None = None
+    turnover: Turnover | None = None
+    funding: Funding | None = None
+    rankings: Rankings | None = None
+    anomalies: Anomalies | None = None
+    anomaly_charts: AnomalyCharts | None = None

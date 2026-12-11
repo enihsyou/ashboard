@@ -2,15 +2,17 @@
 
 import json
 
-from ashboard.models import MarketSnapshot
+from ashboard.models import MarketSnapshot, MarketUpdate
 
 
 def openapi_schema() -> dict:
-    schema = MarketSnapshot.model_json_schema(
-        mode="serialization", ref_template="#/components/schemas/{model}"
-    )
-    schemas = schema.pop("$defs")
-    schemas["MarketSnapshot"] = schema
+    schemas = {}
+    for model in (MarketSnapshot, MarketUpdate):
+        schema = model.model_json_schema(
+            mode="serialization", ref_template="#/components/schemas/{model}"
+        )
+        schemas.update(schema.pop("$defs"))
+        schemas[model.__name__] = schema
 
     # Direction and availability are also used independently in the browser.
     aliases = {

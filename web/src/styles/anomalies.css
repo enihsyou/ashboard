@@ -6,8 +6,7 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--rule) transparent;
+  scrollbar-width: none;
 }
 
 .anomaly-list li {
@@ -49,6 +48,17 @@
   align-items: center;
   min-width: 0;
   text-align: center;
+}
+
+@keyframes anomaly-chart-reveal {
+  from { clip-path: inset(0 100% 0 0); }
+  to { clip-path: inset(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .anomaly-chart-reveal .charts-svg {
+    animation: anomaly-chart-reveal 250ms ease-out forwards;
+  }
 }
 
 .anomaly-change,

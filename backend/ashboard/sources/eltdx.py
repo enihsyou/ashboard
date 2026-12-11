@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from datetime import date, datetime
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -10,21 +11,26 @@ from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.models.money_flow import MoneyFlowBlock
 
 from ashboard.models import (
-    Anomalies,
-    Breadth,
-    BreadthBin,
+    AnomalyCharts,
+    BreadthCounts,
+    BreadthDistribution,
     Feed,
     FlowValues,
     Funding,
-    MarketSnapshot,
+    MarketUpdate,
     Turnover,
 )
-from ashboard.sources.anomaly_quotes import with_anomaly_quotes
+from ashboard.sources.anomaly_quotes import (
+    anomaly_price_points,
+    recent_stock_names,
+    with_anomaly_quotes,
+)
 from ashboard.sources.quotes import (
     ASIA,
     GLOBAL,
     NQ_FUTURE,
-    domestic_indexes,
+    domestic_charts,
+    domestic_quotes,
     external_quote,
     free_float_shares,
     hang_seng_tech,
@@ -46,135 +52,252 @@ SHANGHAI = ZoneInfo("Asia/Shanghai")
 MARKET_INDEX = "sh880001"
 
 
+def market_feed(now: datetime, last_minute: datetime | None) -> Feed:
+    phase = trading_phase(now, last_minute)
+    closed = phase in {"closed", "preopen"} or (
+        last_minute is not None and last_minute.date() != now.date()
+    )
+    return Feed(
+        status="closed" if closed else "live",
+        scope=MARKET_SCOPE,
+        as_of=last_minute if closed else now,
+    )
+
+
 class EltdxSource:
     def __init__(self) -> None:
-        self.client: TdxClient | None = None
-        self.mac: MacClient | None = None
-        self.external: ExTdxClient | None = None
+        self._mainland: dict[str, TdxClient] = {}
+        self._mac: dict[str, MacClient] = {}
+        self._external: dict[str, ExTdxClient] = {}
+        self._session: tuple[datetime | None, date | None] = (None, None)
         self.events = EventWindow()
         self._distribution_session: date | None = None
         self._distribution_expiry = 0.0
-        self._distribution: list[BreadthBin] = []
-        self._distribution_feed = Feed()
         self._share_session: date | None = None
         self._share_expiry = 0.0
         self._shares: dict[str, float] = {}
-        self._anomalies: Anomalies | None = None
         self._anomaly_expiry = 0.0
+        self._anomaly_chart_target: tuple[date, tuple[str, ...]] | None = None
+        self._last_anomaly_chart_target: tuple[date, tuple[str, ...]] | None = None
+        self._anomaly_chart_expiry = 0.0
+
+    def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
+        return {
+            "index quotes": (1, self._index_quotes),
+            "breadth counts": (1, self._breadth_counts),
+            "market history": (5, self._market_history),
+            "index charts": (5, self._index_charts),
+            "Hong Kong": (5, self._hong_kong),
+            "distribution": (15, self._distribution),
+            "rankings": (5, self._rankings),
+            "anomalies": (5, self._anomalies),
+            "anomaly charts": (1, self._anomaly_charts),
+            "funding": (15, self._funding),
+            "global": (30, self._global),
+        }
+
+    def _tdx_client(self, section: str) -> TdxClient:
+        if section not in self._mainland:
+            self._mainland[section] = TdxClient.from_hosts(timeout=3, probe_hosts=False)
+        return self._mainland[section]
+
+    def _mac_client(self, section: str) -> MacClient:
+        if section not in self._mac:
+            self._mac[section] = MacClient(timeout=3)
+        return self._mac[section]
+
+    def _external_client(self, section: str) -> ExTdxClient:
+        if section not in self._external:
+            self._external[section] = ExTdxClient(timeout=3)
+        return self._external[section]
 
     def close(self) -> None:
-        for client in (self.client, self.mac, self.external):
-            if client is not None:
-                request("close", client.close)
+        for client in (
+            *self._mainland.values(),
+            *self._mac.values(),
+            *self._external.values(),
+        ):
+            request("close", client.close)
+        self._mainland.clear()
+        self._mac.clear()
+        self._external.clear()
 
-    def read(self) -> MarketSnapshot:
-        if self.client is None:
-            self.client = TdxClient.from_hosts(timeout=3, probe_hosts=False)
-        if self.mac is None:
-            self.mac = MacClient(timeout=3)
-        if self.external is None:
-            self.external = ExTdxClient(timeout=3)
-        client, mac, external = self.client, self.mac, self.external
+    def _index_quotes(self) -> MarketUpdate | None:
+        quotes = domestic_quotes(self._tdx_client("index quotes"))
+        if not quotes:
+            return None
+        last_minute, _ = self._session
+        feed = market_feed(datetime.now(SHANGHAI), last_minute)
+        for quote in quotes:
+            quote.feed = feed
+        return MarketUpdate(index_quotes=quotes)
 
-        now = datetime.now(SHANGHAI)
+    def _breadth_counts(self) -> MarketUpdate | None:
+        client = self._tdx_client("breadth counts")
         summary = request("market statistics", client.helpers.market_stat)
+        if summary is None:
+            return None
+        last_minute, _ = self._session
+        feed = market_feed(datetime.now(SHANGHAI), last_minute)
+        return MarketUpdate(
+            breadth_counts=BreadthCounts(
+                feed=feed,
+                up=summary.up_count,
+                down=summary.down_count,
+                flat=summary.neutral_count,
+            )
+        )
+
+    def _market_history(self) -> MarketUpdate:
+        client = self._tdx_client("market history")
         series = request(
             "market minute bars",
             lambda: client.bars.get(
                 MARKET_INDEX, period="1min", kind="index", count=500
             ),
         )
-        today, previous = latest_session(series.bars if series is not None else ())
-        last_minute = today[-1].time.astimezone(SHANGHAI) if today else None
-        trade_date = last_minute.date() if last_minute is not None else None
-        prior_date = previous[-1].time.date() if previous else None
-        phase = trading_phase(now, last_minute)
-        closed = phase in {"closed", "preopen"} or (
-            trade_date is not None and trade_date != now.date()
+        now = datetime.now(SHANGHAI)
+        if series is None or not series.bars:
+            return MarketUpdate(phase=trading_phase(now, self._session[0]))
+        today, previous = latest_session(series.bars)
+        last_minute = today[-1].time.astimezone(SHANGHAI)
+        self._session = (last_minute, previous[-1].time.date() if previous else None)
+        chart_feed = market_feed(now, last_minute).model_copy(
+            update={"as_of": last_minute}
         )
-        as_of = last_minute if closed else now if trade_date is not None else None
-        market_feed = Feed(
-            status="closed" if closed else "live", scope=MARKET_SCOPE, as_of=as_of
-        )
-        chart_feed = (
-            market_feed.model_copy(update={"as_of": last_minute}) if today else Feed()
-        )
-        breadth = breadth_points(today)
-        bins, distribution_feed = self._read_distribution(mac, trade_date, market_feed)
-        shares = self._read_free_float(client, trade_date, prior_date)
-        anomalies = self._read_anomalies(
-            client, mac, trade_date, now, market_feed, closed=closed
+        return MarketUpdate(
+            trade_date=last_minute.date().isoformat(),
+            phase=trading_phase(now, last_minute),
+            breadth_points=breadth_points(today),
+            turnover=Turnover(feed=chart_feed, points=turnover_points(today, previous)),
         )
 
-        return MarketSnapshot(
-            source="eltdx",
-            generated_at=datetime.now(SHANGHAI),
-            trade_date=trade_date.isoformat() if trade_date is not None else None,
-            phase=phase,
-            indexes=[
-                *domestic_indexes(client, market_feed, mac),
-                hang_seng_tech(external),
-            ],
+    def _index_charts(self) -> MarketUpdate | None:
+        last_minute, _ = self._session
+        feed = market_feed(datetime.now(SHANGHAI), last_minute)
+        charts = domestic_charts(
+            self._tdx_client("index charts"), self._mac_client("index charts"), feed
+        )
+        return MarketUpdate(index_charts=charts) if charts else None
+
+    def _hong_kong(self) -> MarketUpdate:
+        return MarketUpdate(
+            hong_kong=hang_seng_tech(self._external_client("Hong Kong"))
+        )
+
+    def _distribution(self) -> MarketUpdate | None:
+        last_minute, _ = self._session
+        trade_date = last_minute.date() if last_minute is not None else None
+        now = monotonic()
+        if trade_date == self._distribution_session and now < self._distribution_expiry:
+            return None
+        mac = self._mac_client("distribution")
+        quotes = request(
+            "A-share distribution",
+            lambda: mac.get_stock_quotes_list(
+                Category.A,
+                count=6_400,
+                sort_type=SortType.CODE,
+                sort_order=SortOrder.ASC,
+                fields=[FieldBit.PRE_CLOSE, FieldBit.CLOSE, FieldBit.VOL],
+            ),
+        )
+        feed = market_feed(datetime.now(SHANGHAI), last_minute)
+        self._distribution_session = trade_date
+        self._distribution_expiry = now + (240 if feed.status == "closed" else 15)
+        if not quotes:
+            return MarketUpdate(breadth_distribution=BreadthDistribution())
+        complete = {row.market for row in quotes} == {0, 1, 2} and len(quotes) < 6_400
+        if not complete:
+            feed = Feed(status="partial", as_of=feed.as_of)
+        return MarketUpdate(
+            breadth_distribution=BreadthDistribution(
+                feed=feed, bins=percent_bins(quotes)
+            )
+        )
+
+    def _rankings(self) -> MarketUpdate:
+        client = self._tdx_client("rankings")
+        last_minute, prior_date = self._session
+        trade_date = last_minute.date() if last_minute is not None else None
+        shares = self._read_free_float(client, trade_date, prior_date)
+        feed = market_feed(datetime.now(SHANGHAI), last_minute)
+        return MarketUpdate(
+            rankings=ranking(self._mac_client("rankings"), client, shares, feed)
+        )
+
+    def _anomalies(self) -> MarketUpdate | None:
+        last_minute, _ = self._session
+        if last_minute is None:
+            return None
+        trade_date = last_minute.date()
+        checked_at = monotonic()
+        if trade_date == self.events.session and checked_at < self._anomaly_expiry:
+            return None
+        now = datetime.now(SHANGHAI)
+        feed = market_feed(now, last_minute)
+        closed = feed.status == "closed"
+        mac = self._mac_client("anomalies")
+        events = self.events.read(mac, trade_date, now, closed=closed)
+        events.trade_date = trade_date.isoformat()
+        names = recent_stock_names(events)
+        self._anomaly_chart_target = (trade_date, tuple(sorted(names)))
+        anomalies = with_anomaly_quotes(
+            self._tdx_client("anomalies"), events, names, feed
+        )
+        self._anomaly_expiry = checked_at + (120 if closed else 5)
+        return MarketUpdate(anomalies=anomalies)
+
+    def _anomaly_charts(self) -> MarketUpdate | None:
+        target = self._anomaly_chart_target
+        last_minute, _ = self._session
+        if target is None or last_minute is None or target[0] != last_minute.date():
+            return None
+        checked_at = monotonic()
+        if (
+            target == self._last_anomaly_chart_target
+            and checked_at < self._anomaly_chart_expiry
+        ):
+            return None
+        trade_date, symbols = target
+        feed = market_feed(datetime.now(SHANGHAI), last_minute)
+        self._last_anomaly_chart_target = target
+        self._anomaly_chart_expiry = checked_at + (
+            120 if feed.status == "closed" else 5
+        )
+        points = (
+            anomaly_price_points(
+                self._tdx_client("anomaly charts"), trade_date, symbols
+            )
+            if symbols
+            else {}
+        )
+        if points is None:
+            return None
+        return MarketUpdate(
+            anomaly_charts=AnomalyCharts(
+                trade_date=trade_date.isoformat(), points=points
+            )
+        )
+
+    def _funding(self) -> MarketUpdate | None:
+        last_minute, _ = self._session
+        if last_minute is None:
+            return None
+        feed = market_feed(datetime.now(SHANGHAI), last_minute)
+        return MarketUpdate(
+            funding=read_funding(self._tdx_client("funding"), last_minute.date(), feed)
+        )
+
+    def _global(self) -> MarketUpdate:
+        client = self._external_client("global")
+        return MarketUpdate(
             apac=[unavailable_quote(instrument) for instrument in ASIA],
             globals=[
-                *(external_quote(external, instrument) for instrument in GLOBAL),
+                *(external_quote(client, instrument) for instrument in GLOBAL),
                 unavailable_quote(NQ_FUTURE),
             ],
-            breadth=Breadth(
-                feed=market_feed if summary is not None or breadth else Feed(),
-                distribution_feed=distribution_feed,
-                up=summary.up_count
-                if summary is not None
-                else breadth[-1].up
-                if breadth
-                else None,
-                down=summary.down_count
-                if summary is not None
-                else breadth[-1].down
-                if breadth
-                else None,
-                flat=summary.neutral_count if summary is not None else None,
-                points=breadth,
-                bins=bins,
-            ),
-            turnover=Turnover(feed=chart_feed, points=turnover_points(today, previous)),
-            funding=read_funding(client, trade_date, market_feed),
-            rankings=ranking(mac, client, shares, market_feed),
-            anomalies=anomalies,
         )
-
-    def _read_distribution(
-        self, mac: MacClient, trade_date: date | None, market_feed: Feed
-    ) -> tuple[list[BreadthBin], Feed]:
-        now = monotonic()
-        if trade_date != self._distribution_session or now >= self._distribution_expiry:
-            quotes = request(
-                "A-share distribution",
-                lambda: mac.get_stock_quotes_list(
-                    Category.A,
-                    count=6_400,
-                    sort_type=SortType.CODE,
-                    sort_order=SortOrder.ASC,
-                    fields=[FieldBit.PRE_CLOSE, FieldBit.CLOSE, FieldBit.VOL],
-                ),
-            )
-            self._distribution_session = trade_date
-            self._distribution_expiry = now + (
-                240 if market_feed.status == "closed" else 15
-            )
-            self._distribution = percent_bins(quotes) if quotes else []
-            if quotes:
-                complete = {row.market for row in quotes} == {0, 1, 2} and len(
-                    quotes
-                ) < 6_400
-                self._distribution_feed = Feed(
-                    status=market_feed.status if complete else "partial",
-                    scope=MARKET_SCOPE if complete else None,
-                    as_of=market_feed.as_of,
-                )
-            else:
-                self._distribution_feed = Feed()
-        return self._distribution, self._distribution_feed
 
     def _read_free_float(
         self, client: TdxClient, session: date | None, previous: date | None
@@ -193,29 +316,6 @@ class EltdxSource:
             self._share_expiry = now + (3_600 if self._shares else 300)
             self._share_session = session
         return self._shares
-
-    def _read_anomalies(
-        self,
-        client: TdxClient,
-        mac: MacClient,
-        session: date | None,
-        now: datetime,
-        feed: Feed,
-        *,
-        closed: bool,
-    ) -> Anomalies:
-        if session is None:
-            return Anomalies()
-        checked_at = monotonic()
-        if (
-            session != self.events.session
-            or checked_at >= self._anomaly_expiry
-            or self._anomalies is None
-        ):
-            events = self.events.read(mac, session, now, closed=closed)
-            self._anomalies = with_anomaly_quotes(client, events, feed)
-            self._anomaly_expiry = checked_at + (120 if closed else 5)
-        return self._anomalies
 
 
 def read_funding(client: TdxClient, session: date | None, market_feed: Feed) -> Funding:

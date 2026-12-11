@@ -50,7 +50,7 @@ export function App() {
             />
             <MarketIndexes snapshot={snapshot} />
           </div>
-          <ShanghaiPanel quote={snapshot?.indexes[0]} />
+          <ShanghaiPanel quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')} />
           <div className="market-analysis">
             <BreadthPanel data={snapshot?.breadth} />
             <TurnoverPanel turnover={snapshot?.turnover} />
@@ -59,7 +59,7 @@ export function App() {
             <RankingsPanel data={snapshot?.rankings} />
             <FundingPanel data={snapshot?.funding} />
           </div>
-          <AnomaliesPanel data={snapshot?.anomalies} />
+          <AnomaliesPanel data={snapshot?.anomalies} charts={snapshot?.anomaly_charts} />
         </div>
       </div>
     </main>

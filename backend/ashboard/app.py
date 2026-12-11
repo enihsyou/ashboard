@@ -12,9 +12,12 @@ from ashboard.demo import demo_snapshot
 from ashboard.models import MarketSnapshot
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
+from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
 
 source = EltdxSource()
-market = MarketService(source, "eltdx")
+market = MarketService(
+    source, "eltdx", (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1])
+)
 demo_market = demo_snapshot()
 
 
@@ -41,11 +44,16 @@ async def snapshot(demo: bool = False) -> MarketSnapshot:
 @app.get("/api/events", response_class=EventSourceResponse)
 async def events(demo: bool = False) -> AsyncIterator[ServerSentEvent]:
     current = demo_market if demo else market.snapshot
+    revision = market.revision
+    yield ServerSentEvent(raw_data=current.model_dump_json(), event="snapshot")
+    if demo:
+        await asyncio.Future()
     while True:
-        yield ServerSentEvent(raw_data=current.model_dump_json(), event="snapshot")
-        if demo:
-            await asyncio.Future()
-        current = await market.after(current)
+        revision, update = await market.after(revision)
+        yield ServerSentEvent(
+            raw_data=update.model_dump_json(include=update.model_fields_set),
+            event="update",
+        )
 
 
 dist = Path("web/dist").resolve()
