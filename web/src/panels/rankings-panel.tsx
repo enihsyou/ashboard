@@ -1,8 +1,8 @@
 import { useId, useLayoutEffect, useRef } from 'react'
 import { Sparkline } from '../charts'
-import type { Feed, Quote, Rankings } from '../contract'
+import type { LoadState, Quote, Rankings } from '../contract'
 import { copy } from '../copy'
-import { formatAmount, formatDelta, formatPercent, tone } from '../presentation'
+import { feedLabel, formatAmount, formatDelta, formatPercent, tone } from '../presentation'
 import { Empty, Panel } from './shared'
 
 function RankRow({
@@ -22,6 +22,7 @@ function RankRow({
       <div className="rank-chart">
         <Sparkline
           points={quote.points}
+          chartState={quote.chart_state}
           previousClose={quote.previous_close}
           label={`${quote.name}分时`}
           compact
@@ -44,12 +45,12 @@ function RankGroup({
   title,
   direction,
   rows,
-  feed,
+  state,
 }: {
   title: string
   direction: 'positive' | 'negative'
   rows?: Quote[]
-  feed?: Feed
+  state?: LoadState
 }) {
   const list = useRef<HTMLOListElement>(null)
   const previousPositions = useRef<Map<string, { index: number; top: number }>>(undefined)
@@ -94,21 +95,29 @@ function RankGroup({
               rank={reversed ? displayed.length - index : index + 1} direction={direction} />
           ))}
         </ol>
-      ) : <Empty feed={feed} />}
+      ) : <Empty state={state} />}
     </section>
   )
 }
 
 export function RankingsPanel({ data }: { data?: Rankings }) {
+  const hasRows = Boolean(data?.rising.length || data?.falling.length)
   return (
-    <Panel title={copy.rates.title} feed={data?.feed} className="rankings-panel">
-      {Boolean(data?.rising.length || data?.falling.length) && (
-        <div className="rank-columns" aria-hidden="true">
-          <span /> <span /> <span /> <span>涨速</span> <span>涨跌幅</span>
-        </div>
+    <Panel
+      title={<span title={feedLabel(data?.feed) || undefined}>{copy.rates.title}</span>}
+      feed={data?.feed}
+      delayAsOf={hasRows ? data?.feed.as_of : undefined}
+      meta={hasRows ? '' : undefined}
+      headerEnd={hasRows && (
+        <>
+          <span className="rank-column" aria-hidden="true">涨速</span>
+          <span className="rank-column" aria-hidden="true">涨跌幅</span>
+        </>
       )}
-      <RankGroup title={copy.rates.topGainers} direction="positive" rows={data?.rising} feed={data?.feed} />
-      <RankGroup title={copy.rates.topLosers} direction="negative" rows={data?.falling} feed={data?.feed} />
+      className="rankings-panel"
+    >
+      <RankGroup title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} />
+      <RankGroup title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} />
     </Panel>
   )
 }

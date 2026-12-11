@@ -2,8 +2,14 @@ export interface TimedPoint {
   time: string;
 }
 
+export interface MarketTimeAxis {
+  sessions: readonly (readonly [start: number, end: number])[];
+  minutes: readonly number[];
+}
+
 const morningOpen = 9 * 60 + 30;
 const afternoonOpen = 13 * 60;
+const minutesPerDay = 24 * 60;
 export const tradingSessions = {
   mainland: { morningMinutes: 120, duration: 240, close: "15:00" },
   hongKong: { morningMinutes: 150, duration: 330, close: "16:00" },
@@ -12,6 +18,51 @@ export type TradingSession = keyof typeof tradingSessions;
 
 export function minuteOfDay(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+}
+
+export function beijingTime(minute: number): string {
+  const withinDay = ((minute % minutesPerDay) + minutesPerDay) % minutesPerDay;
+  const hours = String(Math.floor(withinDay / 60)).padStart(2, "0");
+  const minutes = String(withinDay % 60).padStart(2, "0");
+  return `${hours}:${minutes}`;
+}
+
+export function outsideMainlandHours(from: number, to: number): [number, number][] {
+  const dimmed: [number, number][] = [];
+  let cursor = from;
+  for (let day = Math.floor(from / minutesPerDay) * minutesPerDay; day < to; day += minutesPerDay) {
+    for (const [open, close] of [[morningOpen, 11 * 60 + 30], [afternoonOpen, 15 * 60]] as const) {
+      const start = day + open;
+      const end = day + close;
+      if (end <= cursor || start >= to) continue;
+      if (cursor < start) dimmed.push([cursor, start]);
+      cursor = Math.min(end, to);
+    }
+  }
+  if (cursor < to) dimmed.push([cursor, to]);
+  return dimmed;
+}
+
+export function marketTimeLayout({ sessions, minutes }: MarketTimeAxis) {
+  const start = sessions[0]?.[0];
+  const end = sessions.at(-1)?.[1];
+  if (start === undefined || end === undefined) return undefined;
+
+  // Project both prices and background ranges onto the same trading-minute axis.
+  const project = (minute: number) => sessions.reduce(
+    (total, [open, close]) => total + Math.max(0, Math.min(minute, close) - open), 0,
+  );
+  const overnight = (minutes.at(-1) ?? Infinity) <= end - minutesPerDay;
+  return {
+    start,
+    end,
+    duration: project(end),
+    positions: minutes.map((minute) => project(overnight ? minute + minutesPerDay : minute)),
+    dividers: sessions.slice(1).map(([open]) => project(open)),
+    dimmed: outsideMainlandHours(start, end)
+      .map(([from, to]) => [project(from), project(to)] as const)
+      .filter(([from, to]) => from < to),
+  };
 }
 
 export function timePositions(points: readonly TimedPoint[], session?: TradingSession): number[] {
@@ -31,7 +82,7 @@ export function timePositions(points: readonly TimedPoint[], session?: TradingSe
   let dayOffset = 0;
   return points.map(({ time }) => {
     const minute = minuteOfDay(time);
-    if (minute < previousMinute) dayOffset += 24 * 60;
+    if (minute < previousMinute) dayOffset += minutesPerDay;
     previousMinute = minute;
     return dayOffset + minute;
   });

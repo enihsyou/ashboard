@@ -5,7 +5,7 @@ from collections.abc import Callable, Sequence
 from datetime import date, datetime, timedelta
 from io import BytesIO
 from math import isfinite
-from typing import TypeVar
+from typing import TypeVar, cast
 from zipfile import BadZipFile, ZipFile
 from zoneinfo import ZoneInfo
 
@@ -14,6 +14,7 @@ from eltdx.exceptions import EltdxError, ResourceFormatError
 from eltdx.mac.bitmap import FieldBit, PresetField
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.mac.models import MacQuoteField
+from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
 from ashboard.models import Feed, PricePoint, Quote, Rankings
@@ -90,8 +91,12 @@ def make_quote(
 
 def domestic_quotes(client: TdxClient) -> list[Quote]:
     codes = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
-    quotes = request(
-        "index quotes", lambda: client.quotes.get_snapshots(codes, on_missing="skip")
+    quotes = cast(
+        list[QuoteSnapshot] | None,
+        request(
+            "index quotes",
+            lambda: client.quotes.get_snapshots(codes, on_missing="skip"),
+        ),
     )
     by_code = {quote.full_code: quote for quote in quotes or []}
     return [
@@ -171,23 +176,32 @@ def domestic_charts(client: TdxClient, mac: MacClient, feed: Feed) -> list[Quote
                 }
                 for point in points:
                     point.momentum = momentum.get(point.time)
-        if points:
-            indexes.append(
-                Quote(
-                    symbol=symbol,
-                    name=name,
-                    market=market,
-                    currency="CNY",
-                    points=points,
-                    feed=feed,
-                )
+        indexes.append(
+            Quote(
+                symbol=symbol,
+                name=name,
+                market=market,
+                currency="CNY",
+                points=points,
+                chart_state="ready" if points else "failed",
+                feed=feed,
             )
+        )
     return indexes
 
 
-def unavailable_quote(instrument: tuple[int, str, str, str, str | None]) -> Quote:
+def unavailable_quote(
+    instrument: tuple[int, str, str, str, str | None], *, failed: bool = False
+) -> Quote:
     _, symbol, name, market, currency = instrument
-    return Quote(symbol=symbol, name=name, market=market, currency=currency)
+    return Quote(
+        symbol=symbol,
+        name=name,
+        market=market,
+        currency=currency,
+        chart_state="failed" if failed else "ready",
+        feed=Feed(status="unavailable" if failed else "partial"),
+    )
 
 
 def external_quote(
@@ -196,7 +210,7 @@ def external_quote(
     venue, symbol, name, market, currency = instrument
     quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
-        return unavailable_quote(instrument)
+        return unavailable_quote(instrument, failed=quote is None)
     rows = request(symbol, lambda: client.get_minute_time_data(venue, symbol))
     points = [
         PricePoint(time=f"{row.hour % 24:02}:{row.minute:02}", price=row.price)
@@ -358,6 +372,8 @@ def ranking(
         feed=Feed(status=status, scope=MARKET_SCOPE, as_of=feed.as_of),
         rising=rank_quotes(client, top or [], shares, feed, rising=True),
         falling=rank_quotes(client, bottom or [], shares, feed, rising=False),
+        rising_state="failed" if top is None else "ready",
+        falling_state="failed" if bottom is None else "ready",
     )
 
 
@@ -385,9 +401,11 @@ def rank_quotes(
     candidates.sort(key=lambda candidate: (direction * candidate[1], candidate[2]))
     result: list[Quote] = []
     for row, speed, symbol in candidates[:5]:
-        points = price_points(
-            request(symbol, lambda symbol=symbol: client.minutes.today(symbol))
+        minutes = request(
+            symbol,
+            lambda symbol=symbol: cast(MinuteSeries, client.minutes.today(symbol)),
         )
+        points = price_points(minutes)
         free_float = shares.get(symbol)
         lots = float(row.fields.get("vol", 0))
         amount = float(row.fields.get("amount", 0))
@@ -399,6 +417,7 @@ def rank_quotes(
                 last=float(row.fields.get("close", 0)),
                 previous=float(row.fields.get("pre_close", 0)),
                 points=points,
+                chart_state="failed" if minutes is None else "ready",
                 feed=feed if points else Feed(status="partial", as_of=feed.as_of),
                 speed_pct=speed,
                 amount=amount if isfinite(amount) else None,

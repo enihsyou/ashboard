@@ -7,7 +7,7 @@ export interface components {
         Anomalies: {
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -73,7 +73,7 @@ export interface components {
         Breadth: {
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -101,7 +101,7 @@ export interface components {
             sentiment: string | null;
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -112,6 +112,12 @@ export interface components {
              * @default []
              */
             points: components["schemas"]["BreadthPoint"][];
+            /**
+             * Points State
+             * @default loading
+             * @enum {string}
+             */
+            points_state: "loading" | "failed" | "ready";
             /**
              * Bins
              * @default []
@@ -145,10 +151,10 @@ export interface components {
         Feed: {
             /**
              * Status
-             * @default unavailable
+             * @default loading
              * @enum {string}
              */
-            status: "live" | "partial" | "unavailable" | "delayed" | "closed";
+            status: "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
             /**
              * Scope
              * @default null
@@ -208,7 +214,7 @@ export interface components {
         Funding: {
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -302,7 +308,7 @@ export interface components {
             market: string | null;
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -313,12 +319,18 @@ export interface components {
              * @default []
              */
             points: components["schemas"]["PricePoint"][];
+            /**
+             * Chart State
+             * @default loading
+             * @enum {string}
+             */
+            chart_state: "loading" | "failed" | "ready";
         };
         /** Rankings */
         Rankings: {
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -334,12 +346,24 @@ export interface components {
              * @default []
              */
             falling: components["schemas"]["Quote"][];
+            /**
+             * Rising State
+             * @default loading
+             * @enum {string}
+             */
+            rising_state: "loading" | "failed" | "ready";
+            /**
+             * Falling State
+             * @default loading
+             * @enum {string}
+             */
+            falling_state: "loading" | "failed" | "ready";
         };
         /** Turnover */
         Turnover: {
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -421,7 +445,7 @@ export interface components {
              *       "feed": {
              *         "as_of": null,
              *         "scope": null,
-             *         "status": "unavailable"
+             *         "status": "loading"
              *       },
              *       "up": null,
              *       "down": null,
@@ -430,9 +454,10 @@ export interface components {
              *       "distribution_feed": {
              *         "as_of": null,
              *         "scope": null,
-             *         "status": "unavailable"
+             *         "status": "loading"
              *       },
              *       "points": [],
+             *       "points_state": "loading",
              *       "bins": []
              *     }
              */
@@ -442,7 +467,7 @@ export interface components {
              *       "feed": {
              *         "as_of": null,
              *         "scope": null,
-             *         "status": "unavailable"
+             *         "status": "loading"
              *       },
              *       "forecast": null,
              *       "points": []
@@ -454,7 +479,7 @@ export interface components {
              *       "feed": {
              *         "as_of": null,
              *         "scope": null,
-             *         "status": "unavailable"
+             *         "status": "loading"
              *       },
              *       "current": null,
              *       "points": []
@@ -466,10 +491,12 @@ export interface components {
              *       "feed": {
              *         "as_of": null,
              *         "scope": null,
-             *         "status": "unavailable"
+             *         "status": "loading"
              *       },
              *       "rising": [],
-             *       "falling": []
+             *       "falling": [],
+             *       "rising_state": "loading",
+             *       "falling_state": "loading"
              *     }
              */
             rankings: components["schemas"]["Rankings"];
@@ -478,7 +505,7 @@ export interface components {
              *       "feed": {
              *         "as_of": null,
              *         "scope": null,
-             *         "status": "unavailable"
+             *         "status": "loading"
              *       },
              *       "trade_date": null,
              *       "items": []
@@ -497,7 +524,7 @@ export interface components {
         BreadthCounts: {
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -528,7 +555,7 @@ export interface components {
         BreadthDistribution: {
             /**
              * @default {
-             *       "status": "unavailable",
+             *       "status": "loading",
              *       "scope": null,
              *       "as_of": null
              *     }
@@ -586,6 +613,11 @@ export interface components {
              * @default null
              */
             breadth_points: components["schemas"]["BreadthPoint"][] | null;
+            /**
+             * Breadth Points State
+             * @default null
+             */
+            breadth_points_state: ("loading" | "failed" | "ready") | null;
             /** @default null */
             breadth_distribution: components["schemas"]["BreadthDistribution"] | null;
             /** @default null */
@@ -601,15 +633,21 @@ export interface components {
         };
         /**
          * Status
-         * @default unavailable
+         * @default loading
          * @enum {string}
          */
-        Availability: "live" | "partial" | "unavailable" | "delayed" | "closed";
+        Availability: "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
         /**
          * Direction
          * @enum {string}
          */
         Direction: "up" | "down" | "neutral";
+        /**
+         * Chart State
+         * @default loading
+         * @enum {string}
+         */
+        LoadState: "loading" | "failed" | "ready";
     };
     responses: never;
     parameters: never;
@@ -640,3 +678,4 @@ export type BreadthDistribution = components["schemas"]["BreadthDistribution"];
 export type MarketUpdate = components["schemas"]["MarketUpdate"];
 export type Availability = components["schemas"]["Availability"];
 export type Direction = components["schemas"]["Direction"];
+export type LoadState = components["schemas"]["LoadState"];
