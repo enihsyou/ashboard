@@ -5,6 +5,12 @@
   font-weight: 400;
 }
 
+.index-meta {
+  width: fit-content;
+  max-width: 100%;
+  border-radius: 4px;
+}
+
 .empty-state {
   min-height: 24px;
   flex: 1;
@@ -26,27 +32,30 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 3px;
+  container-type: inline-size;
   margin-block: 1px 6px;
   padding-block: 5px;
   border-block: 1px solid var(--rule);
 }
 
 .breadth-summary div {
-  display: grid;
-  gap: 1px;
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
 }
 
 .breadth-summary div + div {
   border-inline-start: 1px solid var(--rule);
-  padding-inline-start: 8px;
+  padding-inline-start: 5px;
 }
 
 .breadth-summary span {
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .breadth-summary strong {
-  font-size: clamp(18px, 1.21vw, 25px);
+  font-size: clamp(16px, 6.8cqi, 25px);
   font-weight: 580;
   line-height: 1.16;
 }
