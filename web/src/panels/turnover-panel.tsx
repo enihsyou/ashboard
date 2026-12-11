@@ -1,36 +1,76 @@
+import { useEffect, useState } from 'react'
 import { TurnoverChart } from '../charts'
-import type { Turnover } from '../contract'
+import type { Turnover, TurnoverPoint } from '../contract'
 import { copy } from '../copy'
 import { formatAmount, tone } from '../presentation'
 import { useNumberFlash } from '../use-number-flash'
+import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
 const labels = copy.turnoverAndCapital
+const wholeBillions = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
 
-export function TurnoverPanel({ turnover }: { turnover?: Turnover }) {
-  const latest = turnover?.points.findLast((point) => point.today != null)
+export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tradeDate?: string | null }) {
+  const [previous, setPrevious] = useState<{ date: string; points: TurnoverPoint[] }>()
+
+  useEffect(() => {
+    if (!tradeDate) return
+    const request = new AbortController()
+    let retry: number | undefined
+    let attempts = 0
+    const load = () => {
+      attempts += 1
+      void fetch(`/api/turnover/${tradeDate}/previous`, { signal: request.signal })
+        .then(async (response) => {
+          if (!response.ok) throw new Error('Previous turnover unavailable')
+          const points = await response.json() as TurnoverPoint[]
+          if (!request.signal.aborted) setPrevious({ date: tradeDate, points })
+        })
+        .catch(() => {
+          if (!request.signal.aborted && attempts < 3) retry = window.setTimeout(load, 15_000)
+        })
+    }
+    load()
+    return () => {
+      request.abort()
+      window.clearTimeout(retry)
+    }
+  }, [tradeDate])
+
+  const points = new Map<string, TurnoverPoint>()
+  if (previous && previous.date === tradeDate) {
+    for (const point of previous.points) points.set(point.time, point)
+  }
+  for (const point of turnover?.points ?? []) {
+    points.set(point.time, { ...point, previous: points.get(point.time)?.previous ?? null })
+  }
+  const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
+  const latest = chartPoints.findLast((point) => point.today != null)
   const displayed = formatAmount(latest?.today)
   const numberRef = useNumberFlash<HTMLElement>(latest?.today, displayed)
-  const comparison = turnover?.points.findLast((point) => point.today != null && point.previous != null)
+  const comparison = chartPoints.findLast((point) => point.today != null && point.previous != null)
   const difference = comparison?.today != null && comparison.previous != null
     ? comparison.today - comparison.previous : null
-
+  const magnitude = Math.abs(difference ?? 0)
+  const shortDifference = magnitude >= 1e8 ? `${wholeBillions.format(magnitude / 1e8)}亿` : formatAmount(magnitude)
+  const forecast = turnover?.forecast == null ? undefined : `${labels.forecastLabel} ${formatAmount(turnover.forecast)}`
   return (
-    <Panel title={labels.title} feed={turnover?.feed} className="turnover-panel">
-      <div className="turnover-summary">
-        <strong ref={numberRef}>{displayed}</strong>
-        {comparison && difference != null && (
-          <span title={`较上一交易日同刻（${comparison.time}）`} className={tone(difference)}>
-            较上日同期 {formatAmount(difference, true)}
-          </span>
-        )}
-        {turnover?.forecast != null && (
-          <span className="panel-meta">{labels.forecastLabel} {formatAmount(turnover.forecast)}</span>
-        )}
-      </div>
+    <Panel
+      title={<>{labels.title}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
+        <strong ref={numberRef} title={forecast}>{displayed}</strong></>}
+      feed={turnover?.feed}
+      meta={difference != null ? '' : undefined}
+      headerEnd={difference != null && comparison && (
+        <span className={`turnover-comparison ${tone(difference)}`}
+          title={`较上一交易日同刻（${comparison.time}）${formatAmount(difference, true)}`}>
+          {difference === 0 ? '较上日持平' : `较上日 ${difference > 0 ? '+' : '-'}${shortDifference}`}
+        </span>
+      )}
+      className="turnover-panel"
+    >
       <div className="primary-chart">
-        {turnover?.points.length
-          ? <TurnoverChart points={turnover.points} />
+        {chartPoints.length
+          ? <TurnoverChart key={tradeDate} points={chartPoints} />
           : <Empty feed={turnover?.feed} />}
       </div>
     </Panel>

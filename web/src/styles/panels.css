@@ -234,22 +234,33 @@
   margin-top: 5px;
 }
 
+.turnover-panel {
+  container-type: inline-size;
+}
+
 .turnover-panel .charts-full-plot {
   min-block-size: 54px;
 }
 
-.turnover-summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0 6px;
-  min-height: 24px;
-  font-size: 12px;
+.turnover-panel .panel-title {
+  gap: 3px;
 }
 
-.turnover-summary strong {
-  font-size: 18px;
+.turnover-panel .panel-title h2 {
+  align-items: baseline;
+  gap: 4px;
+  font-size: clamp(12px, 6cqi, 15px);
+}
+
+.turnover-panel .panel-title strong {
+  font-size: clamp(13px, 6.2cqi, 18px);
   font-weight: 600;
+}
+
+.turnover-comparison {
+  margin-inline-start: auto;
+  font-size: clamp(10px, 4.5cqi, 12px);
+  white-space: nowrap;
 }
 
 .rank-group {

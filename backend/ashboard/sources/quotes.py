@@ -10,6 +10,7 @@ from zipfile import BadZipFile, ZipFile
 from zoneinfo import ZoneInfo
 
 from eltdx import ExTdxClient, MacClient, TdxClient
+from eltdx.ex.models import ExInstrumentBar
 from eltdx.exceptions import EltdxError, ResourceFormatError
 from eltdx.mac.bitmap import FieldBit, PresetField
 from eltdx.mac.enums import Category, SortOrder, SortType
@@ -18,7 +19,8 @@ from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
 from ashboard.models import Feed, PricePoint, Quote, Rankings
-from ashboard.schedule import market_schedule
+from ashboard.schedule import HONG_KONG, market_schedule
+from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
 from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, MARKET_SCOPE
 
 log = logging.getLogger(__name__)
@@ -110,19 +112,20 @@ def domestic_quotes(client: TdxClient) -> list[Quote]:
     ]
 
 
-def domestic_charts(client: TdxClient, mac: MacClient, feed: Feed) -> list[Quote]:
+def domestic_charts(
+    client: TdxClient, mac: MacClient, feed: Feed, minute_bars: MinuteBars
+) -> list[Quote]:
     indexes: list[Quote] = []
     for symbol, name, market in DOMESTIC_INDEXES:
-        series = request(
+        bars = request(
             symbol,
-            lambda symbol=symbol: client.bars.get(
-                symbol, period="1min", kind="index", count=240
-            ),
+            lambda symbol=symbol: minute_bars.read(client, symbol, count=240),
         )
         points: list[PricePoint] = []
         session = None
-        if series is not None and series.bars:
-            session = series.bars[-1].time.date()
+        loaded = bars is not None
+        if bars:
+            session = bars[-1].time.date()
             # For these indices TDX's minute volume is a scaled turnover field.
             points = [
                 PricePoint(
@@ -132,13 +135,15 @@ def domestic_charts(client: TdxClient, mac: MacClient, feed: Feed) -> list[Quote
                     if isfinite(bar.amount) and bar.amount >= 0
                     else None,
                 )
-                for bar in series.bars
+                for bar in bars
                 if bar.time.date() == session and isfinite(bar.close) and bar.close > 0
             ]
         if symbol == SHANGHAI_INDEX or not points:
             minutes = request(
-                symbol, lambda symbol=symbol: client.minutes.today(symbol)
+                symbol,
+                lambda symbol=symbol: cast(MinuteSeries, client.minutes.today(symbol)),
             )
+            loaded = loaded or minutes is not None
             if not points:
                 points = price_points(minutes)
                 session = minutes.trading_date if minutes is not None else None
@@ -178,7 +183,7 @@ def domestic_charts(client: TdxClient, mac: MacClient, feed: Feed) -> list[Quote
                 market=market,
                 currency="CNY",
                 points=points,
-                chart_state="ready" if points else "failed",
+                chart_state="ready" if loaded else "failed",
                 feed=feed,
             )
         )
@@ -186,7 +191,7 @@ def domestic_charts(client: TdxClient, mac: MacClient, feed: Feed) -> list[Quote
 
 
 def unavailable_quote(
-    instrument: tuple[int, str, str, str, str | None], *, failed: bool = False
+    instrument: tuple[int, str, str, str, str | None], *, failed: bool
 ) -> Quote:
     _, symbol, name, market, currency = instrument
     return Quote(
@@ -226,18 +231,21 @@ def external_quote(
     )
 
 
-def hang_seng_tech(client: ExTdxClient) -> Quote:
+def hang_seng_tech(
+    client: ExTdxClient, cached: dict[datetime, ExInstrumentBar]
+) -> Quote:
     venue, symbol, name, market, currency = HK_INDEX
     quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
         return unavailable_quote(HK_INDEX, failed=quote is None)
 
-    bars = request(
-        f"{symbol} minute bars",
-        lambda: client.get_instrument_bars(7, venue, symbol, count=330),
-    )
     zone = ZoneInfo("Asia/Hong_Kong")
     now = datetime.now(zone)
+    count = minute_bar_count(max(cached), now, 330, HONG_KONG) if cached else 330
+    bars = request(
+        f"{symbol} minute bars",
+        lambda: client.get_instrument_bars(7, venue, symbol, count=count),
+    )
     minute = now.replace(second=0, microsecond=0)
     # EX can append an empty bar for the next session before that session opens.
     dated_bars = [
@@ -245,11 +253,18 @@ def hang_seng_tech(client: ExTdxClient) -> Quote:
         for bar in bars or []
         if isfinite(bar.close) and bar.close > 0 and (bar.trade > 0 or bar.amount > 0)
     ]
-    dated_bars = [
+    cached.update(
         (stamp, bar)
         for stamp, bar in dated_bars
         if stamp <= minute + timedelta(minutes=1)
-    ]
+    )
+    if cached:
+        session = max(cached).date()
+        dated_bars = sorted(
+            (stamp, bar) for stamp, bar in cached.items() if stamp.date() == session
+        )
+        cached.clear()
+        cached.update(dated_bars)
     feed = Feed(status="partial")
     points: list[PricePoint] = []
     if dated_bars:
@@ -276,7 +291,6 @@ def hang_seng_tech(client: ExTdxClient) -> Quote:
                 else None,
             )
             for stamp, bar in dated_bars
-            if stamp.date() == last_time.date()
         ]
 
     return make_quote(

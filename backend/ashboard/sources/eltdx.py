@@ -8,6 +8,7 @@ from time import monotonic
 from zoneinfo import ZoneInfo
 
 from eltdx import ExTdxClient, MacClient, TdxClient
+from eltdx.ex.models import ExInstrumentBar
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
 
@@ -23,12 +24,13 @@ from ashboard.models import (
     PricePoint,
     Quote,
     Turnover,
+    TurnoverPoint,
 )
 from ashboard.sources.anomaly_quotes import (
     anomaly_stock_names,
     with_anomaly_quotes,
 )
-from ashboard.sources.minute_bars import minute_bar_count
+from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
 from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.overseas import read_apac_quote
 from ashboard.sources.quotes import (
@@ -76,12 +78,15 @@ class EltdxSource:
         self._session: tuple[datetime | None, date | None] = (None, None)
         self._market_history_loaded = Event()
         self._market_history_state: LoadState = "loading"
+        self._previous_turnover: tuple[date, list[TurnoverPoint]] | None = None
         self._last_funding = Funding()
+        self._hk_bars: dict[datetime, ExInstrumentBar] = {}
         self._apac_quotes: dict[str, Quote] = {}
         self.events = EventWindow()
         self._share_session: date | None = None
         self._share_expiry = 0.0
         self._shares: dict[str, float] = {}
+        self._minute_bars = MinuteBars()
         self._anomaly_chart_session: date | None = None
         self._anomaly_chart_cache: dict[str, tuple[float, list[PricePoint]]] = {}
 
@@ -186,25 +191,23 @@ class EltdxSource:
 
     def _read_market_history(self) -> MarketUpdate:
         client = self._tdx_client("market history")
-        series = request(
+        bars = request(
             "market minute bars",
-            lambda: client.bars.get(
-                MARKET_INDEX, period="1min", kind="index", count=500
-            ),
+            lambda: self._minute_bars.read(client, MARKET_INDEX, count=241),
         )
         now = datetime.now(SHANGHAI)
-        if series is None or not series.bars:
-            self._market_history_state = "failed" if series is None else "ready"
+        if not bars:
+            self._market_history_state = "failed" if bars is None else "ready"
             update = MarketUpdate(
                 phase=trading_phase(now, self._session[0]),
                 breadth_points_state=self._market_history_state,
             )
             if self._session[0] is None:
                 update.turnover = Turnover(
-                    feed=Feed(status="unavailable" if series is None else "closed")
+                    feed=Feed(status="unavailable" if bars is None else "closed")
                 )
             return update
-        today, previous = latest_session(series.bars)
+        today, previous = latest_session(bars)
         self._market_history_state = "ready"
         last_minute = today[-1].time.astimezone(SHANGHAI)
         previous_date = previous[-1].time.date() if previous else None
@@ -217,20 +220,45 @@ class EltdxSource:
             phase=trading_phase(now, last_minute),
             breadth_points=breadth_points(today),
             breadth_points_state="ready",
-            turnover=Turnover(feed=chart_feed, points=turnover_points(today, previous)),
+            turnover=Turnover(feed=chart_feed, points=turnover_points(today, [])),
         )
+
+    def read_previous_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
+        cached = self._previous_turnover
+        if cached and cached[0] == trade_date:
+            return cached[1]
+        client = self._tdx_client("previous turnover")
+        series = request(
+            "previous turnover",
+            lambda: client.bars.get(
+                MARKET_INDEX, period="1min", kind="index", count=500
+            ),
+        )
+        if series is None:
+            return None
+        older = [bar for bar in series.bars if bar.time.date() < trade_date]
+        if not older:
+            return None
+        previous_date = max(bar.time.date() for bar in older)
+        prior = [bar for bar in older if bar.time.date() == previous_date]
+        points = turnover_points([], prior)
+        self._previous_turnover = trade_date, points
+        return points
 
     def _index_charts(self) -> MarketUpdate | None:
         last_minute, _ = self._session
         feed = market_feed(datetime.now(SHANGHAI), last_minute)
         charts = domestic_charts(
-            self._tdx_client("index charts"), self._mac_client("index charts"), feed
+            self._tdx_client("index charts"),
+            self._mac_client("index charts"),
+            feed,
+            self._minute_bars,
         )
         return MarketUpdate(index_charts=charts) if charts else None
 
     def _hong_kong(self) -> MarketUpdate:
         return MarketUpdate(
-            hong_kong=hang_seng_tech(self._external_client("Hong Kong"))
+            hong_kong=hang_seng_tech(self._external_client("Hong Kong"), self._hk_bars)
         )
 
     def _distribution(self) -> MarketUpdate | None:
