@@ -28,7 +28,7 @@ function RankRow({
           previousClose={quote.previous_close}
           label={`${quote.name}分时`}
           compact
-          mainland
+          session="mainland"
         />
       </div>
       <strong className={tone(quote.speed_pct)}>{formatDelta(quote.speed_pct, '%')}</strong>

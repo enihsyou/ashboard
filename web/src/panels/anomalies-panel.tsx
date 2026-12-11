@@ -44,7 +44,7 @@ export function AnomaliesPanel({ data }: { data?: Anomalies }) {
                 <div className="anomaly-chart">
                   {item.quote && item.quote.points.length > 0
                     ? <Sparkline points={item.quote.points} previousClose={item.quote.previous_close}
-                        label={`${name}分时`} compact mainland />
+                        label={`${name}分时`} compact session="mainland" />
                     : <span aria-label="暂无分时">—</span>}
                 </div>
                 <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">

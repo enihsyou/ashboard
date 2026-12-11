@@ -12,13 +12,14 @@ interface DistributionProps {
 function Distribution({ bins }: DistributionProps) {
   const { ref, width, height } = usePlotSize();
   const [active, setActive] = useState<{ index: number; position: TipPosition }>();
-  const left = 2;
-  const top = 3;
+  const left = 36;
+  const right = width - 2;
+  const top = 8;
   const bottom = height - 17;
-  const columnWidth = (width - left * 2) / bins.length;
+  const columnWidth = (right - left) / bins.length;
   const max = Math.max(1, ...bins.map((bin) => bin.count));
   const activeBin = active ? bins[active.index] : undefined;
-  const tickStep = width >= 155 ? 5 : 10;
+  const tickStep = right - left >= 155 ? 5 : 10;
 
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
@@ -54,9 +55,16 @@ function Distribution({ bins }: DistributionProps) {
       onBlur={() => setActive(undefined)}
       onKeyDown={inspectKey}
     >
-      {width > 10 && bottom > top && (
+      {right > left && bottom > top && (
         <svg className="charts-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-          <line className="charts-grid" x1={left} x2={width - left} y1={bottom} y2={bottom} />
+          {[{ value: max, y: top }, { value: 0, y: bottom }].map(({ value, y }) => (
+            <g key={value}>
+              <line className="charts-grid" x1={left} x2={right} y1={y} y2={y} />
+              <text className="charts-tick" x={left - 4} y={y} textAnchor="end" dominantBaseline="central">
+                {floorNumber.format(value)}
+              </text>
+            </g>
+          ))}
           {bins.map((bin, index) => {
             const mid = left + (index + 0.5) * columnWidth;
             const size = columnWidth * 0.76;
@@ -101,7 +109,7 @@ export function BreadthChart({ points, bins }: BreadthChartProps) {
       <SeriesPlot
         label="涨跌家数分时"
         points={points}
-        mainland
+        session="mainland"
         format={(value) => `${floorNumber.format(value)} 家`}
         series={[
           { label: "上涨", color: "up", value: (point) => point.up },

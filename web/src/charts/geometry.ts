@@ -3,23 +3,29 @@ export interface TimedPoint {
 }
 
 const morningOpen = 9 * 60 + 30;
-const morningClose = 11 * 60 + 30;
 const afternoonOpen = 13 * 60;
-export const mainlandDuration = 240;
-export const mainlandRecess = morningClose - morningOpen;
+export const tradingSessions = {
+  mainland: { morningMinutes: 120, duration: 240, close: "15:00" },
+  hongKong: { morningMinutes: 150, duration: 330, close: "16:00" },
+};
+export type TradingSession = keyof typeof tradingSessions;
 
 export function minuteOfDay(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 }
 
-export function mainlandMinute(time: string): number {
-  const minutes = minuteOfDay(time);
-  const recess = Math.max(0, Math.min(minutes, afternoonOpen) - morningClose);
-  return minutes - morningOpen - recess;
-}
-
-export function timePositions(points: readonly TimedPoint[], mainland: boolean): number[] {
-  if (mainland) return points.map(({ time }) => mainlandMinute(time));
+export function timePositions(points: readonly TimedPoint[], session?: TradingSession): number[] {
+  if (session) {
+    const { morningMinutes, duration } = tradingSessions[session];
+    const morningClose = morningOpen + morningMinutes;
+    return points.map(({ time }) => {
+      const minutes = minuteOfDay(time);
+      const recess = Math.max(0, Math.min(minutes, afternoonOpen) - morningClose);
+      const position = minutes - morningOpen - recess;
+      // Place any closing-auction points at the continuous session boundary.
+      return session === "hongKong" ? Math.min(position, duration) : position;
+    });
+  }
 
   let previousMinute = -1;
   let dayOffset = 0;

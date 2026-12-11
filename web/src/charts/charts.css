@@ -45,10 +45,6 @@
   block-size: var(--sparkline-height, 25px);
 }
 
-.charts-spark-annotated {
-  min-block-size: 58px;
-}
-
 .charts-svg {
   position: absolute;
   inset: 0;
@@ -68,24 +64,19 @@
 
 .charts-grid,
 .charts-reference,
-.charts-annotation-line,
 .charts-crosshair {
   fill: none;
   stroke-width: 1;
   stroke: var(--charts-grid);
 }
 
-.charts-reference,
-.charts-annotation-line {
+.charts-reference {
   stroke-dasharray: 2 3;
 }
 
-.charts-crosshair {
+.charts-crosshair,
+.charts-baseline {
   stroke: var(--charts-muted);
-}
-
-.charts-annotation-line {
-  stroke: currentcolor;
 }
 
 .charts-series {
@@ -105,8 +96,7 @@
 }
 
 .charts-marker,
-.charts-bin-bar,
-.charts-annotation-label {
+.charts-bin-bar {
   fill: currentcolor;
 }
 
@@ -114,28 +104,23 @@
   opacity: 0.75;
 }
 
-.charts-delta-bar {
-  fill: currentcolor;
-  opacity: 0.78;
-}
-
-.charts-bin-highlight,
-.charts-minute-bar {
+.charts-bin-highlight {
   fill: var(--charts-accent);
   opacity: 0.22;
 }
 
-.charts-volume-bar {
-  fill: var(--charts-accent);
-  opacity: 0.5;
+.charts-baseline-bar {
+  fill: currentcolor;
+  opacity: 0.48;
 }
 
-.charts-tick,
-.charts-annotation-label {
-  font-size: 11px;
+.charts-minute-bar {
+  fill: currentcolor;
+  opacity: 0.65;
 }
 
 .charts-tick {
+  font-size: 11px;
   fill: var(--charts-muted);
 }
 
