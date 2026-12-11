@@ -187,12 +187,14 @@ export function SeriesPlot<T extends TimedPoint>({
             })}
           </>}
           {series.map((item) => {
-            const current = newest ? item.value(newest) : null;
+            const lastIndex = points.findLastIndex((point) => item.value(point) !== null);
+            const lastPoint = points[lastIndex];
+            const current = lastPoint ? item.value(lastPoint) : null;
             return (
               <g key={item.label} className={`charts-${item.color}`}>
                 <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
                   d={seriesPath(points, item.value, x, y)} />
-                {current !== null && <circle className="charts-marker" cx={x(points.length - 1)}
+                {current !== null && <circle className="charts-marker" cx={x(lastIndex)}
                   cy={y(current)} r={spark ? 1.65 : 2.3} />}
               </g>
             );

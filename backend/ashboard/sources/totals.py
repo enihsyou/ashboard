@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from math import ceil, floor, isfinite
 
 from eltdx.mac.models import MacQuoteField
@@ -49,12 +49,16 @@ def turnover_points(
             TurnoverPoint(
                 time=time,
                 today=cumulative,
-                previous=previous_slots.get(time),
+                previous=previous_slots.pop(time, None),
                 minute=bar.amount,
                 minute_change=minute_change,
             )
         )
-    return points
+    points.extend(
+        TurnoverPoint(time=time, previous=amount)
+        for time, amount in previous_slots.items()
+    )
+    return sorted(points, key=lambda point: point.time)
 
 
 def percent_bins(quotes: Sequence[MacQuoteField]) -> list[BreadthBin]:

@@ -8,17 +8,21 @@ import { Empty, Panel } from './shared'
 const labels = copy.turnoverAndCapital
 
 export function TurnoverPanel({ turnover }: { turnover?: Turnover }) {
-  const latest = turnover?.points.at(-1)
+  const latest = turnover?.points.findLast((point) => point.today != null)
   const displayed = formatAmount(latest?.today)
   const numberRef = useNumberFlash<HTMLElement>(latest?.today, displayed)
-  const difference = latest && latest.previous != null ? latest.today - latest.previous : null
+  const comparison = turnover?.points.findLast((point) => point.today != null && point.previous != null)
+  const difference = comparison?.today != null && comparison.previous != null
+    ? comparison.today - comparison.previous : null
 
   return (
     <Panel title={labels.title} feed={turnover?.feed} className="turnover-panel">
       <div className="turnover-summary">
         <strong ref={numberRef}>{displayed}</strong>
-        {difference != null && (
-          <span title="较上一交易日同刻" className={tone(difference)}>较昨 {formatAmount(difference, true)}</span>
+        {comparison && difference != null && (
+          <span title={`较上一交易日同刻（${comparison.time}）`} className={tone(difference)}>
+            较上日同期 {formatAmount(difference, true)}
+          </span>
         )}
         {turnover?.forecast != null && (
           <span className="panel-meta">{labels.forecastLabel} {formatAmount(turnover.forecast)}</span>
