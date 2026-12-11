@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import type { MarketSnapshot } from './contract'
+import type { MarketSnapshot, MarketUpdate } from './contract'
+import { mergeMarketUpdate } from './merge-market-update'
 
 type Connection = 'connecting' | 'connected' | 'reconnecting'
 
@@ -18,6 +19,11 @@ export function useMarketStream(demo: boolean) {
       receivedStreamSnapshot = true
       setSnapshot(next)
       setConnection('connected')
+    })
+    events.addEventListener('update', (event: MessageEvent<string>) => {
+      if (!receivedStreamSnapshot) return
+      const update = JSON.parse(event.data) as MarketUpdate
+      setSnapshot((current) => current && mergeMarketUpdate(current, update))
     })
     events.onerror = () => setConnection('reconnecting')
 
