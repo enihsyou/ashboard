@@ -1,15 +1,17 @@
 import type { Feed } from './contract'
 import { copy } from './copy'
 
-const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0 })
+const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
 const price = new Intl.NumberFormat('zh-CN', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
+  useGrouping: false,
 })
 const delta = new Intl.NumberFormat('zh-CN', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
   signDisplay: 'exceptZero',
+  useGrouping: false,
 })
 const marketTime = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai',

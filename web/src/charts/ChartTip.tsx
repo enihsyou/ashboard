@@ -24,12 +24,12 @@ export function ChartTip({ position, heading, rows }: ChartTipProps) {
 
   return createPortal(
     <div className="charts-tip" role="tooltip" style={{ left: Math.max(6, left), width, ...vertical }}>
-      <strong>{heading}</strong>
+      <strong className={heading.includes('.') ? 'decimal' : undefined}>{heading}</strong>
       <dl>
         {rows.map(({ name, value }, index) => (
           <div key={`${name}-${index}`}>
             <dt>{name}</dt>
-            <dd>{value}</dd>
+            <dd className={value.includes('.') ? 'decimal' : undefined}>{value}</dd>
           </div>
         ))}
       </dl>

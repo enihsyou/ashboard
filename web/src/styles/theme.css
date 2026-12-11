@@ -41,6 +41,19 @@
   box-sizing: border-box;
 }
 
+.index-meta,
+.ticker-values > :not(.ticker-meta),
+.funding-values strong,
+.turnover-summary,
+.rank-row > strong,
+.rank-change,
+.rank-detail dd,
+.anomaly-change,
+.charts-price-tick,
+.charts-tip .decimal {
+  font-feature-settings: 'ss01';
+}
+
 body, h1, h2, h3, p, ol, ul {
   margin: 0;
 }

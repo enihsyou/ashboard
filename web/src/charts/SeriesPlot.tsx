@@ -147,10 +147,10 @@ export function SeriesPlot<T extends TimedPoint>({
             <g key={value}>
               <line className="charts-grid" x1={left} x2={right} y1={y(value)} y2={y(value)} />
               {showPriceAxes && <>
-                <text className="charts-tick" x={left - 5} y={y(value)} textAnchor="end" dominantBaseline="central">
+                <text className="charts-tick charts-price-tick" x={left - 5} y={y(value)} textAnchor="end" dominantBaseline="central">
                   {format(value)}
                 </text>
-                <text className="charts-tick" x={right + 5} y={y(value)} dominantBaseline="central">
+                <text className="charts-tick charts-price-tick" x={right + 5} y={y(value)} dominantBaseline="central">
                   {formatChange(value)}
                 </text>
               </>}
