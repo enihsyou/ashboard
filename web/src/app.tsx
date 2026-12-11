@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
+import { FundingPanel } from './panels/funding-panel'
 import { MarketHeader, type Layout, type Theme } from './panels/market-header'
 import { MarketIndexes } from './panels/market-indexes'
-import { ApacPanel, GlobalsPanel } from './panels/outside-markets'
 import { RankingsPanel } from './panels/rankings-panel'
+import { ShanghaiPanel } from './panels/shanghai-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import { useMarketStream } from './use-market-stream'
 
@@ -36,22 +37,28 @@ export function App() {
   return (
     <main className="dashboard-frame" data-layout={layout}>
       <div className="dashboard">
-        <MarketHeader
-          snapshot={snapshot}
-          demo={demo}
-          connection={connection}
-          theme={theme}
-          onThemeChange={setTheme}
-          layout={layout}
-          onLayoutChange={setLayout}
-        />
-        <MarketIndexes snapshot={snapshot} />
         <div className="dashboard-grid">
-          <BreadthPanel data={snapshot?.breadth} />
-          <TurnoverPanel turnover={snapshot?.turnover} funding={snapshot?.funding} />
-          <ApacPanel quotes={snapshot?.apac} />
-          <GlobalsPanel quotes={snapshot?.globals} />
-          <RankingsPanel data={snapshot?.rankings} />
+          <div className="header-dock">
+            <MarketHeader
+              snapshot={snapshot}
+              demo={demo}
+              connection={connection}
+              theme={theme}
+              onThemeChange={setTheme}
+              layout={layout}
+              onLayoutChange={setLayout}
+            />
+            <MarketIndexes snapshot={snapshot} />
+          </div>
+          <ShanghaiPanel quote={snapshot?.indexes[0]} />
+          <div className="market-analysis">
+            <BreadthPanel data={snapshot?.breadth} />
+            <TurnoverPanel turnover={snapshot?.turnover} />
+          </div>
+          <div className="market-rankings">
+            <RankingsPanel data={snapshot?.rankings} />
+            <FundingPanel data={snapshot?.funding} />
+          </div>
           <AnomaliesPanel data={snapshot?.anomalies} />
         </div>
       </div>

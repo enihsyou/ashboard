@@ -11,6 +11,29 @@
   border-radius: 4px;
 }
 
+.panel-shanghai {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  align-items: baseline;
+  gap: 3px 10px;
+}
+
+.panel-shanghai .panel-title {
+  margin: 0;
+}
+
+.panel-shanghai .index-meta {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 7px;
+}
+
+.panel-shanghai .charts-full-plot {
+  grid-column: 1 / -1;
+  align-self: stretch;
+}
+
 .empty-state {
   min-height: 24px;
   flex: 1;
@@ -69,47 +92,15 @@
   margin-top: 5px;
 }
 
-.split-section {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-  flex: 1;
-}
-
-.split-section .charts-full-plot {
+.turnover-panel .charts-full-plot {
   min-block-size: 54px;
-}
-
-.turnover-section {
-  flex: 1.25;
-}
-
-.funding-summary {
-  flex: 0 0 auto;
-}
-
-.split-section + .split-section {
-  margin-top: 5px;
-  padding-top: 5px;
-  border-top: 1px solid var(--rule);
-}
-
-.section-title {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 5px;
-}
-
-.section-title h3 {
-  font-size: 12px;
-  font-weight: 550;
 }
 
 .turnover-summary {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 0 6px;
   min-height: 24px;
   font-size: 11px;
 }
@@ -121,7 +112,7 @@
 
 .funding-values {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 3px 10px;
   margin-block: 3px;
 }
@@ -130,6 +121,7 @@
   min-width: 0;
   display: flex;
   gap: 3px;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   font-size: 11px;
@@ -141,6 +133,7 @@
 
 .funding-values strong {
   font-weight: 520;
+  white-space: nowrap;
 }
 
 .ticker-list {
@@ -200,7 +193,7 @@
 .ticker-chart {
   flex: 1;
   min-width: 24px;
-  --sparkline-height: clamp(20px, 6svh, 36px);
+  --sparkline-height: 22px;
 }
 
 .rank-group {
@@ -225,7 +218,7 @@
 
 .rank-row, .rank-columns {
   display: grid;
-  grid-template-columns: 1.5ch minmax(32px, 1fr) minmax(18px, .6fr) 6.2ch 7.3ch 6.2ch;
+  grid-template-columns: 1.5ch minmax(32px, 4.25em) minmax(18px, 1fr) 6.2ch 7.3ch 6.2ch;
   gap: 4px;
   align-items: center;
   font-size: 11px;
@@ -252,6 +245,7 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: end;
   font-weight: 515;
 }
 
@@ -266,8 +260,9 @@
 }
 
 .rank-chart {
+  --sparkline-height: 100%;
+  align-self: stretch;
   min-width: 0;
-  --sparkline-height: 14px;
 }
 
 .rank-detail {
