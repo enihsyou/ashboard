@@ -62,7 +62,7 @@ export const copy = {
 
   /** Column 2: Turnover & intraday cumulative capital flow (成交、分时资金累计) */
   turnoverAndCapital: {
-    title: '成交与资金',
+    title: '累计成交额',
     turnoverLabel: '两市成交',
     forecastLabel: '预计全天',
     capitalFlowLabel: '分时资金累计',

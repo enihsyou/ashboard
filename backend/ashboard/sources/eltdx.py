@@ -236,5 +236,7 @@ def read_funding(client: TdxClient, session: date | None, market_feed: Feed) -> 
             large=record.main_large_net,
             medium=record.main_medium_net,
             small=record.main_small_net,
+            main_net=record.main_net,
+            main_buy_net=record.main_buy_net,
         ),
     )

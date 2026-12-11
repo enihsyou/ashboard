@@ -150,6 +150,16 @@ export interface components {
             medium: number;
             /** Small */
             small: number;
+            /**
+             * Main Net
+             * @default null
+             */
+            main_net: number | null;
+            /**
+             * Main Buy Net
+             * @default null
+             */
+            main_buy_net: number | null;
             /** Time */
             time: string;
         };
@@ -163,6 +173,16 @@ export interface components {
             medium: number;
             /** Small */
             small: number;
+            /**
+             * Main Net
+             * @default null
+             */
+            main_net: number | null;
+            /**
+             * Main Buy Net
+             * @default null
+             */
+            main_buy_net: number | null;
         };
         /** Funding */
         Funding: {
