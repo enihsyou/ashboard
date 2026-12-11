@@ -20,6 +20,8 @@ class Feed(ResponseModel):
 class PricePoint(ResponseModel):
     time: str
     price: float
+    leading_value: float | None = None
+    momentum: float | None = None
     volume: float | None = None
     amount: float | None = None
 

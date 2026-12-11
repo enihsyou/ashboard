@@ -29,6 +29,10 @@ def demo_snapshot() -> MarketSnapshot:
         (day + timedelta(minutes=minute)).strftime("%H:%M")
         for minute in [*range(571, 691), *range(781, 815)]
     ]
+    hk_minutes = [
+        (day + timedelta(minutes=slot)).strftime("%H:%M")
+        for slot in (*range(571, 721), *range(781, 815))
+    ]
     feed = Feed(status="live", scope="沪深京", as_of=date)
 
     def quote(
@@ -41,20 +45,32 @@ def demo_snapshot() -> MarketSnapshot:
         show_volume: bool = False,
     ) -> Quote:
         previous = price / (1 + pct / 100)
+        chart_minutes = hk_minutes if market == "香港" else minutes
         points = [
             PricePoint(
                 time=time,
                 price=round(
                     previous
-                    + (price - previous) * (index + 1) / len(minutes)
+                    + (price - previous) * (index + 1) / len(chart_minutes)
                     + previous * sin(index / 8 + len(name)) / 530,
                     3,
                 ),
                 volume=round((22 + 90 / (index + 4) + 9 * sin(index / 3)) * 10_000)
                 if show_volume
                 else None,
+                leading_value=round(
+                    previous
+                    + (price - previous) * (index + 1) / len(chart_minutes) * 1.25
+                    + previous * sin(index / 10 + 1) / 470,
+                    3,
+                )
+                if symbol == "sh000001"
+                else None,
+                momentum=round(0.23 * sin(index / 7) + 0.07 * sin(index), 4)
+                if symbol == "sh000001"
+                else None,
             )
-            for index, time in enumerate(minutes)
+            for index, time in enumerate(chart_minutes)
         ]
         points[-1].price = price
         return Quote(
@@ -75,9 +91,10 @@ def demo_snapshot() -> MarketSnapshot:
 
     indexes = [
         quote("sh000001", "上证指数", 3421.80, 0.68, "上海", show_volume=True),
+        quote("sz399001", "深证成指", 12657.86, 0.91, "深圳", show_volume=True),
         quote("sz399006", "创业板指", 3152.09, 1.18, "深圳", show_volume=True),
         quote("sh000688", "科创50", 1339.74, 0.92, "上海", show_volume=True),
-        quote("hk-hstech", "恒生科技", 5311.15, -0.36, "香港", show_volume=True),
+        quote("HZ5017", "恒生科技", 5311.15, -0.36, "香港", show_volume=True),
     ]
     apac = [
         Quote(symbol="N225", name="日经225", market="东京", currency="JPY"),

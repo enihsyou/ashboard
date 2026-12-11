@@ -189,6 +189,16 @@ export interface components {
             /** Price */
             price: number;
             /**
+             * Leading Value
+             * @default null
+             */
+            leading_value: number | null;
+            /**
+             * Momentum
+             * @default null
+             */
+            momentum: number | null;
+            /**
              * Volume
              * @default null
              */

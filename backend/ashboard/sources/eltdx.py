@@ -23,11 +23,11 @@ from ashboard.sources.anomaly_quotes import with_anomaly_quotes
 from ashboard.sources.quotes import (
     ASIA,
     GLOBAL,
-    HK_INDEX,
     NQ_FUTURE,
     domestic_indexes,
     external_quote,
     free_float_shares,
+    hang_seng_tech,
     ranking,
     request,
     unavailable_quote,
@@ -112,8 +112,8 @@ class EltdxSource:
             trade_date=trade_date.isoformat() if trade_date is not None else None,
             phase=phase,
             indexes=[
-                *domestic_indexes(client, market_feed),
-                external_quote(external, HK_INDEX),
+                *domestic_indexes(client, market_feed, mac),
+                hang_seng_tech(external),
             ],
             apac=[unavailable_quote(instrument) for instrument in ASIA],
             globals=[
@@ -160,7 +160,7 @@ class EltdxSource:
             )
             self._distribution_session = trade_date
             self._distribution_expiry = now + (
-                240 if market_feed.status == "closed" else 45
+                240 if market_feed.status == "closed" else 15
             )
             self._distribution = percent_bins(quotes) if quotes else []
             if quotes:
@@ -214,7 +214,7 @@ class EltdxSource:
         ):
             events = self.events.read(mac, session, now, closed=closed)
             self._anomalies = with_anomaly_quotes(client, events, feed)
-            self._anomaly_expiry = checked_at + (120 if closed else 10)
+            self._anomaly_expiry = checked_at + (120 if closed else 5)
         return self._anomalies
 
 

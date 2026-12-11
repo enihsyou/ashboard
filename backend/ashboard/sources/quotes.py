@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from io import BytesIO
 from math import isfinite
 from typing import TypeVar
@@ -21,8 +21,10 @@ from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, MARKET_SC
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
+SHANGHAI_INDEX = "sh000001"
 DOMESTIC_INDEXES = (
-    ("sh000001", "上证指数", "沪"),
+    (SHANGHAI_INDEX, "上证指数", "沪"),
+    ("sz399001", "深证成指", "深"),
     ("sz399006", "创业板指", "深"),
     ("sh000688", "科创50", "沪"),
 )
@@ -86,7 +88,7 @@ def make_quote(
     )
 
 
-def domestic_indexes(client: TdxClient, feed: Feed) -> list[Quote]:
+def domestic_indexes(client: TdxClient, feed: Feed, mac: MacClient) -> list[Quote]:
     codes = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
     quotes = request(
         "index quotes", lambda: client.quotes.get_snapshots(codes, on_missing="skip")
@@ -101,6 +103,8 @@ def domestic_indexes(client: TdxClient, feed: Feed) -> list[Quote]:
                 symbol, period="1min", kind="index", count=240
             ),
         )
+        points: list[PricePoint] = []
+        session = None
         if series is not None and series.bars:
             session = series.bars[-1].time.date()
             # For these indices TDX's minute volume is a scaled turnover field.
@@ -115,10 +119,42 @@ def domestic_indexes(client: TdxClient, feed: Feed) -> list[Quote]:
                 for bar in series.bars
                 if bar.time.date() == session and isfinite(bar.close) and bar.close > 0
             ]
-        else:
-            points = price_points(
-                request(symbol, lambda symbol=symbol: client.minutes.today(symbol))
+        if symbol == SHANGHAI_INDEX or not points:
+            minutes = request(
+                symbol, lambda symbol=symbol: client.minutes.today(symbol)
             )
+            if not points:
+                points = price_points(minutes)
+                session = minutes.trading_date if minutes is not None else None
+            if symbol == SHANGHAI_INDEX and minutes is not None:
+                # The index uses the protocol's average-price field for 上证领先.
+                leading = {
+                    minute.time_label: minute.avg_price
+                    for minute in minutes.points
+                    if minute.avg_price is not None
+                    and isfinite(minute.avg_price)
+                    and minute.avg_price > 0
+                }
+                for point in points:
+                    point.leading_value = leading.get(point.time)
+        if symbol == SHANGHAI_INDEX and points and session is not None:
+            chart = request(
+                "Shanghai intraday momentum",
+                lambda session=session: mac.get_tick_chart(
+                    1, "000001", date=int(session.strftime("%Y%m%d"))
+                ),
+            )
+            if chart is not None:
+                # MAC labels each minute by its start; the mainland series uses bar ends.
+                momentum = {
+                    (
+                        datetime.combine(session, tick.time) + timedelta(minutes=1)
+                    ).strftime("%H:%M"): tick.momentum
+                    for tick in chart.charts
+                    if isfinite(tick.momentum)
+                }
+                for point in points:
+                    point.momentum = momentum.get(point.time)
         indexes.append(
             make_quote(
                 symbol,
@@ -151,45 +187,76 @@ def external_quote(
     quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
         return unavailable_quote(instrument)
-    points: list[PricePoint] = []
+    rows = request(symbol, lambda: client.get_minute_time_data(venue, symbol))
+    points = [
+        PricePoint(time=f"{row.hour % 24:02}:{row.minute:02}", price=row.price)
+        for row in rows or []
+        if isfinite(row.price) and row.price > 0
+    ]
+
+    return make_quote(
+        symbol,
+        name,
+        market,
+        last=quote.price,
+        previous=quote.pre_close,
+        points=points,
+        currency=currency,
+        feed=Feed(status="partial"),
+    )
+
+
+def hang_seng_tech(client: ExTdxClient) -> Quote:
+    venue, symbol, name, market, currency = HK_INDEX
+    quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
+    if quote is None or not isfinite(quote.price) or quote.price <= 0:
+        return unavailable_quote(HK_INDEX)
+
+    bars = request(
+        f"{symbol} minute bars",
+        lambda: client.get_instrument_bars(7, venue, symbol, count=330),
+    )
+    zone = ZoneInfo("Asia/Hong_Kong")
+    now = datetime.now(zone)
+    minute = now.replace(second=0, microsecond=0)
+    # EX can append an empty bar for the next session before that session opens.
+    dated_bars = [
+        (datetime(bar.year, bar.month, bar.day, bar.hour, bar.minute, tzinfo=zone), bar)
+        for bar in bars or []
+        if isfinite(bar.close) and bar.close > 0 and (bar.trade > 0 or bar.amount > 0)
+    ]
+    dated_bars = [
+        (stamp, bar)
+        for stamp, bar in dated_bars
+        if stamp <= minute + timedelta(minutes=1)
+    ]
     feed = Feed(status="partial")
-    if instrument == HK_INDEX:
-        bars = request(
-            symbol, lambda: client.get_instrument_bars(7, venue, symbol, count=330)
-        )
-        if bars:
-            local_zone = ZoneInfo("Asia/Hong_Kong")
-            bar = bars[-1]
-            as_of = datetime(
-                bar.year, bar.month, bar.day, bar.hour, bar.minute, tzinfo=local_zone
-            )
-            current = datetime.now(local_zone)
-            hhmm = current.hour * 100 + current.minute
-            closed = current.weekday() >= 5 or not (
-                930 <= hhmm < 1200 or 1300 <= hhmm < 1600
-            )
-            feed = Feed(status="closed" if closed else "partial", as_of=as_of)
-            # HZ5017 EX bar amounts are in HKD millions, verified against MAC EX quotes.
-            points = [
-                PricePoint(
-                    time=f"{bar.hour:02}:{bar.minute:02}",
-                    price=bar.close,
-                    amount=bar.amount * 1_000_000
-                    if isfinite(bar.amount) and bar.amount >= 0
-                    else None,
-                )
-                for bar in bars
-                if (bar.year, bar.month, bar.day)
-                == (as_of.year, as_of.month, as_of.day)
-                and isfinite(bar.close)
-                and bar.close > 0
-            ]
-    if not points:
-        rows = request(symbol, lambda: client.get_minute_time_data(venue, symbol))
+    points: list[PricePoint] = []
+    if dated_bars:
+        last_time, last = dated_bars[-1]
+        # The snapshot has no clock. The minute bar can timestamp it when their
+        # prices agree, allowing for an update between the two requests.
+        price = round(quote.price, 2)
+        if round(last.low, 2) <= price <= round(last.high, 2):
+            as_of = min(last_time, minute)
+            hhmm = now.hour * 100 + now.minute
+            open_now = now.weekday() < 5 and (930 <= hhmm < 1200 or 1300 <= hhmm < 1600)
+            status = "closed"
+            if open_now:
+                status = "delayed" if now - as_of > timedelta(minutes=2) else "live"
+            feed = Feed(status=status, as_of=as_of)
+
+        # EX bar amounts are in HKD millions.
         points = [
-            PricePoint(time=f"{row.hour % 24:02}:{row.minute:02}", price=row.price)
-            for row in rows or []
-            if isfinite(row.price) and row.price > 0
+            PricePoint(
+                time=stamp.strftime("%H:%M"),
+                price=bar.close,
+                amount=bar.amount * 1_000_000
+                if isfinite(bar.amount) and bar.amount >= 0
+                else None,
+            )
+            for stamp, bar in dated_bars
+            if stamp.date() == last_time.date()
         ]
 
     return make_quote(
