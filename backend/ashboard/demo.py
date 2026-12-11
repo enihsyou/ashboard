@@ -173,6 +173,16 @@ def demo_snapshot() -> MarketSnapshot:
         )
         for index, time in enumerate(minutes)
     ]
+    last_flow = funding_points[-1]
+    current_flow = last_flow.model_copy(
+        update={
+            "main_net": last_flow.super_large
+            + last_flow.large
+            + last_flow.medium
+            + last_flow.small,
+            "main_buy_net": -7.8e9,
+        }
+    )
     events = [
         Anomaly(
             id=f"demo-{index}",

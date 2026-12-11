@@ -36,16 +36,22 @@ def turnover_points(
 
     points: list[TurnoverPoint] = []
     cumulative = 0.0
-    for bar in today:
+    for index, bar in enumerate(today):
         cumulative += bar.amount
         time = bar.time.strftime("%H:%M")
+        previous_bar = today[index - 1] if index else None
+        minute_change = (
+            bar.amount - previous_bar.amount
+            if previous_bar and bar.time - previous_bar.time == timedelta(minutes=1)
+            else None
+        )
         points.append(
             TurnoverPoint(
                 time=time,
                 today=cumulative,
                 previous=previous_slots.get(time),
                 minute=bar.amount,
-                minute_change=bar.amount - points[-1].minute if points else None,
+                minute_change=minute_change,
             )
         )
     return points

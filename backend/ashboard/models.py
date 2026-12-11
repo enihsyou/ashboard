@@ -85,6 +85,8 @@ class FlowValues(ResponseModel):
     large: float
     medium: float
     small: float
+    main_net: float | None = None
+    main_buy_net: float | None = None
 
 
 class FlowPoint(FlowValues):
