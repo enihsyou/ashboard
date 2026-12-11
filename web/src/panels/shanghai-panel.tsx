@@ -1,6 +1,6 @@
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
-import type { PricePoint, Quote } from '../contract'
-import { formatAmount, formatDelta, formatPrice } from '../presentation'
+import type { FlowValues, PricePoint, Quote } from '../contract'
+import { formatAmount, formatDelta, formatPrice, tone } from '../presentation'
 import { IndexQuote } from './index-quote'
 import { Panel } from './shared'
 
@@ -18,7 +18,7 @@ const leadingSeries: Series<PricePoint> = {
 
 const momentum = (point: PricePoint) => point.momentum ?? null
 
-export function ShanghaiPanel({ quote }: { quote?: Quote }) {
+export function ShanghaiPanel({ quote, funding }: { quote?: Quote; funding?: FlowValues | null }) {
   const points = quote?.points ?? []
   const close = quote?.previous_close
   const change = close ? (price: number) => formatDelta(((price - close) / close) * 100, '%') : undefined
@@ -27,13 +27,34 @@ export function ShanghaiPanel({ quote }: { quote?: Quote }) {
   const barLabel = hasVolume ? '成交量' : '成交额'
   const barValue = (point: PricePoint) => hasVolume ? point.volume : point.amount
   const hasBars = points.some((point) => barValue(point) != null)
+  const flowFigures = [
+    { label: '主力净额', value: funding?.main_net },
+    { label: '主买净额', value: funding?.main_buy_net },
+  ]
 
   return (
-    <Panel title="上证指数" className="panel-shanghai">
-      <IndexQuote quote={quote} />
+    <Panel
+      title="上证指数"
+      delayAsOf={quote?.feed.as_of}
+      className="panel-shanghai"
+      headerEnd={<>
+        <IndexQuote quote={quote} />
+        {flowFigures.some(({ value }) => value != null) && (
+          <div className="shanghai-funding">
+            {flowFigures.map(({ label, value }) => (
+              <span key={label}>
+                {label}
+                <strong className={tone(value)}>{formatAmount(value, true)}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+      </>}
+    >
       <SeriesPlot
         label="上证指数分时"
         points={points}
+        chartState={quote?.chart_state ?? 'loading'}
         session="mainland"
         series={hasLeading ? [priceSeries, leadingSeries] : [priceSeries]}
         reference={close ?? undefined}

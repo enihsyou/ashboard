@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import date, datetime
+from math import isfinite
 from threading import Event
 from time import monotonic
 from zoneinfo import ZoneInfo
@@ -9,7 +10,6 @@ from zoneinfo import ZoneInfo
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
-from eltdx.models.money_flow import MoneyFlowBlock
 
 from ashboard.models import (
     AnomalyCharts,
@@ -27,10 +27,12 @@ from ashboard.sources.anomaly_quotes import (
     recent_stock_names,
     with_anomaly_quotes,
 )
+from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.quotes import (
     ASIA,
     GLOBAL,
     NQ_FUTURE,
+    SHANGHAI_INDEX,
     domestic_charts,
     domestic_quotes,
     external_quote,
@@ -74,6 +76,7 @@ class EltdxSource:
         self._session: tuple[datetime | None, date | None] = (None, None)
         self._market_history_loaded = Event()
         self._market_history_state: LoadState = "loading"
+        self._last_funding = Funding()
         self.events = EventWindow()
         self._share_session: date | None = None
         self._share_expiry = 0.0
@@ -89,6 +92,7 @@ class EltdxSource:
             "breadth counts": (1, self._breadth_counts),
             "market history": (5, self._market_history),
             "index charts": (5, self._index_charts),
+            "Shanghai funding": (5, self._shanghai_funding),
             "Hong Kong": (5, self._hong_kong),
             "distribution": (15, self._distribution),
             "rankings": (5, self._rankings),
@@ -133,6 +137,29 @@ class EltdxSource:
         for quote in quotes:
             quote.feed = feed
         return MarketUpdate(index_quotes=quotes)
+
+    def _shanghai_funding(self) -> MarketUpdate:
+        client = self._mac_client("Shanghai funding")
+        fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
+        quotes = request(
+            "Shanghai funding",
+            lambda: client.get_stock_quotes([(1, SHANGHAI_INDEX[2:])], fields=fields),
+        )
+        if not quotes:
+            return MarketUpdate(shanghai_funding=None)
+        amounts = quotes[0].fields
+        main_net = amounts.get(FieldBit.MAIN_NET_AMOUNT.field_name)
+        main_buy_net = amounts.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name)
+        return MarketUpdate(
+            shanghai_funding=FlowValues(
+                main_net=main_net
+                if main_net is not None and isfinite(main_net)
+                else None,
+                main_buy_net=main_buy_net
+                if main_buy_net is not None and isfinite(main_buy_net)
+                else None,
+            )
+        )
 
     def _breadth_counts(self) -> MarketUpdate | None:
         client = self._tdx_client("breadth counts")
@@ -300,13 +327,35 @@ class EltdxSource:
         )
 
     def _funding(self) -> MarketUpdate | None:
+        self._market_history_loaded.wait()
         last_minute, _ = self._session
         if last_minute is None:
-            return None
-        feed = market_feed(datetime.now(SHANGHAI), last_minute)
-        return MarketUpdate(
-            funding=read_funding(self._tdx_client("funding"), last_minute.date(), feed)
-        )
+            if self._market_history_state == "loading":
+                return None
+            return MarketUpdate(
+                funding=Funding(
+                    feed=Feed(
+                        status="unavailable"
+                        if self._market_history_state == "failed"
+                        else "closed",
+                    )
+                )
+            )
+        now = datetime.now(SHANGHAI)
+        feed = market_feed(now, last_minute)
+        funding = read_funding(last_minute.date(), feed)
+        if funding is not None and funding.points:
+            self._last_funding = funding
+            return MarketUpdate(funding=funding)
+        cached = self._last_funding
+        if (
+            cached.feed.as_of is not None
+            and cached.feed.as_of.date() == last_minute.date()
+        ):
+            status = "closed" if feed.status == "closed" else "partial"
+            stale_feed = cached.feed.model_copy(update={"status": status})
+            return MarketUpdate(funding=cached.model_copy(update={"feed": stale_feed}))
+        return MarketUpdate(funding=funding or Funding(feed=Feed(status="unavailable")))
 
     def _global(self) -> MarketUpdate:
         client = self._external_client("global")
@@ -335,27 +384,3 @@ class EltdxSource:
             self._share_expiry = now + (3_600 if self._shares else 300)
             self._share_session = session
         return self._shares
-
-
-def read_funding(client: TdxClient, session: date | None, market_feed: Feed) -> Funding:
-    if session is None:
-        return Funding()
-    flow = request("market money flow", lambda: client.money_flow.daily(MARKET_INDEX))
-    if (
-        not isinstance(flow, MoneyFlowBlock)
-        or not flow.records
-        or flow.records[0].date != session
-    ):
-        return Funding()
-    record = flow.records[0]
-    return Funding(
-        feed=Feed(status="partial", scope="通达信大盘", as_of=market_feed.as_of),
-        current=FlowValues(
-            super_large=record.main_super_large_net,
-            large=record.main_large_net,
-            medium=record.main_medium_net,
-            small=record.main_small_net,
-            main_net=record.main_net,
-            main_buy_net=record.main_buy_net,
-        ),
-    )

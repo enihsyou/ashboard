@@ -28,6 +28,7 @@ def apply_update(
         "globals",
         "turnover",
         "funding",
+        "shanghai_funding",
         "rankings",
         "anomalies",
         "anomaly_charts",
