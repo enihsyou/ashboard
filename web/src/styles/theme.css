@@ -42,9 +42,7 @@
 }
 
 .index-meta,
-.ticker-values > :not(.ticker-meta),
-.funding-values strong,
-.turnover-summary,
+.turnover-panel .panel-title strong,
 .rank-row > strong,
 .rank-change,
 .rank-detail dd,

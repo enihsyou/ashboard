@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from ashboard.models import Anomalies, MarketSnapshot, PricePoint
+from ashboard.models import Anomalies, MarketSnapshot, PricePoint, TurnoverPoint
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
@@ -23,6 +23,7 @@ market = MarketService(
 )
 anomaly_history_lock = asyncio.Lock()
 anomaly_chart_lock = asyncio.Lock()
+previous_turnover_lock = asyncio.Lock()
 
 
 @asynccontextmanager
@@ -79,6 +80,17 @@ async def anomaly_history(
     if page is None:
         raise HTTPException(status_code=503)
     return page
+
+
+@app.get("/api/turnover/{trade_date}/previous")
+async def previous_turnover(trade_date: date) -> list[TurnoverPoint]:
+    async with previous_turnover_lock:
+        if market.snapshot.trade_date != trade_date.isoformat():
+            raise HTTPException(status_code=404)
+        points = await asyncio.to_thread(source.read_previous_turnover, trade_date)
+    if points is None:
+        raise HTTPException(status_code=503)
+    return points
 
 
 async def market_subscription() -> AsyncIterator[None]:

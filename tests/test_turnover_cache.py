@@ -1,0 +1,108 @@
+import unittest
+from datetime import datetime, timedelta
+from types import SimpleNamespace
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from ashboard.sources.eltdx import MARKET_INDEX, EltdxSource
+from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
+
+
+class BarsClient:
+    def __init__(self, bars):
+        self.bars = self
+        self.rows = bars
+        self.calls = []
+
+    def get(self, symbol, *, period, count, kind=None):
+        self.calls.append((symbol, count))
+        return SimpleNamespace(bars=self.rows[-count:])
+
+
+class TurnoverCacheTests(unittest.TestCase):
+    def test_previous_session_is_loaded_separately_and_cached(self):
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        earlier = today - timedelta(days=1)
+        old = today - timedelta(days=2)
+
+        def bar(day, minute, amount):
+            return SimpleNamespace(
+                time=datetime.combine(
+                    day, datetime.min.time(), ZoneInfo("Asia/Shanghai")
+                )
+                + timedelta(hours=9, minutes=minute),
+                amount=amount,
+            )
+
+        client = BarsClient(
+            [
+                bar(old, 31, 9),
+                bar(earlier, 31, 10),
+                bar(earlier, 32, 20),
+                bar(today, 31, 40),
+            ]
+        )
+        source = EltdxSource()
+        source._tdx_client = lambda _: client
+        points = source.read_previous_turnover(today)
+        self.assertEqual(
+            [(p.time, p.previous) for p in points], [("09:31", 10), ("09:32", 30)]
+        )
+        self.assertIs(source.read_previous_turnover(today), points)
+        self.assertEqual(client.calls, [(MARKET_INDEX, 500)])
+
+    def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
+        now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)
+        first = SimpleNamespace(time=now - timedelta(minutes=3), close=1)
+        last = SimpleNamespace(time=now - timedelta(minutes=1), close=2)
+        client = BarsClient([first, last])
+        cache = MinuteBars()
+        cache.read(client, MARKET_INDEX, count=240)
+        replacement = SimpleNamespace(time=last.time, close=3)
+        client.rows = [first, replacement, SimpleNamespace(time=now, close=4)]
+        result = cache.read(client, MARKET_INDEX, count=240)
+        self.assertEqual([bar.close for bar in result], [1, 3, 4])
+        self.assertLess(client.calls[-1][1], 240)
+        client.rows = []
+        self.assertIs(cache.read(client, MARKET_INDEX, count=240), result)
+
+    def test_gap_counts_exclude_recess_and_request_full_window_on_rollover(self):
+        zone = ZoneInfo("Asia/Shanghai")
+        last = datetime(2026, 12, 11, 11, 30, tzinfo=zone)
+        self.assertEqual(
+            minute_bar_count(last, last.replace(hour=13, minute=3), 240), 5
+        )
+        self.assertEqual(minute_bar_count(last, last + timedelta(days=3), 240), 240)
+
+    def test_anomaly_chart_filters_sessions_and_overwrites_cached_tail(self):
+        now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)
+        stamp = now.replace(hour=9, minute=31)
+        client = BarsClient(
+            [
+                SimpleNamespace(time=stamp - timedelta(days=1), close=90),
+                SimpleNamespace(time=stamp, close=1),
+                SimpleNamespace(time=stamp + timedelta(minutes=1), close=2),
+            ]
+        )
+        source = EltdxSource()
+        source._tdx_client = lambda _: client
+        with patch("ashboard.sources.eltdx.monotonic", side_effect=[0, 31, 31, 32]):
+            first = source.read_anomaly_chart(stamp.date(), "sh600519")
+            self.assertEqual([point.price for point in first], [1, 2])
+            self.assertEqual(client.calls, [("sh600519", 240)])
+            client.rows[-1] = SimpleNamespace(
+                time=stamp + timedelta(minutes=1), close=3
+            )
+            refreshed = source.read_anomaly_chart(stamp.date(), "sh600519")
+            self.assertEqual([point.price for point in refreshed], [1, 3])
+            self.assertIs(
+                source.read_anomaly_chart(stamp.date(), "sh600519"), refreshed
+            )
+            self.assertEqual(len(client.calls), 2)
+
+        prior = source.read_anomaly_chart(stamp.date() - timedelta(days=1), "sh600519")
+        self.assertEqual([point.price for point in prior], [90])
+
+
+if __name__ == "__main__":
+    unittest.main()

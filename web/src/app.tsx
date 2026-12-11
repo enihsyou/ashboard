@@ -51,7 +51,7 @@ export function App() {
           <ShanghaiPanel quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')} />
           <div className="market-analysis">
             <BreadthPanel data={snapshot?.breadth} />
-            <TurnoverPanel turnover={snapshot?.turnover} />
+            <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />
           </div>
           <div className="market-rankings">
             <RankingsPanel data={snapshot?.rankings} />
