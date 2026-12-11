@@ -340,15 +340,21 @@ export interface components {
         TurnoverPoint: {
             /** Time */
             time: string;
-            /** Today */
-            today: number;
+            /**
+             * Today
+             * @default null
+             */
+            today: number | null;
             /**
              * Previous
              * @default null
              */
             previous: number | null;
-            /** Minute */
-            minute: number;
+            /**
+             * Minute
+             * @default null
+             */
+            minute: number | null;
             /**
              * Minute Change
              * @default null

@@ -25,10 +25,11 @@ BEIJING = ZoneInfo("Asia/Shanghai")
 def demo_snapshot() -> MarketSnapshot:
     date = datetime(2026, 12, 10, 13, 34, tzinfo=BEIJING)
     day = date.replace(hour=0, minute=0)
-    minutes = [
-        (day + timedelta(minutes=minute)).strftime("%H:%M")
-        for minute in [*range(571, 691), *range(781, 815)]
+    slots = [*range(571, 691), *range(781, 901)]
+    session_minutes = [
+        (day + timedelta(minutes=slot)).strftime("%H:%M") for slot in slots
     ]
+    minutes = session_minutes[:154]
     hk_minutes = [
         (day + timedelta(minutes=slot)).strftime("%H:%M")
         for slot in (*range(571, 721), *range(781, 815))
@@ -147,21 +148,25 @@ def demo_snapshot() -> MarketSnapshot:
 
     turnover_points: list[TurnoverPoint] = []
     today = previous = 0.0
-    last_minute: float | None = None
-    for index, time in enumerate(minutes):
+    for index, time in enumerate(session_minutes):
         minute = (6.4 + 25 / (index + 4) + 1.7 * sin(index / 5)) * 1e9
-        today += minute
         previous += minute * (0.88 + 0.09 * sin(index / 17))
+        if index >= len(minutes):
+            turnover_points.append(TurnoverPoint(time=time, previous=previous))
+            continue
+        today += minute
+        previous_minute = turnover_points[-1].minute if index else None
         turnover_points.append(
             TurnoverPoint(
                 time=time,
                 today=today,
                 previous=previous,
                 minute=minute,
-                minute_change=None if last_minute is None else minute - last_minute,
+                minute_change=minute - previous_minute
+                if previous_minute is not None and slots[index] == slots[index - 1] + 1
+                else None,
             )
         )
-        last_minute = minute
 
     funding_points = [
         FlowPoint(
@@ -239,7 +244,7 @@ def demo_snapshot() -> MarketSnapshot:
             bins=distribution,
         ),
         turnover=Turnover(feed=feed, points=turnover_points),
-        funding=Funding(feed=feed, current=funding_points[-1], points=funding_points),
+        funding=Funding(feed=feed, current=current_flow, points=funding_points),
         rankings=Rankings(feed=feed, rising=stocks[:5], falling=stocks[5:]),
         anomalies=Anomalies(feed=feed, items=events),
     )

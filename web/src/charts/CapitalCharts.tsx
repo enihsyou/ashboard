@@ -4,7 +4,7 @@ import { SeriesPlot, type Series } from "./SeriesPlot";
 
 const turnoverSeries: readonly Series<TurnoverPoint>[] = [
   { label: "今日", color: "accent", value: (point) => point.today },
-  { label: "昨日同刻", color: "muted", dashed: true, value: (point) => point.previous },
+  { label: "上一交易日", color: "muted", dashed: true, value: (point) => point.previous },
 ];
 
 export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) {
@@ -16,11 +16,11 @@ export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) 
       reference={0}
       format={formatAmount}
       series={turnoverSeries}
-      detail={(point) => [
-        { name: "单分钟", value: formatAmount(point.minute) },
+      detail={(point) => point.today === null ? [] : [
+        { name: "单分钟", value: point.minute === null ? "—" : formatAmount(point.minute) },
         { name: "较前一分钟", value: point.minute_change === null ? "—"
           : `${point.minute_change > 0 ? "+" : ""}${formatAmount(point.minute_change)}` },
-        { name: "较昨日同刻", value: point.previous === null ? "—"
+        { name: "较上日同期", value: point.previous === null ? "—"
           : `${point.today > point.previous ? "+" : ""}${formatAmount(point.today - point.previous)}` },
       ]}
     />

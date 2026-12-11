@@ -68,9 +68,9 @@ class Breadth(ResponseModel):
 
 class TurnoverPoint(ResponseModel):
     time: str
-    today: float
+    today: float | None = None
     previous: float | None = None
-    minute: float
+    minute: float | None = None
     minute_change: float | None = None
 
 
