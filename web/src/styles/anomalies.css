@@ -1,3 +1,7 @@
+.anomalies-panel {
+  padding-inline: 9px;
+}
+
 .anomaly-list {
   flex: 1;
   min-height: 0;
@@ -8,13 +12,14 @@
 
 .anomaly-list li {
   display: grid;
-  grid-template-columns: 7.8ch minmax(2em, 1fr) minmax(2em, .8fr) 6.5ch minmax(4em, .95fr);
+  grid-template-columns: 8ch minmax(0, 4.25em) minmax(0, 1fr) 8ch 4.5em;
   align-items: center;
-  column-gap: clamp(3px, .4vw, 7px);
+  column-gap: 4px;
   min-height: clamp(23px, 5.4svh, 33px);
   padding-inline: 6px 5px;
   border-inline-start: 2px solid var(--event-ink, transparent);
   font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .anomaly-list li + li {
@@ -38,7 +43,10 @@
 }
 
 .anomaly-chart {
-  --sparkline-height: 15px;
+  --sparkline-height: 100%;
+  align-self: stretch;
+  display: grid;
+  align-items: center;
   min-width: 0;
   text-align: center;
 }
@@ -54,17 +62,14 @@
 
 .event-up {
   --event-ink: var(--up);
-  background: var(--up-bg);
 }
 
 .event-down {
   --event-ink: var(--down);
-  background: var(--down-bg);
 }
 
 .event-neutral {
   --event-ink: var(--muted);
-  background: var(--surface-alt);
 }
 
 @container dashboard-frame (min-width: 1400px) and (max-height: 570px) {

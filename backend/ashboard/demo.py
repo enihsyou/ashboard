@@ -200,26 +200,25 @@ def demo_snapshot() -> MarketSnapshot:
         for index, stock in enumerate([*stocks, *stocks[:4]])
     ]
     events.extend(
-        [
-            Anomaly(
-                id="demo-board-1",
-                symbol="sh880472",
-                name="证券",
-                time="10:16:00",
-                kind="board",
-                direction="up",
-                label="加速拉升",
-            ),
-            Anomaly(
-                id="demo-board-2",
-                symbol="sh880491",
-                name="半导体",
-                time="13:28:00",
-                kind="board",
-                direction="down",
-                label="快速下跌",
-            ),
-        ]
+        Anomaly(
+            id=f"demo-board-{index}",
+            symbol=symbol,
+            name=name,
+            time=time,
+            kind="board",
+            direction=direction,
+            label="加速拉升" if direction == "up" else "快速下跌",
+        )
+        for index, (symbol, name, time, direction) in enumerate(
+            (
+                ("sh880472", "证券", "10:16:00", "up"),
+                ("sh880491", "半导体", "13:28:00", "down"),
+                ("sh880446", "软件服务", "10:02:00", "up"),
+                ("sh880476", "医药", "13:20:00", "down"),
+                ("sh880456", "电力", "09:48:00", "up"),
+                ("sh880453", "通用机械", "11:18:00", "down"),
+            )
+        )
     )
     return MarketSnapshot(
         source="演示行情",

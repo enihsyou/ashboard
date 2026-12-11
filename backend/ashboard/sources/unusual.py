@@ -13,8 +13,20 @@ from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES
 
 PAGE_SIZE = 600
 MAX_OFFSET = 65_535
-UP_WORDS = ("买入", "拉升", "反弹", "跳高", "冲涨", "放量涨", "托盘", "竞价试买")
-DOWN_WORDS = ("卖出", "下跌", "回落", "跳水", "冲跌", "放量跌", "压盘")
+UP_WORDS = (
+    "买入",
+    "拉升",
+    "反弹",
+    "跳高",
+    "冲涨",
+    "放量涨",
+    "托盘",
+    "竞价试买",
+    "盘中强势",
+)
+DOWN_WORDS = ("卖出", "下跌", "回落", "跳水", "冲跌", "放量跌", "压盘", "盘中弱势")
+# eltdx omits the payload sign that distinguishes the two directions of 0x16.
+UNUSUAL_LABELS = {0x16: "盘中强弱势", 0x1D: "急速拉升", 0x1E: "急速下跌"}
 STOCK_PREFIXES = {0: ("00", "30"), 1: ("60", "68"), 2: ("920", "4", "8")}
 
 
@@ -42,27 +54,23 @@ def to_event(item: UnusualItem, session: date) -> Anomaly | None:
     else:
         return None
     symbol = f"{MARKET_PREFIXES[item.market]}{item.code}"
+    unknown_label = f"异动类型{item.unusual_type:#04x}"
+    label = item.desc or unknown_label
+    if label == unknown_label:
+        if item.unusual_type == 0x15:
+            label = "竞价异动" if item.time.hour < 12 else "尾盘异动"
+        else:
+            label = UNUSUAL_LABELS.get(item.unusual_type, label)
     return Anomaly(
         id=f"{session.isoformat()}:{symbol}:{item.index}:{item.time.isoformat()}",
         symbol=symbol,
         name=item.name if kind == "stock" else item.name or item.code,
         time=item.time.isoformat(),
         kind=kind,
-        direction=direction_of(item.desc),
-        label=item.desc,
+        direction=direction_of(label),
+        label=label,
         value=item.value or None,
     )
-
-
-def tail_offset(client: MacClient, market: int) -> int:
-    lower, upper = 0, MAX_OFFSET + 1
-    while lower < upper:
-        middle = (lower + upper) // 2
-        if client.get_unusual(market, start=middle, count=1):
-            lower = middle + 1
-        else:
-            upper = middle
-    return max(0, lower - PAGE_SIZE)
 
 
 @dataclass
@@ -70,7 +78,7 @@ class MarketEvents:
     cursor: int = 0
     last: UnusualItem | None = None
     stocks: deque[Anomaly] = field(default_factory=lambda: deque(maxlen=40))
-    boards: deque[Anomaly] = field(default_factory=lambda: deque(maxlen=80))
+    boards: list[Anomaly] = field(default_factory=list)
 
 
 class EventWindow:
@@ -81,32 +89,30 @@ class EventWindow:
     def _poll_market(
         self, client: MacClient, market: int, session: date
     ) -> MarketEvents:
-        state = self.markets.get(market)
-        if state is not None and state.last is not None:
-            start = state.cursor - 1
-            rows = client.get_unusual(market, start=start, count=PAGE_SIZE)
-            if rows and rows[0] == state.last:
-                rows = rows[1:]
-                start += 1
-            else:
-                state = None
-
-        if state is None:
-            start = tail_offset(client, market)
-            rows = client.get_unusual(market, start=start, count=PAGE_SIZE)
-            state = MarketEvents()
-        elif state.last is None:
-            start = 0
-            rows = client.get_unusual(market, start=start, count=PAGE_SIZE)
-
-        for row in rows:
-            event = to_event(row, session)
-            if event is not None:
-                (state.boards if event.kind == "board" else state.stocks).append(event)
-        if rows:
-            state.last = rows[-1]
-        state.cursor = start + len(rows)
-        self.markets[market] = state
+        state = self.markets.setdefault(market, MarketEvents())
+        # Re-read the last row once to detect a server whose event stream has reset.
+        start = max(0, state.cursor - 1)
+        overlap = 1 if state.last is not None else 0
+        while start <= MAX_OFFSET:
+            count = min(PAGE_SIZE, MAX_OFFSET + 1 - start)
+            rows = client.get_unusual(market, start=start, count=count)
+            if overlap and (not rows or rows[0] != state.last):
+                state = self.markets[market] = MarketEvents()
+                start, overlap = 0, 0
+                continue
+            for row in rows[overlap:]:
+                event = to_event(row, session)
+                if event is not None:
+                    (state.boards if event.kind == "board" else state.stocks).append(
+                        event
+                    )
+            if rows:
+                state.last = rows[-1]
+            start += len(rows)
+            state.cursor = start
+            if len(rows) < count:
+                break
+            overlap = 0
         return state
 
     def read(
