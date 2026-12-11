@@ -354,6 +354,14 @@ export interface components {
              * @enum {string}
              */
             chart_state: "loading" | "failed" | "ready";
+            /**
+             * Sessions
+             * @default []
+             */
+            sessions: [
+                number,
+                number
+            ][];
         };
         /** Rankings */
         Rankings: {

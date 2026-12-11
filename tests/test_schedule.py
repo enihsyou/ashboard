@@ -36,6 +36,13 @@ class MarketScheduleTests(unittest.TestCase):
                 now = datetime(2026, 12, 11, 9, minute, tzinfo=zone)
                 self.assertEqual(market_schedule("market history", now), expected)
 
+    def test_separate_asian_sessions(self):
+        now = datetime(2026, 12, 11, 8, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
+        self.assertTrue(market_schedule("N225", now)[0])
+        self.assertTrue(market_schedule("KS11", now)[0])
+        self.assertFalse(market_schedule("TWII", now)[0])
+        self.assertFalse(market_schedule("Hong Kong", now)[0])
+
     def test_futures_chicago_time_and_weekend(self):
         zone = ZoneInfo("America/Chicago")
         self.assertEqual(

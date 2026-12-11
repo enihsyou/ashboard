@@ -20,6 +20,7 @@ from ashboard.models import (
     Funding,
     LoadState,
     MarketUpdate,
+    Quote,
     Turnover,
 )
 from ashboard.sources.anomaly_quotes import (
@@ -28,10 +29,9 @@ from ashboard.sources.anomaly_quotes import (
     with_anomaly_quotes,
 )
 from ashboard.sources.niuguwang import read_funding
+from ashboard.sources.overseas import read_apac_quote
 from ashboard.sources.quotes import (
-    ASIA,
     GLOBAL,
-    NQ_FUTURE,
     SHANGHAI_INDEX,
     domestic_charts,
     domestic_quotes,
@@ -40,7 +40,6 @@ from ashboard.sources.quotes import (
     hang_seng_tech,
     ranking,
     request,
-    unavailable_quote,
 )
 from ashboard.sources.totals import (
     MARKET_SCOPE,
@@ -77,6 +76,7 @@ class EltdxSource:
         self._market_history_loaded = Event()
         self._market_history_state: LoadState = "loading"
         self._last_funding = Funding()
+        self._apac_quotes: dict[str, Quote] = {}
         self.events = EventWindow()
         self._share_session: date | None = None
         self._share_expiry = 0.0
@@ -99,6 +99,9 @@ class EltdxSource:
             "anomalies": (5, self._anomalies),
             "anomaly charts": (1, self._anomaly_charts),
             "funding": (15, self._funding),
+            "N225": (60, lambda: self._apac("N225")),
+            "KS11": (60, lambda: self._apac("KS11")),
+            "TWII": (60, lambda: self._apac("TWII")),
             "global": (30, self._global),
         }
 
@@ -357,14 +360,27 @@ class EltdxSource:
             return MarketUpdate(funding=cached.model_copy(update={"feed": stale_feed}))
         return MarketUpdate(funding=funding or Funding(feed=Feed(status="unavailable")))
 
+    def _apac(self, symbol: str) -> MarketUpdate:
+        fresh = read_apac_quote(symbol)
+        previous = self._apac_quotes.get(symbol)
+        if previous and previous.points and fresh.chart_state == "failed":
+            status = "closed" if previous.feed.status == "closed" else "delayed"
+            fresh = previous.model_copy(
+                update={"feed": previous.feed.model_copy(update={"status": status})}
+            )
+        self._apac_quotes[symbol] = fresh
+        return MarketUpdate(
+            apac=[
+                self._apac_quotes[key]
+                for key in ("N225", "KS11", "TWII")
+                if key in self._apac_quotes
+            ]
+        )
+
     def _global(self) -> MarketUpdate:
         client = self._external_client("global")
         return MarketUpdate(
-            apac=[unavailable_quote(instrument) for instrument in ASIA],
-            globals=[
-                *(external_quote(client, instrument) for instrument in GLOBAL),
-                unavailable_quote(NQ_FUTURE),
-            ],
+            globals=[external_quote(client, instrument) for instrument in GLOBAL]
         )
 
     def _read_free_float(

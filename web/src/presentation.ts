@@ -59,7 +59,3 @@ export function formatMarketTime(value: string) {
 export function feedLabel(feed: Feed | undefined) {
   return feed?.scope === copy.controls.scopes.hsj ? '' : feed?.scope ?? ''
 }
-
-export function quoteFeedLabel(feed: Feed | undefined) {
-  return feed?.status === 'closed' ? copy.status.rest : ''
-}
