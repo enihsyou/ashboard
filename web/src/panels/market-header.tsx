@@ -1,7 +1,8 @@
+import { useEffect, useRef, useState } from 'react'
 import type { MarketSnapshot } from '../contract'
 import { copy } from '../copy'
-import { formatMarketTime } from '../presentation'
 import { MarketClock } from './market-clock'
+import '../styles/clock.css'
 
 const phaseLabels: Record<MarketSnapshot['phase'], string> = {
   preopen: copy.header.marketStatus.preMarket,
@@ -31,61 +32,96 @@ export function MarketHeader({
   layout: Layout
   onLayoutChange: (layout: Layout) => void
 }) {
-  const status = snapshot?.demo || demo
-    ? copy.status.demo
-    : snapshot ? phaseLabels[snapshot.phase] : copy.status.waiting
-  const marketTime = snapshot?.turnover.feed.as_of
-  const displayTime = marketTime ?? snapshot?.generated_at
+  const [open, setOpen] = useState<'hover' | 'pinned' | null>(null)
+  const headerRef = useRef<HTMLElement>(null)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (!open) return
+
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !headerRef.current?.contains(event.target)) {
+        setOpen(null)
+      }
+    }
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        if (headerRef.current?.contains(document.activeElement)) buttonRef.current?.focus()
+        setOpen(null)
+      }
+    }
+    document.addEventListener('pointerdown', closeOutside)
+    document.addEventListener('keydown', closeOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside)
+      document.removeEventListener('keydown', closeOnEscape)
+    }
+  }, [open])
+
+  const isDemo = snapshot?.demo || demo
+  const status = isDemo ? copy.status.demo : snapshot ? phaseLabels[snapshot.phase] : copy.status.waiting
 
   return (
-    <div className="header-dock">
-      <div className="header-rail">
-        {(snapshot?.demo || demo) && <span>{copy.status.demo}</span>}
-        <MarketClock snapshot={snapshot} demo={snapshot?.demo || demo} />
+    <header
+      ref={headerRef}
+      className="market-header"
+      onPointerEnter={(event) => {
+        if (event.pointerType === 'mouse') setOpen((current) => current ?? 'hover')
+      }}
+      onPointerLeave={() => {
+        const active = document.activeElement
+        if (active !== buttonRef.current && headerRef.current?.contains(active)) return
+        setOpen((current) => current === 'hover' ? null : current)
+      }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(null)
+      }}
+    >
+      <button
+        ref={buttonRef}
+        type="button"
+        className="market-clock"
+        aria-controls="clock-options"
+        aria-expanded={open !== null}
+        onClick={() => setOpen((current) => current === 'pinned' ? null : 'pinned')}
+      >
+        <span className="clock-display">
+          <MarketClock snapshot={snapshot} demo={isDemo} />
+          {connection === 'reconnecting'
+            ? <span className="clock-warning">行情重连中</span>
+            : <span className="clock-status">{status}</span>}
+        </span>
+      </button>
+
+      <div id="clock-options" className="clock-options" hidden={!open}>
+        <h1 className="clock-brand">
+          <svg viewBox="0 0 18 18" aria-hidden="true">
+            <path d="M2 13l4-5 3 3 6-7m-4 0h4v4" fill="none" stroke="currentColor"
+              strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
+          </svg>
+          {copy.header.brand}
+        </h1>
+        <fieldset>
+          <legend>{copy.controls.modeLabel}</legend>
+          {Object.entries(copy.controls.modes).map(([value, label]) => (
+            <label key={value}>
+              <input type="radio" name="dashboard-layout" checked={layout === value}
+                onChange={() => onLayoutChange(value as Layout)} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
+        <fieldset>
+          <legend>{copy.controls.themeLabel}</legend>
+          {Object.entries(copy.controls.themes).map(([value, label]) => (
+            <label key={value}>
+              <input type="radio" name="dashboard-theme" checked={theme === value}
+                onChange={() => onThemeChange(value as Theme)} />
+              {label}
+            </label>
+          ))}
+        </fieldset>
       </div>
-      <header id="market-header" className="market-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 18 18">
-              <path d="M2 13l4-5 3 3 6-7m-4 0h4v4" fill="none" stroke="currentColor"
-                strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-            </svg>
-          </span>
-          <h1>{copy.header.brand}</h1>
-        </div>
-        <div className="market-status">
-          <span className={`status-label ${snapshot ? 'status-active' : ''}`}>{status}</span>
-          {connection === 'reconnecting' && (
-            <span className="status-warn" role="status">行情重连中</span>
-          )}
-          {displayTime && (
-            <time dateTime={displayTime} title={copy.header.updatedAt}>
-              {marketTime && snapshot?.trade_date && <span className="trade-date">{snapshot.trade_date.slice(5)} </span>}
-              {formatMarketTime(displayTime)}
-            </time>
-          )}
-          <select
-            className="view-control"
-            aria-label={copy.controls.modeLabel}
-            value={layout}
-            onChange={(event) => onLayoutChange(event.currentTarget.value as Layout)}
-          >
-            {Object.entries(copy.controls.modes).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-          <select
-            className="view-control"
-            aria-label={copy.controls.themeLabel}
-            value={theme}
-            onChange={(event) => onThemeChange(event.currentTarget.value as Theme)}
-          >
-            {Object.entries(copy.controls.themes).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </select>
-        </div>
-      </header>
-    </div>
+    </header>
   )
 }

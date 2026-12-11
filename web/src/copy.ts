@@ -5,7 +5,7 @@
 export const copy = {
   /** Top bar: 4 benchmark indexes, market status, timestamps, and controls */
   header: {
-    brand: 'A股看板',
+    brand: 'A 股看板',
     marketStatus: {
       trading: '交易中',
       preMarket: '盘前',

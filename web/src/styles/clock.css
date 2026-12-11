@@ -1,0 +1,140 @@
+.market-header {
+  position: relative;
+  z-index: 1;
+  min-width: 0;
+}
+
+.market-clock {
+  display: block;
+  width: 100%;
+  padding: 6px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  text-align: left;
+}
+
+.clock-display {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  grid-template-areas: 'time status' 'time freshness';
+  align-items: center;
+  column-gap: 8px;
+}
+
+.clock-time {
+  grid-area: time;
+  font-size: clamp(21px, 1.6vw, 30px);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.clock-time time {
+  font-variant-numeric: tabular-nums;
+  -webkit-text-stroke: var(--clock-stroke, 0px) var(--clock-outline, transparent);
+  transition: -webkit-text-stroke-width 1s linear;
+}
+
+.clock-time time[data-warning='open'] {
+  --clock-outline: light-dark(#287acb, #62b3ff);
+}
+
+.clock-time time[data-warning='close'] {
+  --clock-outline: light-dark(#d96909, #ffa450);
+}
+
+.clock-label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.clock-status, .clock-warning {
+  grid-area: status;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: end;
+}
+
+.clock-warning {
+  color: var(--warn);
+}
+
+.clock-freshness {
+  grid-area: freshness;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 0 4px;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.clock-brand {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  margin-bottom: 5px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.clock-brand svg {
+  width: 24px;
+  height: 24px;
+  padding: 3px;
+  color: var(--accent);
+  background: var(--accent-bg);
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+}
+
+.clock-options {
+  position: absolute;
+  inset: 100% auto auto 0;
+  z-index: 1;
+  width: min(260px, calc(100vw - 28px));
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  background: var(--surface);
+  box-shadow: 0 5px 16px color-mix(in srgb, var(--ink), transparent 85%);
+}
+
+.clock-options fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+}
+
+.clock-options legend {
+  margin-bottom: 3px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clock-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.clock-options input {
+  margin: 0;
+  accent-color: var(--accent);
+}
