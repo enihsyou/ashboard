@@ -61,7 +61,7 @@ export function SeriesPlot<T extends TimedPoint>({
   const from = schedule ? 0 : (positions[0] ?? 0);
   const to = schedule?.duration ?? positions.at(-1) ?? from;
   const showPriceAxes = formatChange !== undefined && width >= 210;
-  const left = showPriceAxes ? 49 : 2;
+  const left = showPriceAxes ? 55 : 2;
   const right = Math.max(left, width - (showPriceAxes ? 49 : 3));
   const top = spark ? 3 : showPriceAxes ? 10 : 6;
   const plotEnd = Math.max(top + 1, height - (spark ? 2 : 20));

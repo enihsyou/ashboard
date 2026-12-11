@@ -6,6 +6,7 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "vite",
+    "dev:all": "concurrently --kill-others --names backend,frontend \"uv --directory .. run uvicorn ashboard.app:app --reload --reload-dir backend --port 8000\" \"vite\"",
     "build": "tsc --noEmit && vite build",
     "contract": "node scripts/sync-contract.mjs",
     "lint": "eslint . --max-warnings 0",
@@ -22,6 +23,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^10.1.0",
     "eslint": "^10.16.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.8",
