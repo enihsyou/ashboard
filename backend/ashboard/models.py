@@ -142,7 +142,6 @@ class MarketSnapshot(ResponseModel):
     generated_at: datetime
     trade_date: str | None = None
     phase: MarketPhase = "unknown"
-    demo: bool = False
     indexes: list[Quote] = []
     apac: list[Quote] = []
     globals: list[Quote] = []

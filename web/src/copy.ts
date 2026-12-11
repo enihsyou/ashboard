@@ -20,7 +20,6 @@ export const copy = {
   /** Data connection & freshness states */
   status: {
     live: '实时',
-    demo: '演示',
     waiting: '等待数据',
     partial: '部分数据',
     delayed: '延迟',

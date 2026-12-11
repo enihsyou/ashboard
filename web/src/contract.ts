@@ -402,11 +402,6 @@ export interface components {
              */
             phase: "preopen" | "open" | "break" | "closed" | "unknown";
             /**
-             * Demo
-             * @default false
-             */
-            demo: boolean;
-            /**
              * Indexes
              * @default []
              */

@@ -9,7 +9,6 @@ from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from ashboard.demo import demo_snapshot
 from ashboard.models import MarketSnapshot
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
@@ -19,16 +18,10 @@ source = EltdxSource()
 market = MarketService(
     source, "eltdx", (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1])
 )
-demo_market = demo_snapshot()
-demo_only = environ.get("ASHBOARD_DEMO") == "1"
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    if demo_only:
-        yield
-        return
-
     stop = asyncio.Event()
     worker = asyncio.create_task(market.run(stop))
     try:
@@ -43,18 +36,15 @@ app = FastAPI(title="A 股行情看板", lifespan=lifespan)
 
 
 @app.get("/api/snapshot", response_model=MarketSnapshot)
-async def snapshot(demo: bool = False) -> MarketSnapshot:
-    return demo_market if demo or demo_only else market.snapshot
+async def snapshot() -> MarketSnapshot:
+    return market.snapshot
 
 
 @app.get("/api/events", response_class=EventSourceResponse)
-async def events(demo: bool = False) -> AsyncIterator[ServerSentEvent]:
-    show_demo = demo or demo_only
-    current = demo_market if show_demo else market.snapshot
+async def events() -> AsyncIterator[ServerSentEvent]:
+    current = market.snapshot
     revision = market.revision
     yield ServerSentEvent(raw_data=current.model_dump_json(), event="snapshot")
-    if show_demo:
-        await asyncio.Future()
     while True:
         revision, update = await market.after(revision)
         yield ServerSentEvent(

@@ -17,7 +17,6 @@ export type Layout = keyof typeof copy.controls.modes
 
 export function MarketHeader({
   snapshot,
-  demo,
   connection,
   theme,
   onThemeChange,
@@ -25,7 +24,6 @@ export function MarketHeader({
   onLayoutChange,
 }: {
   snapshot?: MarketSnapshot
-  demo: boolean
   connection: 'connecting' | 'connected' | 'reconnecting'
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -58,8 +56,7 @@ export function MarketHeader({
     }
   }, [open])
 
-  const isDemo = snapshot?.demo || demo
-  const status = isDemo ? copy.status.demo : snapshot ? phaseLabels[snapshot.phase] : copy.status.waiting
+  const status = snapshot ? phaseLabels[snapshot.phase] : copy.status.waiting
 
   return (
     <header
@@ -86,7 +83,7 @@ export function MarketHeader({
         onClick={() => setOpen((current) => current === 'pinned' ? null : 'pinned')}
       >
         <span className="clock-display">
-          <MarketClock snapshot={snapshot} demo={isDemo} />
+          <MarketClock snapshot={snapshot} />
           {connection === 'reconnecting'
             ? <span className="clock-warning">行情重连中</span>
             : <span className="clock-status">{status}</span>}
