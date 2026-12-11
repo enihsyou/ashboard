@@ -1,5 +1,6 @@
 import { Sparkline } from '../charts'
 import type { MarketSnapshot } from '../contract'
+import { oldestQuoteTimestamp } from '../presentation'
 import { DelayClock } from './delay-clock'
 import { IndexQuote } from './index-quote'
 import { OverseasCarousel } from './overseas-carousel'
@@ -15,10 +16,11 @@ export function MarketIndexes({ snapshot }: { snapshot?: MarketSnapshot }) {
     <section className="index-grid" aria-label="核心指数">
       {indexes.map(({ symbol, name }) => {
         const quote = snapshot?.indexes.find((quote) => quote.symbol === symbol)
+        const asOf = oldestQuoteTimestamp(quote)
         return (
           <article className="index-tile" key={symbol}>
             <div>
-              <h2>{name}{quote?.feed.as_of && <DelayClock asOf={quote.feed.as_of} />}</h2>
+              <h2>{name}{asOf && <DelayClock asOf={asOf} />}</h2>
               <IndexQuote quote={quote} fitPrice />
             </div>
             <div className="index-chart">

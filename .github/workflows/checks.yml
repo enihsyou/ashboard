@@ -23,6 +23,7 @@ jobs:
       - run: pnpm --dir web install --frozen-lockfile
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      - run: uv run --locked python -m unittest discover -s tests
       - run: pnpm --dir web lint
       - run: pnpm --dir web contract:check
       - run: pnpm --dir web build

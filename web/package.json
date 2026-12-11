@@ -7,7 +7,7 @@
   "scripts": {
     "dev": "vite",
     "dev:all": "concurrently --kill-others --names backend,frontend \"uv --directory .. run uvicorn ashboard.app:app --reload --reload-dir backend --port 8000\" \"vite\"",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/write-licenses.mjs",
     "contract": "node scripts/sync-contract.mjs",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit",

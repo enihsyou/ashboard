@@ -43,21 +43,6 @@ class MarketScheduleTests(unittest.TestCase):
         self.assertFalse(market_schedule("TWII", now)[0])
         self.assertFalse(market_schedule("Hong Kong", now)[0])
 
-    def test_futures_chicago_time_and_weekend(self):
-        zone = ZoneInfo("America/Chicago")
-        self.assertEqual(
-            market_schedule("global", datetime(2026, 12, 11, 15, 59, tzinfo=zone)),
-            (True, 60),
-        )
-        self.assertEqual(
-            market_schedule("global", datetime(2026, 12, 11, 16, tzinfo=zone)),
-            (False, 176400),
-        )
-        self.assertEqual(
-            market_schedule("global", datetime(2026, 7, 12, 16, 59, tzinfo=zone)),
-            (False, 60),
-        )
-
 
 if __name__ == "__main__":
     unittest.main()

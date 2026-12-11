@@ -1,4 +1,4 @@
-import type { Feed } from './contract'
+import type { Feed, Quote } from './contract'
 import { copy } from './copy'
 
 const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
@@ -54,6 +54,13 @@ export function formatAmount(value: number | null | undefined, signed = false) {
 
 export function formatMarketTime(value: string) {
   return marketTime.format(new Date(value))
+}
+
+export function oldestQuoteTimestamp(quote: Quote | undefined) {
+  const quoteTime = quote?.feed.as_of
+  const chartTime = quote?.chart_feed?.as_of
+  if (!quoteTime || !chartTime) return quoteTime ?? chartTime
+  return Date.parse(chartTime) < Date.parse(quoteTime) ? chartTime : quoteTime
 }
 
 export function feedLabel(feed: Feed | undefined) {

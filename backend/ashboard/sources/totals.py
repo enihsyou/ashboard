@@ -8,7 +8,8 @@ from math import ceil, floor, isfinite
 from eltdx.mac.models import MacQuoteField
 from eltdx.models.kline import KlineBar
 
-from ashboard.models import BreadthBin, BreadthPoint, TurnoverPoint
+from ashboard.models import BreadthBin, BreadthPoint, Feed, TurnoverPoint
+from ashboard.schedule import MAINLAND
 
 MARKET_SCOPE = "沪深京"
 MAINLAND_MARKETS = {0: "深", 1: "沪", 2: "京"}
@@ -126,3 +127,17 @@ def trading_phase(now: datetime, last_minute: datetime | None):
     if last_minute is None or last_minute.date() != now.date():
         return "unknown"
     return "break" if 1130 <= hhmm < 1300 else "open"
+
+
+def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
+    if now.weekday() >= 5 or not any(
+        start <= now.time() < end for start, end in MAINLAND[1:]
+    ):
+        status = "closed"
+    elif observed is None:
+        status = "partial"
+    elif now - observed > timedelta(minutes=2):
+        status = "delayed"
+    else:
+        status = "live"
+    return Feed(status=status, scope=MARKET_SCOPE, as_of=observed)

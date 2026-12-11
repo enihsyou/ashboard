@@ -2,48 +2,70 @@ import asyncio
 import unittest
 from unittest.mock import patch
 
-from ashboard.models import MarketUpdate, Quote
+from ashboard.models import Feed, PricePoint, Quote
 from ashboard.service import MarketService
+from ashboard.sources.eltdx import EltdxSource
 
 
 class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
-    async def test_closed_failure_retries_until_success(self):
+    async def test_closed_failure_retries_with_a_cached_ready_quote(self):
         stop = asyncio.Event()
-        states = []
+        original = Quote(
+            symbol="N225",
+            name="日经",
+            price=41000,
+            points=[PricePoint(time="14:30", price=41000)],
+            feed=Feed(status="closed"),
+            chart_state="ready",
+        )
+        failed = Quote(symbol="N225", name="日经", chart_state="failed")
+        final = original.model_copy(update={"price": 42000})
+        source = EltdxSource()
+        service = MarketService(source, "test")
+        read = source.collectors()["N225"][1]
+        responses = iter([original, failed, final])
 
-        def read():
-            states.append("failed" if len(states) < 2 else "ready")
-            if states[-1] == "ready":
+        def upstream(_symbol):
+            quote = next(responses)
+            if quote is final:
                 stop.set()
-            return MarketUpdate(
-                apac=[Quote(symbol="N225", name="日经", chart_state=states[-1])]
-            )
+            return quote
 
-        service = MarketService(None, "test")
-        with patch("ashboard.service.market_schedule", return_value=(False, 3600)):
-            await asyncio.wait_for(
-                service._collect(stop, "N225", 0.01, read), timeout=2
-            )
-        self.assertEqual(states, ["failed", "failed", "ready"])
-        self.assertEqual(service.snapshot.apac[0].chart_state, "ready")
+        with (
+            patch(
+                "ashboard.sources.eltdx.read_apac_quote", side_effect=upstream
+            ) as fetch,
+            patch("ashboard.service.market_schedule", return_value=(False, 3600)),
+        ):
+            read()  # Populate the cache before the closed-session refresh fails.
+            task = asyncio.create_task(service._collect(stop, "N225", 0.01, read))
+            try:
+                _, update = await asyncio.wait_for(service.after(0), timeout=2)
+                self.assertEqual(update.apac, [original])
+                await asyncio.wait_for(task, timeout=2)
+            finally:
+                stop.set()
+                await task
+        self.assertEqual(fetch.call_count, 3)
+        self.assertEqual(service.snapshot.apac, [final])
 
     async def test_closed_failure_has_bounded_retries(self):
-        calls = []
-
-        def read():
-            calls.append(1)
-            return MarketUpdate(
-                apac=[Quote(symbol="N225", name="日经", chart_state="failed")]
-            )
-
-        service = MarketService(None, "test")
+        source = EltdxSource()
+        service = MarketService(source, "test")
+        read = source.collectors()["N225"][1]
         stop = asyncio.Event()
-        with patch("ashboard.service.market_schedule", return_value=(False, 3600)):
+        with (
+            patch(
+                "ashboard.sources.eltdx.read_apac_quote",
+                return_value=Quote(symbol="N225", name="日经", chart_state="failed"),
+            ) as fetch,
+            patch("ashboard.service.market_schedule", return_value=(False, 3600)),
+        ):
             task = asyncio.create_task(service._collect(stop, "N225", 0.01, read))
             await asyncio.sleep(0.45)
             stop.set()
             await task
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(fetch.call_count, 4)
 
 
 if __name__ == "__main__":

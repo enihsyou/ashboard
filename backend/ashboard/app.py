@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 from datetime import date
 from importlib.metadata import version
 from os import environ
@@ -29,9 +29,13 @@ previous_turnover_lock = asyncio.Lock()
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    warmup = asyncio.create_task(market.warmup())
     try:
         yield
     finally:
+        warmup.cancel()
+        with suppress(asyncio.CancelledError):
+            await warmup
         await market.close()
         await asyncio.to_thread(source.close)
 

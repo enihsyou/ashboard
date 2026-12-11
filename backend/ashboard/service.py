@@ -25,7 +25,6 @@ def apply_update(
         "trade_date",
         "phase",
         "apac",
-        "globals",
         "turnover",
         "funding",
         "shanghai_funding",
@@ -42,7 +41,11 @@ def apply_update(
                 continue
             indexes[chart.symbol] = (
                 previous.model_copy(
-                    update={"points": chart.points, "chart_state": chart.chart_state}
+                    update={
+                        "points": chart.points,
+                        "chart_state": chart.chart_state,
+                        "chart_feed": chart.chart_feed,
+                    }
                 )
                 if previous
                 else chart
@@ -54,6 +57,7 @@ def apply_update(
                     update={
                         "points": previous.points,
                         "chart_state": previous.chart_state,
+                        "chart_feed": previous.chart_feed,
                     }
                 )
                 if previous
@@ -99,6 +103,8 @@ class MarketService:
         self._subscribers = 0
         self._stop = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
+        self._warming: set[str] = set()
+        self._warmed = asyncio.Event()
         self._latest: dict[str, tuple[int, object]] = {}
         self._latest_indexes: dict[str, dict[str, tuple[int, Quote]]] = {
             "index_quotes": {},
@@ -118,6 +124,14 @@ class MarketService:
             self._subscribers -= 1
             if self._subscribers == 0:
                 self._stop.set()
+
+    async def warmup(self) -> None:
+        self._warming = set(self.source.collectors())
+        if not self._warming:
+            return
+        self._warmed.clear()
+        with self.subscribe():
+            await self._warmed.wait()
 
     async def close(self) -> None:
         self._stop.set()
@@ -158,16 +172,16 @@ class MarketService:
                 failed_nikkei = name == "N225"
             else:
                 failed_nikkei = (
-                    name == "N225"
-                    and update is not None
-                    and any(
-                        quote.symbol == "N225" and quote.chart_state == "failed"
-                        for quote in update.apac or ()
-                    )
+                    name == "N225" and update is not None and update._apac_read_failed
                 )
                 if update is not None and update.model_fields_set:
                     async with self.updated:
                         update.generated_at = datetime.now(UTC)
+                        prior_charts = {
+                            quote.symbol
+                            for quote in self.snapshot.indexes
+                            if quote.points
+                        }
                         self.snapshot = apply_update(
                             self.snapshot, update, self.index_order
                         )
@@ -176,6 +190,12 @@ class MarketService:
                             value = getattr(update, field)
                             if field in self._latest_indexes:
                                 for quote in value or ():
+                                    if (
+                                        field == "index_charts"
+                                        and quote.chart_state == "failed"
+                                        and quote.symbol in prior_charts
+                                    ):
+                                        continue
                                     self._latest_indexes[field][quote.symbol] = (
                                         self.revision,
                                         quote,
@@ -183,6 +203,10 @@ class MarketService:
                             else:
                                 self._latest[field] = self.revision, value
                         self.updated.notify_all()
+            if name in self._warming:
+                self._warming.remove(name)
+                if not self._warming:
+                    self._warmed.set()
             with suppress(TimeoutError):
                 active, boundary = market_schedule(name, datetime.now(UTC))
                 if loop.time() - started >= until_boundary:

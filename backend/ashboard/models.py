@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, PrivateAttr
 
 Availability = Literal["loading", "live", "partial", "unavailable", "delayed", "closed"]
 LoadState = Literal["loading", "failed", "ready"]
@@ -43,6 +43,7 @@ class Quote(ResponseModel):
     feed: Feed = Feed()
     points: list[PricePoint] = []
     chart_state: LoadState = "loading"
+    chart_feed: Feed | None = None
     sessions: list[tuple[int, int]] = []
 
 
@@ -147,7 +148,6 @@ class MarketSnapshot(ResponseModel):
     phase: MarketPhase = "unknown"
     indexes: list[Quote] = []
     apac: list[Quote] = []
-    globals: list[Quote] = []
     breadth: Breadth = Breadth()
     turnover: Turnover = Turnover()
     funding: Funding = Funding()
@@ -157,6 +157,8 @@ class MarketSnapshot(ResponseModel):
 
 
 class MarketUpdate(BaseModel):
+    _apac_read_failed: bool = PrivateAttr(default=False)
+
     generated_at: datetime | None = None
     trade_date: str | None = None
     phase: MarketPhase | None = None
@@ -164,7 +166,6 @@ class MarketUpdate(BaseModel):
     index_charts: list[Quote] | None = None
     hong_kong: Quote | None = None
     apac: list[Quote] | None = None
-    globals: list[Quote] | None = None
     breadth_counts: BreadthCounts | None = None
     breadth_points: list[BreadthPoint] | None = None
     breadth_points_state: LoadState | None = None

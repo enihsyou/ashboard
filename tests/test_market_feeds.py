@@ -1,0 +1,122 @@
+import asyncio
+import json
+import unittest
+from datetime import datetime, timedelta
+from io import StringIO
+from types import SimpleNamespace
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
+
+from ashboard.models import Feed, MarketUpdate, PricePoint, Quote
+from ashboard.service import MarketService, apply_update
+from ashboard.sources.eltdx import EltdxSource
+from ashboard.sources.niuguwang import read_funding
+from ashboard.sources.quotes import domestic_charts
+from ashboard.sources.totals import market_feed
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
+
+
+class MarketFeedTests(unittest.TestCase):
+    def test_market_feed_uses_observation_timestamp(self):
+        fresh = NOW - timedelta(minutes=1)
+        stale = NOW - timedelta(minutes=5)
+        for now, observed, status in (
+            (NOW, fresh, "live"),
+            (NOW, stale, "delayed"),
+            (NOW, None, "partial"),
+            (NOW, stale - timedelta(days=1), "delayed"),
+            (NOW.replace(hour=12), stale, "closed"),
+        ):
+            with self.subTest(now=now, observed=observed):
+                feed = market_feed(now, observed)
+                self.assertEqual(feed.status, status)
+                self.assertEqual(feed.as_of, observed)
+
+    def test_funding_uses_its_latest_point(self):
+        stale = NOW - timedelta(minutes=5)
+        payload = {
+            "data": {
+                "todaylines": {
+                    "lines": [
+                        {"time": stale.strftime("%Y%m%d%H%M%S"), "netinflow": "100"}
+                    ]
+                }
+            }
+        }
+        with patch(
+            "ashboard.sources.niuguwang.urlopen",
+            return_value=StringIO(json.dumps(payload)),
+        ):
+            funding = read_funding(NOW.date(), NOW)
+        self.assertEqual(funding.feed.as_of, stale)
+        self.assertEqual(funding.feed.status, "delayed")
+
+    def test_quote_and_chart_clocks_are_independent(self):
+        stale = NOW - timedelta(minutes=5)
+        bar = SimpleNamespace(time=stale, close=3000.0, amount=100.0)
+        minute_bars = SimpleNamespace(read=lambda *_args, **_kwargs: [bar])
+        row = SimpleNamespace(
+            full_code="sh000001", last_price=3100.0, pre_close_price=3000.0
+        )
+        client = SimpleNamespace(
+            quotes=SimpleNamespace(get_snapshots=lambda *_args, **_kwargs: [row]),
+            minutes=SimpleNamespace(today=lambda _symbol: None),
+        )
+        mac = SimpleNamespace(get_tick_chart=lambda *_args, **_kwargs: None)
+        source = EltdxSource()
+        source._session = (stale, None)
+        with (
+            patch.object(source, "_tdx_client", return_value=client),
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = NOW
+            quotes = source._index_quotes()
+        charts = domestic_charts(client, mac, NOW, minute_bars)
+        snapshot = MarketService(source, "test").snapshot
+        snapshot = apply_update(snapshot, MarketUpdate(index_charts=charts), ())
+        quote = apply_update(snapshot, quotes, ()).indexes[0]
+        self.assertEqual(quote.price, 3100)
+        self.assertEqual(quote.feed.status, "partial")
+        self.assertIsNone(quote.feed.as_of)
+        self.assertEqual(quote.chart_feed.status, "delayed")
+        self.assertEqual(quote.chart_feed.as_of, stale)
+
+
+class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
+    async def test_failure_preserves_chart_for_a_lagging_subscriber(self):
+        source = EltdxSource()
+        service = MarketService(source, "test")
+        original = service.snapshot
+        stop = asyncio.Event()
+        chart = Quote(
+            symbol="sh000001",
+            name="上证",
+            points=[PricePoint(time="10:15", price=3000)],
+            chart_state="ready",
+            chart_feed=Feed(status="live", as_of=NOW),
+        )
+        failed = Quote(symbol=chart.symbol, name=chart.name, chart_state="failed")
+        updates = iter(
+            [MarketUpdate(index_charts=[chart]), MarketUpdate(index_charts=[failed])]
+        )
+
+        def read():
+            update = next(updates)
+            if update.index_charts == [failed]:
+                stop.set()
+            return update
+
+        with patch("ashboard.service.market_schedule", return_value=(True, 3600)):
+            await asyncio.wait_for(
+                service._collect(stop, "index charts", 0.01, read), timeout=2
+            )
+        revision, replay = await service.after(0)
+        self.assertEqual(revision, 2)
+        self.assertEqual(apply_update(original, replay, ()), service.snapshot)
+        self.assertEqual(service.snapshot.indexes[0], chart)
+
+
+if __name__ == "__main__":
+    unittest.main()
