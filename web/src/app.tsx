@@ -23,7 +23,6 @@ export function App() {
     window.localStorage.getItem(layoutStorageKey) === 'tv' ? 'tv' : 'auto',
   )
   const { snapshot, connection } = useMarketStream(demo)
-  const boardEvents = snapshot?.anomalies.items.filter((item) => item.kind === 'board') ?? []
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -46,7 +45,7 @@ export function App() {
           layout={layout}
           onLayoutChange={setLayout}
         />
-        <MarketIndexes quotes={snapshot?.indexes} boardEvents={boardEvents} />
+        <MarketIndexes snapshot={snapshot} />
         <div className="dashboard-grid">
           <BreadthPanel data={snapshot?.breadth} />
           <TurnoverPanel turnover={snapshot?.turnover} funding={snapshot?.funding} />

@@ -12,11 +12,10 @@ export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) 
     <SeriesPlot
       label="累计成交额"
       points={points}
-      mainland
+      session="mainland"
       reference={0}
       format={formatAmount}
       series={turnoverSeries}
-      bars={{ series: [{ label: "单分钟成交额", color: "accent", value: (point) => point.minute }] }}
       detail={(point) => [
         { name: "单分钟", value: formatAmount(point.minute) },
         { name: "较前一分钟", value: point.minute_change === null ? "—"
@@ -40,7 +39,7 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
     <SeriesPlot
       label="分时资金累计净额"
       points={points}
-      mainland
+      session="mainland"
       reference={0}
       format={(value) => `${value > 0 ? "+" : ""}${formatAmount(value)}`}
       series={fundingSeries}
