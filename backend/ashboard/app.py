@@ -1,23 +1,28 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from datetime import date
 from os import environ
 from pathlib import Path
+from re import fullmatch
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from ashboard.models import MarketSnapshot
+from ashboard.models import Anomalies, MarketSnapshot, PricePoint
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
+from ashboard.sources.unusual import MAX_OFFSET
 
 source = EltdxSource()
 market = MarketService(
     source, "eltdx", (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1])
 )
+anomaly_history_lock = asyncio.Lock()
+anomaly_chart_lock = asyncio.Lock()
 
 
 @asynccontextmanager
@@ -35,6 +40,45 @@ app = FastAPI(title="A 股行情看板", lifespan=lifespan)
 @app.get("/api/snapshot", response_model=MarketSnapshot)
 async def snapshot() -> MarketSnapshot:
     return market.snapshot
+
+
+@app.get("/api/anomalies/{trade_date}/{symbol}/chart")
+async def anomaly_chart(
+    trade_date: date, symbol: str, response: Response
+) -> list[PricePoint]:
+    if not fullmatch(
+        r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4}|bj(?:[48][0-9]{5}|920[0-9]{3}))",
+        symbol,
+    ):
+        raise HTTPException(status_code=404)
+
+    async with anomaly_chart_lock:
+        if market.snapshot.trade_date != trade_date.isoformat():
+            raise HTTPException(status_code=404)
+        points = await asyncio.to_thread(source.read_anomaly_chart, trade_date, symbol)
+    if points is None:
+        raise HTTPException(status_code=503)
+    response.headers["Cache-Control"] = "private, max-age=30"
+    return points
+
+
+@app.get("/api/anomalies/{trade_date}/history")
+async def anomaly_history(
+    trade_date: date, before: str = Query(pattern=r"^[0-9]{1,5}(,[0-9]{1,5}){2}$")
+) -> Anomalies:
+    offsets = tuple(map(int, before.split(",")))
+    if any(offset > MAX_OFFSET + 1 for offset in offsets):
+        raise HTTPException(status_code=422)
+    async with anomaly_history_lock:
+        if (
+            market.snapshot.trade_date != trade_date.isoformat()
+            or market.snapshot.anomalies.trade_date != trade_date.isoformat()
+        ):
+            raise HTTPException(status_code=404)
+        page = await asyncio.to_thread(source.read_anomaly_history, trade_date, offsets)
+    if page is None:
+        raise HTTPException(status_code=503)
+    return page
 
 
 async def market_subscription() -> AsyncIterator[None]:

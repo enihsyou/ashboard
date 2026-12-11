@@ -24,6 +24,39 @@
   margin-top: 2px;
 }
 
+.anomaly-list .anomaly-page-loader {
+  display: flex;
+  justify-content: center;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.anomaly-page-loader > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.anomaly-page-loader button {
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+}
+
+.anomaly-spinner {
+  inline-size: 11px;
+  block-size: 11px;
+  border: 1px solid currentColor;
+  border-inline-end-color: transparent;
+  border-radius: 50%;
+}
+
+@keyframes anomaly-page-spin {
+  to { transform: rotate(1turn); }
+}
+
 .anomaly-list li strong {
   overflow: hidden;
   text-overflow: ellipsis;
@@ -45,12 +78,20 @@
   text-align: center;
 }
 
+.anomaly-chart > span {
+  font-size: 11px;
+}
+
 @keyframes anomaly-chart-reveal {
   from { clip-path: inset(0 100% 0 0); }
   to { clip-path: inset(0); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  .anomaly-spinner {
+    animation: anomaly-page-spin 700ms linear infinite;
+  }
+
   .anomaly-chart-reveal .charts-svg {
     animation: anomaly-chart-reveal 250ms ease-out forwards;
   }

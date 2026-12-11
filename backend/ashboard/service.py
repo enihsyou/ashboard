@@ -31,7 +31,6 @@ def apply_update(
         "shanghai_funding",
         "rankings",
         "anomalies",
-        "anomaly_charts",
     }
     changed = {field: getattr(update, field) for field in fields}
 

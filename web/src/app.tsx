@@ -57,7 +57,7 @@ export function App() {
             <RankingsPanel data={snapshot?.rankings} />
             <FundingPanel data={snapshot?.funding} />
           </div>
-          <AnomaliesPanel data={snapshot?.anomalies} charts={snapshot?.anomaly_charts} />
+          <AnomaliesPanel data={snapshot?.anomalies} />
         </div>
       </div>
     </main>

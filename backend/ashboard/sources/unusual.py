@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from bisect import bisect_left
 from collections import deque
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time
@@ -16,6 +17,7 @@ from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES
 
 PAGE_SIZE = 600
 MAX_OFFSET = 65_535
+HISTORY_PAGE_SIZE = 24
 UP_WORDS = (
     "买入",
     "拉升",
@@ -94,8 +96,73 @@ def to_event(item: UnusualItem, session: date) -> Anomaly | None:
 class MarketEvents:
     cursor: int = 0
     last: UnusualItem | None = None
-    stocks: deque[Anomaly] = field(default_factory=lambda: deque(maxlen=40))
-    boards: list[Anomaly] = field(default_factory=list)
+    stocks: deque[tuple[int, Anomaly]] = field(
+        default_factory=lambda: deque(maxlen=HISTORY_PAGE_SIZE)
+    )
+
+
+def read_rows(
+    client: MacClient, market: int, start: int, count: int
+) -> list[UnusualItem]:
+    return cast(
+        list[UnusualItem], client._execute(MarketUnusualCmd(market, start, count))
+    )
+
+
+def stock_page(
+    client: MacClient, market: int, end: int, session: date
+) -> list[tuple[int, Anomaly]]:
+    stocks = []
+    while end and len(stocks) < HISTORY_PAGE_SIZE:
+        start = max(0, end - HISTORY_PAGE_SIZE * 2)
+        rows = read_rows(client, market, start, end - start)
+        for index in range(len(rows) - 1, -1, -1):
+            event = to_event(rows[index], session)
+            if event is not None and event.kind == "stock":
+                stocks.append((start + index, event))
+                if len(stocks) == HISTORY_PAGE_SIZE:
+                    break
+        end = start
+    return stocks
+
+
+def merge_pages(
+    session: date, pages: dict[int, list[tuple[int, Anomaly]]]
+) -> Anomalies:
+    # Only advance a market's cursor past events actually sent in this page.
+    merged = sorted(
+        (
+            (event.time, market, offset, event)
+            for market, rows in pages.items()
+            for offset, event in rows
+        ),
+        key=lambda row: row[:3],
+        reverse=True,
+    )[:HISTORY_PAGE_SIZE]
+    offsets = {market: rows[0][0] + 1 if rows else 0 for market, rows in pages.items()}
+    for _, market, offset, _ in merged:
+        offsets[market] = offset
+    for market, rows in pages.items():
+        if 0 < len(rows) < HISTORY_PAGE_SIZE and offsets[market] == rows[-1][0]:
+            offsets[market] = 0
+    cursor = ",".join(str(offsets.get(market, 0)) for market in MAINLAND_MARKETS)
+    return Anomalies(
+        trade_date=session.isoformat(),
+        items=[event for _, _, _, event in merged],
+        history_cursor=cursor if any(offsets.values()) else None,
+    )
+
+
+def read_stock_history(
+    client: MacClient, session: date, offsets: tuple[int, ...]
+) -> Anomalies:
+    return merge_pages(
+        session,
+        {
+            market: stock_page(client, market, end, session)
+            for market, end in zip(MAINLAND_MARKETS, offsets, strict=True)
+        },
+    )
 
 
 class EventWindow:
@@ -103,29 +170,47 @@ class EventWindow:
         self.session: date | None = None
         self.markets: dict[int, MarketEvents] = {}
 
+    def _latest_market(
+        self, client: MacClient, market: int, session: date
+    ) -> MarketEvents:
+        # Offsets are oldest first. Seek the final block with one-record probes.
+        blocks = range(0, MAX_OFFSET + 1, PAGE_SIZE)
+        boundary = bisect_left(
+            blocks, True, key=lambda start: not read_rows(client, market, start, 1)
+        )
+        state = MarketEvents()
+        if boundary:
+            start = blocks[boundary - 1]
+            rows = read_rows(
+                client, market, start, min(PAGE_SIZE, MAX_OFFSET + 1 - start)
+            )
+            if rows:
+                state.last = rows[-1]
+                state.cursor = start + len(rows)
+                state.stocks.extend(
+                    reversed(stock_page(client, market, state.cursor, session))
+                )
+        self.markets[market] = state
+        return state
+
     def _poll_market(
         self, client: MacClient, market: int, session: date
     ) -> MarketEvents:
-        state = self.markets.setdefault(market, MarketEvents())
+        state = self.markets.get(market)
+        if state is None:
+            return self._latest_market(client, market, session)
         # Re-read the last row once to detect a server whose event stream has reset.
         start = max(0, state.cursor - 1)
         overlap = 1 if state.last is not None else 0
         while start <= MAX_OFFSET:
             count = min(PAGE_SIZE, MAX_OFFSET + 1 - start)
-            rows = cast(
-                list[UnusualItem],
-                client._execute(MarketUnusualCmd(market, start, count)),
-            )
+            rows = read_rows(client, market, start, count)
             if overlap and (not rows or rows[0] != state.last):
-                state = self.markets[market] = MarketEvents()
-                start, overlap = 0, 0
-                continue
-            for row in rows[overlap:]:
+                return self._latest_market(client, market, session)
+            for offset, row in enumerate(rows[overlap:], start=start + overlap):
                 event = to_event(row, session)
-                if event is not None:
-                    (state.boards if event.kind == "board" else state.stocks).append(
-                        event
-                    )
+                if event is not None and event.kind == "stock":
+                    state.stocks.append((offset, event))
             if rows:
                 state.last = rows[-1]
             start += len(rows)
@@ -142,15 +227,14 @@ class EventWindow:
             self.session = session
             self.markets.clear()
 
-        events: list[Anomaly] = []
+        pages: dict[int, list[tuple[int, Anomaly]]] = {}
         available: list[int] = []
         for market in MAINLAND_MARKETS:
             try:
                 state = self._poll_market(client, market, session)
             except EltdxError:
                 continue
-            events.extend(state.stocks)
-            events.extend(state.boards)
+            pages[market] = list(reversed(state.stocks))
             available.append(market)
         scopes = "".join(
             MAINLAND_MARKETS[market] for market in (1, 0, 2) if market in available
@@ -164,19 +248,16 @@ class EventWindow:
             if closed
             else "live"
         )
-        return Anomalies(
-            feed=Feed(
-                status=status,
-                scope=scopes or None,
-                as_of=datetime.combine(
-                    session,
-                    time.fromisoformat(max(event.time for event in events)),
-                    now.tzinfo,
-                )
-                if events
-                else None,
-            ),
-            items=sorted(
-                events, key=lambda event: (event.time, event.id), reverse=True
-            ),
+        page = merge_pages(session, pages)
+        page.feed = Feed(
+            status=status,
+            scope=scopes or None,
+            as_of=datetime.combine(
+                session,
+                time.fromisoformat(page.items[0].time),
+                now.tzinfo,
+            )
+            if page.items
+            else None,
         )
+        return page

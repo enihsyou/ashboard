@@ -23,6 +23,11 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["Anomaly"][];
+            /**
+             * History Cursor
+             * @default null
+             */
+            history_cursor: string | null;
         };
         /** Anomaly */
         Anomaly: {
@@ -53,21 +58,6 @@ export interface components {
             value: string | null;
             /** @default null */
             quote: components["schemas"]["Quote"] | null;
-        };
-        /** AnomalyCharts */
-        AnomalyCharts: {
-            /**
-             * Trade Date
-             * @default null
-             */
-            trade_date: string | null;
-            /**
-             * Points
-             * @default {}
-             */
-            points: {
-                [key: string]: components["schemas"]["PricePoint"][];
-            };
         };
         /** Breadth */
         Breadth: {
@@ -548,17 +538,11 @@ export interface components {
              *         "status": "loading"
              *       },
              *       "trade_date": null,
-             *       "items": []
+             *       "items": [],
+             *       "history_cursor": null
              *     }
              */
             anomalies: components["schemas"]["Anomalies"];
-            /**
-             * @default {
-             *       "trade_date": null,
-             *       "points": {}
-             *     }
-             */
-            anomaly_charts: components["schemas"]["AnomalyCharts"];
         };
         /** BreadthCounts */
         BreadthCounts: {
@@ -670,8 +654,6 @@ export interface components {
             rankings: components["schemas"]["Rankings"] | null;
             /** @default null */
             anomalies: components["schemas"]["Anomalies"] | null;
-            /** @default null */
-            anomaly_charts: components["schemas"]["AnomalyCharts"] | null;
         };
         /**
          * Status
@@ -701,7 +683,6 @@ export type $defs = Record<string, never>;
 export type operations = Record<string, never>;
 export type Anomalies = components["schemas"]["Anomalies"];
 export type Anomaly = components["schemas"]["Anomaly"];
-export type AnomalyCharts = components["schemas"]["AnomalyCharts"];
 export type Breadth = components["schemas"]["Breadth"];
 export type BreadthBin = components["schemas"]["BreadthBin"];
 export type BreadthPoint = components["schemas"]["BreadthPoint"];
