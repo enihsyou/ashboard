@@ -344,6 +344,8 @@ export interface components {
              * @enum {string}
              */
             chart_state: "loading" | "failed" | "ready";
+            /** @default null */
+            chart_feed: components["schemas"]["Feed"] | null;
             /**
              * Sessions
              * @default []
@@ -462,11 +464,6 @@ export interface components {
              * @default []
              */
             apac: components["schemas"]["Quote"][];
-            /**
-             * Globals
-             * @default []
-             */
-            globals: components["schemas"]["Quote"][];
             /**
              * @default {
              *       "feed": {
@@ -625,11 +622,6 @@ export interface components {
              * @default null
              */
             apac: components["schemas"]["Quote"][] | null;
-            /**
-             * Globals
-             * @default null
-             */
-            globals: components["schemas"]["Quote"][] | null;
             /** @default null */
             breadth_counts: components["schemas"]["BreadthCounts"] | null;
             /**

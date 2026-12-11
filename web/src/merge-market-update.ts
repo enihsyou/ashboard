@@ -8,16 +8,23 @@ function mergeIndexes(
 
   const bySymbol = new Map(current.map((quote) => [quote.symbol, quote]))
   for (const quote of index_quotes ?? []) {
-    bySymbol.set(quote.symbol, {
+    const previous = bySymbol.get(quote.symbol)
+    bySymbol.set(quote.symbol, previous ? {
       ...quote,
-      points: bySymbol.get(quote.symbol)?.points ?? quote.points,
-      chart_state: bySymbol.get(quote.symbol)?.chart_state ?? quote.chart_state,
-    })
+      points: previous.points,
+      chart_state: previous.chart_state,
+      chart_feed: previous.chart_feed,
+    } : quote)
   }
   for (const chart of index_charts ?? []) {
     const quote = bySymbol.get(chart.symbol)
     if (chart.chart_state === 'failed' && quote?.points.length) continue
-    bySymbol.set(chart.symbol, quote ? { ...quote, points: chart.points, chart_state: chart.chart_state } : chart)
+    bySymbol.set(chart.symbol, quote ? {
+      ...quote,
+      points: chart.points,
+      chart_state: chart.chart_state,
+      chart_feed: chart.chart_feed,
+    } : chart)
   }
   if (hong_kong) bySymbol.set(hong_kong.symbol, hong_kong)
   return [...bySymbol.values()]
@@ -43,7 +50,6 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate
     phase: update.phase ?? snapshot.phase,
     indexes: mergeIndexes(snapshot.indexes, update),
     apac: update.apac ?? snapshot.apac,
-    globals: update.globals ?? snapshot.globals,
     breadth,
     turnover: update.turnover ?? snapshot.turnover,
     funding: update.funding ?? snapshot.funding,

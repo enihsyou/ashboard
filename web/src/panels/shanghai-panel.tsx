@@ -1,6 +1,6 @@
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { FlowValues, PricePoint, Quote } from '../contract'
-import { formatAmount, formatDelta, formatPrice, tone } from '../presentation'
+import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { IndexQuote } from './index-quote'
 import { Panel } from './shared'
 
@@ -35,7 +35,7 @@ export function ShanghaiPanel({ quote, funding }: { quote?: Quote; funding?: Flo
   return (
     <Panel
       title="上证指数"
-      delayAsOf={quote?.feed.as_of}
+      delayAsOf={oldestQuoteTimestamp(quote)}
       className="panel-shanghai"
       headerEnd={<>
         <IndexQuote quote={quote} />

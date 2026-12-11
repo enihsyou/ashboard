@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Sequence
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from io import BytesIO
 from math import isfinite
 from typing import TypeVar, cast
@@ -21,7 +21,7 @@ from eltdx.models.minute import MinuteSeries
 from ashboard.models import Feed, PricePoint, Quote, Rankings
 from ashboard.schedule import HONG_KONG, market_schedule
 from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
-from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, MARKET_SCOPE
+from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, market_feed
 
 log = logging.getLogger(__name__)
 T = TypeVar("T")
@@ -33,10 +33,6 @@ DOMESTIC_INDEXES = (
     ("sh000688", "科创50", "沪"),
 )
 HK_INDEX = (27, "HZ5017", "恒生科技", "港", "HKD")
-GLOBAL = (
-    (16, "GC00W", "COMEX 黄金主连", "COMEX", "USD"),
-    (17, "CL00W", "WTI 原油主连", "NYMEX", "USD"),
-)
 STAT_ARCHIVE_LIMIT = 8 * 1024 * 1024
 
 
@@ -112,8 +108,21 @@ def domestic_quotes(client: TdxClient) -> list[Quote]:
     ]
 
 
+def intraday_feed(
+    now: datetime, session: date | None, points: list[PricePoint], *, loaded: bool
+) -> Feed:
+    if not loaded:
+        return Feed(status="unavailable")
+    observed = (
+        datetime.combine(session, time.fromisoformat(points[-1].time), now.tzinfo)
+        if session is not None and points
+        else None
+    )
+    return market_feed(now, observed)
+
+
 def domestic_charts(
-    client: TdxClient, mac: MacClient, feed: Feed, minute_bars: MinuteBars
+    client: TdxClient, mac: MacClient, now: datetime, minute_bars: MinuteBars
 ) -> list[Quote]:
     indexes: list[Quote] = []
     for symbol, name, market in DOMESTIC_INDEXES:
@@ -184,7 +193,7 @@ def domestic_charts(
                 currency="CNY",
                 points=points,
                 chart_state="ready" if loaded else "failed",
-                feed=feed,
+                chart_feed=intraday_feed(now, session, points, loaded=loaded),
             )
         )
     return indexes
@@ -201,33 +210,6 @@ def unavailable_quote(
         currency=currency,
         chart_state="failed" if failed else "ready",
         feed=Feed(status="unavailable" if failed else "partial"),
-    )
-
-
-def external_quote(
-    client: ExTdxClient, instrument: tuple[int, str, str, str, str | None]
-) -> Quote:
-    venue, symbol, name, market, currency = instrument
-    quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
-    if quote is None or not isfinite(quote.price) or quote.price <= 0:
-        return unavailable_quote(instrument, failed=quote is None)
-    rows = request(symbol, lambda: client.get_minute_time_data(venue, symbol))
-    points = [
-        PricePoint(time=f"{row.hour % 24:02}:{row.minute:02}", price=row.price)
-        for row in rows or []
-        if isfinite(row.price) and row.price > 0
-    ]
-
-    return make_quote(
-        symbol,
-        name,
-        market,
-        last=quote.price,
-        previous=quote.pre_close,
-        points=points,
-        chart_state="failed" if rows is None else "ready",
-        currency=currency,
-        feed=Feed(status="partial"),
     )
 
 
@@ -349,7 +331,7 @@ def free_float_shares(
 
 
 def ranking(
-    mac: MacClient, client: TdxClient, shares: dict[str, float], feed: Feed
+    mac: MacClient, client: TdxClient, shares: dict[str, float], now: datetime
 ) -> Rankings:
     fields = PresetField.BASIC + PresetField.VOLUME + FieldBit.SPEED_PCT
     top = request(
@@ -372,6 +354,7 @@ def ranking(
             fields=fields,
         ),
     )
+    feed = market_feed(now)
     status = (
         feed.status
         if top is not None and bottom is not None
@@ -380,9 +363,9 @@ def ranking(
         else "unavailable"
     )
     return Rankings(
-        feed=Feed(status=status, scope=MARKET_SCOPE, as_of=feed.as_of),
-        rising=rank_quotes(client, top or [], shares, feed, rising=True),
-        falling=rank_quotes(client, bottom or [], shares, feed, rising=False),
+        feed=feed.model_copy(update={"status": status}),
+        rising=rank_quotes(client, top or [], shares, now, feed, rising=True),
+        falling=rank_quotes(client, bottom or [], shares, now, feed, rising=False),
         rising_state="failed" if top is None else "ready",
         falling_state="failed" if bottom is None else "ready",
     )
@@ -392,6 +375,7 @@ def rank_quotes(
     client: TdxClient,
     rows: Sequence[MacQuoteField],
     shares: dict[str, float],
+    now: datetime,
     feed: Feed,
     *,
     rising: bool,
@@ -429,7 +413,13 @@ def rank_quotes(
                 previous=float(row.fields.get("pre_close", 0)),
                 points=points,
                 chart_state="failed" if minutes is None else "ready",
-                feed=feed if points else Feed(status="partial", as_of=feed.as_of),
+                feed=feed,
+                chart_feed=intraday_feed(
+                    now,
+                    minutes.trading_date if minutes else None,
+                    points,
+                    loaded=minutes is not None,
+                ),
                 speed_pct=speed,
                 amount=amount if isfinite(amount) else None,
                 actual_turnover_pct=lots * 10_000 / free_float

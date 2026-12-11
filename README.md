@@ -40,7 +40,7 @@ docker build -t ashboard .
 docker run --rm -p 127.0.0.1:8000:8000 ashboard
 ```
 
-自托管时保持单个 worker 即可。
+自托管时使用单个 worker，并将看板放在本机或受信任的局域网内。服务的行情接口没有身份验证。
 
 ## 使用说明
 

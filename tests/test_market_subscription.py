@@ -79,7 +79,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(disconnect)
         return await asyncio.wait_for(first, 1), disconnect
 
-    async def test_snapshot_does_not_start_collection_without_sse(self):
+    async def test_startup_warms_snapshot_and_pauses_without_sse(self):
         messages = []
 
         async def receive():
@@ -89,9 +89,13 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             messages.append(message)
 
         async with app.router.lifespan_context(app):
+            await asyncio.wait_for(self.source.started.get(), 1)
+            await asyncio.wait_for(self.market.after(0), 1)
+            await asyncio.wait_for(self.market._warmed.wait(), 1)
+            await asyncio.wait_for(asyncio.shield(self.market._worker), 1)
             await self.request("/api/snapshot", receive, send)
             self.assertEqual(messages[0]["status"], 200)
-            self.assertIsNone(self.market._worker)
+            self.assertEqual(self.market.snapshot.trade_date, "2026-12-11")
             self.assertTrue(self.source.started.empty())
 
     async def test_clients_share_collection_and_last_disconnect_pauses_it(self):
@@ -117,6 +121,20 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.source.started.get(), 1)
         await asyncio.wait_for(self.market.after(1), 1)
         await disconnect()
+
+    async def test_client_connecting_during_warmup_shares_collector(self):
+        self.source.release.clear()
+        async with app.router.lifespan_context(app):
+            await asyncio.wait_for(self.source.started.get(), 1)
+            worker = self.market._worker
+            _, disconnect = await self.connect()
+            self.assertIs(self.market._worker, worker)
+            self.source.release.set()
+            await asyncio.wait_for(self.market._warmed.wait(), 1)
+            await asyncio.wait_for(self.market.after(0), 1)
+            self.assertFalse(worker.done())
+            self.assertTrue(self.source.started.empty())
+            await disconnect()
 
     async def test_reconnect_waits_for_dispatched_read(self):
         self.source.release.clear()

@@ -6,7 +6,8 @@ from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from ashboard.http import USER_AGENT
-from ashboard.models import Feed, FlowPoint, FlowValues, Funding
+from ashboard.models import FlowPoint, FlowValues, Funding
+from ashboard.sources.totals import market_feed
 
 log = logging.getLogger(__name__)
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -16,7 +17,7 @@ FUNDING_URL = (
 )
 
 
-def read_funding(trade_date: date, market_feed: Feed) -> Funding | None:
+def read_funding(trade_date: date, now: datetime) -> Funding | None:
     amounts: dict[datetime, float] = {}
     try:
         # The upstream rejects Python's default HTTP user agent.
@@ -37,12 +38,12 @@ def read_funding(trade_date: date, market_feed: Feed) -> Funding | None:
         log.warning("Niuguwang market funding unavailable: %s", error)
         return None
     if not amounts:
-        return Funding(feed=market_feed, source="牛股王")
+        return Funding(feed=market_feed(now), source="牛股王")
 
     stamps = sorted(amounts)
     latest = stamps[-1]
     return Funding(
-        feed=Feed(status=market_feed.status, as_of=latest),
+        feed=market_feed(now, latest),
         source="牛股王",
         current=FlowValues(main_net=amounts[latest]),
         points=[

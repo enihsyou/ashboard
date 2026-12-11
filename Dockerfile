@@ -1,15 +1,21 @@
 FROM node:22-bookworm-slim AS frontend
 WORKDIR /build/web
+ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com \
+    pnpm_config_registry=https://registry.npmmirror.com
 COPY web/package.json web/pnpm-lock.yaml ./
-RUN corepack pnpm install --frozen-lockfile
+RUN --mount=type=cache,target=/pnpm/store \
+    corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
+COPY LICENSE /build/LICENSE
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
+COPY web/scripts/write-licenses.mjs ./scripts/
 RUN corepack pnpm build
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN uv sync --locked --no-dev --no-install-project
+COPY LICENSE ./
 COPY backend ./backend
 RUN uv sync --locked --no-dev --no-editable
 COPY --from=frontend /build/web/dist ./web/dist
