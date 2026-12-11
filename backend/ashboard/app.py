@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from os import environ
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
@@ -22,13 +22,10 @@ market = MarketService(
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    stop = asyncio.Event()
-    worker = asyncio.create_task(market.run(stop))
     try:
         yield
     finally:
-        stop.set()
-        await worker
+        await market.close()
         await asyncio.to_thread(source.close)
 
 
@@ -40,7 +37,16 @@ async def snapshot() -> MarketSnapshot:
     return market.snapshot
 
 
-@app.get("/api/events", response_class=EventSourceResponse)
+async def market_subscription() -> AsyncIterator[None]:
+    with market.subscribe():
+        yield
+
+
+@app.get(
+    "/api/events",
+    response_class=EventSourceResponse,
+    dependencies=[Depends(market_subscription)],
+)
 async def events() -> AsyncIterator[ServerSentEvent]:
     current = market.snapshot
     revision = market.revision
