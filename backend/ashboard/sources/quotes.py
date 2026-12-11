@@ -331,7 +331,7 @@ def ranking(
         "rising speed",
         lambda: mac.get_stock_quotes_list(
             Category.A,
-            count=5,
+            count=10,
             sort_type=SortType.SPEED_PCT,
             sort_order=SortOrder.DESC,
             fields=fields,
@@ -341,7 +341,7 @@ def ranking(
         "falling speed",
         lambda: mac.get_stock_quotes_list(
             Category.A,
-            count=5,
+            count=10,
             sort_type=SortType.SPEED_PCT,
             sort_order=SortOrder.ASC,
             fields=fields,
@@ -369,7 +369,7 @@ def rank_quotes(
     *,
     rising: bool,
 ) -> list[Quote]:
-    result: list[Quote] = []
+    candidates: list[tuple[MacQuoteField, float, str]] = []
     for row in rows:
         speed = float(row.fields.get("speed_pct", 0))
         if (
@@ -378,7 +378,13 @@ def rank_quotes(
             or (speed <= 0 if rising else speed >= 0)
         ):
             continue
-        symbol = MARKET_PREFIXES[row.market] + row.code
+        candidates.append((row, speed, MARKET_PREFIXES[row.market] + row.code))
+
+    # The source can return rows out of order even with a sort order specified.
+    direction = -1 if rising else 1
+    candidates.sort(key=lambda candidate: (direction * candidate[1], candidate[2]))
+    result: list[Quote] = []
+    for row, speed, symbol in candidates[:5]:
         points = price_points(
             request(symbol, lambda symbol=symbol: client.minutes.today(symbol))
         )
