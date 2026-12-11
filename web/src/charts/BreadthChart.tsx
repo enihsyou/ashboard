@@ -9,23 +9,24 @@ interface DistributionProps {
   bins: readonly BreadthBin[];
 }
 
-function Distribution({ bins }: DistributionProps) {
+export function BreadthDistribution({ bins }: DistributionProps) {
   const { ref, width, height } = usePlotSize();
   const [active, setActive] = useState<{ index: number; position: TipPosition }>();
+  const orderedBins = [...bins].reverse();
   const left = 36;
   const right = width - 2;
   const top = 8;
   const bottom = height - 17;
   const columnWidth = (right - left) / bins.length;
   const max = Math.max(1, ...bins.map((bin) => bin.count));
-  const activeBin = active ? bins[active.index] : undefined;
+  const activeBin = active ? orderedBins[active.index] : undefined;
   const tickStep = right - left >= 155 ? 5 : 10;
 
   function inspectPointer(event: PointerEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     const pointerX = (event.clientX - rect.left) * (width / rect.width);
     const index = Math.floor((pointerX - left) / columnWidth);
-    setActive(bins[index] ? { index, position: { x: event.clientX, y: event.clientY } } : undefined);
+    setActive(orderedBins[index] ? { index, position: { x: event.clientX, y: event.clientY } } : undefined);
   }
 
   function inspectKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -51,7 +52,9 @@ function Distribution({ bins }: DistributionProps) {
       tabIndex={0}
       onPointerMove={inspectPointer}
       onPointerDown={inspectPointer}
-      onPointerLeave={() => setActive(undefined)}
+      onPointerLeave={(event) => {
+        if (event.pointerType === "mouse") setActive(undefined);
+      }}
       onBlur={() => setActive(undefined)}
       onKeyDown={inspectKey}
     >
@@ -65,7 +68,7 @@ function Distribution({ bins }: DistributionProps) {
               </text>
             </g>
           ))}
-          {bins.map((bin, index) => {
+          {orderedBins.map((bin, index) => {
             const mid = left + (index + 0.5) * columnWidth;
             const size = columnWidth * 0.76;
             const barHeight = (bin.count / max) * (bottom - top);
@@ -99,24 +102,17 @@ function Distribution({ bins }: DistributionProps) {
   );
 }
 
-interface BreadthChartProps extends DistributionProps {
-  points: readonly BreadthPoint[];
-}
-
-export function BreadthChart({ points, bins }: BreadthChartProps) {
+export function BreadthChart({ points }: { points: readonly BreadthPoint[] }) {
   return (
-    <div className={`charts-breadth${bins.length > 0 ? " charts-breadth-with-bins" : ""}`}>
-      <SeriesPlot
-        label="涨跌家数分时"
-        points={points}
-        session="mainland"
-        format={(value) => `${floorNumber.format(value)} 家`}
-        series={[
-          { label: "上涨", color: "up", value: (point) => point.up },
-          { label: "下跌", color: "down", value: (point) => point.down },
-        ]}
-      />
-      {bins.length > 0 && <Distribution bins={[...bins].reverse()} />}
-    </div>
+    <SeriesPlot
+      label="涨跌家数分时"
+      points={points}
+      session="mainland"
+      format={(value) => `${floorNumber.format(value)} 家`}
+      series={[
+        { label: "上涨", color: "up", value: (point) => point.up },
+        { label: "下跌", color: "down", value: (point) => point.down },
+      ]}
+    />
   );
 }

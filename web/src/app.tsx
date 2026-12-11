@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { StreamFailed } from './data-status'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
 import { FundingPanel } from './panels/funding-panel'
@@ -35,31 +36,40 @@ export function App() {
 
   return (
     <main className="dashboard-frame" data-layout={layout}>
-      <div className="dashboard">
-        <div className="dashboard-grid">
-          <div className="header-dock">
-            <MarketHeader
-              snapshot={snapshot}
-              connection={connection}
-              theme={theme}
-              onThemeChange={setTheme}
-              layout={layout}
-              onLayoutChange={setLayout}
+      <StreamFailed value={connection === 'reconnecting'}>
+        <div className="dashboard">
+          <div className="dashboard-grid">
+            <div className="header-dock">
+              <MarketHeader
+                snapshot={snapshot}
+                connection={connection}
+                theme={theme}
+                onThemeChange={setTheme}
+                layout={layout}
+                onLayoutChange={setLayout}
+              />
+              <MarketIndexes snapshot={snapshot} />
+            </div>
+            <ShanghaiPanel
+              quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')}
+              funding={snapshot?.shanghai_funding}
             />
-            <MarketIndexes snapshot={snapshot} />
+            <div className="market-analysis">
+              <BreadthPanel data={snapshot?.breadth} />
+              <FundingPanel data={snapshot?.funding} />
+            </div>
+            <div className="market-rankings">
+              <RankingsPanel data={snapshot?.rankings} />
+              <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />
+            </div>
+            <AnomaliesPanel
+              data={snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
+                ? undefined : snapshot?.anomalies}
+              phase={snapshot?.phase}
+            />
           </div>
-          <ShanghaiPanel quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')} />
-          <div className="market-analysis">
-            <BreadthPanel data={snapshot?.breadth} />
-            <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />
-          </div>
-          <div className="market-rankings">
-            <RankingsPanel data={snapshot?.rankings} />
-            <FundingPanel data={snapshot?.funding} />
-          </div>
-          <AnomaliesPanel data={snapshot?.anomalies} />
         </div>
-      </div>
+      </StreamFailed>
     </main>
   )
 }

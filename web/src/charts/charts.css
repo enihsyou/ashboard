@@ -141,21 +141,8 @@
   fill: var(--charts-muted);
 }
 
-.charts-breadth {
-  display: flex;
-  flex: 1 1 auto;
-  min-block-size: 72px;
-  min-inline-size: 0;
-}
-
-.charts-breadth-with-bins {
-  display: grid;
-  grid-template-rows: minmax(72px, 1fr) minmax(36px, 38%);
-  gap: 7px;
-}
-
 .charts-distribution {
-  border-block-start: 1px solid var(--charts-grid);
+  block-size: 88px;
 }
 
 .charts-tip {

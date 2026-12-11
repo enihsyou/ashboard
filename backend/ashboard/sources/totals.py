@@ -102,7 +102,7 @@ def percent_bins(quotes: Sequence[MacQuoteField]) -> list[BreadthBin]:
         )
     bins.append(
         BreadthBin(
-            label="<−10%", range="(−∞, −10%)", count=counts[-11], direction="down"
+            label="<-10%", range="(-∞, -10%)", count=counts[-11], direction="down"
         )
     )
     return bins
