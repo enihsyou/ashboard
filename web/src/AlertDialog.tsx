@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { AlertPlot } from './AlertPlot'
+import { AlertStockPicker } from './AlertStockPicker'
 import type { Rule } from './alert-engine'
 import type { MarketSnapshot, Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
@@ -45,8 +46,19 @@ type Props = {
   onClose: () => void
 }
 
+function AlertHelp({ id, label, children }: { id: string; label: string; children: string }) {
+  return <span className="alert-help"
+    onFocus={event => delete event.currentTarget.dataset.dismissed}
+    onMouseEnter={event => delete event.currentTarget.dataset.dismissed}>
+    <button type="button" aria-label={label + '说明'} aria-describedby={id}
+      onClick={event => event.currentTarget.focus()}>?</button>
+    <span id={id} role="tooltip">{children}</span>
+  </span>
+}
+
 export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChange, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
+  const stockAlertId = useId()
   const [market, setMarket] = useState(initialSymbol === '*')
   const [index, setIndex] = useState('sh000001')
   const [stock, setStock] = useState(initialSymbol === '*' ? watchlist[0]?.symbol : initialSymbol)
@@ -57,18 +69,23 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
     return () => element.close()
   }, [])
 
-  const global = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === '*')
-  const override = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === stock)
-  function toggleAnomaly(target: string, current: Rule | undefined) {
-    const next: Rule = {
-      id: current?.id ?? 'anomaly-' + target, symbol: target, kind: 'anomaly',
-      enabled: !(current?.enabled ?? global?.enabled), threshold: 0, minutes: 1,
-    }
-    onChange([...rules.filter(rule => rule !== current), next])
-  }
+  const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === stock)
+  const options = (market ? indexes : watchlist).map(item => ({
+    ...item, count: rules.filter(rule => rule.symbol === item.symbol && rule.kind !== 'anomaly').length,
+  }))
 
   return (
-    <dialog className="alert-dialog" ref={dialog} aria-labelledby="alert-title" onCancel={onClose}
+    <dialog className="alert-dialog" ref={dialog} aria-labelledby="alert-title" onCancel={event => {
+      const tips = event.currentTarget.querySelectorAll<HTMLElement>(
+        '.alert-help:not([data-dismissed]):is(:hover, :focus-within)',
+      )
+      if (!tips.length) {
+        onClose()
+        return
+      }
+      event.preventDefault()
+      tips.forEach(tip => { tip.dataset.dismissed = '' })
+    }}
       onClick={event => { if (event.target === event.currentTarget) onClose() }}>
       <div>
         <header>
@@ -80,30 +97,27 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
           <button className="alert-close" aria-label="关闭报警设置" onClick={onClose}>×</button>
         </header>
         <div className="alert-body">
-          {!market && <div className="alert-rule">
-            <strong>自选股异动</strong>
-            <input type="checkbox" role="switch" aria-label="自选股异动"
-              checked={!!global?.enabled} onChange={() => toggleAnomaly('*', global)} />
-          </div>}
           {symbol ? <>
             <div className="alert-target">
-              <select value={symbol} aria-label="监控对象" onChange={event =>
-                market ? setIndex(event.target.value) : setStock(event.target.value)}>
-                {(market ? indexes : watchlist).map(item => {
-                  const count = rules.filter(rule => rule.symbol === item.symbol && rule.kind !== 'anomaly').length
-                  return <option key={item.symbol} value={item.symbol}>
-                    {item.name}{market ? '' : ' · ' + item.symbol.slice(2)}{count ? ' (' + count + ')' : ''}
-                  </option>
-                })}
-              </select>
-              {!market && <>
-                <span>个股异动</span>
-                {override ? <button onClick={() => onChange(rules.filter(rule => rule !== override))}>恢复默认</button>
-                  : <small>跟随自选股</small>}
-                <input type="checkbox" role="switch" aria-label="个股异动"
-                  checked={override?.enabled ?? !!global?.enabled} onChange={() => toggleAnomaly(symbol, override)} />
-              </>}
+              {market ? <select value={symbol} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>
+                {options.map(({ symbol, name, count }) => <option key={symbol} value={symbol}>
+                  {name}{count ? ' (' + count + ')' : ''}
+                </option>)}
+              </select> : <AlertStockPicker value={symbol} options={options} onChange={setStock} />}
             </div>
+            {!market && <div className="alert-anomaly">
+              <label htmlFor={stockAlertId}>该股异动提醒</label>
+              <AlertHelp id={stockAlertId + '-help'} label="该股异动提醒">
+                新增自选股时默认开启。关闭后，这只股票的价格等其他报警规则仍各自生效。
+              </AlertHelp>
+              <input id={stockAlertId} type="checkbox" role="switch" aria-describedby={stockAlertId + '-help'}
+                checked={anomaly?.enabled ?? true} onChange={event => {
+                  const remaining = rules.filter(rule => rule !== anomaly)
+                  onChange(event.target.checked ? remaining : [...remaining, {
+                    id: 'anomaly-' + symbol, symbol, kind: 'anomaly', enabled: false, threshold: 0, minutes: 1,
+                  }])
+                }} />
+            </div>}
             <RulePanel key={symbol + snapshot?.trade_date} {...{ market, symbol, snapshot, rules, onChange }} />
           </> : <p>请先添加自选股</p>}
         </div>

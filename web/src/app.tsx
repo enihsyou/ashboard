@@ -125,6 +125,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
         data={anomalies}
         phase={snapshot?.phase}
         watchlist={watchlist}
+        mutedAnomalies={new Set(alerts.rules.filter(rule => rule.kind === 'anomaly' && !rule.enabled).map(rule => rule.symbol))}
         sample={alerts.sample}
         onAlerts={setScope}
         onWatchlistChange={stocks => {

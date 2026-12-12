@@ -149,7 +149,7 @@ export class AlertEngine {
         if (item.kind !== 'stock' || !name || this.seen.has(item.id)) continue
         this.seen.add(item.id)
         if (!this.previous || this.previous.items.some(old => old.id === item.id) ||
-            !(enabled.get(item.symbol) ?? enabled.get('*'))) continue
+            enabled.get(item.symbol) === false) continue
         const at = Date.parse(`${date}T${item.time}+08:00`)
         const key = item.symbol + ':' + item.label
         if (now - at > minute || at - (this.anomalyTimes.get(key) ?? 0) < minute) continue
