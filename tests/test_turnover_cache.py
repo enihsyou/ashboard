@@ -92,7 +92,9 @@ class TurnoverCacheTests(unittest.TestCase):
         )
         self.assertEqual(minute_bar_count(last, last + timedelta(days=3), 240), 240)
 
-    def test_anomaly_chart_filters_sessions_and_overwrites_cached_tail(self):
+
+class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def test_anomaly_chart_filters_sessions_and_overwrites_cached_tail(self):
         now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)
         stamp = now.replace(hour=9, minute=31)
         client = BarsClient(
@@ -103,24 +105,26 @@ class TurnoverCacheTests(unittest.TestCase):
             ]
         )
         source = EltdxSource()
-        self.enterContext(patch.object(source, "_tdx_client", return_value=client))
+        self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
         with patch("ashboard.sources.eltdx.monotonic", side_effect=[0, 31, 31, 32]):
-            first = source.read_anomaly_chart(stamp.date(), "sh600519")
+            first = await source.read_anomaly_chart(stamp.date(), "sh600519")
             assert first is not None
             self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(client.calls, [("sh600519", 240)])
             client.rows[-1] = SimpleNamespace(
                 time=stamp + timedelta(minutes=1), close=3
             )
-            refreshed = source.read_anomaly_chart(stamp.date(), "sh600519")
+            refreshed = await source.read_anomaly_chart(stamp.date(), "sh600519")
             assert refreshed is not None
             self.assertEqual([point.price for point in refreshed], [1, 3])
             self.assertIs(
-                source.read_anomaly_chart(stamp.date(), "sh600519"), refreshed
+                await source.read_anomaly_chart(stamp.date(), "sh600519"), refreshed
             )
             self.assertEqual(len(client.calls), 2)
 
-        prior = source.read_anomaly_chart(stamp.date() - timedelta(days=1), "sh600519")
+        prior = await source.read_anomaly_chart(
+            stamp.date() - timedelta(days=1), "sh600519"
+        )
         assert prior is not None
         self.assertEqual([point.price for point in prior], [90])
 
