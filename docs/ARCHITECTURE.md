@@ -41,6 +41,19 @@ A 股指数报价和涨跌家数以 1 秒为目标采集间隔，盘中涨跌幅
 
 浏览器通过 `POST /api/speech` 提交短句，后端将 MiniMax SSE 或 Edge 音频块转成 MP3 流，在首块到达后发送响应头。支持 MP3 MediaSource 的浏览器将分块依次追加到 SourceBuffer。播报短句与屏幕文案分开生成，行情数字变化时可复用同一音频。页面内按短句缓存最近使用的 1024 条音频，后端进程缓存 8192 条。磁盘文件名取服务、模型、音色和短句的 SHA-256，不含密钥和日期，进程重启后按需读回内存。并发请求共享一次合成，中途加入的客户端从第一块开始读取。只有完整合成才会写入缓存，命中后直接返回完整 MP3。新报警会取消上一条待播请求或中断播放，语速由播放器控制。底部最多显示 3 条提示，每条显示约 5 秒。
 
+## 单服务运行与缓存
+
+在仓库根目录构建前端后由后端直接提供页面，启动后访问 `http://127.0.0.1:8000/`。
+
+```sh
+uv sync --locked
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build
+uv run uvicorn ashboard.app:app --port 8000
+```
+
+后端默认将行情缓存写入 `~/.cache/ashboard`，可通过 `ASHBOARD_CACHE_DIR` 指定目录。Docker 镜像使用 `/data/ashboard-cache`，将命名卷挂载到 `/data` 可在重建容器后保留数据。
+
 ## 开发检查
 
 本地开发时运行 `pnpm --dir web dev:all`，同时启动支持自动重载的后端和 Vite。Vite 会把 `/api` 请求转发到本机的 `8000` 端口。
