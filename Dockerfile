@@ -8,7 +8,8 @@ RUN --mount=type=cache,target=/pnpm/store \
 COPY LICENSE /build/LICENSE
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
-COPY web/scripts/write-licenses.mjs ./scripts/
+COPY web/scripts/build-version.mjs web/scripts/write-licenses.mjs ./scripts/
+ARG ASHBOARD_GIT_COMMIT
 RUN corepack pnpm build
 
 FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
