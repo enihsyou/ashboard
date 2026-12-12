@@ -3,9 +3,11 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import date, datetime
 from importlib.metadata import version
+from itertools import islice
 from os import environ
 from pathlib import Path
 from re import fullmatch
+from typing import Annotated
 from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
@@ -57,16 +59,26 @@ async def snapshot() -> MarketSnapshot:
 
 
 @app.get("/api/stocks")
-async def stocks() -> list[dict[str, str]]:
+async def stocks(
+    q: str | None = None, limit: Annotated[int, Query(ge=1)] = 8
+) -> list[dict[str, str]]:
     global stock_list, stock_list_date
     async with stock_list_lock:
         today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         if stock_list is None or stock_list_date != today:
             rows = await asyncio.to_thread(source.read_stock_list)
-            if rows is None:
+            if not rows:
                 raise HTTPException(status_code=503)
             stock_list, stock_list_date = rows, today
-        return stock_list
+        if not q:
+            return stock_list
+        query = q.casefold()
+        matches = (
+            row
+            for row in stock_list
+            if query in row["symbol"].casefold() or query in row["name"].casefold()
+        )
+        return list(islice(matches, limit))
 
 
 @app.get("/api/anomalies/{trade_date}/{symbol}/chart")
