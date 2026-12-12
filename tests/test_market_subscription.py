@@ -12,11 +12,15 @@ class SampleSource:
     def __init__(self):
         self.loop = asyncio.get_running_loop()
         self.started = asyncio.Queue()
+        self.released = asyncio.Queue()
         self.release = Event()
         self.release.set()
 
     def collectors(self):
         return {"index quotes": (3600, self.read)}
+
+    def release_client(self, name):
+        self.loop.call_soon_threadsafe(self.released.put_nowait, name)
 
     def close(self):
         pass
@@ -116,11 +120,19 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(asyncio.shield(worker), 1)
         self.assertTrue(self.source.started.empty())
 
+        self.assertEqual(self.source.released.get_nowait(), "index quotes")
         snapshot, disconnect = await self.connect()
         self.assertIn(b"2026-12-11", snapshot)
         await asyncio.wait_for(self.source.started.get(), 1)
         await asyncio.wait_for(self.market.after(1), 1)
         await disconnect()
+
+    async def test_market_break_releases_client_while_still_subscribed(self):
+        with patch("ashboard.service.market_schedule", return_value=(False, 7200)):
+            with self.market.subscribe():
+                name = await asyncio.wait_for(self.source.released.get(), 1)
+                self.assertEqual(name, "index quotes")
+                self.assertFalse(self.market._worker.done())
 
     async def test_client_connecting_during_warmup_shares_collector(self):
         self.source.release.clear()

@@ -13,6 +13,10 @@ class BarsClient:
         self.bars = self
         self.rows = bars
         self.calls = []
+        self.closed = False
+
+    def close(self):
+        self.closed = True
 
     def get(self, symbol, *, period, count, kind=None):
         self.calls.append((symbol, count))
@@ -43,8 +47,10 @@ class TurnoverCacheTests(unittest.TestCase):
             ]
         )
         source = EltdxSource()
-        source._tdx_client = lambda _: client
+        source._mainland["previous turnover"] = client
         points = source.read_previous_turnover(today)
+        self.assertTrue(client.closed)
+        self.assertNotIn("previous turnover", source._mainland)
         self.assertEqual(
             [(p.time, p.previous) for p in points], [("09:31", 10), ("09:32", 30)]
         )
