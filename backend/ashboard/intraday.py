@@ -26,7 +26,9 @@ _review_lock = asyncio.Lock()
 _cursor_key = token_bytes(16)
 
 
-def with_cursor(chart: PriceIntraday | BreadthIntraday, cursor: str | None):
+def with_cursor(
+    chart: PriceIntraday | BreadthIntraday, cursor: str | None
+) -> PriceIntraday | BreadthIntraday:
     if not chart.points:
         return chart
 
@@ -48,7 +50,11 @@ def with_cursor(chart: PriceIntraday | BreadthIntraday, cursor: str | None):
     count = int(size)
     if cursor == chart.cursor or (count < last and cursor == fingerprint(count)):
         chart.replace_from = count
-        chart.points = chart.points[count:]
+        # Narrow the chart so the slice and the assigned field share an element type.
+        if isinstance(chart, PriceIntraday):
+            chart.points = chart.points[count:]
+        else:
+            chart.points = chart.points[count:]
     return chart
 
 
