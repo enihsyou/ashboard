@@ -15,7 +15,7 @@ const markets = [
 ] as const
 const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
 const hongKongSessions = [[570, 720], [780, 970]] as const
-const rotationMs = 5_000
+const rotationMs = 10_000
 
 type Market = (typeof markets)[number]
 
@@ -53,16 +53,16 @@ function MarketSlide({ market, snapshot }: {
 }
 
 export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
-  const [selected, setSelected] = useState<Market>()
+  const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
-  const current = selected ?? markets[0]
+  const current = selection?.market ?? markets[0]
   const active = markets.indexOf(current)
 
   useEffect(() => {
     if (hovering || keyboardFocus) return
     const timer = window.setTimeout(() => {
-      setSelected(markets[(active + 1) % markets.length])
+      setSelection({ market: markets[(active + 1) % markets.length]!, direction: 'next' })
     }, rotationMs)
     return () => window.clearTimeout(timer)
   }, [active, hovering, keyboardFocus])
@@ -78,13 +78,15 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false)
       }}
     >
-      <div className="carousel-viewport" data-switched={Boolean(selected)}>
+      <div className="carousel-viewport" data-direction={selection?.direction}>
         <MarketSlide key={current.symbol} market={current} snapshot={snapshot} />
       </div>
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
         {markets.map((item) => (
           <button key={item.symbol} type="button" aria-pressed={item === current}
-            aria-label={item.name} title={item.name} onClick={() => { if (item !== current) setSelected(item) }}>
+            aria-label={item.name} title={item.name} onClick={() => {
+              if (item !== current) setSelection({ market: item, direction: markets.indexOf(item) > active ? 'next' : 'previous' })
+            }}>
             {item === current && !hovering && !keyboardFocus &&
               <span className="carousel-progress" style={{ animationDuration: `${rotationMs}ms` }} />}
           </button>
