@@ -19,14 +19,16 @@ const rotationMs = 10_000
 
 type Market = (typeof markets)[number]
 
-function MarketSlide({ market, snapshot }: {
+function MarketSlide({ market, snapshot, switching }: {
   market: Market
   snapshot?: MarketSnapshot
+  switching: boolean
 }) {
   const { symbol, name } = market
   const isHongKong = symbol === 'HZ5017'
   const quote = (isHongKong ? snapshot?.indexes : snapshot?.apac)
     ?.find((item) => item.symbol === symbol)
+  const [chartReadyOnSwitch] = useState(() => switching && !!quote)
   const timeAxis = quote ? {
     sessions: isHongKong ? hongKongSessions : quote.sessions,
     minutes: timePositions(quote.points),
@@ -44,7 +46,7 @@ function MarketSlide({ market, snapshot }: {
         </h2>
         <IndexQuote quote={quote} fitPrice />
       </div>
-      <div className="index-chart carousel-chart">
+      <div className="index-chart carousel-chart" data-ready-on-switch={chartReadyOnSwitch}>
         <Sparkline points={quote?.points ?? []} previousClose={quote?.previous_close}
           chartState={quote?.chart_state ?? 'loading'} label={`${name}分时（北京时间）`} timeAxis={timeAxis} />
       </div>
@@ -79,7 +81,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
       }}
     >
       <div className="carousel-viewport" data-direction={selection?.direction}>
-        <MarketSlide key={current.symbol} market={current} snapshot={snapshot} />
+        <MarketSlide key={current.symbol} market={current} snapshot={snapshot} switching={!!selection} />
       </div>
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
         {markets.map((item) => (

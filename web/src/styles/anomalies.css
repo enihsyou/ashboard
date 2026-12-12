@@ -161,8 +161,14 @@
   border-radius: 8px;
   background: var(--surface);
   box-shadow: 0 8px 24px #0003;
+  opacity: 0;
+  visibility: hidden;
 }
-.watchlist-popover label { display: block; margin-bottom: 8px; font-weight: 600; }
+.watchlist-popover[data-open='true'] { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .watchlist-popover { transition: opacity 100ms ease-out, visibility 100ms; }
+}
+.watchlist-title { margin-bottom: 8px; font-weight: 600; }
 .watchlist-popover input {
   width: 100%;
   padding: 6px 8px;
@@ -192,6 +198,7 @@
 .watchlist-results button:hover { background: var(--surface-alt); }
 .watchlist-results button span:last-child, .watchlist-selected small { color: var(--muted); }
 .watchlist-selected { margin-top: 6px; }
+.watchlist-selected li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
 .watchlist-selected button { color: var(--muted); font-size: 20px; line-height: 1; }
 .dashboard-frame .watched-name, .anomaly-list li strong.watched-name { color: var(--accent); font-weight: 650; }
 .anomaly-list .watched-anomaly {

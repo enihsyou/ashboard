@@ -86,6 +86,13 @@
   border-radius: 9px;
   background: var(--surface);
   box-shadow: 0 5px 16px color-mix(in srgb, var(--ink), transparent 85%);
+  opacity: 0;
+  visibility: hidden;
+}
+
+.clock-options[data-open='true'] { opacity: 1; visibility: visible; }
+@media (prefers-reduced-motion: no-preference) {
+  .clock-options { transition: opacity 100ms ease-out, visibility 100ms; }
 }
 
 .clock-options fieldset {

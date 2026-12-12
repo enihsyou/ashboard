@@ -75,7 +75,7 @@ export function MarketHeader({
         </span>
       </button>
 
-      <div id="clock-options" className="clock-options" hidden={!open}>
+      <div id="clock-options" className="clock-options" data-open={!!open} inert={!open}>
         <h1 className="clock-brand">
           <img src={favicon} width="20" height="20" alt="" />
           {copy.header.brand}
