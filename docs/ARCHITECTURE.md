@@ -55,3 +55,15 @@ pnpm --dir web build
 修改 Python 数据模型后，运行 `pnpm --dir web contract` 重新生成前端类型。
 
 Python 源码包和 wheel 随包提供 `LICENSE`。前端构建将本项目和浏览器依赖的许可汇总到 `web/dist/assets/LICENSES.txt`。
+
+## 更新预览图
+
+先启动看板，并确保终端可调用 [ego lite](https://lite.ego.app/) 提供的 `ego-browser`。在仓库根目录运行以下命令，默认访问 `http://localhost:5173/`：
+
+```sh
+pnpm --dir web screenshots
+```
+
+也可以指定已运行的看板地址，例如 `pnpm --dir web screenshots http://127.0.0.1:8000/`。
+
+命令只访问指定页面，不构建项目或启停服务。浏览器等待行情和图表加载后，直接截取电视和桌面两种布局。两张 2 倍分辨率的无损 WebP 都通过校验后才替换 `docs/` 中的预览图。
