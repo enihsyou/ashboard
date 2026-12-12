@@ -1,10 +1,18 @@
 # ashboard
 
-这是一个个人项目，起初为了在家庭局域网搭建 A 股行情看板而写。界面针对 `1920 × 460` 超宽矮屏定制，也支持在普通桌面视口下自动重排。
+ashboard 是为家庭局域网设计的 A 股行情看板。看板以上证指数分时图为主图，同时展示其他主要指数、涨跌家数、资金流向、累计成交额、涨跌速榜和个股异动。
 
 ## 界面预览
 
-![超宽矮屏布局，浅色主题](docs/dashboard-tv.webp)
+**电视布局**按 `1920 × 460` 等比缩放，适合超宽矮屏。两种布局的显示宽度上限均为 `2460px`。
+
+![电视布局，浅色主题，五列展示行情](docs/dashboard-tv.webp)
+
+**自动布局**随窗口大小切换为单列、双列、三列或五列。普通桌面上，主图居中，涨跌速榜、累计成交额和个股异动排在下方。
+
+![1366 × 768 桌面上的自动布局，深色主题](docs/dashboard-desktop.webp)
+
+悬停或点击左上角时钟可切换布局和主题。用键盘时，按 Tab 聚焦时钟，再按 Enter 打开设置。
 
 版本功能见 [更新日志](CHANGELOG.md)，模块与数据说明见 [架构说明](docs/ARCHITECTURE.md)。
 
@@ -28,8 +36,6 @@ pnpm --dir web install --frozen-lockfile
 pnpm --dir web build
 uv run uvicorn ashboard.app:app --port 8000
 ```
-
-悬停或点击左上角时钟，或用键盘聚焦时钟后按 Enter，可切换主题和布局。
 
 界面使用小米 [MiSans VF](https://hyperos.mi.com/font/) 字体。
 
