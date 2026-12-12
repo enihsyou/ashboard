@@ -6,6 +6,7 @@
   "packageManager": "pnpm@12.23.0",
   "scripts": {
     "dev": "vite",
+    "screenshots": "node scripts/screenshots.mjs",
     "dev:all": "concurrently --kill-others --names backend,frontend \"uv --directory .. run uvicorn ashboard.app:app --reload --reload-dir backend --port 8000\" \"vite\"",
     "build": "tsc --noEmit && vite build && node scripts/write-licenses.mjs",
     "contract": "node scripts/sync-contract.mjs",
