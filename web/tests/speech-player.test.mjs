@@ -47,3 +47,102 @@ test('only the latest speech plays, replacing pending and playing alerts', async
   audio.onended()
   await replay
 })
+
+const tick = () => new Promise(resolve => setImmediate(resolve))
+
+function streamingBrowser(t) {
+  const { Audio, MediaSource } = globalThis
+  t.after(() => { Object.assign(globalThis, { Audio, MediaSource }) })
+  const audio = {
+    plays: 0,
+    async play() { this.plays++ },
+    pause() {},
+  }
+  globalThis.Audio = class { constructor() { return audio } }
+  const sources = []
+  globalThis.MediaSource = class extends EventTarget {
+    static isTypeSupported(type) { return type === 'audio/mpeg' }
+    chunks = []
+    ended = false
+    addSourceBuffer(type) {
+      assert.equal(type, 'audio/mpeg')
+      const buffer = new EventTarget()
+      buffer.appendBuffer = chunk => {
+        this.chunks.push(...chunk)
+        queueMicrotask(() => buffer.dispatchEvent(new Event('updateend')))
+      }
+      return buffer
+    }
+    endOfStream() { this.ended = true }
+  }
+  t.mock.method(URL, 'createObjectURL', source => {
+    sources.push(source)
+    if (source instanceof globalThis.MediaSource) queueMicrotask(() => source.dispatchEvent(new Event('sourceopen')))
+    return 'blob:test'
+  })
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async () => new Response(
+    new ReadableStream({ start(controller) { requests.push(controller) } }),
+    { headers: { 'X-Speech-Stream': '1', 'Content-Type': 'audio/mpeg' } },
+  ))
+  return { requests, audio, sources }
+}
+
+test('MP3 starts before the last chunk and the complete recording replays at a new speed', async t => {
+  const { requests, audio, sources } = streamingBrowser(t)
+  const player = new SpeechPlayer()
+  const playing = player.play(1, '行情', 1.25)
+  requests[0].enqueue(Uint8Array.of(1, 2))
+  await tick()
+  assert.equal(audio.plays, 1)
+  assert.deepEqual(sources[0].chunks, [1, 2])
+  assert.equal(sources[0].ended, false)
+  requests[0].enqueue(Uint8Array.of(3))
+  requests[0].close()
+  await tick()
+  assert.equal(sources[0].ended, true)
+  audio.onended()
+  await playing
+
+  const replay = player.play(2, '行情', 2)
+  assert.equal(requests.length, 1)
+  assert.equal(audio.playbackRate, 2)
+  assert.deepEqual(await sources[1].bytes(), Uint8Array.of(1, 2, 3))
+  audio.onended()
+  await replay
+})
+
+test('an interrupted or broken MP3 stream never caches partial audio', async t => {
+  const { requests, sources } = streamingBrowser(t)
+  const player = new SpeechPlayer()
+  const first = player.play(1, '行情', 1)
+  requests[0].enqueue(Uint8Array.of(1))
+  await tick()
+  const second = player.play(2, '行情', 1)
+  assert.equal(await first, undefined)
+  assert.equal(sources[0].ended, false)
+  requests[1].enqueue(Uint8Array.of(2))
+  await tick()
+  requests[1].error(new Error('stream closed early'))
+  assert.equal(await second, '语音播报失败')
+  const third = player.play(3, '行情', 1)
+  assert.equal(requests.length, 3)
+  player.stop()
+  await third
+})
+
+test('browsers without MP3 media source support wait for the full stream', async t => {
+  const { requests, audio, sources } = streamingBrowser(t)
+  globalThis.MediaSource.isTypeSupported = () => false
+  const player = new SpeechPlayer()
+  const playing = player.play(1, '行情', 1.25)
+  requests[0].enqueue(Uint8Array.of(1))
+  await tick()
+  assert.equal(audio.plays, 0)
+  requests[0].close()
+  await tick()
+  assert.equal(audio.plays, 1)
+  assert.ok(sources[0] instanceof Blob)
+  audio.onended()
+  await playing
+})
