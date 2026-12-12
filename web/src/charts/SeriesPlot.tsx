@@ -94,8 +94,9 @@ export function SeriesPlot<T extends TimedPoint>({
   const positiveBarMax = Math.max(0, ...barValues);
   const negativeBarMax = -Math.min(0, ...barValues);
   const barMax = Math.max(positiveBarMax, negativeBarMax);
+  const lines = series.map((item) => ({ item, values: points.map(item.value) }));
   const domain = chartDomain(
-    series.flatMap((item) => points.map(item.value)).filter((value): value is number => value !== null),
+    lines.flatMap(({ values }) => values).filter((value) => value !== null),
     reference,
   );
   if (formatChange && reference !== undefined) {
@@ -224,17 +225,14 @@ export function SeriesPlot<T extends TimedPoint>({
               );
             })}
           </>}
-          {series.map((item) => {
-            const lastIndex = points.findLastIndex((point) => item.value(point) !== null);
-            const lastPoint = points[lastIndex];
-            const current = lastPoint ? item.value(lastPoint) : null;
-            if (item.revealOnArrival && current === null) return null;
+          {lines.map(({ item, values }) => {
+            const { path, marker } = seriesPath(values, x, y);
+            if (!marker) return null;
             return (
               <g key={item.label} className={`charts-${item.color}${item.revealOnArrival ? " charts-series-reveal" : ""}`}>
                 <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
-                  d={seriesPath(points, item.value, x, y)} />
-                {current !== null && <circle className="charts-marker" cx={x(lastIndex)}
-                  cy={y(current)} r={spark ? 1.65 : 2.3} />}
+                  d={path} />
+                <circle className="charts-marker" {...marker} r={spark ? 1.65 : 2.3} />
               </g>
             );
           })}

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { MarketSnapshot, MarketUpdate } from './contract'
+import type { MarketSnapshot } from './contract'
 import { mergeMarketUpdate } from './merge-market-update'
 
 type Connection = 'connecting' | 'connected' | 'reconnecting'
@@ -11,18 +11,18 @@ export function useMarketStream() {
   useEffect(() => {
     const request = new AbortController()
     const events = new EventSource('/api/events')
-    let receivedStreamSnapshot = false
+    let streamSnapshot: MarketSnapshot | undefined
 
     events.addEventListener('snapshot', (event: MessageEvent<string>) => {
-      const next = JSON.parse(event.data) as MarketSnapshot
-      receivedStreamSnapshot = true
-      setSnapshot(next)
+      request.abort()
+      streamSnapshot = JSON.parse(event.data) as MarketSnapshot
+      setSnapshot(streamSnapshot)
       setConnection('connected')
     })
     events.addEventListener('update', (event: MessageEvent<string>) => {
-      if (!receivedStreamSnapshot) return
-      const update = JSON.parse(event.data) as MarketUpdate
-      setSnapshot((current) => current && mergeMarketUpdate(current, update))
+      if (!streamSnapshot) return
+      streamSnapshot = mergeMarketUpdate(streamSnapshot, JSON.parse(event.data))
+      setSnapshot(streamSnapshot)
     })
     events.onerror = () => setConnection('reconnecting')
 
@@ -30,10 +30,10 @@ export function useMarketStream() {
       .then(async (response) => {
         if (!response.ok) throw new Error(`Snapshot request failed: ${response.status}`)
         const next = await response.json() as MarketSnapshot
-        if (!request.signal.aborted && !receivedStreamSnapshot) setSnapshot(next)
+        if (!request.signal.aborted) setSnapshot(next)
       })
       .catch(() => {
-        if (!request.signal.aborted && !receivedStreamSnapshot) setConnection('reconnecting')
+        if (!request.signal.aborted) setConnection('reconnecting')
       })
 
     return () => {
