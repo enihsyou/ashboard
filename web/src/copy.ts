@@ -5,18 +5,11 @@
 export const copy = {
   /** Top bar: brand & market status */
   header: {
-    brand: 'A 股看板',
-    marketStatus: {
-      trading: '交易中',
-      preMarket: '盘前',
-      middayBreak: '午休',
-      closed: '已收盘',
-    },
+    brand: 'A 股行情看板',
   },
 
   /** Data connection & freshness states */
   status: {
-    waiting: '加载中',
     delayed: '延迟',
   },
 

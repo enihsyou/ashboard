@@ -66,7 +66,6 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
     overview: (
       <div className="header-dock">
         <MarketHeader
-          snapshot={snapshot}
           connection={connection}
           theme={theme}
           onThemeChange={setTheme}

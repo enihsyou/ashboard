@@ -1,29 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
-import type { MarketSnapshot } from '../contract'
 import { copy } from '../copy'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
-
-const phaseLabels: Record<MarketSnapshot['phase'], string> = {
-  preopen: copy.header.marketStatus.preMarket,
-  open: copy.header.marketStatus.trading,
-  break: copy.header.marketStatus.middayBreak,
-  closed: copy.header.marketStatus.closed,
-  unknown: copy.status.waiting,
-}
 
 export type Theme = keyof typeof copy.controls.themes
 export type Layout = keyof typeof copy.controls.modes
 
 export function MarketHeader({
-  snapshot,
   connection,
   theme,
   onThemeChange,
   layout,
   onLayoutChange,
 }: {
-  snapshot?: MarketSnapshot
   connection: 'connecting' | 'connected' | 'reconnecting'
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -56,9 +45,6 @@ export function MarketHeader({
     }
   }, [open])
 
-  const status = snapshot ? phaseLabels[snapshot.phase]
-    : connection === 'reconnecting' ? '加载失败' : copy.status.waiting
-
   return (
     <header
       ref={headerRef}
@@ -84,10 +70,7 @@ export function MarketHeader({
         onClick={() => setOpen((current) => current === 'pinned' ? null : 'pinned')}
       >
         <span className="clock-display">
-          <MarketClock snapshot={snapshot} />
-          {connection === 'reconnecting'
-            ? <span className="clock-warning">行情重连中</span>
-            : <span className="clock-status">{status}</span>}
+          <MarketClock connection={connection} />
         </span>
       </button>
 
@@ -99,7 +82,7 @@ export function MarketHeader({
             <label key={value}>
               <input type="radio" name="dashboard-layout" checked={layout === value}
                 onChange={() => onLayoutChange(value as Layout)} />
-              {label}
+              <span>{label}</span>
             </label>
           ))}
         </fieldset>
@@ -109,7 +92,7 @@ export function MarketHeader({
             <label key={value}>
               <input type="radio" name="dashboard-theme" checked={theme === value}
                 onChange={() => onThemeChange(value as Theme)} />
-              {label}
+              <span>{label}</span>
             </label>
           ))}
         </fieldset>

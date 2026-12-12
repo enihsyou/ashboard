@@ -1,11 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
-import type { MarketSnapshot } from '../contract'
 import { formatMarketTime } from '../presentation'
+import { marketSession, secondsAt } from '../market-session'
 
-const secondsAt = (hour: number, minute: number) => hour * 3600 + minute * 60
-
-export function MarketClock({ snapshot }: { snapshot?: MarketSnapshot }) {
+export function MarketClock({ connection }: { connection: 'connecting' | 'connected' | 'reconnecting' }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000)
@@ -14,29 +12,31 @@ export function MarketClock({ snapshot }: { snapshot?: MarketSnapshot }) {
 
   const iso = now.toISOString()
   const clock = formatMarketTime(iso)
-  const [hour = 0, minute = 0, second = 0] = clock.split(':').map(Number)
-  const seconds = secondsAt(hour, minute) + second
-  const marketDate = new Date(now.getTime() + 8 * 3600_000).toISOString().slice(0, 10)
-  const sameSession = snapshot?.trade_date === marketDate
+  const { label, seconds } = marketSession(now)
   const deadlines = [
-    { at: secondsAt(9, 30), color: 'open', active: snapshot?.phase === 'preopen' },
-    { at: secondsAt(11, 30), color: 'close', active: sameSession && snapshot?.phase === 'open' },
-    { at: secondsAt(13, 0), color: 'open', active: sameSession && snapshot?.phase === 'break' },
-    { at: secondsAt(14, 57), color: 'close', active: sameSession && snapshot?.phase === 'open' },
+    { at: secondsAt(9, 30), color: 'open', active: label === '待开盘' },
+    { at: secondsAt(11, 30), color: 'close', active: label === '交易中' },
+    { at: secondsAt(13, 0), color: 'open', active: label === '午间休市' },
+    { at: secondsAt(14, 57), color: 'close', active: label === '交易中' },
   ]
   const warning = deadlines.find(({ at, active }) =>
     active && seconds >= at - 60 && seconds < at,
   )
   return (
-    <span className="clock-time">
-      <span className="clock-label">北京时间，显示设置</span>
-      <time
-        dateTime={iso}
-        data-warning={warning?.color}
-        style={warning && { '--clock-stroke': `${(seconds - warning.at + 60) / 59}px` } as CSSProperties}
-      >
-        {clock}
-      </time>
-    </span>
+    <>
+      <span className="clock-time">
+        <span className="clock-label">北京时间，显示设置</span>
+        <time
+          dateTime={iso}
+          data-warning={warning?.color}
+          style={warning && { '--clock-stroke': `${(seconds - warning.at + 60) / 59}px` } as CSSProperties}
+        >
+          {clock}
+        </time>
+      </span>
+      {connection === 'reconnecting'
+        ? <span className="clock-warning">行情重连中</span>
+        : <span className="clock-status">{label}</span>}
+    </>
   )
 }

@@ -87,8 +87,7 @@
 
 .clock-options fieldset {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px 8px;
+  gap: 2px;
   margin: 0 0 6px;
   padding: 0;
   border: 0;
@@ -102,14 +101,45 @@
 }
 
 .clock-options label {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
+  flex: 1;
+  position: relative;
   min-height: 28px;
   cursor: pointer;
 }
 
 .clock-options input {
-  margin: 0;
-  accent-color: var(--accent);
+  position: absolute;
+  opacity: 0;
+}
+
+.clock-options label span {
+  display: grid;
+  min-height: 28px;
+  place-items: center;
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--ink), transparent 95%);
+}
+
+.clock-options input:checked + span {
+  background: var(--accent);
+  color: var(--surface);
+}
+
+.clock-options input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.clock-options label:hover input:not(:checked) + span {
+  background: var(--rule);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clock-options label span {
+    transition: background-color 160ms ease, color 160ms ease, transform 160ms ease;
+  }
+
+  .clock-options label:active span {
+    transform: scale(.96);
+  }
 }
