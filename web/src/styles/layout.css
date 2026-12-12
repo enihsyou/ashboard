@@ -155,8 +155,9 @@
   }
 }
 
-@container dashboard-frame (min-width: 600px) {
+@container dashboard-frame (600px <= width < 1024px) {
   .dashboard-grid {
+    reading-flow: grid-rows;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas:
       'rail rail'

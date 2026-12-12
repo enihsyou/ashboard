@@ -12,9 +12,18 @@ test('charts precede quotes, including a failed first chart when the quote has p
   assert.deepEqual(next.indexes, [{ ...failed, price: 10 }])
   const ready = mergeMarketUpdate(next, { index_charts: [chart], index_quotes: [quote] })
   assert.deepEqual(ready.indexes, [{ ...chart, price: 12 }])
-  const retry = mergeMarketUpdate(ready, { index_charts: [failed], index_quotes: [{ ...quote, price: 13 }] })
+  const retry = mergeMarketUpdate(ready, { index_quotes: [{ ...quote, price: 13 }] })
   assert.deepEqual(retry.indexes, [{ ...chart, price: 13 }])
   assert.equal(ready.indexes[0].price, 12)
+})
+
+test('a slow subscriber applies the accepted failure even if it missed the chart reset', () => {
+  const old = { ...snapshot, indexes: [chart] }
+  const reset = mergeMarketUpdate(old, { index_charts: [{ ...chart, points: [] }] })
+  const update = { index_charts: [failed] }
+  const replay = mergeMarketUpdate(old, update)
+  assert.deepEqual(replay, mergeMarketUpdate(reset, update))
+  assert.deepEqual(replay.indexes, [{ ...failed, price: chart.price }])
 })
 
 test('Hong Kong replaces the whole quote and follows domestic indexes regardless of arrival order', () => {
