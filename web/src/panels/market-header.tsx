@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { copy } from '../copy'
-import { clearMarketCache } from '../market-cache'
 import favicon from '../favicon.svg?no-inline'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
@@ -19,7 +18,7 @@ export function MarketHeader({
   onVoiceChange,
   onSpeedChange,
   onAlerts,
-  onSimulate,
+  developerMenu,
 }: {
   connection: 'connecting' | 'connected' | 'reconnecting'
   theme: Theme
@@ -31,7 +30,7 @@ export function MarketHeader({
   onVoiceChange: (value: boolean) => void
   onSpeedChange: (value: number) => void
   onAlerts: () => void
-  onSimulate: () => void
+  developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const headerRef = useRef<HTMLElement>(null)
@@ -46,7 +45,7 @@ export function MarketHeader({
       }
     }
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !headerRef.current?.querySelector(':popover-open')) {
         if (headerRef.current?.contains(document.activeElement)) buttonRef.current?.focus()
         setOpen(false)
       }
@@ -133,15 +132,7 @@ export function MarketHeader({
         </label>
         <div className="clock-actions">
           <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>配置报警</button>
-          {open && <details>
-            <summary>开发模式</summary>
-            <button type="button" onClick={() => runAction(onSimulate)}>模拟异动</button>
-            <button type="button" onClick={() => {
-              // Clear after the market stream flushes its pending snapshot on pagehide.
-              window.addEventListener('pagehide', clearMarketCache, { once: true })
-              window.location.reload()
-            }}>清理本地缓存并刷新</button>
-          </details>}
+          {open && developerMenu}
         </div>
       </div>
     </header>

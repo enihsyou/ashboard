@@ -27,6 +27,7 @@ function readSettings(): typeof defaults {
   return defaults
 }
 
+export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction' | 'quote'>
 export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[]) {
@@ -83,12 +84,10 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     else evaluate()
   }, [snapshot, connected, rules, watchlist])
 
-  function simulate() {
-    const stock = watchlist[0] ?? { symbol: 'sz000001', name: '平安银行' }
+  function simulate(source: Simulation) {
     const item: Anomaly = {
-      id: 'test-' + Date.now(), symbol: stock.symbol, name: stock.name,
-      time: formatMarketTime(new Date().toISOString()), kind: 'stock', direction: 'up',
-      label: '快速拉升', value: null, quote: null,
+      ...source, id: 'test-' + (sequence.current + 1), kind: 'stock', value: null,
+      time: formatMarketTime(new Date().toISOString()),
     }
     setSample(item)
     const notice = anomalyNotice(item)

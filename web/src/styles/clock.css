@@ -235,13 +235,6 @@ input[role='switch']:checked::after {
   margin-top: 14px;
 }
 
-.clock-actions details {
-  margin-top: 12px;
-  border-top: 1px solid var(--rule);
-}
-
-.clock-actions details button { margin-top: 8px; }
-
 .clock-actions button {
   width: 100%;
   padding: 7px 0;
@@ -252,7 +245,7 @@ input[role='switch']:checked::after {
   cursor: pointer;
 }
 
-.clock-actions > button {
+.clock-actions > button[aria-haspopup] {
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   color: var(--accent);
   font-weight: 550;

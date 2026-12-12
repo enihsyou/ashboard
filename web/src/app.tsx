@@ -5,6 +5,7 @@ import { useAlerts } from './use-alerts'
 import { StreamFailed } from './data-status'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
+import { DeveloperMenu } from './panels/developer-menu'
 import { FundingPanel } from './panels/funding-panel'
 import { MarketHeader, type Layout, type Theme } from './panels/market-header'
 import { MarketIndexes } from './panels/market-indexes'
@@ -67,6 +68,8 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
     window.localStorage.setItem(layoutStorageKey, layout)
   }, [layout])
 
+  const anomalies = snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
+    ? undefined : snapshot?.anomalies
   const cards = {
     overview: (
       <div className="header-dock">
@@ -77,7 +80,8 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
           onVoiceChange={voice => alerts.configure({ voice })}
           onSpeedChange={speed => alerts.configure({ speed })}
           onAlerts={() => setScope('*')}
-          onSimulate={alerts.simulate}
+          developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate}
+            events={anomalies?.items} />}
           theme={theme}
           onThemeChange={setTheme}
           layout={layout}
@@ -98,8 +102,7 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
     turnover: <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />,
     anomalies: (
       <AnomaliesPanel
-        data={snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
-          ? undefined : snapshot?.anomalies}
+        data={anomalies}
         phase={snapshot?.phase}
         watchlist={watchlist}
         sample={alerts.sample}
