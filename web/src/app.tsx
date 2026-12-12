@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { StreamFailed } from './data-status'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
@@ -53,7 +53,7 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
     window.localStorage.setItem(watchlistStorageKey, JSON.stringify(watchlist))
   }, [watchlist])
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
     window.localStorage.setItem(themeStorageKey, theme)
   }, [theme])
