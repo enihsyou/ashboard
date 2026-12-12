@@ -1,21 +1,18 @@
 :root {
   color-scheme: light dark;
-  --page: light-dark(#edf2f4, #0e171e);
-  --surface: light-dark(#f9fbfc, #152229);
-  --surface-alt: light-dark(#edf4f6, #1a2a32);
-  --ink: light-dark(#182d36, #e6eff3);
-  --muted: light-dark(#4d6771, #a3bac3);
-  --rule: light-dark(#d7e3e7, #2b404a);
-  --accent: light-dark(#167681, #80d1d4);
-  --accent-bg: light-dark(#e0eff0, #193942);
-  --up: light-dark(#af3046, #ff8295);
-  --down: light-dark(#05775a, #70d7ae);
-  --up-bg: light-dark(#faeaee, #3e2934);
-  --down-bg: light-dark(#e3f2eb, #223d37);
-  --warn: light-dark(#8c550b, #edbd73);
+  --page: light-dark(#f1f2f4, #101114);
+  --surface: light-dark(#fff, #191b1f);
+  --surface-alt: light-dark(#f5f6f8, #23262b);
+  --ink: light-dark(#1c2027, #edeff2);
+  --muted: light-dark(#626975, #a2a9b4);
+  --rule: light-dark(#e5e7eb, #30343b);
+  --accent: light-dark(#38649b, #94bafa);
+  --up: light-dark(#c3323c, #ff777e);
+  --down: light-dark(#08794e, #56cd98);
+  --warn: light-dark(#97590a, #edbd73);
   --chart-up: var(--up);
   --chart-down: var(--down);
-  --chart-accent: light-dark(#256f88, #82bfd4);
+  --chart-accent: var(--accent);
   --chart-muted: var(--muted);
   --chart-grid: var(--rule);
   --chart-surface: var(--surface);
@@ -41,6 +38,9 @@
   box-sizing: border-box;
 }
 
+.clock-time,
+.shanghai-funding,
+.breadth-summary,
 .index-meta,
 .turnover-panel .panel-title strong,
 .rank-row > strong,

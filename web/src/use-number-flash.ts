@@ -15,12 +15,12 @@ export function useNumberFlash<T extends HTMLElement>(
     if (last?.displayed === displayed) return
 
     running.current?.cancel()
-    if (value == null || !last || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (value == null || !last || value === last.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     const color = directional ? (value > last.value ? 'var(--up)' : 'var(--down)') : 'var(--accent)'
     running.current = element.current?.animate(
-      [{ backgroundColor: `color-mix(in srgb, ${color} 28%, transparent)` }, { backgroundColor: 'transparent' }],
-      { duration: 650, easing: 'ease-out' },
+      [{ backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)` }, { backgroundColor: 'transparent' }],
+      { duration: 280, easing: 'ease-out' },
     )
   }, [directional, displayed, value])
 
