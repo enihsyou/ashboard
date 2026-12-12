@@ -1,6 +1,6 @@
 [project]
 name = "ashboard"
-version = "0.1.1"
+version = "0.1.2"
 description = "A 股行情看板"
 requires-python = ">=3.12"
 license = "MIT"
