@@ -1,7 +1,8 @@
-import { use, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useInspection } from "./useInspection";
+import { use, type KeyboardEvent, type PointerEvent } from "react";
 import type { LoadState } from "../contract";
 import { loadMessage, StreamFailed } from "../data-status";
-import { ChartTip, type TipPosition, type TipRow } from "./ChartTip";
+import { ChartTip, type TipRow } from "./ChartTip";
 import {
   beijingTime,
   chartDomain,
@@ -45,11 +46,6 @@ interface SeriesPlotProps<T> {
   detail?: (point: T) => readonly TipRow[];
 }
 
-interface Inspection {
-  index: number;
-  position: TipPosition;
-}
-
 export function SeriesPlot<T extends TimedPoint>({
   label,
   points,
@@ -69,7 +65,7 @@ export function SeriesPlot<T extends TimedPoint>({
   detail,
 }: SeriesPlotProps<T>) {
   const { ref, width, height } = usePlotSize();
-  const [inspection, setInspection] = useState<Inspection>();
+  const { active: inspection, setActive: setInspection, handlers } = useInspection();
   const streamFailed = use(StreamFailed);
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
   const marketTime = timeAxis && marketTimeLayout(timeAxis);
@@ -138,10 +134,10 @@ export function SeriesPlot<T extends TimedPoint>({
     const rect = event.currentTarget.getBoundingClientRect();
     const pointerX = (event.clientX - rect.left) * (width / rect.width);
     const hovered = from + ((pointerX - left) / (right - left)) * (to - from);
-    setInspection({
+    return {
       index: nearestIndex(positions, hovered),
       position: { x: event.clientX, y: event.clientY },
-    });
+    };
   }
 
   function inspectKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -171,10 +167,7 @@ export function SeriesPlot<T extends TimedPoint>({
       role="group"
       aria-label={points.length ? `${label}，用方向键查看分钟明细` : `${label}，${emptyMessage}`}
       tabIndex={points.length ? 0 : undefined}
-      onPointerMove={inspectPointer}
-      onPointerDown={inspectPointer}
-      onPointerLeave={() => setInspection(undefined)}
-      onBlur={() => setInspection(undefined)}
+      {...handlers(inspectPointer)}
       onKeyDown={inspectKey}
     >
       {viewportReady && (points.length > 0 || showTimeAxis) && (

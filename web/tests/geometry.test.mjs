@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { seriesPath, zoomCandles } from '../src/charts/geometry.ts'
+import { seriesPath, stockChartData, zoomCandles } from '../src/charts/geometry.ts'
 
 test('gaps restart the line and the marker keeps the last valid unrounded coordinates', () => {
   const x = (i) => i * 10
@@ -17,4 +17,44 @@ test('candle zoom preserves the pointed date and limits the view to 5–25 sessi
   assert.ok(Math.abs((zoomed.left + 120) / zoomed.scale - 120) < 1e-9)
   assert.deepEqual(zoomCandles(1, 0, 120, -5000), { scale: 5, left: 480 })
   assert.deepEqual(zoomCandles(5, 480, 120, 5000), { scale: 1, left: 0 })
+})
+
+test('stock candles zoom out beyond 25 sessions while retaining the pointer anchor', () => {
+  const view = zoomCandles(1, 1800, 200, 5000, 25 / 120)
+  assert.equal(view.scale, 25 / 120)
+  assert.ok(Math.abs((view.left + 200) / view.scale - 2000) < 1e-9)
+})
+
+test('daily overlays use the complete price history and omit incomplete windows', () => {
+  const { indicators: lines } = stockChartData(Array.from({ length: 50 }, (_, i) => ({ close: i + 1 })))
+  assert.equal(lines.MA5[3], null)
+  assert.equal(lines.MA5[4], 3)
+  assert.equal(lines.MA10[9], 5.5)
+  assert.equal(lines.MA20[19], 10.5)
+  assert.equal(lines.BBI[22], null)
+  assert.equal(lines.BBI[23], 18.875)
+  assert.equal(lines.BBI[25], 20.875)
+  assert.equal(lines.BBI.at(-1), 44.875)
+})
+
+test('the oldest browsable candle has all overlays without exposing the 23 earlier sessions', () => {
+  const history = Array.from({ length: 143 }, (_, i) => ({ close: i + 1 }))
+  const { candles, indicators } = stockChartData(history)
+  assert.equal(candles.length, 120)
+  assert.equal(candles[0].close, 24)
+  assert.equal(candles.at(-1).close, 143)
+  assert.deepEqual(Object.values(indicators).map(line => line[0]), [22, 19.5, 14.5, 18.875])
+  for (const line of Object.values(indicators)) {
+    assert.equal(line.length, 120)
+    assert.ok(seriesPath(line, i => i + .5, value => value).path.startsWith('M0.5 '))
+  }
+})
+
+test('a stock with partial history uses every available prior close', () => {
+  const history = Array.from({ length: 130 }, () => ({ close: 8 }))
+  const { indicators } = stockChartData(history)
+  assert.equal(indicators.MA10[0], 8)
+  assert.equal(indicators.MA20[0], null)
+  assert.equal(indicators.BBI[12], null)
+  assert.equal(indicators.BBI[13], 8)
 })

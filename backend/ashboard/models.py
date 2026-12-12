@@ -21,6 +21,11 @@ class Candle(ResponseModel):
     close: float
 
 
+class StockCandle(Candle):
+    volume_lots: float
+    amount: float
+
+
 class Feed(ResponseModel):
     status: Availability = "loading"
     scope: str | None = None

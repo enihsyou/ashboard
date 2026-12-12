@@ -180,3 +180,13 @@
   text-align: end;
   overflow-wrap: anywhere;
 }
+
+.charts-plot[data-pinned=true] .charts-crosshair {
+  stroke: var(--charts-accent);
+  stroke-dasharray: none;
+}
+
+.charts-plot[data-pinned=true] .charts-bin-highlight {
+  fill: var(--charts-accent);
+  opacity: .16;
+}

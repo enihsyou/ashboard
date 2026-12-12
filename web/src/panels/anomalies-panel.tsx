@@ -1,3 +1,4 @@
+import { StockName } from '../StockChart'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
 import type { Anomalies, Anomaly, MarketSnapshot, PricePoint } from '../contract'
@@ -80,7 +81,7 @@ export function AnomaliesPanel({ data, phase, watchlist, onWatchlistChange, onAl
       headerEnd={<Watchlist onAlerts={onAlerts} stocks={watchlist} onChange={onWatchlistChange} />}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
-          <time>{sample.time}</time><strong>{sample.name}</strong><span>测试</span>
+          <time>{sample.time}</time><StockName symbol={sample.symbol} name={sample.name} /><span>测试</span>
           <span /><span className="anomaly-type">{sample.label}</span>
         </li>
       </ol>}
@@ -169,7 +170,7 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
         return (
           <li key={item.id} data-event-id={item.id} className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}>
             <time dateTime={item.time}>{item.time}</time>
-            <strong className={watched ? 'watched-name' : undefined} title={name}>{name}</strong>
+            <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             <AnomalySparkline previousClose={item.quote?.previous_close} name={name}
               symbol={item.symbol} tradeDate={data?.trade_date} phase={phase} />
             <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">

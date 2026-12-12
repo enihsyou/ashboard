@@ -353,6 +353,10 @@ button.breadth-summary[aria-pressed='true'] {
   pointer-events: none;
 }
 
+.rank-group:first-of-type .rank-row:nth-child(-n+3) .rank-detail {
+  inset-block: 0 auto;
+}
+
 .rank-detail dt {
   color: var(--muted);
 }
@@ -363,7 +367,7 @@ button.breadth-summary[aria-pressed='true'] {
 }
 
 .rank-row:hover:not(:has(.rank-chart :hover)) .rank-detail,
-.rank-row:focus > .rank-detail {
+.rank-row:is(:focus, :has(.rank-name:focus)) > .rank-detail {
   display: grid;
   grid-template-columns: 1fr auto;
   gap: 4px 9px;

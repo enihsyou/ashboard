@@ -11,6 +11,7 @@ from pathlib import Path
 from re import fullmatch
 from typing import Annotated
 
+from eltdx import TdxClient
 from eltdx.exceptions import EltdxError
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
@@ -24,6 +25,7 @@ from ashboard.models import (
     MarketSnapshot,
     PricePoint,
     Quote,
+    StockCandle,
     TurnoverPoint,
 )
 from ashboard.schedule import SHANGHAI, market_schedule
@@ -148,6 +150,33 @@ async def stocks(
 STOCK_SYMBOL = (
     r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4}|bj(?:[48][0-9]{5}|920[0-9]{3}))"
 )
+
+
+@app.get("/api/stocks/{symbol}/candles")
+def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
+    if not fullmatch(STOCK_SYMBOL, symbol):
+        raise HTTPException(status_code=404)
+    try:
+        with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
+            # The first of 120 displayed sessions needs 23 earlier closes for BBI.
+            bars = client.bars.get(symbol, period="day", count=120 + 23).bars
+    except (EltdxError, OSError) as error:
+        raise HTTPException(status_code=503) from error
+    if not bars:
+        raise HTTPException(status_code=404)
+    response.headers["Cache-Control"] = "private, max-age=30"
+    return [
+        StockCandle(
+            date=bar.time.date(),
+            open=bar.open,
+            high=bar.high,
+            low=bar.low,
+            close=bar.close,
+            volume_lots=bar.volume_lots,
+            amount=bar.amount,
+        )
+        for bar in bars
+    ]
 
 
 @app.get("/api/alert-quotes", response_class=EventSourceResponse)

@@ -100,7 +100,7 @@
   transform: none;
 }
 
-.candle-days button:last-child .candle-date {
+.candle-days button:last-of-type .candle-date {
   left: auto;
   right: 0;
   transform: none;
