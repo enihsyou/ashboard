@@ -3,6 +3,7 @@ import os
 
 import aiohttp
 import edge_tts
+from async_lru import alru_cache
 from edge_tts.exceptions import EdgeTTSException
 from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
@@ -43,18 +44,24 @@ async def edge_audio(text: str) -> bytes:
     return bytes(audio)
 
 
-@router.post("/api/speech")
-async def speech(request: SpeechRequest) -> Response:
-    api_key = os.environ.get("MINIMAX_API_KEY", "").strip()
+@alru_cache(maxsize=128)
+async def synthesize(text: str, api_key: str) -> bytes:
     try:
         async with asyncio.timeout(15):
             audio = (
-                await minimax_audio(request.text, api_key)
+                await minimax_audio(text, api_key)
                 if api_key
-                else await edge_audio(request.text)
+                else await edge_audio(text)
             )
     except (aiohttp.ClientError, EdgeTTSException, TimeoutError, ValueError) as error:
         raise HTTPException(status_code=502, detail="语音合成服务不可用") from error
     if not audio:
         raise HTTPException(status_code=502, detail="未收到语音数据")
+    return audio
+
+
+@router.post("/api/speech")
+async def speech(request: SpeechRequest) -> Response:
+    api_key = os.environ.get("MINIMAX_API_KEY", "").strip()
+    audio = await synthesize(request.text, api_key)
     return Response(content=audio, media_type="audio/mpeg")

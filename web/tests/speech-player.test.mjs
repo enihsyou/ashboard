@@ -39,4 +39,11 @@ test('only the latest speech plays, replacing pending and playing alerts', async
   audio.onended()
   await third
   assert.equal(player.current, undefined)
+
+  const replay = player.play(4, '第二条', 0.75)
+  assert.equal(requests.length, 3)
+  assert.equal(audio.plays, 3)
+  assert.equal(audio.playbackRate, 0.75)
+  audio.onended()
+  await replay
 })
