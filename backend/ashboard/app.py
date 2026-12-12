@@ -1,7 +1,7 @@
 import asyncio
 import logging
 import platform
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import aclosing, asynccontextmanager, suppress
 from datetime import date, datetime
 from importlib.metadata import version
@@ -9,10 +9,10 @@ from itertools import islice
 from os import environ
 from pathlib import Path
 from re import fullmatch
-from typing import Annotated
+from typing import Annotated, cast
 
-from eltdx import TdxClient
 from eltdx.exceptions import EltdxError
+from eltdx.models.kline import KlineSeries
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
@@ -30,6 +30,7 @@ from ashboard.models import (
 )
 from ashboard.schedule import SHANGHAI, market_schedule
 from ashboard.service import MarketService
+from ashboard.sources.clients import tdx_client
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
 from ashboard.sources.review import candles, review
@@ -53,7 +54,7 @@ stock_list_date: date | None = None
 
 
 @asynccontextmanager
-async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     log = logging.getLogger("uvicorn.error")
     now = datetime.now(SHANGHAI)
     active, _ = market_schedule("index quotes", now)
@@ -120,7 +121,9 @@ def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
         raise HTTPException(status_code=404)
     shanghai = result.indexes[0].points
     complete = shanghai and all(point.leading_value is not None for point in shanghai)
-    response.headers["Cache-Control"] = "private, max-age=3600" if complete else "no-store"
+    response.headers["Cache-Control"] = (
+        "private, max-age=3600" if complete else "no-store"
+    )
     return result
 
 
@@ -152,17 +155,34 @@ STOCK_SYMBOL = (
 )
 
 
-@app.get("/api/stocks/{symbol}/candles")
-def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
+def require_stock(symbol: str) -> None:
     if not fullmatch(STOCK_SYMBOL, symbol):
         raise HTTPException(status_code=404)
+
+
+def require_session(trade_date: date) -> None:
+    if market.snapshot.trade_date != trade_date.isoformat():
+        raise HTTPException(status_code=404)
+
+
+def available[T](value: T | None) -> T:
+    if value is None:
+        raise HTTPException(status_code=503)
+    return value
+
+
+@app.get("/api/stocks/{symbol}/candles")
+def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
+    require_stock(symbol)
     try:
-        with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
+        with tdx_client() as client:
             # The first of 120 displayed sessions needs 23 earlier closes for BBI.
-            bars = client.bars.get(symbol, period="day", count=120 + 23).bars
+            series = cast(
+                KlineSeries, client.bars.get(symbol, period="day", count=120 + 23)
+            )
     except (EltdxError, OSError) as error:
         raise HTTPException(status_code=503) from error
-    if not bars:
+    if not series.bars:
         raise HTTPException(status_code=404)
     response.headers["Cache-Control"] = "private, max-age=30"
     return [
@@ -175,7 +195,7 @@ def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
             volume_lots=bar.volume_lots,
             amount=bar.amount,
         )
-        for bar in bars
+        for bar in series.bars
     ]
 
 
@@ -184,7 +204,7 @@ async def alert_quotes(
     symbols: Annotated[
         str, Query(max_length=7200, pattern=rf"^{STOCK_SYMBOL}(,{STOCK_SYMBOL})*$")
     ],
-) -> AsyncIterator[ServerSentEvent]:
+) -> AsyncGenerator[ServerSentEvent, None]:
     codes = symbols.split(",")
     loop = asyncio.get_running_loop()
     while True:
@@ -216,14 +236,9 @@ async def alert_quotes(
 async def anomaly_chart(
     trade_date: date, symbol: str, response: Response
 ) -> list[PricePoint]:
-    if not fullmatch(STOCK_SYMBOL, symbol):
-        raise HTTPException(status_code=404)
-
-    if market.snapshot.trade_date != trade_date.isoformat():
-        raise HTTPException(status_code=404)
-    points = await source.read_anomaly_chart(trade_date, symbol)
-    if points is None:
-        raise HTTPException(status_code=503)
+    require_stock(symbol)
+    require_session(trade_date)
+    points = available(await source.read_anomaly_chart(trade_date, symbol))
     response.headers["Cache-Control"] = "private, max-age=30"
     return points
 
@@ -244,26 +259,19 @@ async def anomaly_history(
     if any(offset > MAX_OFFSET + 1 for offset in offsets):
         raise HTTPException(status_code=422)
     async with anomaly_history_lock:
-        if (
-            market.snapshot.trade_date != trade_date.isoformat()
-            or market.snapshot.anomalies.trade_date != trade_date.isoformat()
-        ):
+        require_session(trade_date)
+        if market.snapshot.anomalies.trade_date != trade_date.isoformat():
             raise HTTPException(status_code=404)
         page = await asyncio.to_thread(source.read_anomaly_history, trade_date, offsets)
-    if page is None:
-        raise HTTPException(status_code=503)
-    return page
+    return available(page)
 
 
 @app.get("/api/turnover/{trade_date}/previous")
 async def previous_turnover(trade_date: date) -> list[TurnoverPoint]:
     async with previous_turnover_lock:
-        if market.snapshot.trade_date != trade_date.isoformat():
-            raise HTTPException(status_code=404)
+        require_session(trade_date)
         points = await asyncio.to_thread(source.read_previous_turnover, trade_date)
-    if points is None:
-        raise HTTPException(status_code=503)
-    return points
+    return available(points)
 
 
 async def market_subscription() -> AsyncIterator[None]:
@@ -276,24 +284,22 @@ async def market_subscription() -> AsyncIterator[None]:
     response_class=EventSourceResponse,
     dependencies=[Depends(market_subscription)],
 )
-async def events() -> AsyncIterator[ServerSentEvent]:
-    current = market.snapshot
-    trade_date = current.trade_date
+async def events() -> AsyncGenerator[ServerSentEvent, None]:
     revision = market.revision
-    yield ServerSentEvent(raw_data=current.model_dump_json(), event="snapshot")
     while True:
-        revision, update = await market.after(revision)
-        # A new session also clears fields that incremental events cannot reset.
-        if market.snapshot.trade_date != trade_date:
-            trade_date = market.snapshot.trade_date
-            yield ServerSentEvent(
-                raw_data=market.snapshot.model_dump_json(), event="snapshot"
-            )
-            continue
+        trade_date = market.snapshot.trade_date
         yield ServerSentEvent(
-            raw_data=update.model_dump_json(include=update.model_fields_set),
-            event="update",
+            raw_data=market.snapshot.model_dump_json(), event="snapshot"
         )
+        while True:
+            revision, update = await market.after(revision)
+            # A new session clears fields that incremental events cannot reset.
+            if market.snapshot.trade_date != trade_date:
+                break
+            yield ServerSentEvent(
+                raw_data=update.model_dump_json(include=update.model_fields_set),
+                event="update",
+            )
 
 
 dist = Path(

@@ -3,17 +3,19 @@ import json
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
+from functools import cached_property
 from math import isfinite
+from typing import Any
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 from ashboard.http import USER_AGENT
-from ashboard.models import Availability, Feed, LoadState, PricePoint, Quote
+from ashboard.models import Feed, LoadState, PricePoint, Quote
+from ashboard.schedule import SESSIONS, SHANGHAI, quote_status
 from ashboard.sources.quotes import make_quote
 
 log = logging.getLogger(__name__)
-SHANGHAI = ZoneInfo("Asia/Shanghai")
 TOKYO = ZoneInfo("Asia/Tokyo")
 SEOUL = ZoneInfo("Asia/Seoul")
 NAVER_CHART = "https://api.stock.naver.com/chart"
@@ -28,64 +30,50 @@ class Instrument:
     name: str
     market: str
     currency: str
-    sessions: tuple[tuple[int, int], ...]
+    url: str
+    zone: ZoneInfo
+
+    @cached_property
+    def sessions(self) -> tuple[tuple[int, int], ...]:
+        return tuple(
+            (start.hour * 60 + start.minute, end.hour * 60 + end.minute)
+            for start, end in SESSIONS[self.symbol]
+        )
 
 
-NIKKEI = Instrument("N225", "日经 225", "JP", "JPY", ((480, 630), (690, 870)))
-KOSPI = Instrument("KS11", "韩国 KOSPI", "KR", "KRW", ((480, 870),))
-TAIWAN = Instrument("TWII", "台湾加权", "TW", "TWD", ((540, 810),))
+NIKKEI = Instrument(
+    "N225",
+    "日经 225",
+    "JP",
+    "JPY",
+    f"{NAVER_CHART}/foreign/index/.N225?periodType=day",
+    TOKYO,
+)
+KOSPI = Instrument(
+    "KS11",
+    "韩国 KOSPI",
+    "KR",
+    "KRW",
+    f"{NAVER_CHART}/domestic/index/KOSPI?periodType=day",
+    SEOUL,
+)
+TAIWAN = Instrument("TWII", "台湾加权", "TW", "TWD", TAIWAN_CHART, SHANGHAI)
+INSTRUMENTS = {item.symbol: item for item in (NIKKEI, KOSPI, TAIWAN)}
+APAC_SYMBOLS = tuple(INSTRUMENTS)
 
 
 def _empty_quote(instrument: Instrument, state: LoadState) -> Quote:
     return Quote(symbol=instrument.symbol, name=instrument.name, chart_state=state)
 
 
-def _number(value) -> float | None:
+def _number(value: str | int | float | None) -> float | None:
     if value is None or value == "-":
         return None
     amount = float(value)
     return amount if isfinite(amount) else None
 
 
-def _quote(
-    instrument: Instrument,
-    price: float,
-    previous: float | None,
-    as_of: datetime,
-    scope: str,
-    points: list[PricePoint],
-    sessions: list[tuple[int, int]],
-    *,
-    delayed: bool = False,
-) -> Quote:
-    now = datetime.now(SHANGHAI)
-    minute = now.hour * 60 + now.minute
-    open_now = now.weekday() < 5 and any(
-        start <= minute < end for start, end in sessions
-    )
-    status: Availability
-    if not open_now:
-        status = "closed"
-    elif delayed or now - as_of > timedelta(minutes=2):
-        status = "delayed"
-    else:
-        status = "live"
-
-    return make_quote(
-        instrument.symbol,
-        instrument.name,
-        instrument.market,
-        last=price,
-        previous=previous or 0,
-        currency=instrument.currency,
-        feed=Feed(scope=scope, status=status, as_of=as_of),
-        points=points,
-        chart_state="ready",
-        sessions=sessions,
-    )
-
-
-def _get_json(url: str):
+def _get_json(url: str) -> dict[str, Any]:
     request = Request(
         url,
         headers={
@@ -106,84 +94,77 @@ def _minute_quote(
     scope: str,
     previous: float | None,
     rows: Iterable[tuple[datetime, float | None]],
-    *,
-    delayed: bool = False,
-) -> Quote | None:
+) -> Quote:
     prices = {stamp: price for stamp, price in rows if price is not None and price > 0}
     if not prices:
-        return None
-    last = max(prices)
+        return _empty_quote(instrument, "ready")
+    as_of = max(prices)
     points = [
         PricePoint(time=stamp.strftime("%H:%M"), price=price)
         for stamp, price in sorted(prices.items())
-        if stamp.date() == last.date()
+        if stamp.date() == as_of.date()
     ]
-    return _quote(
-        instrument,
-        prices[last],
-        previous,
-        last,
-        scope,
-        points,
-        list(instrument.sessions),
-        delayed=delayed,
+    now = datetime.now(SHANGHAI)
+    status = quote_status(
+        now, as_of, SESSIONS[instrument.symbol], delayed=instrument is NIKKEI
+    )
+    return make_quote(
+        instrument.symbol,
+        instrument.name,
+        instrument.market,
+        last=prices[as_of],
+        previous=previous or 0,
+        currency=instrument.currency,
+        feed=Feed(scope=scope, status=status, as_of=as_of),
+        points=points,
+        chart_state="ready",
+        sessions=list(instrument.sessions),
     )
 
 
-def _read_naver(instrument: Instrument, path: str, zone: ZoneInfo) -> Quote:
-    try:
-        data = _get_json(f"{NAVER_CHART}/{path}?periodType=day")
-        rows = []
-        for row in data["priceInfos"]:
-            raw = row["localDateTime"]
-            stamp = (
-                datetime.strptime(raw, "%Y%m%d%H%M%S")
-                .replace(tzinfo=zone)
-                .astimezone(SHANGHAI)
-            )
+def _naver_rows(
+    instrument: Instrument, data: dict[str, Any]
+) -> Iterable[tuple[datetime, float | None]]:
+    sessions = instrument.sessions
+    for row in data["priceInfos"]:
+        stamp = (
+            datetime.strptime(row["localDateTime"], "%Y%m%d%H%M%S")
+            .replace(tzinfo=instrument.zone)
+            .astimezone(SHANGHAI)
+        )
+        # NAVER can include a Nikkei point inside the lunch break.
+        if instrument is NIKKEI:
             minute = stamp.hour * 60 + stamp.minute
-            # NAVER can include a Nikkei point inside the lunch break.
-            if instrument is NIKKEI and not any(
-                start <= minute <= end for start, end in instrument.sessions
-            ):
+            if not any(start <= minute <= end for start, end in sessions):
                 continue
-            rows.append((stamp, _number(row.get("currentPrice"))))
+        yield stamp, _number(row.get("currentPrice"))
+
+
+def read_apac_quote(symbol: str) -> Quote:
+    instrument = INSTRUMENTS.get(symbol, TAIWAN)
+    try:
+        data = _get_json(instrument.url)
+        if instrument is TAIWAN:
+            if data["rtcode"] != "0000" or data["ch"] != "t00.tw":
+                return _empty_quote(instrument, "failed")
+            return _minute_quote(
+                instrument,
+                "台湾证交所 MIS",
+                _number(data["infoArray"][0].get("y")),
+                (
+                    (
+                        datetime.fromtimestamp(int(row["t"]) / 1000, instrument.zone),
+                        _number(row.get("c")),
+                    )
+                    for row in data["ohlcArray"]
+                ),
+            )
         return _minute_quote(
             instrument,
             "NAVER 证券",
             _number(data.get("lastClosePrice")),
-            rows,
-            delayed=instrument is NIKKEI,
-        ) or _empty_quote(instrument, "ready")
-    except (
-        OSError,
-        EOFError,
-        ValueError,
-        KeyError,
-        TypeError,
-        AttributeError,
-    ) as error:
-        log.warning("NAVER %s minute data unavailable: %s", instrument.symbol, error)
-        return _empty_quote(instrument, "failed")
-
-
-def _read_taiwan() -> Quote:
-    try:
-        data = _get_json(TAIWAN_CHART)
-        if data["rtcode"] != "0000" or data["ch"] != "t00.tw":
-            return _empty_quote(TAIWAN, "failed")
-        return _minute_quote(
-            TAIWAN,
-            "台湾证交所 MIS",
-            _number(data["infoArray"][0].get("y")),
-            (
-                (
-                    datetime.fromtimestamp(int(row["t"]) / 1000, SHANGHAI),
-                    _number(row.get("c")),
-                )
-                for row in data["ohlcArray"]
-            ),
-        ) or _empty_quote(TAIWAN, "ready")
+            _naver_rows(instrument, data),
+        )
     except (
         OSError,
         EOFError,
@@ -193,13 +174,6 @@ def _read_taiwan() -> Quote:
         TypeError,
         AttributeError,
     ) as error:
-        log.warning("TWSE TAIEX minute data unavailable: %s", error)
-        return _empty_quote(TAIWAN, "failed")
-
-
-def read_apac_quote(symbol: str) -> Quote:
-    if symbol == "N225":
-        return _read_naver(NIKKEI, "foreign/index/.N225", TOKYO)
-    if symbol == "KS11":
-        return _read_naver(KOSPI, "domestic/index/KOSPI", SEOUL)
-    return _read_taiwan()
+        source = "TWSE TAIEX" if instrument is TAIWAN else f"NAVER {instrument.symbol}"
+        log.warning("%s minute data unavailable: %s", source, error)
+        return _empty_quote(instrument, "failed")

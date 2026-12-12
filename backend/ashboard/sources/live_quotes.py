@@ -2,10 +2,10 @@ import asyncio
 from collections.abc import AsyncGenerator, Sequence
 from math import ceil
 
-from eltdx import TdxClient
 from eltdx.models.quote import QuoteRefreshRecord
 
 from ashboard.models import Feed, Quote
+from ashboard.sources.clients import tdx_client
 from ashboard.sources.quotes import make_quote
 
 
@@ -17,13 +17,16 @@ async def live_quotes(
 ) -> AsyncGenerator[list[QuoteRefreshRecord], None]:
     loop = asyncio.get_running_loop()
     codes = tuple(dict.fromkeys(symbols))
-    client = TdxClient.from_hosts(
-        timeout=3, pool_size=ceil(len(codes) / 100), probe_hosts=False
-    )
+    client = tdx_client(pool_size=ceil(len(codes) / 100))
     records: list[QuoteRefreshRecord] = []
     subscription = client.quotes.subscribe(
         codes, records.append, reactivate_interval=None
     )
+
+    def remaining() -> float:
+        if stop is not None and stop.is_set():
+            return 0
+        return deadline - loop.time()
 
     def close() -> None:
         try:
@@ -34,22 +37,16 @@ async def live_quotes(
     work = loop.run_in_executor(None, subscription.activate)
     try:
         initial = await asyncio.shield(work)
-        if loop.time() < deadline and (stop is None or not stop.is_set()):
+        if remaining() > 0:
             yield list(initial.records)
-        while (remaining := deadline - loop.time()) > 0 and (
-            stop is None or not stop.is_set()
-        ):
+        while (seconds := remaining()) > 0:
             work = loop.run_in_executor(
                 # This timeout checks for shutdown without sending a quote request.
                 None,
-                lambda: subscription.run_once(timeout=min(0.5, remaining)),
+                lambda: subscription.run_once(timeout=min(0.5, seconds)),
             )
             await asyncio.shield(work)
-            if (
-                records
-                and loop.time() < deadline
-                and (stop is None or not stop.is_set())
-            ):
+            if records and remaining() > 0:
                 yield records.copy()
                 records.clear()
     finally:

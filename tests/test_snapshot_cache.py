@@ -57,8 +57,10 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             restored = MarketService(EmptySource(), "test", cache_dir=path)
             self.assertEqual(restored.snapshot.trade_date, today.isoformat())
             self.assertEqual(restored.snapshot.indexes[0].points[0].price, 3000)
-            self.assertEqual(restored.snapshot.indexes[0].chart_feed.status, "delayed")
-            self.assertEqual(restored.snapshot.indexes[0].chart_feed.as_of, observed)
+            chart_feed = restored.snapshot.indexes[0].chart_feed
+            assert chart_feed is not None
+            self.assertEqual(chart_feed.status, "delayed")
+            self.assertEqual(chart_feed.as_of, observed)
             self.assertEqual(restored.snapshot.breadth.up, 3000)
             self.assertEqual(restored.snapshot.breadth.feed.status, "delayed")
             self.assertEqual(
@@ -126,7 +128,9 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 )
             unrelated = path / "previous-turnover.json"
             unrelated.write_text("{}")
-            self.assertEqual(cache.load("test").trade_date, today.isoformat())
+            loaded = cache.load("test")
+            assert loaded is not None
+            self.assertEqual(loaded.trade_date, today.isoformat())
             cache.store(
                 MarketSnapshot(
                     source="test",
@@ -151,7 +155,9 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(restored.snapshot.breadth.up, 123)
             await restored._publish(MarketUpdate(breadth_counts=BreadthCounts(up=456)))
             await restored.close()
-            self.assertEqual(SnapshotCache(path).load("test").breadth.up, 123)
+            loaded = SnapshotCache(path).load("test")
+            assert loaded is not None
+            self.assertEqual(loaded.breadth.up, 123)
 
 
 if __name__ == "__main__":

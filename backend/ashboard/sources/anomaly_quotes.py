@@ -1,13 +1,14 @@
 from itertools import batched
-from typing import cast
 
 from eltdx import TdxClient
-from eltdx.models import QuoteSnapshot
 
 from ashboard.models import Anomalies, Feed, Quote
-from ashboard.sources.quotes import make_quote, request
+from ashboard.sources.quotes import quote_from_snapshot, read_snapshots
+from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES
 
-EXCHANGES = {"sh": "沪", "sz": "深", "bj": "京"}
+EXCHANGES = {
+    prefix: MAINLAND_MARKETS[market] for market, prefix in MARKET_PREFIXES.items()
+}
 
 
 def anomaly_stock_names(anomalies: Anomalies) -> dict[str, str]:
@@ -21,32 +22,20 @@ def anomaly_stock_names(anomalies: Anomalies) -> dict[str, str]:
 def stock_quotes(
     client: TdxClient, names: dict[str, str], feed: Feed
 ) -> dict[str, Quote]:
-    quotes = {}
+    quotes: dict[str, Quote] = {}
     for batch in batched(names, 80):
-        snapshots = cast(
-            list[QuoteSnapshot] | None,
-            request(
-                "stock quotes",
-                lambda: client.quotes.get_snapshots(batch, on_missing="skip"),
-            ),
-        )
-        for row in snapshots or []:
-            quotes[row.full_code] = make_quote(
-                row.full_code,
-                names[row.full_code],
-                EXCHANGES[row.full_code[:2]],
-                last=row.last_price,
-                previous=row.pre_close_price,
-                points=[],
-                feed=feed,
-                currency="CNY",
+        for row in read_snapshots(client, batch, "stock quotes"):
+            symbol = row.full_code
+            quotes[symbol] = quote_from_snapshot(
+                row, names[symbol], EXCHANGES[symbol[:2]], feed
             )
     return quotes
 
 
 def with_anomaly_quotes(
-    client: TdxClient, anomalies: Anomalies, names: dict[str, str], feed: Feed
+    client: TdxClient, anomalies: Anomalies, feed: Feed
 ) -> Anomalies:
+    names = anomaly_stock_names(anomalies)
     if not names:
         return anomalies
 

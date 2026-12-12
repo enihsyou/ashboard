@@ -2,7 +2,6 @@ import asyncio
 import unittest
 from datetime import date, timedelta
 from types import SimpleNamespace
-from typing import cast
 from unittest.mock import patch
 
 from eltdx import TdxClient
@@ -45,7 +44,7 @@ class StockListTests(unittest.TestCase):
     def test_source_reads_names_and_releases_client(self):
         source = EltdxSource()
         client = StockClient()
-        source._mainland["stock list"] = cast(TdxClient, client)
+        self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
         self.assertEqual(
             source.read_stock_list(), [{"symbol": "sz000001", "name": "平安银行"}]
         )

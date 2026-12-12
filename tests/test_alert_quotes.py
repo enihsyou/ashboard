@@ -1,10 +1,16 @@
+import asyncio
 import unittest
 from datetime import datetime
+from types import SimpleNamespace
 from unittest.mock import patch
+
+from eltdx import TdxClient
 
 from ashboard import app as dashboard
 from ashboard.models import MarketSnapshot, Quote
 from ashboard.schedule import SHANGHAI
+from ashboard.sources.eltdx import EltdxSource
+from ashboard.sources.live_quotes import live_quotes
 
 
 class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
@@ -76,3 +82,39 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
             result = await dashboard.alert_preview(day, quote.symbol, Response())
             self.assertEqual(result.points, points)
             self.assertEqual(result.previous_close, 10)
+
+    async def test_stopping_live_quotes_releases_subscription_and_client(self):
+        stop = asyncio.Event()
+        with patch.object(TdxClient, "from_hosts") as factory:
+            client = factory.return_value
+            subscription = client.quotes.subscribe.return_value
+            subscription.activate.return_value = SimpleNamespace(records=[])
+            stream = live_quotes(
+                ["sh600000"] * 2, asyncio.get_running_loop().time() + 60, stop=stop
+            )
+            self.assertEqual(await anext(stream), [])
+            stop.set()
+            with self.assertRaises(StopAsyncIteration):
+                await anext(stream)
+            self.assertEqual(client.quotes.subscribe.call_args.args[0], ("sh600000",))
+            subscription.run_once.assert_not_called()
+            subscription.close.assert_called_once()
+            client.close.assert_called_once()
+
+    async def test_alert_snapshots_keep_successful_batches_when_another_fails(self):
+        symbols = [f"sh{600000 + i}" for i in range(81)]
+        row = SimpleNamespace(full_code=symbols[-1], last_price=11, pre_close_price=10)
+        with (
+            patch.object(TdxClient, "from_hosts") as factory,
+            self.assertLogs("ashboard.sources.clients"),
+        ):
+            snapshots = factory.return_value.__enter__.return_value.quotes.get_snapshots
+            snapshots.side_effect = [TimeoutError(), [row]]
+            quotes = EltdxSource().read_alert_quotes(symbols)
+        self.assertEqual(
+            [len(call.args[0]) for call in snapshots.call_args_list], [80, 1]
+        )
+        self.assertEqual(
+            [(q.symbol, q.market, q.change_pct) for q in quotes],
+            [("sh600080", "沪", 10)],
+        )

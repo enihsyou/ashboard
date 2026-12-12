@@ -1,10 +1,18 @@
-from datetime import datetime, time
+from collections.abc import Iterable, Iterator
+from datetime import date, datetime, time
+from math import isfinite
 from typing import cast
 
 from eltdx import TdxClient
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.schedule import MAINLAND
+
+
+def session_price_bars(bars: Iterable[KlineBar], day: date) -> Iterator[KlineBar]:
+    for bar in bars:
+        if bar.time.date() == day and isfinite(bar.close) and bar.close > 0:
+            yield bar
 
 
 def minute_bar_count(

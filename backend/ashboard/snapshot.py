@@ -1,6 +1,10 @@
 from datetime import date
 
-from ashboard.models import Breadth, MarketSnapshot, MarketUpdate, Quote
+from ashboard.models import Breadth, Feed, MarketSnapshot, MarketUpdate, Quote
+
+
+def _from_session(feed: Feed | None, session: date) -> bool:
+    return feed is not None and feed.as_of is not None and feed.as_of.date() == session
 
 
 def _with_chart(quote: Quote, chart: Quote) -> Quote:
@@ -17,7 +21,7 @@ def _merge_indexes(
     current: list[Quote], update: MarketUpdate, order: tuple[str, ...]
 ) -> tuple[list[Quote], MarketUpdate]:
     indexes = {quote.symbol: quote for quote in current}
-    accepted = []
+    accepted: list[Quote] = []
     for chart in update.index_charts or ():
         previous = indexes.get(chart.symbol)
         if chart.chart_state == "failed" and previous and previous.points:
@@ -46,9 +50,9 @@ def _merge_indexes(
 
 
 def _merge_breadth(current: Breadth, update: MarketUpdate) -> Breadth:
-    changed = {}
+    changed: dict[str, object] = {}
     if counts := update.breadth_counts:
-        changed.update({key: getattr(counts, key) for key in type(counts).model_fields})
+        changed.update(counts)
     if update.breadth_points is not None:
         changed["points"] = update.breadth_points
     if update.breadth_points_state is not None:
@@ -67,14 +71,11 @@ def merge_update(
         update.trade_date,
     }:
         session = date.fromisoformat(update.trade_date)
-        indexes = []
+        indexes: list[Quote] = []
         for quote in snapshot.indexes:
-            chart_day = (
-                quote.chart_feed.as_of.date()
-                if quote.chart_feed and quote.chart_feed.as_of
-                else None
-            )
-            if quote.symbol.startswith(("sh", "sz", "bj")) and chart_day != session:
+            if quote.symbol.startswith(("sh", "sz", "bj")) and not _from_session(
+                quote.chart_feed, session
+            ):
                 quote = quote.model_copy(
                     update={"points": [], "chart_state": "loading", "chart_feed": None}
                 )
@@ -82,7 +83,7 @@ def merge_update(
         changed_session: dict[str, object] = {"indexes": indexes}
         for field in ("breadth", "turnover", "funding", "rankings"):
             section = getattr(snapshot, field)
-            if section.feed.as_of is None or section.feed.as_of.date() != session:
+            if not _from_session(section.feed, session):
                 changed_session[field] = type(section)()
         if snapshot.anomalies.trade_date != update.trade_date:
             changed_session["anomalies"] = type(snapshot.anomalies)()

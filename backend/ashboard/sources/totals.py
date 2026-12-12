@@ -9,8 +9,9 @@ from eltdx.mac.models import MacQuoteField
 from eltdx.models.kline import KlineBar
 
 from ashboard.models import BreadthBin, BreadthPoint, Feed, TurnoverPoint
-from ashboard.schedule import MAINLAND
+from ashboard.schedule import MAINLAND, quote_status
 
+MARKET_INDEX = "sh880001"
 MARKET_SCOPE = "沪深京"
 MAINLAND_MARKETS = {0: "深", 1: "沪", 2: "京"}
 MARKET_PREFIXES = {0: "sz", 1: "sh", 2: "bj"}
@@ -118,26 +119,10 @@ def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[Kline
     return today, prior
 
 
-def trading_phase(now: datetime, last_minute: datetime | None):
-    if now.weekday() >= 5 or now.hour >= 15:
-        return "closed"
-    hhmm = now.hour * 100 + now.minute
-    if hhmm < 930:
-        return "preopen" if hhmm >= 915 else "closed"
-    if last_minute is None or last_minute.date() != now.date():
-        return "unknown"
-    return "break" if 1130 <= hhmm < 1300 else "open"
-
-
 def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
-    if now.weekday() >= 5 or not any(
-        start <= now.time() < end for start, end in MAINLAND[1:]
-    ):
-        status = "closed"
-    elif observed is None:
-        status = "partial"
-    elif now - observed > timedelta(minutes=2):
-        status = "delayed"
-    else:
-        status = "live"
-    return Feed(status=status, scope=MARKET_SCOPE, as_of=observed)
+    # The opening auction is collected but does not count as live continuous trading.
+    return Feed(
+        status=quote_status(now, observed, MAINLAND[1:]),
+        scope=MARKET_SCOPE,
+        as_of=observed,
+    )

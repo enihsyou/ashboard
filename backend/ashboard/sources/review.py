@@ -1,56 +1,60 @@
+from collections.abc import Sequence
 from datetime import date, datetime
+from typing import cast
 
-from eltdx import MacClient, TdxClient
+from eltdx import MacClient
 from eltdx.mac.models import MacTickChart
-from eltdx.models.kline import KlineBar
+from eltdx.models import TradePage
+from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache import CACHE_DIR, SnapshotCache
 from ashboard.models import Breadth, Candle, Feed, MarketSnapshot, PricePoint, Turnover
-from ashboard.schedule import SHANGHAI
-from ashboard.sources.eltdx import MARKET_INDEX
+from ashboard.schedule import MAINLAND, SHANGHAI
+from ashboard.sources.clients import request, tdx_client
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
     SHANGHAI_INDEX,
     apply_shanghai_ticks,
     make_quote,
-    request,
+    read_shanghai_ticks,
 )
-from ashboard.sources.totals import breadth_points, turnover_points
+from ashboard.sources.totals import MARKET_INDEX, breadth_points, turnover_points
 
 DAYS = 50  # 25 visible sessions plus one screen for panning.
 MINUTES = 240
 
 
-def closed_days(bars: list[KlineBar], now: datetime) -> list[date]:
+def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
     return [
         bar.time.date()
         for bar in bars
         if bar.time.date() < now.date()
-        or (bar.time.date() == now.date() and now.hour >= 15)
+        or (bar.time.date() == now.date() and now.time() >= MAINLAND[-1][1])
     ][-DAYS:]
 
 
 def candles() -> list[Candle]:
-    with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
-        bars = client.bars.get(
-            SHANGHAI_INDEX, kind="index", period="day", count=DAYS + 1
-        ).bars
-    dates = closed_days(bars, datetime.now(SHANGHAI))
+    with tdx_client() as client:
+        series = cast(
+            KlineSeries,
+            client.bars.get(SHANGHAI_INDEX, kind="index", period="day", count=DAYS + 1),
+        )
+    dates = set(closed_days(series.bars, datetime.now(SHANGHAI)))
     return [
         Candle(date=b.time.date(), open=b.open, high=b.high, low=b.low, close=b.close)
-        for b in bars
+        for b in series.bars
         if b.time.date() in dates
     ]
 
 
 def shanghai_ticks(day: date) -> MacTickChart:
     with MacClient(timeout=3) as mac:
-        return mac.get_tick_chart(1, "000001", date=int(day.strftime("%Y%m%d")))
+        return read_shanghai_ticks(mac, day)
 
 
 def trade_leading(day: date, points: list[PricePoint]) -> None:
-    with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
-        page = client.trades.all_history(SHANGHAI_INDEX, day)
+    with tdx_client() as client:
+        page = cast(TradePage, client.trades.all_history(SHANGHAI_INDEX, day))
     if (
         page.trading_date != day
         or not page.ticks
@@ -103,8 +107,11 @@ def enrich_shanghai(day: date, points: list[PricePoint]) -> None:
 
 def review(day: date) -> MarketSnapshot | None:
     symbols = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
-    with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
-        daily = client.bars.get(symbols, kind="index", period="day", count=DAYS + 2)
+    with tdx_client() as client:
+        daily = cast(
+            dict[str, KlineSeries],
+            client.bars.get(symbols, kind="index", period="day", count=DAYS + 2),
+        )
         bars = daily[SHANGHAI_INDEX].bars
         now = datetime.now(SHANGHAI)
         if day not in closed_days(bars, now):
@@ -115,12 +122,15 @@ def review(day: date) -> MarketSnapshot | None:
         # The newest session may still be trading. Allow one extra session
         # in the window and identify both days by date, never by position.
         start = max(0, len(dates) - index - 2) * MINUTES
-        minutes = client.bars.get(
-            [*symbols, MARKET_INDEX],
-            kind="index",
-            period="1min",
-            start=start,
-            count=3 * MINUTES,
+        minutes = cast(
+            dict[str, KlineSeries],
+            client.bars.get(
+                [*symbols, MARKET_INDEX],
+                kind="index",
+                period="1min",
+                start=start,
+                count=3 * MINUTES,
+            ),
         )
 
     def session(symbol: str, target: date | None) -> list[KlineBar]:
