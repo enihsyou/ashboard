@@ -46,7 +46,6 @@ market = MarketService(
     streams={"index quotes": source.stream_index_quotes},
 )
 anomaly_history_lock = asyncio.Lock()
-anomaly_chart_lock = asyncio.Lock()
 previous_turnover_lock = asyncio.Lock()
 stock_list_lock = asyncio.Lock()
 stock_list: list[dict[str, str]] | None = None
@@ -220,10 +219,9 @@ async def anomaly_chart(
     if not fullmatch(STOCK_SYMBOL, symbol):
         raise HTTPException(status_code=404)
 
-    async with anomaly_chart_lock:
-        if market.snapshot.trade_date != trade_date.isoformat():
-            raise HTTPException(status_code=404)
-        points = await asyncio.to_thread(source.read_anomaly_chart, trade_date, symbol)
+    if market.snapshot.trade_date != trade_date.isoformat():
+        raise HTTPException(status_code=404)
+    points = await source.read_anomaly_chart(trade_date, symbol)
     if points is None:
         raise HTTPException(status_code=503)
     response.headers["Cache-Control"] = "private, max-age=30"

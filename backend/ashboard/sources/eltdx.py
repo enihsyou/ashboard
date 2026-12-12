@@ -91,6 +91,9 @@ class EltdxSource:
         self._minute_bars = MinuteBars()
         self._anomaly_chart_session: date | None = None
         self._anomaly_chart_cache: dict[str, tuple[float, list[PricePoint]]] = {}
+        self._anomaly_chart_pending: dict[
+            tuple[date, str], asyncio.Task[list[PricePoint] | None]
+        ] = {}
 
     def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
         return {
@@ -437,7 +440,7 @@ class EltdxSource:
         with self._one_off_client("older anomalies") as client:
             return with_anomaly_quotes(client, page, anomaly_stock_names(page), feed)
 
-    def read_anomaly_chart(
+    async def read_anomaly_chart(
         self, trade_date: date, symbol: str
     ) -> list[PricePoint] | None:
         if self._anomaly_chart_session != trade_date:
@@ -450,32 +453,60 @@ class EltdxSource:
         ):
             return cached[1]
 
-        points = {point.time: point for point in cached[1]} if cached else {}
-        count = 240
-        if points:
-            last = datetime.combine(
-                trade_date, datetime.strptime(max(points), "%H:%M").time(), SHANGHAI
+        key = trade_date, symbol
+        pending = self._anomaly_chart_pending.get(key)
+        if pending is None:
+            pending = asyncio.create_task(
+                self._load_anomaly_chart(
+                    trade_date, symbol, cached[1] if cached else []
+                )
             )
-            count = minute_bar_count(last, now, count)
-        with self._one_off_client("anomaly chart") as client:
-            series = request(
+            self._anomaly_chart_pending[key] = pending
+        # One HTTP request can end while others still need this read.
+        return await asyncio.shield(pending)
+
+    async def _load_anomaly_chart(
+        self, trade_date: date, symbol: str, previous: list[PricePoint]
+    ) -> list[PricePoint] | None:
+        try:
+            points = {point.time: point for point in previous}
+            count = 240
+            if points:
+                last = datetime.combine(
+                    trade_date, datetime.strptime(max(points), "%H:%M").time(), SHANGHAI
+                )
+                count = minute_bar_count(last, datetime.now(SHANGHAI), count)
+            series = await asyncio.to_thread(self._read_anomaly_bars, symbol, count)
+            if series is None:
+                return None
+            for bar in series.bars:
+                if (
+                    bar.time.date() == trade_date
+                    and isfinite(bar.close)
+                    and bar.close > 0
+                ):
+                    label = bar.time.strftime("%H:%M")
+                    points[label] = PricePoint(time=label, price=bar.close)
+            result = [points[label] for label in sorted(points)]
+            if self._anomaly_chart_session == trade_date:
+                cache = self._anomaly_chart_cache
+                if len(cache) >= 300 and symbol not in cache:
+                    cache.pop(next(iter(cache)))
+                cache[symbol] = monotonic(), result
+            return result
+        finally:
+            self._anomaly_chart_pending.pop((trade_date, symbol))
+
+    @staticmethod
+    def _read_anomaly_bars(symbol: str, count: int) -> KlineSeries | None:
+        client = TdxClient.from_hosts(timeout=3, pool_size=1, probe_hosts=False)
+        try:
+            return request(
                 "anomaly minute bars",
                 lambda: client.bars.get(symbol, period="1min", count=count),
             )
-        if series is None:
-            return None
-        for bar in cast(KlineSeries, series).bars:
-            if bar.time.date() == trade_date and isfinite(bar.close) and bar.close > 0:
-                label = bar.time.strftime("%H:%M")
-                points[label] = PricePoint(time=label, price=bar.close)
-        result = [points[label] for label in sorted(points)]
-        if (
-            len(self._anomaly_chart_cache) >= 300
-            and symbol not in self._anomaly_chart_cache
-        ):
-            self._anomaly_chart_cache.pop(next(iter(self._anomaly_chart_cache)))
-        self._anomaly_chart_cache[symbol] = monotonic(), result
-        return result
+        finally:
+            request("close", client.close)
 
     def _funding(self) -> MarketUpdate | None:
         self._market_history_loaded.wait()
