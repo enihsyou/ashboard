@@ -4,10 +4,29 @@
   inset: auto 0 max(18px, env(safe-area-inset-bottom));
   margin: auto;
   width: min(410px, calc(100vw - 24px));
-  display: grid;
-  gap: 6px;
+  interpolate-size: allow-keywords;
+}
+
+/* Older cards expose just their rounded top edge until the stack opens. */
+.alert-layer:not(:last-child) {
+  height: 10px;
+  overflow: clip;
+  overflow-clip-margin: 12px;
+  margin-inline: 12px;
+}
+.alert-layer:nth-last-child(3) { margin-inline: 24px; }
+.alert-stack:is(:hover, :focus-within) .alert-layer:not(:last-child) {
+  height: auto;
+  margin: 0 0 8px;
+}
+.alert-stack:is(:hover, :focus-within) circle[pathLength] {
+  animation-play-state: paused;
+}
+.alert-stack:not(:hover, :focus-within) .alert-layer:not(:last-child) .alert-toast > * {
+  opacity: 0;
   pointer-events: none;
 }
+
 .alert-toast {
   --signal: var(--accent);
   display: flex;
@@ -21,7 +40,6 @@
   box-shadow: 0 6px 24px #0002;
   line-height: 1.5;
   font-weight: 550;
-  pointer-events: auto;
 }
 .alert-toast[data-direction='up'] { --signal: var(--up); }
 .alert-toast[data-direction='down'] { --signal: var(--down); }
@@ -45,6 +63,7 @@
 }
 @keyframes alert-countdown { to { stroke-dashoffset: 100; } }
 @media (prefers-reduced-motion: no-preference) {
+  .alert-layer { transition: height .2s ease-out, margin .2s ease-out; }
   .alert-toast { animation: alert-arrive .18s ease-out; }
 }
 @keyframes alert-arrive { from { transform: translateY(8px); opacity: 0; } }
