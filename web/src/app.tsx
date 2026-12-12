@@ -18,7 +18,20 @@ function storedTheme(): Theme {
   return saved === 'light' || saved === 'dark' ? saved : 'system'
 }
 
-export function App() {
+const defaultSlots = {
+  rail: 'overview',
+  main: 'shanghai',
+  upper: 'breadth',
+  lower: 'funding',
+  list: 'rankings',
+  strip: 'turnover',
+  feed: 'anomalies',
+} as const
+
+type Card = typeof defaultSlots[keyof typeof defaultSlots]
+type Slots = Record<keyof typeof defaultSlots, Card>
+
+export function App({ slots = defaultSlots }: { slots?: Slots }) {
   const [theme, setTheme] = useState(storedTheme)
   const [layout, setLayout] = useState<Layout>(() =>
     window.localStorage.getItem(layoutStorageKey) === 'tv' ? 'tv' : 'auto',
@@ -34,40 +47,48 @@ export function App() {
     window.localStorage.setItem(layoutStorageKey, layout)
   }, [layout])
 
+  const cards = {
+    overview: (
+      <div className="header-dock">
+        <MarketHeader
+          snapshot={snapshot}
+          connection={connection}
+          theme={theme}
+          onThemeChange={setTheme}
+          layout={layout}
+          onLayoutChange={setLayout}
+        />
+        <MarketIndexes snapshot={snapshot} />
+      </div>
+    ),
+    shanghai: (
+      <ShanghaiPanel
+        quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')}
+        funding={snapshot?.shanghai_funding}
+      />
+    ),
+    breadth: <BreadthPanel data={snapshot?.breadth} />,
+    funding: <FundingPanel data={snapshot?.funding} />,
+    rankings: <RankingsPanel data={snapshot?.rankings} />,
+    turnover: <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />,
+    anomalies: (
+      <AnomaliesPanel
+        data={snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
+          ? undefined : snapshot?.anomalies}
+        phase={snapshot?.phase}
+      />
+    ),
+  }
+
   return (
     <main className="dashboard-frame" data-layout={layout}>
       <StreamFailed value={connection === 'reconnecting'}>
-        <div className="dashboard">
-          <div className="dashboard-grid">
-            <div className="header-dock">
-              <MarketHeader
-                snapshot={snapshot}
-                connection={connection}
-                theme={theme}
-                onThemeChange={setTheme}
-                layout={layout}
-                onLayoutChange={setLayout}
-              />
-              <MarketIndexes snapshot={snapshot} />
+        <div className="dashboard-grid">
+          {Object.entries(slots).map(([slot, card]) => (
+            <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
+              {cards[card]}
             </div>
-            <ShanghaiPanel
-              quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')}
-              funding={snapshot?.shanghai_funding}
-            />
-            <div className="market-analysis">
-              <BreadthPanel data={snapshot?.breadth} />
-              <FundingPanel data={snapshot?.funding} />
-            </div>
-            <div className="market-rankings">
-              <RankingsPanel data={snapshot?.rankings} />
-              <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />
-            </div>
-            <AnomaliesPanel
-              data={snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
-                ? undefined : snapshot?.anomalies}
-              phase={snapshot?.phase}
-            />
-          </div>
+          ))}
         </div>
       </StreamFailed>
     </main>
