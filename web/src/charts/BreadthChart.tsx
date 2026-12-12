@@ -46,7 +46,7 @@ export function BreadthDistribution({ bins }: DistributionProps) {
   return (
     <div
       ref={ref}
-      className="charts-plot charts-distribution"
+      className="charts-plot charts-full-plot"
       role="group"
       aria-label="最新涨跌幅分布，用左右方向键查看各档"
       tabIndex={0}

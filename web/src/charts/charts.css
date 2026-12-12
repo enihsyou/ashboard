@@ -145,10 +145,6 @@
   fill: var(--charts-muted);
 }
 
-.charts-distribution {
-  block-size: 88px;
-}
-
 .charts-tip {
   position: fixed;
   z-index: 25;
