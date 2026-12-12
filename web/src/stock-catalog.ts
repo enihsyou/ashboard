@@ -1,13 +1,13 @@
+import { fetchJson } from './fetch-json.ts'
+
 export type WatchStock = { symbol: string; name: string; addedAt?: string }
 
 const maxSuggestions = 8
 
-export async function fetchStocks(signal?: AbortSignal, term = '', selectedCount = 0): Promise<WatchStock[]> {
+export function fetchStocks(signal?: AbortSignal, term = '', selectedCount = 0): Promise<WatchStock[]> {
   // Request enough matches to exclude selected symbols locally.
   const query = term ? `?q=${encodeURIComponent(term)}&limit=${maxSuggestions + selectedCount}` : ''
-  const response = await fetch('/api/stocks' + query, { signal })
-  if (!response.ok) throw new Error('Stock list unavailable')
-  return response.json()
+  return fetchJson<WatchStock[]>('/api/stocks' + query, signal)
 }
 
 let catalog: { day: number; request: Promise<WatchStock[] | undefined> } | undefined

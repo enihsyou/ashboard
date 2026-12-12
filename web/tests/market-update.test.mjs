@@ -48,3 +48,11 @@ test('breadth counts, state and distribution merge independently', () => {
   })
   assert.deepEqual(next.breadth, { points: [1], up: 0, points_state: 'failed', bins: [], distribution_feed: feed })
 })
+
+test('out-of-order updates preserve dashboard order and keep unlisted indexes last', () => {
+  const symbols = ['sh000001', 'sz399001', 'sz399006', 'sh000688', 'HZ5017', 'other']
+  const rows = symbols.map(symbol => ({ ...quote, symbol }))
+  const first = mergeMarketUpdate(snapshot, { index_quotes: [rows[5], rows[3]], hong_kong: rows[4] })
+  const next = mergeMarketUpdate(first, { index_quotes: [rows[2], rows[0], rows[1]] })
+  assert.deepEqual(next.indexes, rows)
+})

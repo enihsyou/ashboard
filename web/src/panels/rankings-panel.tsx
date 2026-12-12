@@ -1,6 +1,6 @@
 import { StockName } from '../StockChart'
 import { useId, useLayoutEffect, useMemo, useRef } from 'react'
-import { Sparkline } from '../charts'
+import { QuoteSparkline } from '../charts'
 import type { LoadState, Quote, Rankings } from '../contract'
 import { copy } from '../copy'
 import { feedLabel, formatAmount, formatDelta, formatPercent, tone } from '../presentation'
@@ -22,14 +22,7 @@ function RankRow({
       <span className="neutral" aria-hidden="true">{rank}</span>
       <StockName symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
       <div className="rank-chart">
-        <Sparkline
-          points={quote.points}
-          chartState={quote.chart_state}
-          previousClose={quote.previous_close}
-          label={`${quote.name}分时`}
-          compact
-          session="mainland"
-        />
+        <QuoteSparkline quote={quote} label={`${quote.name}分时`} compact session="mainland" />
       </div>
       <strong className={tone(quote.speed_pct)}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(quote.change_pct)}`}>{formatDelta(quote.change_pct, '%')}</span>

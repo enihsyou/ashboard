@@ -1,11 +1,20 @@
-import { useEffect, useState, type PointerEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react'
 import type { TipPosition } from './ChartTip'
 
 type Inspection = { index: number; position: TipPosition }
 
-export function useInspection() {
+interface InspectionOptions {
+  width: number
+  x: (index: number) => number
+  anchorYRatio: number
+  indexAt: (pointerX: number) => number | undefined
+  keyIndex: (key: string, current: number | undefined) => number | undefined
+}
+
+export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: InspectionOptions) {
   const [active, setActive] = useState<Inspection>()
   const [pinned, setPinned] = useState(false)
+  const [pointerFocus, setPointerFocus] = useState(false)
 
   function clear() {
     setPinned(false)
@@ -21,26 +30,48 @@ export function useInspection() {
     return () => document.removeEventListener('keydown', dismiss)
   }, [pinned])
 
-  function handlers(inspect: (event: PointerEvent<HTMLDivElement>) => Inspection | undefined) {
-    return {
-      'data-pinned': pinned,
-      onPointerMove(event: PointerEvent<HTMLDivElement>) {
-        if (!pinned) setActive(inspect(event))
-      },
-      onPointerDown(event: PointerEvent<HTMLDivElement>) {
-        if (event.button !== 0 || !event.isPrimary) return
-        if (pinned) return clear()
-        const point = inspect(event)
-        if (!point) return
-        event.currentTarget.focus({ preventScroll: true })
-        setActive(point)
-        setPinned(true)
-      },
-      onPointerLeave() {
-        if (!pinned) setActive(undefined)
-      },
-      onBlur: clear,
-    }
+  function inspect(event: PointerEvent<HTMLDivElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const index = indexAt((event.clientX - rect.left) * (width / rect.width))
+    if (index !== undefined) return { index, position: { x: event.clientX, y: event.clientY } }
   }
-  return { active, setActive, handlers }
+
+  const handlers = {
+    'data-pinned': pinned,
+    'data-pointer-focus': pointerFocus,
+    onPointerMove(event: PointerEvent<HTMLDivElement>) {
+      if (!pinned) setActive(inspect(event))
+    },
+    onPointerDown(event: PointerEvent<HTMLDivElement>) {
+      if (event.button !== 0 || !event.isPrimary) return
+      // Keep focus for blur dismissal, including after a second click unpins the tip.
+      setPointerFocus(true)
+      if (pinned) return clear()
+      const point = inspect(event)
+      if (!point) return
+      event.currentTarget.focus({ preventScroll: true })
+      setActive(point)
+      setPinned(true)
+    },
+    onPointerLeave() {
+      if (!pinned) setActive(undefined)
+    },
+    onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+      setPointerFocus(false)
+      if (event.key === 'Escape') return clear()
+      const index = keyIndex(event.key, active?.index)
+      if (index === undefined) return
+      event.preventDefault()
+      const rect = event.currentTarget.getBoundingClientRect()
+      setActive({ index, position: {
+        x: rect.left + x(index) * (rect.width / width),
+        y: rect.top + anchorYRatio * rect.height,
+      } })
+    },
+    onBlur() {
+      setPointerFocus(false)
+      clear()
+    },
+  }
+  return { active, handlers }
 }

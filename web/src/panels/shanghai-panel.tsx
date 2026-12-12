@@ -1,6 +1,7 @@
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { FlowValues, PricePoint, Quote } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
+import { shanghai } from '../index-catalog'
 import { copy } from '../copy'
 import { IndexQuote } from './index-quote'
 import { Panel } from './shared'
@@ -40,7 +41,7 @@ export function ShanghaiPanel({ quote, funding, reviewing }: {
 
   return (
     <Panel
-      title="上证指数"
+      title={shanghai.name}
       delayAsOf={oldestQuoteTimestamp(quote)}
       className="panel-shanghai"
       headerEnd={<>
@@ -60,7 +61,7 @@ export function ShanghaiPanel({ quote, funding, reviewing }: {
       {reviewing && !points.length
         ? <div className="empty-state">{copy.status.historyUnavailable}</div>
         : <SeriesPlot
-            label="上证指数分时"
+            label={shanghai.name + '分时'}
             points={points}
             chartState={quote?.chart_state ?? 'loading'}
             session="mainland"

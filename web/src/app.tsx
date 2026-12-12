@@ -1,5 +1,6 @@
 import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { shanghai } from './index-catalog'
 import { Review } from './Review'
 import { Panel } from './panels/shared'
 import { copy } from './copy'
@@ -51,6 +52,12 @@ function Unavailable({ title }: { title: string }) {
   return <Panel title={title}><div className="empty-state">{copy.status.historyUnavailable}</div></Panel>
 }
 
+function usePreference<T>(preference: { read: () => T; write: (value: T) => void }) {
+  const [value, setValue] = useState(preference.read)
+  useEffect(() => { preference.write(value) }, [preference, value])
+  return [value, setValue] as const
+}
+
 function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   slots: Slots
   review?: MarketSnapshot
@@ -59,25 +66,17 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   onExit: () => void
 }) {
   const [theme, setTheme] = useState(preferences.theme.read)
-  const [layout, setLayout] = useState(preferences.layout.read)
-  const [watchlist, setWatchlist] = useState(preferences.watchlist.read)
+  const [layout, setLayout] = usePreference(preferences.layout)
+  const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
   const { snapshot: live, connection } = useMarketStream(!review)
   const snapshot = review ?? live
   const alerts = useAlerts(snapshot, connection === 'connected', watchlist)
   const [scope, setScope] = useState<string>()
 
-  useEffect(() => {
-    preferences.watchlist.write(watchlist)
-  }, [watchlist])
-
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
     preferences.theme.write(theme)
   }, [theme])
-
-  useEffect(() => {
-    preferences.layout.write(layout)
-  }, [layout])
 
   const anomalies = snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
     ? undefined : snapshot?.anomalies
@@ -107,7 +106,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     ),
     shanghai: (
       <ShanghaiPanel
-        quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')}
+        quote={snapshot?.indexes.find((quote) => quote.symbol === shanghai.symbol)}
         reviewing={!!review}
         funding={snapshot?.shanghai_funding}
       />

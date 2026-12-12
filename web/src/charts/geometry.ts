@@ -128,7 +128,6 @@ export function chartDomain(values: readonly number[], reference?: number): [num
   return [min - padding, max + padding];
 }
 
-export const floorNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0, useGrouping: false });
 export const decimalNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2, useGrouping: false });
 
 export function formatAmount(value: number): string {

@@ -1,4 +1,4 @@
-import type { LoadState, PricePoint } from "../contract";
+import type { LoadState, PricePoint, Quote } from "../contract";
 import { decimalNumber, type MarketTimeAxis, type TradingSession } from "./geometry";
 import { SeriesPlot } from "./SeriesPlot";
 
@@ -10,6 +10,13 @@ interface SparklineProps {
   compact?: boolean;
   session?: TradingSession;
   timeAxis?: MarketTimeAxis;
+}
+
+export function QuoteSparkline({ quote, ...props }: Pick<SparklineProps, "label" | "compact" | "session" | "timeAxis"> & {
+  quote?: Quote;
+}) {
+  return <Sparkline {...props} points={quote?.points ?? []}
+    chartState={quote?.chart_state ?? "loading"} previousClose={quote?.previous_close} />;
 }
 
 export function Sparkline({

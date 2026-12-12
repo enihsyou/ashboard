@@ -1,4 +1,5 @@
-import { createContext, use, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useJson } from './use-json'
 import { ReviewCandles } from './charts/ReviewCandles'
 import type { StockCandle } from './contract'
 import './styles/stock-chart.css'
@@ -30,18 +31,8 @@ export function StockCharts({ children }: { children: ReactNode }) {
 function StockChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const [rows, setRows] = useState<StockCandle[] | null>()
+  const { data: rows, retry } = useJson<StockCandle[]>(`/api/stocks/${target.symbol}/candles`)
   const [selected, select] = useState<string>()
-  const [retry, setRetry] = useState(0)
-
-  useEffect(() => {
-    const controller = new AbortController()
-    void fetch(`/api/stocks/${target.symbol}/candles`, { signal: controller.signal })
-      .then(async response => response.ok ? await response.json() as StockCandle[] : null)
-      .then(data => setRows(data?.length ? data : null))
-      .catch(() => { if (!controller.signal.aborted) setRows(null) })
-    return () => controller.abort()
-  }, [target.symbol, retry])
 
   useLayoutEffect(() => {
     const box = dialog.current!
@@ -119,10 +110,10 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
         </button>
         <button aria-label="关闭日 K 线" onClick={() => close()}>×</button>
       </header>
-      {rows ? <ReviewCandles candles={rows} expanded={expanded}
+      {rows?.length ? <ReviewCandles candles={rows} expanded={expanded}
         selected={selected ?? rows.at(-1)!.date} onSelect={select} />
-        : <div role="status">{rows === null ? <>日 K 暂不可用
-          <button onClick={() => { setRows(undefined); setRetry(retry + 1) }}>重试</button>
+        : <div role="status">{rows !== undefined ? <>日 K 暂不可用
+          <button onClick={retry}>重试</button>
         </> : '加载中…'}</div>}
     </section>
   </dialog>

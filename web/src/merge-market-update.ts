@@ -1,3 +1,4 @@
+import { hongKong, mainlandIndexes } from './index-catalog.ts'
 import type { MarketSnapshot, MarketUpdate, Quote } from './contract'
 
 // SSE sends only set fields. Direct replacements have the snapshot's nullability.
@@ -8,7 +9,7 @@ function withChart(quote: Quote, chart: Quote): Quote {
 }
 
 // Match the service's index order even when Hong Kong arrives first.
-const indexOrder = ['sh000001', 'sz399001', 'sz399006', 'sh000688', 'HZ5017']
+const indexOrder = [...mainlandIndexes, hongKong]
 
 export function mergeMarketUpdate(snapshot: MarketSnapshot, update: Update): MarketSnapshot {
   const {
@@ -31,7 +32,7 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: Update): Mar
     }
     if (hong_kong) indexes.set(hong_kong.symbol, hong_kong)
     next.indexes = []
-    for (const symbol of indexOrder) {
+    for (const { symbol } of indexOrder) {
       const quote = indexes.get(symbol)
       if (quote) next.indexes.push(quote)
       indexes.delete(symbol)

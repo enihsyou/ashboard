@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MarketSnapshot } from './contract'
+import { fetchJson } from './fetch-json'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { mergeMarketUpdate } from './merge-market-update'
 
@@ -45,12 +46,8 @@ export function useMarketStream(enabled: boolean) {
     })
     events.onerror = () => setConnection('reconnecting')
 
-    fetch('/api/snapshot', { signal: request.signal })
-      .then(async (response) => {
-        if (!response.ok) throw new Error(`Snapshot request failed: ${response.status}`)
-        const next = await response.json() as MarketSnapshot
-        if (!request.signal.aborted) display(next)
-      })
+    fetchJson<MarketSnapshot>('/api/snapshot', request.signal)
+      .then(display)
       .catch(() => {
         if (!request.signal.aborted) setConnection('reconnecting')
       })

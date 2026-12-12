@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react'
 import { TurnoverChart } from '../charts'
 import type { Turnover, TurnoverPoint } from '../contract'
 import { copy } from '../copy'
+import { fetchJson } from '../fetch-json'
 import { readPrevious, savePrevious } from '../market-cache'
-import { formatAmount, tone } from '../presentation'
+import { formatAmount, formatInteger, tone } from '../presentation'
 import { useNumberFlash } from '../use-number-flash'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
 const labels = copy.turnoverAndCapital
-const wholeBillions = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
 
 export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tradeDate?: string | null }) {
   const [previous, setPrevious] = useState(() => readPrevious(tradeDate))
@@ -21,11 +21,8 @@ export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tr
     let attempts = 0
     const load = () => {
       attempts += 1
-      void fetch(`/api/turnover/${tradeDate}/previous`, { signal: request.signal })
-        .then(async (response) => {
-          if (!response.ok) throw new Error('Previous turnover unavailable')
-          const points = await response.json() as TurnoverPoint[]
-          if (request.signal.aborted) return
+      void fetchJson<TurnoverPoint[]>(`/api/turnover/${tradeDate}/previous`, request.signal)
+        .then(points => {
           savePrevious(tradeDate, points)
           setPrevious({ date: tradeDate, points })
         })
@@ -55,7 +52,7 @@ export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tr
   const difference = comparison?.today != null && comparison.previous != null
     ? comparison.today - comparison.previous : null
   const magnitude = Math.abs(difference ?? 0)
-  const shortDifference = magnitude >= 1e8 ? `${wholeBillions.format(magnitude / 1e8)}亿` : formatAmount(magnitude)
+  const shortDifference = magnitude >= 1e8 ? `${formatInteger(magnitude / 1e8)}亿` : formatAmount(magnitude)
   const forecast = turnover?.forecast == null ? undefined : `${labels.forecastLabel} ${formatAmount(turnover.forecast)}`
   return (
     <Panel
