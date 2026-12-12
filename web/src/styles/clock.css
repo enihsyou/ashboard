@@ -175,7 +175,7 @@
   background: var(--rule);
 }
 
-.clock-voice, .clock-speed, .clock-actions {
+.clock-voice, .clock-speed {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -239,8 +239,22 @@ input[role='switch']:checked::after {
   margin-top: 14px;
 }
 
+.clock-actions details {
+  margin-top: 12px;
+  border-top: 1px solid var(--rule);
+}
+
+.clock-actions summary {
+  padding-top: 10px;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.clock-actions summary:hover { color: var(--ink); }
+.clock-actions details button { margin-top: 8px; }
+
 .clock-actions button {
-  flex: 1;
+  width: 100%;
   padding: 7px 0;
   border: 0;
   border-radius: 6px;
@@ -249,7 +263,7 @@ input[role='switch']:checked::after {
   cursor: pointer;
 }
 
-.clock-actions button:first-child {
+.clock-actions > button {
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   color: var(--accent);
   font-weight: 550;

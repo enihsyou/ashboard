@@ -26,6 +26,11 @@ function save(key: string, value: unknown) {
   }
 }
 
+export function clearMarketCache() {
+  localStorage.removeItem(snapshotKey)
+  localStorage.removeItem(previousKey)
+}
+
 export function readSnapshot() {
   const snapshot = read<MarketSnapshot>(snapshotKey)
   if (snapshot?.breadth && snapshot.turnover && snapshot.anomalies && Array.isArray(snapshot.indexes)) {
