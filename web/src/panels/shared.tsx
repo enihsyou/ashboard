@@ -37,5 +37,8 @@ export function Panel({
 export function Empty({ feed, state = feedLoadState(feed), label = '暂无数据' }: {
   feed?: Feed; state?: LoadState; label?: string
 }) {
-  return <div className="empty-state" role="status">{loadMessage(state, label, use(StreamFailed))}</div>
+  const failed = use(StreamFailed)
+  return <div className="empty-state" role="status" data-loading={state === 'loading' && !failed}>
+    {loadMessage(state, label, failed)}
+  </div>
 }

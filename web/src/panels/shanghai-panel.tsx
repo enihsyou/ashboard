@@ -13,6 +13,7 @@ const priceSeries: Series<PricePoint> = {
 const leadingSeries: Series<PricePoint> = {
   label: '上证领先',
   color: 'amber',
+  behind: true,
   value: (point) => point.leading_value ?? null,
 }
 

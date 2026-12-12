@@ -108,6 +108,10 @@
   stroke-width: 1.1;
 }
 
+.charts-series-behind .charts-series {
+  stroke-width: 1;
+}
+
 .charts-dashed {
   stroke-dasharray: 3 3;
 }
@@ -179,15 +183,4 @@
   margin: 0;
   text-align: end;
   overflow-wrap: anywhere;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .charts-series-reveal {
-    animation: charts-series-arrival 450ms ease-out both;
-  }
-
-  @keyframes charts-series-arrival {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
 }

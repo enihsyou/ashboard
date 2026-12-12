@@ -62,7 +62,7 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
       {history?.length
         ? <Sparkline points={history} previousClose={previousClose}
             label={`${name}分时`} compact session="mainland" />
-        : <span>{loadMessage(state, '暂无分时')}</span>}
+        : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>}
     </div>
   )
 }

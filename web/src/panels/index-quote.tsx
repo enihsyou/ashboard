@@ -36,7 +36,7 @@ export function IndexQuote({ quote, fitPrice }: { quote?: Quote; fitPrice?: bool
   }, [displayed, fitPrice, numbers])
 
   return (
-    <div className={`index-meta ${tone(quote?.change_pct)}`} ref={numbers}>
+    <div className={`index-meta ${tone(quote?.change_pct)}`} ref={numbers} data-ready={price != null}>
       <strong className="index-price" ref={pointFigure}>{displayed}</strong>
       <span className="index-change">
         <span>{formatDelta(quote?.change_pct, '%')}</span>

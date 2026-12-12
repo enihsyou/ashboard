@@ -226,3 +226,39 @@
     right: 100%;
   }
 }
+
+.dashboard-frame [data-loading='true'] {
+  border-radius: 4px;
+  background: linear-gradient(105deg, transparent 30%, var(--rule) 50%, transparent 70%)
+    100% 0 / 250% 100% var(--surface-alt);
+}
+
+.rank-group, .anomalies-panel {
+  .empty-state[data-loading='true'] {
+    color: transparent;
+    mask-image: repeating-linear-gradient(to bottom, transparent 0 7px, black 7px 21px, transparent 21px 29px);
+  }
+}
+
+.funding-panel .panel-title {
+  flex-wrap: wrap;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-frame [data-loading='true'] {
+    animation: loading-sweep 1.6s ease-in-out infinite;
+  }
+
+  .rank-list, .anomaly-list, .charts-svg, .shanghai-funding,
+  .index-meta[data-ready='true'], .breadth-summary strong[data-ready='true'] {
+    animation: data-arrival 350ms ease-out;
+  }
+
+  @keyframes loading-sweep {
+    to { background-position: 0 0; }
+  }
+
+  @keyframes data-arrival {
+    from { opacity: 0; }
+  }
+}
