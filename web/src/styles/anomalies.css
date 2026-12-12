@@ -187,9 +187,3 @@
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   box-shadow: inset 0 0 7px color-mix(in srgb, var(--accent) 14%, transparent);
 }
-@keyframes watched-breathe {
-  50% { background: color-mix(in srgb, var(--accent) 15%, transparent); box-shadow: inset 0 0 10px color-mix(in srgb, var(--accent) 25%, transparent); }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .anomaly-list .watched-anomaly { animation: watched-breathe 3s ease-in-out infinite; }
-}

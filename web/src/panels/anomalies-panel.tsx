@@ -131,6 +131,15 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
     const rows = list.current?.querySelectorAll<HTMLLIElement>('[data-event-id]')
     for (const row of Array.from(rows ?? [])) {
       if (!previousIds.current.has(row.dataset.eventId) || previous.has(row.dataset.eventId)) continue
+      if (row.classList.contains('watched-anomaly')) {
+        // The last frame inherits the persistent highlight from the row.
+        row.animate([
+          { backgroundColor: 'transparent', boxShadow: 'none' },
+          { offset: .2, backgroundColor: 'color-mix(in srgb, var(--accent) 26%, transparent)' },
+          {},
+        ], { duration: 1600, easing: 'ease-out' })
+        continue
+      }
       row.animate([
         { opacity: .7, backgroundColor: 'color-mix(in srgb, var(--event-ink) 10%, transparent)' },
         { opacity: 1, backgroundColor: 'transparent' },
