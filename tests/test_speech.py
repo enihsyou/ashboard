@@ -1,3 +1,4 @@
+import asyncio
 import os
 import unittest
 from unittest.mock import patch
@@ -5,10 +6,35 @@ from unittest.mock import patch
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from ashboard.speech import SpeechRequest, speech
+from ashboard.speech import SpeechRequest, speech, synthesize
 
 
 class SpeechTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        synthesize.cache_clear()
+
+    @patch("ashboard.speech.minimax_audio", return_value=b"mini")
+    @patch("ashboard.speech.edge_audio", return_value=b"edge")
+    async def test_concurrent_and_repeated_requests_share_audio_per_provider(
+        self, edge, mini
+    ):
+        request = SpeechRequest(text="异动")
+        with patch.dict(os.environ, {"MINIMAX_API_KEY": ""}):
+            await asyncio.gather(speech(request), speech(request))
+            self.assertEqual((await speech(request)).body, b"edge")
+        with patch.dict(os.environ, {"MINIMAX_API_KEY": "test-key"}):
+            self.assertEqual((await speech(request)).body, b"mini")
+        edge.assert_awaited_once()
+        mini.assert_awaited_once()
+
+    @patch.dict(os.environ, {"MINIMAX_API_KEY": ""})
+    @patch("ashboard.speech.edge_audio", side_effect=[b"", b"mp3"])
+    async def test_empty_audio_is_not_cached(self, edge):
+        request = SpeechRequest(text="异动")
+        with self.assertRaises(HTTPException):
+            await speech(request)
+        self.assertEqual((await speech(request)).body, b"mp3")
+
     async def test_edge_assembles_only_audio_without_key(self):
         async def stream():
             yield {"type": "audio", "data": b"first"}
