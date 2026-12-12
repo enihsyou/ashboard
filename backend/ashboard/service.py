@@ -82,7 +82,7 @@ class MarketService:
         self._changes = LatestChanges()
         self._cache_dirty = False
         self._session_confirmed = False
-        self._cache_written_at = 0.0
+        self._cache_written_at: float | None = None
 
     @contextmanager
     def subscribe(self) -> Generator[None, None, None]:
@@ -203,7 +203,7 @@ class MarketService:
             self.revision += 1
             self._changes.record(self.revision, accepted)
             self.updated.notify_all()
-        if monotonic() - self._cache_written_at >= 30:
+        if self._cache_written_at is None or monotonic() - self._cache_written_at >= 30:
             await self._flush_cache()
 
     async def after(self, revision: int) -> tuple[int, MarketUpdate]:
