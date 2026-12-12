@@ -5,14 +5,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from fastapi import HTTPException
+from fastapi import HTTPException, Response
+from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
 from ashboard.speech import SpeechRequest, cache, configured_voice, speech
 
 
-async def read_stream(response):
-    return b"".join([chunk async for chunk in response.body_iterator])
+async def read_stream(response: Response) -> bytes:
+    assert isinstance(response, StreamingResponse)
+    chunks = []
+    async for chunk in response.body_iterator:
+        assert isinstance(chunk, bytes)
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 class SpeechTests(unittest.IsolatedAsyncioTestCase):
@@ -38,12 +44,14 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         communicate.return_value.stream.side_effect = stream
         request = SpeechRequest(text="异动")
         response = await asyncio.wait_for(speech(request), 1)
+        assert isinstance(response, StreamingResponse)
         self.assertEqual(response.media_type, "audio/mpeg")
         self.assertEqual(response.headers["X-Speech-Stream"], "1")
-        self.assertEqual(await anext(response.body_iterator), b"first")
+        self.assertEqual(await anext(aiter(response.body_iterator)), b"first")
         self.assertFalse(cache)
         second = await speech(request)
-        self.assertEqual(await anext(second.body_iterator), b"first")
+        assert isinstance(second, StreamingResponse)
+        self.assertEqual(await anext(aiter(second.body_iterator)), b"first")
         complete.set()
         self.assertEqual(await read_stream(response), b"second")
         self.assertEqual(await read_stream(second), b"second")

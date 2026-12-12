@@ -1,5 +1,7 @@
-from datetime import UTC, datetime, time, timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
+
+from ashboard.models import Availability, MarketPhase
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -19,19 +21,46 @@ SESSIONS = {
 
 def market_schedule(name: str, now: datetime) -> tuple[bool, float]:
     local = now.astimezone(SHANGHAI)
-    windows = []
-    # shortcut: exchange holidays are not in the schedule; use exchange calendars when available.
-    for offset in range(-1, 9):
-        day = local.date() + timedelta(days=offset)
-        sessions = SESSIONS.get(name, MAINLAND) if day.weekday() < 5 else ()
-        for start, end in sessions:
-            start_at = datetime.combine(day, start, SHANGHAI).astimezone(UTC)
-            end_day = day + timedelta(days=end <= start)
-            end_at = datetime.combine(end_day, end, SHANGHAI).astimezone(UTC)
-            windows.append((start_at, end_at))
-    instant = now.astimezone(UTC)
-    active = any(start <= instant < end for start, end in windows)
-    next_boundary = min(
-        point for window in windows for point in window if point > instant
-    )
-    return active, (next_boundary - instant).total_seconds()
+    sessions = SESSIONS.get(name, MAINLAND)
+    # Sessions are ordered and non-overlapping. Start yesterday for overnight sessions.
+    day = local.date() - timedelta(days=1)
+    while True:
+        if day.weekday() < 5:
+            for start, end in sessions:
+                start_at = datetime.combine(day, start, SHANGHAI)
+                if local < start_at:
+                    return False, (start_at - local).total_seconds()
+                end_at = datetime.combine(
+                    day + timedelta(days=end <= start), end, SHANGHAI
+                )
+                if local < end_at:
+                    return True, (end_at - local).total_seconds()
+        day += timedelta(days=1)
+
+
+def trading_phase(now: datetime, last_minute: datetime | None) -> MarketPhase:
+    auction, morning, afternoon = MAINLAND
+    clock = now.time()
+    if now.weekday() >= 5 or clock < auction[0] or clock >= afternoon[1]:
+        return "closed"
+    if clock < morning[0]:
+        return "preopen"
+    if last_minute is None or last_minute.date() != now.date():
+        return "unknown"
+    return "break" if morning[1] <= clock < afternoon[0] else "open"
+
+
+def quote_status(
+    now: datetime,
+    observed: datetime | None,
+    sessions: tuple[tuple[time, time], ...],
+    *,
+    delayed: bool = False,
+) -> Availability:
+    if now.weekday() >= 5 or not any(
+        start <= now.time() < end for start, end in sessions
+    ):
+        return "closed"
+    if observed is None:
+        return "partial"
+    return "delayed" if delayed or now - observed > timedelta(minutes=2) else "live"

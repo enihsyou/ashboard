@@ -1,8 +1,18 @@
 import unittest
-from datetime import date
+from datetime import date, datetime, time
 from struct import pack
+from unittest.mock import Mock, patch
 
-from ashboard.sources.unusual import MarketUnusualCmd, to_event
+from eltdx import MacClient
+from eltdx.mac.models import UnusualItem
+
+from ashboard.schedule import SHANGHAI
+from ashboard.sources.unusual import (
+    EventWindow,
+    MarketUnusualCmd,
+    read_stock_history,
+    to_event,
+)
 
 
 class UnusualTests(unittest.TestCase):
@@ -46,3 +56,32 @@ class UnusualTests(unittest.TestCase):
                     (event.label, event.value, event.direction),
                     (label, value, direction),
                 )
+
+    def test_stock_cursor_skips_boards_and_overlapping_poll_row(self):
+        now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+        rows = [
+            UnusualItem(i, 1, code, code, time(9, 30, i), "拉升", "", 0x1D)
+            for i, code in enumerate(["600001", "880001", "600002", "600003"])
+        ]
+
+        def read(_client, market, start, count):
+            return rows[start : start + count] if market == 1 else []
+
+        window = EventWindow()
+        client = Mock(spec=MacClient)
+        with patch("ashboard.sources.unusual.read_rows", side_effect=read):
+            page = read_stock_history(client, now.date(), (0, 3, 0))
+            self.assertEqual(
+                [item.symbol for item in page.items], ["sh600002", "sh600001"]
+            )
+            self.assertIsNone(page.history_cursor)
+            window.read(client, now.date(), now, closed=False)
+            rows.append(
+                UnusualItem(4, 1, "600004", "新股", time(9, 31), "拉升", "", 0x1D)
+            )
+            page = window.read(client, now.date(), now, closed=False)
+        self.assertEqual(
+            [item.symbol for item in page.items],
+            ["sh600004", "sh600003", "sh600002", "sh600001"],
+        )
+        self.assertEqual(page.feed.as_of, now.replace(hour=9, minute=31))

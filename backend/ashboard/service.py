@@ -1,6 +1,6 @@
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Callable, Iterator
+from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import aclosing, contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
@@ -42,14 +42,12 @@ class _CollectionSchedule:
         active, boundary = market_schedule(self.name, datetime.now(UTC))
         if active or not failed:
             self.closed_retries = 0
-        if not active:
-            if (
-                self.name not in {"N225", "Hong Kong"}
-                or not failed
-                or self.closed_retries >= 3
-            ):
+            if not active:
                 return boundary
+        elif self.name in {"N225", "Hong Kong"} and self.closed_retries < 3:
             self.closed_retries += 1
+        else:
+            return boundary
         return min(max(0.1, self.interval - elapsed), boundary)
 
 
@@ -87,7 +85,7 @@ class MarketService:
         self._cache_written_at = 0.0
 
     @contextmanager
-    def subscribe(self) -> Iterator[None]:
+    def subscribe(self) -> Generator[None, None, None]:
         if self._subscribers == 0:
             self._stop = asyncio.Event()
             if self._worker is None or self._worker.done():
@@ -117,7 +115,7 @@ class MarketService:
         await self._flush_cache()
 
     async def _flush_cache(self) -> None:
-        if self._cache is None or not self._cache_dirty:
+        if self._cache is None:
             return
         async with self.updated:
             if not self._cache_dirty:

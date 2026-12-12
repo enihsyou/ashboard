@@ -1,48 +1,50 @@
 from __future__ import annotations
 
 import asyncio
-import logging
-from collections.abc import AsyncGenerator, Callable, Iterator
-from contextlib import aclosing, contextmanager
-from datetime import date, datetime, time
+from collections import defaultdict
+from collections.abc import AsyncGenerator, Callable
+from contextlib import aclosing
+from datetime import date, datetime
+from functools import partial
 from math import isfinite
 from pathlib import Path
 from threading import Event
 from time import monotonic
 from typing import cast
-from zoneinfo import ZoneInfo
 
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.ex.models import ExInstrumentBar
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.models.kline import KlineSeries
-from pydantic import TypeAdapter
 
+from ashboard.cache import PreviousTurnoverCache
 from ashboard.models import (
     Anomalies,
+    Availability,
     BreadthCounts,
     BreadthDistribution,
     Feed,
     FlowValues,
     Funding,
-    LoadState,
     MarketUpdate,
     PricePoint,
     Quote,
     Turnover,
     TurnoverPoint,
 )
+from ashboard.schedule import MAINLAND, SHANGHAI, trading_phase
+from ashboard.sources.anomaly_charts import AnomalyCharts
 from ashboard.sources.anomaly_quotes import (
     EXCHANGES,
-    anomaly_stock_names,
     stock_quotes,
     with_anomaly_quotes,
 )
+from ashboard.sources.clients import one_off_client, request, tdx_client
 from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
-from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
+from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.niuguwang import read_funding
-from ashboard.sources.overseas import read_apac_quote
+from ashboard.sources.overseas import APAC_SYMBOLS, read_apac_quote
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
     SHANGHAI_INDEX,
@@ -51,36 +53,38 @@ from ashboard.sources.quotes import (
     free_float_shares,
     hang_seng_tech,
     ranking,
-    request,
 )
 from ashboard.sources.totals import (
+    MAINLAND_MARKETS,
+    MARKET_INDEX,
     breadth_points,
     latest_session,
     market_feed,
     percent_bins,
-    trading_phase,
     turnover_points,
 )
-from ashboard.sources.unusual import EventWindow, read_stock_history
+from ashboard.sources.unusual import EventWindow, latest_event_time, read_stock_history
 
-log = logging.getLogger(__name__)
-SHANGHAI = ZoneInfo("Asia/Shanghai")
-MARKET_INDEX = "sh880001"
+DISTRIBUTION_LIMIT = 6_400
 
 
-_previous_series = TypeAdapter(tuple[date, list[TurnoverPoint]])
+def _finite(value: float | None) -> float | None:
+    return value if value is not None and isfinite(value) else None
 
 
 class EltdxSource:
     def __init__(self, *, cache_dir: Path | None = None) -> None:
-        self._cache_dir = cache_dir
-        self._mainland: dict[str, TdxClient] = {}
-        self._mac: dict[str, MacClient] = {}
-        self._external: dict[str, ExTdxClient] = {}
+        self._mainland: defaultdict[str, TdxClient] = defaultdict(tdx_client)
+        self._mac: defaultdict[str, MacClient] = defaultdict(
+            lambda: MacClient(timeout=3)
+        )
+        self._external: defaultdict[str, ExTdxClient] = defaultdict(
+            lambda: ExTdxClient(timeout=3)
+        )
         self._session: tuple[datetime | None, date | None] = (None, None)
         self._market_history_loaded = Event()
-        self._market_history_state: LoadState = "loading"
-        self._previous_turnover: tuple[date, list[TurnoverPoint]] | None = None
+        self._empty_status: Availability | None = None
+        self._previous_turnover = PreviousTurnoverCache(cache_dir)
         self._last_funding = Funding()
         self._hk_bars: dict[datetime, ExInstrumentBar] = {}
         self._apac_quotes: dict[str, Quote] = {}
@@ -89,11 +93,7 @@ class EltdxSource:
         self._share_expiry = 0.0
         self._shares: dict[str, float] = {}
         self._minute_bars = MinuteBars()
-        self._anomaly_chart_session: date | None = None
-        self._anomaly_chart_cache: dict[str, tuple[float, list[PricePoint]]] = {}
-        self._anomaly_chart_pending: dict[
-            tuple[date, str], asyncio.Task[list[PricePoint] | None]
-        ] = {}
+        self._anomaly_charts = AnomalyCharts()
 
     def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
         return {
@@ -107,15 +107,8 @@ class EltdxSource:
             "rankings": (5, self._rankings),
             "anomalies": (5, self._anomalies),
             "funding": (15, self._funding),
-            "N225": (60, lambda: self._apac("N225")),
-            "KS11": (60, lambda: self._apac("KS11")),
-            "TWII": (60, lambda: self._apac("TWII")),
+            **{symbol: (60, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
         }
-
-    def _tdx_client(self, section: str) -> TdxClient:
-        if section not in self._mainland:
-            self._mainland[section] = TdxClient.from_hosts(timeout=3, probe_hosts=False)
-        return self._mainland[section]
 
     def release_client(self, name: str) -> None:
         # Each connected TdxClient keeps a runtime thread ticking even when idle.
@@ -123,36 +116,14 @@ class EltdxSource:
         if client is not None:
             request("close", client.close)
 
-    @contextmanager
-    def _one_off_client(self, name: str) -> Iterator[TdxClient]:
-        try:
-            yield self._tdx_client(name)
-        finally:
-            self.release_client(name)
-
-    def _mac_client(self, section: str) -> MacClient:
-        if section not in self._mac:
-            self._mac[section] = MacClient(timeout=3)
-        return self._mac[section]
-
-    def _external_client(self, section: str) -> ExTdxClient:
-        if section not in self._external:
-            self._external[section] = ExTdxClient(timeout=3)
-        return self._external[section]
-
     def close(self) -> None:
-        for client in (
-            *self._mainland.values(),
-            *self._mac.values(),
-            *self._external.values(),
-        ):
-            request("close", client.close)
-        self._mainland.clear()
-        self._mac.clear()
-        self._external.clear()
+        for clients in (self._mainland, self._mac, self._external):
+            for client in clients.values():
+                request("close", client.close)
+            clients.clear()
 
     def _index_quotes(self) -> MarketUpdate | None:
-        quotes = domestic_quotes(self._tdx_client("index quotes"))
+        quotes = domestic_quotes(self._mainland["index quotes"])
         if not quotes:
             return None
         # The snapshot exposes a raw time without a documented encoding or date.
@@ -175,7 +146,7 @@ class EltdxSource:
                 yield MarketUpdate(index_quotes=quotes) if quotes else None
 
     def _shanghai_funding(self) -> MarketUpdate:
-        client = self._mac_client("Shanghai funding")
+        client = self._mac["Shanghai funding"]
         fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
         quotes = request(
             "Shanghai funding",
@@ -184,21 +155,17 @@ class EltdxSource:
         if not quotes:
             return MarketUpdate(shanghai_funding=None)
         amounts = quotes[0].fields
-        main_net = amounts.get(FieldBit.MAIN_NET_AMOUNT.field_name)
-        main_buy_net = amounts.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name)
         return MarketUpdate(
             shanghai_funding=FlowValues(
-                main_net=main_net
-                if main_net is not None and isfinite(main_net)
-                else None,
-                main_buy_net=main_buy_net
-                if main_buy_net is not None and isfinite(main_buy_net)
-                else None,
+                main_net=_finite(amounts.get(FieldBit.MAIN_NET_AMOUNT.field_name)),
+                main_buy_net=_finite(
+                    amounts.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name)
+                ),
             )
         )
 
     def _breadth_counts(self) -> MarketUpdate | None:
-        client = self._tdx_client("breadth counts")
+        client = self._mainland["breadth counts"]
         summary = request("market statistics", client.helpers.market_stat)
         if summary is None:
             return None
@@ -219,25 +186,22 @@ class EltdxSource:
             self._market_history_loaded.set()
 
     def _read_market_history(self) -> MarketUpdate:
-        client = self._tdx_client("market history")
+        client = self._mainland["market history"]
         bars = request(
             "market minute bars",
             lambda: self._minute_bars.read(client, MARKET_INDEX, count=241),
         )
         now = datetime.now(SHANGHAI)
         if not bars:
-            self._market_history_state = "failed" if bars is None else "ready"
             update = MarketUpdate(
                 phase=trading_phase(now, self._session[0]),
-                breadth_points_state=self._market_history_state,
+                breadth_points_state="failed" if bars is None else "ready",
             )
             if self._session[0] is None:
-                update.turnover = Turnover(
-                    feed=Feed(status="unavailable" if bars is None else "closed")
-                )
+                self._empty_status = "unavailable" if bars is None else "closed"
+                update.turnover = Turnover(feed=Feed(status=self._empty_status))
             return update
         today, previous = latest_session(bars)
-        self._market_history_state = "ready"
         last_minute = today[-1].time.astimezone(SHANGHAI)
         previous_date = previous[-1].time.date() if previous else None
         self._session = (last_minute, previous_date)
@@ -252,27 +216,17 @@ class EltdxSource:
         )
 
     def read_stock_list(self) -> list[dict[str, str]] | None:
-        with self._one_off_client("stock list") as client:
+        with one_off_client() as client:
             rows = request("stock list", client.helpers.latest_stock_list)
         if rows is None:
             return None
         return [{"symbol": row.full_code, "name": row.name} for row in rows]
 
     def read_previous_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
-        cached = self._previous_turnover
-        if cached and cached[0] == trade_date:
-            return cached[1]
-        path = self._cache_dir / "previous-turnover.json" if self._cache_dir else None
-        if path:
-            try:
-                cached_date, points = _previous_series.validate_json(path.read_bytes())
-            except (OSError, ValueError):
-                pass
-            else:
-                if cached_date == trade_date and points:
-                    self._previous_turnover = trade_date, points
-                    return points
-        with self._one_off_client("previous turnover") as client:
+        cached = self._previous_turnover.load(trade_date)
+        if cached is not None:
+            return cached
+        with one_off_client() as client:
             series = request(
                 "previous turnover",
                 lambda: client.bars.get(
@@ -286,35 +240,24 @@ class EltdxSource:
             for bar in cast(KlineSeries, series).bars
             if bar.time.date() < trade_date
         ]
-        if not older:
+        prior, _ = latest_session(older)
+        if not prior:
             return None
-        previous_date = max(bar.time.date() for bar in older)
-        prior = [bar for bar in older if bar.time.date() == previous_date]
         points = turnover_points([], prior)
-        self._previous_turnover = trade_date, points
-        if path:
-            try:
-                path.parent.mkdir(parents=True, exist_ok=True)
-                temporary = path.with_suffix(".tmp")
-                temporary.write_bytes(
-                    _previous_series.dump_json(self._previous_turnover)
-                )
-                temporary.replace(path)
-            except OSError:
-                log.warning("Could not cache previous turnover", exc_info=True)
+        self._previous_turnover.store(trade_date, points)
         return points
 
     def _index_charts(self) -> MarketUpdate | None:
         charts = domestic_charts(
-            self._tdx_client("index charts"),
-            self._mac_client("index charts"),
+            self._mainland["index charts"],
+            self._mac["index charts"],
             datetime.now(SHANGHAI),
             self._minute_bars,
         )
         return MarketUpdate(index_charts=charts) if charts else None
 
     def _hong_kong(self) -> MarketUpdate:
-        quote = hang_seng_tech(self._external_client("Hong Kong"), self._hk_bars)
+        quote = hang_seng_tech(self._external["Hong Kong"], self._hk_bars)
         update = MarketUpdate(hong_kong=quote)
         if quote.chart_state == "failed":
             update._read_failed = True
@@ -323,12 +266,12 @@ class EltdxSource:
         return update
 
     def _distribution(self) -> MarketUpdate:
-        mac = self._mac_client("distribution")
+        mac = self._mac["distribution"]
         quotes = request(
             "A-share distribution",
             lambda: mac.get_stock_quotes_list(
                 Category.A,
-                count=6_400,
+                count=DISTRIBUTION_LIMIT,
                 sort_type=SortType.CODE,
                 sort_order=SortOrder.ASC,
                 fields=[FieldBit.PRE_CLOSE, FieldBit.CLOSE, FieldBit.VOL],
@@ -341,63 +284,54 @@ class EltdxSource:
                     feed=Feed(status="unavailable")
                 )
             )
-        complete = {row.market for row in quotes} == {0, 1, 2} and len(quotes) < 6_400
-        if not complete:
-            feed = feed.model_copy(update={"status": "partial"})
+        markets = {row.market for row in quotes}
+        if markets != MAINLAND_MARKETS.keys() or len(quotes) >= DISTRIBUTION_LIMIT:
+            feed.status = "partial"
         return MarketUpdate(
             breadth_distribution=BreadthDistribution(
                 feed=feed, bins=percent_bins(quotes)
             )
         )
 
-    def _rankings(self) -> MarketUpdate:
+    def _session_dates(self) -> tuple[date | None, date | None]:
         self._market_history_loaded.wait()
-        client = self._tdx_client("rankings")
         last_minute, prior_date = self._session
-        trade_date = last_minute.date() if last_minute is not None else None
+        return (last_minute.date() if last_minute else None), prior_date
+
+    def _rankings(self) -> MarketUpdate:
+        trade_date, prior_date = self._session_dates()
+        client = self._mainland["rankings"]
         shares = self._read_free_float(client, trade_date, prior_date)
         return MarketUpdate(
             rankings=ranking(
-                self._mac_client("rankings"), client, shares, datetime.now(SHANGHAI)
+                self._mac["rankings"], client, shares, datetime.now(SHANGHAI)
             )
         )
 
     def _anomalies(self) -> MarketUpdate | None:
-        self._market_history_loaded.wait()
-        last_minute, _ = self._session
-        if last_minute is None:
-            if self._market_history_state == "loading":
+        trade_date, _ = self._session_dates()
+        if trade_date is None:
+            if self._empty_status is None:
                 return None
             return MarketUpdate(
-                anomalies=Anomalies(
-                    feed=Feed(
-                        status="unavailable"
-                        if self._market_history_state == "failed"
-                        else "closed",
-                    )
-                )
+                anomalies=Anomalies(feed=Feed(status=self._empty_status))
             )
-        trade_date = last_minute.date()
         now = datetime.now(SHANGHAI)
         if (
             now.date() != trade_date
             and now.weekday() < 5
-            and now.hour < 15
-            and (now.hour, now.minute) >= (9, 15)
+            and MAINLAND[0][0] <= now.time() < MAINLAND[-1][1]
         ):
             return None
         feed = market_feed(now)
         closed = feed.status == "closed"
-        mac = self._mac_client("anomalies")
+        mac = self._mac["anomalies"]
         events = self.events.read(mac, trade_date, now, closed=closed)
-        names = anomaly_stock_names(events)
-        anomalies = with_anomaly_quotes(
-            self._tdx_client("anomalies"), events, names, feed
-        )
+        anomalies = with_anomaly_quotes(self._mainland["anomalies"], events, feed)
         return MarketUpdate(anomalies=anomalies)
 
     def read_alert_quotes(self, symbols: list[str]) -> list[Quote]:
-        with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
+        with tdx_client() as client:
             now = datetime.now(SHANGHAI)
             quotes = stock_quotes(
                 client, {symbol: symbol for symbol in symbols}, market_feed(now, now)
@@ -424,115 +358,35 @@ class EltdxSource:
         page = request(
             "anomaly history",
             lambda: read_stock_history(
-                self._mac_client("older anomalies"), trade_date, offsets
+                self._mac["older anomalies"], trade_date, offsets
             ),
         )
         if page is None or not page.items:
             return page
         now = datetime.now(SHANGHAI)
-        page.feed = market_feed(
-            now,
-            datetime.combine(
-                trade_date, time.fromisoformat(page.items[0].time), SHANGHAI
-            ),
-        )
+        page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
         feed = market_feed(now)
-        with self._one_off_client("older anomalies") as client:
-            return with_anomaly_quotes(client, page, anomaly_stock_names(page), feed)
+        with one_off_client() as client:
+            return with_anomaly_quotes(client, page, feed)
 
     async def read_anomaly_chart(
         self, trade_date: date, symbol: str
     ) -> list[PricePoint] | None:
-        if self._anomaly_chart_session != trade_date:
-            self._anomaly_chart_cache.clear()
-            self._anomaly_chart_session = trade_date
-        now = datetime.now(SHANGHAI)
-        cached = self._anomaly_chart_cache.get(symbol)
-        if cached and (
-            (trade_date < now.date() and cached[1]) or monotonic() - cached[0] < 30
-        ):
-            return cached[1]
-
-        key = trade_date, symbol
-        pending = self._anomaly_chart_pending.get(key)
-        if pending is None:
-            pending = asyncio.create_task(
-                self._load_anomaly_chart(
-                    trade_date, symbol, cached[1] if cached else []
-                )
-            )
-            self._anomaly_chart_pending[key] = pending
-        # One HTTP request can end while others still need this read.
-        return await asyncio.shield(pending)
-
-    async def _load_anomaly_chart(
-        self, trade_date: date, symbol: str, previous: list[PricePoint]
-    ) -> list[PricePoint] | None:
-        try:
-            points = {point.time: point for point in previous}
-            count = 240
-            if points:
-                last = datetime.combine(
-                    trade_date, datetime.strptime(max(points), "%H:%M").time(), SHANGHAI
-                )
-                count = minute_bar_count(last, datetime.now(SHANGHAI), count)
-            series = await asyncio.to_thread(self._read_anomaly_bars, symbol, count)
-            if series is None:
-                return None
-            for bar in series.bars:
-                if (
-                    bar.time.date() == trade_date
-                    and isfinite(bar.close)
-                    and bar.close > 0
-                ):
-                    label = bar.time.strftime("%H:%M")
-                    points[label] = PricePoint(time=label, price=bar.close)
-            result = [points[label] for label in sorted(points)]
-            if self._anomaly_chart_session == trade_date:
-                cache = self._anomaly_chart_cache
-                if len(cache) >= 300 and symbol not in cache:
-                    cache.pop(next(iter(cache)))
-                cache[symbol] = monotonic(), result
-            return result
-        finally:
-            self._anomaly_chart_pending.pop((trade_date, symbol))
-
-    @staticmethod
-    def _read_anomaly_bars(symbol: str, count: int) -> KlineSeries | None:
-        client = TdxClient.from_hosts(timeout=3, pool_size=1, probe_hosts=False)
-        try:
-            return request(
-                "anomaly minute bars",
-                lambda: client.bars.get(symbol, period="1min", count=count),
-            )
-        finally:
-            request("close", client.close)
+        return await self._anomaly_charts.read(trade_date, symbol)
 
     def _funding(self) -> MarketUpdate | None:
-        self._market_history_loaded.wait()
-        last_minute, _ = self._session
-        if last_minute is None:
-            if self._market_history_state == "loading":
+        trade_date, _ = self._session_dates()
+        if trade_date is None:
+            if self._empty_status is None:
                 return None
-            return MarketUpdate(
-                funding=Funding(
-                    feed=Feed(
-                        status="unavailable"
-                        if self._market_history_state == "failed"
-                        else "closed",
-                    )
-                )
-            )
+            return MarketUpdate(funding=Funding(feed=Feed(status=self._empty_status)))
         now = datetime.now(SHANGHAI)
-        funding = read_funding(last_minute.date(), now)
+        funding = read_funding(trade_date, now)
         if funding is not None and funding.points:
             self._last_funding = funding
             return MarketUpdate(funding=funding)
         cached = self._last_funding
-        if (
-            cached.feed.as_of is not None
-            and cached.feed.as_of.date() == last_minute.date()
-        ):
+        if cached.feed.as_of is not None and cached.feed.as_of.date() == trade_date:
             stale_feed = market_feed(now, cached.feed.as_of)
             if stale_feed.status == "live":
                 stale_feed.status = "partial"
@@ -552,7 +406,7 @@ class EltdxSource:
         update = MarketUpdate(
             apac=[
                 self._apac_quotes[key]
-                for key in ("N225", "KS11", "TWII")
+                for key in APAC_SYMBOLS
                 if key in self._apac_quotes
             ]
         )

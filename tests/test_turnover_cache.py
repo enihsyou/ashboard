@@ -9,8 +9,9 @@ from zoneinfo import ZoneInfo
 
 from eltdx import TdxClient
 
-from ashboard.sources.eltdx import MARKET_INDEX, EltdxSource
+from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
+from ashboard.sources.totals import MARKET_INDEX
 
 
 class BarsClient:
@@ -53,8 +54,8 @@ class TurnoverCacheTests(unittest.TestCase):
         )
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         source = EltdxSource(cache_dir=directory)
-        source._mainland["previous turnover"] = cast(TdxClient, client)
-        points = source.read_previous_turnover(today)
+        with patch.object(TdxClient, "from_hosts", return_value=client):
+            points = source.read_previous_turnover(today)
         assert points is not None
         self.assertTrue(client.closed)
         self.assertNotIn("previous turnover", source._mainland)
@@ -64,7 +65,7 @@ class TurnoverCacheTests(unittest.TestCase):
         self.assertIs(source.read_previous_turnover(today), points)
         self.assertEqual(client.calls, [(MARKET_INDEX, 500)])
         restarted = EltdxSource(cache_dir=directory)
-        with patch.object(restarted, "_tdx_client", side_effect=AssertionError):
+        with patch.object(TdxClient, "from_hosts", side_effect=AssertionError):
             self.assertEqual(restarted.read_previous_turnover(today), points)
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
@@ -106,7 +107,9 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         )
         source = EltdxSource()
         self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
-        with patch("ashboard.sources.eltdx.monotonic", side_effect=[0, 31, 31, 32]):
+        with patch(
+            "ashboard.sources.anomaly_charts.monotonic", side_effect=[0, 31, 31, 32]
+        ):
             first = await source.read_anomaly_chart(stamp.date(), "sh600519")
             assert first is not None
             self.assertEqual([point.price for point in first], [1, 2])

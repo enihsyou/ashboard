@@ -80,7 +80,7 @@ async def minimax_audio(text: str, voice: Voice) -> AsyncIterator[bytes]:
 
 async def edge_audio(text: str) -> AsyncIterator[bytes]:
     async for chunk in edge_tts.Communicate(text, EDGE_VOICE).stream():
-        if chunk["type"] == "audio":
+        if chunk["type"] == "audio" and "data" in chunk:
             yield chunk["data"]
 
 

@@ -12,9 +12,11 @@ class HongKongRetryTests(unittest.TestCase):
         client.get_instrument_quote.side_effect = TimeoutError("timed out")
         source._external["Hong Kong"] = client
         interval, read = source.collectors()["Hong Kong"]
-        with self.assertLogs("ashboard.sources.quotes", "WARNING"):
+        with self.assertLogs("ashboard.sources.clients", "WARNING"):
             update = read()
+        assert update is not None
         self.assertTrue(update._read_failed)
+        assert update.hong_kong is not None
         self.assertEqual(update.hong_kong.symbol, "HZ5017")
         client.close.assert_called_once()
         self.assertNotIn("Hong Kong", source._external)

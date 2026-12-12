@@ -3,14 +3,14 @@ import logging
 from datetime import date, datetime
 from math import isfinite
 from urllib.request import Request, urlopen
-from zoneinfo import ZoneInfo
 
 from ashboard.http import USER_AGENT
 from ashboard.models import FlowPoint, FlowValues, Funding
+from ashboard.schedule import SHANGHAI
 from ashboard.sources.totals import market_feed
 
 log = logging.getLogger(__name__)
-SHANGHAI = ZoneInfo("Asia/Shanghai")
+
 FUNDING_URL = (
     "https://stq.niuguwang.com/taoquant/CapitalFlows/Index"
     "?s=_test&version=6.9.5&packtype=1&night=0"

@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from bisect import bisect_left
 from collections import deque
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import date, datetime, time
+from datetime import date, datetime, time, tzinfo
+from itertools import islice
 from struct import unpack_from
 from typing import cast
 
@@ -56,13 +58,12 @@ def describe_unusual(item: UnusualItem, body: bytes, offset: int) -> tuple[str, 
             phase = "竞价" if item.time.hour < 12 else "尾盘"
             action = AUCTION_ACTIONS.get(subtype, "异动")
             return f"{phase}{action}", f"{change * 100:.2f}%/{amount:.2f}"
-        case 0x16:
+        case 0x16 | 0x1D | 0x1E:
             (change,) = unpack_from("<f", body, offset + 1)
-            label = "盘中弱势" if change < 0 else "盘中强势"
-            return label, f"{change * 100:.2f}%"
-        case 0x1D | 0x1E:
-            (change,) = unpack_from("<f", body, offset + 1)
-            label = "急速拉升" if item.unusual_type == 0x1D else "急速下跌"
+            if item.unusual_type == 0x16:
+                label = "盘中弱势" if change < 0 else "盘中强势"
+            else:
+                label = "急速拉升" if item.unusual_type == 0x1D else "急速下跌"
             return label, f"{change * 100:.2f}%"
         case _:
             return item.desc or f"异动类型{item.unusual_type:#04x}", item.value
@@ -132,19 +133,29 @@ def read_rows(
     )
 
 
+def stock_events(
+    rows: Sequence[UnusualItem],
+    start: int,
+    session: date,
+    *,
+    newest_first: bool = False,
+) -> Iterator[tuple[int, Anomaly]]:
+    indexes = range(len(rows))
+    for index in reversed(indexes) if newest_first else indexes:
+        event = to_event(rows[index], session)
+        if event is not None and event.kind == "stock":
+            yield start + index, event
+
+
 def stock_page(
     client: MacClient, market: int, end: int, session: date
 ) -> list[tuple[int, Anomaly]]:
-    stocks = []
+    stocks: list[tuple[int, Anomaly]] = []
     while end and len(stocks) < HISTORY_PAGE_SIZE:
         start = max(0, end - HISTORY_PAGE_SIZE * 2)
         rows = read_rows(client, market, start, end - start)
-        for index in range(len(rows) - 1, -1, -1):
-            event = to_event(rows[index], session)
-            if event is not None and event.kind == "stock":
-                stocks.append((start + index, event))
-                if len(stocks) == HISTORY_PAGE_SIZE:
-                    break
+        events = stock_events(rows, start, session, newest_first=True)
+        stocks.extend(islice(events, HISTORY_PAGE_SIZE - len(stocks)))
         end = start
     return stocks
 
@@ -186,6 +197,14 @@ def read_stock_history(
             for market, end in zip(MAINLAND_MARKETS, offsets, strict=True)
         },
     )
+
+
+def latest_event_time(
+    page: Anomalies, session: date, zone: tzinfo | None
+) -> datetime | None:
+    if not page.items:
+        return None
+    return datetime.combine(session, time.fromisoformat(page.items[0].time), zone)
 
 
 class EventWindow:
@@ -230,10 +249,7 @@ class EventWindow:
             rows = read_rows(client, market, start, count)
             if overlap and (not rows or rows[0] != state.last):
                 return self._latest_market(client, market, session)
-            for offset, row in enumerate(rows[overlap:], start=start + overlap):
-                event = to_event(row, session)
-                if event is not None and event.kind == "stock":
-                    state.stocks.append((offset, event))
+            state.stocks.extend(stock_events(rows[overlap:], start + overlap, session))
             if rows:
                 state.last = rows[-1]
             start += len(rows)
@@ -251,22 +267,20 @@ class EventWindow:
             self.markets.clear()
 
         pages: dict[int, list[tuple[int, Anomaly]]] = {}
-        available: list[int] = []
         for market in MAINLAND_MARKETS:
             try:
                 state = self._poll_market(client, market, session)
             except EltdxError:
                 continue
             pages[market] = list(reversed(state.stocks))
-            available.append(market)
         scopes = "".join(
-            MAINLAND_MARKETS[market] for market in (1, 0, 2) if market in available
+            MAINLAND_MARKETS[market] for market in (1, 0, 2) if market in pages
         )
         status = (
             "unavailable"
-            if not available
+            if not pages
             else "partial"
-            if len(available) < 3
+            if len(pages) < len(MAINLAND_MARKETS)
             else "closed"
             if closed
             else "live"
@@ -275,12 +289,6 @@ class EventWindow:
         page.feed = Feed(
             status=status,
             scope=scopes or None,
-            as_of=datetime.combine(
-                session,
-                time.fromisoformat(page.items[0].time),
-                now.tzinfo,
-            )
-            if page.items
-            else None,
+            as_of=latest_event_time(page, session, now.tzinfo),
         )
         return page

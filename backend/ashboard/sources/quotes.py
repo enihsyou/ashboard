@@ -1,17 +1,16 @@
 from __future__ import annotations
 
-import logging
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from datetime import date, datetime, time, timedelta
 from io import BytesIO
 from math import isfinite
-from typing import TypeVar, cast
+from typing import cast
 from zipfile import BadZipFile, ZipFile
 from zoneinfo import ZoneInfo
 
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.ex.models import ExInstrumentBar
-from eltdx.exceptions import EltdxError, ResourceFormatError
+from eltdx.exceptions import ResourceFormatError
 from eltdx.mac.bitmap import FieldBit, PresetField
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.mac.models import MacQuoteField, MacTickChart
@@ -19,12 +18,15 @@ from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
 from ashboard.models import Feed, PricePoint, Quote, Rankings
-from ashboard.schedule import HONG_KONG, market_schedule
-from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
+from ashboard.schedule import HONG_KONG, quote_status
+from ashboard.sources.clients import request
+from ashboard.sources.minute_bars import (
+    MinuteBars,
+    minute_bar_count,
+    session_price_bars,
+)
 from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, market_feed
 
-log = logging.getLogger(__name__)
-T = TypeVar("T")
 SHANGHAI_INDEX = "sh000001"
 DOMESTIC_INDEXES = (
     (SHANGHAI_INDEX, "上证指数", "沪"),
@@ -36,12 +38,14 @@ HK_INDEX = (27, "HZ5017", "恒生科技", "港", "HKD")
 STAT_ARCHIVE_LIMIT = 8 * 1024 * 1024
 
 
-def request(label: str, callback: Callable[[], T]) -> T | None:
-    try:
-        return callback()
-    except (EltdxError, OSError) as error:
-        log.warning("eltdx %s unavailable: %s", label, error)
-        return None
+def read_minutes(client: TdxClient, symbol: str) -> MinuteSeries | None:
+    return request(symbol, lambda: cast(MinuteSeries, client.minutes.today(symbol)))
+
+
+def read_shanghai_ticks(mac: MacClient, session: date) -> MacTickChart:
+    return mac.get_tick_chart(
+        1, SHANGHAI_INDEX[2:], date=int(session.strftime("%Y%m%d"))
+    )
 
 
 def price_points(data: MinuteSeries | None) -> list[PricePoint]:
@@ -82,27 +86,36 @@ def make_quote(
     )
 
 
+def read_snapshots(
+    client: TdxClient, symbols: Sequence[str], label: str
+) -> Sequence[QuoteSnapshot]:
+    rows = request(
+        label, lambda: client.quotes.get_snapshots(symbols, on_missing="skip")
+    )
+    return cast(Sequence[QuoteSnapshot], rows or ())
+
+
+def quote_from_snapshot(
+    row: QuoteSnapshot, name: str, market: str, feed: Feed
+) -> Quote:
+    return make_quote(
+        row.full_code,
+        name,
+        market,
+        last=row.last_price,
+        previous=row.pre_close_price,
+        points=[],
+        currency="CNY",
+        feed=feed,
+    )
+
+
 def domestic_quotes(client: TdxClient) -> list[Quote]:
     codes = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
-    quotes = cast(
-        list[QuoteSnapshot] | None,
-        request(
-            "index quotes",
-            lambda: client.quotes.get_snapshots(codes, on_missing="skip"),
-        ),
-    )
-    by_code = {quote.full_code: quote for quote in quotes or []}
+    rows = read_snapshots(client, codes, "index quotes")
+    by_code = {row.full_code: row for row in rows}
     return [
-        make_quote(
-            symbol,
-            name,
-            market,
-            last=row.last_price,
-            previous=row.pre_close_price,
-            points=[],
-            currency="CNY",
-            feed=Feed(),
-        )
+        quote_from_snapshot(row, name, market, Feed())
         for symbol, name, market in DOMESTIC_INDEXES
         if (row := by_code.get(symbol)) is not None
     ]
@@ -166,14 +179,10 @@ def domestic_charts(
                     if isfinite(bar.amount) and bar.amount >= 0
                     else None,
                 )
-                for bar in bars
-                if bar.time.date() == session and isfinite(bar.close) and bar.close > 0
+                for bar in session_price_bars(bars, session)
             ]
         if symbol == SHANGHAI_INDEX or not points:
-            minutes = request(
-                symbol,
-                lambda symbol=symbol: cast(MinuteSeries, client.minutes.today(symbol)),
-            )
+            minutes = read_minutes(client, symbol)
             loaded = loaded or minutes is not None
             if not points:
                 points = price_points(minutes)
@@ -192,9 +201,7 @@ def domestic_charts(
         if symbol == SHANGHAI_INDEX and points and session is not None:
             chart = request(
                 "Shanghai intraday momentum",
-                lambda session=session: mac.get_tick_chart(
-                    1, "000001", date=int(session.strftime("%Y%m%d"))
-                ),
+                lambda session=session: read_shanghai_ticks(mac, session),
             )
             if chart is not None:
                 apply_shanghai_ticks(points, chart, session)
@@ -270,11 +277,7 @@ def hang_seng_tech(
         # prices agree, allowing for an update between the two requests.
         price = round(quote.price, 2)
         if round(last.low, 2) <= price <= round(last.high, 2):
-            open_now, _ = market_schedule("Hong Kong", now)
-            status = "closed"
-            if open_now:
-                status = "delayed" if now - as_of > timedelta(minutes=2) else "live"
-            feed = Feed(status=status, as_of=as_of)
+            feed.status = quote_status(now, as_of, HONG_KONG)
 
         # EX bar amounts are in HKD millions.
         points = [
@@ -347,25 +350,21 @@ def ranking(
     mac: MacClient, client: TdxClient, shares: dict[str, float], now: datetime
 ) -> Rankings:
     fields = PresetField.BASIC + PresetField.VOLUME + FieldBit.SPEED_PCT
-    top = request(
-        "rising speed",
-        lambda: mac.get_stock_quotes_list(
-            Category.A,
-            count=10,
-            sort_type=SortType.SPEED_PCT,
-            sort_order=SortOrder.DESC,
-            fields=fields,
-        ),
-    )
-    bottom = request(
-        "falling speed",
-        lambda: mac.get_stock_quotes_list(
-            Category.A,
-            count=10,
-            sort_type=SortType.SPEED_PCT,
-            sort_order=SortOrder.ASC,
-            fields=fields,
-        ),
+    top, bottom = (
+        request(
+            label,
+            lambda order=order: mac.get_stock_quotes_list(
+                Category.A,
+                count=10,
+                sort_type=SortType.SPEED_PCT,
+                sort_order=order,
+                fields=fields,
+            ),
+        )
+        for label, order in (
+            ("rising speed", SortOrder.DESC),
+            ("falling speed", SortOrder.ASC),
+        )
     )
     feed = market_feed(now)
     status = (
@@ -409,10 +408,7 @@ def rank_quotes(
     candidates.sort(key=lambda candidate: (direction * candidate[1], candidate[2]))
     result: list[Quote] = []
     for row, speed, symbol in candidates[:5]:
-        minutes = request(
-            symbol,
-            lambda symbol=symbol: cast(MinuteSeries, client.minutes.today(symbol)),
-        )
+        minutes = read_minutes(client, symbol)
         points = price_points(minutes)
         free_float = shares.get(symbol)
         lots = float(row.fields.get("vol", 0))

@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from eltdx import MacClient, TdxClient
 
-from ashboard.models import Feed, MarketUpdate, PricePoint, Quote
+from ashboard.models import Anomalies, Feed, MarketUpdate, PricePoint, Quote
 from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
@@ -23,6 +23,40 @@ NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
 
 
 class MarketFeedTests(unittest.TestCase):
+    def test_missing_market_history_sets_dependent_feed_statuses(self):
+        for bars, status in ((None, "unavailable"), ([], "closed")):
+            with self.subTest(bars=bars):
+                source = EltdxSource()
+                source._mainland["market history"] = cast(TdxClient, object())
+                with patch.object(source._minute_bars, "read", return_value=bars):
+                    source._market_history()
+                    anomalies = source._anomalies()
+                    funding = source._funding()
+                assert anomalies is not None and anomalies.anomalies is not None
+                assert funding is not None and funding.funding is not None
+                self.assertEqual(anomalies.anomalies.feed.status, status)
+                self.assertEqual(funding.funding.feed.status, status)
+
+    def test_failed_history_refresh_preserves_session_for_dependent_feeds(self):
+        source = EltdxSource()
+        source._mainland["market history"] = cast(TdxClient, object())
+        source._mainland["anomalies"] = cast(TdxClient, object())
+        source._mac["anomalies"] = cast(MacClient, object())
+        bar = SimpleNamespace(time=NOW, up_count=1, down_count=2, amount=100.0)
+        with (
+            patch.object(source._minute_bars, "read", side_effect=[[bar], None]),
+            patch.object(source.events, "read", return_value=Anomalies()) as events,
+            patch("ashboard.sources.eltdx.read_funding", return_value=None) as funding,
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+        ):
+            clock.now.return_value = NOW
+            source._market_history()
+            source._market_history()
+            source._anomalies()
+            source._funding()
+        self.assertEqual(events.call_args.args[1], NOW.date())
+        self.assertEqual(funding.call_args.args[0], NOW.date())
+
     def test_market_feed_uses_observation_timestamp(self):
         fresh = NOW - timedelta(minutes=1)
         stale = NOW - timedelta(minutes=5)
@@ -72,8 +106,8 @@ class MarketFeedTests(unittest.TestCase):
         mac = SimpleNamespace(get_tick_chart=lambda *_args, **_kwargs: None)
         source = EltdxSource()
         source._session = (stale, None)
+        source._mainland["index quotes"] = cast(TdxClient, client)
         with (
-            patch.object(source, "_tdx_client", return_value=client),
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
         ):
             clock.now.return_value = NOW
