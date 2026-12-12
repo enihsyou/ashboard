@@ -108,7 +108,7 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
             {!market && <div className="alert-anomaly">
               <label htmlFor={stockAlertId}>该股异动提醒</label>
               <AlertHelp id={stockAlertId + '-help'} label="该股异动提醒">
-                新增自选股时默认开启。关闭后，这只股票的价格等其他报警规则仍各自生效。
+                收到这只股票的盘中异动时提醒。新增自选股时默认开启。
               </AlertHelp>
               <input id={stockAlertId} type="checkbox" role="switch" aria-describedby={stockAlertId + '-help'}
                 checked={anomaly?.enabled ?? true} onChange={event => {
@@ -150,7 +150,8 @@ function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
   const visible = rules.filter(rule => rule.kind === 'flow' ? market : rule.kind !== 'anomaly' && rule.symbol === symbol)
   const editor = useRef<HTMLDivElement>(null)
 
-  return <>
+  return <section aria-labelledby={market ? undefined : 'alert-stock-rules-title'}>
+    {!market && <h3 className="alert-stock-rules-title" id="alert-stock-rules-title">自定义报警规则</h3>}
     <div className="alert-types">
       {(Object.keys(groups) as Group[]).filter(key => market || key !== 'flow').map(key =>
         <button key={key} aria-pressed={group === key} onClick={() => {
@@ -192,7 +193,7 @@ function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
         </li>
       })}
     </ul>
-  </>
+  </section>
 }
 
 function RuleEditor({ market, symbol, group, editing, rules, points, loading, previousClose, price, onSave, onCancel }: {
