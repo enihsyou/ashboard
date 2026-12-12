@@ -1,0 +1,131 @@
+import { useEffect, useRef, useState } from 'react'
+import type { Anomaly } from '../contract'
+import { clearMarketCache } from '../market-cache'
+import type { Simulation } from '../use-alerts'
+import type { WatchStock } from '../stock-catalog'
+import '../styles/developer-menu.css'
+
+const modes = ['真实异动', '自选股', '自定义'] as const
+const presets = [
+  { label: '快速拉升', direction: 'up' },
+  { label: '急速下跌', direction: 'down' },
+  { label: '封涨停', direction: 'up' },
+  { label: '封跌停', direction: 'down' },
+  { label: '大笔成交', direction: 'neutral' },
+] as const
+
+type Props = {
+  events?: Anomaly[]
+  stocks: WatchStock[]
+  onSend: (item: Simulation) => void
+}
+
+export function DeveloperMenu(props: Props) {
+  const [open, setOpen] = useState(false)
+  return <>
+    <button className="developer-trigger" type="button" popoverTarget="developer-menu">开发模式</button>
+    <section id="developer-menu" popover="auto" className="developer-menu" aria-label="开发模式"
+      onToggle={event => setOpen(event.newState === 'open')}>
+      <div className="developer-title">
+        <strong>模拟异动</strong>
+        <button type="button" popoverTarget="developer-menu" popoverTargetAction="hide" aria-label="关闭开发模式">×</button>
+      </div>
+      {open && <Simulator {...props} />}
+      <button className="developer-clear" type="button" onClick={() => {
+        // Clear after the market stream flushes its pending snapshot on pagehide.
+        window.addEventListener('pagehide', clearMarketCache, { once: true })
+        window.location.reload()
+      }}>清理本地缓存并刷新</button>
+    </section>
+  </>
+}
+
+function Simulator({ events, stocks, onSend }: Props) {
+  const [mode, setMode] = useState<typeof modes[number]>(stocks.length ? '自选股' : '自定义')
+  const [chosen, setChosen] = useState<Anomaly>()
+  const [symbol, setSymbol] = useState(stocks[0]?.symbol)
+  const [preset, setPreset] = useState(0)
+  const [name, setName] = useState('平安银行')
+  const [label, setLabel] = useState('快速拉升')
+  const [direction, setDirection] = useState<Anomaly['direction']>('up')
+  const [sending, setSending] = useState(false)
+  const timer = useRef<number | undefined>(undefined)
+  useEffect(() => () => window.clearInterval(timer.current), [])
+
+  const recent = (events ?? []).filter(item => item.kind === 'stock').sort((a, b) => b.time.localeCompare(a.time))
+  // Keep a chosen event available when it leaves the live window.
+  if (chosen && !recent.some(item => item.id === chosen.id)) recent.unshift(chosen)
+  const stock = stocks.find(item => item.symbol === symbol) ?? stocks[0]
+  const real = chosen ?? recent[0]
+  const item: Simulation | undefined = mode === '真实异动' ? real
+    : mode === '自选股' ? stock && { ...stock, ...presets[preset]!, quote: null }
+    : { symbol: 'test', name: name.trim(), label: label.trim(), direction, quote: null }
+  const ready = !!item?.name && !!item.label
+
+  function send() {
+    if (!ready) return
+    if (mode === '真实异动') setChosen(real)
+    onSend(item)
+  }
+
+  function burst() {
+    if (sending) {
+      window.clearInterval(timer.current)
+      setSending(false)
+      return
+    }
+    if (!ready) return
+    send()
+    setSending(true)
+    let remaining = 2
+    timer.current = window.setInterval(() => {
+      onSend(item)
+      if (--remaining === 0) {
+        window.clearInterval(timer.current)
+        setSending(false)
+      }
+    }, 1000)
+  }
+
+  return <form onSubmit={event => {
+    event.preventDefault()
+    if (!sending) send()
+  }}>
+    <fieldset disabled={sending}>
+      <legend>异动来源</legend>
+      {modes.map(source => <label key={source}>
+        <input type="radio" name="source" checked={mode === source} onChange={() => setMode(source)} />
+        <span>{source}</span>
+      </label>)}
+    </fieldset>
+    <div className="developer-fields">
+      {mode === '真实异动' ? <select aria-label="选择真实异动" disabled={sending || !recent.length}
+        value={real?.id ?? ''} onChange={event => setChosen(recent.find(row => row.id === event.target.value))}>
+        {!recent.length && <option value="">暂无个股异动</option>}
+        {recent.map(row => <option key={row.id} value={row.id}>{row.time} · {row.name} · {row.label}</option>)}
+      </select> : mode === '自选股' ? <>
+        <select aria-label="选择自选股" disabled={sending || !stock} value={stock?.symbol ?? ''}
+          onChange={event => setSymbol(event.target.value)}>
+          {!stock && <option value="">暂无自选股</option>}
+          {stocks.map(row => <option key={row.symbol} value={row.symbol}>{row.name} · {row.symbol.slice(2)}</option>)}
+        </select>
+        <select aria-label="异动类型" disabled={sending} value={preset} onChange={event => setPreset(Number(event.target.value))}>
+          {presets.map((row, index) => <option key={row.label} value={index}>{row.label}</option>)}
+        </select>
+      </> : <>
+        <input aria-label="股票名称" placeholder="股票名称" maxLength={20} disabled={sending}
+          value={name} onChange={event => setName(event.target.value)} />
+        <input aria-label="异动内容" placeholder="异动内容" maxLength={40} disabled={sending}
+          value={label} onChange={event => setLabel(event.target.value)} />
+        <select aria-label="异动方向" disabled={sending} value={direction}
+          onChange={event => setDirection(event.target.value as Anomaly['direction'])}>
+          <option value="up">上涨</option><option value="down">下跌</option><option value="neutral">中性</option>
+        </select>
+      </>}
+    </div>
+    <div className="developer-send">
+      <button type="submit" disabled={!ready || sending}>发送模拟异动</button>
+      <button type="button" disabled={!ready && !sending} onClick={burst}>{sending ? '停止连发' : '连发 3 次'}</button>
+    </div>
+  </form>
+}

@@ -79,7 +79,7 @@ export function AnomaliesPanel({ data, phase, watchlist, onWatchlistChange, onAl
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
       headerEnd={<Watchlist onAlerts={onAlerts} stocks={watchlist} onChange={onWatchlistChange} />}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
-        <li className="event-up watched-anomaly">
+        <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
           <time>{sample.time}</time><strong>{sample.name}</strong><span>测试</span>
           <span /><span className="anomaly-type">{sample.label}</span>
         </li>

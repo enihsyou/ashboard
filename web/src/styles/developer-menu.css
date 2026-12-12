@@ -1,0 +1,72 @@
+.clock-options { anchor-name: --clock-menu; }
+.clock-actions .developer-trigger {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 8px;
+  padding-inline: 9px;
+  color: var(--muted);
+  background: transparent;
+}
+.developer-trigger::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border: solid currentColor;
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.developer-menu {
+  position: fixed;
+  position-anchor: --clock-menu;
+  inset: 48px auto auto 274px;
+  top: anchor(top);
+  left: calc(anchor(right) + 8px);
+  margin: 0;
+  padding: 14px;
+  width: min(320px, calc(100vw - 24px));
+  max-height: calc(100svh - 64px);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+@media (max-width: 620px) {
+  .developer-menu { inset: 48px 0 auto; margin-inline: auto; }
+}
+
+.developer-title, .developer-send {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.developer-title { justify-content: space-between; margin-bottom: 8px; }
+.developer-title strong { font-size: 15px; }
+.developer-menu .developer-title button {
+  width: 26px;
+  padding: 0;
+  font-size: 20px;
+  color: var(--muted);
+  background: transparent;
+}
+.developer-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  margin-block: 12px;
+}
+.developer-send button[type='submit'] {
+  background: var(--accent);
+  color: var(--surface);
+  font-weight: 550;
+}
+.developer-menu button:disabled { opacity: .5; cursor: default; box-shadow: none; }
+.developer-menu .developer-clear {
+  border-top: 1px solid var(--rule);
+  border-radius: 0;
+  margin-top: 14px;
+  padding: 12px 0 0;
+  background: transparent;
+  color: var(--muted);
+}
+.developer-menu .developer-clear:hover { box-shadow: none; color: var(--ink); }
