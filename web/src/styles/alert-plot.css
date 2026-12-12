@@ -1,4 +1,8 @@
 .alert-plot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  /* Reserve the summary and one row of times before the quote arrives. */
+  grid-template-rows: 166px minmax(60px, auto);
   margin: 12px 0;
   padding: 10px;
   background: var(--surface);
@@ -6,7 +10,6 @@
 }
 
 .alert-plot-area {
-  height: 166px;
   display: grid;
   place-items: center;
   grid-template-columns: minmax(0, 1fr);
@@ -76,3 +79,16 @@
 }
 
 .alert-plot-mini .alert-plot-area { height: 38px; }
+
+@media (max-width: 420px) {
+  .alert-hit-times {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    column-gap: 3px;
+  }
+  .alert-hit-times time { justify-content: center; gap: 2px; padding-inline: 0; font-size: 11px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .alert-plot-area svg, .alert-plot-results { animation: data-arrival 350ms ease-out; }
+}
