@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { copy } from '../copy'
+import { clearMarketCache } from '../market-cache'
 import favicon from '../favicon.svg?no-inline'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
@@ -132,7 +133,15 @@ export function MarketHeader({
         </label>
         <div className="clock-actions">
           <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>配置报警</button>
-          <button type="button" onClick={() => runAction(onSimulate)}>模拟异动</button>
+          {open && <details>
+            <summary>开发模式</summary>
+            <button type="button" onClick={() => runAction(onSimulate)}>模拟异动</button>
+            <button type="button" onClick={() => {
+              // Clear after the market stream flushes its pending snapshot on pagehide.
+              window.addEventListener('pagehide', clearMarketCache, { once: true })
+              window.location.reload()
+            }}>清理本地缓存并刷新</button>
+          </details>}
         </div>
       </div>
     </header>
