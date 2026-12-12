@@ -19,10 +19,13 @@
   touch-action: pan-x;
 }
 
+/* Keep the centered dialog still as dragging adds the first hit or the expand button. */
 .alert-plot-results {
-  display: flex;
+  display: grid;
+  grid-template-columns: 1fr 5em;
+  grid-template-rows: minmax(2em, auto) minmax(calc(1.5em + 4px), auto);
   align-items: center;
-  flex-wrap: wrap;
+  line-height: 1.5;
   gap: 6px 10px;
   padding-top: 8px;
   color: var(--muted);
@@ -34,16 +37,16 @@
   color: var(--ink);
 }
 
-.alert-plot-results button {
-  margin-left: auto;
-  padding: 3px 6px;
+.alert-dialog .alert-plot-results button {
+  padding: 0;
+  min-height: 2em;
   color: var(--accent);
   font-size: inherit;
 }
 
 .alert-hit-times {
   display: flex;
-  flex-basis: 100%;
+  grid-column: 1 / -1;
   flex-wrap: wrap;
   gap: 4px 6px;
 }
