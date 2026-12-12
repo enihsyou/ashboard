@@ -1,3 +1,4 @@
+import { StockName } from '../StockChart'
 import { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { Sparkline } from '../charts'
 import type { LoadState, Quote, Rankings } from '../contract'
@@ -19,7 +20,7 @@ function RankRow({
   return (
     <li className="rank-row" tabIndex={0} aria-describedby={detailsId}>
       <span className="neutral" aria-hidden="true">{rank}</span>
-      <span className={`rank-name${watched ? ' watched-name' : ''}`} title={quote.name}>{quote.name}</span>
+      <StockName symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
       <div className="rank-chart">
         <Sparkline
           points={quote.points}

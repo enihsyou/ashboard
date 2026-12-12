@@ -1,3 +1,4 @@
+import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { Review } from './Review'
 import { Panel } from './panels/shared'
@@ -156,17 +157,19 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
 
   return (
     <>
-      <main className="dashboard-frame" data-layout={layout}>
-        <StreamFailed value={connection === 'reconnecting'}>
-          <div className="dashboard-grid">
-            {Object.entries(slots).map(([slot, card]) => (
-              <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
-                {cards[card]}
-              </div>
-            ))}
-          </div>
-        </StreamFailed>
-      </main>
+      <StockCharts>
+        <main className="dashboard-frame" data-layout={layout}>
+          <StreamFailed value={connection === 'reconnecting'}>
+            <div className="dashboard-grid">
+              {Object.entries(slots).map(([slot, card]) => (
+                <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
+                  {cards[card]}
+                </div>
+              ))}
+            </div>
+          </StreamFailed>
+        </main>
+      </StockCharts>
       {scope && <AlertDialog snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
         onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />

@@ -136,7 +136,20 @@ export function formatAmount(value: number): string {
 }
 
 // Preserve the date under the pointer as the candle spacing changes.
-export function zoomCandles(scale: number, left: number, pointer: number, delta: number) {
-  const next = Math.max(1, Math.min(5, scale * Math.exp(-delta / 400)))
+export function zoomCandles(scale: number, left: number, pointer: number, delta: number, minimum = 1) {
+  const next = Math.max(minimum, Math.min(5, scale * Math.exp(-delta / 400)))
   return { scale: next, left: (left + pointer) * next / scale - pointer }
+}
+
+export function stockChartData<T extends { close: number }>(history: readonly T[]) {
+  const candles = history.slice(-120)
+  const offset = history.length - candles.length
+  const sums = [0]
+  for (const { close } of history) sums.push(sums.at(-1)! + close)
+  const average = (end: number, days: number) => (sums[end]! - sums[end - days]!) / days
+  const ends = candles.map((_, i) => offset + i + 1)
+  const ma = (days: number) => ends.map(end => end < days ? null : average(end, days))
+  const bbi = ends.map(end => end < 24 ? null :
+    [3, 6, 12, 24].reduce((sum, days) => sum + average(end, days), 0) / 4)
+  return { candles, indicators: { MA5: ma(5), MA10: ma(10), MA20: ma(20), BBI: bbi } }
 }

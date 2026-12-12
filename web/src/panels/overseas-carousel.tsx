@@ -75,7 +75,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
       aria-label="海外市场行情轮播"
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovering(true) }}
       onPointerLeave={() => setHovering(false)}
-      onFocusCapture={(event) => setKeyboardFocus(event.target.matches(':focus-visible'))}
+      onFocusCapture={(event) => setKeyboardFocus(event.target.matches(':focus-visible, .charts-plot'))}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false)
       }}

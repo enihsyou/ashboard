@@ -1,6 +1,7 @@
-import { useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useInspection } from "./useInspection";
+import { type KeyboardEvent, type PointerEvent } from "react";
 import type { BreadthBin, BreadthPoint } from "../contract";
-import { ChartTip, type TipPosition } from "./ChartTip";
+import { ChartTip } from "./ChartTip";
 import { floorNumber } from "./geometry";
 import { SeriesPlot } from "./SeriesPlot";
 import { usePlotSize } from "./usePlotSize";
@@ -11,7 +12,7 @@ interface DistributionProps {
 
 export function BreadthDistribution({ bins }: DistributionProps) {
   const { ref, width, height } = usePlotSize();
-  const [active, setActive] = useState<{ index: number; position: TipPosition }>();
+  const { active, setActive, handlers } = useInspection();
   const orderedBins = [...bins].reverse();
   const left = 2;
   const right = width - left;
@@ -28,7 +29,7 @@ export function BreadthDistribution({ bins }: DistributionProps) {
     const rect = event.currentTarget.getBoundingClientRect();
     const pointerX = (event.clientX - rect.left) * (width / rect.width);
     const index = Math.floor((pointerX - left) / columnWidth);
-    setActive(orderedBins[index] ? { index, position: { x: event.clientX, y: event.clientY } } : undefined);
+    return orderedBins[index] ? { index, position: { x: event.clientX, y: event.clientY } } : undefined;
   }
 
   function inspectKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -52,12 +53,7 @@ export function BreadthDistribution({ bins }: DistributionProps) {
       role="group"
       aria-label="最新涨跌幅分布，用左右方向键查看各档"
       tabIndex={0}
-      onPointerMove={inspectPointer}
-      onPointerDown={inspectPointer}
-      onPointerLeave={(event) => {
-        if (event.pointerType === "mouse") setActive(undefined);
-      }}
-      onBlur={() => setActive(undefined)}
+      {...handlers(inspectPointer)}
       onKeyDown={inspectKey}
     >
       {right > left && bottom > top && (

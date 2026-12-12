@@ -2,12 +2,12 @@
 
 import json
 
-from ashboard.models import Candle, MarketSnapshot, MarketUpdate
+from ashboard.models import Candle, MarketSnapshot, MarketUpdate, StockCandle
 
 
 def openapi_schema() -> dict:
     schemas = {}
-    for model in (MarketSnapshot, MarketUpdate, Candle):
+    for model in (MarketSnapshot, MarketUpdate, Candle, StockCandle):
         schema = model.model_json_schema(
             mode="serialization", ref_template="#/components/schemas/{model}"
         )

@@ -1,3 +1,4 @@
+import { StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../stock-catalog'
 
@@ -113,7 +114,7 @@ export function Watchlist({ stocks, onChange, onAlerts }: {
         </ul>
       )}
       <ul className="watchlist-selected">{stocks.map((stock) =>
-        <li key={stock.symbol}><span className="watched-name">{stock.name}</span><small>{stock.symbol.slice(2)}</small>
+        <li key={stock.symbol}><StockName symbol={stock.symbol} name={stock.name} className="watched-name" /><small>{stock.symbol.slice(2)}</small>
           <button type="button" aria-label={`配置 ${stock.name} 报警`} aria-haspopup="dialog" onClick={() => {
             setOpen(false)
             toggle.current?.focus()

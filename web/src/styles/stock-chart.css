@@ -1,0 +1,104 @@
+.stock-name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stock-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+.stock-chart {
+  position: fixed;
+  inset: auto;
+  z-index: 40;
+  width: min(416px, 100vw - 12px);
+  max-height: calc(100dvh - 12px);
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  box-shadow: 0 12px 42px #0003, 0 2px 6px #0001;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stock-chart[data-expanded=true] {
+  inset: 0;
+  margin: auto;
+  width: min(1040px, 96vw);
+}
+
+.stock-chart::backdrop { background: #070b1466; }
+
+.stock-chart header, .candle-indicators, .stock-chart [role=status] {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.stock-chart header {
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface-alt);
+}
+
+.stock-chart header button { display: grid; place-items: center; width: 28px; height: 28px; }
+.stock-chart header button.stock-resize { padding: 0; }
+.stock-chart header strong { font-size: 16px; }
+.stock-chart header span { margin-right: auto; color: var(--muted); }
+.stock-chart [role=status] { height: 220px; justify-content: center; color: var(--muted); }
+
+.stock-chart button:where(:not(.candle-days button)) {
+  padding: 3px 8px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.stock-chart button:where(:not(.candle-days button)):is(:hover, [aria-pressed=true]) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.stock-chart .candle-detail { column-gap: 10px; }
+.stock-chart .candle-plot { --plot-height: clamp(100px, 35dvh, 172px); }
+.stock-chart[data-expanded=true] .candle-plot { --plot-height: clamp(130px, 56dvh, 540px); }
+.stock-chart[data-expanded=true] .review-candles { padding: 16px; font-size: 14px; }
+.stock-chart .candle-days button { cursor: grab; }
+.stock-chart .candle-days[data-dragging] button { cursor: grabbing; }
+.stock-chart .candle-date { font-size: 11px; }
+.candle-indicators { flex-wrap: wrap; margin-top: 10px; }
+.candle-indicators span { margin-left: 5px; }
+.candle-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: var(--plot-height);
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.candle-lines path { stroke: currentColor; vector-effect: non-scaling-stroke; }
+.stock-chart .MA5 { color: light-dark(#a65d00, #ffca61); }
+.stock-chart .MA10 { color: light-dark(#0077b2, #57cdff); }
+.stock-chart .MA20 { color: light-dark(#9640ba, #df92ff); }
+.stock-chart .BBI { color: white; }
+.candle-lines .bbi-outline { stroke: light-dark(#56647a, transparent); stroke-width: 3.3; }
+.candle-indicators .BBI { background: #394351; padding: 2px 6px; border-radius: 4px; }
+
+@media (max-width: 390px) {
+  .stock-chart .candle-detail { column-gap: 6px; }
+  .stock-chart .candle-date { font-size: 9px; }
+}
