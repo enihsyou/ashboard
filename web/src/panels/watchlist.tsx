@@ -4,8 +4,9 @@ import { fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../
 
 export type { WatchStock } from '../stock-catalog'
 
-export function Watchlist({ stocks, onChange, onAlerts }: {
+export function Watchlist({ stocks, mutedAnomalies, onChange, onAlerts }: {
   stocks: WatchStock[]
+  mutedAnomalies: ReadonlySet<string>
   onAlerts: (symbol: string) => void
   onChange: (stocks: WatchStock[]) => void
 }) {
@@ -113,20 +114,26 @@ export function Watchlist({ stocks, onChange, onAlerts }: {
           ))}
         </ul>
       )}
-      <ul className="watchlist-selected">{stocks.map((stock) =>
-        <li key={stock.symbol}><StockName symbol={stock.symbol} name={stock.name} className="watched-name" /><small>{stock.symbol.slice(2)}</small>
-          <button type="button" aria-label={`配置 ${stock.name} 报警`} aria-haspopup="dialog" onClick={() => {
+      <ul className="watchlist-selected">{stocks.map(stock => {
+        const muted = mutedAnomalies.has(stock.symbol)
+        const alertLabel = `配置 ${stock.name} 报警（异动提醒已${muted ? '关闭' : '开启'}）`
+        return <li key={stock.symbol}>
+          <StockName symbol={stock.symbol} name={stock.name} className="watched-name" />
+          <small>{stock.symbol.slice(2)}</small>
+          <button type="button" aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog" onClick={() => {
             setOpen(false)
             toggle.current?.focus()
             onAlerts(stock.symbol)
           }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0" />
+              {muted ? <path d="M12 4a5 5 0 0 0-6 5c0 5-2 5-2 8h16c0-2-2-3-2-7M10 20a2.5 2.5 0 0 0 4 0M15 2h6l-6 6h6" />
+                : <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0" />}
             </svg>
           </button>
-          <button type="button" aria-label={`删除 ${stock.name}`} onClick={() => onChange(stocks.filter((item) => item.symbol !== stock.symbol))}>×</button></li>,
-      )}</ul>
+          <button type="button" aria-label={`删除 ${stock.name}`} onClick={() => onChange(stocks.filter((item) => item.symbol !== stock.symbol))}>×</button>
+        </li>
+      })}</ul>
     </div>
   </div>
 }

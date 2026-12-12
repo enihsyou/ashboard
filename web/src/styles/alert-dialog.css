@@ -220,7 +220,50 @@
   font-weight: 600;
 }
 
-.alert-body > .alert-rule { padding-top: 0; }
+.alert-anomaly {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 36px;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.alert-anomaly input[role='switch'] { margin-inline-start: auto; }
+.alert-anomaly label { cursor: pointer; }
+
+.alert-dialog .alert-help button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  font-weight: 600;
+}
+
+.alert-help [role='tooltip'] {
+  position: absolute;
+  z-index: 1;
+  top: calc(50% + 12px);
+  inset-inline-start: 0;
+  width: max-content;
+  max-width: min(100%, 280px);
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--ink);
+  color: var(--surface);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+  visibility: hidden;
+}
+
+.alert-help:not([data-dismissed]):is(:hover, :focus-within) [role='tooltip'] {
+  visibility: visible;
+}
+
 .alert-target, .alert-types {
   display: flex;
   align-items: center;
@@ -249,5 +292,4 @@
   .alert-dialog .alert-card { gap: 6px; }
   .alert-card .alert-plot-mini { width: 62px; }
   .alert-target select { flex-basis: 100%; }
-  .alert-target span { margin-right: auto; }
 }

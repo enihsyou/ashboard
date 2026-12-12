@@ -4,7 +4,7 @@ import { AlertEngine, anomalyNotice, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行' }
-const rule = { id: 'test', kind: 'anomaly', symbol: '*', enabled: true, minutes: 1, threshold: 1 }
+const rule = { id: 'test', kind: 'anomaly', symbol: stock.symbol, enabled: true, minutes: 1, threshold: 1 }
 const iso = seconds => new Date(Date.parse(date + 'T10:00:00+08:00') + seconds * 1000).toISOString()
 const time = seconds => new Date(Date.parse(iso(seconds)) + 8 * 3600_000).toISOString().slice(11, 19)
 const event = (seconds, fields) => ({
@@ -17,7 +17,7 @@ const snapshot = (seconds, items = []) => ({
 
 test('only fresh watched stock events speak, with per-label cooldown and no replay', () => {
   const engine = new AlertEngine()
-  const evaluate = (at, items) => engine.evaluate([rule], [stock], snapshot(at, items), [])
+  const evaluate = (at, items) => engine.evaluate([], [stock], snapshot(at, items), [])
   assert.deepEqual(evaluate(0, [event(0)]), [])
   assert.deepEqual(evaluate(1, [event(1, { symbol: 'other' }), event(0)]), [])
   assert.deepEqual(evaluate(2, [event(2)]), [anomalyNotice(event(2))])
@@ -35,8 +35,11 @@ test('adding a stock, disabling alerts, and loading an initial page do not repla
   assert.deepEqual(engine.evaluate([rule], [stock], loading, []), [])
   assert.deepEqual(engine.evaluate([rule], [], snapshot(1, [event(1)]), []), [])
   assert.deepEqual(engine.evaluate([rule], [stock], snapshot(2, [event(1)]), []), [])
-  assert.deepEqual(engine.evaluate([rule, disabled], [stock], snapshot(3, [event(3)]), []), [])
-  assert.deepEqual(engine.evaluate([rule], [stock], snapshot(4, [event(3)]), []), [])
+  const other = { symbol: 'sh600000', name: '浦发银行' }
+  const otherEvent = event(3, { ...other, id: 'other-3' })
+  assert.deepEqual(engine.evaluate([disabled], [stock, other], snapshot(3, [event(3), otherEvent]), []),
+    [anomalyNotice(otherEvent)])
+  assert.deepEqual(engine.evaluate([], [stock], snapshot(4, [event(3)]), []), [])
   const up = event(5)
   const down = event(6, { label: '大笔卖出', direction: 'down' })
   assert.deepEqual(engine.evaluate([{ ...disabled, enabled: true }], [stock], snapshot(6, [down, up]), []),

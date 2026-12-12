@@ -68,17 +68,19 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   )
 }
 
-export function AnomaliesPanel({ data, phase, watchlist, onWatchlistChange, onAlerts, sample }: {
+export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatchlistChange, onAlerts, sample }: {
   sample?: Anomaly
   onAlerts: (symbol: string) => void
   data?: Anomalies
   phase?: MarketSnapshot['phase']
   watchlist: WatchStock[]
+  mutedAnomalies: ReadonlySet<string>
   onWatchlistChange: (stocks: WatchStock[]) => void
 }) {
   return (
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
-      headerEnd={<Watchlist onAlerts={onAlerts} stocks={watchlist} onChange={onWatchlistChange} />}>
+      headerEnd={<Watchlist onAlerts={onAlerts} stocks={watchlist} mutedAnomalies={mutedAnomalies}
+        onChange={onWatchlistChange} />}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
           <time>{sample.time}</time><StockName symbol={sample.symbol} name={sample.name} /><span>测试</span>
