@@ -103,12 +103,12 @@
   }
 }
 
-.anomaly-change {
+.anomaly-change,
+.anomaly-type {
   text-align: end;
 }
 
 .anomaly-type {
-  text-align: start;
   color: var(--event-ink);
   line-height: 1.15;
   overflow-wrap: anywhere;
