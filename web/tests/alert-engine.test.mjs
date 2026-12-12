@@ -154,3 +154,10 @@ test('preview uses signed data and resets both price and minute baselines after 
   const flow = previewRule({ ...rule, kind: 'flow', minutes: 2 }, points.map(p => ({ ...p, value: p.value * 1e8 })))
   assert.deepEqual(flow, [{ time: '11:30', value: 1, hit: true }])
 })
+
+test('speed preview uses the selected lookback for both the line and the alert', () => {
+  const points = [100, 101, 102, 103, 104, 104].map((value, i) => ({ time: '10:0' + i, value }))
+  const latest = minutes => previewRule({ ...rule, kind: 'rise', minutes, threshold: 3 }, points).at(-1)
+  assert.deepEqual(latest(1), { time: '10:05', value: 0, hit: false })
+  assert.deepEqual(latest(5), { time: '10:05', value: 4, hit: true })
+})
