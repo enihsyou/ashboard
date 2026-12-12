@@ -15,6 +15,7 @@ const markets = [
 ] as const
 const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
 const hongKongSessions = [[570, 720], [780, 970]] as const
+const rotationMs = 5_000
 
 type Market = (typeof markets)[number]
 
@@ -62,7 +63,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
     if (hovering || keyboardFocus) return
     const timer = window.setTimeout(() => {
       setSelected(markets[(active + 1) % markets.length])
-    }, 5_000)
+    }, rotationMs)
     return () => window.clearTimeout(timer)
   }, [active, hovering, keyboardFocus])
 
@@ -83,7 +84,10 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
         {markets.map((item) => (
           <button key={item.symbol} type="button" aria-pressed={item === current}
-            aria-label={item.name} title={item.name} onClick={() => { if (item !== current) setSelected(item) }} />
+            aria-label={item.name} title={item.name} onClick={() => { if (item !== current) setSelected(item) }}>
+            {item === current && !hovering && !keyboardFocus &&
+              <span className="carousel-progress" style={{ animationDuration: `${rotationMs}ms` }} />}
+          </button>
         ))}
       </div>
     </article>
