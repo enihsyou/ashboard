@@ -26,12 +26,13 @@ function limits(rule: Rule): { kind: Rule['kind']; down: boolean; value: number 
 export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Props) {
   const { ref, width, height } = usePlotSize()
   const [expanded, setExpanded] = useState(false)
-  const [drag, setDrag] = useState<{ index: number; domain: [number, number]; offset: number }>()
   const previews = rules.map(rule => previewRule({ ...rule, enabled: true }, points, previousClose))
   const series = previews[0] ?? []
   const values = series.map(point => point.value)
   const hits = previews.flatMap((data, side) => data.flatMap(({ time, hit, value }, index) =>
     hit ? [{ time, index, value, down: value < 0 || rules[side]!.kind === 'below' }] : [])).sort((a, b) => a.index - b.index)
+  const [drag, setDrag] = useState<{ index: number; domain: [number, number]; offset: number; hits: typeof hits }>()
+  const resultHits = drag?.hits ?? hits
   const kind = rules[0]?.kind
   const price = kind === 'above' || kind === 'below'
   const flow = kind === 'flow'
@@ -65,8 +66,8 @@ export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Pro
     const index = nearestIndex(handles, at)
     if (Math.abs(at - handles[index]!) > 16) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    // Freeze the scale until release so the line follows the pointer one-to-one.
-    setDrag({ index, domain, offset: at - positions[index]! })
+    // Keep the scale and results panel steady while the chart previews the new threshold.
+    setDrag({ index, domain, offset: at - positions[index]!, hits })
   }
 
   function move(event: PointerEvent<SVGSVGElement>) {
@@ -124,11 +125,11 @@ export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Pro
           </svg>}
       </div>
       {!compact && available && <div className="alert-plot-results">
-        <strong>{kind === 'rise' || kind === 'fall' ? `近 ${rules[0]!.minutes} 分钟涨跌幅` : '分时回放'} · 触发 {hits.length} 次</strong>
-        {hits.length > visibleHits && <button type="button" aria-expanded={expanded}
+        <strong>{kind === 'rise' || kind === 'fall' ? `近 ${rules[0]!.minutes} 分钟涨跌幅` : '分时回放'} · 触发 {resultHits.length} 次</strong>
+        {resultHits.length > visibleHits && <button type="button" aria-expanded={expanded}
           onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '展开全部'}</button>}
-        {hits.length > 0 && <div className="alert-hit-times">
-          {(expanded ? hits : hits.slice(-visibleHits)).map(hit =>
+        {resultHits.length > 0 && <div className="alert-hit-times">
+          {(expanded ? resultHits : resultHits.slice(-visibleHits)).map(hit =>
             <time key={hit.time} data-down={hit.down}>{hit.time}</time>)}
         </div>}
       </div>}

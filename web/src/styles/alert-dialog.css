@@ -230,7 +230,15 @@
 }
 
 .alert-anomaly input[role='switch'] { margin-inline-start: auto; }
-.alert-anomaly label { cursor: pointer; }
+.alert-anomaly label { cursor: pointer; font-weight: 600; }
+
+.alert-stock-rules-title {
+  margin: 0 0 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--rule);
+  font-size: inherit;
+  font-weight: 600;
+}
 
 .alert-dialog .alert-help button {
   display: grid;
