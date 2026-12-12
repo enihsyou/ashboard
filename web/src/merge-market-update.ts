@@ -1,62 +1,52 @@
 import type { MarketSnapshot, MarketUpdate, Quote } from './contract'
 
-function mergeIndexes(
-  current: Quote[],
-  { index_quotes, index_charts, hong_kong }: MarketUpdate,
-): Quote[] {
-  if (!index_quotes?.length && !index_charts?.length && !hong_kong) return current
+// SSE sends only set fields. Direct replacements have the snapshot's nullability.
+type Update = Partial<MarketUpdate & Pick<MarketSnapshot, keyof MarketSnapshot & keyof MarketUpdate>>
 
-  const bySymbol = new Map(current.map((quote) => [quote.symbol, quote]))
-  for (const quote of index_quotes ?? []) {
-    const previous = bySymbol.get(quote.symbol)
-    bySymbol.set(quote.symbol, previous ? {
-      ...quote,
-      points: previous.points,
-      chart_state: previous.chart_state,
-      chart_feed: previous.chart_feed,
-    } : quote)
-  }
-  for (const chart of index_charts ?? []) {
-    const quote = bySymbol.get(chart.symbol)
-    if (chart.chart_state === 'failed' && quote?.points.length) continue
-    bySymbol.set(chart.symbol, quote ? {
-      ...quote,
-      points: chart.points,
-      chart_state: chart.chart_state,
-      chart_feed: chart.chart_feed,
-    } : chart)
-  }
-  if (hong_kong) bySymbol.set(hong_kong.symbol, hong_kong)
-  return [...bySymbol.values()]
+function withChart(quote: Quote, chart: Quote): Quote {
+  return { ...quote, points: chart.points, chart_state: chart.chart_state, chart_feed: chart.chart_feed }
 }
 
-export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate): MarketSnapshot {
-  const { breadth_counts, breadth_points, breadth_points_state, breadth_distribution } = update
-  const breadth = breadth_counts || breadth_points || breadth_points_state || breadth_distribution
-    ? {
-      ...snapshot.breadth,
-      ...breadth_counts,
-      points: breadth_points ?? snapshot.breadth.points,
-      points_state: breadth_points_state ?? snapshot.breadth.points_state,
-      bins: breadth_distribution?.bins ?? snapshot.breadth.bins,
-      distribution_feed: breadth_distribution?.feed ?? snapshot.breadth.distribution_feed,
-    }
-    : snapshot.breadth
+// Match the service's index order even when Hong Kong arrives first.
+const indexOrder = ['sh000001', 'sz399001', 'sz399006', 'sh000688', 'HZ5017']
 
-  return {
-    ...snapshot,
-    generated_at: update.generated_at ?? snapshot.generated_at,
-    trade_date: update.trade_date === undefined ? snapshot.trade_date : update.trade_date,
-    phase: update.phase ?? snapshot.phase,
-    indexes: mergeIndexes(snapshot.indexes, update),
-    apac: update.apac ?? snapshot.apac,
-    breadth,
-    turnover: update.turnover ?? snapshot.turnover,
-    funding: update.funding ?? snapshot.funding,
-    shanghai_funding: update.shanghai_funding === undefined
-      ? snapshot.shanghai_funding
-      : update.shanghai_funding,
-    rankings: update.rankings ?? snapshot.rankings,
-    anomalies: update.anomalies ?? snapshot.anomalies,
+export function mergeMarketUpdate(snapshot: MarketSnapshot, update: Update): MarketSnapshot {
+  const {
+    index_charts, index_quotes, hong_kong,
+    breadth_counts, breadth_points, breadth_points_state, breadth_distribution,
+    ...fields
+  } = update
+  const next = { ...snapshot, ...fields }
+
+  if (index_charts?.length || index_quotes?.length || hong_kong) {
+    const indexes = new Map(snapshot.indexes.map((quote) => [quote.symbol, quote]))
+    for (const chart of index_charts ?? []) {
+      const previous = indexes.get(chart.symbol)
+      if (chart.chart_state === 'failed' && previous?.points.length) continue
+      indexes.set(chart.symbol, previous ? withChart(previous, chart) : chart)
+    }
+    for (const quote of index_quotes ?? []) {
+      const previous = indexes.get(quote.symbol)
+      indexes.set(quote.symbol, previous ? withChart(quote, previous) : quote)
+    }
+    if (hong_kong) indexes.set(hong_kong.symbol, hong_kong)
+    next.indexes = []
+    for (const symbol of indexOrder) {
+      const quote = indexes.get(symbol)
+      if (quote) next.indexes.push(quote)
+      indexes.delete(symbol)
+    }
+    next.indexes.push(...indexes.values())
   }
+
+  if (breadth_counts || breadth_points || breadth_points_state || breadth_distribution) {
+    next.breadth = { ...snapshot.breadth, ...breadth_counts }
+    if (breadth_points) next.breadth.points = breadth_points
+    if (breadth_points_state) next.breadth.points_state = breadth_points_state
+    if (breadth_distribution) {
+      next.breadth.bins = breadth_distribution.bins
+      next.breadth.distribution_feed = breadth_distribution.feed
+    }
+  }
+  return next
 }

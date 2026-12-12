@@ -101,24 +101,22 @@ export function nearestIndex(values: readonly number[], target: number): number 
   return nearest;
 }
 
-export function seriesPath<T>(
-  points: readonly T[],
-  valueAt: (point: T) => number | null,
+export function seriesPath(
+  values: readonly (number | null)[],
   x: (index: number) => number,
   y: (value: number) => number,
-): string {
-  let connected = false;
+) {
   let path = "";
-  points.forEach((point, index) => {
-    const value = valueAt(point);
-    if (value === null) {
-      connected = false;
-      return;
-    }
-    path += `${connected ? "L" : "M"}${x(index).toFixed(1)} ${y(value).toFixed(1)}`;
-    connected = true;
+  let cx = 0;
+  let cy = 0;
+  values.forEach((value, index) => {
+    if (value === null) return;
+    cx = x(index);
+    cy = y(value);
+    const command = values[index - 1] == null ? "M" : "L";
+    path += `${command}${cx.toFixed(1)} ${cy.toFixed(1)}`;
   });
-  return path;
+  return { path, marker: path ? { cx, cy } : undefined };
 }
 
 export function chartDomain(values: readonly number[], reference?: number): [number, number] {
