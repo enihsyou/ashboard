@@ -1,3 +1,47 @@
+const mp3 = 'audio/mpeg'
+
+function waitFor(target: EventTarget, event: string, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    signal.throwIfAborted()
+    function finish(result: Event) {
+      target.removeEventListener(event, finish)
+      target.removeEventListener('error', finish)
+      signal.removeEventListener('abort', finish)
+      if (result.type === event) resolve()
+      else reject(new Error())
+    }
+    target.addEventListener(event, finish)
+    target.addEventListener('error', finish)
+    signal.addEventListener('abort', finish)
+  })
+}
+
+async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<ArrayBuffer>>, signal: AbortSignal) {
+  await waitFor(source, 'sourceopen', signal)
+  const buffer = source.addSourceBuffer(mp3)
+  const reader = body.getReader()
+  const chunks: BlobPart[] = []
+  const cancel = () => { void reader.cancel().catch(() => {}) }
+  signal.addEventListener('abort', cancel)
+  try {
+    while (true) {
+      const { value, done } = await reader.read()
+      signal.throwIfAborted()
+      if (done) break
+      // MSE accepts arbitrary MP3 boundaries, but only one append can be in flight.
+      buffer.appendBuffer(value)
+      await waitFor(buffer, 'updateend', signal)
+      chunks.push(value)
+    }
+    if (!chunks.length) throw new Error()
+    source.endOfStream()
+    return new Blob(chunks, { type: mp3 })
+  } finally {
+    signal.removeEventListener('abort', cancel)
+    reader.releaseLock()
+  }
+}
+
 export class SpeechPlayer {
   private cache = new Map<string, Blob>()
   private audio?: HTMLAudioElement
@@ -14,6 +58,12 @@ export class SpeechPlayer {
     this.current = undefined
   }
 
+  private remember(text: string, blob: Blob) {
+    this.cache.delete(text)
+    if (this.cache.size >= 1024) this.cache.delete(this.cache.keys().next().value!)
+    this.cache.set(text, blob)
+  }
+
   async play(id: number, text: string, speed: number) {
     this.stop()
     this.current = id
@@ -23,31 +73,39 @@ export class SpeechPlayer {
     this.setSpeed(speed)
     let url: string | undefined
     try {
-      let blob = this.cache.get(text)
-      if (blob) {
-        this.cache.delete(text)
-      } else {
+      let source: Blob | MediaSource | undefined = this.cache.get(text)
+      let streaming: Promise<void> | undefined
+      if (!source) {
         const response = await fetch('/api/speech', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text }), signal,
         })
+        signal.throwIfAborted()
         if (!response.ok) throw new Error()
-        blob = await response.blob()
-        if (signal.aborted) return
-        if (!blob.size) throw new Error()
-        if (this.cache.size >= 32) this.cache.delete(this.cache.keys().next().value!)
+        if (response.headers.get('X-Speech-Stream') === '1' && response.body &&
+            globalThis.MediaSource?.isTypeSupported(mp3)) {
+          source = new MediaSource()
+          streaming = streamAudio(source, response.body, signal).then(blob => this.remember(text, blob))
+        } else {
+          source = await response.blob()
+          signal.throwIfAborted()
+          if (!source.size) throw new Error()
+        }
       }
-      this.cache.set(text, blob)
-      url = URL.createObjectURL(blob)
+      if (source instanceof Blob) this.remember(text, source)
+      url = URL.createObjectURL(source)
       audio.src = url
-      await new Promise<void>((resolve, reject) => {
+      const playing = new Promise<void>((resolve, reject) => {
         audio.onended = () => resolve()
         audio.onerror = () => reject(new Error())
         signal.addEventListener('abort', () => resolve(), { once: true })
         audio.play().catch(reject)
       })
+      await Promise.all([playing, streaming])
     } catch (error) {
       if (signal.aborted) return
+      this.stop()
+      this.cache.delete(text)
       return error instanceof DOMException && error.name === 'NotAllowedError'
         ? '请允许此网站自动播放声音' : '语音播报失败'
     } finally {
