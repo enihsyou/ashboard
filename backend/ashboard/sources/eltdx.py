@@ -258,9 +258,13 @@ class EltdxSource:
         return MarketUpdate(index_charts=charts) if charts else None
 
     def _hong_kong(self) -> MarketUpdate:
-        return MarketUpdate(
-            hong_kong=hang_seng_tech(self._external_client("Hong Kong"), self._hk_bars)
-        )
+        quote = hang_seng_tech(self._external_client("Hong Kong"), self._hk_bars)
+        update = MarketUpdate(hong_kong=quote)
+        if quote.chart_state == "failed":
+            update._read_failed = True
+            client = self._external.pop("Hong Kong")
+            request("close", client.close)
+        return update
 
     def _distribution(self) -> MarketUpdate:
         mac = self._mac_client("distribution")
@@ -446,7 +450,7 @@ class EltdxSource:
                 if key in self._apac_quotes
             ]
         )
-        update._apac_read_failed = failed
+        update._read_failed = failed
         return update
 
     def _read_free_float(
