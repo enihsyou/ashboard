@@ -23,7 +23,7 @@ test('only fresh watched stock events speak, with per-label cooldown and no repl
   assert.deepEqual(evaluate(2, [event(2)]), [anomalyNotice(event(2))])
   assert.deepEqual(evaluate(3, [event(3)]), [])
   const down = event(4, { direction: 'down', label: '急速下跌', quote: { change_pct: -1.2 } })
-  assert.deepEqual(evaluate(4, [down]), [{ direction: 'down', speech: '注意，平安银行急速下跌！', text: '平安银行，急速下跌，今日下跌1.20%' }])
+  assert.deepEqual(evaluate(4, [down]), [{ direction: 'down', speech: '平安银行急速下跌！', text: '平安银行，急速下跌，今日下跌1.20%' }])
   assert.deepEqual(evaluate(62, [event(62), event(2), event(-30)]), [anomalyNotice(event(62))])
 })
 
@@ -86,10 +86,10 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
     },
   }, [])
   assert.deepEqual(evaluate(0, 0), [])
-  assert.deepEqual(evaluate(60, 6), [{ speech: '注意，大盘主力资金快速流入！', text: '大盘主力净流入，近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
+  assert.deepEqual(evaluate(60, 6), [{ speech: '大盘主力资金快速流入！', text: '大盘主力净流入，近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
   assert.deepEqual(evaluate(120, 8), [])
   assert.deepEqual(evaluate(180, -8, 'delayed'), [])
-  assert.deepEqual(evaluate(240, -3), [{ speech: '注意，大盘主力资金快速流出！', text: '大盘主力净流入，近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
+  assert.deepEqual(evaluate(240, -3), [{ speech: '大盘主力资金快速流出！', text: '大盘主力净流入，近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
 })
 
 test('a new trading day or a modified rule takes a fresh baseline', () => {
