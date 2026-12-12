@@ -19,10 +19,20 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
 from ashboard.cache import CACHE_DIR
+from ashboard.intraday import (
+    INDEXES,
+    complete,
+    notification,
+    review_day,
+    summary,
+    with_cursor,
+)
 from ashboard.models import (
     Anomalies,
+    BreadthIntraday,
     Candle,
     MarketSnapshot,
+    PriceIntraday,
     PricePoint,
     Quote,
     StockCandle,
@@ -33,7 +43,7 @@ from ashboard.service import MarketService
 from ashboard.sources.clients import tdx_client
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
-from ashboard.sources.review import candles, review
+from ashboard.sources.review import candles
 from ashboard.sources.unusual import MAX_OFFSET
 from ashboard.speech import CACHE_SIZE, configured_voice
 from ashboard.speech import router as speech_router
@@ -96,7 +106,7 @@ app.include_router(speech_router)
 
 @app.get("/api/snapshot", response_model=MarketSnapshot)
 async def snapshot() -> MarketSnapshot:
-    return market.snapshot
+    return summary(market.snapshot)
 
 
 @app.get("/api/review")
@@ -112,19 +122,12 @@ def review_candles(response: Response) -> list[Candle]:
 
 
 @app.get("/api/review/{trade_date}")
-def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
-    try:
-        result = review(trade_date)
-    except (EltdxError, OSError, ValueError, KeyError, IndexError) as error:
-        raise HTTPException(status_code=503) from error
-    if result is None:
-        raise HTTPException(status_code=404)
-    shanghai = result.indexes[0].points
-    complete = shanghai and all(point.leading_value is not None for point in shanghai)
+async def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
+    result = await review_day(trade_date)
     response.headers["Cache-Control"] = (
-        "private, max-age=3600" if complete else "no-store"
+        "private, max-age=3600" if complete(result) else "no-store"
     )
-    return result
+    return summary(result)
 
 
 @app.get("/api/stocks")
@@ -232,8 +235,7 @@ async def alert_quotes(
         await asyncio.sleep(min(15, boundary) if active else boundary)
 
 
-@app.get("/api/anomalies/{trade_date}/{symbol}/chart")
-async def anomaly_chart(
+async def stock_points(
     trade_date: date, symbol: str, response: Response
 ) -> list[PricePoint]:
     require_stock(symbol)
@@ -243,9 +245,72 @@ async def anomaly_chart(
     return points
 
 
+@app.get("/api/intraday/{symbol}")
+async def intraday(
+    symbol: str,
+    trade_date: Annotated[date, Query(alias="date")],
+    response: Response,
+    review: bool = False,
+    cursor: str | None = None,
+) -> PriceIntraday | BreadthIntraday:
+    chart = await intraday_chart(symbol, trade_date, response, review)
+    return chart if review else with_cursor(chart, cursor)
+
+
+async def intraday_chart(
+    symbol: str, trade_date: date, response: Response, review: bool
+) -> PriceIntraday | BreadthIntraday:
+    if symbol not in INDEXES and symbol != "breadth":
+        if review:
+            raise HTTPException(status_code=404)
+        points = await stock_points(trade_date, symbol, response)
+        anomalies = market.snapshot.anomalies
+        quote = (
+            next(
+                (
+                    item.quote
+                    for item in anomalies.items
+                    if item.symbol == symbol and item.quote
+                ),
+                None,
+            )
+            if anomalies.trade_date == trade_date.isoformat()
+            else None
+        )
+        return PriceIntraday(
+            symbol=symbol,
+            trade_date=trade_date,
+            points=points,
+            previous_close=quote.previous_close if quote else None,
+        )
+
+    data = market.snapshot
+    # A closed-day review can have a more complete leading line than the live snapshot.
+    if review or data.trade_date != trade_date.isoformat():
+        data = await review_day(trade_date)
+    response.headers["Cache-Control"] = "no-store"
+    if symbol == "breadth":
+        return BreadthIntraday(trade_date=trade_date, points=data.breadth.points)
+    quote = next((q for q in data.indexes if q.symbol == symbol), None)
+    if quote is None:
+        raise HTTPException(status_code=404)
+    if (
+        quote.chart_feed
+        and quote.chart_feed.as_of
+        and quote.chart_feed.as_of.date() != trade_date
+    ):
+        raise HTTPException(status_code=404)
+    return PriceIntraday(
+        symbol=symbol,
+        trade_date=trade_date,
+        previous_close=quote.previous_close,
+        points=quote.points,
+    )
+
+
 @app.get("/api/alert-preview/{trade_date}/{symbol}")
 async def alert_preview(trade_date: date, symbol: str, response: Response) -> Quote:
-    points = await anomaly_chart(trade_date, symbol, response)
+    points = await stock_points(trade_date, symbol, response)
     quotes = await asyncio.to_thread(source.read_alert_quotes, [symbol])
     quote = quotes[0] if quotes else Quote(symbol=symbol, name=symbol)
     return quote.model_copy(update={"points": points})
@@ -287,15 +352,17 @@ async def market_subscription() -> AsyncIterator[None]:
 async def events() -> AsyncGenerator[ServerSentEvent, None]:
     revision = market.revision
     while True:
-        trade_date = market.snapshot.trade_date
+        previous = market.snapshot
         yield ServerSentEvent(
-            raw_data=market.snapshot.model_dump_json(), event="snapshot"
+            raw_data=summary(previous).model_dump_json(), event="snapshot"
         )
         while True:
             revision, update = await market.after(revision)
             # A new session clears fields that incremental events cannot reset.
-            if market.snapshot.trade_date != trade_date:
+            if market.snapshot.trade_date != previous.trade_date:
                 break
+            update = notification(update, previous)
+            previous = market.snapshot
             yield ServerSentEvent(
                 raw_data=update.model_dump_json(include=update.model_fields_set),
                 event="update",

@@ -3,6 +3,7 @@ import { copy } from './copy'
 import { ReviewCandles } from './charts/ReviewCandles'
 import type { Candle, MarketSnapshot } from './contract'
 import { fetchApi, payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics'
+import { reviewCharts } from './intraday'
 import './styles/review.css'
 
 let cachedDays: { rows: Candle[]; expires: number } | undefined
@@ -46,14 +47,16 @@ export function Review({ anchor, selected, onSelect, onClose }: {
   useEffect(() => {
     if (!query.date && candles.length) return
     const request = new AbortController()
-    const url = query.date ? `/api/review/${query.date}?leading=2` : '/api/review'
+    const url = query.date ? `/api/review/${query.date}?leading=3` : '/api/review'
     void fetchApi(url, { signal: request.signal })
       .then(async response => {
         if (!response.ok) throw new Error(String(response.status))
         const result = await response.json()
         if (request.signal.aborted) return
-        if (query.date) onSelect(result)
-        else {
+        if (query.date) {
+          const snapshot = await reviewCharts(result, request.signal)
+          if (!request.signal.aborted) onSelect(snapshot)
+        } else {
           const fetched = Date.parse(response.headers.get('Date') ?? '') || Date.now()
           cachedDays = { rows: result, expires: fetched + 300_000 }
           setCacheBytes('reviewDays', payloadBytes(JSON.stringify(result)))
