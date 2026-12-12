@@ -17,7 +17,7 @@
   position: fixed;
   inset: auto;
   z-index: 40;
-  width: min(416px, 100vw - 12px);
+  width: min(464px, 100vw - 12px);
   max-height: calc(100dvh - 12px);
   margin: 0;
   padding: 0;

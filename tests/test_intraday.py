@@ -10,10 +10,12 @@ from ashboard import app as api
 from ashboard import intraday
 from ashboard.models import (
     Breadth,
+    BreadthIntraday,
     BreadthPoint,
     Feed,
     MarketSnapshot,
     MarketUpdate,
+    PriceIntraday,
     PricePoint,
     Quote,
 )
@@ -58,19 +60,19 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(summary.indexes[1].points)
         stream = api.events()
         self.addAsyncCleanup(stream.aclose)
-        self.assertEqual(
-            json.loads((await anext(stream)).raw_data), summary.model_dump(mode="json")
-        )
+        raw_data = (await anext(stream)).raw_data
+        assert raw_data is not None
+        self.assertEqual(json.loads(raw_data), summary.model_dump(mode="json"))
         price = await api.intraday("sh000001", self.day, Response())
         counts = await api.intraday("breadth", self.day, Response())
-        self.assertEqual(price.kind, "price")
+        assert price.kind == "price"
         self.assertEqual(price.previous_close, 3000)
         self.assertEqual(price.points, self.quote.points)
-        self.assertEqual(counts.kind, "breadth")
+        assert counts.kind == "breadth"
         self.assertEqual(counts.points[0].up, 10)
 
     async def test_cursor_replaces_open_minute_and_rechecks_retained_prefix(self):
-        async def read(cursor=None):
+        async def read(cursor: str | None = None) -> PriceIntraday | BreadthIntraday:
             return await api.intraday(
                 self.quote.symbol, self.day, Response(), cursor=cursor
             )
@@ -98,7 +100,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone((await read(cursor)).replace_from)
 
     async def test_breadth_cursor_is_scoped_to_trade_day_and_process(self):
-        async def read(cursor=None):
+        async def read(cursor: str | None = None) -> PriceIntraday | BreadthIntraday:
             return await api.intraday("breadth", self.day, Response(), cursor=cursor)
 
         chart = await read()
@@ -120,9 +122,12 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(same.index_charts)
         self.assertNotIn("breadth_points", same.model_fields_set)
         corrected = update.model_copy(deep=True)
+        assert corrected.index_charts is not None
+        assert corrected.breadth_points is not None
         corrected.index_charts[0].points[0].leading_value = 3011
         corrected.breadth_points[0].down = 13
         changed = intraday.notification(corrected, self.data)
+        assert changed.index_charts is not None
         self.assertEqual(changed.index_charts[0].points, [])
         self.assertEqual(changed.breadth_points, [])
         self.assertEqual(corrected.index_charts[0].points[0].leading_value, 3011)
@@ -141,10 +146,12 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
             )
         read.assert_called_once_with(self.day)
         self.assertEqual(summary.indexes[0].points, [])
+        assert price.kind == "price"
         self.assertEqual(price.points[0].leading_value, 3020)
         self.assertEqual(breadth.points, archived.breadth.points)
 
     async def test_mismatched_price_day_is_rejected(self):
+        assert self.quote.chart_feed is not None
         self.quote.chart_feed.as_of = self.data.generated_at.replace(day=10)
         with self.assertRaises(HTTPException) as exc:
             await api.intraday("sh000001", self.day, Response())

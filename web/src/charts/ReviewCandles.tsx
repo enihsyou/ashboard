@@ -30,15 +30,21 @@ export function ReviewCandles({ candles: history, selected, onSelect, expanded }
     preferences.stockIndicators.write(next)
   }
 
-  const { candles, indicators } = useMemo(() => stock
-    ? stockChartData(history)
-    : { candles: history, indicators: {} }, [history, stock])
+  const { candles, indicators } = useMemo(() => {
+    const data = stock ? stockChartData(history) : { candles: history, indicators: {} }
+    const offset = history.length - data.candles.length
+    const candles = data.candles.map((candle, index) => {
+      const previous = history[offset + index - 1]?.close
+      const percent = previous ? (candle.close / previous - 1) * 100 : null
+      return { ...candle, percent, changeLabel: `涨跌幅 ${formatDelta(percent, '%')}` }
+    })
+    return { candles, indicators: data.indicators }
+  }, [history, stock])
   const lines = Object.entries(indicators).filter(([name]) => expanded && (name === 'BBI' ? bbi : ma))
   const [preview, setPreview] = useState<string>()
   const viewport = useRef<HTMLDivElement>(null)
   const activeIndex = candles.findIndex(c => c.date === (preview ?? selected))
   const active = candles[activeIndex]
-  const previous = history[history.length - candles.length + activeIndex - 1]?.close
 
   const drag = useRef<{ x: number; left: number } | null>(null)
   const moved = useRef(false)
@@ -114,10 +120,8 @@ export function ReviewCandles({ candles: history, selected, onSelect, expanded }
         <span>高 {formatPrice(active.high)}</span>
         <span>低 {formatPrice(active.low)}</span>
         <span className={tone(active.close - active.open)}>收 {formatPrice(active.close)}</span>
+        <span className={tone(active.percent)}>{active.changeLabel}</span>
         {expanded && 'volume_lots' in active && <>
-          {previous && <span className={tone(active.close - previous)}>
-            {formatDelta((active.close / previous - 1) * 100, '%')}
-          </span>}
           <span>量 {formatInteger(active.volume_lots)} 手</span>
           <span>额 {formatAmount(active.amount)}</span>
         </>}
@@ -157,10 +161,10 @@ export function ReviewCandles({ candles: history, selected, onSelect, expanded }
             delete event.currentTarget.dataset.dragging
           }}
           onPointerLeave={() => setPreview(undefined)} onBlur={() => setPreview(undefined)}>
-          {candles.map(({ date, open, close, high, low }, i) => (
+          {candles.map(({ date, open, close, high, low, changeLabel }, i) => (
             <button key={date} type="button" className={tone(close - open)}
               aria-pressed={date === selected} tabIndex={date === selected ? 0 : -1}
-              aria-label={`${date} 开 ${open} 高 ${high} 低 ${low} 收 ${close}`}
+              aria-label={`${date} 开 ${open} 高 ${high} 低 ${low} 收 ${close} ${changeLabel}`}
               onPointerEnter={event => { if (event.pointerType === 'mouse') setPreview(date) }}
               onFocus={() => setPreview(date)}
               onKeyDown={event => {
