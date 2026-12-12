@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, time
 from math import isfinite
 from threading import Event
@@ -97,6 +98,19 @@ class EltdxSource:
         if section not in self._mainland:
             self._mainland[section] = TdxClient.from_hosts(timeout=3, probe_hosts=False)
         return self._mainland[section]
+
+    def release_client(self, name: str) -> None:
+        # Each connected TdxClient keeps a runtime thread ticking even when idle.
+        client = self._mainland.pop(name, None)
+        if client is not None:
+            request("close", client.close)
+
+    @contextmanager
+    def _one_off_client(self, name: str) -> Iterator[TdxClient]:
+        try:
+            yield self._tdx_client(name)
+        finally:
+            self.release_client(name)
 
     def _mac_client(self, section: str) -> MacClient:
         if section not in self._mac:
@@ -210,13 +224,13 @@ class EltdxSource:
         cached = self._previous_turnover
         if cached and cached[0] == trade_date:
             return cached[1]
-        client = self._tdx_client("previous turnover")
-        series = request(
-            "previous turnover",
-            lambda: client.bars.get(
-                MARKET_INDEX, period="1min", kind="index", count=500
-            ),
-        )
+        with self._one_off_client("previous turnover") as client:
+            series = request(
+                "previous turnover",
+                lambda: client.bars.get(
+                    MARKET_INDEX, period="1min", kind="index", count=500
+                ),
+            )
         if series is None:
             return None
         older = [bar for bar in series.bars if bar.time.date() < trade_date]
@@ -335,9 +349,8 @@ class EltdxSource:
             ),
         )
         feed = market_feed(now)
-        return with_anomaly_quotes(
-            self._tdx_client("older anomalies"), page, anomaly_stock_names(page), feed
-        )
+        with self._one_off_client("older anomalies") as client:
+            return with_anomaly_quotes(client, page, anomaly_stock_names(page), feed)
 
     def read_anomaly_chart(
         self, trade_date: date, symbol: str
@@ -359,11 +372,11 @@ class EltdxSource:
                 trade_date, datetime.strptime(max(points), "%H:%M").time(), SHANGHAI
             )
             count = minute_bar_count(last, now, count)
-        client = self._tdx_client("anomaly chart")
-        series = request(
-            "anomaly minute bars",
-            lambda: client.bars.get(symbol, period="1min", count=count),
-        )
+        with self._one_off_client("anomaly chart") as client:
+            series = request(
+                "anomaly minute bars",
+                lambda: client.bars.get(symbol, period="1min", count=count),
+            )
         if series is None:
             return None
         for bar in series.bars:

@@ -18,6 +18,8 @@ class MarketSource(Protocol):
         self,
     ) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]: ...
 
+    def release_client(self, name: str) -> None: ...
+
 
 def apply_update(
     snapshot: MarketSnapshot, update: MarketUpdate, index_order: tuple[str, ...]
@@ -129,9 +131,14 @@ class MarketService:
                 if not self._warming:
                     self._warmed.set()
             delay = schedule.delay(loop.time() - started, until_boundary, failed)
+            # A wait longer than the polling interval spans a market break.
+            if delay > interval:
+                await asyncio.to_thread(self.source.release_client, name)
             if delay:
                 with suppress(TimeoutError):
                     await asyncio.wait_for(stop.wait(), timeout=delay)
+
+        await asyncio.to_thread(self.source.release_client, name)
 
     async def _publish(self, update: MarketUpdate) -> None:
         async with self.updated:
