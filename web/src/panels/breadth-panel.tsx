@@ -3,7 +3,7 @@ import { BreadthChart } from '../charts'
 import { BreadthDistribution } from '../charts/BreadthChart'
 import type { Breadth } from '../contract'
 import { copy } from '../copy'
-import { feedLabel, formatInteger } from '../presentation'
+import { formatInteger } from '../presentation'
 import { useNumberFlash } from '../use-number-flash'
 import { Empty, Panel } from './shared'
 
@@ -21,7 +21,7 @@ export function BreadthPanel({ data }: { data?: Breadth }) {
   const bins = data?.bins
   const hasDistribution = Boolean(bins?.length)
   const showDistribution = hasDistribution && Boolean(distribution)
-  const distributionScope = feedLabel(data?.distribution_feed)
+  const feed = showDistribution ? data?.distribution_feed : data?.feed
   const lastPoint = data?.points.at(-1)
   const counts = (
     <>
@@ -56,12 +56,9 @@ export function BreadthPanel({ data }: { data?: Breadth }) {
   }, [showDistribution])
 
   return (
-    <Panel title={copy.breadth.title} feed={data?.feed} delayAsOf={data?.feed.as_of} className="breadth-panel">
+    <Panel title={showDistribution ? '涨跌幅分布' : copy.breadth.title} feed={feed} delayAsOf={feed?.as_of} className="breadth-panel">
       <div
-        className="breadth-summary-anchor"
-        onPointerEnter={(event) => {
-          if (hasDistribution && event.pointerType === 'mouse') setDistribution((open) => open ?? 'hover')
-        }}
+        className="primary-chart"
         onPointerLeave={() => {
           if (!distributionRef.current?.contains(document.activeElement)) {
             setDistribution((open) => open === 'hover' ? undefined : open)
@@ -77,28 +74,25 @@ export function BreadthPanel({ data }: { data?: Breadth }) {
             className="breadth-summary"
             ref={triggerRef}
             aria-description="查看涨跌幅分布"
-            aria-expanded={showDistribution}
+            aria-pressed={distribution === 'pinned'}
+            onPointerEnter={(event) => {
+              if (event.pointerType === 'mouse') setDistribution((open) => open ?? 'hover')
+            }}
             aria-controls={distributionId}
             onClick={() => setDistribution((open) => open === 'pinned' ? undefined : 'pinned')}
           >
             {counts}
           </button>
         ) : <div className="breadth-summary">{counts}</div>}
-        <div id={distributionId} className="breadth-distribution" ref={distributionRef} hidden={!showDistribution}>
-          {showDistribution && bins && (
-            <>
-              <h3>涨跌幅分布</h3>
-              <BreadthDistribution bins={bins} />
-              {distributionScope && distributionScope !== feedLabel(data?.feed) && <p>{distributionScope}</p>}
-            </>
-          )}
+        {data?.sentiment && <p className="sentiment">市场情绪 · {data.sentiment}</p>}
+        <div id={distributionId} className="primary-chart" ref={distributionRef}
+          data-ready={Boolean(data?.points.length || showDistribution)}>
+          {showDistribution && bins
+            ? <BreadthDistribution bins={bins} />
+            : data?.points.length
+              ? <BreadthChart points={data.points} />
+              : <Empty state={data?.points_state} />}
         </div>
-      </div>
-      {data?.sentiment && <p className="sentiment">市场情绪 · {data.sentiment}</p>}
-      <div className="primary-chart">
-        {data?.points.length
-          ? <BreadthChart points={data.points} />
-          : <Empty state={data?.points_state} />}
       </div>
     </Panel>
   )
