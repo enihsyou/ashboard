@@ -40,7 +40,6 @@
 }
 
 .alert-dialog button,
-.alert-dialog select,
 .alert-dialog input {
   color: inherit;
   font: inherit;
@@ -86,7 +85,6 @@
 }
 
 .alert-fields { gap: 10px; }
-.alert-dialog select,
 .alert-number,
 .alert-window,
 .alert-threshold {
@@ -98,8 +96,7 @@
   min-height: 38px;
 }
 
-.alert-dialog select { padding-right: 8px; }
-.alert-dialog :is(select, button, input[type='checkbox']):focus-visible,
+.alert-dialog :is(button, input[type='checkbox']):focus-visible,
 .alert-direction label:has(:focus-visible),
 .alert-number:focus-within,
 .alert-window:focus-within {
