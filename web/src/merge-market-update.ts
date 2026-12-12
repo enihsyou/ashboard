@@ -20,9 +20,9 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: Update): Mar
 
   if (index_charts?.length || index_quotes?.length || hong_kong) {
     const indexes = new Map(snapshot.indexes.map((quote) => [quote.symbol, quote]))
+    // The server already filtered failures. A coalesced update can skip a chart reset.
     for (const chart of index_charts ?? []) {
       const previous = indexes.get(chart.symbol)
-      if (chart.chart_state === 'failed' && previous?.points.length) continue
       indexes.set(chart.symbol, previous ? withChart(previous, chart) : chart)
     }
     for (const quote of index_quotes ?? []) {
