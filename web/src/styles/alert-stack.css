@@ -1,0 +1,50 @@
+.alert-stack {
+  position: fixed;
+  z-index: 30;
+  inset: auto 0 max(18px, env(safe-area-inset-bottom));
+  margin: auto;
+  width: min(410px, calc(100vw - 24px));
+  display: grid;
+  gap: 6px;
+  pointer-events: none;
+}
+.alert-toast {
+  --signal: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 40px 14px 15px;
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--signal) 28%, var(--rule));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--signal) 5%, var(--surface));
+  box-shadow: 0 6px 24px #0002;
+  line-height: 1.5;
+  font-weight: 550;
+  pointer-events: auto;
+}
+.alert-toast[data-direction='up'] { --signal: var(--up); }
+.alert-toast[data-direction='down'] { --signal: var(--down); }
+.alert-toast > svg { flex: none; color: var(--signal); }
+.alert-toast small { display: block; color: var(--warn); }
+.alert-toast button {
+  position: absolute;
+  inset: 5px 5px auto auto;
+  padding: 3px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--muted);
+}
+.alert-toast button:hover { color: var(--ink); }
+.alert-toast button svg { display: block; width: 25px; }
+.alert-toast circle[pathLength] {
+  stroke: var(--signal);
+  stroke-dasharray: 100;
+  animation: alert-countdown 5s linear forwards;
+}
+@keyframes alert-countdown { to { stroke-dashoffset: 100; } }
+@media (prefers-reduced-motion: no-preference) {
+  .alert-toast { animation: alert-arrive .18s ease-out; }
+}
+@keyframes alert-arrive { from { transform: translateY(8px); opacity: 0; } }

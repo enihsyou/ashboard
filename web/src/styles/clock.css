@@ -5,22 +5,53 @@
 }
 
 .market-clock {
-  display: block;
-  width: 100%;
-  padding: 6px 9px;
-  border: 0;
-  border-radius: 6px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px;
   background: var(--surface);
-  color: var(--ink);
-  cursor: pointer;
-  text-align: left;
+}
+
+.clock-display, .clock-brand {
+  grid-area: 1 / 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
 }
 
 .clock-display {
-  display: flex;
   justify-content: space-between;
-  align-items: center;
-  column-gap: 8px;
+}
+
+.clock-brand {
+  opacity: 0;
+  pointer-events: none;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+@media (hover: hover) {
+  .market-clock:hover .clock-display { opacity: 0; }
+  .market-clock:hover .clock-brand { opacity: 1; }
+}
+
+.clock-settings {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin: -3px -5px -3px 0;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: transparent;
+  cursor: pointer;
+}
+
+.clock-settings:is(:hover, [aria-expanded='true']) {
+  color: var(--accent);
+  background: var(--surface-alt);
 }
 
 .clock-time {
@@ -67,21 +98,15 @@
   color: var(--warn);
 }
 
-.clock-brand {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 5px;
-  font-size: 14px;
-  font-weight: 600;
-}
-
 .clock-options {
   position: absolute;
-  inset: 100% auto auto 0;
+  inset: calc(100% + 4px) auto auto 4px;
   z-index: 1;
   width: min(260px, calc(100vw - 28px));
-  padding: 8px 10px;
+  max-height: calc(100svh - 60px);
+  overflow-y: auto;
+  padding: 12px;
+  font-size: 13px;
   border: 1px solid var(--rule);
   border-radius: 9px;
   background: var(--surface);
@@ -92,16 +117,16 @@
 
 .clock-options[data-open='true'] { opacity: 1; visibility: visible; }
 @media (prefers-reduced-motion: no-preference) {
+  .clock-display, .clock-brand { transition: opacity 120ms ease-out; }
   .clock-options { transition: opacity 100ms ease-out, visibility 100ms; }
 }
 
 .clock-options fieldset {
   display: flex;
   gap: 2px;
-  margin: 0 0 6px;
+  margin: 0 0 10px;
   padding: 0;
   border: 0;
-  font-size: 13px;
 }
 
 .clock-options legend {
@@ -110,14 +135,14 @@
   font-size: 12px;
 }
 
-.clock-options label {
+.clock-options fieldset label {
   flex: 1;
   position: relative;
   min-height: 28px;
   cursor: pointer;
 }
 
-.clock-options input {
+.clock-options fieldset input {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -127,7 +152,7 @@
   opacity: 0;
 }
 
-.clock-options label span {
+.clock-options fieldset label span {
   pointer-events: none;
   display: grid;
   min-height: 28px;
@@ -136,16 +161,100 @@
   background: color-mix(in srgb, var(--ink), transparent 95%);
 }
 
-.clock-options input:checked + span {
+.clock-options fieldset input:checked + span {
   background: var(--accent);
   color: var(--surface);
 }
 
-.clock-options input:focus-visible + span {
+.clock-options fieldset input:focus-visible + span {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
-.clock-options label:hover input:not(:checked) + span {
+.clock-options fieldset label:hover input:not(:checked) + span {
   background: var(--rule);
+}
+
+.clock-voice, .clock-speed, .clock-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.clock-voice {
+  border-top: 1px solid var(--rule);
+  padding-block: 12px 8px;
+  cursor: pointer;
+}
+
+input[role='switch'] {
+  appearance: none;
+  flex: none;
+  border: none;
+  width: 34px;
+  margin: 0;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--muted);
+  cursor: pointer;
+}
+
+input[role='switch']::after {
+  content: '';
+  display: block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+input[role='switch']:checked {
+  background: var(--accent);
+}
+
+input[role='switch']:checked::after {
+  transform: translateX(14px);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  input[role='switch']::after { transition: transform 120ms ease-out; }
+}
+
+.clock-speed input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.clock-speed span {
+  color: var(--accent);
+  text-align: end;
+  min-width: 5ch;
+}
+
+.clock-actions {
+  margin-top: 14px;
+}
+
+.clock-actions button {
+  flex: 1;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 6px;
+  color: var(--ink);
+  background: var(--surface-alt);
+  cursor: pointer;
+}
+
+.clock-actions button:first-child {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--accent);
+  font-weight: 550;
+}
+
+.clock-actions button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
 }

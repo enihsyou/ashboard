@@ -1,0 +1,120 @@
+.alert-dialog {
+  width: min(570px, calc(100vw - 24px));
+  max-width: none;
+  max-height: calc(100svh - 24px);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  color: var(--ink);
+  background: var(--surface);
+  box-shadow: 0 12px 42px #0003;
+  font-size: 14px;
+}
+
+.alert-dialog::backdrop { background: #10151f66; }
+
+.alert-dialog header,
+.alert-rule,
+.alert-fields,
+.alert-fields label,
+.alert-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.alert-dialog header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 12px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--rule);
+}
+
+.alert-dialog h2 {
+  margin-right: auto;
+  font-size: 17px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.alert-dialog button,
+.alert-dialog select,
+.alert-dialog input {
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.alert-dialog button {
+  padding: 5px;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.alert-dialog button:hover { background: var(--rule); color: var(--ink); }
+.alert-dialog .alert-remove:hover { color: var(--up); }
+.alert-dialog .alert-close { font-size: 22px; line-height: 1; width: 32px; }
+.alert-body { padding: 0 18px 16px; }
+.alert-rule { padding: 12px 0; }
+.alert-rule + .alert-rule { border-top: 1px solid var(--rule); }
+.alert-rule > :first-child { flex: 1; }
+.alert-rule strong { font-weight: 580; }
+.alert-rule[data-enabled='false'] > div { color: var(--muted); }
+.alert-rule span, .alert-dialog small { color: var(--muted); font-size: 12px; }
+.alert-rule span { display: block; margin-top: 3px; }
+
+.alert-editor {
+  background: var(--surface-alt);
+  border-radius: 8px;
+  padding: 12px;
+  scroll-margin-top: 66px;
+}
+
+.alert-fields { flex-wrap: wrap; gap: 10px 8px; }
+.alert-fields label { gap: 5px; }
+.alert-dialog select, .alert-dialog input[type='number'] {
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+}
+
+.alert-dialog input[type='number'] { width: 6.5em; cursor: text; }
+.alert-dialog input[max='60'] { width: 4em; }
+.alert-actions { margin-top: 10px; justify-content: flex-end; }
+.alert-dialog .alert-save { padding: 7px 13px; background: var(--accent); color: var(--surface); }
+.alert-dialog .alert-save:hover { background: color-mix(in srgb, var(--accent) 90%, var(--ink)); color: var(--surface); }
+.alert-dialog .alert-save:disabled { opacity: .55; cursor: default; }
+
+@media (max-width: 440px) {
+  .alert-dialog header { padding: 10px; }
+  .alert-body { padding: 0 12px 12px; }
+  .alert-rule { gap: 3px; }
+}
+
+.alert-scopes {
+  display: flex;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+}
+
+.alert-scopes button { padding: 5px 16px; }
+.alert-scopes button[aria-pressed='true'] {
+  color: var(--accent);
+  background: var(--surface);
+  box-shadow: 0 1px 4px #0002;
+  font-weight: 600;
+}
+
+.alert-body { padding-top: 12px; }
+.alert-body > .alert-rule { padding-top: 0; flex-wrap: wrap; }
+.alert-body > .alert-rule select { flex-basis: 130px; }

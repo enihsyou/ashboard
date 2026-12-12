@@ -25,7 +25,7 @@ export function MarketClock({ connection }: { connection: 'connecting' | 'connec
   return (
     <>
       <span className="clock-time">
-        <span className="clock-label">北京时间，显示设置</span>
+        <span className="clock-label">北京时间</span>
         <time
           dateTime={iso}
           data-warning={warning?.color}

@@ -3,8 +3,9 @@ import { fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../
 
 export type { WatchStock } from '../stock-catalog'
 
-export function Watchlist({ stocks, onChange }: {
+export function Watchlist({ stocks, onChange, onAlerts }: {
   stocks: WatchStock[]
+  onAlerts: (symbol: string) => void
   onChange: (stocks: WatchStock[]) => void
 }) {
   const [open, setOpen] = useState(false)
@@ -113,6 +114,16 @@ export function Watchlist({ stocks, onChange }: {
       )}
       <ul className="watchlist-selected">{stocks.map((stock) =>
         <li key={stock.symbol}><span className="watched-name">{stock.name}</span><small>{stock.symbol.slice(2)}</small>
+          <button type="button" aria-label={`配置 ${stock.name} 报警`} aria-haspopup="dialog" onClick={() => {
+            setOpen(false)
+            toggle.current?.focus()
+            onAlerts(stock.symbol)
+          }}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0" />
+            </svg>
+          </button>
           <button type="button" aria-label={`删除 ${stock.name}`} onClick={() => onChange(stocks.filter((item) => item.symbol !== stock.symbol))}>×</button></li>,
       )}</ul>
     </div>
