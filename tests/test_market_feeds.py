@@ -4,12 +4,16 @@ import unittest
 from datetime import datetime, timedelta
 from io import StringIO
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
+
+from eltdx import MacClient, TdxClient
 
 from ashboard.models import Feed, MarketUpdate, PricePoint, Quote
 from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
+from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.quotes import domestic_charts
 from ashboard.sources.totals import market_feed
@@ -50,6 +54,7 @@ class MarketFeedTests(unittest.TestCase):
             return_value=StringIO(json.dumps(payload)),
         ):
             funding = read_funding(NOW.date(), NOW)
+        assert funding is not None
         self.assertEqual(funding.feed.as_of, stale)
         self.assertEqual(funding.feed.status, "delayed")
 
@@ -73,13 +78,20 @@ class MarketFeedTests(unittest.TestCase):
         ):
             clock.now.return_value = NOW
             quotes = source._index_quotes()
-        charts = domestic_charts(client, mac, NOW, minute_bars)
+        charts = domestic_charts(
+            cast(TdxClient, client),
+            cast(MacClient, mac),
+            NOW,
+            cast(MinuteBars, minute_bars),
+        )
         snapshot = MarketService(source, "test").snapshot
         snapshot = apply_update(snapshot, MarketUpdate(index_charts=charts), ())
+        assert quotes is not None
         quote = apply_update(snapshot, quotes, ()).indexes[0]
         self.assertEqual(quote.price, 3100)
         self.assertEqual(quote.feed.status, "partial")
         self.assertIsNone(quote.feed.as_of)
+        assert quote.chart_feed is not None
         self.assertEqual(quote.chart_feed.status, "delayed")
         self.assertEqual(quote.chart_feed.as_of, stale)
 
