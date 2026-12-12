@@ -114,13 +114,17 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .carousel-viewport[data-switched='true'] .carousel-slide {
+  .carousel-viewport[data-direction] .carousel-slide {
     animation: carousel-enter 200ms ease-out;
+  }
+
+  .carousel-viewport[data-direction='previous'] .carousel-slide {
+    --carousel-offset: -12px;
   }
 }
 
 @keyframes carousel-enter {
-  from { opacity: .55; transform: translateY(3px); }
+  from { opacity: .55; transform: translateX(var(--carousel-offset, 12px)); }
 }
 
 .index-meta {
