@@ -19,6 +19,8 @@ COPY LICENSE ./
 COPY backend ./backend
 RUN uv sync --locked --no-dev --no-editable
 COPY --from=frontend /build/web/dist ./web/dist
-ENV ASHBOARD_WEB_DIST=/app/web/dist
+ENV ASHBOARD_WEB_DIST=/app/web/dist \
+    ASHBOARD_CACHE_DIR=/data/ashboard-cache
+VOLUME /data
 EXPOSE 8000
 CMD ["/app/.venv/bin/uvicorn", "ashboard.app:app", "--host", "0.0.0.0", "--port", "8000"]

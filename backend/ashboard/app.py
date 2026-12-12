@@ -19,9 +19,13 @@ from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
 from ashboard.sources.unusual import MAX_OFFSET
 
-source = EltdxSource()
+cache_dir = Path(environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))
+source = EltdxSource(cache_dir=cache_dir)
 market = MarketService(
-    source, "eltdx", (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1])
+    source,
+    "eltdx",
+    (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1]),
+    cache_dir=cache_dir,
 )
 anomaly_history_lock = asyncio.Lock()
 anomaly_chart_lock = asyncio.Lock()
@@ -127,10 +131,18 @@ async def market_subscription() -> AsyncIterator[None]:
 )
 async def events() -> AsyncIterator[ServerSentEvent]:
     current = market.snapshot
+    trade_date = current.trade_date
     revision = market.revision
     yield ServerSentEvent(raw_data=current.model_dump_json(), event="snapshot")
     while True:
         revision, update = await market.after(revision)
+        # A new session also clears fields that incremental events cannot reset.
+        if market.snapshot.trade_date != trade_date:
+            trade_date = market.snapshot.trade_date
+            yield ServerSentEvent(
+                raw_data=market.snapshot.model_dump_json(), event="snapshot"
+            )
+            continue
         yield ServerSentEvent(
             raw_data=update.model_dump_json(include=update.model_fields_set),
             event="update",

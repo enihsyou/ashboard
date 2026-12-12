@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from datetime import date, datetime, time
 from math import isfinite
+from pathlib import Path
 from threading import Event
 from time import monotonic
 from typing import cast
@@ -14,6 +16,7 @@ from eltdx.ex.models import ExInstrumentBar
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.models.kline import KlineSeries
+from pydantic import TypeAdapter
 
 from ashboard.models import (
     Anomalies,
@@ -55,12 +58,17 @@ from ashboard.sources.totals import (
 )
 from ashboard.sources.unusual import EventWindow, read_stock_history
 
+log = logging.getLogger(__name__)
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 MARKET_INDEX = "sh880001"
 
 
+_previous_series = TypeAdapter(tuple[date, list[TurnoverPoint]])
+
+
 class EltdxSource:
-    def __init__(self) -> None:
+    def __init__(self, *, cache_dir: Path | None = None) -> None:
+        self._cache_dir = cache_dir
         self._mainland: dict[str, TdxClient] = {}
         self._mac: dict[str, MacClient] = {}
         self._external: dict[str, ExTdxClient] = {}
@@ -233,6 +241,16 @@ class EltdxSource:
         cached = self._previous_turnover
         if cached and cached[0] == trade_date:
             return cached[1]
+        path = self._cache_dir / "previous-turnover.json" if self._cache_dir else None
+        if path:
+            try:
+                cached_date, points = _previous_series.validate_json(path.read_bytes())
+            except (OSError, ValueError):
+                pass
+            else:
+                if cached_date == trade_date and points:
+                    self._previous_turnover = trade_date, points
+                    return points
         with self._one_off_client("previous turnover") as client:
             series = request(
                 "previous turnover",
@@ -253,6 +271,16 @@ class EltdxSource:
         prior = [bar for bar in older if bar.time.date() == previous_date]
         points = turnover_points([], prior)
         self._previous_turnover = trade_date, points
+        if path:
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                temporary = path.with_suffix(".tmp")
+                temporary.write_bytes(
+                    _previous_series.dump_json(self._previous_turnover)
+                )
+                temporary.replace(path)
+            except OSError:
+                log.warning("Could not cache previous turnover", exc_info=True)
         return points
 
     def _index_charts(self) -> MarketUpdate | None:

@@ -1,3 +1,5 @@
+from datetime import date
+
 from ashboard.models import Breadth, MarketSnapshot, MarketUpdate, Quote
 
 
@@ -60,6 +62,31 @@ def _merge_breadth(current: Breadth, update: MarketUpdate) -> Breadth:
 def merge_update(
     snapshot: MarketSnapshot, update: MarketUpdate, index_order: tuple[str, ...]
 ) -> tuple[MarketSnapshot, MarketUpdate]:
+    if update.trade_date is not None and snapshot.trade_date not in {
+        None,
+        update.trade_date,
+    }:
+        session = date.fromisoformat(update.trade_date)
+        indexes = []
+        for quote in snapshot.indexes:
+            chart_day = (
+                quote.chart_feed.as_of.date()
+                if quote.chart_feed and quote.chart_feed.as_of
+                else None
+            )
+            if quote.symbol.startswith(("sh", "sz", "bj")) and chart_day != session:
+                quote = quote.model_copy(
+                    update={"points": [], "chart_state": "loading", "chart_feed": None}
+                )
+            indexes.append(quote)
+        changed_session: dict[str, object] = {"indexes": indexes}
+        for field in ("breadth", "turnover", "funding", "rankings"):
+            section = getattr(snapshot, field)
+            if section.feed.as_of is None or section.feed.as_of.date() != session:
+                changed_session[field] = type(section)()
+        if snapshot.anomalies.trade_date != update.trade_date:
+            changed_session["anomalies"] = type(snapshot.anomalies)()
+        snapshot = snapshot.model_copy(update=changed_session)
     fields = update.model_fields_set & MarketSnapshot.model_fields.keys()
     changed = {field: getattr(update, field) for field in fields}
     if update.index_quotes or update.index_charts or update.hong_kong is not None:

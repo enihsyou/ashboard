@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { TurnoverChart } from '../charts'
 import type { Turnover, TurnoverPoint } from '../contract'
 import { copy } from '../copy'
+import { readPrevious, savePrevious } from '../market-cache'
 import { formatAmount, tone } from '../presentation'
 import { useNumberFlash } from '../use-number-flash'
 import { DelayClock } from './delay-clock'
@@ -11,10 +12,10 @@ const labels = copy.turnoverAndCapital
 const wholeBillions = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
 
 export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tradeDate?: string | null }) {
-  const [previous, setPrevious] = useState<{ date: string; points: TurnoverPoint[] }>()
+  const [previous, setPrevious] = useState(() => readPrevious(tradeDate))
 
   useEffect(() => {
-    if (!tradeDate) return
+    if (!tradeDate || previous?.date === tradeDate) return
     const request = new AbortController()
     let retry: number | undefined
     let attempts = 0
@@ -24,7 +25,9 @@ export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tr
         .then(async (response) => {
           if (!response.ok) throw new Error('Previous turnover unavailable')
           const points = await response.json() as TurnoverPoint[]
-          if (!request.signal.aborted) setPrevious({ date: tradeDate, points })
+          if (request.signal.aborted) return
+          savePrevious(tradeDate, points)
+          setPrevious({ date: tradeDate, points })
         })
         .catch(() => {
           if (!request.signal.aborted && attempts < 3) retry = window.setTimeout(load, 15_000)
@@ -35,7 +38,7 @@ export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tr
       request.abort()
       window.clearTimeout(retry)
     }
-  }, [tradeDate])
+  }, [tradeDate, previous?.date])
 
   const points = new Map<string, TurnoverPoint>()
   if (previous && previous.date === tradeDate) {
