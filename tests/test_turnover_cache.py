@@ -1,8 +1,11 @@
 import unittest
 from datetime import datetime, timedelta
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
+
+from eltdx import TdxClient
 
 from ashboard.sources.eltdx import MARKET_INDEX, EltdxSource
 from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
@@ -47,8 +50,9 @@ class TurnoverCacheTests(unittest.TestCase):
             ]
         )
         source = EltdxSource()
-        source._mainland["previous turnover"] = client
+        source._mainland["previous turnover"] = cast(TdxClient, client)
         points = source.read_previous_turnover(today)
+        assert points is not None
         self.assertTrue(client.closed)
         self.assertNotIn("previous turnover", source._mainland)
         self.assertEqual(
@@ -63,14 +67,16 @@ class TurnoverCacheTests(unittest.TestCase):
         last = SimpleNamespace(time=now - timedelta(minutes=1), close=2)
         client = BarsClient([first, last])
         cache = MinuteBars()
-        cache.read(client, MARKET_INDEX, count=240)
+        cache.read(cast(TdxClient, client), MARKET_INDEX, count=240)
         replacement = SimpleNamespace(time=last.time, close=3)
         client.rows = [first, replacement, SimpleNamespace(time=now, close=4)]
-        result = cache.read(client, MARKET_INDEX, count=240)
+        result = cache.read(cast(TdxClient, client), MARKET_INDEX, count=240)
         self.assertEqual([bar.close for bar in result], [1, 3, 4])
         self.assertLess(client.calls[-1][1], 240)
         client.rows = []
-        self.assertIs(cache.read(client, MARKET_INDEX, count=240), result)
+        self.assertIs(
+            cache.read(cast(TdxClient, client), MARKET_INDEX, count=240), result
+        )
 
     def test_gap_counts_exclude_recess_and_request_full_window_on_rollover(self):
         zone = ZoneInfo("Asia/Shanghai")
@@ -91,15 +97,17 @@ class TurnoverCacheTests(unittest.TestCase):
             ]
         )
         source = EltdxSource()
-        source._tdx_client = lambda _: client
+        self.enterContext(patch.object(source, "_tdx_client", return_value=client))
         with patch("ashboard.sources.eltdx.monotonic", side_effect=[0, 31, 31, 32]):
             first = source.read_anomaly_chart(stamp.date(), "sh600519")
+            assert first is not None
             self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(client.calls, [("sh600519", 240)])
             client.rows[-1] = SimpleNamespace(
                 time=stamp + timedelta(minutes=1), close=3
             )
             refreshed = source.read_anomaly_chart(stamp.date(), "sh600519")
+            assert refreshed is not None
             self.assertEqual([point.price for point in refreshed], [1, 3])
             self.assertIs(
                 source.read_anomaly_chart(stamp.date(), "sh600519"), refreshed
@@ -107,6 +115,7 @@ class TurnoverCacheTests(unittest.TestCase):
             self.assertEqual(len(client.calls), 2)
 
         prior = source.read_anomaly_chart(stamp.date() - timedelta(days=1), "sh600519")
+        assert prior is not None
         self.assertEqual([point.price for point in prior], [90])
 
 

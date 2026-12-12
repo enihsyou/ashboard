@@ -6,12 +6,14 @@ from datetime import date, datetime, time
 from math import isfinite
 from threading import Event
 from time import monotonic
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.ex.models import ExInstrumentBar
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
+from eltdx.models.kline import KlineSeries
 
 from ashboard.models import (
     Anomalies,
@@ -233,7 +235,11 @@ class EltdxSource:
             )
         if series is None:
             return None
-        older = [bar for bar in series.bars if bar.time.date() < trade_date]
+        older = [
+            bar
+            for bar in cast(KlineSeries, series).bars
+            if bar.time.date() < trade_date
+        ]
         if not older:
             return None
         previous_date = max(bar.time.date() for bar in older)
@@ -379,7 +385,7 @@ class EltdxSource:
             )
         if series is None:
             return None
-        for bar in series.bars:
+        for bar in cast(KlineSeries, series).bars:
             if bar.time.date() == trade_date and isfinite(bar.close) and bar.close > 0:
                 label = bar.time.strftime("%H:%M")
                 points[label] = PricePoint(time=label, price=bar.close)

@@ -1,7 +1,8 @@
 from datetime import datetime, time
+from typing import cast
 
 from eltdx import TdxClient
-from eltdx.models.kline import KlineBar
+from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.schedule import MAINLAND
 
@@ -38,7 +39,10 @@ class MinuteBars:
         if previous:
             last = previous[-1].time
             requested = minute_bar_count(last, datetime.now(last.tzinfo), count)
-        series = client.bars.get(symbol, period="1min", kind="index", count=requested)
+        series = cast(
+            KlineSeries,
+            client.bars.get(symbol, period="1min", kind="index", count=requested),
+        )
         if not series.bars:
             return previous
         merged = {bar.time: bar for bar in previous}

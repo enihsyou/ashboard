@@ -1,5 +1,6 @@
 import asyncio
 import unittest
+from collections.abc import Callable
 from threading import Event
 from unittest.mock import patch
 
@@ -16,7 +17,7 @@ class SampleSource:
         self.release = Event()
         self.release.set()
 
-    def collectors(self):
+    def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
         return {"index quotes": (3600, self.read)}
 
     def release_client(self, name):
@@ -96,6 +97,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(self.source.started.get(), 1)
             await asyncio.wait_for(self.market.after(0), 1)
             await asyncio.wait_for(self.market._warmed.wait(), 1)
+            assert self.market._worker is not None
             await asyncio.wait_for(asyncio.shield(self.market._worker), 1)
             await self.request("/api/snapshot", receive, send)
             self.assertEqual(messages[0]["status"], 200)
@@ -108,6 +110,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.source.started.get(), 1)
         await asyncio.wait_for(self.market.after(0), 1)
         worker = self.market._worker
+        assert worker is not None
 
         second, disconnect_second = await self.connect(block_send=True)
         self.assertIn(b"2026-12-11", second)
@@ -132,6 +135,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             with self.market.subscribe():
                 name = await asyncio.wait_for(self.source.released.get(), 1)
                 self.assertEqual(name, "index quotes")
+                assert self.market._worker is not None
                 self.assertFalse(self.market._worker.done())
 
     async def test_client_connecting_during_warmup_shares_collector(self):
@@ -139,6 +143,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         async with app.router.lifespan_context(app):
             await asyncio.wait_for(self.source.started.get(), 1)
             worker = self.market._worker
+            assert worker is not None
             _, disconnect = await self.connect()
             self.assertIs(self.market._worker, worker)
             self.source.release.set()
