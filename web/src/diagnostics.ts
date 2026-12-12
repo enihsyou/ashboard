@@ -95,7 +95,8 @@ function recordRequest(method: string, url: string) {
   const { snapshot } = store
   const path = url.split('?')[0]!
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
-    .replace(/\/[^/]+(?=\/(?:candles|chart)$)/, '/{symbol}')
+    .replace(/\/[^/]+(?=\/candles$)/, '/{symbol}')
+    .replace(/^\/api\/intraday\/[^/]+$/, '/api/intraday/{symbol}')
     .replace(/^(\/api\/alert-preview\/\{trade_date\}\/)[^/]+$/, '$1{symbol}')
   const route = method + ' ' + path
   const count = snapshot.requests[route] ?? 0

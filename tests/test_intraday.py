@@ -1,0 +1,151 @@
+import asyncio
+import json
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+
+from fastapi import HTTPException, Response
+
+from ashboard import app as api
+from ashboard import intraday
+from ashboard.models import (
+    Breadth,
+    BreadthPoint,
+    Feed,
+    MarketSnapshot,
+    MarketUpdate,
+    PricePoint,
+    Quote,
+)
+from ashboard.schedule import SHANGHAI
+
+
+class IntradayTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        now = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
+        self.day = now.date()
+        self.quote = Quote(
+            symbol="sh000001",
+            name="上证指数",
+            previous_close=3000,
+            chart_feed=Feed(as_of=now),
+            chart_state="ready",
+            points=[
+                PricePoint(
+                    time="10:00", price=3010, amount=20, momentum=1, leading_value=3009
+                )
+            ],
+        )
+        self.data = MarketSnapshot(
+            source="test",
+            generated_at=now,
+            trade_date=self.day.isoformat(),
+            indexes=[
+                self.quote,
+                Quote(symbol="HZ5017", name="恒生科技", points=self.quote.points),
+            ],
+            breadth=Breadth(
+                points=[BreadthPoint(time="10:00", up=10, down=12)],
+                points_state="ready",
+            ),
+        )
+        self.enterContext(patch.object(api.market, "snapshot", self.data))
+
+    async def test_snapshot_and_stream_leave_series_to_dated_endpoint(self):
+        summary = await api.snapshot()
+        self.assertEqual(summary.indexes[0].points, [])
+        self.assertEqual(summary.breadth.points, [])
+        self.assertTrue(summary.indexes[1].points)
+        stream = api.events()
+        self.addAsyncCleanup(stream.aclose)
+        self.assertEqual(
+            json.loads((await anext(stream)).raw_data), summary.model_dump(mode="json")
+        )
+        price = await api.intraday("sh000001", self.day, Response())
+        counts = await api.intraday("breadth", self.day, Response())
+        self.assertEqual(price.kind, "price")
+        self.assertEqual(price.previous_close, 3000)
+        self.assertEqual(price.points, self.quote.points)
+        self.assertEqual(counts.kind, "breadth")
+        self.assertEqual(counts.points[0].up, 10)
+
+    async def test_cursor_replaces_open_minute_and_rechecks_retained_prefix(self):
+        async def read(cursor=None):
+            return await api.intraday(
+                self.quote.symbol, self.day, Response(), cursor=cursor
+            )
+
+        points = self.quote.points
+        points.append(PricePoint(time="10:01", price=3012))
+        chart = await read()
+        self.assertIsNone(chart.replace_from)
+        for price in (3013, 3014):
+            points[-1].price = price
+            chart = await read(chart.cursor)
+            self.assertEqual(chart.replace_from, 1)
+            self.assertEqual(chart.points, points[1:])
+
+        points.append(PricePoint(time="10:02", price=3015))
+        chart = await read(chart.cursor)
+        self.assertEqual(chart.replace_from, 1)
+        self.assertEqual(chart.points, points[1:])
+        points[0].leading_value = 3011
+        full = await read(chart.cursor)
+        self.assertIsNone(full.replace_from)
+        self.assertEqual(full.points, points)
+        points.pop()
+        for cursor in (full.cursor, "99999999999.bad", "invalid"):
+            self.assertIsNone((await read(cursor)).replace_from)
+
+    async def test_breadth_cursor_is_scoped_to_trade_day_and_process(self):
+        async def read(cursor=None):
+            return await api.intraday("breadth", self.day, Response(), cursor=cursor)
+
+        chart = await read()
+        self.data.breadth.points[0].down += 1
+        self.assertEqual((await read(chart.cursor)).replace_from, 0)
+        price = await api.intraday(self.quote.symbol, self.day, Response())
+        self.assertIsNone((await read(price.cursor)).replace_from)
+        with patch.object(intraday, "_cursor_key", b"restarted"):
+            self.assertIsNone((await read(chart.cursor)).replace_from)
+        self.day = self.day.replace(day=10)
+        self.data.trade_date = self.day.isoformat()
+        self.assertIsNone((await read(chart.cursor)).replace_from)
+
+    def test_same_minute_correction_notifies_only_changed_charts(self):
+        update = MarketUpdate(
+            index_charts=[self.quote], breadth_points=self.data.breadth.points
+        )
+        same = intraday.notification(update, self.data)
+        self.assertFalse(same.index_charts)
+        self.assertNotIn("breadth_points", same.model_fields_set)
+        corrected = update.model_copy(deep=True)
+        corrected.index_charts[0].points[0].leading_value = 3011
+        corrected.breadth_points[0].down = 13
+        changed = intraday.notification(corrected, self.data)
+        self.assertEqual(changed.index_charts[0].points, [])
+        self.assertEqual(changed.breadth_points, [])
+        self.assertEqual(corrected.index_charts[0].points[0].leading_value, 3011)
+
+    async def test_review_reuses_one_batch_even_when_selected_day_is_live(self):
+        archived = self.data.model_copy(deep=True)
+        archived.indexes[0].points[0].leading_value = 3020
+        with (
+            patch.object(intraday, "_reviews", {}),
+            patch.object(intraday, "review", return_value=archived) as read,
+        ):
+            summary, price, breadth = await asyncio.gather(
+                api.review_snapshot(self.day, Response()),
+                api.intraday("sh000001", self.day, Response(), review=True),
+                api.intraday("breadth", self.day, Response(), review=True),
+            )
+        read.assert_called_once_with(self.day)
+        self.assertEqual(summary.indexes[0].points, [])
+        self.assertEqual(price.points[0].leading_value, 3020)
+        self.assertEqual(breadth.points, archived.breadth.points)
+
+    async def test_mismatched_price_day_is_rejected(self):
+        self.quote.chart_feed.as_of = self.data.generated_at.replace(day=10)
+        with self.assertRaises(HTTPException) as exc:
+            await api.intraday("sh000001", self.day, Response())
+        self.assertEqual(exc.exception.status_code, 404)

@@ -10,8 +10,8 @@ test('counts requests, SSE reconnections and incoming events independently', asy
   globalThis.EventSource = class extends EventTarget {}
   t.after(() => { globalThis.EventSource = EventSource })
 
-  await fetchApi('/api/anomalies/2026-12-10/sh600000/chart')
-  await fetchApi('/api/anomalies/2026-12-11/sz000001/chart?unused=1')
+  await fetchApi('/api/intraday/sh600000?date=2026-12-10')
+  await fetchApi('/api/intraday/sz000001?date=2026-12-11')
   await fetchApi('/api/speech', { method: 'POST' })
   const quotes = openApiStream('/api/alert-quotes?symbols=sh600000', 'message')
   const market = openApiStream('/api/events', 'snapshot', 'update')
@@ -22,7 +22,7 @@ test('counts requests, SSE reconnections and incoming events independently', asy
   market.dispatchEvent(new MessageEvent('snapshot'))
   market.dispatchEvent(new MessageEvent('update'))
   market.dispatchEvent(new MessageEvent('update'))
-  assert.equal(getDiagnostics().requests['GET /api/anomalies/{trade_date}/{symbol}/chart'], 2)
+  assert.equal(getDiagnostics().requests['GET /api/intraday/{symbol}'], 2)
   assert.equal(getDiagnostics().requests['POST /api/speech'], 1)
   assert.equal(getDiagnostics().requests['GET /api/alert-quotes'], 2)
   assert.equal(getDiagnostics().requests['GET /api/events'], 1)

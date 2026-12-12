@@ -1,10 +1,11 @@
 import { StockName } from '../StockChart'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
-import type { Anomalies, Anomaly, MarketSnapshot, PricePoint } from '../contract'
+import type { Anomalies, Anomaly, MarketSnapshot, PriceIntraday } from '../contract'
 import { copy } from '../copy'
 import { recordCacheLookup } from '../diagnostics'
 import { fetchJson } from '../fetch-json'
+import { fetchIntraday } from '../intraday'
 import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
@@ -12,14 +13,16 @@ import { Empty, Panel } from './shared'
 import { Watchlist, type WatchStock } from './watchlist'
 
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
-const pendingCharts = new Map<string, Promise<PricePoint[] | undefined>>()
+const pendingCharts = new Map<string, Promise<PriceIntraday | undefined>>()
 
-function loadChart(url: string) {
+function loadChart(symbol: string, day: string, previous?: PriceIntraday) {
+  const url = day + symbol
   const pending = pendingCharts.get(url)
   recordCacheLookup('pendingCharts', !!pending)
   if (pending) return pending
 
-  const request = fetchJson<PricePoint[]>(url)
+  const request = fetchIntraday(symbol, day, { previous })
+    .then(chart => chart.kind === 'price' ? chart : undefined)
     .catch(() => undefined)
     .finally(() => pendingCharts.delete(url))
   pendingCharts.set(url, request)
@@ -34,7 +37,8 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   phase?: MarketSnapshot['phase']
 }) {
   const container = useRef<HTMLDivElement>(null)
-  const [history, setHistory] = useState<PricePoint[] | null>()
+  const baseline = useRef<PriceIntraday | undefined>(undefined)
+  const [history, setHistory] = useState<PriceIntraday['points'] | null>()
   const state = Array.isArray(history) ? 'ready' : history === null ? 'failed' : 'loading'
 
   useEffect(() => {
@@ -42,8 +46,10 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
     let active = true
     let timer: number | undefined
     const refresh = () => {
-      void loadChart(`/api/anomalies/${tradeDate}/${symbol}/chart`).then((result) => {
-        if (active) setHistory((previous) => result ?? previous ?? null)
+      void loadChart(symbol, tradeDate, baseline.current).then((result) => {
+        if (!active) return
+        if (result) baseline.current = result
+        setHistory((previous) => result?.points ?? previous ?? null)
       })
     }
     const observer = new IntersectionObserver(([entry]) => {
@@ -173,7 +179,7 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
           <li key={item.id} data-event-id={item.id} className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}>
             <time dateTime={item.time}>{item.time}</time>
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
-            <AnomalySparkline previousClose={item.quote?.previous_close} name={name}
+            <AnomalySparkline key={data?.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
               symbol={item.symbol} tradeDate={data?.trade_date} phase={phase} />
             <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
               {formatDelta(percent, '%')}

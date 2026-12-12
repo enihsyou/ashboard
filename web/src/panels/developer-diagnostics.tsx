@@ -18,7 +18,7 @@ const endpointLabels: Record<string, string> = {
   'GET /api/review/{trade_date}': '复盘行情',
   'GET /api/alert-quotes': '报警报价订阅',
   'GET /api/alert-preview/{trade_date}/{symbol}': '报警预览',
-  'GET /api/anomalies/{trade_date}/{symbol}/chart': '异动分时',
+  'GET /api/intraday/{symbol}': '分时走势',
   'GET /api/anomalies/{trade_date}/history': '历史异动',
   'GET /api/turnover/{trade_date}/previous': '上日成交额',
   'POST /api/speech': '语音合成',

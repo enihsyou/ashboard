@@ -683,6 +683,71 @@ export interface components {
             /** Amount */
             amount: number;
         };
+        /** PriceIntraday */
+        PriceIntraday: {
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor: string | null;
+            /**
+             * Replace From
+             * @default null
+             */
+            replace_from: number | null;
+            /**
+             * Kind
+             * @default price
+             * @constant
+             */
+            kind: "price";
+            /** Symbol */
+            symbol: string;
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /**
+             * Previous Close
+             * @default null
+             */
+            previous_close: number | null;
+            /** Points */
+            points: components["schemas"]["PricePoint"][];
+        };
+        /** BreadthIntraday */
+        BreadthIntraday: {
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor: string | null;
+            /**
+             * Replace From
+             * @default null
+             */
+            replace_from: number | null;
+            /**
+             * Kind
+             * @default breadth
+             * @constant
+             */
+            kind: "breadth";
+            /**
+             * Symbol
+             * @default breadth
+             * @constant
+             */
+            symbol: "breadth";
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /** Points */
+            points: components["schemas"]["BreadthPoint"][];
+        };
         /**
          * Status
          * @default loading
@@ -729,6 +794,8 @@ export type BreadthDistribution = components["schemas"]["BreadthDistribution"];
 export type MarketUpdate = components["schemas"]["MarketUpdate"];
 export type Candle = components["schemas"]["Candle"];
 export type StockCandle = components["schemas"]["StockCandle"];
+export type PriceIntraday = components["schemas"]["PriceIntraday"];
+export type BreadthIntraday = components["schemas"]["BreadthIntraday"];
 export type Availability = components["schemas"]["Availability"];
 export type Direction = components["schemas"]["Direction"];
 export type LoadState = components["schemas"]["LoadState"];

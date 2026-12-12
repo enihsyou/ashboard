@@ -66,6 +66,26 @@ class BreadthPoint(ResponseModel):
     down: int
 
 
+class Intraday(ResponseModel):
+    cursor: str | None = None
+    replace_from: int | None = None
+
+
+class PriceIntraday(Intraday):
+    kind: Literal["price"] = "price"
+    symbol: str
+    trade_date: date
+    previous_close: float | None = None
+    points: list[PricePoint]
+
+
+class BreadthIntraday(Intraday):
+    kind: Literal["breadth"] = "breadth"
+    symbol: Literal["breadth"] = "breadth"
+    trade_date: date
+    points: list[BreadthPoint]
+
+
 class BreadthBin(ResponseModel):
     label: str
     range: str

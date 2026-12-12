@@ -62,10 +62,21 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
 
     async def chart(self, symbol):
         response = Response()
-        points = await dashboard.anomaly_chart(self.stamp.date(), symbol, response)
+        chart = await dashboard.intraday(symbol, self.stamp.date(), response)
+        points = chart.points
         self.assertEqual(response.headers["Cache-Control"], "private, max-age=30")
         self.assertEqual(points, [PricePoint(time="09:31", price=12)])
         return points
+
+    async def test_stock_cursor_reuses_cached_points(self):
+        day = self.stamp.date()
+        full = await dashboard.intraday("sh600000", day, Response())
+        delta = await dashboard.intraday(
+            "sh600000", day, Response(), cursor=full.cursor
+        )
+        self.assertEqual(delta.replace_from, 0)
+        self.assertEqual(delta.points, full.points)
+        self.assertEqual(self.started.qsize(), 1)
 
     async def test_distinct_fetches_run_concurrently_while_cached_chart_returns(self):
         await self.chart("sh600000")
