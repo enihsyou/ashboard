@@ -10,7 +10,7 @@ import { Empty, Panel } from './shared'
 function BreadthCount({ value, label, tone }: { value?: number | null; label: string; tone: string }) {
   const displayed = formatInteger(value)
   const numberRef = useNumberFlash<HTMLElement>(value, displayed)
-  return <span className={tone}><strong ref={numberRef}>{displayed}</strong><span>{label}</span></span>
+  return <span className={tone}><strong ref={numberRef} data-ready={value != null}>{displayed}</strong><span>{label}</span></span>
 }
 
 export function BreadthPanel({ data }: { data?: Breadth }) {

@@ -23,7 +23,7 @@ export interface Series<T> {
   color: SeriesColor;
   value: (point: T) => number | null;
   dashed?: boolean;
-  revealOnArrival?: boolean;
+  behind?: boolean;
 }
 
 interface SeriesPlotProps<T> {
@@ -70,7 +70,8 @@ export function SeriesPlot<T extends TimedPoint>({
 }: SeriesPlotProps<T>) {
   const { ref, width, height } = usePlotSize();
   const [inspection, setInspection] = useState<Inspection>();
-  const emptyMessage = loadMessage(chartState, "暂无分时", use(StreamFailed));
+  const streamFailed = use(StreamFailed);
+  const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
   const marketTime = timeAxis && marketTimeLayout(timeAxis);
   const showTimeAxis = !!marketTime;
   const showTimeLabels = !hideTimeLabels && (!spark || showTimeAxis);
@@ -225,11 +226,11 @@ export function SeriesPlot<T extends TimedPoint>({
               );
             })}
           </>}
-          {lines.map(({ item, values }) => {
+          {[...lines].sort((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind)).map(({ item, values }) => {
             const { path, marker } = seriesPath(values, x, y);
             if (!marker) return null;
             return (
-              <g key={item.label} className={`charts-${item.color}${item.revealOnArrival ? " charts-series-reveal" : ""}`}>
+              <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
                 <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
                   d={path} />
                 <circle className="charts-marker" {...marker} r={spark ? 1.65 : 2.3} />
@@ -247,7 +248,7 @@ export function SeriesPlot<T extends TimedPoint>({
           )}
         </svg>
       )}
-      {!points.length && <span className="charts-empty" aria-hidden="true">{emptyMessage}</span>}
+      {!points.length && <span className="charts-empty" data-loading={chartState === "loading" && !streamFailed} aria-hidden="true">{emptyMessage}</span>}
       {activePoint && inspection && (
         <ChartTip
           position={inspection.position}
