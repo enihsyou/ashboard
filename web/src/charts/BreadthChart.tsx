@@ -13,12 +13,14 @@ export function BreadthDistribution({ bins }: DistributionProps) {
   const { ref, width, height } = usePlotSize();
   const [active, setActive] = useState<{ index: number; position: TipPosition }>();
   const orderedBins = [...bins].reverse();
-  const left = 36;
-  const right = width - 2;
-  const top = 8;
+  const left = 2;
+  const right = width - left;
+  const top = 17;
   const bottom = height - 17;
   const columnWidth = (right - left) / bins.length;
-  const max = Math.max(1, ...bins.map((bin) => bin.count));
+  const max = Math.max(0, ...orderedBins.map((bin) => bin.count));
+  const peak = orderedBins.findIndex((bin) => bin.count === max);
+  const peakX = left + (peak + 0.5) * columnWidth;
   const activeBin = active ? orderedBins[active.index] : undefined;
   const tickStep = right - left >= 155 ? 5 : 10;
 
@@ -60,18 +62,17 @@ export function BreadthDistribution({ bins }: DistributionProps) {
     >
       {right > left && bottom > top && (
         <svg className="charts-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
-          {[{ value: max, y: top }, { value: 0, y: bottom }].map(({ value, y }) => (
-            <g key={value}>
-              <line className="charts-grid" x1={left} x2={right} y1={y} y2={y} />
-              <text className="charts-tick" x={left - 4} y={y} textAnchor="end" dominantBaseline="central">
-                {floorNumber.format(value)}
-              </text>
-            </g>
-          ))}
+          <line className="charts-grid" x1={left} x2={right} y1={bottom} y2={bottom} />
+          {max > 0 && <>
+            <line className="charts-grid" x1={left} x2={right} y1={top} y2={top} />
+            <text className="charts-tick" x={Math.max(18, Math.min(width - 18, peakX))} y={top - 4} textAnchor="middle">
+              {floorNumber.format(max)}
+            </text>
+          </>}
           {orderedBins.map((bin, index) => {
             const mid = left + (index + 0.5) * columnWidth;
             const size = columnWidth * 0.76;
-            const barHeight = (bin.count / max) * (bottom - top);
+            const barHeight = max ? (bin.count / max) * (bottom - top) : 0;
             const color = bin.direction === "neutral" ? "muted" : bin.direction;
             const label = bin.label.replace("−", "-");
             const axisValue = Number.parseFloat(label);
@@ -79,7 +80,7 @@ export function BreadthDistribution({ bins }: DistributionProps) {
             return (
               <g key={bin.range} className={`charts-${color}`}>
                 {active?.index === index && (
-                  <rect className="charts-bin-highlight" x={mid - columnWidth / 2} y={0} width={columnWidth} height={bottom} />
+                  <rect className="charts-bin-highlight" x={mid - columnWidth / 2} y={top} width={columnWidth} height={bottom - top} />
                 )}
                 <rect className="charts-bin-bar" x={mid - size / 2} y={bottom - barHeight}
                   width={size} height={barHeight} rx={Math.min(1.5, size / 2)} />
