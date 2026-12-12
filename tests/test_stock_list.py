@@ -25,6 +25,23 @@ class StockClient:
 
 
 class StockListTests(unittest.TestCase):
+    def test_search_uses_daily_cache(self):
+        rows = [{"symbol": f"sz0000{i:02d}", "name": f"Bank {i}"} for i in range(10)]
+        rows.append({"symbol": "sh600000", "name": "浦发银行"})
+        with (
+            patch.object(dashboard, "stock_list", None),
+            patch.object(dashboard, "stock_list_date", None),
+            patch.object(
+                dashboard.source, "read_stock_list", return_value=rows
+            ) as read,
+        ):
+            self.assertEqual(asyncio.run(dashboard.stocks()), rows)
+            self.assertEqual(asyncio.run(dashboard.stocks(q="BANK")), rows[:8])
+            self.assertEqual(asyncio.run(dashboard.stocks(q="SZ", limit=3)), rows[:3])
+            self.assertEqual(asyncio.run(dashboard.stocks(q="银行")), rows[-1:])
+            self.assertEqual(asyncio.run(dashboard.stocks(q="missing")), [])
+            self.assertEqual(read.call_count, 1)
+
     def test_source_reads_names_and_releases_client(self):
         source = EltdxSource()
         client = StockClient()
@@ -43,19 +60,20 @@ class StockListTests(unittest.TestCase):
         self.addCleanup(setattr, dashboard, "stock_list_date", saved_date)
         rows = [{"symbol": "sh600000", "name": "浦发银行"}]
         with patch.object(
-            dashboard.source, "read_stock_list", side_effect=[None, rows]
+            dashboard.source, "read_stock_list", side_effect=[None, [], rows]
         ) as read:
-            with self.assertRaises(HTTPException) as error:
-                asyncio.run(dashboard.stocks())
-            self.assertEqual(error.exception.status_code, 503)
+            for _ in range(2):
+                with self.assertRaises(HTTPException) as error:
+                    asyncio.run(dashboard.stocks())
+                self.assertEqual(error.exception.status_code, 503)
             self.assertEqual(asyncio.run(dashboard.stocks()), rows)
             self.assertEqual(asyncio.run(dashboard.stocks()), rows)
-            self.assertEqual(read.call_count, 2)
+            self.assertEqual(read.call_count, 3)
             dashboard.stock_list_date = date.today() - timedelta(days=1)
             read.side_effect = None
             read.return_value = rows
             self.assertEqual(asyncio.run(dashboard.stocks()), rows)
-            self.assertEqual(read.call_count, 3)
+            self.assertEqual(read.call_count, 4)
 
 
 if __name__ == "__main__":

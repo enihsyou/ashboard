@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../stock-catalog'
 
-export type WatchStock = { symbol: string; name: string }
+export type { WatchStock } from '../stock-catalog'
 
 export function Watchlist({ stocks, onChange }: {
   stocks: WatchStock[]
@@ -9,7 +10,8 @@ export function Watchlist({ stocks, onChange }: {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
   const [catalog, setCatalog] = useState<WatchStock[]>()
-  const [failed, setFailed] = useState(false)
+  const [remote, setRemote] = useState<{ term: string; rows: WatchStock[] | null }>()
+  const [retry, setRetry] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const container = useRef<HTMLDivElement>(null)
@@ -23,25 +25,34 @@ export function Watchlist({ stocks, onChange }: {
     return () => document.removeEventListener('pointerdown', close)
   }, [open])
 
-  async function loadStocks() {
-    setFailed(false)
-    try {
-      const response = await fetch('/api/stocks')
-      if (!response.ok) throw new Error('Stock list unavailable')
-      setCatalog(await response.json() as WatchStock[])
-    } catch {
-      setFailed(true)
-    }
-  }
+  useEffect(() => {
+    if (!open) return
+    let active = true
+    void loadCatalog().then((rows) => {
+      if (active) setCatalog(rows)
+    })
+    return () => { active = false }
+  }, [open])
 
   const term = query.trim().toLowerCase()
-  const suggestions = useMemo(() => {
-    if (!term || !catalog) return []
-    const selected = new Set(stocks.map((stock) => stock.symbol))
-    return catalog.filter(({ symbol, name }) =>
-      !selected.has(symbol) && (symbol.includes(term) || name.toLowerCase().includes(term)),
-    ).slice(0, 8)
-  }, [catalog, stocks, term])
+  useEffect(() => {
+    if (!open || !term || catalog) return
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => {
+      void fetchStocks(controller.signal, term, stocks.length)
+        .then((rows) => setRemote({ term, rows }))
+        .catch(() => {
+          if (!controller.signal.aborted) setRemote({ term, rows: null })
+        })
+    }, 100)
+    return () => {
+      window.clearTimeout(timer)
+      controller.abort()
+    }
+  }, [open, term, catalog, stocks.length, retry])
+
+  const rows = catalog ?? (remote?.term === term ? remote.rows : undefined)
+  const suggestions = useMemo(() => term && rows ? stockSuggestions(rows, stocks, term) : [], [rows, stocks, term])
 
   function add(stock: WatchStock) {
     onChange([...stocks, stock])
@@ -57,8 +68,11 @@ export function Watchlist({ stocks, onChange }: {
   }}>
     <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置自选股" aria-expanded={open}
       onClick={() => {
+        if (!open) {
+          setCatalog(undefined)
+          setRemote(undefined)
+        }
         setOpen(!open)
-        if (!open) void loadStocks()
       }}>
       <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
         strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -74,9 +88,11 @@ export function Watchlist({ stocks, onChange }: {
         if (event.key === 'Enter' && suggestions[0]) add(suggestions[0])
       }} placeholder="输入代码或名称" value={query}
         onChange={(event) => setQuery(event.target.value)} />
-      {failed ? <button className="watchlist-retry" type="button" onClick={() => { void loadStocks() }}>加载失败，点击重试</button>
-        : !catalog ? <span className="watchlist-hint">正在加载股票列表…</span>
-          : term && !suggestions.length ? <span className="watchlist-hint">没有匹配的股票</span> : null}
+      {rows === null ? <button className="watchlist-retry" type="button" onClick={() => {
+        setRemote(undefined)
+        setRetry(retry + 1)
+      }}>查询失败，点击重试</button>
+        : rows && term && !suggestions.length ? <span className="watchlist-hint">没有匹配的股票</span> : null}
       {suggestions.length > 0 && (
         <ul className="watchlist-results" onKeyDown={(event) => {
           if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
