@@ -1,7 +1,7 @@
 import asyncio
 import logging
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager, suppress
+from collections.abc import AsyncGenerator, Callable, Iterator
+from contextlib import aclosing, contextmanager, suppress
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -60,9 +60,16 @@ class MarketService:
         source_name: str,
         index_order: tuple[str, ...] = (),
         cache_dir: Path | None = None,
+        *,
+        streams: dict[
+            str,
+            Callable[[asyncio.Event, float], AsyncGenerator[MarketUpdate | None, None]],
+        ]
+        | None = None,
     ) -> None:
         self.source = source
         self.index_order = index_order
+        self._streams = streams or {}
         self._cache = SnapshotCache(cache_dir) if cache_dir is not None else None
         self.snapshot = (
             self._cache.load(source_name) if self._cache else None
@@ -147,20 +154,26 @@ class MarketService:
         schedule = _CollectionSchedule(name, interval)
         while not stop.is_set():
             started = loop.time()
-            _, until_boundary = market_schedule(name, datetime.now(UTC))
+            active, until_boundary = market_schedule(name, datetime.now(UTC))
+            stream = self._streams.get(name)
             try:
-                update = await asyncio.to_thread(read)
+                if active and stream is not None:
+                    async with aclosing(
+                        stream(stop, started + until_boundary)
+                    ) as updates:
+                        async for update in updates:
+                            await self._accept(name, update)
+                    failed = False
+                else:
+                    update = await asyncio.to_thread(read)
+                    await self._accept(name, update)
+                    failed = update is not None and update._read_failed
             except Exception:
                 log.exception("Market collection failed: %s", name)
                 failed = True
-            else:
-                failed = update is not None and update._read_failed
-                if update is not None and update.model_fields_set:
-                    await self._publish(update)
-            if name in self._warming:
-                self._warming.remove(name)
-                if not self._warming:
-                    self._warmed.set()
+                await self._accept(name, None)
+            if stop.is_set():
+                break
             delay = schedule.delay(loop.time() - started, until_boundary, failed)
             # A wait longer than the polling interval spans a market break.
             if delay > interval:
@@ -170,6 +183,14 @@ class MarketService:
                     await asyncio.wait_for(stop.wait(), timeout=delay)
 
         await asyncio.to_thread(self.source.release_client, name)
+
+    async def _accept(self, name: str, update: MarketUpdate | None) -> None:
+        if update is not None and update.model_fields_set:
+            await self._publish(update)
+        if name in self._warming:
+            self._warming.remove(name)
+            if not self._warming:
+                self._warmed.set()
 
     async def _publish(self, update: MarketUpdate) -> None:
         async with self.updated:
