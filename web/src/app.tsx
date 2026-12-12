@@ -9,9 +9,11 @@ import { RankingsPanel } from './panels/rankings-panel'
 import { ShanghaiPanel } from './panels/shanghai-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import { useMarketStream } from './use-market-stream'
+import type { WatchStock } from './panels/watchlist'
 
 const themeStorageKey = 'ashboard:theme'
 const layoutStorageKey = 'ashboard:layout'
+const watchlistStorageKey = 'ashboard:watchlist'
 
 function storedTheme(): Theme {
   const saved = window.localStorage.getItem(themeStorageKey)
@@ -36,7 +38,20 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
   const [layout, setLayout] = useState<Layout>(() =>
     window.localStorage.getItem(layoutStorageKey) === 'tv' ? 'tv' : 'auto',
   )
+  const [watchlist, setWatchlist] = useState<WatchStock[]>(() => {
+    try {
+      const saved: unknown = JSON.parse(window.localStorage.getItem(watchlistStorageKey) ?? '[]')
+      return Array.isArray(saved) ? saved.filter((item): item is WatchStock =>
+        item && typeof item.symbol === 'string' && typeof item.name === 'string') : []
+    } catch {
+      return []
+    }
+  })
   const { snapshot, connection } = useMarketStream()
+
+  useEffect(() => {
+    window.localStorage.setItem(watchlistStorageKey, JSON.stringify(watchlist))
+  }, [watchlist])
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -69,13 +84,15 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
     ),
     breadth: <BreadthPanel data={snapshot?.breadth} />,
     funding: <FundingPanel data={snapshot?.funding} />,
-    rankings: <RankingsPanel data={snapshot?.rankings} />,
+    rankings: <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />,
     anomalies: (
       <AnomaliesPanel
         data={snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
           ? undefined : snapshot?.anomalies}
         phase={snapshot?.phase}
+        watchlist={watchlist}
+        onWatchlistChange={setWatchlist}
       />
     ),
   }

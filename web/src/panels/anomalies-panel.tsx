@@ -6,6 +6,7 @@ import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
 import { Empty, Panel } from './shared'
+import { Watchlist, type WatchStock } from './watchlist'
 
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
 const pendingCharts = new Map<string, Promise<PricePoint[] | undefined>>()
@@ -66,17 +67,23 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   )
 }
 
-export function AnomaliesPanel({ data, phase }: { data?: Anomalies; phase?: MarketSnapshot['phase'] }) {
+export function AnomaliesPanel({ data, phase, watchlist, onWatchlistChange }: {
+  data?: Anomalies
+  phase?: MarketSnapshot['phase']
+  watchlist: WatchStock[]
+  onWatchlistChange: (stocks: WatchStock[]) => void
+}) {
   return (
-    <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel">
+    <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
+      headerEnd={<Watchlist stocks={watchlist} onChange={onWatchlistChange} />}>
       {data?.items.length
-        ? <AnomalyList key={data.trade_date} data={data} phase={phase} />
+        ? <AnomalyList key={data.trade_date} data={data} phase={phase} watchlist={watchlist} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )
 }
 
-function AnomalyList({ data, phase }: { data: Anomalies; phase?: MarketSnapshot['phase'] }) {
+function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: MarketSnapshot['phase']; watchlist: WatchStock[] }) {
   const list = useRef<HTMLOListElement>(null)
   const previousIds = useRef<Set<string | undefined> | undefined>(undefined)
   const loadingPage = useRef(false)
@@ -139,12 +146,13 @@ function AnomalyList({ data, phase }: { data: Anomalies; phase?: MarketSnapshot[
         }
       }}>
       {stocks.map((item) => {
+        const watched = watchlist.some((stock) => stock.symbol === item.symbol)
         const percent = item.quote?.change_pct
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
         return (
-          <li key={item.id} data-event-id={item.id} className={eventClasses[item.direction]}>
+          <li key={item.id} data-event-id={item.id} className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}>
             <time dateTime={item.time}>{item.time}</time>
-            <strong title={name}>{name}</strong>
+            <strong className={watched ? 'watched-name' : undefined} title={name}>{name}</strong>
             <AnomalySparkline previousClose={item.quote?.previous_close} name={name}
               symbol={item.symbol} tradeDate={data?.trade_date} phase={phase} />
             <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
