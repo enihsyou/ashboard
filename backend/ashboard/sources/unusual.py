@@ -29,30 +29,60 @@ UP_WORDS = (
     "竞价试买",
     "盘中强势",
 )
-DOWN_WORDS = ("卖出", "下跌", "回落", "跳水", "冲跌", "放量跌", "压盘", "盘中弱势")
-UNUSUAL_LABELS = {0x1D: "急速拉升", 0x1E: "急速下跌"}
+DOWN_WORDS = (
+    "卖出",
+    "下跌",
+    "回落",
+    "跳水",
+    "冲跌",
+    "放量跌",
+    "压盘",
+    "打压",
+    "盘中弱势",
+)
 STOCK_PREFIXES = {0: ("00", "30"), 1: ("60", "68"), 2: ("920", "4", "8")}
+AUCTION_ACTIONS = {0x01: "对倒", 0x02: "拉升", 0x03: "打压"}
+
+
+def describe_unusual(item: UnusualItem, body: bytes, offset: int) -> tuple[str, str]:
+    """补足 eltdx 未解析或解析有误的类型，offset 指向类型负载。"""
+    # gotdx proto/get_unusual.go @ c01a48c3d3da60c1242b8a6ef86c72e018ac5483
+    match item.unusual_type:
+        case 0x10:
+            third, fourth = unpack_from("<ff", body, offset + 5)
+            return item.desc, f"{fourth:.2f}/{third:.2f}"
+        case 0x15:
+            subtype, change, amount = unpack_from("<Bff", body, offset)
+            phase = "竞价" if item.time.hour < 12 else "尾盘"
+            action = AUCTION_ACTIONS.get(subtype, "异动")
+            return f"{phase}{action}", f"{change * 100:.2f}%/{amount:.2f}"
+        case 0x16:
+            (change,) = unpack_from("<f", body, offset + 1)
+            label = "盘中弱势" if change < 0 else "盘中强势"
+            return label, f"{change * 100:.2f}%"
+        case 0x1D | 0x1E:
+            (change,) = unpack_from("<f", body, offset + 1)
+            label = "急速拉升" if item.unusual_type == 0x1D else "急速下跌"
+            return label, f"{change * 100:.2f}%"
+        case _:
+            return item.desc or f"异动类型{item.unusual_type:#04x}", item.value
 
 
 class MarketUnusualCmd(UnusualCmd):
     def parse_response(self, body: bytes) -> list[UnusualItem]:
         rows = super().parse_response(body)
+        # Two bytes for the count, then 32 bytes per row with the payload at byte 15.
         for index, row in enumerate(rows):
-            if row.unusual_type == 0x16:
-                # gotdx reads the signed change after the subtype byte in each 32-byte record.
-                (change,) = unpack_from("<f", body, 2 + index * 32 + 16)
-                rows[index] = replace(
-                    row,
-                    desc="盘中弱势" if change < 0 else "盘中强势",
-                    value=f"{change * 100:.2f}%",
-                )
+            label, value = describe_unusual(row, body, 2 + index * 32 + 15)
+            if (label, value) != (row.desc, row.value):
+                rows[index] = replace(row, desc=label, value=value)
         return rows
 
 
 def direction_of(label: str) -> Direction:
-    if label in ("打开涨停", "封涨停大减"):
+    if label in ("打开涨停", "封涨大减", "封涨停大减"):
         return "down"
-    if label in ("打开跌停", "封跌停大减"):
+    if label in ("打开跌停", "封跌大减", "封跌停大减"):
         return "up"
     if "涨跌停(" in label:
         return "up" if "(涨)" in label else "down"
@@ -73,21 +103,14 @@ def to_event(item: UnusualItem, session: date) -> Anomaly | None:
     else:
         return None
     symbol = f"{MARKET_PREFIXES[item.market]}{item.code}"
-    unknown_label = f"异动类型{item.unusual_type:#04x}"
-    label = item.desc or unknown_label
-    if label == unknown_label:
-        if item.unusual_type == 0x15:
-            label = "竞价异动" if item.time.hour < 12 else "尾盘异动"
-        else:
-            label = UNUSUAL_LABELS.get(item.unusual_type, label)
     return Anomaly(
         id=f"{session.isoformat()}:{symbol}:{item.index}:{item.time.isoformat()}",
         symbol=symbol,
         name=item.name if kind == "stock" else item.name or item.code,
         time=item.time.isoformat(),
         kind=kind,
-        direction=direction_of(label),
-        label=label,
+        direction=direction_of(item.desc),
+        label=item.desc,
         value=item.value or None,
     )
 
