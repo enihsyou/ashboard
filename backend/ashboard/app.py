@@ -20,6 +20,7 @@ from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
 from ashboard.sources.unusual import MAX_OFFSET
+from ashboard.speech import router as speech_router
 
 cache_dir = Path(environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))
 source = EltdxSource(cache_dir=cache_dir)
@@ -51,6 +52,7 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 
 
 app = FastAPI(title="A 股行情看板", version=version("ashboard"), lifespan=lifespan)
+app.include_router(speech_router)
 
 
 @app.get("/api/snapshot", response_model=MarketSnapshot)
