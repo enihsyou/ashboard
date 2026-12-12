@@ -1,3 +1,4 @@
+import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
 import { fetchJson } from './fetch-json.ts'
 
 export type WatchStock = { symbol: string; name: string; addedAt?: string }
@@ -14,14 +15,22 @@ let catalog: { day: number; request: Promise<WatchStock[] | undefined> } | undef
 
 export function loadCatalog(now = Date.now()) {
   const day = Math.floor((now + 8 * 3600_000) / 86_400_000)
-  if (catalog?.day !== day) {
-    const request = fetchStocks().catch(() => {
+  const cached = catalog?.day === day ? catalog.request : undefined
+  recordCacheLookup('stockCatalog', !!cached)
+  if (cached) return cached
+
+  setCacheBytes('stockCatalog', 0)
+  const request = fetchStocks()
+    .then(rows => {
+      if (catalog?.request === request) setCacheBytes('stockCatalog', payloadBytes(JSON.stringify(rows)))
+      return rows
+    })
+    .catch(() => {
       if (catalog?.request === request) catalog = undefined
       return undefined
     })
-    catalog = { day, request }
-  }
-  return catalog.request
+  catalog = { day, request }
+  return request
 }
 
 export function stockSuggestions(rows: WatchStock[], stocks: WatchStock[], term: string) {

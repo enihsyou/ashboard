@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
 import type { Anomalies, Anomaly, MarketSnapshot, PricePoint } from '../contract'
 import { copy } from '../copy'
+import { recordCacheLookup } from '../diagnostics'
 import { fetchJson } from '../fetch-json'
 import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
@@ -15,6 +16,7 @@ const pendingCharts = new Map<string, Promise<PricePoint[] | undefined>>()
 
 function loadChart(url: string) {
   const pending = pendingCharts.get(url)
+  recordCacheLookup('pendingCharts', !!pending)
   if (pending) return pending
 
   const request = fetchJson<PricePoint[]>(url)

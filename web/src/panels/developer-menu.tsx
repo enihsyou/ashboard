@@ -3,6 +3,7 @@ import type { Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
 import type { WatchStock } from '../stock-catalog'
+import { DeveloperDiagnostics } from './developer-diagnostics'
 import '../styles/developer-menu.css'
 
 const modes = ['真实异动', '自选股', '自定义'] as const
@@ -25,12 +26,18 @@ export function DeveloperMenu(props: Props) {
   return <>
     <button className="developer-trigger" type="button" popoverTarget="developer-menu">开发模式</button>
     <section id="developer-menu" popover="auto" className="developer-menu" aria-label="开发模式"
-      onToggle={event => setOpen(event.newState === 'open')}>
+      onToggle={event => {
+        // React also delivers toggle events from the statistics disclosures here.
+        if (event.target === event.currentTarget) setOpen(event.newState === 'open')
+      }}>
       <div className="developer-title">
         <strong>模拟异动</strong>
         <button type="button" popoverTarget="developer-menu" popoverTargetAction="hide" aria-label="关闭开发模式">×</button>
       </div>
-      {open && <Simulator {...props} />}
+      {open && <>
+        <Simulator {...props} />
+        <DeveloperDiagnostics />
+      </>}
       <button className="developer-clear" type="button" onClick={() => {
         // Clear after the market stream flushes its pending snapshot on pagehide.
         window.addEventListener('pagehide', clearMarketCache, { once: true })

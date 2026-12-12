@@ -1,3 +1,5 @@
+import { fetchApi, recordAnnouncement, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
+
 const mp3 = 'audio/mpeg'
 
 function waitFor(target: EventTarget, event: string, signal: AbortSignal) {
@@ -44,6 +46,7 @@ async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<
 
 export class SpeechPlayer {
   private cache = new Map<string, Blob>()
+  private cacheBytes = 0
   private audio?: HTMLAudioElement
   private request?: AbortController
   current?: number
@@ -58,10 +61,26 @@ export class SpeechPlayer {
     this.current = undefined
   }
 
+  dispose() {
+    this.stop()
+    this.cache.clear()
+    this.cacheBytes = 0
+    setCacheBytes('speech', 0)
+  }
+
   private remember(text: string, blob: Blob) {
-    this.cache.delete(text)
-    if (this.cache.size >= 1024) this.cache.delete(this.cache.keys().next().value!)
+    this.forget(text)
+    if (this.cache.size >= 1024) this.forget(this.cache.keys().next().value!)
     this.cache.set(text, blob)
+    this.cacheBytes += blob.size
+    setCacheBytes('speech', this.cacheBytes)
+  }
+
+  private forget(text: string) {
+    const entry = this.cache.get(text)
+    if (!entry) return
+    this.cache.delete(text)
+    this.cacheBytes -= entry.size
   }
 
   async play(id: number, text: string, speed: number) {
@@ -74,9 +93,10 @@ export class SpeechPlayer {
     let url: string | undefined
     try {
       let source: Blob | MediaSource | undefined = this.cache.get(text)
+      recordCacheLookup('speech', !!source)
       let streaming: Promise<void> | undefined
       if (!source) {
-        const response = await fetch('/api/speech', {
+        const response = await fetchApi('/api/speech', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ text }), signal,
         })
@@ -99,13 +119,14 @@ export class SpeechPlayer {
         audio.onended = () => resolve()
         audio.onerror = () => reject(new Error())
         signal.addEventListener('abort', () => resolve(), { once: true })
-        audio.play().catch(reject)
+        audio.play().then(recordAnnouncement, reject)
       })
       await Promise.all([playing, streaming])
     } catch (error) {
       if (signal.aborted) return
       this.stop()
-      this.cache.delete(text)
+      this.forget(text)
+      setCacheBytes('speech', this.cacheBytes)
       return error instanceof DOMException && error.name === 'NotAllowedError'
         ? '请允许此网站自动播放声音' : '语音播报失败'
     } finally {

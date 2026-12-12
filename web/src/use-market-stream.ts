@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { MarketSnapshot } from './contract'
+import { openApiStream } from './diagnostics'
 import { fetchJson } from './fetch-json'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { mergeMarketUpdate } from './merge-market-update'
@@ -13,7 +14,7 @@ export function useMarketStream(enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const request = new AbortController()
-    const events = new EventSource('/api/events')
+    const events = openApiStream('/api/events', 'snapshot', 'update')
     let streamSnapshot: MarketSnapshot | undefined
     let pending: MarketSnapshot | undefined
     let timer: number | undefined
