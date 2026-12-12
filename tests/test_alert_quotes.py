@@ -8,24 +8,32 @@ from ashboard.schedule import SHANGHAI
 
 
 class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
-    async def test_one_batch_per_subscription_tick_and_close_stops_reads(self):
+    async def test_alert_stream_forwards_quotes_and_closes_subscription(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
         current = MarketSnapshot(
             source="test", generated_at=now, phase="open", trade_date="2026-12-11"
         )
         quote = Quote(symbol="sz000001", name="平安银行", price=12)
+        closed = False
+
+        async def updates(symbols, _deadline):
+            nonlocal closed
+            self.assertEqual(symbols, ["sz000001", "sh600000"])
+            try:
+                yield [quote]
+            finally:
+                closed = True
+
         with (
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(
-                dashboard.source, "read_alert_quotes", return_value=[quote]
-            ) as read,
+            patch.object(dashboard.source, "stream_alert_quotes", updates),
         ):
             clock.now.return_value = now
             stream = dashboard.alert_quotes("sz000001,sh600000")
             self.assertEqual((await anext(stream)).data, [quote])
             await stream.aclose()
-            read.assert_called_once_with(["sz000001", "sh600000"])
+            self.assertTrue(closed)
 
     async def test_no_quotes_during_lunch_even_with_an_outdated_phase(self):
         now = datetime(2026, 12, 11, 12, tzinfo=SHANGHAI)
@@ -35,7 +43,7 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(dashboard.source, "read_alert_quotes") as read,
+            patch.object(dashboard.source, "stream_alert_quotes") as read,
             patch.object(dashboard.asyncio, "sleep", side_effect=TimeoutError) as sleep,
         ):
             clock.now.return_value = now

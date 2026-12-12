@@ -2,7 +2,7 @@ import asyncio
 import logging
 import platform
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager, suppress
+from contextlib import aclosing, asynccontextmanager, suppress
 from datetime import date, datetime
 from importlib.metadata import version
 from itertools import islice
@@ -43,6 +43,7 @@ market = MarketService(
     "eltdx",
     (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1]),
     cache_dir=CACHE_DIR,
+    streams={"index quotes": source.stream_index_quotes},
 )
 anomaly_history_lock = asyncio.Lock()
 anomaly_chart_lock = asyncio.Lock()
@@ -186,6 +187,7 @@ async def alert_quotes(
     ],
 ) -> AsyncIterator[ServerSentEvent]:
     codes = symbols.split(",")
+    loop = asyncio.get_running_loop()
     while True:
         now = datetime.now(SHANGHAI)
         active, boundary = market_schedule("alert quotes", now)
@@ -194,8 +196,20 @@ async def alert_quotes(
             and market.snapshot.phase == "open"
             and market.snapshot.trade_date == now.date().isoformat()
         ):
-            quotes = await asyncio.to_thread(source.read_alert_quotes, codes)
-            yield ServerSentEvent(data=quotes)
+            try:
+                async with aclosing(
+                    source.stream_alert_quotes(codes, loop.time() + boundary)
+                ) as updates:
+                    async for quotes in updates:
+                        if quotes:
+                            yield ServerSentEvent(data=quotes)
+            except (EltdxError, OSError) as error:
+                logging.getLogger(__name__).warning(
+                    "eltdx alert quotes unavailable: %s", error
+                )
+            else:
+                continue
+            active, boundary = market_schedule("alert quotes", datetime.now(SHANGHAI))
         await asyncio.sleep(min(15, boundary) if active else boundary)
 
 

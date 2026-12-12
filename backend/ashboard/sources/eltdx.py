@@ -1,8 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import logging
-from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from collections.abc import AsyncGenerator, Callable, Iterator
+from contextlib import aclosing, contextmanager
 from datetime import date, datetime, time
 from math import isfinite
 from pathlib import Path
@@ -33,14 +34,17 @@ from ashboard.models import (
     TurnoverPoint,
 )
 from ashboard.sources.anomaly_quotes import (
+    EXCHANGES,
     anomaly_stock_names,
     stock_quotes,
     with_anomaly_quotes,
 )
+from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
 from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.overseas import read_apac_quote
 from ashboard.sources.quotes import (
+    DOMESTIC_INDEXES,
     SHANGHAI_INDEX,
     domestic_charts,
     domestic_quotes,
@@ -153,6 +157,19 @@ class EltdxSource:
         for quote in quotes:
             quote.feed = feed
         return MarketUpdate(index_quotes=quotes)
+
+    async def stream_index_quotes(
+        self, stop: asyncio.Event, deadline: float
+    ) -> AsyncGenerator[MarketUpdate | None, None]:
+        indexes = {symbol: (name, market) for symbol, name, market in DOMESTIC_INDEXES}
+        async with aclosing(live_quotes(list(indexes), deadline, stop=stop)) as updates:
+            async for records in updates:
+                feed = market_feed(datetime.now(SHANGHAI))
+                quotes = [
+                    quote_from_refresh(row, *indexes[row.full_code], feed)
+                    for row in records
+                ]
+                yield MarketUpdate(index_quotes=quotes) if quotes else None
 
     def _shanghai_funding(self) -> MarketUpdate:
         client = self._mac_client("Shanghai funding")
@@ -383,6 +400,20 @@ class EltdxSource:
                 client, {symbol: symbol for symbol in symbols}, market_feed(now, now)
             )
             return list(quotes.values())
+
+    async def stream_alert_quotes(
+        self, symbols: list[str], deadline: float
+    ) -> AsyncGenerator[list[Quote], None]:
+        async with aclosing(live_quotes(symbols, deadline)) as updates:
+            async for records in updates:
+                now = datetime.now(SHANGHAI)
+                feed = market_feed(now, now)
+                yield [
+                    quote_from_refresh(
+                        row, row.full_code, EXCHANGES[row.full_code[:2]], feed
+                    )
+                    for row in records
+                ]
 
     def read_anomaly_history(
         self, trade_date: date, offsets: tuple[int, ...]

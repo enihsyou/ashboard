@@ -5,7 +5,7 @@ from threading import Event
 from unittest.mock import patch
 
 from ashboard.app import app, events
-from ashboard.models import MarketUpdate
+from ashboard.models import MarketUpdate, Quote
 from ashboard.service import MarketService
 
 
@@ -149,6 +149,32 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(name, "index quotes")
                 assert self.market._worker is not None
                 self.assertFalse(self.market._worker.done())
+
+    async def test_market_open_stream_publishes_index_quote_and_stops_on_disconnect(
+        self,
+    ):
+        quote = Quote(symbol="sh000001", name="上证指数", price=3100)
+        closed = asyncio.Event()
+
+        async def updates(stop, _deadline):
+            try:
+                yield MarketUpdate(index_quotes=[quote])
+                await stop.wait()
+            finally:
+                closed.set()
+
+        market = MarketService(self.source, "test", streams={"index quotes": updates})
+        self.addAsyncCleanup(market.close)
+        with (
+            patch("ashboard.app.market", market),
+            patch("ashboard.service.market_schedule", return_value=(True, 3600)),
+        ):
+            _, disconnect = await self.connect()
+            _, update = await asyncio.wait_for(market.after(0), 1)
+            self.assertEqual(update.index_quotes, [quote])
+            self.assertTrue(self.source.started.empty())
+            await disconnect()
+            await asyncio.wait_for(closed.wait(), 1)
 
     async def test_client_connecting_during_warmup_shares_collector(self):
         self.source.release.clear()
