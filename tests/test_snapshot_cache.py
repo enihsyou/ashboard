@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from ashboard.cache import SnapshotCache
@@ -33,7 +34,10 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
         observed = datetime.combine(today, datetime.min.time(), SHANGHAI).replace(
             hour=10, minute=15
         )
-        with tempfile.TemporaryDirectory() as directory:
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch("ashboard.service.monotonic", return_value=10.0),
+        ):
             path = Path(directory)
             first = MarketService(EmptySource(), "test", cache_dir=path)
             await first._publish(

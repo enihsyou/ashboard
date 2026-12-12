@@ -6,30 +6,7 @@ ashboard 是为家庭局域网设计的 A 股行情看板。看板以上证指�
 
 将鼠标移到左上角的时钟卡片，点击回滚时钟图标，再从上证指数日 K 线中选择一个交易日进行整板复盘。点击「返回实时」退出。点击涨跌速榜、个股异动或自选股列表中的股票名称，可以查看该股的日 K 线及 MA、BBI 指标。
 
-## 快速启动
-
-在仓库根目录选择一种方式启动。默认配置即可查看行情。
-
-### Docker
-
-```sh
-docker build -t ashboard .
-docker run --rm -v ashboard-data:/data -p 127.0.0.1:8000:8000 ashboard
-```
-
-打开 [本机看板](http://127.0.0.1:8000/)。命名卷 `ashboard-data` 会在重建容器后保留缓存。
-
-### 本地开发
-
-需要 Python 3.12、Node.js 22 LTS（22.13 起）或 24 LTS、`uv` 与 `pnpm` 12.23.0。
-
-```sh
-uv sync --locked
-pnpm --dir web install --frozen-lockfile
-pnpm --dir web dev:all
-```
-
-打开 [开发看板](http://localhost:5173/)。修改代码后页面会自动更新，按 `Ctrl+C` 停止。
+[行情报警与语音播报指南](docs/ALERTS.md) · [架构说明](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
 
 ## 界面预览
 
@@ -43,7 +20,30 @@ pnpm --dir web dev:all
 
 点击左上角时钟旁的齿轮切换布局和主题。点击「个股异动」右上角的设置按钮添加自选股。
 
-[行情报警与语音播报指南](docs/ALERTS.md) · [架构说明](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
+## 快速启动
+
+在仓库根目录选择一种方式启动。默认配置即可查看行情。
+
+### Docker
+
+```sh
+docker build -t ashboard .
+docker run --rm -v ashboard-data:/data -p 127.0.0.1:8000:8000 ashboard
+```
+
+打开 [本机看板](http://localhost:8000/)。命名卷 `ashboard-data` 会在重建容器后保留缓存。
+
+### 本地开发
+
+需要 Python 3.12、Node.js 22 LTS（22.13 起）或 24 LTS、`uv` 与 `pnpm` 12.23.0。
+
+```sh
+uv sync --locked
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web dev:all
+```
+
+打开 [开发看板](http://localhost:5173/)。修改代码后页面会自动更新，按 `Ctrl+C` 停止。
 
 ## 使用说明
 
