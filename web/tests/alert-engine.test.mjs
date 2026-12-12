@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertEngine, anomalyNotice } from '../src/alert-engine.ts'
+import { AlertEngine, anomalyNotice, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行' }
@@ -23,7 +23,7 @@ test('only fresh watched stock events speak, with per-label cooldown and no repl
   assert.deepEqual(evaluate(2, [event(2)]), [anomalyNotice(event(2))])
   assert.deepEqual(evaluate(3, [event(3)]), [])
   const down = event(4, { direction: 'down', label: '急速下跌', quote: { change_pct: -1.2 } })
-  assert.deepEqual(evaluate(4, [down]), [{ direction: 'down', text: '平安银行，急速下跌，今日下跌1.20%' }])
+  assert.deepEqual(evaluate(4, [down]), [{ direction: 'down', speech: '注意，平安银行急速下跌！', text: '平安银行，急速下跌，今日下跌1.20%' }])
   assert.deepEqual(evaluate(62, [event(62), event(2), event(-30)]), [anomalyNotice(event(62))])
 })
 
@@ -86,10 +86,10 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
     },
   }, [])
   assert.deepEqual(evaluate(0, 0), [])
-  assert.deepEqual(evaluate(60, 6), [{ text: '大盘主力净流入，近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
+  assert.deepEqual(evaluate(60, 6), [{ speech: '注意，大盘主力资金快速流入！', text: '大盘主力净流入，近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
   assert.deepEqual(evaluate(120, 8), [])
   assert.deepEqual(evaluate(180, -8, 'delayed'), [])
-  assert.deepEqual(evaluate(240, -3), [{ text: '大盘主力净流入，近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
+  assert.deepEqual(evaluate(240, -3), [{ speech: '注意，大盘主力资金快速流出！', text: '大盘主力净流入，近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
 })
 
 test('a new trading day or a modified rule takes a fresh baseline', () => {
@@ -106,4 +106,51 @@ test('a new trading day or a modified rule takes a fresh baseline', () => {
   assert.deepEqual(evaluate(30, 4, { ...gain, threshold: 3 }), [])
   assert.deepEqual(evaluate(45, 0, gain), [])
   assert.deepEqual(evaluate(60, 3, gain, '2026-12-14'), [])
+})
+
+test('index alerts use points for crossings and independent daily percentage thresholds', () => {
+  const engine = new AlertEngine()
+  const index = { symbol: 'sh000001', name: '上证指数', feed: { status: 'live' } }
+  const rules = Object.entries({ above: 3500, below: 3450, gain: 1, loss: 2 }).map(([kind, threshold]) =>
+    ({ ...rule, id: kind, kind, symbol: index.symbol, threshold }))
+  const evaluate = (at, price, pct) => engine.evaluate(rules, [], {
+    ...snapshot(at), indexes: [{ ...index, price, change_pct: pct }],
+  }, []).map(item => item.text)
+  assert.deepEqual(evaluate(0, 3470, 0), [])
+  assert.deepEqual(evaluate(10, 3505, 1.01), ['上证指数，点位上穿3500点，当前3505.00点', '上证指数，今日上涨1.01%'])
+  assert.deepEqual(evaluate(20, 3440, -1.1), ['上证指数，点位下穿3450点，当前3440.00点'])
+  assert.deepEqual(evaluate(25, 3400, -2), ['上证指数，今日下跌2.00%'])
+})
+
+test('stock and index minute rises and falls use separate limits and switches', () => {
+  const engine = new AlertEngine()
+  const index = { symbol: 'sh000001', name: '上证指数', feed: { status: 'live' } }
+  const rules = [stock, index].flatMap(({ symbol }) => [
+    { ...rule, id: symbol + 'rise', kind: 'rise', symbol, threshold: 2, enabled: symbol === stock.symbol },
+    { ...rule, id: symbol + 'fall', kind: 'fall', symbol, threshold: 3 },
+  ])
+  const evaluate = (at, price) => engine.evaluate(rules, [stock], {
+    ...snapshot(at), indexes: [{ ...index, price }],
+  }, [{ ...stock, price, feed: { status: 'live', as_of: iso(at) } }]).map(item => item.text)
+  assert.deepEqual(evaluate(0, 100), [])
+  assert.deepEqual(evaluate(60, 102), ['平安银行，近1分钟上涨2.00%'])
+  assert.deepEqual(evaluate(120, 99.96), [])
+  assert.deepEqual(evaluate(180, 95), ['平安银行，近1分钟下跌4.96%', '上证指数，近1分钟下跌4.96%'])
+})
+
+test('preview uses signed data and resets both price and minute baselines after lunch', () => {
+  const points = ['11:28', '11:29', '11:30', '13:00', '13:01'].map((time, i) =>
+    ({ time, value: [100, 101, 102, 105, 102][i] }))
+  const preview = (kind, threshold, previousClose) => previewRule({ ...rule, kind, threshold }, points, previousClose)
+  assert.deepEqual(preview('above', 101).map(p => p.hit), [false, true, false, false, false])
+  assert.deepEqual(preview('above', 104).filter(p => p.hit), [])
+  assert.deepEqual(preview('gain', 1, 100).map(p => p.value), [0, 1, 2, 5, 2])
+  assert.deepEqual(preview('loss', 1), [])
+  const falls = preview('fall', 2)
+  assert.deepEqual(falls.map(p => p.time), ['11:29', '11:30', '13:01'])
+  assert.deepEqual(falls.map(p => p.hit), [false, false, true])
+  assert.ok(falls[2].value < 0)
+  assert.deepEqual(preview('rise', 1).map(p => p.hit), [true, false, false])
+  const flow = previewRule({ ...rule, kind: 'flow', minutes: 2 }, points.map(p => ({ ...p, value: p.value * 1e8 })))
+  assert.deepEqual(flow, [{ time: '11:30', value: 1, hit: true }])
 })

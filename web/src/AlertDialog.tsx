@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
+import { AlertPlot } from './AlertPlot'
 import type { Rule } from './alert-engine'
+import type { MarketSnapshot, Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
 import './styles/alert-dialog.css'
 
@@ -9,41 +11,46 @@ const indexes = [
   { symbol: 'sz399006', name: '创业板指' },
   { symbol: 'sh000688', name: '科创50' },
 ]
-const conditions = {
-  move: '涨跌幅度达到',
-  flow: '平均变化速度达到',
-  gain: '当日涨幅达到',
-  loss: '当日跌幅达到',
-  above: '股价上穿',
-  below: '股价下穿',
-  anomaly: '个股异动',
+const groups = {
+  price: ['above', 'below'],
+  daily: ['gain', 'loss'],
+  speed: ['rise', 'fall'],
+  flow: ['flow'],
+} as const
+type Group = keyof typeof groups
+type Kind = typeof groups[Group][number]
+const labels = {
+  above: '上穿', below: '下穿', gain: '当日涨幅', loss: '当日跌幅',
+  rise: '涨幅', fall: '跌幅', flow: '净流入变化速度',
+}
+const titles = { price: '价格穿越', daily: '当日涨跌幅', speed: '涨速 / 跌速', flow: '净流入速度' }
+
+function groupOf(kind: Rule['kind']): Group {
+  if (kind === 'above' || kind === 'below') return 'price'
+  if (kind === 'gain' || kind === 'loss') return 'daily'
+  return kind === 'flow' ? 'flow' : 'speed'
 }
 
-function unit(kind: Rule['kind']) {
-  if (kind === 'flow') return '亿/分钟'
-  if (kind === 'above' || kind === 'below') return '元'
-  return '%'
-}
-
-function describe(rule: Rule) {
-  if (rule.kind === 'anomaly') return '个股异动'
-  const period = rule.kind === 'move' || rule.kind === 'flow' ? `近 ${rule.minutes} 分钟` : ''
-  return `${period}${conditions[rule.kind]} ${rule.threshold} ${unit(rule.kind)}`
+function unit(group: Group, market: boolean) {
+  if (group === 'price') return market ? '点' : '元'
+  return group === 'flow' ? '亿/分钟' : '%'
 }
 
 type Props = {
+  snapshot?: MarketSnapshot
   rules: Rule[]
   watchlist: WatchStock[]
-  initialSymbol?: string
+  initialSymbol: string
   onChange: (rules: Rule[]) => void
   onClose: () => void
 }
 
-export function AlertDialog({ rules, watchlist, initialSymbol, onChange, onClose }: Props) {
+export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChange, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [scope, setScope] = useState(initialSymbol ?? '*')
-  const [market, setMarket] = useState(scope === '*')
-  const [editing, setEditing] = useState<Rule>()
+  const [market, setMarket] = useState(initialSymbol === '*')
+  const [index, setIndex] = useState('sh000001')
+  const [stock, setStock] = useState(initialSymbol === '*' ? watchlist[0]?.symbol : initialSymbol)
+  const symbol = market ? index : stock
   useEffect(() => {
     const element = dialog.current!
     element.showModal()
@@ -51,26 +58,13 @@ export function AlertDialog({ rules, watchlist, initialSymbol, onChange, onClose
   }, [])
 
   const global = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === '*')
-  const override = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === scope)
-  const anomaly: Rule = override ?? {
-    id: `anomaly-${scope}`, symbol: scope, kind: 'anomaly',
-    enabled: global?.enabled ?? false, threshold: 0, minutes: 1,
-  }
-  const visible = rules.filter(rule => {
-    const marketRule = rule.kind === 'flow' || indexes.some(index => index.symbol === rule.symbol)
-    return market ? marketRule : !marketRule && rule !== override && (scope === '*' || rule.symbol === scope)
-  })
-  const names = new Map([...indexes, ...watchlist].map(({ symbol, name }) => [symbol, name]))
-  names.set('*', '主力净流入')
-
-  function save(rule: Rule) {
-    const exists = rules.some(item => item.id === rule.id)
-    onChange(exists ? rules.map(item => item.id === rule.id ? rule : item) : [...rules, rule])
-  }
-
-  function remove(rule: Rule) {
-    if (editing?.id === rule.id) setEditing(undefined)
-    onChange(rules.filter(item => item.id !== rule.id))
+  const override = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === stock)
+  function toggleAnomaly(target: string, current: Rule | undefined) {
+    const next: Rule = {
+      id: current?.id ?? 'anomaly-' + target, symbol: target, kind: 'anomaly',
+      enabled: !(current?.enabled ?? global?.enabled), threshold: 0, minutes: 1,
+    }
+    onChange([...rules.filter(rule => rule !== current), next])
   }
 
   return (
@@ -80,115 +74,190 @@ export function AlertDialog({ rules, watchlist, initialSymbol, onChange, onClose
         <header>
           <h2 id="alert-title">配置报警</h2>
           <div className="alert-scopes" role="group" aria-label="报警范围">
-            {['大盘', '个股'].map((label, i) =>
-              <button key={label} aria-pressed={market === (i === 0)} onClick={() => {
-                setMarket(i === 0)
-                setEditing(undefined)
-              }}>{label}</button>)}
+            <button aria-pressed={market} onClick={() => setMarket(true)}>大盘</button>
+            <button aria-pressed={!market} onClick={() => setMarket(false)}>个股</button>
           </div>
           <button className="alert-close" aria-label="关闭报警设置" onClick={onClose}>×</button>
         </header>
         <div className="alert-body">
           {!market && <div className="alert-rule">
-            <select value={scope} aria-label="筛选自选股" onChange={event => {
-              setScope(event.target.value)
-              setEditing(undefined)
-            }}>
-              <option value="*">全部自选股</option>
-              {watchlist.map(stock => <option key={stock.symbol} value={stock.symbol}>{stock.name} · {stock.symbol.slice(2)}</option>)}
-            </select>
-            <strong>{scope === '*' ? '自选股异动' : '个股异动'}</strong>
-            {scope !== '*' && (override
-              ? <button onClick={() => remove(override)}>恢复默认</button>
-              : <small>跟随自选股设置</small>)}
-            <input type="checkbox" role="switch" aria-label={scope === '*' ? '自选股异动' : '个股异动'}
-              checked={anomaly.enabled} onChange={() => save({ ...anomaly, enabled: !anomaly.enabled })} />
+            <strong>自选股异动</strong>
+            <input type="checkbox" role="switch" aria-label="自选股异动"
+              checked={!!global?.enabled} onChange={() => toggleAnomaly('*', global)} />
           </div>}
-          {!market && !watchlist.length ? <p>请先添加自选股</p> :
-          <RuleEditor market={market} key={editing?.id ?? (market ? 'market' : scope)} watchlist={watchlist} scope={scope} editing={editing}
-            onCancel={() => setEditing(undefined)} onSave={rule => {
-              save(rule)
-              setEditing(undefined)
-            }} rules={rules} />}
-          <ul>
-            {visible.map(rule => {
-              const name = names.get(rule.symbol) ?? rule.symbol
-              const label = `${name} ${describe(rule)}`
-              return (
-                <li key={rule.id} className="alert-rule" data-enabled={rule.enabled}>
-                  <div><strong>{name}</strong><span>{describe(rule)}</span></div>
-                  {rule.kind !== 'anomaly' &&
-                    <button aria-label={`编辑 ${label}`} onClick={() => setEditing(rule)}>编辑</button>}
-                  <button className="alert-remove" aria-label={`${rule.kind === 'anomaly' ? '恢复默认' : '删除'} ${label}`} onClick={() => remove(rule)}>
-                    {rule.kind === 'anomaly' ? '恢复默认' : '删除'}
-                  </button>
-                  <input type="checkbox" role="switch" aria-label={label} checked={rule.enabled}
-                    onChange={() => save({ ...rule, enabled: !rule.enabled })} />
-                </li>
-              )
-            })}
-          </ul>
+          {symbol ? <>
+            <div className="alert-target">
+              <select value={symbol} aria-label="监控对象" onChange={event =>
+                market ? setIndex(event.target.value) : setStock(event.target.value)}>
+                {(market ? indexes : watchlist).map(item => {
+                  const count = rules.filter(rule => rule.symbol === item.symbol && rule.kind !== 'anomaly').length
+                  return <option key={item.symbol} value={item.symbol}>
+                    {item.name}{market ? '' : ' · ' + item.symbol.slice(2)}{count ? ' (' + count + ')' : ''}
+                  </option>
+                })}
+              </select>
+              {!market && <>
+                <span>个股异动</span>
+                {override ? <button onClick={() => onChange(rules.filter(rule => rule !== override))}>恢复默认</button>
+                  : <small>跟随自选股</small>}
+                <input type="checkbox" role="switch" aria-label="个股异动"
+                  checked={override?.enabled ?? !!global?.enabled} onChange={() => toggleAnomaly(symbol, override)} />
+              </>}
+            </div>
+            <RulePanel key={symbol + snapshot?.trade_date} {...{ market, symbol, snapshot, rules, onChange }} />
+          </> : <p>请先添加自选股</p>}
         </div>
       </div>
     </dialog>
   )
 }
 
-function RuleEditor({ market, watchlist, scope, editing, rules, onSave, onCancel }: {
-  watchlist: WatchStock[]
-  scope: string
+type PanelProps = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: string; market: boolean }
+
+function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
+  const [group, setGroup] = useState<Group>('price')
+  const [editing, setEditing] = useState<Rule>()
+  const [stock, setStock] = useState<Quote>()
+  const date = snapshot?.trade_date
+  useEffect(() => {
+    if (market || !date) return
+    const controller = new AbortController()
+    fetch('/api/alert-preview/' + date + '/' + symbol, { signal: controller.signal })
+      .then(async response => response.ok ? await response.json() as Quote : undefined)
+      .then(quote => { if (!controller.signal.aborted) setStock(quote) })
+      .catch(() => { if (!controller.signal.aborted) setStock(undefined) })
+    return () => controller.abort()
+  }, [date, market, symbol])
+
+  const quote = market ? snapshot?.indexes.find(item => item.symbol === symbol) : stock
+  const prices = quote?.points.map(({ time, price }) => ({ time, value: price })) ?? []
+  const flow = snapshot?.funding.points.flatMap(({ time, main_net }) =>
+    main_net == null ? [] : [{ time, value: main_net }]) ?? []
+  const visible = rules.filter(rule => rule.kind === 'flow' ? market : rule.kind !== 'anomaly' && rule.symbol === symbol)
+  const editor = useRef<HTMLDivElement>(null)
+
+  return <>
+    <div className="alert-types">
+      {(Object.keys(groups) as Group[]).filter(key => market || key !== 'flow').map(key =>
+        <button key={key} aria-pressed={group === key} onClick={() => {
+          setEditing(undefined)
+          setGroup(key)
+        }}>{key === 'price' && market ? '点位穿越' : titles[key]}</button>)}
+    </div>
+    <div ref={editor} className="alert-editor">
+      <RuleEditor key={editing?.id ?? group} {...{ market, group, editing, rules }}
+        symbol={group === 'flow' ? '*' : symbol} points={group === 'flow' ? flow : prices}
+        previousClose={quote?.previous_close} price={quote?.price ?? prices.at(-1)?.value}
+        onCancel={() => setEditing(undefined)}
+        onSave={next => {
+          onChange([...rules.filter(rule => rule.id !== editing?.id), ...next])
+          setEditing(undefined)
+        }} />
+    </div>
+    <ul>
+      {visible.map(rule => {
+        const type = groupOf(rule.kind)
+        const period = type === 'speed' || type === 'flow' ? '近 ' + rule.minutes + ' 分钟' : ''
+        const label = labels[rule.kind as Kind] + ' ' + rule.threshold + ' ' + unit(type, market)
+        return <li key={rule.id} className="alert-rule" data-enabled={rule.enabled}>
+          <button className="alert-card" aria-label={'编辑 ' + period + label} onClick={() => {
+            setEditing(rule)
+            setGroup(type)
+            editor.current?.scrollIntoView({ block: 'nearest' })
+          }}>
+            <AlertPlot compact rules={[rule]} points={type === 'flow' ? flow : prices} previousClose={quote?.previous_close} />
+            <span>{period && <small>{period}</small>}<strong>{label}</strong></span>
+          </button>
+          <button className="alert-remove" aria-label={'删除 ' + label} onClick={() => {
+            if (editing?.id === rule.id) setEditing(undefined)
+            onChange(rules.filter(item => item !== rule))
+          }}>删除</button>
+          <input type="checkbox" role="switch" aria-label={period + label} checked={rule.enabled}
+            onChange={() => onChange(rules.map(item => item === rule ? { ...rule, enabled: !rule.enabled } : item))} />
+        </li>
+      })}
+    </ul>
+  </>
+}
+
+function RuleEditor({ market, symbol, group, editing, rules, points, previousClose, price, onSave, onCancel }: {
   market: boolean
+  symbol: string
+  group: Group
   editing?: Rule
   rules: Rule[]
-  onSave: (rule: Rule) => void
+  points: { time: string; value: number }[]
+  previousClose?: number | null
+  price?: number
+  onSave: (next: Rule[]) => void
   onCancel: () => void
 }) {
-  const target = market ? 'sh000001' : scope === '*' ? watchlist[0]!.symbol : scope
-  const [symbol, setSymbol] = useState(editing?.symbol ?? target)
-  const [kind, setKind] = useState<Rule['kind']>(editing?.kind ?? 'move')
+  const windowed = group === 'speed' || group === 'flow'
+  const pair = group === 'speed' || group === 'daily'
   const [minutes, setMinutes] = useState(String(editing?.minutes ?? 5))
-  const [threshold, setThreshold] = useState(String(editing?.threshold ?? 1))
-  const windowed = kind === 'move' || kind === 'flow'
-  const duplicate = rules.some(rule => rule.id !== editing?.id && rule.kind === kind &&
-    rule.symbol === symbol && rule.threshold === Number(threshold) && (!windowed || rule.minutes === Number(minutes)))
+  const [linked, setLinked] = useState(pair && !editing)
+  const [values, setValues] = useState<Partial<Record<Kind, string>>>(editing ? { [editing.kind]: String(editing.threshold) } : {})
+  const [selected, setSelected] = useState<readonly Kind[]>(editing ? [editing.kind as Kind] : pair ? groups[group] : [groups[group][0]])
+  function value(kind: Kind) {
+    return values[kind] ?? (group === 'price' ? price?.toFixed(2) ?? '' : '1')
+  }
+  function update(kind: Kind, text: string) {
+    setValues(previous => linked ? Object.fromEntries(groups[group].map(key => [key, text])) : { ...previous, [kind]: text })
+  }
 
-  return (
-    <form className="alert-editor" onSubmit={event => {
-      event.preventDefault()
-      if (duplicate) return
-      onSave({ id: editing?.id ?? String(Date.now()), symbol, kind, minutes: Number(minutes),
-        threshold: Number(threshold), enabled: rules.find(rule => rule.id === editing?.id)?.enabled ?? true })
-    }}>
-      <div className="alert-fields">
-        {(market || scope === '*') && <select aria-label="监控对象" value={symbol} onChange={event => {
-          const value = event.target.value
-          setSymbol(value)
-          setKind(value === '*' ? 'flow' : 'move')
-        }}>
-          {market ? <>
-            {indexes.map(index => <option key={index.symbol} value={index.symbol}>{index.name}</option>)}
-            <option value="*">主力净流入</option>
-          </> : <>
-            {watchlist.map(item => <option key={item.symbol} value={item.symbol}>{item.name} · {item.symbol.slice(2)}</option>)}
-          </>}
-        </select>}
-        {windowed && <label>近<input type="number" aria-label="时间窗口（分钟）" required min="1" max="60"
-          value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
-        {!market && <select aria-label="触发条件" value={kind}
-          onChange={event => setKind(event.target.value as Rule['kind'])}>
-          {(['move', 'gain', 'loss', 'above', 'below'] as const).map(value =>
-            <option key={value} value={value}>{conditions[value]}</option>)}
-        </select>}
-        {market && <span>{conditions[kind]}</span>}
-        <label><input type="number" aria-label="触发阈值" autoFocus={!!editing} required min="0.01" step="0.01"
-          value={threshold} onChange={event => setThreshold(event.target.value)} />{unit(kind)}</label>
-      </div>
-      <div className="alert-actions">
-        {editing && <button type="button" onClick={onCancel}>取消</button>}
-        <button className="alert-save" disabled={duplicate}>
-          {duplicate ? '已添加' : editing ? '保存修改' : '＋ 添加规则'}
-        </button>
-      </div>
-    </form>
-  )
+  const draft: Rule[] = selected.map(kind => ({
+    id: editing?.id ?? 'draft-' + kind, kind, symbol, threshold: Number(value(kind)), minutes: Number(minutes),
+    enabled: rules.find(rule => rule.id === editing?.id)?.enabled ?? true,
+  }))
+  const duplicate = draft.some(next => rules.some(rule => rule.id !== editing?.id &&
+    rule.symbol === symbol && rule.kind === next.kind && rule.threshold === next.threshold &&
+    (!windowed || rule.minutes === next.minutes)))
+  const valid = draft.length > 0 && draft.every(rule => rule.threshold > 0) &&
+    (!windowed || (Number.isInteger(+minutes) && +minutes >= 1 && +minutes <= 60))
+
+  return <form onSubmit={event => {
+    event.preventDefault()
+    if (!valid || duplicate) return
+    onSave(draft.map(rule => ({ ...rule, id: editing?.id ?? Date.now() + '-' + rule.kind })))
+  }}>
+    <div className="alert-fields">
+      {windowed && <label>近<input type="number" aria-label="时间窗口（分钟）" required min="1" max="60"
+        value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
+      {groups[group].map(kind => {
+        const active = selected.includes(kind)
+        const down = kind === 'below' || kind === 'loss' || kind === 'fall'
+        return <label key={kind} className="alert-threshold" data-direction={down ? 'down' : 'up'}>
+          {group !== 'flow' && <input type={pair && !editing ? 'checkbox' : 'radio'} name="direction"
+            checked={active} aria-label={'选择' + labels[kind]} onChange={() => {
+              if (pair && !editing) {
+                setSelected(active ? selected.filter(key => key !== kind) : [...selected, kind])
+              } else {
+                setValues({ ...values, [kind]: value(selected[0]!) })
+                setSelected([kind])
+              }
+            }} />}
+          {labels[kind]}
+          {(pair || active) && <><input type="number" aria-label={labels[kind]} min="0.01" step="0.01" required
+            disabled={!active} value={value(kind)} onChange={event => update(kind, event.target.value)} />
+            {unit(group, market)}</>}
+        </label>
+      })}
+      {pair && !editing && <button type="button" className="alert-link" aria-label="联动涨跌幅" aria-pressed={linked}
+        onClick={() => {
+          if (!linked) setValues(Object.fromEntries(groups[group].map(kind => [kind, value(selected[0] ?? groups[group][0])])))
+          setLinked(!linked)
+        }}>{linked ? '取消联动' : '联动涨跌幅'}</button>}
+    </div>
+    {valid ? <AlertPlot rules={draft} points={points} previousClose={previousClose}
+      onDrag={(kind, threshold) => update(kind as Kind, threshold.toFixed(2))} />
+      : <div className="alert-plot"><div className="alert-plot-area"><small>
+        {!selected.length ? '请选择报警方向' : group === 'price' ? '请输入穿越阈值' : '请填写有效的报警条件'}
+      </small></div></div>}
+    <div className="alert-actions">
+      {editing && <button type="button" onClick={onCancel}>取消</button>}
+      <button className="alert-save" disabled={!valid || duplicate}>
+        {duplicate ? '已添加' : editing ? '保存修改' : draft.length > 1 ? '＋ 添加两条规则' : '＋ 添加规则'}
+      </button>
+    </div>
+  </form>
 }

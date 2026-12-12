@@ -43,3 +43,28 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
                 await anext(dashboard.alert_quotes("sz000001"))
             read.assert_not_called()
             sleep.assert_awaited_once_with(3600)
+
+    async def test_preview_combines_cached_chart_and_previous_close_when_closed(self):
+        from datetime import date
+
+        from fastapi import Response
+
+        from ashboard.models import PricePoint
+
+        day = date(2026, 12, 11)
+        current = MarketSnapshot(
+            source="test",
+            generated_at=datetime.now(SHANGHAI),
+            phase="closed",
+            trade_date=day.isoformat(),
+        )
+        quote = Quote(symbol="sz000001", name="平安银行", previous_close=10)
+        points = [PricePoint(time="10:00", price=11)]
+        with (
+            patch.object(dashboard.market, "snapshot", current),
+            patch.object(dashboard.source, "read_anomaly_chart", return_value=points),
+            patch.object(dashboard.source, "read_alert_quotes", return_value=[quote]),
+        ):
+            result = await dashboard.alert_preview(day, quote.symbol, Response())
+            self.assertEqual(result.points, points)
+            self.assertEqual(result.previous_close, 10)

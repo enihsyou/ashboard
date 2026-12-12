@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from ashboard.models import Anomalies, MarketSnapshot, PricePoint, TurnoverPoint
+from ashboard.models import Anomalies, MarketSnapshot, PricePoint, Quote, TurnoverPoint
 from ashboard.schedule import SHANGHAI, market_schedule
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
@@ -123,6 +123,14 @@ async def anomaly_chart(
         raise HTTPException(status_code=503)
     response.headers["Cache-Control"] = "private, max-age=30"
     return points
+
+
+@app.get("/api/alert-preview/{trade_date}/{symbol}")
+async def alert_preview(trade_date: date, symbol: str, response: Response) -> Quote:
+    points = await anomaly_chart(trade_date, symbol, response)
+    quotes = await asyncio.to_thread(source.read_alert_quotes, [symbol])
+    quote = quotes[0] if quotes else Quote(symbol=symbol, name=symbol)
+    return quote.model_copy(update={"points": points})
 
 
 @app.get("/api/anomalies/{trade_date}/history")
