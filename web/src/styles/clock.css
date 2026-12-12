@@ -127,6 +127,7 @@
 }
 
 .clock-options {
+  --clock-row-inset: 9px;
   position: absolute;
   inset: calc(100% + 4px) auto auto 4px;
   z-index: 1;
@@ -281,4 +282,30 @@ input[role='switch']:checked::after {
 
 .clock-actions button:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+.clock-build {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  padding-top: 6px;
+  padding-inline-start: var(--clock-row-inset);
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.clock-build a {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 5px;
+  color: inherit;
+}
+
+.clock-build a:is(:hover, :focus-visible) {
+  color: var(--ink);
+  background: var(--surface-alt);
 }

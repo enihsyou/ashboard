@@ -66,6 +66,14 @@ uv run uvicorn ashboard.app:app --port 8000
 
 后端默认将行情缓存写入 `~/.cache/ashboard`，可通过 `ASHBOARD_CACHE_DIR` 指定目录。Docker 镜像使用 `/data/ashboard-cache`，将命名卷挂载到 `/data` 可在重建容器后保留数据。
 
+### 构建版本
+
+设置菜单从 `web/package.json` 读取版本号。Vite 在 Git 工作区中构建时会读取当前提交，显示为 `v0.1.3 (abc1234567)`。Docker 的默认构建上下文排除了 `.git`，直接构建时显示 `v0.1.3`。需要在镜像中追踪提交时，可以传入可选的构建参数。
+
+```sh
+docker build --build-arg ASHBOARD_GIT_COMMIT="$(git rev-parse HEAD)" -t ashboard .
+```
+
 ## 开发检查
 
 本地开发时运行 `pnpm --dir web dev:all`，同时启动支持自动重载的后端和 Vite。Vite 会把 `/api` 请求转发到本机的 `8000` 端口。
