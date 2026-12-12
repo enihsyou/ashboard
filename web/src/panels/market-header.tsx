@@ -92,13 +92,7 @@ export function MarketHeader({
       </button>
 
       <div id="clock-options" className="clock-options" hidden={!open}>
-        <h1 className="clock-brand">
-          <svg viewBox="0 0 18 18" aria-hidden="true">
-            <path d="M2 13l4-5 3 3 6-7m-4 0h4v4" fill="none" stroke="currentColor"
-              strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.6" />
-          </svg>
-          {copy.header.brand}
-        </h1>
+        <h1 className="clock-brand">{copy.header.brand}</h1>
         <fieldset>
           <legend>{copy.controls.modeLabel}</legend>
           {Object.entries(copy.controls.modes).map(([value, label]) => (

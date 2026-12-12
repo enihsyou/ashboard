@@ -57,7 +57,7 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   }, [phase, symbol, tradeDate])
 
   return (
-    <div ref={container} className="anomaly-chart anomaly-chart-reveal">
+    <div ref={container} className="anomaly-chart">
       {history?.length
         ? <Sparkline points={history} previousClose={previousClose}
             label={`${name}分时`} compact session="mainland" />
@@ -116,17 +116,18 @@ function AnomalyList({ data, phase }: { data: Anomalies; phase?: MarketSnapshot[
   }
 
   useLayoutEffect(() => {
-    const rows = Array.from(list.current?.querySelectorAll<HTMLLIElement>('[data-event-id]') ?? [])
     const previous = previousIds.current
     previousIds.current = new Set(data.items.map((item) => item.id))
     if (!previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
-    for (const row of rows) {
+    if (data.items.every((item) => previous.has(item.id))) return
+    const rows = list.current?.querySelectorAll<HTMLLIElement>('[data-event-id]')
+    for (const row of Array.from(rows ?? [])) {
       if (!previousIds.current.has(row.dataset.eventId) || previous.has(row.dataset.eventId)) continue
       row.animate([
-        { opacity: 0.55, transform: 'translateY(-5px)', backgroundColor: 'color-mix(in srgb, var(--event-ink) 18%, transparent)' },
-        { opacity: 1, transform: 'translateY(0)', backgroundColor: 'transparent' },
-      ], { duration: 420, easing: 'ease-out' })
+        { opacity: .7, backgroundColor: 'color-mix(in srgb, var(--event-ink) 10%, transparent)' },
+        { opacity: 1, backgroundColor: 'transparent' },
+      ], { duration: 260, easing: 'ease-out' })
     }
   }, [data.items])
 

@@ -17,7 +17,6 @@
   min-height: clamp(23px, 5.4svh, 33px);
   padding-inline: 2px;
   font-size: 13px;
-  font-variant-numeric: tabular-nums;
 }
 
 .anomaly-list li + li {
@@ -69,6 +68,10 @@
   color: var(--muted);
 }
 
+.anomaly-list time {
+  font-size: 12px;
+}
+
 .anomaly-chart {
   --sparkline-height: 100%;
   align-self: stretch;
@@ -82,18 +85,9 @@
   font-size: 11px;
 }
 
-@keyframes anomaly-chart-reveal {
-  from { clip-path: inset(0 100% 0 0); }
-  to { clip-path: inset(0); }
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .anomaly-spinner {
     animation: anomaly-page-spin 700ms linear infinite;
-  }
-
-  .anomaly-chart-reveal .charts-svg {
-    animation: anomaly-chart-reveal 250ms ease-out forwards;
   }
 }
 

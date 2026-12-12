@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { Sparkline } from '../charts'
 import type { LoadState, Quote, Rankings } from '../contract'
 import { copy } from '../copy'
@@ -8,16 +8,14 @@ import { Empty, Panel } from './shared'
 function RankRow({
   quote,
   rank,
-  direction,
 }: {
   quote: Quote
   rank: number
-  direction: 'positive' | 'negative'
 }) {
   const detailsId = useId()
   return (
-    <li className="rank-row" data-symbol={quote.symbol} tabIndex={0} aria-describedby={detailsId}>
-      <span className={direction} aria-hidden="true">{rank}</span>
+    <li className="rank-row" tabIndex={0} aria-describedby={detailsId}>
+      <span className="neutral" aria-hidden="true">{rank}</span>
       <span className="rank-name" title={quote.name}>{quote.name}</span>
       <div className="rank-chart">
         <Sparkline
@@ -53,38 +51,27 @@ function RankGroup({
   state?: LoadState
 }) {
   const list = useRef<HTMLOListElement>(null)
-  const previousPositions = useRef<Map<string, { index: number; top: number }>>(undefined)
-  const displayed = rows?.slice(0, 5) ?? []
+  const previousSymbols = useRef<string[]>([])
   const reversed = direction === 'negative'
-  if (reversed) displayed.reverse()
+  const displayed = useMemo(() => {
+    const top = rows?.slice(0, 5) ?? []
+    return reversed ? top.reverse() : top
+  }, [rows, reversed])
 
   useLayoutEffect(() => {
-    if (!rows) return
-    const items = Array.from(list.current?.querySelectorAll<HTMLLIElement>('[data-symbol]') ?? [])
-    const listTop = items[0]?.offsetTop ?? 0
-    const previous = previousPositions.current
-    // Measure layout positions so a running animation does not affect the next snapshot.
-    const positions = new Map(items.map((item, index) => [item.dataset.symbol!, {
-      index,
-      top: item.offsetTop - listTop,
-    }]))
-    previousPositions.current = positions
-    if (!previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const previous = previousSymbols.current
+    const symbols = displayed.map((quote) => quote.symbol)
+    previousSymbols.current = symbols
+    if (!previous.length || matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
-    for (const [index, item] of items.entries()) {
-      const symbol = item.dataset.symbol!
-      const before = previous.get(symbol)
-      if (before?.index === index) continue
-
-      const distance = before ? before.top - positions.get(symbol)!.top : -5
-      if (distance === 0) continue
-      item.getAnimations().forEach((animation) => animation.cancel())
-      item.animate([
-        { opacity: before ? 1 : 0.55, transform: `translateY(${distance}px)` },
-        { opacity: 1, transform: 'translateY(0)' },
-      ], { duration: before ? 240 : 420, easing: 'ease-out' })
-    }
-  }, [rows])
+    symbols.forEach((symbol, index) => {
+      if (previous[index] === symbol) return
+      list.current?.children[index]?.animate(
+        [{ backgroundColor: 'var(--surface-alt)', opacity: .65 }, { backgroundColor: 'transparent', opacity: 1 }],
+        { duration: 240, easing: 'ease-out' },
+      )
+    })
+  }, [displayed])
 
   return (
     <section className="rank-group" aria-label={title}>
@@ -92,7 +79,7 @@ function RankGroup({
         <ol className="rank-list" ref={list} role="list">
           {displayed.map((quote, index) => (
             <RankRow key={quote.symbol} quote={quote}
-              rank={reversed ? displayed.length - index : index + 1} direction={direction} />
+              rank={reversed ? displayed.length - index : index + 1} />
           ))}
         </ol>
       ) : <Empty state={state} />}

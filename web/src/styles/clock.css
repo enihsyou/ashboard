@@ -8,8 +8,8 @@
   display: block;
   width: 100%;
   padding: 6px 9px;
-  border: 1px solid var(--rule);
-  border-radius: 9px;
+  border: 0;
+  border-radius: 6px;
   background: var(--surface);
   color: var(--ink);
   cursor: pointer;
@@ -17,15 +17,13 @@
 }
 
 .clock-display {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  grid-template-areas: 'time status';
+  display: flex;
+  justify-content: space-between;
   align-items: center;
   column-gap: 8px;
 }
 
 .clock-time {
-  grid-area: time;
   font-size: clamp(21px, 1.6vw, 30px);
   font-weight: 600;
   line-height: 1.1;
@@ -33,17 +31,21 @@
 }
 
 .clock-time time {
-  font-variant-numeric: tabular-nums;
   -webkit-text-stroke: var(--clock-stroke, 0px) var(--clock-outline, transparent);
-  transition: -webkit-text-stroke-width 1s linear;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .clock-time time {
+    transition: -webkit-text-stroke-width 1s linear;
+  }
 }
 
 .clock-time time[data-warning='open'] {
-  --clock-outline: light-dark(#287acb, #62b3ff);
+  --clock-outline: var(--accent);
 }
 
 .clock-time time[data-warning='close'] {
-  --clock-outline: light-dark(#d96909, #ffa450);
+  --clock-outline: var(--warn);
 }
 
 .clock-label {
@@ -56,7 +58,6 @@
 }
 
 .clock-status, .clock-warning {
-  grid-area: status;
   color: var(--muted);
   font-size: 12px;
   text-align: end;
@@ -67,23 +68,9 @@
 }
 
 .clock-brand {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 24px;
   margin-bottom: 5px;
   font-size: 14px;
   font-weight: 600;
-}
-
-.clock-brand svg {
-  width: 24px;
-  height: 24px;
-  padding: 3px;
-  color: var(--accent);
-  background: var(--accent-bg);
-  border: 1px solid var(--rule);
-  border-radius: 7px;
 }
 
 .clock-options {

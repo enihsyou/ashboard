@@ -18,10 +18,9 @@ const hongKongSessions = [[570, 720], [780, 970]] as const
 
 type Market = (typeof markets)[number]
 
-function MarketSlide({ market, snapshot, outgoing }: {
+function MarketSlide({ market, snapshot }: {
   market: Market
   snapshot?: MarketSnapshot
-  outgoing?: boolean
 }) {
   const { symbol, name } = market
   const isHongKong = symbol === 'HZ5017'
@@ -36,7 +35,7 @@ function MarketSlide({ market, snapshot, outgoing }: {
   const headingDetails = [name, timestamp, quote?.feed.status === 'delayed' ? copy.status.delayed : ''].filter(Boolean)
 
   return (
-    <div className="carousel-slide" inert={outgoing}>
+    <div className="carousel-slide">
       <div className="carousel-quote">
         <h2 title={headingDetails.join(' · ')}>
           <span>{name}</span>
@@ -53,16 +52,16 @@ function MarketSlide({ market, snapshot, outgoing }: {
 }
 
 export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
-  const [slide, setSlide] = useState<{ current: Market; previous?: Market; backward?: boolean }>({ current: markets[0] })
+  const [selected, setSelected] = useState<Market>()
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
-  const active = markets.indexOf(slide.current)
+  const current = selected ?? markets[0]
+  const active = markets.indexOf(current)
 
   useEffect(() => {
     if (hovering || keyboardFocus) return
     const timer = window.setTimeout(() => {
-      const next = markets[(active + 1) % markets.length]
-      if (next) setSlide({ current: next, previous: markets[active] })
+      setSelected(markets[(active + 1) % markets.length])
     }, 5_000)
     return () => window.clearTimeout(timer)
   }, [active, hovering, keyboardFocus])
@@ -78,16 +77,13 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false)
       }}
     >
-      <div className="carousel-viewport" data-direction={slide.previous && (slide.backward ? 'backward' : 'forward')}>
-        {slide.previous && <MarketSlide key={slide.previous.symbol} market={slide.previous} snapshot={snapshot} outgoing />}
-        <MarketSlide key={slide.current.symbol} market={slide.current} snapshot={snapshot} />
+      <div className="carousel-viewport" data-switched={Boolean(selected)}>
+        <MarketSlide key={current.symbol} market={current} snapshot={snapshot} />
       </div>
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
-        {markets.map((item, index) => (
-          <button key={item.symbol} type="button" aria-pressed={item === slide.current}
-            aria-label={item.name} title={item.name} onClick={() => {
-              if (index !== active) setSlide({ current: item, previous: slide.current, backward: index < active })
-            }} />
+        {markets.map((item) => (
+          <button key={item.symbol} type="button" aria-pressed={item === current}
+            aria-label={item.name} title={item.name} onClick={() => { if (item !== current) setSelected(item) }} />
         ))}
       </div>
     </article>
