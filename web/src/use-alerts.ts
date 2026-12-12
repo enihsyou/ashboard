@@ -47,8 +47,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   function notify(notices: Notice[], audible = voice) {
     if (!notices.length) return
     const incoming = notices.map(notice => ({ ...notice, id: ++sequence.current }))
-    const interrupted = player.current
-    setToasts(items => [...items.filter(item => item.id !== interrupted), ...incoming].slice(-3))
+    setToasts(items => [...items, ...incoming].slice(-3))
     if (!audible) {
       player.stop()
       return
