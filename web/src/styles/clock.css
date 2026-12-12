@@ -142,9 +142,3 @@
 .clock-options label:hover input:not(:checked) + span {
   background: var(--rule);
 }
-
-@media (prefers-reduced-motion: no-preference) {
-  .clock-options label span {
-    transition: background-color 160ms ease, color 160ms ease;
-  }
-}
