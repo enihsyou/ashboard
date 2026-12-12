@@ -40,7 +40,11 @@ class _CollectionSchedule:
         if active or not failed:
             self.closed_retries = 0
         if not active:
-            if self.name != "N225" or not failed or self.closed_retries >= 3:
+            if (
+                self.name not in {"N225", "Hong Kong"}
+                or not failed
+                or self.closed_retries >= 3
+            ):
                 return boundary
             self.closed_retries += 1
         return min(max(0.1, self.interval - elapsed), boundary)
@@ -123,7 +127,7 @@ class MarketService:
                 log.exception("Market collection failed: %s", name)
                 failed = True
             else:
-                failed = update is not None and update._apac_read_failed
+                failed = update is not None and update._read_failed
                 if update is not None and update.model_fields_set:
                     await self._publish(update)
             if name in self._warming:

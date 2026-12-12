@@ -29,7 +29,16 @@ def _merge_indexes(
         previous = indexes.get(quote.symbol)
         indexes[quote.symbol] = _with_chart(quote, previous) if previous else quote
     if update.hong_kong is not None:
-        indexes[update.hong_kong.symbol] = update.hong_kong
+        previous = indexes.get(update.hong_kong.symbol)
+        if (
+            previous
+            and (previous.points or previous.price is not None)
+            and update.hong_kong.feed.status == "unavailable"
+        ):
+            update = update.model_copy()
+            update.model_fields_set.discard("hong_kong")
+        else:
+            indexes[update.hong_kong.symbol] = update.hong_kong
     ordered = [indexes.pop(symbol) for symbol in order if symbol in indexes]
     return [*ordered, *indexes.values()], update
 

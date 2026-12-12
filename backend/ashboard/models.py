@@ -157,7 +157,7 @@ class MarketSnapshot(ResponseModel):
 
 
 class MarketUpdate(BaseModel):
-    _apac_read_failed: bool = PrivateAttr(default=False)
+    _read_failed: bool = PrivateAttr(default=False)
 
     generated_at: datetime | None = None
     trade_date: str | None = None
