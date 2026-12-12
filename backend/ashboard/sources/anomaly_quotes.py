@@ -4,7 +4,7 @@ from typing import cast
 from eltdx import TdxClient
 from eltdx.models import QuoteSnapshot
 
-from ashboard.models import Anomalies, Feed
+from ashboard.models import Anomalies, Feed, Quote
 from ashboard.sources.quotes import make_quote, request
 
 EXCHANGES = {"sh": "沪", "sz": "深", "bj": "京"}
@@ -18,18 +18,15 @@ def anomaly_stock_names(anomalies: Anomalies) -> dict[str, str]:
     return names
 
 
-def with_anomaly_quotes(
-    client: TdxClient, anomalies: Anomalies, names: dict[str, str], feed: Feed
-) -> Anomalies:
-    if not names:
-        return anomalies
-
+def stock_quotes(
+    client: TdxClient, names: dict[str, str], feed: Feed
+) -> dict[str, Quote]:
     quotes = {}
     for batch in batched(names, 80):
         snapshots = cast(
             list[QuoteSnapshot] | None,
             request(
-                "anomaly quotes",
+                "stock quotes",
                 lambda: client.quotes.get_snapshots(batch, on_missing="skip"),
             ),
         )
@@ -44,6 +41,16 @@ def with_anomaly_quotes(
                 feed=feed,
                 currency="CNY",
             )
+    return quotes
+
+
+def with_anomaly_quotes(
+    client: TdxClient, anomalies: Anomalies, names: dict[str, str], feed: Feed
+) -> Anomalies:
+    if not names:
+        return anomalies
+
+    quotes = stock_quotes(client, names, feed)
     return anomalies.model_copy(
         update={
             "items": [

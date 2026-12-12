@@ -1,0 +1,45 @@
+import unittest
+from datetime import datetime
+from unittest.mock import patch
+
+from ashboard import app as dashboard
+from ashboard.models import MarketSnapshot, Quote
+from ashboard.schedule import SHANGHAI
+
+
+class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_one_batch_per_subscription_tick_and_close_stops_reads(self):
+        now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+        current = MarketSnapshot(
+            source="test", generated_at=now, phase="open", trade_date="2026-12-11"
+        )
+        quote = Quote(symbol="sz000001", name="平安银行", price=12)
+        with (
+            patch.object(dashboard.market, "snapshot", current),
+            patch.object(dashboard, "datetime") as clock,
+            patch.object(
+                dashboard.source, "read_alert_quotes", return_value=[quote]
+            ) as read,
+        ):
+            clock.now.return_value = now
+            stream = dashboard.alert_quotes("sz000001,sh600000")
+            self.assertEqual((await anext(stream)).data, [quote])
+            await stream.aclose()
+            read.assert_called_once_with(["sz000001", "sh600000"])
+
+    async def test_no_quotes_during_lunch_even_with_an_outdated_phase(self):
+        now = datetime(2026, 12, 11, 12, tzinfo=SHANGHAI)
+        current = MarketSnapshot(
+            source="test", generated_at=now, phase="open", trade_date="2026-12-11"
+        )
+        with (
+            patch.object(dashboard.market, "snapshot", current),
+            patch.object(dashboard, "datetime") as clock,
+            patch.object(dashboard.source, "read_alert_quotes") as read,
+            patch.object(dashboard.asyncio, "sleep", side_effect=TimeoutError) as sleep,
+        ):
+            clock.now.return_value = now
+            with self.assertRaises(TimeoutError):
+                await anext(dashboard.alert_quotes("sz000001"))
+            read.assert_not_called()
+            sleep.assert_awaited_once_with(3600)

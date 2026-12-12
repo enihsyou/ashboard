@@ -8,7 +8,6 @@ from os import environ
 from pathlib import Path
 from re import fullmatch
 from typing import Annotated
-from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
@@ -16,6 +15,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
 from ashboard.models import Anomalies, MarketSnapshot, PricePoint, TurnoverPoint
+from ashboard.schedule import SHANGHAI, market_schedule
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
@@ -66,7 +66,7 @@ async def stocks(
 ) -> list[dict[str, str]]:
     global stock_list, stock_list_date
     async with stock_list_lock:
-        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        today = datetime.now(SHANGHAI).date()
         if stock_list is None or stock_list_date != today:
             rows = await asyncio.to_thread(source.read_stock_list)
             if not rows:
@@ -83,14 +83,36 @@ async def stocks(
         return list(islice(matches, limit))
 
 
+STOCK_SYMBOL = (
+    r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4}|bj(?:[48][0-9]{5}|920[0-9]{3}))"
+)
+
+
+@app.get("/api/alert-quotes", response_class=EventSourceResponse)
+async def alert_quotes(
+    symbols: Annotated[
+        str, Query(max_length=7200, pattern=rf"^{STOCK_SYMBOL}(,{STOCK_SYMBOL})*$")
+    ],
+) -> AsyncIterator[ServerSentEvent]:
+    codes = symbols.split(",")
+    while True:
+        now = datetime.now(SHANGHAI)
+        active, boundary = market_schedule("alert quotes", now)
+        if (
+            active
+            and market.snapshot.phase == "open"
+            and market.snapshot.trade_date == now.date().isoformat()
+        ):
+            quotes = await asyncio.to_thread(source.read_alert_quotes, codes)
+            yield ServerSentEvent(data=quotes)
+        await asyncio.sleep(min(15, boundary) if active else boundary)
+
+
 @app.get("/api/anomalies/{trade_date}/{symbol}/chart")
 async def anomaly_chart(
     trade_date: date, symbol: str, response: Response
 ) -> list[PricePoint]:
-    if not fullmatch(
-        r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4}|bj(?:[48][0-9]{5}|920[0-9]{3}))",
-        symbol,
-    ):
+    if not fullmatch(STOCK_SYMBOL, symbol):
         raise HTTPException(status_code=404)
 
     async with anomaly_chart_lock:

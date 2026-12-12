@@ -34,6 +34,7 @@ from ashboard.models import (
 )
 from ashboard.sources.anomaly_quotes import (
     anomaly_stock_names,
+    stock_quotes,
     with_anomaly_quotes,
 )
 from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
@@ -374,6 +375,14 @@ class EltdxSource:
             self._tdx_client("anomalies"), events, names, feed
         )
         return MarketUpdate(anomalies=anomalies)
+
+    def read_alert_quotes(self, symbols: list[str]) -> list[Quote]:
+        with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
+            now = datetime.now(SHANGHAI)
+            quotes = stock_quotes(
+                client, {symbol: symbol for symbol in symbols}, market_feed(now, now)
+            )
+            return list(quotes.values())
 
     def read_anomaly_history(
         self, trade_date: date, offsets: tuple[int, ...]
