@@ -222,6 +222,13 @@ class EltdxSource:
             ),
         )
 
+    def read_stock_list(self) -> list[dict[str, str]] | None:
+        with self._one_off_client("stock list") as client:
+            rows = request("stock list", client.helpers.latest_stock_list)
+        if rows is None:
+            return None
+        return [{"symbol": row.full_code, "name": row.name} for row in rows]
+
     def read_previous_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
         cached = self._previous_turnover
         if cached and cached[0] == trade_date:

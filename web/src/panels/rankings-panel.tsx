@@ -4,19 +4,22 @@ import type { LoadState, Quote, Rankings } from '../contract'
 import { copy } from '../copy'
 import { feedLabel, formatAmount, formatDelta, formatPercent, tone } from '../presentation'
 import { Empty, Panel } from './shared'
+import type { WatchStock } from './watchlist'
 
 function RankRow({
   quote,
   rank,
+  watched,
 }: {
   quote: Quote
   rank: number
+  watched: boolean
 }) {
   const detailsId = useId()
   return (
     <li className="rank-row" tabIndex={0} aria-describedby={detailsId}>
       <span className="neutral" aria-hidden="true">{rank}</span>
-      <span className="rank-name" title={quote.name}>{quote.name}</span>
+      <span className={`rank-name${watched ? ' watched-name' : ''}`} title={quote.name}>{quote.name}</span>
       <div className="rank-chart">
         <Sparkline
           points={quote.points}
@@ -44,11 +47,13 @@ function RankGroup({
   direction,
   rows,
   state,
+  watchlist,
 }: {
   title: string
   direction: 'positive' | 'negative'
   rows?: Quote[]
   state?: LoadState
+  watchlist: WatchStock[]
 }) {
   const list = useRef<HTMLOListElement>(null)
   const previousSymbols = useRef<string[]>([])
@@ -79,7 +84,8 @@ function RankGroup({
         <ol className="rank-list" ref={list} role="list">
           {displayed.map((quote, index) => (
             <RankRow key={quote.symbol} quote={quote}
-              rank={reversed ? displayed.length - index : index + 1} />
+              rank={reversed ? displayed.length - index : index + 1}
+              watched={watchlist.some((stock) => stock.symbol === quote.symbol)} />
           ))}
         </ol>
       ) : <Empty state={state} />}
@@ -87,7 +93,7 @@ function RankGroup({
   )
 }
 
-export function RankingsPanel({ data }: { data?: Rankings }) {
+export function RankingsPanel({ data, watchlist }: { data?: Rankings; watchlist: WatchStock[] }) {
   const hasRows = Boolean(data?.rising.length || data?.falling.length)
   return (
     <Panel
@@ -103,8 +109,8 @@ export function RankingsPanel({ data }: { data?: Rankings }) {
       )}
       className="rankings-panel"
     >
-      <RankGroup title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} />
-      <RankGroup title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} />
+      <RankGroup title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} watchlist={watchlist} />
+      <RankGroup title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
     </Panel>
   )
 }

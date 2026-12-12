@@ -1,11 +1,12 @@
 import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
-from datetime import date
+from datetime import date, datetime
 from importlib.metadata import version
 from os import environ
 from pathlib import Path
 from re import fullmatch
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
@@ -25,6 +26,9 @@ market = MarketService(
 anomaly_history_lock = asyncio.Lock()
 anomaly_chart_lock = asyncio.Lock()
 previous_turnover_lock = asyncio.Lock()
+stock_list_lock = asyncio.Lock()
+stock_list: list[dict[str, str]] | None = None
+stock_list_date: date | None = None
 
 
 @asynccontextmanager
@@ -46,6 +50,19 @@ app = FastAPI(title="A 股行情看板", version=version("ashboard"), lifespan=l
 @app.get("/api/snapshot", response_model=MarketSnapshot)
 async def snapshot() -> MarketSnapshot:
     return market.snapshot
+
+
+@app.get("/api/stocks")
+async def stocks() -> list[dict[str, str]]:
+    global stock_list, stock_list_date
+    async with stock_list_lock:
+        today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
+        if stock_list is None or stock_list_date != today:
+            rows = await asyncio.to_thread(source.read_stock_list)
+            if rows is None:
+                raise HTTPException(status_code=503)
+            stock_list, stock_list_date = rows, today
+        return stock_list
 
 
 @app.get("/api/anomalies/{trade_date}/{symbol}/chart")
