@@ -1,4 +1,6 @@
 import asyncio
+import logging
+import platform
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import date, datetime
@@ -14,21 +16,22 @@ from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
+from ashboard.cache import CACHE_DIR
 from ashboard.models import Anomalies, MarketSnapshot, PricePoint, Quote, TurnoverPoint
 from ashboard.schedule import SHANGHAI, market_schedule
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
 from ashboard.sources.unusual import MAX_OFFSET
+from ashboard.speech import CACHE_SIZE, configured_voice
 from ashboard.speech import router as speech_router
 
-cache_dir = Path(environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))
-source = EltdxSource(cache_dir=cache_dir)
+source = EltdxSource(cache_dir=CACHE_DIR)
 market = MarketService(
     source,
     "eltdx",
     (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1]),
-    cache_dir=cache_dir,
+    cache_dir=CACHE_DIR,
 )
 anomaly_history_lock = asyncio.Lock()
 anomaly_chart_lock = asyncio.Lock()
@@ -39,7 +42,31 @@ stock_list_date: date | None = None
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(application: FastAPI) -> AsyncIterator[None]:
+    log = logging.getLogger("uvicorn.error")
+    now = datetime.now(SHANGHAI)
+    active, _ = market_schedule("index quotes", now)
+    log.info(
+        "ashboard %s | Python %s | %s/%s | 缓存目录 %s",
+        application.version,
+        platform.python_version(),
+        platform.system(),
+        platform.machine(),
+        CACHE_DIR,
+    )
+    log.info(
+        "行情 %s %s | %s %s | A 股计划时段 %s | 启动预热，按订阅采集",
+        market.snapshot.source,
+        version("eltdx"),
+        now.strftime("%Y-%m-%d %H:%M:%S"),
+        SHANGHAI,
+        "交易中" if active else "休市",
+    )
+    log.info(
+        "语音 %s | MP3 流式传输 | 内存缓存 %d 条 | 磁盘长期缓存",
+        configured_voice().description(),
+        CACHE_SIZE,
+    )
     warmup = asyncio.create_task(market.warmup())
     try:
         yield

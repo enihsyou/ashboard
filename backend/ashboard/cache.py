@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from ashboard.models import Feed, MarketSnapshot
 
+CACHE_DIR = Path(os.environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
 
