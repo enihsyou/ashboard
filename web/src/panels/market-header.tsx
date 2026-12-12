@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { copy } from '../copy'
+import favicon from '../favicon.svg?no-inline'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
 
@@ -75,7 +76,10 @@ export function MarketHeader({
       </button>
 
       <div id="clock-options" className="clock-options" hidden={!open}>
-        <h1 className="clock-brand">{copy.header.brand}</h1>
+        <h1 className="clock-brand">
+          <img src={favicon} width="20" height="20" alt="" />
+          {copy.header.brand}
+        </h1>
         <fieldset>
           <legend>{copy.controls.modeLabel}</legend>
           {Object.entries(copy.controls.modes).map(([value, label]) => (
