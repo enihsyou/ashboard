@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { Sparkline } from '../charts'
 import type { MarketSnapshot } from '../contract'
 import { oldestQuoteTimestamp } from '../presentation'
@@ -11,7 +12,7 @@ const indexes = [
   { symbol: 'sh000688', name: '科创50' },
 ]
 
-export function MarketIndexes({ snapshot }: { snapshot?: MarketSnapshot }) {
+export function MarketIndexes({ snapshot, reviewing }: { reviewing?: boolean; snapshot?: MarketSnapshot }) {
   return (
     <section className="index-grid" aria-label="核心指数">
       {indexes.map(({ symbol, name }) => {
@@ -24,18 +25,28 @@ export function MarketIndexes({ snapshot }: { snapshot?: MarketSnapshot }) {
               <IndexQuote quote={quote} fitPrice />
             </div>
             <div className="index-chart">
-              <Sparkline
-                points={quote?.points ?? []}
-                chartState={quote?.chart_state ?? 'loading'}
-                previousClose={quote?.previous_close}
-                label={`${name}分时`}
-                session="mainland"
-              />
+              {reviewing && !quote?.points.length
+                ? <div className="empty-state">{copy.status.historyUnavailable}</div>
+                : <Sparkline
+                    points={quote?.points ?? []}
+                    chartState={quote?.chart_state ?? 'loading'}
+                    previousClose={quote?.previous_close}
+                    label={`${name}分时`}
+                    session="mainland"
+                  />}
             </div>
           </article>
         )
       })}
-      <OverseasCarousel snapshot={snapshot} />
+      {reviewing ? (
+        <article className="index-tile">
+          <div className="carousel-quote">
+            <h2><span>海外指数</span></h2>
+            <IndexQuote fitPrice />
+          </div>
+          <div className="index-chart empty-state">{copy.status.historyUnavailable}</div>
+        </article>
+      ) : <OverseasCarousel snapshot={snapshot} />}
     </section>
   )
 }

@@ -1,0 +1,107 @@
+.review-candles {
+  min-width: 0;
+  padding: 8px 12px 4px;
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.candle-detail {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 14px;
+  color: var(--muted);
+}
+
+.candle-detail strong {
+  color: var(--ink);
+}
+
+.candle-plot {
+  position: relative;
+  --plot-height: 144px;
+  height: var(--plot-height);
+  margin: 16px 0 27px 55px;
+}
+
+.candle-tick {
+  position: absolute;
+  width: 100%;
+  border-top: 1px solid var(--rule);
+}
+
+.candle-tick span {
+  position: absolute;
+  right: calc(100% + 6px);
+  transform: translateY(-50%);
+  color: var(--muted);
+}
+
+.candle-days {
+  position: absolute;
+  inset: 0 0 -27px;
+  display: flex;
+  overflow: hidden;
+  touch-action: none;
+  user-select: none;
+}
+
+.candle-days button {
+  position: relative;
+  flex: 0 0 var(--day-width);
+  min-width: 0;
+  height: var(--plot-height);
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+
+.candle-days[data-dragging] button { cursor: grabbing; }
+
+.candle-days button:hover,
+.candle-days button:focus-visible {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  outline-offset: -2px;
+}
+
+.candle-days button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  box-shadow: inset 0 -2px var(--accent);
+}
+
+.candle-body,
+.candle-wick,
+.candle-date {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.candle-body,
+.candle-wick {
+  background: currentColor;
+  min-height: 1.5px;
+  width: 1px;
+}
+
+.candle-body {
+  width: 74%;
+}
+
+.candle-date {
+  pointer-events: none;
+  top: calc(100% + 3px);
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.candle-days button:first-child .candle-date {
+  left: 0;
+  transform: none;
+}
+
+.candle-days button:last-child .candle-date {
+  left: auto;
+  right: 0;
+  transform: none;
+}

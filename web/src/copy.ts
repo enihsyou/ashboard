@@ -10,6 +10,7 @@ export const copy = {
 
   /** Data connection & freshness states */
   status: {
+    historyUnavailable: '历史行情不可用',
     delayed: '延迟',
   },
 

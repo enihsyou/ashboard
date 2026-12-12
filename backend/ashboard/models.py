@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, PrivateAttr
@@ -11,6 +11,14 @@ MarketPhase = Literal["preopen", "open", "break", "closed", "unknown"]
 
 class ResponseModel(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+class Candle(ResponseModel):
+    date: date
+    open: float
+    high: float
+    low: float
+    close: float
 
 
 class Feed(ResponseModel):

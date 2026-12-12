@@ -60,6 +60,16 @@ class SnapshotCache:
                     pass
         return sorted(files, reverse=True)
 
+    def read_day(self, source: str, day: date) -> MarketSnapshot | None:
+        path = self.directory / f"ashboard-{day}.json"
+        try:
+            snapshot = MarketSnapshot.model_validate_json(path.read_bytes())
+        except (OSError, ValueError):
+            return None
+        if snapshot.source == source and snapshot.trade_date == day.isoformat():
+            return snapshot
+        return None
+
     def load(self, source: str) -> MarketSnapshot | None:
         if not self.directory.is_dir():
             return None
@@ -67,15 +77,8 @@ class SnapshotCache:
             files = self._files(datetime.now(SHANGHAI).date())
         except OSError:
             return None
-        for trade_date, path in files:
-            try:
-                snapshot = MarketSnapshot.model_validate_json(path.read_bytes())
-            except (OSError, ValueError):
-                continue
-            if (
-                snapshot.source == source
-                and snapshot.trade_date == trade_date.isoformat()
-            ):
+        for trade_date, _ in files:
+            if snapshot := self.read_day(source, trade_date):
                 return _restore(snapshot)
         return None
 

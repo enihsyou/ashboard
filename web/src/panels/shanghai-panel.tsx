@@ -1,6 +1,7 @@
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { FlowValues, PricePoint, Quote } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
+import { copy } from '../copy'
 import { IndexQuote } from './index-quote'
 import { Panel } from './shared'
 
@@ -19,7 +20,11 @@ const leadingSeries: Series<PricePoint> = {
 
 const momentum = (point: PricePoint) => point.momentum ?? null
 
-export function ShanghaiPanel({ quote, funding }: { quote?: Quote; funding?: FlowValues | null }) {
+export function ShanghaiPanel({ quote, funding, reviewing }: {
+  reviewing: boolean
+  quote?: Quote
+  funding?: FlowValues | null
+}) {
   const points = quote?.points ?? []
   const close = quote?.previous_close
   const change = close ? (price: number) => formatDelta(((price - close) / close) * 100, '%') : undefined
@@ -52,33 +57,35 @@ export function ShanghaiPanel({ quote, funding }: { quote?: Quote; funding?: Flo
         )}
       </>}
     >
-      <SeriesPlot
-        label="上证指数分时"
-        points={points}
-        chartState={quote?.chart_state ?? 'loading'}
-        session="mainland"
-        series={hasLeading ? [priceSeries, leadingSeries] : [priceSeries]}
-        reference={close ?? undefined}
-        format={formatPrice}
-        formatChange={change}
-        baselineBars={momentum}
-        bottomBars={hasBars ? {
-          label: barLabel,
-          value: barValue,
-          color: (point, index) => {
-            const previous = points[index - 1]?.price ?? close ?? point.price
-            return point.price === previous ? 'muted' : point.price > previous ? 'up' : 'down'
-          },
-        } : undefined}
-        detail={(point) => {
-          const traded = barValue(point)
-          return [
-            ...(change ? [{ name: '涨跌幅', value: change(point.price) }] : []),
-            ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
-            ...(traded != null ? [{ name: barLabel, value: formatAmount(traded) + (hasVolume ? '手' : '元') }] : []),
-          ]
-        }}
-      />
+      {reviewing && !points.length
+        ? <div className="empty-state">{copy.status.historyUnavailable}</div>
+        : <SeriesPlot
+            label="上证指数分时"
+            points={points}
+            chartState={quote?.chart_state ?? 'loading'}
+            session="mainland"
+            series={hasLeading ? [priceSeries, leadingSeries] : [priceSeries]}
+            reference={close ?? undefined}
+            format={formatPrice}
+            formatChange={change}
+            baselineBars={momentum}
+            bottomBars={hasBars ? {
+              label: barLabel,
+              value: barValue,
+              color: (point, index) => {
+                const previous = points[index - 1]?.price ?? close ?? point.price
+                return point.price === previous ? 'muted' : point.price > previous ? 'up' : 'down'
+              },
+            } : undefined}
+            detail={(point) => {
+              const traded = barValue(point)
+              return [
+                ...(change ? [{ name: '涨跌幅', value: change(point.price) }] : []),
+                ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
+                ...(traded != null ? [{ name: barLabel, value: formatAmount(traded) + (hasVolume ? '手' : '元') }] : []),
+              ]
+            }}
+          />}
     </Panel>
   )
 }

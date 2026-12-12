@@ -14,7 +14,7 @@ from eltdx.ex.models import ExInstrumentBar
 from eltdx.exceptions import EltdxError, ResourceFormatError
 from eltdx.mac.bitmap import FieldBit, PresetField
 from eltdx.mac.enums import Category, SortOrder, SortType
-from eltdx.mac.models import MacQuoteField
+from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
@@ -121,6 +121,28 @@ def intraday_feed(
     return market_feed(now, observed)
 
 
+def apply_shanghai_ticks(
+    points: list[PricePoint], chart: MacTickChart, session: date
+) -> None:
+    # MAC timestamps denote minute starts. Mainland K bars use minute ends.
+    ticks = {
+        (datetime.combine(session, tick.time) + timedelta(minutes=1)).strftime(
+            "%H:%M"
+        ): tick
+        for tick in chart.charts
+    }
+    # Archived MAC charts use zero throughout the day for missing momentum.
+    has_momentum = any(isfinite(t.momentum) and t.momentum for t in ticks.values())
+    for point in points:
+        tick = ticks.get(point.time)
+        if tick is None:
+            continue
+        if point.leading_value is None and isfinite(tick.avg) and tick.avg > 0:
+            point.leading_value = tick.avg
+        if has_momentum and isfinite(tick.momentum):
+            point.momentum = tick.momentum
+
+
 def domestic_charts(
     client: TdxClient, mac: MacClient, now: datetime, minute_bars: MinuteBars
 ) -> list[Quote]:
@@ -175,16 +197,7 @@ def domestic_charts(
                 ),
             )
             if chart is not None:
-                # MAC labels each minute by its start; the mainland series uses bar ends.
-                momentum = {
-                    (
-                        datetime.combine(session, tick.time) + timedelta(minutes=1)
-                    ).strftime("%H:%M"): tick.momentum
-                    for tick in chart.charts
-                    if isfinite(tick.momentum)
-                }
-                for point in points:
-                    point.momentum = momentum.get(point.time)
+                apply_shanghai_ticks(points, chart, session)
         indexes.append(
             Quote(
                 symbol=symbol,
