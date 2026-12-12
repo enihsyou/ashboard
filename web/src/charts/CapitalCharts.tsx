@@ -4,7 +4,7 @@ import { formatAmount, minuteOfDay } from "./geometry";
 import { SeriesPlot, type Series } from "./SeriesPlot";
 
 const turnoverSeries: readonly Series<TurnoverPoint>[] = [
-  { label: "今日", color: "accent", value: (point) => point.today },
+  { label: "当日", color: "accent", value: (point) => point.today },
   { label: "上一交易日", color: "muted", dashed: true, value: (point) => point.previous },
 ];
 

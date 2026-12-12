@@ -45,7 +45,7 @@ export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tr
     for (const point of previous.points) points.set(point.time, point)
   }
   for (const point of turnover?.points ?? []) {
-    points.set(point.time, { ...point, previous: points.get(point.time)?.previous ?? null })
+    points.set(point.time, { ...point, previous: point.previous ?? points.get(point.time)?.previous ?? null })
   }
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast((point) => point.today != null)

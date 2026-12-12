@@ -1,0 +1,112 @@
+.review-trigger, .review-dialog header button, .review-return {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.review-trigger, .review-dialog header > button {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 5px;
+  font-size: 21px;
+}
+
+.review-trigger {
+  position: relative;
+  margin-block: -3px;
+}
+
+.review-trigger [role='tooltip'] {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  padding: 5px 8px;
+  border-radius: 5px;
+  color: var(--surface);
+  background: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.review-trigger[aria-expanded=false]:is(:hover, :focus-visible) [role='tooltip'] {
+  visibility: visible;
+}
+
+.review-trigger:is(:hover, [aria-expanded=true], [data-active=true]), .review-dialog header button:hover,
+.review-return:hover {
+  color: var(--accent);
+  background: var(--surface-alt);
+}
+
+.review-dialog {
+  position: fixed;
+  inset: var(--review-top) auto auto;
+  margin: 0;
+  width: min(514px, calc(100vw - 24px));
+  max-width: none;
+  height: fit-content;
+  max-height: calc(100svh - var(--review-top) - 12px);
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: 0 12px 42px #0003;
+}
+
+.review-dialog::backdrop { background: #10151f55; }
+
+.review-dialog > div {
+  min-height: 264px;
+  display: flex;
+  flex-direction: column;
+}
+
+.review-dialog header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--rule);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.review-dialog h2 {
+  margin-right: auto;
+  font-size: 15px;
+  font-weight: 570;
+  color: var(--ink);
+}
+
+.review-dialog header span button, .review-return {
+  color: var(--accent);
+  font-size: 12px;
+  padding: 4px 0;
+  white-space: nowrap;
+}
+
+.clock-time.review-date {
+  font-size: clamp(16px, 8cqi, 22px);
+  letter-spacing: -.025em;
+}
+
+.review-loading {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.breadth-summary:has(> span:nth-child(2):last-child) {
+  grid-template-columns: repeat(2, 1fr);
+}

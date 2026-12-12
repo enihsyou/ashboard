@@ -1,0 +1,187 @@
+from datetime import date, datetime
+
+from eltdx import MacClient, TdxClient
+from eltdx.mac.models import MacTickChart
+from eltdx.models.kline import KlineBar
+
+from ashboard.cache import CACHE_DIR, SnapshotCache
+from ashboard.models import Breadth, Candle, Feed, MarketSnapshot, PricePoint, Turnover
+from ashboard.schedule import SHANGHAI
+from ashboard.sources.eltdx import MARKET_INDEX
+from ashboard.sources.quotes import (
+    DOMESTIC_INDEXES,
+    SHANGHAI_INDEX,
+    apply_shanghai_ticks,
+    make_quote,
+    request,
+)
+from ashboard.sources.totals import breadth_points, turnover_points
+
+DAYS = 50  # 25 visible sessions plus one screen for panning.
+MINUTES = 240
+
+
+def closed_days(bars: list[KlineBar], now: datetime) -> list[date]:
+    return [
+        bar.time.date()
+        for bar in bars
+        if bar.time.date() < now.date()
+        or (bar.time.date() == now.date() and now.hour >= 15)
+    ][-DAYS:]
+
+
+def candles() -> list[Candle]:
+    with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
+        bars = client.bars.get(
+            SHANGHAI_INDEX, kind="index", period="day", count=DAYS + 1
+        ).bars
+    dates = closed_days(bars, datetime.now(SHANGHAI))
+    return [
+        Candle(date=b.time.date(), open=b.open, high=b.high, low=b.low, close=b.close)
+        for b in bars
+        if b.time.date() in dates
+    ]
+
+
+def shanghai_ticks(day: date) -> MacTickChart:
+    with MacClient(timeout=3) as mac:
+        return mac.get_tick_chart(1, "000001", date=int(day.strftime("%Y%m%d")))
+
+
+def trade_leading(day: date, points: list[PricePoint]) -> None:
+    with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
+        page = client.trades.all_history(SHANGHAI_INDEX, day)
+    if (
+        page.trading_date != day
+        or not page.ticks
+        or abs(page.ticks[-1].price - points[-1].price) >= 0.02
+    ):
+        return
+    # For this index TDX stores the leading line in thousandths in order_count.
+    # Keep the last observation in each minute, including session-end prints.
+    values = {}
+    for tick in page.ticks:
+        if tick.order_count and tick.order_count > 0:
+            minute = tick.time_minutes
+            end = minute if minute in (690, 900) else minute + 1
+            values[f"{end // 60:02}:{end % 60:02}"] = tick.order_count / 1000
+    for point in points:
+        if point.leading_value is None:
+            point.leading_value = values.get(point.time)
+            if point.time == "14:59" and point.leading_value is None:
+                # No continuous trading during the closing auction.
+                point.leading_value = values.get("14:58")
+
+
+def enrich_shanghai(day: date, points: list[PricePoint]) -> None:
+    # Once the session rolls over, only the live snapshot retains momentum.
+    cached = SnapshotCache(CACHE_DIR).read_day("eltdx", day)
+    if cached:
+        quote = next((q for q in cached.indexes if q.symbol == SHANGHAI_INDEX), None)
+        if (
+            quote
+            and quote.chart_feed
+            and quote.chart_feed.as_of
+            and quote.chart_feed.as_of.date() == day
+        ):
+            saved = {p.time: p for p in quote.points}
+            for point in points:
+                if old := saved.get(point.time):
+                    point.leading_value = old.leading_value
+                    point.momentum = old.momentum
+            if all(
+                p.leading_value is not None and p.momentum is not None for p in points
+            ):
+                return
+    chart = request("Shanghai review", lambda: shanghai_ticks(day))
+    # The MAC response omits the date and reports a more precise close.
+    if chart and abs(chart.close - points[-1].price) < 0.02:
+        apply_shanghai_ticks(points, chart, day)
+    if any(point.leading_value is None for point in points):
+        request("Shanghai historical trades", lambda: trade_leading(day, points))
+
+
+def review(day: date) -> MarketSnapshot | None:
+    symbols = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
+    with TdxClient.from_hosts(timeout=3, probe_hosts=False) as client:
+        daily = client.bars.get(symbols, kind="index", period="day", count=DAYS + 2)
+        bars = daily[SHANGHAI_INDEX].bars
+        now = datetime.now(SHANGHAI)
+        if day not in closed_days(bars, now):
+            return None
+        dates = [bar.time.date() for bar in bars]
+        index = dates.index(day)
+        previous = dates[index - 1] if index else None
+        # The newest session may still be trading. Allow one extra session
+        # in the window and identify both days by date, never by position.
+        start = max(0, len(dates) - index - 2) * MINUTES
+        minutes = client.bars.get(
+            [*symbols, MARKET_INDEX],
+            kind="index",
+            period="1min",
+            start=start,
+            count=3 * MINUTES,
+        )
+
+    def session(symbol: str, target: date | None) -> list[KlineBar]:
+        if target is None or symbol not in minutes:
+            return []
+        rows = [b for b in minutes[symbol].bars if b.time.date() == target]
+        # A truncated session would understate cumulative turnover.
+        return rows if len(rows) == MINUTES else []
+
+    feed = Feed(status="closed")
+    unavailable = Feed(status="unavailable")
+    quotes = []
+    for symbol, name, market in DOMESTIC_INDEXES:
+        rows = session(symbol, day)
+        closes = (
+            {b.time.date(): b.close for b in daily[symbol].bars}
+            if symbol in daily
+            else {}
+        )
+        last = closes.get(day, rows[-1].close if rows else 0)
+        quotes.append(
+            make_quote(
+                symbol,
+                name,
+                market,
+                last=last,
+                previous=closes.get(previous, 0) if previous else 0,
+                feed=feed if last else unavailable,
+                chart_state="ready" if rows else "failed",
+                currency="CNY",
+                points=[
+                    PricePoint(
+                        time=b.time.strftime("%H:%M"), price=b.close, amount=b.amount
+                    )
+                    for b in rows
+                ],
+            )
+        )
+        if symbol == SHANGHAI_INDEX and rows:
+            enrich_shanghai(day, quotes[-1].points)
+    market_bars = session(MARKET_INDEX, day)
+    points = breadth_points(market_bars)
+    if len(points) != MINUTES:
+        points = []
+    return MarketSnapshot(
+        source="eltdx",
+        generated_at=now,
+        trade_date=day.isoformat(),
+        phase="closed",
+        indexes=quotes,
+        breadth=Breadth(
+            feed=feed if points else unavailable,
+            points=points,
+            points_state="ready" if points else "failed",
+            up=points[-1].up if points else None,
+            down=points[-1].down if points else None,
+        ),
+        turnover=Turnover(
+            feed=feed if market_bars else unavailable,
+            points=turnover_points(market_bars, session(MARKET_INDEX, previous))
+            if market_bars
+            else [],
+        ),
+    )

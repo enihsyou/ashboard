@@ -13,7 +13,7 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
   return <span className={tone}><strong ref={numberRef} data-ready={value != null}>{displayed}</strong><span>{label}</span></span>
 }
 
-export function BreadthPanel({ data }: { data?: Breadth }) {
+export function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFlat?: boolean }) {
   const [distribution, setDistribution] = useState<'hover' | 'pinned'>()
   const distributionId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -27,7 +27,7 @@ export function BreadthPanel({ data }: { data?: Breadth }) {
     <>
       <BreadthCount value={data?.up ?? lastPoint?.up} label={copy.breadth.up} tone="positive" />
       <BreadthCount value={data?.down ?? lastPoint?.down} label={copy.breadth.down} tone="negative" />
-      <BreadthCount value={data?.flat} label={copy.breadth.flat} tone="neutral" />
+      {showFlat && <BreadthCount value={data?.flat} label={copy.breadth.flat} tone="neutral" />}
     </>
   )
 

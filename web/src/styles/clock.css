@@ -7,6 +7,9 @@
 .market-clock {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
+  --clock-size: clamp(21px, 1.6vw, 30px);
+  grid-template-rows: calc(var(--clock-size) * 1.1);
+  container: clock / inline-size;
   align-items: center;
   gap: 6px;
   background: var(--surface);
@@ -30,9 +33,34 @@
   font-weight: 600;
 }
 
-@media (hover: hover) {
-  .market-clock:hover .clock-display { opacity: 0; }
-  .market-clock:hover .clock-brand { opacity: 1; }
+.clock-tools {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .market-clock:has(.clock-brand) {
+    .review-trigger {
+      position: absolute;
+      right: 100%;
+      opacity: 0;
+    }
+
+    &:is(:hover, :has(:focus-visible), :has(.review-trigger[aria-expanded=true])) {
+      .clock-display { opacity: 0; }
+      .clock-brand, .review-trigger { opacity: 1; }
+    }
+  }
+}
+
+@container clock (width < 215px) {
+  .review-return span { display: none; }
+  .clock-time.review-date { font-size: 16px; }
+  .clock-brand { font-size: 14px; }
+  @media (hover: none) {
+    .clock-display .clock-time { font-size: 16px; }
+  }
 }
 
 .clock-settings {
@@ -55,7 +83,7 @@
 }
 
 .clock-time {
-  font-size: clamp(21px, 1.6vw, 30px);
+  font-size: var(--clock-size);
   font-weight: 600;
   line-height: 1.1;
   white-space: nowrap;
@@ -113,7 +141,7 @@
 
 .clock-options[data-open='true'] { opacity: 1; visibility: visible; }
 @media (prefers-reduced-motion: no-preference) {
-  .clock-display, .clock-brand { transition: opacity 120ms ease-out; }
+  .clock-display, .clock-brand, .review-trigger { transition: opacity 120ms ease-out; }
   .clock-options { transition: opacity 100ms ease-out, visibility 100ms; }
 }
 

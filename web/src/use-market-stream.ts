@@ -5,11 +5,12 @@ import { mergeMarketUpdate } from './merge-market-update'
 
 type Connection = 'connecting' | 'connected' | 'reconnecting'
 
-export function useMarketStream() {
-  const [snapshot, setSnapshot] = useState(readSnapshot)
+export function useMarketStream(enabled: boolean) {
+  const [snapshot, setSnapshot] = useState(() => enabled ? readSnapshot() : undefined)
   const [connection, setConnection] = useState<Connection>('connecting')
 
   useEffect(() => {
+    if (!enabled) return
     const request = new AbortController()
     const events = new EventSource('/api/events')
     let streamSnapshot: MarketSnapshot | undefined
@@ -60,7 +61,7 @@ export function useMarketStream() {
       window.removeEventListener('pagehide', flush)
       flush()
     }
-  }, [])
+  }, [enabled])
 
   return { snapshot, connection }
 }

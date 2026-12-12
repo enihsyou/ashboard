@@ -647,6 +647,22 @@ export interface components {
             /** @default null */
             anomalies: components["schemas"]["Anomalies"] | null;
         };
+        /** Candle */
+        Candle: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Open */
+            open: number;
+            /** High */
+            high: number;
+            /** Low */
+            low: number;
+            /** Close */
+            close: number;
+        };
         /**
          * Status
          * @default loading
@@ -691,6 +707,7 @@ export type MarketSnapshot = components["schemas"]["MarketSnapshot"];
 export type BreadthCounts = components["schemas"]["BreadthCounts"];
 export type BreadthDistribution = components["schemas"]["BreadthDistribution"];
 export type MarketUpdate = components["schemas"]["MarketUpdate"];
+export type Candle = components["schemas"]["Candle"];
 export type Availability = components["schemas"]["Availability"];
 export type Direction = components["schemas"]["Direction"];
 export type LoadState = components["schemas"]["LoadState"];

@@ -11,17 +11,26 @@ from pathlib import Path
 from re import fullmatch
 from typing import Annotated
 
+from eltdx.exceptions import EltdxError
 from fastapi import Depends, FastAPI, HTTPException, Query, Response
 from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
 from ashboard.cache import CACHE_DIR
-from ashboard.models import Anomalies, MarketSnapshot, PricePoint, Quote, TurnoverPoint
+from ashboard.models import (
+    Anomalies,
+    Candle,
+    MarketSnapshot,
+    PricePoint,
+    Quote,
+    TurnoverPoint,
+)
 from ashboard.schedule import SHANGHAI, market_schedule
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
+from ashboard.sources.review import candles, review
 from ashboard.sources.unusual import MAX_OFFSET
 from ashboard.speech import CACHE_SIZE, configured_voice
 from ashboard.speech import router as speech_router
@@ -85,6 +94,32 @@ app.include_router(speech_router)
 @app.get("/api/snapshot", response_model=MarketSnapshot)
 async def snapshot() -> MarketSnapshot:
     return market.snapshot
+
+
+@app.get("/api/review")
+def review_candles(response: Response) -> list[Candle]:
+    try:
+        rows = candles()
+    except (EltdxError, OSError) as error:
+        raise HTTPException(status_code=503) from error
+    if not rows:
+        raise HTTPException(status_code=503)
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return rows
+
+
+@app.get("/api/review/{trade_date}")
+def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
+    try:
+        result = review(trade_date)
+    except (EltdxError, OSError, ValueError, KeyError, IndexError) as error:
+        raise HTTPException(status_code=503) from error
+    if result is None:
+        raise HTTPException(status_code=404)
+    shanghai = result.indexes[0].points
+    complete = shanghai and all(point.leading_value is not None for point in shanghai)
+    response.headers["Cache-Control"] = "private, max-age=3600" if complete else "no-store"
+    return result
 
 
 @app.get("/api/stocks")

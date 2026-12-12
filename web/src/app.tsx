@@ -1,4 +1,8 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { Review } from './Review'
+import { Panel } from './panels/shared'
+import { copy } from './copy'
+import type { MarketSnapshot } from './contract'
 import { AlertDialog } from './AlertDialog'
 import { AlertStack } from './AlertStack'
 import { useAlerts } from './use-alerts'
@@ -38,6 +42,30 @@ type Card = typeof defaultSlots[keyof typeof defaultSlots]
 type Slots = Record<keyof typeof defaultSlots, Card>
 
 export function App({ slots = defaultSlots }: { slots?: Slots }) {
+  const [review, setReview] = useState<MarketSnapshot>()
+  const [reviewButton, setReviewButton] = useState<HTMLButtonElement>()
+  return <>
+    <Dashboard key={review?.trade_date ?? 'live'} slots={slots} review={review}
+      reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
+    {reviewButton && <Review anchor={reviewButton} selected={review?.trade_date ?? undefined} onClose={() => setReviewButton(undefined)}
+      onSelect={snapshot => {
+        setReview(snapshot)
+        setReviewButton(undefined)
+      }} />}
+  </>
+}
+
+function Unavailable({ title }: { title: string }) {
+  return <Panel title={title}><div className="empty-state">{copy.status.historyUnavailable}</div></Panel>
+}
+
+function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
+  slots: Slots
+  review?: MarketSnapshot
+  reviewOpen: boolean
+  onReview: (button: HTMLButtonElement) => void
+  onExit: () => void
+}) {
   const [theme, setTheme] = useState(storedTheme)
   const [layout, setLayout] = useState<Layout>(() =>
     window.localStorage.getItem(layoutStorageKey) === 'tv' ? 'tv' : 'auto',
@@ -51,7 +79,8 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
       return []
     }
   })
-  const { snapshot, connection } = useMarketStream()
+  const { snapshot: live, connection } = useMarketStream(!review)
+  const snapshot = review ?? live
   const alerts = useAlerts(snapshot, connection === 'connected', watchlist)
   const [scope, setScope] = useState<string>()
 
@@ -75,6 +104,10 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
       <div className="header-dock">
         <MarketHeader
           connection={connection}
+          reviewDate={review?.trade_date}
+          reviewOpen={reviewOpen}
+          onReview={onReview}
+          onExit={onExit}
           voice={alerts.voice}
           speed={alerts.speed}
           onVoiceChange={voice => alerts.configure({ voice })}
@@ -87,20 +120,25 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
           layout={layout}
           onLayoutChange={setLayout}
         />
-        <MarketIndexes snapshot={snapshot} />
+        <MarketIndexes snapshot={snapshot} reviewing={!!review} />
       </div>
     ),
     shanghai: (
       <ShanghaiPanel
         quote={snapshot?.indexes.find((quote) => quote.symbol === 'sh000001')}
+        reviewing={!!review}
         funding={snapshot?.shanghai_funding}
       />
     ),
-    breadth: <BreadthPanel data={snapshot?.breadth} />,
-    funding: <FundingPanel data={snapshot?.funding} />,
-    rankings: <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
-    turnover: <TurnoverPanel turnover={snapshot?.turnover} tradeDate={snapshot?.trade_date} />,
-    anomalies: (
+    breadth: review && !review.breadth.points.length
+      ? <Unavailable title={copy.breadth.title} />
+      : <BreadthPanel data={snapshot?.breadth} showFlat={!review} />,
+    funding: review ? <Unavailable title="大盘资金流向" /> : <FundingPanel data={snapshot?.funding} />,
+    rankings: review ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
+    turnover: review && !review.turnover.points.length
+      ? <Unavailable title={copy.turnoverAndCapital.title} />
+      : <TurnoverPanel turnover={snapshot?.turnover} tradeDate={live?.trade_date} />,
+    anomalies: review ? <Unavailable title={copy.anomalies.title} /> : (
       <AnomaliesPanel
         data={anomalies}
         phase={snapshot?.phase}

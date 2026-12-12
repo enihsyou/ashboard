@@ -134,3 +134,9 @@ export const decimalNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDig
 export function formatAmount(value: number): string {
   return `${decimalNumber.format(value / 1e8)} 亿`;
 }
+
+// Preserve the date under the pointer as the candle spacing changes.
+export function zoomCandles(scale: number, left: number, pointer: number, delta: number) {
+  const next = Math.max(1, Math.min(5, scale * Math.exp(-delta / 400)))
+  return { scale: next, left: (left + pointer) * next / scale - pointer }
+}
