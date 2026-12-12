@@ -1,5 +1,7 @@
+import tempfile
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
@@ -49,7 +51,8 @@ class TurnoverCacheTests(unittest.TestCase):
                 bar(today, 31, 40),
             ]
         )
-        source = EltdxSource()
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        source = EltdxSource(cache_dir=directory)
         source._mainland["previous turnover"] = cast(TdxClient, client)
         points = source.read_previous_turnover(today)
         assert points is not None
@@ -60,6 +63,9 @@ class TurnoverCacheTests(unittest.TestCase):
         )
         self.assertIs(source.read_previous_turnover(today), points)
         self.assertEqual(client.calls, [(MARKET_INDEX, 500)])
+        restarted = EltdxSource(cache_dir=directory)
+        with patch.object(restarted, "_tdx_client", side_effect=AssertionError):
+            self.assertEqual(restarted.read_previous_turnover(today), points)
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
         now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)

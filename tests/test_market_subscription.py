@@ -4,7 +4,7 @@ from collections.abc import Callable
 from threading import Event
 from unittest.mock import patch
 
-from ashboard.app import app
+from ashboard.app import app, events
 from ashboard.models import MarketUpdate
 from ashboard.service import MarketService
 
@@ -83,6 +83,18 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         self.addAsyncCleanup(disconnect)
         return await asyncio.wait_for(first, 1), disconnect
+
+    async def test_stream_replaces_snapshot_when_trading_date_changes(self):
+        await self.market._publish(MarketUpdate(trade_date="2026-12-11"))
+        stream = events()
+        self.addAsyncCleanup(stream.aclose)
+        self.assertEqual((await anext(stream)).event, "snapshot")
+        await self.market._publish(MarketUpdate(phase="closed"))
+        self.assertEqual((await anext(stream)).event, "update")
+        await self.market._publish(MarketUpdate(trade_date="2026-12-14"))
+        reset = await anext(stream)
+        self.assertEqual(reset.event, "snapshot")
+        self.assertEqual(reset.raw_data, self.market.snapshot.model_dump_json())
 
     async def test_startup_warms_snapshot_and_pauses_without_sse(self):
         messages = []

@@ -3,8 +3,11 @@ import logging
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
 from datetime import UTC, datetime
+from pathlib import Path
+from time import monotonic
 from typing import Protocol
 
+from ashboard.cache import SnapshotCache
 from ashboard.increments import LatestChanges
 from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import market_schedule
@@ -52,13 +55,18 @@ class _CollectionSchedule:
 
 class MarketService:
     def __init__(
-        self, source: MarketSource, source_name: str, index_order: tuple[str, ...] = ()
+        self,
+        source: MarketSource,
+        source_name: str,
+        index_order: tuple[str, ...] = (),
+        cache_dir: Path | None = None,
     ) -> None:
         self.source = source
         self.index_order = index_order
-        self.snapshot = MarketSnapshot(
-            source=source_name, generated_at=datetime.now(UTC)
-        )
+        self._cache = SnapshotCache(cache_dir) if cache_dir is not None else None
+        self.snapshot = (
+            self._cache.load(source_name) if self._cache else None
+        ) or MarketSnapshot(source=source_name, generated_at=datetime.now(UTC))
         self.updated = asyncio.Condition()
         self.revision = 0
         self._subscribers = 0
@@ -67,6 +75,9 @@ class MarketService:
         self._warming: set[str] = set()
         self._warmed = asyncio.Event()
         self._changes = LatestChanges()
+        self._cache_dirty = False
+        self._session_confirmed = False
+        self._cache_written_at = 0.0
 
     @contextmanager
     def subscribe(self) -> Iterator[None]:
@@ -89,12 +100,28 @@ class MarketService:
         self._warmed.clear()
         with self.subscribe():
             await self._warmed.wait()
+        await self._flush_cache()
 
     async def close(self) -> None:
         self._stop.set()
         if self._worker is not None:
             await self._worker
             self._worker = None
+        await self._flush_cache()
+
+    async def _flush_cache(self) -> None:
+        if self._cache is None or not self._cache_dirty:
+            return
+        async with self.updated:
+            if not self._cache_dirty:
+                return
+            try:
+                await asyncio.to_thread(self._cache.store, self.snapshot)
+            except OSError:
+                log.exception("Could not persist market snapshot")
+            else:
+                self._cache_dirty = False
+                self._cache_written_at = monotonic()
 
     async def _run(self) -> None:
         while not self._stop.is_set():
@@ -150,9 +177,15 @@ class MarketService:
             self.snapshot, accepted = merge_update(
                 self.snapshot, update, self.index_order
             )
+            # Wait for dated mainland bars before replacing a restored snapshot.
+            # Later collectors also belong to this session, including on weekends.
+            self._session_confirmed |= update.trade_date is not None
+            self._cache_dirty = self._session_confirmed
             self.revision += 1
             self._changes.record(self.revision, accepted)
             self.updated.notify_all()
+        if monotonic() - self._cache_written_at >= 30:
+            await self._flush_cache()
 
     async def after(self, revision: int) -> tuple[int, MarketUpdate]:
         async with self.updated:

@@ -45,8 +45,10 @@ uv run uvicorn ashboard.app:app --port 8000
 
 ```sh
 docker build -t ashboard .
-docker run --rm -p 127.0.0.1:8000:8000 ashboard
+docker run --rm -v ashboard-data:/data -p 127.0.0.1:8000:8000 ashboard
 ```
+
+后端默认将行情缓存写入 `~/.cache/ashboard`，可通过 `ASHBOARD_CACHE_DIR` 指定目录。Docker 镜像使用 `/data/ashboard-cache`，上面的命名卷可在重建容器后保留数据。
 
 自托管时使用单个 worker，并将看板放在本机或受信任的局域网内。服务的行情接口没有身份验证。
 

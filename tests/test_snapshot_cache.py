@@ -1,0 +1,158 @@
+import tempfile
+import unittest
+from datetime import datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+from ashboard.cache import SnapshotCache
+from ashboard.models import (
+    BreadthCounts,
+    BreadthPoint,
+    Feed,
+    MarketSnapshot,
+    MarketUpdate,
+    PricePoint,
+    Quote,
+)
+from ashboard.service import MarketService
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+
+
+class EmptySource:
+    def collectors(self):
+        return {}
+
+    def release_client(self, name):
+        pass
+
+
+class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def test_restart_restores_history_as_delayed_and_rolls_to_new_day(self):
+        today = datetime.now(SHANGHAI).date()
+        observed = datetime.combine(today, datetime.min.time(), SHANGHAI).replace(
+            hour=10, minute=15
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            first = MarketService(EmptySource(), "test", cache_dir=path)
+            await first._publish(
+                MarketUpdate(
+                    trade_date=today.isoformat(),
+                    index_charts=[
+                        Quote(
+                            symbol="sh000001",
+                            name="上证",
+                            points=[PricePoint(time="10:15", price=3000)],
+                            chart_state="ready",
+                            chart_feed=Feed(status="live", as_of=observed),
+                        )
+                    ],
+                    breadth_counts=BreadthCounts(
+                        up=3000, down=2000, feed=Feed(status="live", as_of=observed)
+                    ),
+                    breadth_points=[BreadthPoint(time="10:15", up=3000, down=2000)],
+                )
+            )
+            restored = MarketService(EmptySource(), "test", cache_dir=path)
+            self.assertEqual(restored.snapshot.trade_date, today.isoformat())
+            self.assertEqual(restored.snapshot.indexes[0].points[0].price, 3000)
+            self.assertEqual(restored.snapshot.indexes[0].chart_feed.status, "delayed")
+            self.assertEqual(restored.snapshot.indexes[0].chart_feed.as_of, observed)
+            self.assertEqual(restored.snapshot.breadth.up, 3000)
+            self.assertEqual(restored.snapshot.breadth.feed.status, "delayed")
+            self.assertEqual(
+                restored.snapshot.generated_at, first.snapshot.generated_at
+            )
+
+            await restored._publish(
+                MarketUpdate(trade_date=(today + timedelta(days=1)).isoformat())
+            )
+            self.assertEqual(restored.snapshot.indexes[0].points, [])
+            self.assertEqual(restored.snapshot.breadth.points, [])
+            self.assertIsNone(restored.snapshot.breadth.up)
+            self.assertEqual(len(list(path.glob("ashboard-????-??-??.json"))), 1)
+
+    async def test_close_flushes_updates_inside_throttle_window(self):
+        today = datetime.now(SHANGHAI).date()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            service = MarketService(EmptySource(), "test", cache_dir=path)
+            await service._publish(MarketUpdate(trade_date=today.isoformat()))
+            await service._publish(
+                MarketUpdate(breadth_counts=BreadthCounts(up=10, down=5))
+            )
+            await service.close()
+            restored = MarketService(EmptySource(), "test", cache_dir=path)
+            self.assertEqual(restored.snapshot.breadth.up, 10)
+
+    async def test_hong_kong_failure_keeps_last_quote(self):
+        service = MarketService(EmptySource(), "test")
+        quote = Quote(
+            symbol="HZ5017",
+            name="恒生科技",
+            price=6000,
+            points=[PricePoint(time="10:15", price=6000)],
+        )
+        await service._publish(MarketUpdate(hong_kong=quote))
+        await service._publish(
+            MarketUpdate(
+                hong_kong=Quote(
+                    symbol="HZ5017",
+                    name="恒生科技",
+                    feed=Feed(status="unavailable"),
+                    chart_state="failed",
+                )
+            )
+        )
+        self.assertEqual(service.snapshot.indexes[0], quote)
+        _, replay = await service.after(1)
+        self.assertNotIn("hong_kong", replay.model_fields_set)
+
+    def test_expiry_and_two_date_retention(self):
+        today = datetime.now(SHANGHAI).date()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            cache = SnapshotCache(path)
+            for days_ago in (0, 1, 2, 8):
+                trade_date = today - timedelta(days=days_ago)
+                snapshot = MarketSnapshot(
+                    source="test",
+                    generated_at=datetime.now(SHANGHAI),
+                    trade_date=trade_date.isoformat(),
+                )
+                (path / f"ashboard-{trade_date}.json").write_text(
+                    snapshot.model_dump_json(), encoding="utf-8"
+                )
+            unrelated = path / "previous-turnover.json"
+            unrelated.write_text("{}")
+            self.assertEqual(cache.load("test").trade_date, today.isoformat())
+            cache.store(
+                MarketSnapshot(
+                    source="test",
+                    generated_at=datetime.now(SHANGHAI),
+                    trade_date=today.isoformat(),
+                )
+            )
+            self.assertEqual(len(list(path.glob("ashboard-*.json"))), 2)
+            self.assertTrue(unrelated.exists())
+
+    async def test_weekend_preserves_late_collectors_and_waits_for_session_confirmation(
+        self,
+    ):
+        previous = datetime.now(SHANGHAI).date() - timedelta(days=1)
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            service = MarketService(EmptySource(), "test", cache_dir=path)
+            await service._publish(MarketUpdate(trade_date=previous.isoformat()))
+            await service._publish(MarketUpdate(breadth_counts=BreadthCounts(up=123)))
+            await service.close()
+            restored = MarketService(EmptySource(), "test", cache_dir=path)
+            self.assertEqual(restored.snapshot.breadth.up, 123)
+            await restored._publish(MarketUpdate(breadth_counts=BreadthCounts(up=456)))
+            await restored.close()
+            self.assertEqual(SnapshotCache(path).load("test").breadth.up, 123)
+
+
+if __name__ == "__main__":
+    unittest.main()
