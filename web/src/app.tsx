@@ -126,7 +126,7 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
           </div>
         </StreamFailed>
       </main>
-      {scope && <AlertDialog initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
+      {scope && <AlertDialog snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
         onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
     </>

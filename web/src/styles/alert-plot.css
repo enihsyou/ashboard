@@ -1,0 +1,47 @@
+.alert-plot {
+  margin: 12px 0;
+  padding: 10px;
+  background: var(--surface);
+  border-radius: 8px;
+}
+
+.alert-plot-area {
+  height: 166px;
+  display: grid;
+  place-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 12px;
+  user-select: none;
+}
+
+.alert-plot-area svg[data-interactive='true'] {
+  cursor: ns-resize;
+  touch-action: pan-x;
+}
+
+.alert-plot-results {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-top: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.alert-plot-results strong {
+  font-weight: 550;
+  color: var(--ink);
+}
+
+.alert-plot-results div {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.alert-plot-mini {
+  width: 88px;
+  flex: none;
+}
+
+.alert-plot-mini .alert-plot-area { height: 38px; }

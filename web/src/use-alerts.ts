@@ -15,7 +15,12 @@ function readSettings(): typeof defaults {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (Array.isArray(saved?.rules) && typeof saved.voice === 'boolean' &&
-        saved.speed >= .75 && saved.speed <= 2.5 && typeof saved.speed === 'number') return saved
+        saved.speed >= .75 && saved.speed <= 2.5 && typeof saved.speed === 'number') {
+      saved.rules = saved.rules.flatMap((rule: Rule) => rule.kind === 'move'
+        ? [{ ...rule, kind: 'rise' }, { ...rule, id: rule.id + '-fall', kind: 'fall' }]
+        : [rule])
+      return saved
+    }
   } catch {
     return defaults
   }
@@ -49,7 +54,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
       return
     }
     const latest = incoming[incoming.length - 1]!
-    void player.play(latest.id, latest.text, speed).then(error => {
+    void player.play(latest.id, latest.speech, speed).then(error => {
       if (error) setToasts(items => items.map(item => item.id === latest.id ? { ...item, error } : item))
     })
   }
