@@ -18,6 +18,7 @@ export function Watchlist({ stocks, onChange }: {
 
   useEffect(() => {
     if (!open) return
+    input.current?.focus()
     const close = (event: PointerEvent) => {
       if (!container.current?.contains(event.target as Node)) setOpen(false)
     }
@@ -55,9 +56,8 @@ export function Watchlist({ stocks, onChange }: {
   const suggestions = useMemo(() => term && rows ? stockSuggestions(rows, stocks, term) : [], [rows, stocks, term])
 
   function add(stock: WatchStock) {
-    onChange([...stocks, stock])
+    onChange([...stocks, { ...stock, addedAt: new Date().toISOString() }])
     setQuery('')
-    input.current?.focus()
   }
 
   return <div className="watchlist" ref={container} onKeyDown={(event) => {
@@ -80,9 +80,9 @@ export function Watchlist({ stocks, onChange }: {
         <circle cx="9" cy="7" r="2.5" /><circle cx="15" cy="17" r="2.5" />
       </svg>
     </button>
-    {open && <div className="watchlist-popover">
-      <label htmlFor="watchlist-search">自选股</label>
-      <input ref={input} id="watchlist-search" autoFocus autoComplete="off" onKeyDown={(event) => {
+    <div className="watchlist-popover" data-open={open} inert={!open}>
+      <div className="watchlist-title">自选股</div>
+      <input ref={input} aria-label="自选股搜索" autoComplete="off" onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'ArrowDown') container.current?.querySelector<HTMLButtonElement>('.watchlist-results button')?.focus()
         if (event.key === 'Enter' && suggestions[0]) add(suggestions[0])
@@ -112,9 +112,9 @@ export function Watchlist({ stocks, onChange }: {
         </ul>
       )}
       <ul className="watchlist-selected">{stocks.map((stock) =>
-        <li key={stock.symbol}><span className="watched-name">{stock.name} <small>{stock.symbol.slice(2)}</small></span>
+        <li key={stock.symbol}><span className="watched-name">{stock.name}</span><small>{stock.symbol.slice(2)}</small>
           <button type="button" aria-label={`删除 ${stock.name}`} onClick={() => onChange(stocks.filter((item) => item.symbol !== stock.symbol))}>×</button></li>,
       )}</ul>
-    </div>}
+    </div>
   </div>
 }

@@ -1,4 +1,4 @@
-export type WatchStock = { symbol: string; name: string }
+export type WatchStock = { symbol: string; name: string; addedAt?: string }
 
 const maxSuggestions = 8
 

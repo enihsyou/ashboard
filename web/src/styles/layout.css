@@ -249,7 +249,7 @@
     animation: loading-sweep 1.6s ease-in-out infinite;
   }
 
-  .rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *), .shanghai-funding,
+  .rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *), .shanghai-funding,
   .breadth-panel .primary-chart[data-ready='true'],
   .index-meta[data-ready='true'], .breadth-summary strong[data-ready='true'] {
     animation: data-arrival 350ms ease-out;
