@@ -12,22 +12,13 @@ import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
 import { DeveloperMenu } from './panels/developer-menu'
 import { FundingPanel } from './panels/funding-panel'
-import { MarketHeader, type Layout, type Theme } from './panels/market-header'
+import { MarketHeader } from './panels/market-header'
 import { MarketIndexes } from './panels/market-indexes'
 import { RankingsPanel } from './panels/rankings-panel'
 import { ShanghaiPanel } from './panels/shanghai-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
+import { preferences } from './preferences'
 import { useMarketStream } from './use-market-stream'
-import type { WatchStock } from './panels/watchlist'
-
-const themeStorageKey = 'ashboard:theme'
-const layoutStorageKey = 'ashboard:layout'
-const watchlistStorageKey = 'ashboard:watchlist'
-
-function storedTheme(): Theme {
-  const saved = window.localStorage.getItem(themeStorageKey)
-  return saved === 'light' || saved === 'dark' ? saved : 'system'
-}
 
 const defaultSlots = {
   rail: 'overview',
@@ -67,35 +58,25 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
 }) {
-  const [theme, setTheme] = useState(storedTheme)
-  const [layout, setLayout] = useState<Layout>(() =>
-    window.localStorage.getItem(layoutStorageKey) === 'tv' ? 'tv' : 'auto',
-  )
-  const [watchlist, setWatchlist] = useState<WatchStock[]>(() => {
-    try {
-      const saved: unknown = JSON.parse(window.localStorage.getItem(watchlistStorageKey) ?? '[]')
-      return Array.isArray(saved) ? saved.filter((item): item is WatchStock =>
-        item && typeof item.symbol === 'string' && typeof item.name === 'string') : []
-    } catch {
-      return []
-    }
-  })
+  const [theme, setTheme] = useState(preferences.theme.read)
+  const [layout, setLayout] = useState(preferences.layout.read)
+  const [watchlist, setWatchlist] = useState(preferences.watchlist.read)
   const { snapshot: live, connection } = useMarketStream(!review)
   const snapshot = review ?? live
   const alerts = useAlerts(snapshot, connection === 'connected', watchlist)
   const [scope, setScope] = useState<string>()
 
   useEffect(() => {
-    window.localStorage.setItem(watchlistStorageKey, JSON.stringify(watchlist))
+    preferences.watchlist.write(watchlist)
   }, [watchlist])
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
-    window.localStorage.setItem(themeStorageKey, theme)
+    preferences.theme.write(theme)
   }, [theme])
 
   useEffect(() => {
-    window.localStorage.setItem(layoutStorageKey, layout)
+    preferences.layout.write(layout)
   }, [layout])
 
   const anomalies = snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date

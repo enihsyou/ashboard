@@ -1,4 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { defaultStockIndicators, preferences } from '../preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice, tone } from '../presentation'
 import { seriesPath, stockChartData, zoomCandles } from './geometry'
 import './review-candles.css'
@@ -19,8 +20,16 @@ type Props = {
 
 export function ReviewCandles({ candles: history, selected, onSelect, expanded }: Props) {
   const stock = expanded !== undefined
-  const [ma, setMa] = useState(true)
-  const [bbi, setBbi] = useState(false)
+  const [{ ma, bbi }, setIndicators] = useState(() =>
+    stock ? preferences.stockIndicators.read() : defaultStockIndicators,
+  )
+  function toggleIndicator(indicator: keyof typeof defaultStockIndicators) {
+    const current = { ma, bbi }
+    const next = { ...current, [indicator]: !current[indicator] }
+    setIndicators(next)
+    preferences.stockIndicators.write(next)
+  }
+
   const { candles, indicators } = useMemo(() => stock
     ? stockChartData(history)
     : { candles: history, indicators: {} }, [history, stock])
@@ -114,8 +123,8 @@ export function ReviewCandles({ candles: history, selected, onSelect, expanded }
         </>}
       </div>}
       {expanded && <div className="candle-indicators">
-        <button aria-pressed={ma} onClick={() => setMa(!ma)}>MA</button>
-        <button aria-pressed={bbi} onClick={() => setBbi(!bbi)}>BBI</button>
+        <button aria-pressed={ma} onClick={() => toggleIndicator('ma')}>MA</button>
+        <button aria-pressed={bbi} onClick={() => toggleIndicator('bbi')}>BBI</button>
         {lines.map(([name, line]) => <span key={name} className={name}>
           {name} {formatPrice(line[activeIndex])}
         </span>)}
