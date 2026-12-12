@@ -234,13 +234,16 @@ function RuleEditor({ market, symbol, group, editing, rules, points, previousClo
       {windowed && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
         min="1" max="60" value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
       {dual ? <div className="alert-pair">
-        {groups[group].map((kind, side) => <label key={kind} className="alert-threshold"
-          style={{ gridColumnStart: side === 0 ? 1 : 3 }}>
-          <input type="checkbox" checked={selected.includes(kind)} aria-label={'选择' + labels[kind]}
-            onChange={event => setSelected(event.target.checked ? [...selected, kind] : selected.filter(key => key !== kind))} />
-          {labels[kind]}
-          {threshold(kind)}
-        </label>)}
+        {groups[group].map((kind, side) => {
+          const active = selected.includes(kind)
+          return <div key={kind} className="alert-threshold" style={{ gridColumnStart: side === 0 ? 1 : 3 }}>
+            <button type="button" aria-pressed={active} title={(active ? '停用' : '启用') + labels[kind]}
+              onClick={() => setSelected(active ? selected.filter(key => key !== kind) : [...selected, kind])}>
+              {labels[kind]}
+            </button>
+            {threshold(kind)}
+          </div>
+        })}
         <button type="button" className="alert-link" aria-label="联动涨跌幅" aria-pressed={linked}
           title={linked ? '取消联动' : '联动涨跌幅'} onClick={() => {
             if (!linked) setValues(Object.fromEntries(groups[group].map(kind => [kind, value(direction)])))

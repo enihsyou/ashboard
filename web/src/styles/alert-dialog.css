@@ -176,14 +176,23 @@
   border-radius: 50%;
 }
 .alert-fields .alert-threshold {
+  display: flex;
+  align-items: center;
   gap: 6px;
-  cursor: pointer;
-  color: var(--side);
-  font-size: 13px;
-  white-space: nowrap;
+  padding-left: 4px;
 }
-.alert-threshold input[type='checkbox'] { margin: 0; accent-color: var(--side); }
-.alert-threshold:has(:disabled) { opacity: .55; }
+.alert-threshold button {
+  padding: 5px 8px;
+  font-weight: 550;
+}
+.alert-threshold button[aria-pressed='true'],
+.alert-threshold button:hover {
+  color: var(--side);
+  background: color-mix(in srgb, var(--side) 10%, var(--surface));
+}
+.alert-threshold:has(:disabled) { --side: var(--muted); background: transparent; }
+.alert-threshold:has(:disabled) .alert-number { opacity: .6; }
+.alert-threshold input:disabled { cursor: default; }
 .alert-threshold .alert-number { border: none; padding: 0; min-height: 0; }
 .alert-threshold:has(input[type='number']:focus) { border-color: var(--side); }
 .alert-threshold .alert-number:focus-within { outline: none; }

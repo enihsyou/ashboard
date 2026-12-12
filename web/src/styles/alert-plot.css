@@ -22,11 +22,11 @@
 .alert-plot-results {
   display: flex;
   align-items: center;
-  gap: 14px;
+  flex-wrap: wrap;
+  gap: 6px 10px;
   padding-top: 8px;
   color: var(--muted);
   font-size: 12px;
-  white-space: nowrap;
 }
 
 .alert-plot-results strong {
@@ -34,10 +34,38 @@
   color: var(--ink);
 }
 
-.alert-plot-results div {
-  overflow-x: auto;
-  scrollbar-width: thin;
+.alert-plot-results button {
+  margin-left: auto;
+  padding: 3px 6px;
+  color: var(--accent);
+  font-size: inherit;
 }
+
+.alert-hit-times {
+  display: flex;
+  flex-basis: 100%;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+}
+
+.alert-hit-times time {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: var(--surface-alt);
+}
+
+.alert-hit-times time::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--up);
+}
+
+.alert-hit-times time[data-down='true']::before { background: var(--down); }
 
 .alert-plot-mini {
   width: 88px;
