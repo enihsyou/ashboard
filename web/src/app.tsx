@@ -1,4 +1,7 @@
 import { useEffect, useLayoutEffect, useState } from 'react'
+import { AlertDialog } from './AlertDialog'
+import { AlertStack } from './AlertStack'
+import { useAlerts } from './use-alerts'
 import { StreamFailed } from './data-status'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
@@ -48,6 +51,8 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
     }
   })
   const { snapshot, connection } = useMarketStream()
+  const alerts = useAlerts(snapshot, connection === 'connected', watchlist)
+  const [scope, setScope] = useState<string>()
 
   useEffect(() => {
     window.localStorage.setItem(watchlistStorageKey, JSON.stringify(watchlist))
@@ -67,6 +72,12 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
       <div className="header-dock">
         <MarketHeader
           connection={connection}
+          voice={alerts.voice}
+          speed={alerts.speed}
+          onVoiceChange={voice => alerts.configure({ voice })}
+          onSpeedChange={speed => alerts.configure({ speed })}
+          onAlerts={() => setScope('*')}
+          onSimulate={alerts.simulate}
           theme={theme}
           onThemeChange={setTheme}
           layout={layout}
@@ -91,22 +102,33 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
           ? undefined : snapshot?.anomalies}
         phase={snapshot?.phase}
         watchlist={watchlist}
-        onWatchlistChange={setWatchlist}
+        sample={alerts.sample}
+        onAlerts={setScope}
+        onWatchlistChange={stocks => {
+          const removed = watchlist.find(stock => !stocks.some(item => item.symbol === stock.symbol))
+          if (removed) alerts.configure({ rules: alerts.rules.filter(rule => rule.symbol !== removed.symbol) })
+          setWatchlist(stocks)
+        }}
       />
     ),
   }
 
   return (
-    <main className="dashboard-frame" data-layout={layout}>
-      <StreamFailed value={connection === 'reconnecting'}>
-        <div className="dashboard-grid">
-          {Object.entries(slots).map(([slot, card]) => (
-            <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
-              {cards[card]}
-            </div>
-          ))}
-        </div>
-      </StreamFailed>
-    </main>
+    <>
+      <main className="dashboard-frame" data-layout={layout}>
+        <StreamFailed value={connection === 'reconnecting'}>
+          <div className="dashboard-grid">
+            {Object.entries(slots).map(([slot, card]) => (
+              <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
+                {cards[card]}
+              </div>
+            ))}
+          </div>
+        </StreamFailed>
+      </main>
+      {scope && <AlertDialog initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
+        onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
+      <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
+    </>
   )
 }

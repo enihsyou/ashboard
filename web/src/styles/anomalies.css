@@ -198,11 +198,13 @@
 .watchlist-results button:hover { background: var(--surface-alt); }
 .watchlist-results button span:last-child, .watchlist-selected small { color: var(--muted); }
 .watchlist-selected { margin-top: 6px; }
-.watchlist-selected li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; }
-.watchlist-selected button { color: var(--muted); font-size: 20px; line-height: 1; }
+.watchlist-selected li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; }
+.watchlist-selected button:hover { color: var(--accent); }
+.watchlist-selected button { display: grid; place-items: center; padding: 2px; color: var(--muted); font-size: 20px; line-height: 1; }
 .dashboard-frame .watched-name, .anomaly-list li strong.watched-name { color: var(--accent); font-weight: 650; }
 .anomaly-list .watched-anomaly {
   border-radius: 4px;
   background: color-mix(in srgb, var(--accent) 9%, transparent);
   box-shadow: inset 0 0 7px color-mix(in srgb, var(--accent) 14%, transparent);
 }
+.anomaly-list.sample-list { flex: none; color: var(--accent); }

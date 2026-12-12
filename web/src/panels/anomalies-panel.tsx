@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
-import type { Anomalies, MarketSnapshot, PricePoint } from '../contract'
+import type { Anomalies, Anomaly, MarketSnapshot, PricePoint } from '../contract'
 import { copy } from '../copy'
 import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
@@ -67,7 +67,9 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   )
 }
 
-export function AnomaliesPanel({ data, phase, watchlist, onWatchlistChange }: {
+export function AnomaliesPanel({ data, phase, watchlist, onWatchlistChange, onAlerts, sample }: {
+  sample?: Anomaly
+  onAlerts: (symbol: string) => void
   data?: Anomalies
   phase?: MarketSnapshot['phase']
   watchlist: WatchStock[]
@@ -75,7 +77,13 @@ export function AnomaliesPanel({ data, phase, watchlist, onWatchlistChange }: {
 }) {
   return (
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
-      headerEnd={<Watchlist stocks={watchlist} onChange={onWatchlistChange} />}>
+      headerEnd={<Watchlist onAlerts={onAlerts} stocks={watchlist} onChange={onWatchlistChange} />}>
+      {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
+        <li className="event-up watched-anomaly">
+          <time>{sample.time}</time><strong>{sample.name}</strong><span>测试</span>
+          <span /><span className="anomaly-type">{sample.label}</span>
+        </li>
+      </ol>}
       {data?.items.length
         ? <AnomalyList key={data.trade_date} data={data} phase={phase} watchlist={watchlist} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
