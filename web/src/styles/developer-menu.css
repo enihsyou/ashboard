@@ -70,3 +70,84 @@
   color: var(--muted);
 }
 .developer-menu .developer-clear:hover { box-shadow: none; color: var(--ink); }
+
+.developer-metrics {
+  border-top: 1px solid var(--rule);
+  margin-top: 14px;
+  padding-top: 8px;
+}
+
+.developer-metrics-heading,
+.developer-metric {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.developer-metrics-heading { justify-content: space-between; }
+.developer-metrics-heading h3 { font-size: 13px; }
+.developer-menu .developer-metrics-heading button {
+  width: auto;
+  min-height: 30px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding-inline: 6px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 12px;
+}
+
+.developer-metric {
+  min-height: 28px;
+  padding-inline: 4px;
+}
+
+.developer-metric:not(summary) { padding-inline-end: 16px; }
+.developer-metric svg { flex: none; color: var(--accent); }
+.developer-metric strong { margin-left: auto; font-weight: 600; }
+.developer-metric-decimal { font-feature-settings: 'ss01'; }
+
+summary.developer-metric {
+  cursor: pointer;
+  list-style: none;
+  border-radius: 6px;
+}
+
+summary.developer-metric::-webkit-details-marker { display: none; }
+summary.developer-metric:is(:hover, :focus-visible) { background: var(--surface-alt); }
+summary.developer-metric::after {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border: solid var(--muted);
+  border-width: 0 1.5px 1.5px 0;
+  transform: translateY(-1px) rotate(45deg);
+}
+
+.developer-metrics details[open] summary::after {
+  transform: translateY(1px) rotate(225deg);
+}
+
+.developer-metrics table {
+  width: 100%;
+  margin: 2px 0 4px;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: right;
+}
+
+.developer-metrics :is(th, td) { padding: 4px; border-bottom: 1px solid var(--rule); }
+.developer-metrics th { font-weight: 450; }
+.developer-metrics th:first-child { text-align: left; overflow-wrap: anywhere; }
+.developer-metrics td { white-space: nowrap; }
+.developer-metrics thead { color: var(--muted); }
+
+.developer-menu .developer-zero-counts {
+  padding: 0;
+  min-height: 28px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 20px;
+  line-height: 1;
+}

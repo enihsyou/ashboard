@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { copy } from './copy'
 import { ReviewCandles } from './charts/ReviewCandles'
 import type { Candle, MarketSnapshot } from './contract'
+import { fetchApi, payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics'
 import './styles/review.css'
 
 let cachedDays: { rows: Candle[]; expires: number } | undefined
@@ -13,9 +14,11 @@ export function Review({ anchor, selected, onSelect, onClose }: {
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [candles, setCandles] = useState<Candle[]>(() =>
-    cachedDays && cachedDays.expires > Date.now() ? cachedDays.rows : [],
-  )
+  const [candles, setCandles] = useState<Candle[]>(() => {
+    const rows = cachedDays && cachedDays.expires > Date.now() ? cachedDays.rows : []
+    recordCacheLookup('reviewDays', rows.length > 0)
+    return rows
+  })
   const [query, setQuery] = useState<{ date?: string }>({})
   const [failed, setFailed] = useState(false)
   function load(date?: string) {
@@ -44,7 +47,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
     if (!query.date && candles.length) return
     const request = new AbortController()
     const url = query.date ? `/api/review/${query.date}?leading=2` : '/api/review'
-    void fetch(url, { signal: request.signal })
+    void fetchApi(url, { signal: request.signal })
       .then(async response => {
         if (!response.ok) throw new Error(String(response.status))
         const result = await response.json()
@@ -53,6 +56,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
         else {
           const fetched = Date.parse(response.headers.get('Date') ?? '') || Date.now()
           cachedDays = { rows: result, expires: fetched + 300_000 }
+          setCacheBytes('reviewDays', payloadBytes(JSON.stringify(result)))
           setCandles(result)
         }
       })

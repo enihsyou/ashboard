@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { getDiagnostics, resetDiagnostics } from '../src/diagnostics.ts'
 import { SpeechPlayer } from '../src/speech-player.ts'
 
 test('only the latest speech plays, replacing pending and playing alerts', async t => {
+  resetDiagnostics()
   const original = globalThis.Audio
   t.after(() => { globalThis.Audio = original })
   let audio
@@ -46,6 +48,10 @@ test('only the latest speech plays, replacing pending and playing alerts', async
   assert.equal(audio.playbackRate, 0.75)
   audio.onended()
   await replay
+  assert.equal(getDiagnostics().announcements, 3)
+  assert.deepEqual(getDiagnostics().caches.speech, { lookups: 4, hits: 1, bytes: 6 })
+  player.dispose()
+  assert.equal(getDiagnostics().caches.speech.bytes, 0)
 })
 
 const tick = () => new Promise(resolve => setImmediate(resolve))

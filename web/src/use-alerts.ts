@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AlertEngine, anomalyNotice, type Notice } from './alert-engine'
 import type { Anomaly, MarketSnapshot, Quote } from './contract'
+import { openApiStream } from './diagnostics'
 import { preferences } from './preferences'
 import { SpeechPlayer } from './speech-player'
 import { formatMarketTime } from './presentation'
@@ -19,7 +20,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   const engine = useRef<AlertEngine | null>(null)
   const prices = useRef<Quote[]>([])
 
-  useEffect(() => () => player.stop(), [player])
+  useEffect(() => () => player.dispose(), [player])
   useEffect(() => { preferences.alerts.write(settings) }, [settings])
   useEffect(() => { player.setSpeed(speed) }, [player, speed])
   useEffect(() => { if (!voice) player.stop() }, [player, voice])
@@ -51,7 +52,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   useEffect(() => {
     prices.current = []
     if (!symbols) return
-    const stream = new EventSource('/api/alert-quotes?symbols=' + symbols)
+    const stream = openApiStream('/api/alert-quotes?symbols=' + symbols, 'message')
     stream.onmessage = event => {
       prices.current = JSON.parse(event.data) as Quote[]
       evaluate()
