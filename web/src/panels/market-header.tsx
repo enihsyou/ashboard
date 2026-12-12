@@ -59,7 +59,7 @@ export function MarketHeader({
         setOpen((current) => current === 'hover' ? null : current)
       }}
       onBlur={(event) => {
-        if (!event.currentTarget.contains(event.relatedTarget)) setOpen(null)
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(null)
       }}
     >
       <button
