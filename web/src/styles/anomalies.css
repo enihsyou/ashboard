@@ -85,6 +85,18 @@
   font-size: 11px;
 }
 
+.dashboard-frame .anomalies-panel [data-loading='true'] {
+  background: linear-gradient(105deg, transparent 30%, color-mix(in srgb, var(--ink) 6%, transparent) 50%, transparent 70%)
+    100% 0 / 250% 100% color-mix(in srgb, var(--ink) 3%, transparent);
+}
+
+.anomaly-chart > span[data-loading='true'] {
+  height: 6px;
+  margin-inline: 8%;
+  overflow: hidden;
+  color: transparent;
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .anomaly-spinner {
     animation: anomaly-page-spin 700ms linear infinite;
