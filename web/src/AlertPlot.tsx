@@ -121,7 +121,7 @@ export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Pro
           </svg>}
       </div>
       {!compact && available && <div className="alert-plot-results">
-        <strong>分时回放 · 触发 {hits.length} 次</strong>
+        <strong>{kind === 'rise' || kind === 'fall' ? `近 ${rules[0]!.minutes} 分钟涨跌幅` : '分时回放'} · 触发 {hits.length} 次</strong>
         <div>{hits.map(hit => hit.time).join('　')}</div>
       </div>}
     </div>

@@ -23,7 +23,7 @@ const labels = {
   above: '上穿', below: '下穿', gain: '当日涨幅', loss: '当日跌幅',
   rise: '涨幅', fall: '跌幅', flow: '净流入变化速度',
 }
-const titles = { price: '价格穿越', daily: '当日涨跌幅', speed: '涨速 / 跌速', flow: '净流入速度' }
+const titles = { price: '价格穿越', daily: '当日涨跌幅', speed: '涨跌速', flow: '净流入速度' }
 
 function groupOf(kind: Rule['kind']): Group {
   if (kind === 'above' || kind === 'below') return 'price'
@@ -215,38 +215,56 @@ function RuleEditor({ market, symbol, group, editing, rules, points, previousClo
   const valid = draft.length > 0 && draft.every(rule => rule.threshold > 0) &&
     (!windowed || (Number.isInteger(+minutes) && +minutes >= 1 && +minutes <= 60))
 
+  const direction = selected[0] ?? groups[group][0]
+  const dual = pair && !editing
+  function threshold(kind: Kind) {
+    return <span className="alert-number">
+      <input type="number" aria-label={labels[kind]} min="0.01" step="0.01" required
+        disabled={!selected.includes(kind)} value={value(kind)} onChange={event => update(kind, event.target.value)} />
+      {unit(group, market)}
+    </span>
+  }
+
   return <form onSubmit={event => {
     event.preventDefault()
     if (!valid || duplicate) return
     onSave(draft.map(rule => ({ ...rule, id: editing?.id ?? Date.now() + '-' + rule.kind })))
   }}>
     <div className="alert-fields">
-      {windowed && <label>近<input type="number" aria-label="时间窗口（分钟）" required min="1" max="60"
-        value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
-      {groups[group].map(kind => {
-        const active = selected.includes(kind)
-        const down = kind === 'below' || kind === 'loss' || kind === 'fall'
-        return <label key={kind} className="alert-threshold" data-direction={down ? 'down' : 'up'}>
-          {group !== 'flow' && <input type={pair && !editing ? 'checkbox' : 'radio'} name="direction"
-            checked={active} aria-label={'选择' + labels[kind]} onChange={() => {
-              if (pair && !editing) {
-                setSelected(active ? selected.filter(key => key !== kind) : [...selected, kind])
-              } else {
-                setValues({ ...values, [kind]: value(selected[0]!) })
-                setSelected([kind])
-              }
-            }} />}
+      {windowed && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
+        min="1" max="60" value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
+      {dual ? <div className="alert-pair">
+        {groups[group].map((kind, side) => <label key={kind} className="alert-threshold"
+          style={{ gridColumnStart: side === 0 ? 1 : 3 }}>
+          <input type="checkbox" checked={selected.includes(kind)} aria-label={'选择' + labels[kind]}
+            onChange={event => setSelected(event.target.checked ? [...selected, kind] : selected.filter(key => key !== kind))} />
           {labels[kind]}
-          {(pair || active) && <><input type="number" aria-label={labels[kind]} min="0.01" step="0.01" required
-            disabled={!active} value={value(kind)} onChange={event => update(kind, event.target.value)} />
-            {unit(group, market)}</>}
-        </label>
-      })}
-      {pair && !editing && <button type="button" className="alert-link" aria-label="联动涨跌幅" aria-pressed={linked}
-        onClick={() => {
-          if (!linked) setValues(Object.fromEntries(groups[group].map(kind => [kind, value(selected[0] ?? groups[group][0])])))
-          setLinked(!linked)
-        }}>{linked ? '取消联动' : '联动涨跌幅'}</button>}
+          {threshold(kind)}
+        </label>)}
+        <button type="button" className="alert-link" aria-label="联动涨跌幅" aria-pressed={linked}
+          title={linked ? '取消联动' : '联动涨跌幅'} onClick={() => {
+            if (!linked) setValues(Object.fromEntries(groups[group].map(kind => [kind, value(direction)])))
+            setLinked(!linked)
+          }}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            {linked ? <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+              : <path d="M15 7l2-2a4 4 0 0 1 6 6l-2 2M9 17l-2 2a4 4 0 0 1-6-6l2-2M4 4l16 16" transform="translate(1 1) scale(.9)" />}
+          </svg>
+        </button>
+      </div> : <>
+        {group === 'flow' ? <span>{labels.flow}</span> :
+          <div className="alert-direction" role="radiogroup" aria-label="报警方向">
+            {groups[group].map(kind => <label key={kind}>
+              <input type="radio" name="direction" checked={direction === kind} onChange={() => {
+                setValues({ [kind]: value(direction) })
+                setSelected([kind])
+              }} />
+              {labels[kind]}
+            </label>)}
+          </div>}
+        {threshold(direction)}
+      </>}
     </div>
     {valid ? <AlertPlot rules={draft} points={points} previousClose={previousClose}
       onDrag={(kind, threshold) => update(kind as Kind, threshold.toFixed(2))} />
