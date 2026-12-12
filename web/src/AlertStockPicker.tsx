@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { usePopoverDismiss } from './use-popover-dismiss'
 import './styles/alert-stock-picker.css'
 
 type StockOption = { symbol: string, name: string, count: number }
@@ -15,14 +16,7 @@ export function AlertStockPicker({ value, options, onChange }: {
   const id = useId()
   const selected = options.find(option => option.symbol === value)
 
-  useEffect(() => {
-    if (!open) return
-    const dismiss = (event: PointerEvent) => {
-      if (!root.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', dismiss)
-    return () => document.removeEventListener('pointerdown', dismiss)
-  }, [open])
+  usePopoverDismiss(open, root, () => setOpen(false))
 
   useEffect(() => {
     if (open) list.current?.querySelector('[data-active="true"]')?.scrollIntoView({ block: 'nearest' })
@@ -61,18 +55,21 @@ export function AlertStockPicker({ value, options, onChange }: {
           choose(active)
         } else if (event.key === 'Tab') setOpen(false)
       }}>
-      {selected && <>
-        <span>{selected.name}</span><span className="alert-stock-picker-code">{selected.symbol.slice(-6)}</span>
-        {selected.count > 0 && <span className="alert-stock-picker-count">({selected.count})</span>}
-      </>}
+      {selected && <StockLabel option={selected} />}
     </button>
     {open && <div className="alert-stock-picker-list" id={id} role="listbox" aria-label="监控对象" ref={list}>
       {options.map((option, index) => <div key={option.symbol} id={`${id}-${index}`} role="option"
         aria-selected={option.symbol === value} data-active={index === active}
         onPointerMove={() => setActive(index)} onClick={() => choose(index)}>
-        <span>{option.name}</span><span className="alert-stock-picker-code">{option.symbol.slice(-6)}</span>
-        <span className="alert-stock-picker-count">{option.count ? `(${option.count})` : ''}</span>
+        <StockLabel option={option} />
       </div>)}
     </div>}
   </div>
+}
+
+function StockLabel({ option }: { option: StockOption }) {
+  return <>
+    <span>{option.name}</span><span className="alert-stock-picker-code">{option.symbol.slice(-6)}</span>
+    {option.count > 0 && <span className="alert-stock-picker-count">({option.count})</span>}
+  </>
 }

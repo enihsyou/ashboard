@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
 import type { Anomalies, Anomaly, MarketSnapshot, PricePoint } from '../contract'
 import { copy } from '../copy'
+import { fetchJson } from '../fetch-json'
 import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
@@ -16,8 +17,7 @@ function loadChart(url: string) {
   const pending = pendingCharts.get(url)
   if (pending) return pending
 
-  const request = fetch(url)
-    .then(async (response) => response.ok ? await response.json() as PricePoint[] : undefined)
+  const request = fetchJson<PricePoint[]>(url)
     .catch(() => undefined)
     .finally(() => pendingCharts.delete(url))
   pendingCharts.set(url, request)
@@ -117,9 +117,7 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
     loadingPage.current = true
     setPageStatus('loading')
     try {
-      const response = await fetch(`/api/anomalies/${data.trade_date}/history?before=${encodeURIComponent(cursor)}`)
-      if (!response.ok) throw new Error(`Anomaly history request failed: ${response.status}`)
-      const page = await response.json() as Anomalies
+      const page = await fetchJson<Anomalies>(`/api/anomalies/${data.trade_date}/history?before=${encodeURIComponent(cursor)}`)
       setHistory((previous) => ({
         items: [...(previous?.items ?? data.items), ...page.items],
         history_cursor: page.history_cursor,

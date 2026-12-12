@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
+import { usePopoverDismiss } from '../use-popover-dismiss'
 import { copy } from '../copy'
 import favicon from '../favicon.svg?no-inline'
 import { MarketClock } from './market-clock'
@@ -44,27 +45,7 @@ export function MarketHeader({
   const headerRef = useRef<HTMLElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-
-    const closeOutside = (event: PointerEvent) => {
-      if (event.target instanceof Node && !headerRef.current?.contains(event.target)) {
-        setOpen(false)
-      }
-    }
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !headerRef.current?.querySelector(':popover-open')) {
-        if (headerRef.current?.contains(document.activeElement)) buttonRef.current?.focus()
-        setOpen(false)
-      }
-    }
-    document.addEventListener('pointerdown', closeOutside)
-    document.addEventListener('keydown', closeOnEscape)
-    return () => {
-      document.removeEventListener('pointerdown', closeOutside)
-      document.removeEventListener('keydown', closeOnEscape)
-    }
-  }, [open])
+  usePopoverDismiss(open, headerRef, () => setOpen(false), buttonRef)
 
   function runAction(action: () => void) {
     setOpen(false)
@@ -119,26 +100,10 @@ export function MarketHeader({
       </div>
 
       <div id="clock-options" className="clock-options" data-open={open} inert={!open}>
-        <fieldset>
-          <legend>{copy.controls.modeLabel}</legend>
-          {Object.entries(copy.controls.modes).map(([value, label]) => (
-            <label key={value}>
-              <input type="radio" name="dashboard-layout" checked={layout === value}
-                onChange={() => onLayoutChange(value as Layout)} />
-              <span>{label}</span>
-            </label>
-          ))}
-        </fieldset>
-        <fieldset>
-          <legend>{copy.controls.themeLabel}</legend>
-          {Object.entries(copy.controls.themes).map(([value, label]) => (
-            <label key={value}>
-              <input type="radio" name="dashboard-theme" checked={theme === value}
-                onChange={() => onThemeChange(value as Theme)} />
-              <span>{label}</span>
-            </label>
-          ))}
-        </fieldset>
+        <RadioGroup name="dashboard-layout" legend={copy.controls.modeLabel}
+          options={copy.controls.modes} value={layout} onChange={onLayoutChange} />
+        <RadioGroup name="dashboard-theme" legend={copy.controls.themeLabel}
+          options={copy.controls.themes} value={theme} onChange={onThemeChange} />
         <label className="clock-voice">
           语音播报
           <input type="checkbox" role="switch" checked={voice}
@@ -158,4 +123,22 @@ export function MarketHeader({
       </div>
     </header>
   )
+}
+
+function RadioGroup<T extends string>({ name, legend, options, value, onChange }: {
+  name: string
+  legend: string
+  options: Record<T, string>
+  value: T
+  onChange: (value: T) => void
+}) {
+  return <fieldset>
+    <legend>{legend}</legend>
+    {(Object.keys(options) as T[]).map(key => (
+      <label key={key}>
+        <input type="radio" name={name} checked={value === key} onChange={() => onChange(key)} />
+        <span>{options[key]}</span>
+      </label>
+    ))}
+  </fieldset>
 }

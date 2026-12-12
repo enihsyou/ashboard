@@ -1,5 +1,6 @@
 import { StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { usePopoverDismiss } from '../use-popover-dismiss'
 import { fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../stock-catalog'
 
 export type { WatchStock } from '../stock-catalog'
@@ -19,18 +20,11 @@ export function Watchlist({ stocks, mutedAnomalies, onChange, onAlerts }: {
   const toggle = useRef<HTMLButtonElement>(null)
   const container = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    input.current?.focus()
-    const close = (event: PointerEvent) => {
-      if (!container.current?.contains(event.target as Node)) setOpen(false)
-    }
-    document.addEventListener('pointerdown', close)
-    return () => document.removeEventListener('pointerdown', close)
-  }, [open])
+  usePopoverDismiss(open, container, () => setOpen(false))
 
   useEffect(() => {
     if (!open) return
+    input.current?.focus()
     let active = true
     void loadCatalog().then((rows) => {
       if (active) setCatalog(rows)

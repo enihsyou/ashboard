@@ -1,4 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { mainlandIndexes, shanghai } from './index-catalog'
+import { useJson } from './use-json'
 import { AlertPlot } from './AlertPlot'
 import { AlertStockPicker } from './AlertStockPicker'
 import type { Rule } from './alert-engine'
@@ -6,12 +8,6 @@ import type { MarketSnapshot, Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
 import './styles/alert-dialog.css'
 
-const indexes = [
-  { symbol: 'sh000001', name: '上证指数' },
-  { symbol: 'sz399001', name: '深证成指' },
-  { symbol: 'sz399006', name: '创业板指' },
-  { symbol: 'sh000688', name: '科创50' },
-]
 const groups = {
   price: ['above', 'below'],
   daily: ['gain', 'loss'],
@@ -60,7 +56,7 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
   const dialog = useRef<HTMLDialogElement>(null)
   const stockAlertId = useId()
   const [market, setMarket] = useState(initialSymbol === '*')
-  const [index, setIndex] = useState('sh000001')
+  const [index, setIndex] = useState(shanghai.symbol)
   const [stock, setStock] = useState(initialSymbol === '*' ? watchlist[0]?.symbol : initialSymbol)
   const symbol = market ? index : stock
   useEffect(() => {
@@ -70,7 +66,7 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
   }, [])
 
   const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === stock)
-  const options = (market ? indexes : watchlist).map(item => ({
+  const options = (market ? mainlandIndexes : watchlist).map(item => ({
     ...item, count: rules.filter(rule => rule.symbol === item.symbol && rule.kind !== 'anomaly').length,
   }))
 
@@ -106,9 +102,9 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
               </select> : <AlertStockPicker value={symbol} options={options} onChange={setStock} />}
             </div>
             {!market && <div className="alert-anomaly">
-              <label htmlFor={stockAlertId}>该股异动提醒</label>
-              <AlertHelp id={stockAlertId + '-help'} label="该股异动提醒">
-                收到这只股票的盘中异动时提醒。新增自选股时默认开启。
+              <label htmlFor={stockAlertId}>接受异动提醒</label>
+              <AlertHelp id={stockAlertId + '-help'} label="接受异动提醒">
+                收到这只股票的盘中异动时进行播报提醒。
               </AlertHelp>
               <input id={stockAlertId} type="checkbox" role="switch" aria-describedby={stockAlertId + '-help'}
                 checked={anomaly?.enabled ?? true} onChange={event => {
@@ -131,18 +127,8 @@ type PanelProps = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: str
 function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
   const [group, setGroup] = useState<Group>('price')
   const [editing, setEditing] = useState<Rule>()
-  const [stock, setStock] = useState<Quote | null>()
   const date = snapshot?.trade_date
-  useEffect(() => {
-    if (market || !date) return
-    const controller = new AbortController()
-    fetch('/api/alert-preview/' + date + '/' + symbol, { signal: controller.signal })
-      .then(async response => response.ok ? await response.json() as Quote : null)
-      .then(quote => { if (!controller.signal.aborted) setStock(quote) })
-      .catch(() => { if (!controller.signal.aborted) setStock(null) })
-    return () => controller.abort()
-  }, [date, market, symbol])
-
+  const { data: stock } = useJson<Quote>(!market && date ? `/api/alert-preview/${date}/${symbol}` : undefined)
   const quote = market ? snapshot?.indexes.find(item => item.symbol === symbol) : stock
   const prices = quote?.points.map(({ time, price }) => ({ time, value: price })) ?? []
   const flow = snapshot?.funding.points.flatMap(({ time, main_net }) =>
@@ -210,21 +196,25 @@ function RuleEditor({ market, symbol, group, editing, rules, points, loading, pr
   onCancel: () => void
 }) {
   const windowed = group === 'speed' || group === 'flow'
-  const pair = group === 'speed' || group === 'daily'
+  const dual = !editing && (group === 'speed' || group === 'daily')
   const [minutes, setMinutes] = useState(String(editing?.minutes ?? 5))
-  const [linked, setLinked] = useState(pair && !editing)
+  const [linked, setLinked] = useState(dual)
   const [values, setValues] = useState<Partial<Record<Kind, string>>>(editing ? { [editing.kind]: String(editing.threshold) } : {})
-  const [selected, setSelected] = useState<readonly Kind[]>(editing ? [editing.kind as Kind] : pair ? groups[group] : [groups[group][0]])
+  const [selected, setSelected] = useState<readonly Kind[]>(editing ? [editing.kind as Kind] : dual ? groups[group] : [groups[group][0]])
   function value(kind: Kind) {
     return values[kind] ?? (group === 'price' ? price?.toFixed(2) ?? '' : '1')
   }
+  function linkedValues(text: string) {
+    return Object.fromEntries(groups[group].map(key => [key, text]))
+  }
   function update(kind: Kind, text: string) {
-    setValues(previous => linked ? Object.fromEntries(groups[group].map(key => [key, text])) : { ...previous, [kind]: text })
+    setValues(previous => linked ? linkedValues(text) : { ...previous, [kind]: text })
   }
 
+  const enabled = rules.find(rule => rule.id === editing?.id)?.enabled ?? true
   const draft: Rule[] = selected.map(kind => ({
     id: editing?.id ?? 'draft-' + kind, kind, symbol, threshold: Number(value(kind)), minutes: Number(minutes),
-    enabled: rules.find(rule => rule.id === editing?.id)?.enabled ?? true,
+    enabled,
   }))
   const duplicate = draft.some(next => rules.some(rule => rule.id !== editing?.id &&
     rule.symbol === symbol && rule.kind === next.kind && rule.threshold === next.threshold &&
@@ -233,7 +223,6 @@ function RuleEditor({ market, symbol, group, editing, rules, points, loading, pr
     (!windowed || (Number.isInteger(+minutes) && +minutes >= 1 && +minutes <= 60))
 
   const direction = selected[0] ?? groups[group][0]
-  const dual = pair && !editing
   function threshold(kind: Kind) {
     return <span className="alert-number">
       <input type="number" aria-label={labels[kind]} min="0.01" step="0.01" required
@@ -263,7 +252,7 @@ function RuleEditor({ market, symbol, group, editing, rules, points, loading, pr
         })}
         <button type="button" className="alert-link" aria-label="联动涨跌幅" aria-pressed={linked}
           title={linked ? '取消联动' : '联动涨跌幅'} onClick={() => {
-            if (!linked) setValues(Object.fromEntries(groups[group].map(kind => [kind, value(direction)])))
+            if (!linked) setValues(linkedValues(value(direction)))
             setLinked(!linked)
           }}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"

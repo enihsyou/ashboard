@@ -1,5 +1,5 @@
 import { useInspection } from "./useInspection";
-import { use, type KeyboardEvent, type PointerEvent } from "react";
+import { use } from "react";
 import type { LoadState } from "../contract";
 import { loadMessage, StreamFailed } from "../data-status";
 import { ChartTip, type TipRow } from "./ChartTip";
@@ -65,7 +65,6 @@ export function SeriesPlot<T extends TimedPoint>({
   detail,
 }: SeriesPlotProps<T>) {
   const { ref, width, height } = usePlotSize();
-  const { active: inspection, setActive: setInspection, handlers } = useInspection();
   const streamFailed = use(StreamFailed);
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
   const marketTime = timeAxis && marketTimeLayout(timeAxis);
@@ -107,7 +106,24 @@ export function SeriesPlot<T extends TimedPoint>({
     domain[1] = Math.max(domain[1], reference + room);
   }
   const y = (value: number) => bottom - ((value - domain[0]) / (domain[1] - domain[0])) * (bottom - top);
-  const activeIndex = inspection ? Math.min(points.length - 1, inspection.index) : -1;
+  const lastIndex = points.length - 1;
+  const { active: inspection, handlers } = useInspection({
+    width, x, anchorYRatio: top / height,
+    indexAt(pointerX) {
+      if (!points.length || right <= left) return;
+      const hovered = from + ((pointerX - left) / (right - left)) * (to - from);
+      return nearestIndex(positions, hovered);
+    },
+    keyIndex(key, current = lastIndex) {
+      if (!points.length) return;
+      const index = Math.min(lastIndex, current);
+      if (key === "ArrowLeft") return Math.max(0, index - 1);
+      if (key === "ArrowRight") return Math.min(lastIndex, index + 1);
+      if (key === "Home") return 0;
+      if (key === "End") return lastIndex;
+    },
+  });
+  const activeIndex = inspection ? Math.min(lastIndex, inspection.index) : -1;
   const activePoint = points[activeIndex];
   const newest = points.at(-1);
   const barZero = reference === undefined ? undefined : y(reference);
@@ -129,33 +145,6 @@ export function SeriesPlot<T extends TimedPoint>({
       { minute: schedule.duration, time: schedule.close }]
     : [{ minute: from, time: points[0]?.time }, { minute: to, time: newest?.time }];
 
-  function inspectPointer(event: PointerEvent<HTMLDivElement>) {
-    if (points.length === 0 || right <= left) return;
-    const rect = event.currentTarget.getBoundingClientRect();
-    const pointerX = (event.clientX - rect.left) * (width / rect.width);
-    const hovered = from + ((pointerX - left) / (right - left)) * (to - from);
-    return {
-      index: nearestIndex(positions, hovered),
-      position: { x: event.clientX, y: event.clientY },
-    };
-  }
-
-  function inspectKey(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === "Escape") {
-      setInspection(undefined);
-      return;
-    }
-    if (points.length === 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-    event.preventDefault();
-    let index = activeIndex < 0 ? points.length - 1 : activeIndex;
-    if (event.key === "ArrowLeft") index = Math.max(0, index - 1);
-    if (event.key === "ArrowRight") index = Math.min(points.length - 1, index + 1);
-    if (event.key === "Home") index = 0;
-    if (event.key === "End") index = points.length - 1;
-    const rect = event.currentTarget.getBoundingClientRect();
-    setInspection({ index, position: { x: rect.left + x(index) * (rect.width / width), y: rect.top + top * (rect.height / height) } });
-  }
-
   const className = spark
     ? `charts-plot charts-spark${compact ? " charts-spark-compact" : ""}${showTimeAxis ? " charts-timed-spark" : ""}`
     : "charts-plot charts-full-plot";
@@ -167,8 +156,7 @@ export function SeriesPlot<T extends TimedPoint>({
       role="group"
       aria-label={points.length ? `${label}，用方向键查看分钟明细` : `${label}，${emptyMessage}`}
       tabIndex={points.length ? 0 : undefined}
-      {...handlers(inspectPointer)}
-      onKeyDown={inspectKey}
+      {...handlers}
     >
       {viewportReady && (points.length > 0 || showTimeAxis) && (
         <svg className="charts-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">

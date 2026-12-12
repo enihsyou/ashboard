@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
+import { usePopoverDismiss } from '../use-popover-dismiss'
 import { BreadthChart } from '../charts'
 import { BreadthDistribution } from '../charts/BreadthChart'
 import type { Breadth } from '../contract'
@@ -31,29 +32,7 @@ export function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFl
     </>
   )
 
-  useEffect(() => {
-    if (!showDistribution) return
-
-    function dismissOnEscape(event: KeyboardEvent) {
-      if (event.key !== 'Escape') return
-      if (distributionRef.current?.contains(document.activeElement)) triggerRef.current?.focus()
-      setDistribution(undefined)
-    }
-
-    function dismissOnOutsidePress(event: PointerEvent) {
-      const target = event.target as Node
-      if (!triggerRef.current?.contains(target) && !distributionRef.current?.contains(target)) {
-        setDistribution(undefined)
-      }
-    }
-
-    document.addEventListener('keydown', dismissOnEscape)
-    document.addEventListener('pointerdown', dismissOnOutsidePress)
-    return () => {
-      document.removeEventListener('keydown', dismissOnEscape)
-      document.removeEventListener('pointerdown', dismissOnOutsidePress)
-    }
-  }, [showDistribution])
+  usePopoverDismiss(showDistribution, distributionRef, () => setDistribution(undefined), triggerRef)
 
   return (
     <Panel title={showDistribution ? '涨跌幅分布' : copy.breadth.title} feed={feed} delayAsOf={feed?.as_of} className="breadth-panel">
