@@ -20,7 +20,7 @@
 }
 
 .anomaly-list li + li {
-  margin-top: 2px;
+  margin-top: 6px;
 }
 
 .anomaly-list .anomaly-page-loader {
