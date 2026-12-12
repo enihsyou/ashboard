@@ -12,6 +12,8 @@ type Props = {
   compact?: boolean
 }
 
+const visibleHits = 5
+
 function limits(rule: Rule): { kind: Rule['kind']; down: boolean; value: number }[] {
   const { kind, threshold } = rule
   if (kind === 'flow' || kind === 'move') {
@@ -23,6 +25,7 @@ function limits(rule: Rule): { kind: Rule['kind']; down: boolean; value: number 
 
 export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Props) {
   const { ref, width, height } = usePlotSize()
+  const [expanded, setExpanded] = useState(false)
   const [drag, setDrag] = useState<{ index: number; domain: [number, number]; offset: number }>()
   const previews = rules.map(rule => previewRule({ ...rule, enabled: true }, points, previousClose))
   const series = previews[0] ?? []
@@ -122,7 +125,12 @@ export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Pro
       </div>
       {!compact && available && <div className="alert-plot-results">
         <strong>{kind === 'rise' || kind === 'fall' ? `近 ${rules[0]!.minutes} 分钟涨跌幅` : '分时回放'} · 触发 {hits.length} 次</strong>
-        <div>{hits.map(hit => hit.time).join('　')}</div>
+        {hits.length > visibleHits && <button type="button" aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '展开全部'}</button>}
+        {hits.length > 0 && <div className="alert-hit-times">
+          {(expanded ? hits : hits.slice(-visibleHits)).map(hit =>
+            <time key={hit.time} data-down={hit.down}>{hit.time}</time>)}
+        </div>}
       </div>}
     </div>
   )
