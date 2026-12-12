@@ -19,7 +19,7 @@ const change = (value: number) => `${value >= 0 ? '上涨' : '下跌'}${Math.abs
 export function anomalyNotice(item: Anomaly): Notice {
   const pct = item.quote?.change_pct
   const name = item.name || item.symbol.slice(2)
-  return { speech: `注意，${name}${item.label}！`, text: `${name}，${item.label}${pct == null ? '' : '，今日' + change(pct)}`, direction: item.direction }
+  return { speech: `${name}${item.label}！`, text: `${name}，${item.label}${pct == null ? '' : '，今日' + change(pct)}`, direction: item.direction }
 }
 
 type Sample = { at: number; value: number }
@@ -78,12 +78,12 @@ function trigger(rule: Rule, state: State, at: number, value: number | null | un
 function spokenAlert(rule: Rule, name: string, direction: Direction) {
   const up = direction === 'up'
   switch (rule.kind) {
-    case 'flow': return up ? '注意，大盘主力资金快速流入！' : '注意，大盘主力资金快速流出！'
-    case 'above': return `注意，${name}突破目标位！`
-    case 'below': return `注意，${name}跌破目标位！`
-    case 'gain': return `注意，${name}涨幅达标！`
-    case 'loss': return `注意，${name}跌幅达标！`
-    default: return `注意，${name}${up ? '快速拉升' : '快速下跌'}！`
+    case 'flow': return up ? '大盘主力资金快速流入！' : '大盘主力资金快速流出！'
+    case 'above': return `${name}突破目标位！`
+    case 'below': return `${name}跌破目标位！`
+    case 'gain': return `${name}涨幅达标！`
+    case 'loss': return `${name}跌幅达标！`
+    default: return `${name}${up ? '快速拉升' : '快速下跌'}！`
   }
 }
 

@@ -68,7 +68,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
             b'data:{"data":{"status":1,"audio":"f364"}}\n',
             b'data: {"data":{"status":2,"audio":"fff364"}}\n',
         ]
-        request = SpeechRequest(text="注意，上证指数快速拉升！")
+        request = SpeechRequest(text="上证指数快速拉升！")
         response = await speech(request)
         self.assertEqual(await read_stream(response), b"\xff\xf3d")
         self.assertEqual((await speech(request)).body, b"\xff\xf3d")
