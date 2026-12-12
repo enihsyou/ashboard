@@ -117,15 +117,15 @@ type PanelProps = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: str
 function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
   const [group, setGroup] = useState<Group>('price')
   const [editing, setEditing] = useState<Rule>()
-  const [stock, setStock] = useState<Quote>()
+  const [stock, setStock] = useState<Quote | null>()
   const date = snapshot?.trade_date
   useEffect(() => {
     if (market || !date) return
     const controller = new AbortController()
     fetch('/api/alert-preview/' + date + '/' + symbol, { signal: controller.signal })
-      .then(async response => response.ok ? await response.json() as Quote : undefined)
+      .then(async response => response.ok ? await response.json() as Quote : null)
       .then(quote => { if (!controller.signal.aborted) setStock(quote) })
-      .catch(() => { if (!controller.signal.aborted) setStock(undefined) })
+      .catch(() => { if (!controller.signal.aborted) setStock(null) })
     return () => controller.abort()
   }, [date, market, symbol])
 
@@ -147,6 +147,7 @@ function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
     <div ref={editor} className="alert-editor">
       <RuleEditor key={editing?.id ?? group} {...{ market, group, editing, rules }}
         symbol={group === 'flow' ? '*' : symbol} points={group === 'flow' ? flow : prices}
+        loading={!market && !!date && stock === undefined}
         previousClose={quote?.previous_close} price={quote?.price ?? prices.at(-1)?.value}
         onCancel={() => setEditing(undefined)}
         onSave={next => {
@@ -180,13 +181,14 @@ function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
   </>
 }
 
-function RuleEditor({ market, symbol, group, editing, rules, points, previousClose, price, onSave, onCancel }: {
+function RuleEditor({ market, symbol, group, editing, rules, points, loading, previousClose, price, onSave, onCancel }: {
   market: boolean
   symbol: string
   group: Group
   editing?: Rule
   rules: Rule[]
   points: { time: string; value: number }[]
+  loading: boolean
   previousClose?: number | null
   price?: number
   onSave: (next: Rule[]) => void
@@ -269,10 +271,10 @@ function RuleEditor({ market, symbol, group, editing, rules, points, previousClo
         {threshold(direction)}
       </>}
     </div>
-    {valid ? <AlertPlot rules={draft} points={points} previousClose={previousClose}
+    {valid && !loading ? <AlertPlot rules={draft} points={points} previousClose={previousClose}
       onDrag={(kind, threshold) => update(kind as Kind, threshold.toFixed(2))} />
       : <div className="alert-plot"><div className="alert-plot-area"><small>
-        {!selected.length ? '请选择报警方向' : group === 'price' ? '请输入穿越阈值' : '请填写有效的报警条件'}
+        {loading ? '正在加载分时图…' : !selected.length ? '请选择报警方向' : group === 'price' ? '请输入穿越阈值' : '请填写有效的报警条件'}
       </small></div></div>}
     <div className="alert-actions">
       {editing && <button type="button" onClick={onCancel}>取消</button>}
