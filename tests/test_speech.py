@@ -1,81 +1,109 @@
 import asyncio
 import os
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from fastapi import HTTPException
 from pydantic import ValidationError
 
-from ashboard.speech import SpeechRequest, speech, synthesize
+from ashboard.speech import SpeechRequest, cache, configured_voice, speech
+
+
+async def read_stream(response):
+    return b"".join([chunk async for chunk in response.body_iterator])
 
 
 class SpeechTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        synthesize.cache_clear()
+        self.enterContext(patch.dict(os.environ, {"MINIMAX_API_KEY": ""}))
+        folder = self.enterContext(TemporaryDirectory())
+        self.enterContext(patch("ashboard.speech.speech_dir", Path(folder)))
+        cache.clear()
+        self.addCleanup(cache.clear)
 
-    @patch("ashboard.speech.minimax_audio", return_value=b"mini")
-    @patch("ashboard.speech.edge_audio", return_value=b"edge")
-    async def test_concurrent_and_repeated_requests_share_audio_per_provider(
-        self, edge, mini
+    @patch("ashboard.speech.edge_tts.Communicate")
+    async def test_stream_starts_before_completion_and_late_listener_replays(
+        self, communicate
     ):
-        request = SpeechRequest(text="异动")
-        with patch.dict(os.environ, {"MINIMAX_API_KEY": ""}):
-            await asyncio.gather(speech(request), speech(request))
-            self.assertEqual((await speech(request)).body, b"edge")
-        with patch.dict(os.environ, {"MINIMAX_API_KEY": "test-key"}):
-            self.assertEqual((await speech(request)).body, b"mini")
-        edge.assert_awaited_once()
-        mini.assert_awaited_once()
+        complete = asyncio.Event()
 
-    @patch.dict(os.environ, {"MINIMAX_API_KEY": ""})
-    @patch("ashboard.speech.edge_audio", side_effect=[b"", b"mp3"])
-    async def test_empty_audio_is_not_cached(self, edge):
-        request = SpeechRequest(text="异动")
-        with self.assertRaises(HTTPException):
-            await speech(request)
-        self.assertEqual((await speech(request)).body, b"mp3")
-
-    async def test_edge_assembles_only_audio_without_key(self):
         async def stream():
             yield {"type": "audio", "data": b"first"}
+            await complete.wait()
             yield {"type": "SentenceBoundary", "text": "异动"}
             yield {"type": "audio", "data": b"second"}
 
-        with (
-            patch.dict(os.environ, {"MINIMAX_API_KEY": ""}),
-            patch("ashboard.speech.edge_tts.Communicate") as communicate,
-        ):
-            communicate.return_value.stream.side_effect = stream
-            response = await speech(SpeechRequest(text="异动"))
-        communicate.assert_called_once_with("异动", "zh-CN-YunjianNeural")
+        communicate.return_value.stream.side_effect = stream
+        request = SpeechRequest(text="异动")
+        response = await asyncio.wait_for(speech(request), 1)
         self.assertEqual(response.media_type, "audio/mpeg")
-        self.assertEqual(response.body, b"firstsecond")
+        self.assertEqual(response.headers["X-Speech-Stream"], "1")
+        self.assertEqual(await anext(response.body_iterator), b"first")
+        self.assertFalse(cache)
+        second = await speech(request)
+        self.assertEqual(await anext(second.body_iterator), b"first")
+        complete.set()
+        self.assertEqual(await read_stream(response), b"second")
+        self.assertEqual(await read_stream(second), b"second")
+        self.assertEqual((await speech(request)).body, b"firstsecond")
+        communicate.assert_called_once_with("异动", "zh-CN-YunjianNeural")
 
-    @patch.dict(os.environ, {"MINIMAX_API_KEY": "test-key"})
+    @patch("ashboard.speech.edge_tts.Communicate")
+    async def test_empty_audio_is_not_cached(self, communicate):
+        communicate.return_value.stream.return_value.__aiter__.return_value = []
+        request = SpeechRequest(text="异动")
+        with self.assertRaises(HTTPException) as raised:
+            await speech(request)
+        self.assertEqual(raised.exception.status_code, 502)
+        self.assertFalse(cache)
+
     @patch("aiohttp.ClientSession.post")
-    async def test_minimax_uses_cn_endpoint_and_decodes_hex(self, post):
-        post.return_value.__aenter__.return_value.json.return_value = {
-            "base_resp": {"status_code": 0},
-            "data": {"audio": "fff364"},
-        }
-        response = await speech(SpeechRequest(text="行情"))
+    async def test_minimax_stream_settings_and_cache(self, post):
+        os.environ["MINIMAX_API_KEY"] = "test-key"
+        post.return_value.__aenter__.return_value.content.__aiter__.return_value = [
+            b'data: {"data":{"status":1,"audio":"ff"},"base_resp":{"status_code":0}}\n',
+            b"\n",
+            b'data:{"data":{"status":1,"audio":"f364"}}\n',
+            b'data: {"data":{"status":2,"audio":"fff364"}}\n',
+        ]
+        request = SpeechRequest(text="注意，上证指数快速拉升！")
+        response = await speech(request)
+        self.assertEqual(await read_stream(response), b"\xff\xf3d")
+        self.assertEqual((await speech(request)).body, b"\xff\xf3d")
+        post.assert_called_once()
         self.assertEqual(post.call_args.args, ("https://api.minimax.cn/v1/t2a_v2",))
         params = post.call_args.kwargs
         self.assertEqual(params["headers"]["Authorization"], "Bearer test-key")
-        self.assertEqual(params["json"]["text"], "行情")
-        self.assertEqual(params["json"]["voice_setting"]["voice_id"], "male-qn-badao")
-        self.assertEqual(response.body, b"\xff\xf3d")
+        body = params["json"]
+        self.assertTrue(body["stream"])
+        self.assertTrue(body["stream_options"]["exclude_aggregated_audio"])
+        self.assertEqual(body["text"], request.text)
+        self.assertEqual(
+            body["voice_setting"],
+            {"voice_id": "male-qn-jingying", "pitch": 0},
+        )
+        cache.clear()
+        os.environ["MINIMAX_API_KEY"] = "rotated-key"
+        self.assertEqual((await speech(request)).body, b"\xff\xf3d")
+        post.assert_called_once()
+        os.environ["MINIMAX_API_KEY"] = "test-key"
+        self.assertNotIn("test-key", configured_voice().description())
 
-    @patch.dict(os.environ, {"MINIMAX_API_KEY": "test-key"})
     @patch("aiohttp.ClientSession.post")
-    async def test_minimax_failure_is_reported_without_switching_provider(self, post):
-        post.return_value.__aenter__.return_value.json.return_value = {
-            "base_resp": {"status_code": 1004},
-            "data": None,
-        }
+    async def test_minimax_rejects_failed_and_truncated_audio(self, post):
+        os.environ["MINIMAX_API_KEY"] = "test-key"
+        lines = post.return_value.__aenter__.return_value.content.__aiter__
+        lines.return_value = [b'data: {"base_resp":{"status_code":1004},"data":null}']
+        request = SpeechRequest(text="行情")
         with self.assertRaises(HTTPException) as raised:
-            await speech(SpeechRequest(text="行情"))
+            await speech(request)
         self.assertEqual(raised.exception.status_code, 502)
+        lines.return_value = [b'data: {"data":{"status":1,"audio":"aa"}}']
+        with self.assertRaises(OSError):
+            await read_stream(await speech(request))
+        self.assertFalse(cache)
 
     def test_only_short_nonblank_text_is_accepted(self):
         for text in ["", "  ", "股" * 201]:

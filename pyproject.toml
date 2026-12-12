@@ -7,7 +7,6 @@ license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [
     "aiohttp>=3.10",
-    "async-lru>=2.5.0",
     "edge-tts>=7.4.2",
     "eltdx==3.3.7",
     "fastapi>=0.135",
