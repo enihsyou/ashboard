@@ -1,37 +1,16 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { AlertEngine, anomalyNotice, type Notice, type Rule } from './alert-engine'
+import { AlertEngine, anomalyNotice, type Notice } from './alert-engine'
 import type { Anomaly, MarketSnapshot, Quote } from './contract'
+import { preferences } from './preferences'
 import { SpeechPlayer } from './speech-player'
 import { formatMarketTime } from './presentation'
 import type { WatchStock } from './stock-catalog'
-
-const key = 'ashboard:alerts:v1'
-const defaults = {
-  voice: false, speed: 1.25,
-  rules: [{ id: 'anomaly-*', kind: 'anomaly', symbol: '*', enabled: true, minutes: 1, threshold: 0 }] as Rule[],
-}
-
-function readSettings(): typeof defaults {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (Array.isArray(saved?.rules) && typeof saved.voice === 'boolean' &&
-        saved.speed >= .75 && saved.speed <= 2.5 && typeof saved.speed === 'number') {
-      saved.rules = saved.rules.flatMap((rule: Rule) => rule.kind === 'move'
-        ? [{ ...rule, kind: 'rise' }, { ...rule, id: rule.id + '-fall', kind: 'fall' }]
-        : [rule])
-      return saved
-    }
-  } catch {
-    return defaults
-  }
-  return defaults
-}
 
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction' | 'quote'>
 export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[]) {
-  const [settings, setSettings] = useState(readSettings)
+  const [settings, setSettings] = useState(preferences.alerts.read)
   const { rules, speed, voice } = settings
   const [toasts, setToasts] = useState<Toast[]>([])
   const [sample, setSample] = useState<Anomaly>()
@@ -41,7 +20,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   const prices = useRef<Quote[]>([])
 
   useEffect(() => () => player.stop(), [player])
-  useEffect(() => { localStorage.setItem(key, JSON.stringify(settings)) }, [settings])
+  useEffect(() => { preferences.alerts.write(settings) }, [settings])
   useEffect(() => { player.setSpeed(speed) }, [player, speed])
   useEffect(() => { if (!voice) player.stop() }, [player, voice])
 
