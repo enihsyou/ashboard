@@ -29,6 +29,8 @@ A 股指数报价和涨跌家数以 1 秒为目标采集间隔，盘中涨跌幅
 
 `web/src/panels` 组织面板，`web/src/charts` 负责图表绘制与交互，`web/src/styles` 定义布局和主题。浏览器本地保存用户的主题和布局选项。
 
+看板将卡片内容与网格位置分开定义。`App` 的 `slots` 指定每个位置显示哪张卡片，`.dashboard-grid` 的 `grid-template-areas` 决定各位置如何排列。看板宽度上限为 `2460px`。「电视」模式将 `1920×460` 画布按视口等比缩放；「自动」模式随可用空间重排为单列、双列、三列或五列。
+
 上证指数主图在昨收线两侧显示通达信 MAC 分时动量，柱高使用独立比例。累计成交额卡片显示上一交易日同一时点的差额。大盘资金流向图用牛股王的分时数据绘制主力净流入曲线。零轴上的红绿柱表示较上一交易分钟的增减，悬停可查看数值。
 
 海外市场卡片每五秒轮换，底部线段可手动切换。分时横轴以北京时间标注，各交易时段首尾相接，休盘处用竖虚线分隔。A 股交易时间之外的部分使用较深背景。
@@ -45,6 +47,7 @@ uv run ruff format --check .
 uv run --locked python -m unittest discover -s tests
 pnpm --dir web lint
 pnpm --dir web typecheck
+(cd web && pnpm exec node --experimental-strip-types --test tests/*.test.mjs)
 pnpm --dir web contract:check
 pnpm --dir web build
 ```
