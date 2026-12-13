@@ -108,6 +108,8 @@ export interface components {
              * @default []
              */
             bins: components["schemas"]["BreadthBin"][];
+            /** @default null */
+            stats: components["schemas"]["BreadthDistributionStats"] | null;
         };
         /** BreadthBin */
         BreadthBin: {
@@ -122,6 +124,13 @@ export interface components {
              * @enum {string}
              */
             direction: "up" | "down" | "neutral";
+        };
+        /** BreadthDistributionStats */
+        BreadthDistributionStats: {
+            /** Mean Pct */
+            mean_pct: number;
+            /** Median Pct */
+            median_pct: number;
         };
         /** BreadthPoint */
         BreadthPoint: {
@@ -474,7 +483,8 @@ export interface components {
              *       },
              *       "points": [],
              *       "points_state": "loading",
-             *       "bins": []
+             *       "bins": [],
+             *       "stats": null
              *     }
              */
             breadth: components["schemas"]["Breadth"];
@@ -573,6 +583,8 @@ export interface components {
              * @default []
              */
             bins: components["schemas"]["BreadthBin"][];
+            /** @default null */
+            stats: components["schemas"]["BreadthDistributionStats"] | null;
         };
         /** MarketUpdate */
         MarketUpdate: {
@@ -741,6 +753,7 @@ export type Anomalies = components["schemas"]["Anomalies"];
 export type Anomaly = components["schemas"]["Anomaly"];
 export type Breadth = components["schemas"]["Breadth"];
 export type BreadthBin = components["schemas"]["BreadthBin"];
+export type BreadthDistributionStats = components["schemas"]["BreadthDistributionStats"];
 export type BreadthPoint = components["schemas"]["BreadthPoint"];
 export type Feed = components["schemas"]["Feed"];
 export type FlowPoint = components["schemas"]["FlowPoint"];

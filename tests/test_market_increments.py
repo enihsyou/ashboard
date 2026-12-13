@@ -6,6 +6,7 @@ from pydantic import ValidationError
 from ashboard.models import (
     BreadthCounts,
     BreadthDistribution,
+    BreadthDistributionStats,
     BreadthPoint,
     Feed,
     MarketUpdate,
@@ -70,6 +71,7 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_independent_breadth_sections_and_explicit_clears(self):
         service = MarketService(EltdxSource(), "test")
+        stats = BreadthDistributionStats(mean_pct=0.25, median_pct=0)
         original = service.snapshot
         await service._publish(
             MarketUpdate(
@@ -81,7 +83,9 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         first = service.snapshot
         await service._publish(
             MarketUpdate(
-                breadth_distribution=BreadthDistribution(feed=Feed(status="live"))
+                breadth_distribution=BreadthDistribution(
+                    feed=Feed(status="live"), stats=stats
+                )
             )
         )
         await service._publish(
@@ -101,6 +105,7 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(apply_update(original, slow, ()), service.snapshot)
         self.assertEqual(service.snapshot.breadth.points_state, "ready")
         self.assertEqual(service.snapshot.breadth.distribution_feed.status, "live")
+        self.assertEqual(service.snapshot.breadth.stats, stats)
         self.assertEqual(service.snapshot.breadth.up, 12)
 
 

@@ -18,7 +18,7 @@ from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.quotes import domestic_charts, rank_quotes
-from ashboard.sources.totals import market_feed
+from ashboard.sources.totals import market_feed, percent_distribution
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
@@ -73,6 +73,25 @@ class MarketFeedTests(unittest.TestCase):
                 feed = market_feed(now, observed)
                 self.assertEqual(feed.status, status)
                 self.assertEqual(feed.as_of, observed)
+
+    def test_distribution_statistics_include_flat_and_overflow_quotes(self):
+        quotes = [
+            MacQuoteField(
+                1,
+                f"{600000 + index}",
+                "",
+                {"pre_close": 100, "close": close, "vol": vol},
+            )
+            for index, (close, vol) in enumerate(
+                [(85, 1), (100, 1), (100.5, 1), (125.5, 1), (150, 0)]
+            )
+        ]
+        result = percent_distribution(quotes, Feed())
+        self.assertEqual(sum(bucket.count for bucket in result.bins), 4)
+        assert result.stats is not None
+        self.assertEqual(result.stats.mean_pct, 2.75)
+        self.assertEqual(result.stats.median_pct, 0.25)
+        self.assertIsNone(percent_distribution(quotes[-1:], Feed()).stats)
 
     def test_funding_uses_its_latest_point(self):
         stale = NOW - timedelta(minutes=5)

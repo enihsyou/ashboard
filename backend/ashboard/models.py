@@ -96,9 +96,15 @@ class BreadthCounts(ResponseModel):
     flat: int | None = None
 
 
+class BreadthDistributionStats(ResponseModel):
+    mean_pct: float
+    median_pct: float
+
+
 class BreadthDistribution(ResponseModel):
     feed: Feed = Feed()
     bins: list[BreadthBin] = []
+    stats: BreadthDistributionStats | None = None
 
 
 class Breadth(BreadthCounts):
@@ -106,6 +112,7 @@ class Breadth(BreadthCounts):
     points: list[BreadthPoint] = []
     points_state: LoadState = "loading"
     bins: list[BreadthBin] = []
+    stats: BreadthDistributionStats | None = None
 
 
 class TurnoverPoint(ResponseModel):
