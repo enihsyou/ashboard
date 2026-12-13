@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react'
+import { use, useEffect, useState } from 'react'
 import { TurnoverChart } from '../charts'
 import type { MarketSnapshot, Turnover, TurnoverPoint } from '../contract'
 import { copy } from '../copy'
+import { DashboardPausedAt } from '../dashboard-pause'
 import { fetchJson } from '../fetch-json'
 import { readPrevious, savePrevious } from '../market-cache'
 import { formatAmount, formatInteger, tone } from '../presentation'
@@ -18,9 +19,10 @@ export function TurnoverPanel({ turnover, tradeDate, phase }: {
   phase?: MarketSnapshot['phase']
 }) {
   const [previous, setPrevious] = useState(() => readPrevious(tradeDate))
+  const paused = use(DashboardPausedAt) !== undefined
 
   useEffect(() => {
-    if (!tradeDate || previous?.date === tradeDate) return
+    if (paused || !tradeDate || previous?.date === tradeDate) return
     const request = new AbortController()
     let retry: number | undefined
     let attempts = 0
@@ -28,6 +30,7 @@ export function TurnoverPanel({ turnover, tradeDate, phase }: {
       attempts += 1
       void fetchJson<TurnoverPoint[]>(`/api/turnover/${tradeDate}/previous`, request.signal)
         .then(points => {
+          if (request.signal.aborted) return
           savePrevious(tradeDate, points)
           setPrevious({ date: tradeDate, points })
         })
@@ -40,7 +43,7 @@ export function TurnoverPanel({ turnover, tradeDate, phase }: {
       request.abort()
       window.clearTimeout(retry)
     }
-  }, [tradeDate, previous?.date])
+  }, [paused, tradeDate, previous?.date])
 
   const points = new Map<string, TurnoverPoint>()
   if (previous && previous.date === tradeDate) {

@@ -1,15 +1,11 @@
-import { useEffect, useState } from 'react'
 import type { CSSProperties } from 'react'
+import { useDashboardTime } from '../dashboard-pause'
 import { formatMarketTime } from '../presentation'
 import { marketSession, secondsAt } from '../market-session'
 
 export function MarketClock({ connection }: { connection: 'connecting' | 'connected' | 'reconnecting' }) {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
-
+  const { now: timestamp, paused } = useDashboardTime()
+  const now = new Date(timestamp)
   const iso = now.toISOString()
   const clock = formatMarketTime(iso)
   const { label, seconds } = marketSession(now)
@@ -19,9 +15,9 @@ export function MarketClock({ connection }: { connection: 'connecting' | 'connec
     { at: secondsAt(13, 0), color: 'open', active: label === '午间休市' },
     { at: secondsAt(14, 57), color: 'close', active: label === '交易中' },
   ]
-  const warning = deadlines.find(({ at, active }) =>
+  const warning = !paused ? deadlines.find(({ at, active }) =>
     active && seconds >= at - 60 && seconds < at,
-  )
+  ) : undefined
   return (
     <>
       <span className="clock-time">
@@ -34,7 +30,7 @@ export function MarketClock({ connection }: { connection: 'connecting' | 'connec
           {clock}
         </time>
       </span>
-      {connection === 'reconnecting'
+      {paused ? <span className="clock-status">已暂停</span> : connection === 'reconnecting'
         ? <span className="clock-warning">行情重连中</span>
         : <span className="clock-status">{label}</span>}
     </>

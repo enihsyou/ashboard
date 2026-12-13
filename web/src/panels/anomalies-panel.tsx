@@ -1,8 +1,9 @@
 import { StockName } from '../StockChart'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { use, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
 import type { Anomalies, Anomaly, MarketSnapshot, PriceIntraday } from '../contract'
 import { copy } from '../copy'
+import { DashboardPausedAt } from '../dashboard-pause'
 import { recordCacheLookup } from '../diagnostics'
 import { fetchJson } from '../fetch-json'
 import { fetchIntraday } from '../intraday'
@@ -29,20 +30,21 @@ function loadChart(symbol: string, day: string, previous?: PriceIntraday) {
   return request
 }
 
-function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
+function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, paused }: {
   previousClose?: number | null
   name: string
   symbol: string
   tradeDate: Anomalies['trade_date']
   phase?: MarketSnapshot['phase']
+  paused: boolean
 }) {
   const container = useRef<HTMLDivElement>(null)
   const baseline = useRef<PriceIntraday | undefined>(undefined)
   const [history, setHistory] = useState<PriceIntraday['points'] | null>()
   const state = Array.isArray(history) ? 'ready' : history === null ? 'failed' : 'loading'
 
-  useEffect(() => {
-    if (!container.current || !tradeDate) return
+  useLayoutEffect(() => {
+    if (paused || !container.current || !tradeDate) return
     let active = true
     let timer: number | undefined
     const refresh = () => {
@@ -64,7 +66,7 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
       window.clearInterval(timer)
       observer.disconnect()
     }
-  }, [phase, symbol, tradeDate])
+  }, [paused, phase, symbol, tradeDate])
 
   return (
     <div ref={container} className="anomaly-chart">
@@ -76,7 +78,7 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   )
 }
 
-export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatchlistChange, onAlerts, sample }: {
+export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatchlistChange, onAlerts, sample, onTogglePause }: {
   sample?: Anomaly
   onAlerts: (symbol: string) => void
   data?: Anomalies
@@ -84,11 +86,22 @@ export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatch
   watchlist: WatchStock[]
   mutedAnomalies: ReadonlySet<string>
   onWatchlistChange: (stocks: WatchStock[]) => void
+  onTogglePause: () => void
 }) {
+  const paused = use(DashboardPausedAt) !== undefined
+  const pauseLabel = paused ? '恢复看板更新' : '暂停看板更新'
   return (
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
-      headerEnd={<Watchlist onAlerts={onAlerts} stocks={watchlist} mutedAnomalies={mutedAnomalies}
-        onChange={onWatchlistChange} />}>
+      headerEnd={<div className="anomaly-tools">
+        <button type="button" className="anomaly-pause" data-paused={paused}
+          aria-label={pauseLabel} title={pauseLabel} onClick={onTogglePause}>
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
+          </svg>
+        </button>
+        <Watchlist onAlerts={onAlerts} stocks={watchlist} mutedAnomalies={mutedAnomalies}
+          onChange={onWatchlistChange} />
+      </div>}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
           <time>{sample.time}</time><StockName symbol={sample.symbol} name={sample.name} /><span>测试</span>
@@ -96,14 +109,28 @@ export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatch
         </li>
       </ol>}
       {data?.items.length
-        ? <AnomalyList key={data.trade_date} data={data} phase={phase} watchlist={watchlist} />
+        ? <AnomalyList key={data.trade_date} data={data} phase={phase} watchlist={watchlist} paused={paused} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )
 }
 
-function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: MarketSnapshot['phase']; watchlist: WatchStock[] }) {
+function visibleAnomaly(list: HTMLOListElement) {
+  const top = list.getBoundingClientRect().top
+  for (let row = list.firstElementChild; row instanceof HTMLLIElement; row = row.nextElementSibling) {
+    const rect = row.getBoundingClientRect()
+    if (rect.bottom > top) return { row, offset: rect.top - top }
+  }
+}
+
+function AnomalyList({ data, phase, watchlist, paused }: {
+  data: Anomalies
+  phase?: MarketSnapshot['phase']
+  watchlist: WatchStock[]
+  paused: boolean
+}) {
   const list = useRef<HTMLOListElement>(null)
+  const anchor = useRef<ReturnType<typeof visibleAnomaly>>(undefined)
   const previousIds = useRef<Set<string | undefined> | undefined>(undefined)
   const loadingPage = useRef(false)
   const [history, setHistory] = useState<(Pick<Anomalies, 'items' | 'history_cursor'> & {
@@ -111,11 +138,13 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
   })>()
   const [pageStatus, setPageStatus] = useState<'loading' | 'failed'>()
   const cursor = history ? history.history_cursor : data.history_cursor
-  const items = new Map((history?.items ?? []).map((item) => [item.id, item]))
-  for (const item of data.items) items.set(item.id, item)
-  if (history && history.liveItems !== data.items) {
-    // Keep the connection to the older pages as the live window advances.
-    setHistory({ ...history, items: [...items.values()], liveItems: data.items })
+  const items = new Map(data.items.map((item) => [item.id, item]))
+  for (const item of history?.items ?? []) {
+    if (paused || !items.has(item.id)) items.set(item.id, item)
+  }
+  if ((paused || history) && history?.liveItems !== data.items) {
+    // Save the live window once paused or paginated so rows remain available as it advances.
+    setHistory({ items: [...items.values()], history_cursor: cursor, liveItems: data.items })
   }
   const stocks = [...items.values()].filter((item) => item.kind === 'stock')
   stocks.sort((left, right) => right.time.localeCompare(left.time))
@@ -140,9 +169,26 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
   }
 
   useLayoutEffect(() => {
+    const element = list.current
+    if (!element) return
+    if (!paused) {
+      if (anchor.current) element.scrollTop = 0
+      anchor.current = undefined
+      return
+    }
+    const current = anchor.current
+    if (current && element.contains(current.row)) {
+      // Prepending events must preserve even the first visible row at scrollTop = 0.
+      element.scrollTop += current.row.getBoundingClientRect().top
+        - element.getBoundingClientRect().top - current.offset
+    }
+    anchor.current = visibleAnomaly(element)
+  }, [data.items, history, paused])
+
+  useLayoutEffect(() => {
     const previous = previousIds.current
     previousIds.current = new Set(data.items.map((item) => item.id))
-    if (!previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    if (paused || !previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
 
     if (data.items.every((item) => previous.has(item.id))) return
     const rows = list.current?.querySelectorAll<HTMLLIElement>('[data-event-id]')
@@ -162,11 +208,12 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
         { opacity: 1, backgroundColor: 'transparent' },
       ], { duration: 260, easing: 'ease-out' })
     }
-  }, [data.items])
+  }, [data.items, paused])
 
   return (
-    <ol className="anomaly-list" ref={list} aria-label={copy.anomalies.title} tabIndex={0}
+    <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={copy.anomalies.title} tabIndex={0}
       onScroll={({ currentTarget }) => {
+        if (paused) anchor.current = visibleAnomaly(currentTarget)
         if (pageStatus !== 'failed' && currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64) {
           void loadOlder()
         }
@@ -180,7 +227,7 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
             <time dateTime={item.time}>{item.time}</time>
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             <AnomalySparkline key={data.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
-              symbol={item.symbol} tradeDate={data.trade_date} phase={phase} />
+              symbol={item.symbol} tradeDate={data.trade_date} phase={phase} paused={paused} />
             <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
               {formatDelta(percent, '%')}
             </span>

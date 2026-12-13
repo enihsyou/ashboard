@@ -22,7 +22,7 @@ export const copy = {
     modeLabel: '布局',
     modes: {
       auto: '自动',
-      tv: '电视',
+      tv: '超宽',
     },
     themeLabel: '主题',
     themes: {

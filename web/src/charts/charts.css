@@ -152,13 +152,6 @@
   fill: var(--charts-muted);
 }
 
-.charts-extreme {
-  paint-order: stroke;
-  stroke: var(--charts-surface);
-  stroke-width: 4px;
-  stroke-linejoin: round;
-}
-
 .charts-tip {
   position: fixed;
   z-index: 25;

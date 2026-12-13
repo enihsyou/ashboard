@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
 import { minuteOfDay, type MarketTimeAxis } from '../charts/geometry'
+import { useDashboardTime } from '../dashboard-pause'
 import { formatMarketTime } from '../presentation'
 
 const mainlandSessions = [[570, 690], [780, 900]] as const
@@ -8,11 +8,7 @@ export function DelayClock({ asOf, sessions = mainlandSessions }: {
   asOf: string
   sessions?: MarketTimeAxis['sessions']
 }) {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1_000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const { now } = useDashboardTime()
 
   const delayed = now - Date.parse(asOf) > 60_000
   if (!delayed) return null
