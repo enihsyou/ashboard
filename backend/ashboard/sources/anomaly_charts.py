@@ -8,7 +8,11 @@ from eltdx.models.kline import KlineSeries
 from ashboard.models import PricePoint
 from ashboard.schedule import SHANGHAI
 from ashboard.sources.clients import one_off_client, request
-from ashboard.sources.minute_bars import minute_bar_count, session_price_bars
+from ashboard.sources.minute_bars import (
+    minute_bar_count,
+    minute_price_point,
+    session_price_bars,
+)
 
 
 class AnomalyCharts:
@@ -55,8 +59,8 @@ class AnomalyCharts:
             if series is None:
                 return None
             for bar in session_price_bars(series.bars, trade_date):
-                label = bar.time.strftime("%H:%M")
-                points[label] = PricePoint(time=label, price=bar.close)
+                point = minute_price_point(bar)
+                points[point.time] = point
             result = [points[label] for label in sorted(points)]
             if self._session == trade_date:
                 cache = self._cache

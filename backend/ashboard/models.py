@@ -35,6 +35,9 @@ class Feed(ResponseModel):
 class PricePoint(ResponseModel):
     time: str
     price: float
+    opening_price: float | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
     leading_value: float | None = None
     momentum: float | None = None
     amount: float | None = None

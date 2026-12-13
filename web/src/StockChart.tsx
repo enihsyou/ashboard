@@ -93,8 +93,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
 
   const resizeLabel = expanded ? '缩小' : '放大'
   return <dialog ref={dialog} className="stock-chart" data-expanded={expanded}
-    aria-label={`${target.name} 日 K 线`} onCancel={() => close()}
-    onClick={event => { if (event.target === event.currentTarget) close() }}>
+    aria-label={`${target.name} 日 K 线`} onCancel={() => close()}>
     <section>
       <header>
         <strong>{target.name}</strong>

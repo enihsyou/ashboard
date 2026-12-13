@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { seriesPath, stockChartData, zoomCandles } from '../src/charts/geometry.ts'
+import { seriesPath, stockChartData, timePositions, zoomCandles } from '../src/charts/geometry.ts'
 
 test('gaps restart the line and the marker keeps the last valid unrounded coordinates', () => {
   const x = (i) => i * 10
@@ -57,4 +57,12 @@ test('a stock with partial history uses every available prior close', () => {
   assert.equal(indicators.MA20[0], null)
   assert.equal(indicators.BBI[12], null)
   assert.equal(indicators.BBI[13], 8)
+})
+
+test('mainland lunch shares one x coordinate and connects the two sessions', () => {
+  const times = ['11:29', '11:30', '13:00', '13:01']
+  const minutes = timePositions(times.map(time => ({ time })), 'mainland')
+  assert.deepEqual(minutes, [119, 120, 120, 121])
+  const { path } = seriesPath([1, 2, 5, 6], i => minutes[i], v => v)
+  assert.equal(path, 'M119.0 1.0L120.0 2.0L120.0 5.0L121.0 6.0')
 })

@@ -6,6 +6,7 @@ from typing import cast
 from eltdx import TdxClient
 from eltdx.models.kline import KlineBar, KlineSeries
 
+from ashboard.models import PricePoint
 from ashboard.schedule import MAINLAND
 
 
@@ -13,6 +14,15 @@ def session_price_bars(bars: Iterable[KlineBar], day: date) -> Iterator[KlineBar
     for bar in bars:
         if bar.time.date() == day and isfinite(bar.close) and bar.close > 0:
             yield bar
+
+
+def minute_price_point(bar: KlineBar, *, amount: float | None = None) -> PricePoint:
+    label = bar.time.strftime("%H:%M")
+    point = PricePoint(time=label, price=bar.close, amount=amount)
+    # TDX labels each minute by its end. Only the 09:31 bar contains the day's open.
+    if label == "09:31" and isfinite(bar.open) and bar.open > 0:
+        point.opening_price = bar.open
+    return point
 
 
 def minute_bar_count(

@@ -65,18 +65,17 @@ export function marketTimeLayout({ sessions, minutes }: MarketTimeAxis) {
   };
 }
 
+export function tradingMinute(minutes: number, session: TradingSession = "mainland") {
+  const { morningMinutes, duration } = tradingSessions[session];
+  const morningClose = morningOpen + morningMinutes;
+  const recess = Math.max(0, Math.min(minutes, afternoonOpen) - morningClose);
+  const position = minutes - morningOpen - recess;
+  // Place any closing-auction points at the continuous session boundary.
+  return session === "hongKong" ? Math.min(position, duration) : position;
+}
+
 export function timePositions(points: readonly TimedPoint[], session?: TradingSession): number[] {
-  if (session) {
-    const { morningMinutes, duration } = tradingSessions[session];
-    const morningClose = morningOpen + morningMinutes;
-    return points.map(({ time }) => {
-      const minutes = minuteOfDay(time);
-      const recess = Math.max(0, Math.min(minutes, afternoonOpen) - morningClose);
-      const position = minutes - morningOpen - recess;
-      // Place any closing-auction points at the continuous session boundary.
-      return session === "hongKong" ? Math.min(position, duration) : position;
-    });
-  }
+  if (session) return points.map(({ time }) => tradingMinute(minuteOfDay(time), session));
 
   let previousMinute = -1;
   let dayOffset = 0;

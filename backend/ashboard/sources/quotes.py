@@ -23,6 +23,7 @@ from ashboard.sources.clients import request
 from ashboard.sources.minute_bars import (
     MinuteBars,
     minute_bar_count,
+    minute_price_point,
     session_price_bars,
 )
 from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, market_feed
@@ -176,9 +177,8 @@ def domestic_charts(
             session = bars[-1].time.date()
             # For these indices TDX's minute volume is a scaled turnover field.
             points = [
-                PricePoint(
-                    time=bar.time.strftime("%H:%M"),
-                    price=bar.close,
+                minute_price_point(
+                    bar,
                     amount=bar.amount
                     if isfinite(bar.amount) and bar.amount >= 0
                     else None,

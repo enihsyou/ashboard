@@ -71,8 +71,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
 
   const date = query.date ?? candles.find(candle => candle.date === selected)?.date ?? candles.at(-1)?.date
   return (
-    <dialog ref={dialog} className="review-dialog" aria-labelledby="review-title" onCancel={onClose}
-      onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+    <dialog ref={dialog} className="review-dialog" aria-labelledby="review-title" onCancel={onClose}>
       <div>
         <header>
           <h2 id="review-title">上证指数 · 日 K</h2>
