@@ -6,6 +6,7 @@ import { Panel } from './panels/shared'
 import { copy } from './copy'
 import type { MarketSnapshot } from './contract'
 import { AlertDialog } from './AlertDialog'
+import { ConfigDialog } from './ConfigDialog'
 import { AlertStack } from './AlertStack'
 import { useAlerts } from './use-alerts'
 import { StreamFailed } from './data-status'
@@ -74,6 +75,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   const snapshot = review ?? (pause ? pause.snapshot : live)
   const displayedConnection = pause?.connection ?? connection
   const alerts = useAlerts(review ?? live, connection === 'connected', watchlist)
+  const [transferring, setTransferring] = useState(false)
   const [scope, setScope] = useState<string>()
 
   useLayoutEffect(() => {
@@ -97,6 +99,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
           onVoiceChange={voice => alerts.configure({ voice })}
           onSpeedChange={speed => alerts.configure({ speed })}
           onAlerts={() => setScope('*')}
+          onTransfer={() => setTransferring(true)}
           developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate}
             events={anomalies?.items} />}
           theme={theme}
@@ -157,6 +160,17 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
       </StockCharts>
       {scope && <AlertDialog snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
         onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
+      {transferring && <ConfigDialog current={{
+        theme, layout, watchlist, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
+        stockIndicators: preferences.stockIndicators.read(),
+      }} onClose={() => setTransferring(false)} onImport={({ theme, layout, watchlist, rules, speech, stockIndicators }) => {
+        if (theme) setTheme(theme)
+        if (layout) setLayout(layout)
+        if (watchlist) setWatchlist(watchlist)
+        if (rules || speech) alerts.configure({ ...speech, rules: rules ?? alerts.rules })
+        if (stockIndicators) preferences.stockIndicators.write(stockIndicators)
+        setTransferring(false)
+      }} />}
       <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
     </DashboardPausedAt>
   )

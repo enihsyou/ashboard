@@ -1,0 +1,49 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
+
+const stock = { symbol: 'sh600000', name: '浦发银行', addedAt: '2026-12-11T03:12:15.000Z' }
+const rule = { id: '1', kind: 'rise', symbol: stock.symbol, threshold: 2, minutes: 5, enabled: true }
+
+test('configuration round-trips in readable JSON, including stock order and alert targets', () => {
+  const config = {
+    theme: 'system', layout: 'tv',
+    watchlist: [stock, { symbol: 'bj920001', name: '纬达光电' }, { symbol: 'sz000001', name: '平安银行' }],
+    rules: [
+      rule, { ...rule, id: '2', symbol: 'sh000001', kind: 'above', threshold: 3800 },
+      { ...rule, id: '3', symbol: '*', kind: 'flow' },
+      { ...rule, id: '4', kind: 'anomaly', threshold: 0, enabled: false },
+    ],
+    speech: { voice: false, speed: 1.25 }, stockIndicators: { ma: true, bbi: false },
+  }
+  const text = serializeConfig(config)
+  assert.equal(JSON.parse(text).version, 1)
+  assert.match(text, /浦发银行/)
+  assert.deepEqual(parseConfig(text), config)
+  for (const [key, value] of Object.entries(config)) {
+    const partial = { [key]: value }
+    assert.deepEqual(parseConfig(serializeConfig(partial)), partial)
+  }
+})
+
+test('empty lists clear only the specified modules and unrelated properties are ignored', () => {
+  assert.deepEqual(parseConfig('{"version":1,"watchlist":[],"rules":[],"cache":true}'), { watchlist: [], rules: [] })
+  assert.deepEqual(parseConfig('{"version":1,"speech":{"voice":true,"speed":2,"rules":[]}}'),
+    { speech: { voice: true, speed: 2 } })
+})
+
+test('invalid documents and malformed modules reject the whole import', () => {
+  for (const text of ['{', 'null', '[]', '{}', '{"version":1}', '{"version":2,"theme":"system"}']) {
+    assert.throws(() => parseConfig(text), Error)
+  }
+  for (const invalid of [
+    { theme: 'constructor' }, { layout: 'wide' }, { watchlist: null }, { watchlist: [stock, stock] },
+    { watchlist: [{ ...stock, symbol: 'sh600000&x' }] }, { watchlist: [{ ...stock, addedAt: 'bad' }] },
+    { rules: [rule, rule] }, { rules: [null] }, { speech: { voice: true, speed: 3 } },
+    { stockIndicators: { ma: 'false', bbi: true } },
+  ]) assert.throws(() => parseConfig(serializeConfig({ theme: 'dark', ...invalid })), Error)
+  for (const change of [
+    { kind: 'unknown' }, { threshold: 0 }, { minutes: 61 }, { minutes: 2.5 }, { enabled: 1 },
+    { symbol: '*' }, { kind: 'flow' }, { symbol: 'sh999999' }, { id: '' },
+  ]) assert.throws(() => parseConfig(serializeConfig({ rules: [{ ...rule, ...change }] })), /报警规则/)
+})
