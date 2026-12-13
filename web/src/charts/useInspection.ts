@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from 'react'
+import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
 import type { TipPosition } from './ChartTip'
 
 type Inspection = { index: number; position: TipPosition }
@@ -30,7 +30,7 @@ export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: Ins
     return () => document.removeEventListener('keydown', dismiss)
   }, [pinned])
 
-  function inspect(event: PointerEvent<HTMLDivElement>) {
+  function inspect(event: MouseEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
     const index = indexAt((event.clientX - rect.left) * (width / rect.width))
     if (index !== undefined) return { index, position: { x: event.clientX, y: event.clientY } }
@@ -40,10 +40,10 @@ export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: Ins
     'data-pinned': pinned,
     'data-pointer-focus': pointerFocus,
     onPointerMove(event: PointerEvent<HTMLDivElement>) {
-      if (!pinned) setActive(inspect(event))
+      if (!pinned && event.pointerType !== 'touch') setActive(inspect(event))
     },
-    onPointerDown(event: PointerEvent<HTMLDivElement>) {
-      if (event.button !== 0 || !event.isPrimary) return
+    // Native click is suppressed when a touch becomes a scroll.
+    onClick(event: MouseEvent<HTMLDivElement>) {
       // Keep focus for blur dismissal, including after a second click unpins the tip.
       setPointerFocus(true)
       if (pinned) return clear()
