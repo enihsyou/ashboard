@@ -12,13 +12,24 @@ COPY web/scripts/build-version.mjs web/scripts/write-licenses.mjs ./scripts/
 ARG ASHBOARD_GIT_COMMIT
 RUN corepack pnpm build
 
-FROM ghcr.io/astral-sh/uv:python3.12-bookworm-slim
+FROM python:3.12-slim-bookworm AS python-base
+
+FROM python-base AS backend-build
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /usr/local/bin/uv
+ENV UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
-RUN uv sync --locked --no-dev --no-install-project
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-install-project
 COPY LICENSE ./
 COPY backend ./backend
-RUN uv sync --locked --no-dev --no-editable
+RUN --mount=type=cache,target=/root/.cache/uv \
+    uv sync --locked --no-dev --no-editable
+
+FROM python-base AS runtime
+WORKDIR /app
+COPY --from=backend-build /app/.venv ./.venv
 COPY --from=frontend /build/web/dist ./web/dist
 ENV ASHBOARD_WEB_DIST=/app/web/dist \
     ASHBOARD_CACHE_DIR=/data/ashboard-cache
