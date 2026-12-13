@@ -14,6 +14,10 @@ const changeSeries: readonly Series<TurnoverPoint>[] = [
   { label: "较上日同刻增减幅", color: "accent", showExtrema: true, value: turnoverChangePercent },
 ];
 
+function turnoverChangeAmount({ today, previous }: TurnoverPoint) {
+  return today === null || previous === null ? null : today - previous;
+}
+
 export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) {
   const [showAmounts, setShowAmounts] = useState(false);
   const comparable = points.some((point) => turnoverChangePercent(point) !== null);
@@ -28,19 +32,24 @@ export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) 
       session="mainland"
       hideTimeLabels
       reference={0}
+      baselineBars={turnoverChangeAmount}
       format={percent ? (value) => value === 0 ? "0%" : formatDelta(value, "%") : formatAmount}
       series={percent ? changeSeries : turnoverSeries}
-      detail={(point) => point.today === null ? [] : [
-        ...(percent ? turnoverSeries.map(({ label, value }) => {
-          const amount = value(point);
-          return { name: label, value: amount === null ? "—" : formatAmount(amount) };
-        }) : []),
-        { name: "单分钟", value: point.minute === null ? "—" : formatAmount(point.minute) },
-        { name: "较前一分钟", value: point.minute_change === null ? "—"
-          : `${point.minute_change > 0 ? "+" : ""}${formatAmount(point.minute_change)}` },
-        { name: "较上日同刻", value: point.previous === null ? "—"
-          : `${point.today > point.previous ? "+" : ""}${formatAmount(point.today - point.previous)}` },
-      ]}
+      detail={(point) => {
+        if (point.today === null) return [];
+        const change = turnoverChangeAmount(point);
+        return [
+          ...(percent ? turnoverSeries.map(({ label, value }) => {
+            const amount = value(point);
+            return { name: label, value: amount === null ? "—" : formatAmount(amount) };
+          }) : []),
+          { name: "单分钟", value: point.minute === null ? "—" : formatAmount(point.minute) },
+          { name: "较前一分钟", value: point.minute_change === null ? "—"
+            : `${point.minute_change > 0 ? "+" : ""}${formatAmount(point.minute_change)}` },
+          { name: "较上日同刻差额", value: change === null ? "—"
+            : `${change > 0 ? "+" : ""}${formatAmount(change)}` },
+        ];
+      }}
     />
   );
 }
