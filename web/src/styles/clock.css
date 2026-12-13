@@ -280,6 +280,8 @@ input[role='switch']:checked::after {
   font-weight: 550;
 }
 
+.clock-actions > button + button[aria-haspopup] { margin-top: 8px; }
+
 .clock-actions button:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
 }

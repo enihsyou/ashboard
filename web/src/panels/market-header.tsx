@@ -23,6 +23,7 @@ export function MarketHeader({
   onVoiceChange,
   onSpeedChange,
   onAlerts,
+  onTransfer,
   developerMenu,
 }: {
   reviewDate?: string | null
@@ -39,6 +40,7 @@ export function MarketHeader({
   onVoiceChange: (value: boolean) => void
   onSpeedChange: (value: number) => void
   onAlerts: () => void
+  onTransfer: () => void
   developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
@@ -117,7 +119,8 @@ export function MarketHeader({
           <span>{speed.toFixed(2)}×</span>
         </label>
         {!reviewDate && <div className="clock-actions">
-          <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>配置报警</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>报警设置</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>备份与恢复</button>
           {open && developerMenu}
         </div>}
         <div className="clock-build">
