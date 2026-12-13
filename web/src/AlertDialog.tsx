@@ -8,6 +8,9 @@ import type { MarketSnapshot, Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
 import { SettingsDialog } from './SettingsDialog'
 
+const scopes = ['大盘', '指数', '个股'] as const
+type Scope = typeof scopes[number]
+
 const groups = {
   price: ['above', 'below'],
   daily: ['gain', 'loss'],
@@ -18,9 +21,9 @@ type Group = keyof typeof groups
 type Kind = typeof groups[Group][number]
 const labels = {
   above: '上穿', below: '下穿', gain: '当日涨幅', loss: '当日跌幅',
-  rise: '涨幅', fall: '跌幅', flow: '净流入变化速度',
+  rise: '涨幅', fall: '跌幅', flow: '净流入速度',
 }
-const titles = { price: '价格穿越', daily: '当日涨跌幅', speed: '涨跌速', flow: '净流入速度' }
+const titles = { price: '价格穿越', daily: '当日涨跌幅', speed: '涨跌速' }
 
 function groupOf(kind: Rule['kind']): Group {
   if (kind === 'above' || kind === 'below') return 'price'
@@ -54,12 +57,13 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
 
 export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChange, onClose }: Props) {
   const stockAlertId = useId()
-  const [market, setMarket] = useState(initialSymbol === '*')
+  const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '指数' : '个股')
+  const [group, setGroup] = useState<Group>('price')
   const [index, setIndex] = useState(shanghai.symbol)
   const [stock, setStock] = useState(initialSymbol === '*' ? watchlist[0]?.symbol : initialSymbol)
-  const symbol = market ? index : stock
+  const symbol = scope === '大盘' ? '*' : scope === '指数' ? index : stock
   const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === stock)
-  const options = (market ? mainlandIndexes : watchlist).map(item => ({
+  const options = (scope === '指数' ? mainlandIndexes : watchlist).map(item => ({
     ...item, count: rules.filter(rule => rule.symbol === item.symbol && rule.kind !== 'anomaly').length,
   }))
 
@@ -77,19 +81,22 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
     }}
       controls={
         <div className="alert-scopes" role="group" aria-label="报警范围">
-          <button aria-pressed={market} onClick={() => setMarket(true)}>大盘</button>
-          <button aria-pressed={!market} onClick={() => setMarket(false)}>个股</button>
+          {scopes.map(next => <button key={next} aria-pressed={scope === next} onClick={() => {
+            if (next === scope) return
+            setScope(next)
+            setGroup(next === '大盘' ? 'flow' : 'price')
+          }}>{next}</button>)}
         </div>
       }>
       {symbol ? <>
-        <div className="alert-target">
-          {market ? <select value={symbol} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>
+        {scope !== '大盘' && <div className="alert-target">
+          {scope === '指数' ? <select value={symbol} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>
             {options.map(({ symbol, name, count }) => <option key={symbol} value={symbol}>
               {name}{count ? ' (' + count + ')' : ''}
             </option>)}
           </select> : <AlertStockPicker value={symbol} options={options} onChange={setStock} />}
-        </div>
-        {!market && <div className="alert-anomaly">
+        </div>}
+        {scope === '个股' && <div className="alert-anomaly">
           <label htmlFor={stockAlertId}>接受异动提醒</label>
           <AlertHelp id={stockAlertId + '-help'} label="接受异动提醒">
             收到这只股票的盘中异动时进行播报提醒。
@@ -102,39 +109,44 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
               }])
             }} />
         </div>}
-        <RulePanel key={symbol + snapshot?.trade_date} {...{ market, symbol, snapshot, rules, onChange }} />
+        <RulePanel key={symbol + snapshot?.trade_date} {...{ group, setGroup, scope, symbol, snapshot, rules, onChange }} />
       </> : <p>请先添加自选股</p>}
     </SettingsDialog>
   )
 }
 
-type PanelProps = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: string; market: boolean }
+type PanelProps = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & {
+  symbol: string
+  scope: Scope
+  group: Group
+  setGroup: (group: Group) => void
+}
 
-function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
-  const [group, setGroup] = useState<Group>('price')
+function RulePanel({ group, setGroup, scope, symbol, snapshot, rules, onChange }: PanelProps) {
+  const market = scope !== '个股'
   const [editing, setEditing] = useState<Rule>()
   const date = snapshot?.trade_date
   const { data: stock } = useJson<Quote>(!market && date ? `/api/alert-preview/${date}/${symbol}` : undefined)
-  const quote = market ? snapshot?.indexes.find(item => item.symbol === symbol) : stock
-  const prices = quote?.points.map(({ time, price }) => ({ time, value: price })) ?? []
-  const flow = snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []
-  const visible = rules.filter(rule => rule.kind === 'flow' ? market : rule.kind !== 'anomaly' && rule.symbol === symbol)
+  const quote = scope === '指数' ? snapshot?.indexes.find(item => item.symbol === symbol) : stock
+  const points = scope === '大盘'
+    ? snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []
+    : quote?.points.map(({ time, price, opening_price }) => ({ time, value: price, opening_price })) ?? []
+  const visible = rules.filter(rule => rule.kind !== 'anomaly' && rule.symbol === symbol)
   const editor = useRef<HTMLDivElement>(null)
 
   return <section aria-labelledby={market ? undefined : 'alert-stock-rules-title'}>
     {!market && <h3 className="alert-stock-rules-title" id="alert-stock-rules-title">自定义报警规则</h3>}
-    <div className="alert-types">
-      {(Object.keys(groups) as Group[]).filter(key => market || key !== 'flow').map(key =>
+    {scope !== '大盘' && <div className="alert-types">
+      {(Object.keys(titles) as (keyof typeof titles)[]).map(key =>
         <button key={key} aria-pressed={group === key} onClick={() => {
           setEditing(undefined)
           setGroup(key)
         }}>{key === 'price' && market ? '点位穿越' : titles[key]}</button>)}
-    </div>
+    </div>}
     <div ref={editor} className="alert-editor">
-      <RuleEditor key={editing?.id ?? group} {...{ market, group, editing, rules }}
-        symbol={group === 'flow' ? '*' : symbol} points={group === 'flow' ? flow : prices}
+      <RuleEditor key={editing?.id ?? group} {...{ market, group, editing, rules, symbol, points }}
         loading={!market && !!date && stock === undefined}
-        previousClose={quote?.previous_close} price={quote?.price ?? prices.at(-1)?.value}
+        previousClose={quote?.previous_close} price={quote?.price ?? points.at(-1)?.value}
         onCancel={() => setEditing(undefined)}
         onSave={next => {
           onChange([...rules.filter(rule => rule.id !== editing?.id), ...next])
@@ -152,7 +164,7 @@ function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
             setGroup(type)
             editor.current?.scrollIntoView({ block: 'nearest' })
           }}>
-            <AlertPlot compact rules={[rule]} points={type === 'flow' ? flow : prices} previousClose={quote?.previous_close} />
+            <AlertPlot compact rules={[rule]} points={points} previousClose={quote?.previous_close} />
             <span>{period && <small>{period}</small>}<strong>{label}</strong></span>
           </button>
           <button className="alert-remove" aria-label={'删除 ' + label} onClick={() => {
@@ -224,10 +236,10 @@ function RuleEditor({ market, symbol, group, editing, rules, points, loading, pr
     <div className="alert-fields">
       {windowed && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
         min="1" max="60" value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
-      {dual ? <div className="alert-pair">
-        {groups[group].map((kind, side) => {
+      {dual ? <div className="alert-pair" data-group={group}>
+        {groups[group].map(kind => {
           const active = selected.includes(kind)
-          return <div key={kind} className="alert-threshold" style={{ gridColumnStart: side === 0 ? 1 : 3 }}>
+          return <div key={kind} className="alert-threshold">
             <button type="button" aria-pressed={active} title={(active ? '停用' : '启用') + labels[kind]}
               onClick={() => setSelected(active ? selected.filter(key => key !== kind) : [...selected, kind])}>
               {labels[kind]}

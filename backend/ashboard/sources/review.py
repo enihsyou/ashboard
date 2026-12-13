@@ -19,6 +19,7 @@ from ashboard.models import (
 )
 from ashboard.schedule import MAINLAND, SHANGHAI
 from ashboard.sources.clients import request, tdx_client
+from ashboard.sources.minute_bars import minute_price_point
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
     SHANGHAI_INDEX,
@@ -170,12 +171,7 @@ def review(day: date) -> MarketSnapshot | None:
                 feed=feed if last else unavailable,
                 chart_state="ready" if rows else "failed",
                 currency="CNY",
-                points=[
-                    PricePoint(
-                        time=b.time.strftime("%H:%M"), price=b.close, amount=b.amount
-                    )
-                    for b in rows
-                ],
+                points=[minute_price_point(b, amount=b.amount) for b in rows],
             )
         )
         if symbol == SHANGHAI_INDEX and rows:

@@ -131,7 +131,10 @@ class MarketFeedTests(unittest.TestCase):
     def test_quote_and_chart_clocks_are_independent(self):
         stale = NOW - timedelta(minutes=5)
         bar = SimpleNamespace(time=stale, close=3000.0, amount=100.0)
-        minute_bars = SimpleNamespace(read=lambda *_args, **_kwargs: [bar])
+        first = SimpleNamespace(
+            time=NOW.replace(hour=9, minute=31), open=2990.0, close=2995.0, amount=10.0
+        )
+        minute_bars = SimpleNamespace(read=lambda *_args, **_kwargs: [first, bar])
         row = SimpleNamespace(
             full_code="sh000001", last_price=3100.0, pre_close_price=3000.0
         )
@@ -158,6 +161,8 @@ class MarketFeedTests(unittest.TestCase):
         snapshot = apply_update(snapshot, MarketUpdate(index_charts=charts), ())
         assert quotes is not None
         quote = apply_update(snapshot, quotes, ()).indexes[0]
+        self.assertEqual(quote.points[0].opening_price, 2990.0)
+        self.assertNotIn("opening_price", quote.points[1].model_dump())
         self.assertEqual(quote.price, 3100)
         self.assertEqual(quote.feed.status, "partial")
         self.assertIsNone(quote.feed.as_of)

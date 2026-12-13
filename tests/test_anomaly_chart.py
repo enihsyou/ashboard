@@ -23,7 +23,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         loop = asyncio.get_running_loop()
         started = self.started
         release = self.release
-        bar = SimpleNamespace(time=self.stamp, close=12)
+        bar = SimpleNamespace(time=self.stamp, open=11, close=12)
 
         class Client:
             closed = False
@@ -65,7 +65,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         chart = await dashboard.intraday(symbol, self.stamp.date(), response)
         points = chart.points
         self.assertEqual(response.headers["Cache-Control"], "private, max-age=30")
-        self.assertEqual(points, [PricePoint(time="09:31", price=12)])
+        self.assertEqual(points, [PricePoint(time="09:31", price=12, opening_price=11)])
         return points
 
     async def test_stock_cursor_reuses_cached_points(self):
@@ -116,4 +116,6 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.started.empty())
         self.assertEqual(len(self.clients), 1)
         self.assertTrue(self.clients[0].closed)
-        self.assertEqual(remaining.result(), [PricePoint(time="09:31", price=12)])
+        self.assertEqual(
+            remaining.result(), [PricePoint(time="09:31", price=12, opening_price=11)]
+        )

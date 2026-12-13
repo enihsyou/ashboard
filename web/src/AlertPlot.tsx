@@ -1,6 +1,6 @@
 import { useState, type PointerEvent } from 'react'
 import { previewRule, type Rule } from './alert-engine'
-import { chartDomain, nearestIndex, seriesPath, timePositions } from './charts/geometry'
+import { chartDomain, nearestIndex, seriesPath, timePositions, tradingSessions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
 import './styles/alert-plot.css'
 
@@ -45,7 +45,10 @@ export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Pro
   const minutes = timePositions(series, 'mainland')
   const start = minutes[0] ?? 0
   const duration = Math.max(1, (minutes.at(-1) ?? 0) - start)
-  const x = (index: number) => 2 + ((minutes[index]! - start) / duration) * (right - 4)
+  const position = (minute: number) => 2 + ((minute - start) / duration) * (right - 4)
+  const x = (index: number) => position(minutes[index]!)
+  const afternoon = series.findIndex(point => point.time >= '13:00')
+  const lunch = position(tradingSessions.mainland.morningMinutes)
   const y = (value: number) => top + (max - value) / (max - min) * (bottom - top)
   const suffix = price || flow ? '' : '%'
   const positions = lines.map(line => y(line.value))
@@ -98,6 +101,11 @@ export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Pro
             {lines.map(({ down }, i) => <rect key={i} width={right} y={down ? positions[i] : top}
               height={Math.max(0, down ? bottom - positions[i]! : positions[i]! - top)}
               fill={down ? 'var(--down)' : 'var(--up)'} opacity=".08" />)}
+            {!compact && afternoon > 0 && <g fill="var(--muted)">
+              <line x1={lunch} x2={lunch} y1={top} y2={bottom} stroke="currentColor" opacity=".3" strokeDasharray="3 3" />
+              {Math.min(lunch, right - lunch) > 85 &&
+                <text x={lunch} y={height - 3} textAnchor="middle">11:30 / 13:00</text>}
+            </g>}
             {flow ? values.map((value, i) => <line key={i} x1={x(i)} x2={x(i)} y1={y(0)} y2={y(value)}
               stroke={value < 0 ? 'var(--down)' : 'var(--up)'} strokeWidth={Math.min(12, Math.max(1, right / duration * .72))} />)
               : <path d={seriesPath(values, x, y).path} fill="none" stroke="var(--accent)"

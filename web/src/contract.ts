@@ -201,6 +201,8 @@ export interface components {
             time: string;
             /** Price */
             price: number;
+            /** Opening Price */
+            opening_price?: number | null;
             /**
              * Leading Value
              * @default null

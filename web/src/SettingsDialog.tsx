@@ -21,8 +21,7 @@ export function SettingsDialog({ title, controls, children, onClose, onCancel, .
     onCancel={event => {
       // Cancelling a file picker also bubbles a cancel event from its input.
       if (event.target === event.currentTarget) (onCancel ?? onClose)(event)
-    }}
-    onClick={event => { if (event.target === event.currentTarget) onClose() }}>
+    }}>
     <div>
       <header>
         <h2 id={titleId}>{title}</h2>
