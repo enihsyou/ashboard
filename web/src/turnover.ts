@@ -1,6 +1,11 @@
 import { tradingSessions } from './charts/geometry.ts'
 import type { MarketSnapshot, TurnoverPoint } from './contract'
 
+export function turnoverChangePercent({ today, previous }: TurnoverPoint) {
+  if (today == null || previous == null || previous <= 0) return null
+  return (today - previous) / previous * 100
+}
+
 export function forecastTurnover(
   phase: MarketSnapshot['phase'] | undefined,
   latest: TurnoverPoint | undefined,

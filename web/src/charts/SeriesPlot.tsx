@@ -25,6 +25,7 @@ export interface Series<T> {
   value: (point: T) => number | null;
   dashed?: boolean;
   behind?: boolean;
+  showExtrema?: boolean;
 }
 
 interface SeriesPlotProps<T> {
@@ -33,6 +34,8 @@ interface SeriesPlotProps<T> {
   chartState?: LoadState;
   series: readonly Series<T>[];
   reference?: number;
+  minAxisRadius?: number;
+  onToggle?: () => void;
   session?: TradingSession;
   timeAxis?: MarketTimeAxis;
   hideTimeLabels?: boolean;
@@ -52,6 +55,8 @@ export function SeriesPlot<T extends TimedPoint>({
   chartState = "ready",
   series,
   reference,
+  minAxisRadius,
+  onToggle,
   session,
   timeAxis,
   hideTimeLabels = false,
@@ -75,6 +80,7 @@ export function SeriesPlot<T extends TimedPoint>({
   const from = marketTime || schedule ? 0 : (positions[0] ?? 0);
   const to = marketTime?.duration ?? schedule?.duration ?? positions.at(-1) ?? from;
   const dividers = marketTime?.dividers ?? (schedule && !compact ? [schedule.morningMinutes] : []);
+  const centeredAxis = minAxisRadius !== undefined;
   const showPriceAxes = formatChange !== undefined && width >= 210;
   const left = showPriceAxes ? 55 : 2;
   const right = Math.max(left, width - (showPriceAxes ? 49 : 3));
@@ -91,12 +97,17 @@ export function SeriesPlot<T extends TimedPoint>({
   const negativeBarMax = -Math.min(0, ...barValues);
   const barMax = Math.max(positiveBarMax, negativeBarMax);
   const lines = series.map((item) => ({ item, values: points.map(item.value) }));
-  const domain = chartDomain(
-    lines.flatMap(({ values }) => values).filter((value) => value !== null),
-    reference,
-  );
-  if (formatChange && reference !== undefined) {
-    const radius = Math.max(reference - domain[0], domain[1] - reference);
+  const samples = lines.flatMap(({ values }) => values).filter((value) => value !== null);
+  const domain = chartDomain(samples, reference);
+  const marked = lines.find(({ item }) => item.showExtrema);
+  const values = marked?.values.filter((value) => value !== null);
+  const extrema = marked && values?.length
+    ? [...new Set([Math.max(...values), Math.min(...values)])].map((value) => ({
+        value, start: x(marked.values.indexOf(value)),
+      }))
+    : [];
+  if ((centeredAxis || formatChange) && reference !== undefined) {
+    const radius = Math.max(minAxisRadius ?? 0, reference - domain[0], domain[1] - reference);
     domain[0] = reference - radius;
     domain[1] = reference + radius;
   } else if (barMax > 0 && reference !== undefined) {
@@ -153,10 +164,17 @@ export function SeriesPlot<T extends TimedPoint>({
     <div
       ref={ref}
       className={className}
-      role="group"
+      role={onToggle ? "button" : "group"}
+      onDoubleClick={onToggle}
       aria-label={points.length ? `${label}，用方向键查看分钟明细` : `${label}，${emptyMessage}`}
       tabIndex={points.length ? 0 : undefined}
       {...handlers}
+      onKeyDown={(event) => {
+        if (onToggle && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          onToggle();
+        } else handlers.onKeyDown(event);
+      }}
     >
       {viewportReady && (points.length > 0 || showTimeAxis) && (
         <svg className="charts-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
@@ -178,7 +196,7 @@ export function SeriesPlot<T extends TimedPoint>({
             </g>
           ))}
           {reference !== undefined && (
-            <line className={formatChange ? "charts-reference charts-baseline" : "charts-reference"}
+            <line className={formatChange || centeredAxis ? "charts-reference charts-baseline" : "charts-reference"}
               x1={left} x2={right} y1={y(reference)} y2={y(reference)} />
           )}
           {dividers.map((minute) => (
@@ -215,6 +233,23 @@ export function SeriesPlot<T extends TimedPoint>({
                 <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
                   d={path} />
                 <circle className="charts-marker" {...marker} r={spark ? 1.65 : 2.3} />
+              </g>
+            );
+          })}
+          {extrema.map(({ value, start }) => {
+            const level = y(value);
+            // Use opposite edges when the two labels would overlap.
+            const [high, low] = extrema;
+            const toRight = high && low && y(low.value) - y(high.value) < 16
+              ? start === Math.min(high.start, low.start) : start < (left + right) / 2;
+            const end = toRight ? right : left;
+            return (
+              <g key={value}>
+                <line className="charts-reference charts-baseline" x1={start} x2={end} y1={level} y2={level} />
+                <text className="charts-tick charts-extreme" x={end} y={Math.max(9, Math.min(height - 9, level))}
+                  textAnchor={toRight ? "end" : "start"} dominantBaseline="central">
+                  {format(value)}
+                </text>
               </g>
             );
           })}
