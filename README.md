@@ -22,20 +22,19 @@ ashboard 是为家庭局域网设计的 A 股行情看板。看板以上证指�
 
 ## 快速启动
 
-在仓库根目录选择一种方式启动。默认配置即可查看行情。
-
 ### Docker
 
+安装 Docker 后即可运行发布镜像。已发布的版本见 [GitHub Releases](https://github.com/enihsyou/ashboard/releases)，镜像平台为 `linux/amd64`。
+
 ```sh
-docker build -t ashboard .
-docker run --rm -v ashboard-data:/data -p 127.0.0.1:8000:8000 ashboard
+docker run --rm -v ashboard-data:/data -p 127.0.0.1:8000:8000 ghcr.io/enihsyou/ashboard:latest
 ```
 
 打开 [本机看板](http://localhost:8000/)。命名卷 `ashboard-data` 会在重建容器后保留缓存。
 
 ### 本地开发
 
-需要 Python 3.12、Node.js 22 LTS（22.13 起）或 24 LTS、`uv` 与 `pnpm` 12.23.0。
+在仓库根目录运行以下命令。需要 Python 3.12、Node.js 22 LTS（22.13 起）或 24 LTS、`uv` 与 `pnpm` 12.23.0。
 
 ```sh
 uv sync --locked

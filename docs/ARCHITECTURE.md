@@ -87,6 +87,8 @@ git push origin v0.1.4
 
 推送 `vX.Y.Z` 格式的 tag 后，[Release 工作流](../.github/workflows/release.yml) 会调用 [Checks 工作流](../.github/workflows/checks.yml) 验证该提交。检查通过后，Release 构建 `linux/amd64` 镜像并将其推送到 GHCR，例如 `ghcr.io/enihsyou/ashboard:v0.1.4`，然后用该版本的更新日志和镜像拉取命令发布 GitHub Release。
 
+GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版本中 SemVer 最高的版本。补发旧版本时，仍可通过该版本的标签单独拉取镜像。
+
 ## 开发检查
 
 本地开发时运行 `pnpm --dir web dev:all`，同时启动支持自动重载的后端和 Vite。Vite 会把 `/api` 请求转发到本机的 `8000` 端口。
