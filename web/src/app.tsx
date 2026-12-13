@@ -9,6 +9,7 @@ import { AlertDialog } from './AlertDialog'
 import { AlertStack } from './AlertStack'
 import { useAlerts } from './use-alerts'
 import { StreamFailed } from './data-status'
+import { DashboardPausedAt } from './dashboard-pause'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
 import { DeveloperMenu } from './panels/developer-menu'
@@ -69,8 +70,10 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   const [layout, setLayout] = usePreference(preferences.layout)
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
   const { snapshot: live, connection } = useMarketStream(!review)
-  const snapshot = review ?? live
-  const alerts = useAlerts(snapshot, connection === 'connected', watchlist)
+  const [pause, setPause] = useState<{ at: number; snapshot: typeof live; connection: typeof connection }>()
+  const snapshot = review ?? (pause ? pause.snapshot : live)
+  const displayedConnection = pause?.connection ?? connection
+  const alerts = useAlerts(review ?? live, connection === 'connected', watchlist)
   const [scope, setScope] = useState<string>()
 
   useLayoutEffect(() => {
@@ -78,13 +81,13 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     preferences.theme.write(theme)
   }, [theme])
 
-  const anomalies = snapshot?.anomalies.trade_date && snapshot.anomalies.trade_date !== snapshot.trade_date
-    ? undefined : snapshot?.anomalies
+  const anomalies = live?.anomalies.trade_date && live.anomalies.trade_date !== live.trade_date
+    ? undefined : live?.anomalies
   const cards = {
     overview: (
       <div className="header-dock">
         <MarketHeader
-          connection={connection}
+          connection={displayedConnection}
           reviewDate={review?.trade_date}
           reviewOpen={reviewOpen}
           onReview={onReview}
@@ -118,11 +121,12 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     rankings: review ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: review && !review.turnover.points.length
       ? <Unavailable title={copy.turnoverAndCapital.title} />
-      : <TurnoverPanel turnover={snapshot?.turnover} tradeDate={live?.trade_date} phase={snapshot?.phase} />,
+      : <TurnoverPanel turnover={snapshot?.turnover} tradeDate={review ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
     anomalies: review ? <Unavailable title={copy.anomalies.title} /> : (
       <AnomaliesPanel
         data={anomalies}
-        phase={snapshot?.phase}
+        phase={live?.phase}
+        onTogglePause={() => setPause(pause ? undefined : { at: Date.now(), snapshot: live, connection })}
         watchlist={watchlist}
         mutedAnomalies={new Set(alerts.rules.filter(rule => rule.kind === 'anomaly' && !rule.enabled).map(rule => rule.symbol))}
         sample={alerts.sample}
@@ -137,10 +141,10 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   }
 
   return (
-    <>
+    <DashboardPausedAt value={pause?.at}>
       <StockCharts>
         <main className="dashboard-frame" data-layout={layout}>
-          <StreamFailed value={connection === 'reconnecting'}>
+          <StreamFailed value={displayedConnection === 'reconnecting'}>
             <div className="dashboard-grid">
               {Object.entries(slots).map(([slot, card]) => (
                 <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
@@ -154,6 +158,6 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
       {scope && <AlertDialog snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
         onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
-    </>
+    </DashboardPausedAt>
   )
 }

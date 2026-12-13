@@ -9,6 +9,10 @@
   scrollbar-width: none;
 }
 
+.anomaly-list[data-paused='true'] {
+  overflow-anchor: none;
+}
+
 .anomaly-list li {
   display: grid;
   grid-template-columns: max-content minmax(0, 4.25em) minmax(0, 1fr) 7ch clamp(5em, 24%, 7em);
@@ -133,7 +137,13 @@
 }
 
 .anomalies-panel { container-type: size; }
-.watchlist { position: relative; margin-inline-start: auto; }
+.anomaly-tools {
+  display: flex;
+  align-items: center;
+  margin-inline-start: auto;
+}
+.watchlist { position: relative; }
+.anomaly-pause,
 .watchlist-toggle {
   display: grid;
   place-items: center;
@@ -147,6 +157,7 @@
   line-height: 1;
   cursor: pointer;
 }
+.anomaly-pause:hover, .anomaly-pause[data-paused='true'],
 .watchlist-toggle:hover { color: var(--accent); }
 .watchlist-popover {
   position: absolute;

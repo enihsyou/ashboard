@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { use, useEffect, useState } from 'react'
 import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
 import type { MarketSnapshot } from '../contract'
 import { overseasIndexes as markets } from '../index-catalog'
 import { copy } from '../copy'
+import { DashboardPausedAt } from '../dashboard-pause'
 import { formatMarketTime } from '../presentation'
 import { DelayClock } from './delay-clock'
 import { IndexQuote } from './index-quote'
@@ -46,6 +47,7 @@ function MarketSlide({ market, snapshot, switching }: {
 }
 
 export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
+  const paused = use(DashboardPausedAt) !== undefined
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
@@ -53,12 +55,12 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
   const active = markets.indexOf(current)
 
   useEffect(() => {
-    if (hovering || keyboardFocus) return
+    if (paused || hovering || keyboardFocus) return
     const timer = window.setTimeout(() => {
       setSelection({ market: markets[(active + 1) % markets.length]!, direction: 'next' })
     }, rotationMs)
     return () => window.clearTimeout(timer)
-  }, [active, hovering, keyboardFocus])
+  }, [active, hovering, keyboardFocus, paused])
 
   return (
     <article
@@ -80,7 +82,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
             aria-label={item.name} title={item.name} onClick={() => {
               if (item !== current) setSelection({ market: item, direction: index > active ? 'next' : 'previous' })
             }}>
-            {item === current && !hovering && !keyboardFocus &&
+            {item === current && !paused && !hovering && !keyboardFocus &&
               <span className="carousel-progress" style={{ animationDuration: `${rotationMs}ms` }} />}
           </button>
         ))}
