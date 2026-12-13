@@ -194,11 +194,18 @@ class MarketService:
 
     async def _publish(self, update: MarketUpdate) -> None:
         async with self.updated:
+            # A restored auction snapshot can be newer than the latest minute bars.
+            if (
+                update.trade_date is not MISSING
+                and self.snapshot.trade_date
+                and update.trade_date < self.snapshot.trade_date
+            ):
+                return
             update.generated_at = datetime.now(UTC)
             self.snapshot, accepted = merge_update(
                 self.snapshot, update, self.index_order
             )
-            # Wait for dated mainland bars before replacing a restored snapshot.
+            # Wait for a dated mainland observation before replacing a restored snapshot.
             # Later collectors also belong to this session, including on weekends.
             self._session_confirmed |= update.trade_date is not MISSING
             self._cache_dirty = self._session_confirmed

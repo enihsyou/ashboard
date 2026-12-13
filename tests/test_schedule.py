@@ -20,10 +20,9 @@ class MarketScheduleTests(unittest.TestCase):
             ),
             (False, 5400),
         )
-        self.assertEqual(
-            market_schedule("index quotes", datetime(2026, 12, 11, 15, tzinfo=zone)),
-            (False, 238500),
-        )
+        close = datetime(2026, 12, 11, 15, tzinfo=zone)
+        self.assertEqual(market_schedule("market history", close), (False, 238500))
+        self.assertEqual(market_schedule("index quotes", close), (False, 239400))
 
     def test_mainland_auction_and_open_boundaries(self):
         zone = ZoneInfo("Asia/Shanghai")
@@ -35,6 +34,13 @@ class MarketScheduleTests(unittest.TestCase):
             with self.subTest(minute=minute):
                 now = datetime(2026, 12, 11, 9, minute, tzinfo=zone)
                 self.assertEqual(market_schedule("market history", now), expected)
+
+    def test_index_subscription_starts_at_continuous_trading(self):
+        now = datetime(2026, 12, 14, 9, 15, tzinfo=ZoneInfo("Asia/Shanghai"))
+        self.assertEqual(market_schedule("index quotes", now), (False, 900))
+        self.assertEqual(
+            market_schedule("index quotes", now.replace(minute=30)), (True, 7200)
+        )
 
     def test_separate_asian_sessions(self):
         now = datetime(2026, 12, 11, 8, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
