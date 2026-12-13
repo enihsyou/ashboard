@@ -76,6 +76,17 @@ uv run uvicorn ashboard.app:app --port 8000
 docker build --build-arg ASHBOARD_GIT_COMMIT="$(git rev-parse HEAD)" -t ashboard .
 ```
 
+### 发布 GitHub Release
+
+同步 `pyproject.toml`、`uv.lock` 和 `web/package.json` 中的项目版本，在 `CHANGELOG.md` 添加对应的二级标题，例如 `## 0.1.4`。把这些更新与发布工作流一并纳入要发布的提交，再从该提交创建并推送 tag。
+
+```sh
+git tag -a v0.1.4 -m v0.1.4
+git push origin v0.1.4
+```
+
+推送 `vX.Y.Z` 格式的 tag 后，[Release 工作流](../.github/workflows/release.yml) 会调用 [Checks 工作流](../.github/workflows/checks.yml) 验证该提交。检查通过后，Release 构建 `linux/amd64` 镜像并将其推送到 GHCR，例如 `ghcr.io/enihsyou/ashboard:v0.1.4`，然后用该版本的更新日志和镜像拉取命令发布 GitHub Release。
+
 ## 开发检查
 
 本地开发时运行 `pnpm --dir web dev:all`，同时启动支持自动重载的后端和 Vite。Vite 会把 `/api` 请求转发到本机的 `8000` 端口。

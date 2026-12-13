@@ -1,0 +1,59 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    if: github.event.deleted == false
+    uses: ./.github/workflows/checks.yml
+
+  release:
+    name: Publish container and GitHub Release
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      packages: write
+    env:
+      RELEASE_TAG: ${{ github.ref_name }}
+      IMAGE: ghcr.io/${{ github.repository }}:${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Extract release notes
+        run: |
+          awk -v heading="## ${RELEASE_TAG#v}" '
+            $0 == heading { section = 1; next }
+            section && /^## / { exit }
+            section && (NF || written) { print; written = 1 }
+          ' CHANGELOG.md > "$RUNNER_TEMP/release-notes.md"
+          if [[ ! -s "$RUNNER_TEMP/release-notes.md" ]]; then
+            echo "::error file=CHANGELOG.md::Missing release notes for $RELEASE_TAG"
+            exit 1
+          fi
+      - name: Build container image
+        run: |
+          docker build --platform linux/amd64 \
+            --build-arg "ASHBOARD_GIT_COMMIT=$(git rev-parse HEAD)" \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --tag "$IMAGE" .
+      - name: Push container image to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$GH_TOKEN"
+          docker push "$IMAGE"
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          printf '\n## Docker\n\n```sh\ndocker pull %s\n```\n' "$IMAGE" >> "$RUNNER_TEMP/release-notes.md"
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
