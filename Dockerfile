@@ -4,13 +4,15 @@ ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com \
     pnpm_config_registry=https://registry.npmmirror.com
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN --mount=type=cache,target=/pnpm/store \
+    --mount=type=cache,target=/root/.cache/node/corepack \
     corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
 COPY LICENSE /build/LICENSE
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
 COPY web/scripts/build-version.mjs web/scripts/write-licenses.mjs ./scripts/
 ARG ASHBOARD_GIT_COMMIT
-RUN corepack pnpm build
+RUN --mount=type=cache,target=/root/.cache/node/corepack \
+    corepack pnpm build
 
 FROM python:3.12-slim-bookworm AS python-base
 
