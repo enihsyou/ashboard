@@ -4,11 +4,19 @@ from collections import Counter
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from math import ceil, floor, isfinite
+from statistics import fmean, median
 
 from eltdx.mac.models import MacQuoteField
 from eltdx.models.kline import KlineBar
 
-from ashboard.models import BreadthBin, BreadthPoint, Feed, TurnoverPoint
+from ashboard.models import (
+    BreadthBin,
+    BreadthDistribution,
+    BreadthDistributionStats,
+    BreadthPoint,
+    Feed,
+    TurnoverPoint,
+)
 from ashboard.schedule import MAINLAND, quote_status
 
 MARKET_INDEX = "sh880001"
@@ -63,8 +71,11 @@ def turnover_points(
     return sorted(points, key=lambda point: point.time)
 
 
-def percent_bins(quotes: Sequence[MacQuoteField]) -> list[BreadthBin]:
+def percent_distribution(
+    quotes: Sequence[MacQuoteField], feed: Feed
+) -> BreadthDistribution:
     counts: Counter[int] = Counter()
+    changes: list[float] = []
     for quote in quotes:
         previous = float(quote.fields.get("pre_close", 0))
         last = float(quote.fields.get("close", 0))
@@ -73,6 +84,7 @@ def percent_bins(quotes: Sequence[MacQuoteField]) -> list[BreadthBin]:
         pct = round((last / previous - 1) * 100, 5)
         if not isfinite(pct):
             continue
+        changes.append(pct)
         if pct > 10:
             bucket = 11
         elif pct < -10:
@@ -107,7 +119,12 @@ def percent_bins(quotes: Sequence[MacQuoteField]) -> list[BreadthBin]:
             label="<-10%", range="(-∞, -10%)", count=counts[-11], direction="down"
         )
     )
-    return bins
+    stats = (
+        BreadthDistributionStats(mean_pct=fmean(changes), median_pct=median(changes))
+        if changes
+        else None
+    )
+    return BreadthDistribution(feed=feed, bins=bins, stats=stats)
 
 
 def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[KlineBar]]:

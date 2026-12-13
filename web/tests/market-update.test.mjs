@@ -44,9 +44,17 @@ test('omission preserves fields, explicit null clears nullable fields, and empty
 test('breadth counts, state and distribution merge independently', () => {
   const feed = { status: 'live' }
   const next = mergeMarketUpdate(snapshot, {
-    breadth_counts: { up: 0 }, breadth_points_state: 'failed', breadth_distribution: { bins: [], feed },
+    breadth_counts: { up: 0 }, breadth_points_state: 'failed',
+    breadth_distribution: { bins: [], feed, stats: { mean_pct: 0.25, median_pct: 0 } },
   })
-  assert.deepEqual(next.breadth, { points: [1], up: 0, points_state: 'failed', bins: [], distribution_feed: feed })
+  assert.deepEqual(next.breadth, {
+    points: [1], up: 0, points_state: 'failed', bins: [], distribution_feed: feed,
+    stats: { mean_pct: 0.25, median_pct: 0 },
+  })
+  const counts = mergeMarketUpdate(next, { breadth_counts: { up: 1 } })
+  assert.equal(counts.breadth.stats, next.breadth.stats)
+  const cleared = mergeMarketUpdate(counts, { breadth_distribution: { bins: [], feed, stats: null } })
+  assert.equal(cleared.breadth.stats, null)
 })
 
 test('out-of-order updates preserve dashboard order and keep unlisted indexes last', () => {

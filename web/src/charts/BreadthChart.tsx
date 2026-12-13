@@ -1,26 +1,34 @@
+import { useId } from "react";
 import { useInspection } from "./useInspection";
-import type { BreadthBin, BreadthPoint } from "../contract";
+import type { BreadthBin, BreadthDistributionStats, BreadthPoint } from "../contract";
 import { ChartTip } from "./ChartTip";
-import { formatInteger } from "../presentation";
+import { formatDelta, formatInteger } from "../presentation";
 import { SeriesPlot } from "./SeriesPlot";
 import { usePlotSize } from "./usePlotSize";
 
 interface DistributionProps {
   bins: readonly BreadthBin[];
+  stats: BreadthDistributionStats | null;
 }
 
-export function BreadthDistribution({ bins }: DistributionProps) {
+export function BreadthDistribution({ bins, stats }: DistributionProps) {
   const { ref, width, height } = usePlotSize();
+  const legendId = useId();
   const orderedBins = [...bins].reverse();
   const left = 2;
   const right = width - left;
-  const top = 17;
+  const top = stats ? 33 : 17;
   const bottom = height - 17;
   const columnWidth = (right - left) / bins.length;
   const max = Math.max(0, ...orderedBins.map((bin) => bin.count));
   const peak = orderedBins.findIndex((bin) => bin.count === max);
   const x = (index: number) => left + (index + 0.5) * columnWidth;
   const tickX = (index: number) => Math.max(18, Math.min(width - 18, x(index)));
+  // Offset the 3px dashes so both colors remain visible when the lines coincide.
+  const markers = stats ? [
+    { label: "平均", value: stats.mean_pct, color: "charts-violet", offset: 0 },
+    { label: "中位数", value: stats.median_pct, color: "charts-amber", offset: 3 },
+  ] : [];
   const { active, handlers } = useInspection({
     width, x, anchorYRatio: 0.5,
     indexAt(pointerX) {
@@ -42,9 +50,23 @@ export function BreadthDistribution({ bins }: DistributionProps) {
       className="charts-plot charts-full-plot"
       role="group"
       aria-label="最新涨跌幅分布，用左右方向键查看各档"
+      aria-describedby={stats ? legendId : undefined}
       tabIndex={0}
       {...handlers}
     >
+      {stats && (
+        <div id={legendId} className="charts-distribution-legend">
+          {markers.map(({ label, value, color, offset }) => (
+            <span key={label} className={color}>
+              <svg aria-hidden="true" width="15" height="6">
+                <line className="charts-distribution-marker charts-dashed"
+                  x1="0" x2="15" y1="3" y2="3" strokeDashoffset={offset} />
+              </svg>
+              {label} {formatDelta(value, "%")}
+            </span>
+          ))}
+        </div>
+      )}
       {right > left && bottom > top && (
         <svg className="charts-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
           <line className="charts-grid" x1={left} x2={right} y1={bottom} y2={bottom} />
@@ -76,6 +98,15 @@ export function BreadthDistribution({ bins }: DistributionProps) {
                   </text>
                 )}
               </g>
+            );
+          })}
+          {markers.map(({ label, value, color, offset }) => {
+            // Integer ticks sit at bin centers, with zero in the middle.
+            const index = Math.max(0, Math.min(bins.length - 1, (bins.length - 1) / 2 + value));
+            const markerX = x(index);
+            return (
+              <line key={label} className={`charts-distribution-marker charts-dashed ${color}`}
+                x1={markerX} x2={markerX} y1={top} y2={bottom} strokeDashoffset={offset} />
             );
           })}
         </svg>

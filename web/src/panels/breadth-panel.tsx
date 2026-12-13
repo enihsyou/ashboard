@@ -66,7 +66,7 @@ export function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFl
         <div id={distributionId} className="primary-chart" ref={distributionRef}
           data-ready={Boolean(data?.points.length || showDistribution)}>
           {showDistribution && bins
-            ? <BreadthDistribution bins={bins} />
+            ? <BreadthDistribution bins={bins} stats={data?.stats ?? null} />
             : data?.points.length
               ? <BreadthChart points={data.points} />
               : <Empty state={data?.points_state} />}

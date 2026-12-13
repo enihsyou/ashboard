@@ -43,6 +43,7 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate
     if (breadth_points_state) next.breadth.points_state = breadth_points_state
     if (breadth_distribution) {
       next.breadth.bins = breadth_distribution.bins
+      next.breadth.stats = breadth_distribution.stats
       next.breadth.distribution_feed = breadth_distribution.feed
     }
   }

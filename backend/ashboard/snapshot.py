@@ -62,6 +62,7 @@ def _merge_breadth(current: Breadth, update: MarketUpdate) -> Breadth:
     if update.breadth_distribution is not MISSING:
         changed["distribution_feed"] = update.breadth_distribution.feed
         changed["bins"] = update.breadth_distribution.bins
+        changed["stats"] = update.breadth_distribution.stats
     return current.model_copy(update=changed) if changed else current
 
 

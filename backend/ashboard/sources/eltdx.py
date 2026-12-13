@@ -60,7 +60,7 @@ from ashboard.sources.totals import (
     breadth_points,
     latest_session,
     market_feed,
-    percent_bins,
+    percent_distribution,
     turnover_points,
 )
 from ashboard.sources.unusual import EventWindow, latest_event_time, read_stock_history
@@ -287,11 +287,7 @@ class EltdxSource:
         markets = {row.market for row in quotes}
         if markets != MAINLAND_MARKETS.keys() or len(quotes) >= DISTRIBUTION_LIMIT:
             feed.status = "partial"
-        return MarketUpdate(
-            breadth_distribution=BreadthDistribution(
-                feed=feed, bins=percent_bins(quotes)
-            )
-        )
+        return MarketUpdate(breadth_distribution=percent_distribution(quotes, feed))
 
     def _session_dates(self) -> tuple[date | None, date | None]:
         self._market_history_loaded.wait()

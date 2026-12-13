@@ -137,6 +137,29 @@
   opacity: 0.22;
 }
 
+.charts-distribution-marker {
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+.charts-distribution-legend {
+  position: absolute;
+  inset-inline: 2px;
+  inset-block-start: 0;
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.charts-distribution-legend > span {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
 .charts-baseline-bar {
   fill: currentcolor;
   opacity: 0.48;
