@@ -8,6 +8,7 @@ from time import monotonic
 
 from eltdx.exceptions import EltdxError
 from fastapi import HTTPException
+from pydantic import MISSING
 from pydantic_core import to_json
 
 from ashboard.models import (
@@ -97,7 +98,7 @@ def summary(snapshot: MarketSnapshot) -> MarketSnapshot:
 def notification(update: MarketUpdate, previous: MarketSnapshot) -> MarketUpdate:
     # A new observation can revise an existing minute, including its leading line.
     # Compare the actual series, not just the final timestamp.
-    if not update.index_charts and update.breadth_points is None:
+    if not update.index_charts and update.breadth_points is MISSING:
         return update
     changed = update.model_copy()
     if update.index_charts:
@@ -110,7 +111,7 @@ def notification(update: MarketUpdate, previous: MarketSnapshot) -> MarketUpdate
             or old.chart_feed != q.chart_feed
             or old.points != q.points
         ]
-    if update.breadth_points is not None:
+    if update.breadth_points is not MISSING:
         if update.breadth_points == previous.breadth.points:
             changed.model_fields_set.discard("breadth_points")
         else:

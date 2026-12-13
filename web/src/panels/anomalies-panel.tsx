@@ -33,7 +33,7 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase }: {
   previousClose?: number | null
   name: string
   symbol: string
-  tradeDate?: string | null
+  tradeDate: Anomalies['trade_date']
   phase?: MarketSnapshot['phase']
 }) {
   const container = useRef<HTMLDivElement>(null)
@@ -179,8 +179,8 @@ function AnomalyList({ data, phase, watchlist }: { data: Anomalies; phase?: Mark
           <li key={item.id} data-event-id={item.id} className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}>
             <time dateTime={item.time}>{item.time}</time>
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
-            <AnomalySparkline key={data?.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
-              symbol={item.symbol} tradeDate={data?.trade_date} phase={phase} />
+            <AnomalySparkline key={data.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
+              symbol={item.symbol} tradeDate={data.trade_date} phase={phase} />
             <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
               {formatDelta(percent, '%')}
             </span>

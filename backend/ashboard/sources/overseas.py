@@ -63,7 +63,13 @@ APAC_SYMBOLS = tuple(INSTRUMENTS)
 
 
 def _empty_quote(instrument: Instrument, state: LoadState) -> Quote:
-    return Quote(symbol=instrument.symbol, name=instrument.name, chart_state=state)
+    return Quote(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        market=instrument.market,
+        currency=instrument.currency,
+        chart_state=state,
+    )
 
 
 def _number(value: str | int | float | None) -> float | None:
@@ -109,6 +115,7 @@ def _minute_quote(
         now, as_of, SESSIONS[instrument.symbol], delayed=instrument is NIKKEI
     )
     return make_quote(
+        Quote,
         instrument.symbol,
         instrument.name,
         instrument.market,

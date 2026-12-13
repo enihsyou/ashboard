@@ -85,11 +85,6 @@ export interface components {
              */
             flat: number | null;
             /**
-             * Sentiment
-             * @default null
-             */
-            sentiment: string | null;
-            /**
              * @default {
              *       "status": "loading",
              *       "scope": null,
@@ -158,71 +153,15 @@ export interface components {
         };
         /** FlowPoint */
         FlowPoint: {
-            /**
-             * Super Large
-             * @default null
-             */
-            super_large: number | null;
-            /**
-             * Large
-             * @default null
-             */
-            large: number | null;
-            /**
-             * Medium
-             * @default null
-             */
-            medium: number | null;
-            /**
-             * Small
-             * @default null
-             */
-            small: number | null;
-            /**
-             * Main Net
-             * @default null
-             */
-            main_net: number | null;
-            /**
-             * Main Buy Net
-             * @default null
-             */
-            main_buy_net: number | null;
+            /** Main Net */
+            main_net: number;
             /** Time */
             time: string;
         };
         /** FlowValues */
         FlowValues: {
-            /**
-             * Super Large
-             * @default null
-             */
-            super_large: number | null;
-            /**
-             * Large
-             * @default null
-             */
-            large: number | null;
-            /**
-             * Medium
-             * @default null
-             */
-            medium: number | null;
-            /**
-             * Small
-             * @default null
-             */
-            small: number | null;
-            /**
-             * Main Net
-             * @default null
-             */
-            main_net: number | null;
-            /**
-             * Main Buy Net
-             * @default null
-             */
-            main_buy_net: number | null;
+            /** Main Net */
+            main_net: number;
         };
         /** Funding */
         Funding: {
@@ -264,11 +203,6 @@ export interface components {
              */
             momentum: number | null;
             /**
-             * Volume
-             * @default null
-             */
-            volume: number | null;
-            /**
              * Amount
              * @default null
              */
@@ -280,6 +214,10 @@ export interface components {
             symbol: string;
             /** Name */
             name: string;
+            /** Market */
+            market: string;
+            /** Currency */
+            currency: string;
             /**
              * Price
              * @default null
@@ -300,31 +238,6 @@ export interface components {
              * @default null
              */
             change_pct: number | null;
-            /**
-             * Speed Pct
-             * @default null
-             */
-            speed_pct: number | null;
-            /**
-             * Amount
-             * @default null
-             */
-            amount: number | null;
-            /**
-             * Actual Turnover Pct
-             * @default null
-             */
-            actual_turnover_pct: number | null;
-            /**
-             * Currency
-             * @default null
-             */
-            currency: string | null;
-            /**
-             * Market
-             * @default null
-             */
-            market: string | null;
             /**
              * @default {
              *       "status": "loading",
@@ -355,6 +268,78 @@ export interface components {
                 number
             ][];
         };
+        /** RankedQuote */
+        RankedQuote: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Market */
+            market: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Price
+             * @default null
+             */
+            price: number | null;
+            /**
+             * Previous Close
+             * @default null
+             */
+            previous_close: number | null;
+            /**
+             * Change
+             * @default null
+             */
+            change: number | null;
+            /**
+             * Change Pct
+             * @default null
+             */
+            change_pct: number | null;
+            /**
+             * @default {
+             *       "status": "loading",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Points
+             * @default []
+             */
+            points: components["schemas"]["PricePoint"][];
+            /**
+             * Chart State
+             * @default loading
+             * @enum {string}
+             */
+            chart_state: "loading" | "failed" | "ready";
+            /** @default null */
+            chart_feed: components["schemas"]["Feed"] | null;
+            /**
+             * Sessions
+             * @default []
+             */
+            sessions: [
+                number,
+                number
+            ][];
+            /** Speed Pct */
+            speed_pct: number;
+            /**
+             * Amount
+             * @default null
+             */
+            amount: number | null;
+            /**
+             * Actual Turnover Pct
+             * @default null
+             */
+            actual_turnover_pct: number | null;
+        };
         /** Rankings */
         Rankings: {
             /**
@@ -369,12 +354,12 @@ export interface components {
              * Rising
              * @default []
              */
-            rising: components["schemas"]["Quote"][];
+            rising: components["schemas"]["RankedQuote"][];
             /**
              * Falling
              * @default []
              */
-            falling: components["schemas"]["Quote"][];
+            falling: components["schemas"]["RankedQuote"][];
             /**
              * Rising State
              * @default loading
@@ -388,6 +373,19 @@ export interface components {
              */
             falling_state: "loading" | "failed" | "ready";
         };
+        /** ShanghaiFunding */
+        ShanghaiFunding: {
+            /**
+             * Main Net
+             * @default null
+             */
+            main_net: number | null;
+            /**
+             * Main Buy Net
+             * @default null
+             */
+            main_buy_net: number | null;
+        };
         /** Turnover */
         Turnover: {
             /**
@@ -398,11 +396,6 @@ export interface components {
              *     }
              */
             feed: components["schemas"]["Feed"];
-            /**
-             * Forecast
-             * @default null
-             */
-            forecast: number | null;
             /**
              * Points
              * @default []
@@ -474,7 +467,6 @@ export interface components {
              *       "up": null,
              *       "down": null,
              *       "flat": null,
-             *       "sentiment": null,
              *       "distribution_feed": {
              *         "as_of": null,
              *         "scope": null,
@@ -493,7 +485,6 @@ export interface components {
              *         "scope": null,
              *         "status": "loading"
              *       },
-             *       "forecast": null,
              *       "points": []
              *     }
              */
@@ -512,7 +503,7 @@ export interface components {
              */
             funding: components["schemas"]["Funding"];
             /** @default null */
-            shanghai_funding: components["schemas"]["FlowValues"] | null;
+            shanghai_funding: components["schemas"]["ShanghaiFunding"] | null;
             /**
              * @default {
              *       "feed": {
@@ -566,11 +557,6 @@ export interface components {
              * @default null
              */
             flat: number | null;
-            /**
-             * Sentiment
-             * @default null
-             */
-            sentiment: string | null;
         };
         /** BreadthDistribution */
         BreadthDistribution: {
@@ -592,60 +578,37 @@ export interface components {
         MarketUpdate: {
             /**
              * Generated At
-             * @default null
+             * Format: date-time
              */
-            generated_at: string | null;
-            /**
-             * Trade Date
-             * @default null
-             */
-            trade_date: string | null;
+            generated_at: string;
+            /** Trade Date */
+            trade_date?: string;
             /**
              * Phase
-             * @default null
+             * @enum {string}
              */
-            phase: ("preopen" | "open" | "break" | "closed" | "unknown") | null;
-            /**
-             * Index Quotes
-             * @default null
-             */
-            index_quotes: components["schemas"]["Quote"][] | null;
-            /**
-             * Index Charts
-             * @default null
-             */
-            index_charts: components["schemas"]["Quote"][] | null;
-            /** @default null */
-            hong_kong: components["schemas"]["Quote"] | null;
-            /**
-             * Apac
-             * @default null
-             */
-            apac: components["schemas"]["Quote"][] | null;
-            /** @default null */
-            breadth_counts: components["schemas"]["BreadthCounts"] | null;
-            /**
-             * Breadth Points
-             * @default null
-             */
-            breadth_points: components["schemas"]["BreadthPoint"][] | null;
+            phase?: "preopen" | "open" | "break" | "closed" | "unknown";
+            /** Index Quotes */
+            index_quotes?: components["schemas"]["Quote"][];
+            /** Index Charts */
+            index_charts?: components["schemas"]["Quote"][];
+            hong_kong?: components["schemas"]["Quote"];
+            /** Apac */
+            apac?: components["schemas"]["Quote"][];
+            breadth_counts?: components["schemas"]["BreadthCounts"];
+            /** Breadth Points */
+            breadth_points?: components["schemas"]["BreadthPoint"][];
             /**
              * Breadth Points State
-             * @default null
+             * @enum {string}
              */
-            breadth_points_state: ("loading" | "failed" | "ready") | null;
-            /** @default null */
-            breadth_distribution: components["schemas"]["BreadthDistribution"] | null;
-            /** @default null */
-            turnover: components["schemas"]["Turnover"] | null;
-            /** @default null */
-            funding: components["schemas"]["Funding"] | null;
-            /** @default null */
-            shanghai_funding: components["schemas"]["FlowValues"] | null;
-            /** @default null */
-            rankings: components["schemas"]["Rankings"] | null;
-            /** @default null */
-            anomalies: components["schemas"]["Anomalies"] | null;
+            breadth_points_state?: "loading" | "failed" | "ready";
+            breadth_distribution?: components["schemas"]["BreadthDistribution"];
+            turnover?: components["schemas"]["Turnover"];
+            funding?: components["schemas"]["Funding"];
+            shanghai_funding?: components["schemas"]["ShanghaiFunding"] | null;
+            rankings?: components["schemas"]["Rankings"];
+            anomalies?: components["schemas"]["Anomalies"];
         };
         /** Candle */
         Candle: {
@@ -785,7 +748,9 @@ export type FlowValues = components["schemas"]["FlowValues"];
 export type Funding = components["schemas"]["Funding"];
 export type PricePoint = components["schemas"]["PricePoint"];
 export type Quote = components["schemas"]["Quote"];
+export type RankedQuote = components["schemas"]["RankedQuote"];
 export type Rankings = components["schemas"]["Rankings"];
+export type ShanghaiFunding = components["schemas"]["ShanghaiFunding"];
 export type Turnover = components["schemas"]["Turnover"];
 export type TurnoverPoint = components["schemas"]["TurnoverPoint"];
 export type MarketSnapshot = components["schemas"]["MarketSnapshot"];

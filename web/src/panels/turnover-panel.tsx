@@ -1,17 +1,22 @@
 import { useEffect, useState } from 'react'
 import { TurnoverChart } from '../charts'
-import type { Turnover, TurnoverPoint } from '../contract'
+import type { MarketSnapshot, Turnover, TurnoverPoint } from '../contract'
 import { copy } from '../copy'
 import { fetchJson } from '../fetch-json'
 import { readPrevious, savePrevious } from '../market-cache'
 import { formatAmount, formatInteger, tone } from '../presentation'
+import { forecastTurnover } from '../turnover'
 import { useNumberFlash } from '../use-number-flash'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
 const labels = copy.turnoverAndCapital
 
-export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tradeDate?: string | null }) {
+export function TurnoverPanel({ turnover, tradeDate, phase }: {
+  turnover?: Turnover
+  tradeDate?: string | null
+  phase?: MarketSnapshot['phase']
+}) {
   const [previous, setPrevious] = useState(() => readPrevious(tradeDate))
 
   useEffect(() => {
@@ -46,6 +51,7 @@ export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tr
   }
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast((point) => point.today != null)
+  const forecast = forecastTurnover(phase, latest, points)
   const displayed = formatAmount(latest?.today)
   const numberRef = useNumberFlash<HTMLElement>(latest?.today, displayed)
   const comparison = chartPoints.findLast((point) => point.today != null && point.previous != null)
@@ -53,18 +59,24 @@ export function TurnoverPanel({ turnover, tradeDate }: { turnover?: Turnover; tr
     ? comparison.today - comparison.previous : null
   const magnitude = Math.abs(difference ?? 0)
   const shortDifference = magnitude >= 1e8 ? `${formatInteger(magnitude / 1e8)}亿` : formatAmount(magnitude)
-  const forecast = turnover?.forecast == null ? undefined : `${labels.forecastLabel} ${formatAmount(turnover.forecast)}`
   return (
     <Panel
       title={<>{labels.title}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
-        <strong ref={numberRef} title={forecast}>{displayed}</strong></>}
+        <strong ref={numberRef}>{displayed}</strong></>}
       feed={turnover?.feed}
       meta={difference != null ? '' : undefined}
       headerEnd={difference != null && comparison && (
-        <span className={`turnover-comparison ${tone(difference)}`}
-          title={`较上一交易日同刻（${comparison.time}）${formatAmount(difference, true)}`}>
-          {difference === 0 ? '较上日持平' : `较上日 ${difference > 0 ? '+' : '-'}${shortDifference}`}
-        </span>
+        <div className="turnover-stats">
+          {forecast != null && (
+            <span className="turnover-forecast" title="按上一交易日同刻的成交进度估算">
+              预计全天 <b>{formatAmount(forecast)}</b>
+            </span>
+          )}
+          <span className={`turnover-comparison ${tone(difference)}`}
+            title={`较上一交易日同刻（${comparison.time}）${formatAmount(difference, true)}`}>
+            {difference === 0 ? '较上日持平' : `较上日 ${difference > 0 ? '+' : '-'}${shortDifference}`}
+          </span>
+        </div>
       )}
       className="turnover-panel"
     >

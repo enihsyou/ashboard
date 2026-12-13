@@ -118,7 +118,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     rankings: review ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: review && !review.turnover.points.length
       ? <Unavailable title={copy.turnoverAndCapital.title} />
-      : <TurnoverPanel turnover={snapshot?.turnover} tradeDate={live?.trade_date} />,
+      : <TurnoverPanel turnover={snapshot?.turnover} tradeDate={live?.trade_date} phase={snapshot?.phase} />,
     anomalies: review ? <Unavailable title={copy.anomalies.title} /> : (
       <AnomaliesPanel
         data={anomalies}

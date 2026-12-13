@@ -1,37 +1,55 @@
 import unittest
 from unittest.mock import patch
 
+from pydantic import ValidationError
+
 from ashboard.models import (
     BreadthCounts,
     BreadthDistribution,
     BreadthPoint,
     Feed,
-    FlowValues,
     MarketUpdate,
     PricePoint,
     Quote,
+    ShanghaiFunding,
 )
 from ashboard.service import MarketService, _CollectionSchedule, apply_update
 from ashboard.sources.eltdx import EltdxSource
 
 
 class IncrementTests(unittest.IsolatedAsyncioTestCase):
+    def test_only_shanghai_funding_accepts_an_explicit_null(self):
+        for field in MarketUpdate.model_fields:
+            if field != "shanghai_funding":
+                with self.subTest(field=field), self.assertRaises(ValidationError):
+                    MarketUpdate.model_validate({field: None})
+        clear = MarketUpdate(shanghai_funding=None)
+        self.assertEqual(
+            clear.model_dump(include=clear.model_fields_set), {"shanghai_funding": None}
+        )
+
     async def test_replay_filters_failures_per_symbol_and_revision(self):
         order = ("B", "A")
         service = MarketService(EltdxSource(), "test", order)
         original = service.snapshot
-        a = Quote(symbol="A", name="A", price=1)
-        b = Quote(symbol="B", name="B", price=2)
+        a = Quote(symbol="A", name="A", market="沪", currency="CNY", price=1)
+        b = Quote(symbol="B", name="B", market="沪", currency="CNY", price=2)
         chart = Quote(
             symbol="A",
             name="A",
+            market="沪",
+            currency="CNY",
             chart_state="ready",
             points=[PricePoint(time="10:00", price=1)],
         )
         await service._publish(MarketUpdate(index_quotes=[a, b], index_charts=[chart]))
         first = service.snapshot
-        failed_a = Quote(symbol="A", name="A", chart_state="failed")
-        failed_b = Quote(symbol="B", name="B", chart_state="failed")
+        failed_a = Quote(
+            symbol="A", name="A", market="沪", currency="CNY", chart_state="failed"
+        )
+        failed_b = Quote(
+            symbol="B", name="B", market="沪", currency="CNY", chart_state="failed"
+        )
         await service._publish(MarketUpdate(index_charts=[failed_a, failed_b]))
         latest = a.model_copy(update={"price": 3})
         await service._publish(MarketUpdate(index_quotes=[latest]))
@@ -57,7 +75,7 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
             MarketUpdate(
                 breadth_points=[BreadthPoint(time="10:00", up=10, down=20)],
                 breadth_points_state="ready",
-                shanghai_funding=FlowValues(main_net=15),
+                shanghai_funding=ShanghaiFunding(main_net=15),
             )
         )
         first = service.snapshot

@@ -40,6 +40,7 @@ from ashboard.models import (
 )
 from ashboard.schedule import SHANGHAI, market_schedule
 from ashboard.service import MarketService
+from ashboard.sources.anomaly_quotes import EXCHANGES
 from ashboard.sources.clients import tdx_client
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
@@ -312,7 +313,13 @@ async def intraday_chart(
 async def alert_preview(trade_date: date, symbol: str, response: Response) -> Quote:
     points = await stock_points(trade_date, symbol, response)
     quotes = await asyncio.to_thread(source.read_alert_quotes, [symbol])
-    quote = quotes[0] if quotes else Quote(symbol=symbol, name=symbol)
+    quote = (
+        quotes[0]
+        if quotes
+        else Quote(
+            symbol=symbol, name=symbol, market=EXCHANGES[symbol[:2]], currency="CNY"
+        )
+    )
     return quote.model_copy(update={"points": points})
 
 

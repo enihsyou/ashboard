@@ -43,7 +43,6 @@ export const copy = {
   /** Turnover (累计成交额) */
   turnoverAndCapital: {
     title: '累计成交额',
-    forecastLabel: '预计全天',
   },
 
   /** Speed movers (涨跌速) */

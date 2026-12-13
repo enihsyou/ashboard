@@ -9,13 +9,15 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from eltdx import MacClient, TdxClient
+from eltdx.mac.models import MacQuoteField
+from pydantic import MISSING
 
 from ashboard.models import Anomalies, Feed, MarketUpdate, PricePoint, Quote
 from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.niuguwang import read_funding
-from ashboard.sources.quotes import domestic_charts
+from ashboard.sources.quotes import domestic_charts, rank_quotes
 from ashboard.sources.totals import market_feed
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -32,8 +34,8 @@ class MarketFeedTests(unittest.TestCase):
                     source._market_history()
                     anomalies = source._anomalies()
                     funding = source._funding()
-                assert anomalies is not None and anomalies.anomalies is not None
-                assert funding is not None and funding.funding is not None
+                assert anomalies is not None and anomalies.anomalies is not MISSING
+                assert funding is not None and funding.funding is not MISSING
                 self.assertEqual(anomalies.anomalies.feed.status, status)
                 self.assertEqual(funding.funding.feed.status, status)
 
@@ -89,8 +91,23 @@ class MarketFeedTests(unittest.TestCase):
         ):
             funding = read_funding(NOW.date(), NOW)
         assert funding is not None
+        assert funding.current is not None
+        self.assertEqual(funding.current.main_net, 100)
+        self.assertEqual(funding.points[-1].main_net, 100)
         self.assertEqual(funding.feed.as_of, stale)
         self.assertEqual(funding.feed.status, "delayed")
+
+    def test_rank_requires_speed_but_not_free_float(self):
+        rows = [
+            MacQuoteField(1, "600000", "浦发银行", {"speed_pct": 1.5}),
+            MacQuoteField(1, "600001", "缺少涨速"),
+        ]
+        client = SimpleNamespace(minutes=SimpleNamespace(today=lambda _symbol: None))
+        ranked = rank_quotes(
+            cast(TdxClient, client), rows, {}, NOW, market_feed(NOW), rising=True
+        )
+        self.assertEqual([(q.symbol, q.speed_pct) for q in ranked], [("sh600000", 1.5)])
+        self.assertIsNone(ranked[0].actual_turnover_pct)
 
     def test_quote_and_chart_clocks_are_independent(self):
         stale = NOW - timedelta(minutes=5)
@@ -139,11 +156,19 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         chart = Quote(
             symbol="sh000001",
             name="上证",
+            market="沪",
+            currency="CNY",
             points=[PricePoint(time="10:15", price=3000)],
             chart_state="ready",
             chart_feed=Feed(status="live", as_of=NOW),
         )
-        failed = Quote(symbol=chart.symbol, name=chart.name, chart_state="failed")
+        failed = Quote(
+            symbol=chart.symbol,
+            name=chart.name,
+            market=chart.market,
+            currency=chart.currency,
+            chart_state="failed",
+        )
         updates = iter(
             [MarketUpdate(index_charts=[chart]), MarketUpdate(index_charts=[failed])]
         )

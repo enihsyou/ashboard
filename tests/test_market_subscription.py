@@ -153,7 +153,9 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_market_open_stream_publishes_index_quote_and_stops_on_disconnect(
         self,
     ):
-        quote = Quote(symbol="sh000001", name="上证指数", price=3100)
+        quote = Quote(
+            symbol="sh000001", name="上证指数", market="沪", currency="CNY", price=3100
+        )
         closed = asyncio.Event()
 
         async def updates(stop, _deadline):

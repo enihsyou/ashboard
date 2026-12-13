@@ -25,11 +25,11 @@ from ashboard.models import (
     BreadthCounts,
     BreadthDistribution,
     Feed,
-    FlowValues,
     Funding,
     MarketUpdate,
     PricePoint,
     Quote,
+    ShanghaiFunding,
     Turnover,
     TurnoverPoint,
 )
@@ -156,7 +156,7 @@ class EltdxSource:
             return MarketUpdate(shanghai_funding=None)
         amounts = quotes[0].fields
         return MarketUpdate(
-            shanghai_funding=FlowValues(
+            shanghai_funding=ShanghaiFunding(
                 main_net=_finite(amounts.get(FieldBit.MAIN_NET_AMOUNT.field_name)),
                 main_buy_net=_finite(
                     amounts.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name)

@@ -34,11 +34,11 @@ test('Hong Kong replaces the whole quote and follows domestic indexes regardless
 })
 
 test('omission preserves fields, explicit null clears nullable fields, and empty arrays replace data', () => {
-  const next = mergeMarketUpdate(snapshot, { breadth_points: null })
+  const next = mergeMarketUpdate(snapshot, {})
   assert.deepEqual(next, snapshot)
   assert.equal(next.breadth, snapshot.breadth)
-  const cleared = mergeMarketUpdate(next, { trade_date: null, shanghai_funding: null, breadth_points: [] })
-  assert.deepEqual(cleared, { ...snapshot, trade_date: null, shanghai_funding: null, breadth: { points: [] } })
+  const cleared = mergeMarketUpdate(next, { shanghai_funding: null, breadth_points: [] })
+  assert.deepEqual(cleared, { ...snapshot, shanghai_funding: null, breadth: { points: [] } })
 })
 
 test('breadth counts, state and distribution merge independently', () => {

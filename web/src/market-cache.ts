@@ -44,7 +44,7 @@ export function clearMarketCache() {
 
 export function readSnapshot() {
   const snapshot = read<MarketSnapshot>('snapshot')
-  const valid = !!(snapshot?.breadth && snapshot.turnover && snapshot.anomalies && Array.isArray(snapshot.indexes))
+  const valid = !!(snapshot?.breadth && snapshot.turnover && snapshot.anomalies && Array.isArray(snapshot.indexes) && Array.isArray(snapshot.apac))
   recordCacheLookup('snapshot', valid)
   if (valid) return snapshot
 }

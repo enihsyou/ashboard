@@ -1,5 +1,5 @@
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
-import type { FlowValues, PricePoint, Quote } from '../contract'
+import type { ShanghaiFunding, PricePoint, Quote } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { shanghai } from '../index-catalog'
 import { copy } from '../copy'
@@ -16,24 +16,21 @@ const leadingSeries: Series<PricePoint> = {
   label: '上证领先',
   color: 'amber',
   behind: true,
-  value: (point) => point.leading_value ?? null,
+  value: (point) => point.leading_value,
 }
 
-const momentum = (point: PricePoint) => point.momentum ?? null
+const momentum = (point: PricePoint) => point.momentum
 
 export function ShanghaiPanel({ quote, funding, reviewing }: {
   reviewing: boolean
   quote?: Quote
-  funding?: FlowValues | null
+  funding?: ShanghaiFunding | null
 }) {
   const points = quote?.points ?? []
   const close = quote?.previous_close
   const change = close ? (price: number) => formatDelta(((price - close) / close) * 100, '%') : undefined
   const hasLeading = points.some((point) => point.leading_value != null)
-  const hasVolume = points.some((point) => point.volume != null)
-  const barLabel = hasVolume ? '成交量' : '成交额'
-  const barValue = (point: PricePoint) => hasVolume ? point.volume : point.amount
-  const hasBars = points.some((point) => barValue(point) != null)
+  const hasBars = points.some((point) => point.amount != null)
   const flowFigures = [
     { label: '主力净额', value: funding?.main_net },
     { label: '主买净额', value: funding?.main_buy_net },
@@ -71,19 +68,19 @@ export function ShanghaiPanel({ quote, funding, reviewing }: {
             formatChange={change}
             baselineBars={momentum}
             bottomBars={hasBars ? {
-              label: barLabel,
-              value: barValue,
+              label: '成交额',
+              value: (point) => point.amount,
               color: (point, index) => {
                 const previous = points[index - 1]?.price ?? close ?? point.price
                 return point.price === previous ? 'muted' : point.price > previous ? 'up' : 'down'
               },
             } : undefined}
             detail={(point) => {
-              const traded = barValue(point)
+              const traded = point.amount
               return [
                 ...(change ? [{ name: '涨跌幅', value: change(point.price) }] : []),
                 ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
-                ...(traded != null ? [{ name: barLabel, value: formatAmount(traded) + (hasVolume ? '手' : '元') }] : []),
+                ...(traded != null ? [{ name: '成交额', value: formatAmount(traded) + '元' }] : []),
               ]
             }}
           />}

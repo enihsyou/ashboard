@@ -37,7 +37,7 @@ export function useMarketStream(enabled: boolean) {
       pending = next
       timer ??= window.setTimeout(flush, 15_000)
     }
-    function receive(next: MarketSnapshot, update?: Partial<MarketUpdate>) {
+    function receive(next: MarketSnapshot, update?: MarketUpdate) {
       const day = next.trade_date
       const previous = streamSnapshot
       if (previous?.trade_date !== day) {
@@ -83,7 +83,7 @@ export function useMarketStream(enabled: boolean) {
     })
     events.addEventListener('update', (event: MessageEvent<string>) => {
       if (!streamSnapshot) return
-      const update = JSON.parse(event.data)
+      const update: MarketUpdate = JSON.parse(event.data)
       receive(mergeMarketUpdate(streamSnapshot, update), update)
     })
     events.onerror = () => setConnection('reconnecting')

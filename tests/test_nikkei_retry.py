@@ -13,12 +13,20 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         original = Quote(
             symbol="N225",
             name="日经",
+            market="JP",
+            currency="JPY",
             price=41000,
             points=[PricePoint(time="14:30", price=41000)],
             feed=Feed(status="closed"),
             chart_state="ready",
         )
-        failed = Quote(symbol="N225", name="日经", chart_state="failed")
+        failed = Quote(
+            symbol="N225",
+            name="日经",
+            market="JP",
+            currency="JPY",
+            chart_state="failed",
+        )
         final = original.model_copy(update={"price": 42000})
         source = EltdxSource()
         service = MarketService(source, "test")
@@ -57,7 +65,13 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch(
                 "ashboard.sources.eltdx.read_apac_quote",
-                return_value=Quote(symbol="N225", name="日经", chart_state="failed"),
+                return_value=Quote(
+                    symbol="N225",
+                    name="日经",
+                    market="JP",
+                    currency="JPY",
+                    chart_state="failed",
+                ),
             ) as fetch,
             patch("ashboard.service.market_schedule", return_value=(False, 3600)),
         ):

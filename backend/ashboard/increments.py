@@ -15,7 +15,7 @@ class LatestChanges:
         for field in update.model_fields_set:
             value = getattr(update, field)
             if field in self._indexes:
-                for quote in value or ():
+                for quote in value:
                     self._indexes[field][quote.symbol] = revision, quote
             else:
                 self._sections[field] = revision, value

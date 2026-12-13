@@ -19,7 +19,7 @@ function MarketSlide({ market, snapshot, switching }: {
   switching: boolean
 }) {
   const { symbol, name, source } = market
-  const quote = snapshot?.[source]?.find(item => item.symbol === symbol)
+  const quote = snapshot?.[source].find(item => item.symbol === symbol)
   const [chartReadyOnSwitch] = useState(() => switching && !!quote)
   const timeAxis = quote ? {
     sessions: 'sessions' in market ? market.sessions : quote.sessions,
