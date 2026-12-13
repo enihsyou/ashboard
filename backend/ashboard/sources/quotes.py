@@ -17,7 +17,7 @@ from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
-from ashboard.models import Feed, PricePoint, Quote, Rankings
+from ashboard.models import Feed, PricePoint, Quote, RankedQuote, Rankings
 from ashboard.schedule import HONG_KONG, quote_status
 from ashboard.sources.clients import request
 from ashboard.sources.minute_bars import (
@@ -58,24 +58,27 @@ def price_points(data: MinuteSeries | None) -> list[PricePoint]:
     ]
 
 
-def make_quote(
+def make_quote[T: Quote](
+    quote_type: type[T],
     symbol: str,
     name: str,
     market: str,
     *,
+    currency: str,
     last: float,
     previous: float,
     points: list[PricePoint],
     feed: Feed,
     **kwargs,
-) -> Quote:
+) -> T:
     has_last = isfinite(last) and last > 0
     has_previous = isfinite(previous) and previous > 0
     change = last - previous if has_last and has_previous else None
-    return Quote(
+    return quote_type(
         symbol=symbol,
         name=name,
         market=market,
+        currency=currency,
         price=last if has_last else None,
         previous_close=previous if has_previous else None,
         change=change,
@@ -99,6 +102,7 @@ def quote_from_snapshot(
     row: QuoteSnapshot, name: str, market: str, feed: Feed
 ) -> Quote:
     return make_quote(
+        Quote,
         row.full_code,
         name,
         market,
@@ -220,7 +224,7 @@ def domestic_charts(
 
 
 def unavailable_quote(
-    instrument: tuple[int, str, str, str, str | None], *, failed: bool
+    instrument: tuple[int, str, str, str, str], *, failed: bool
 ) -> Quote:
     _, symbol, name, market, currency = instrument
     return Quote(
@@ -292,6 +296,7 @@ def hang_seng_tech(
         ]
 
     return make_quote(
+        Quote,
         symbol,
         name,
         market,
@@ -391,7 +396,7 @@ def rank_quotes(
     feed: Feed,
     *,
     rising: bool,
-) -> list[Quote]:
+) -> list[RankedQuote]:
     candidates: list[tuple[MacQuoteField, float, str]] = []
     for row in rows:
         speed = float(row.fields.get("speed_pct", 0))
@@ -406,7 +411,7 @@ def rank_quotes(
     # The source can return rows out of order even with a sort order specified.
     direction = -1 if rising else 1
     candidates.sort(key=lambda candidate: (direction * candidate[1], candidate[2]))
-    result: list[Quote] = []
+    result: list[RankedQuote] = []
     for row, speed, symbol in candidates[:5]:
         minutes = read_minutes(client, symbol)
         points = price_points(minutes)
@@ -415,6 +420,7 @@ def rank_quotes(
         amount = float(row.fields.get("amount", 0))
         result.append(
             make_quote(
+                RankedQuote,
                 symbol,
                 row.name or row.code,
                 MAINLAND_MARKETS[row.market],

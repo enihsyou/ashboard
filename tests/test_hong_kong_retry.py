@@ -1,6 +1,8 @@
 import unittest
 from unittest.mock import Mock, patch
 
+from pydantic import MISSING
+
 from ashboard.service import _CollectionSchedule
 from ashboard.sources.eltdx import EltdxSource
 
@@ -16,7 +18,7 @@ class HongKongRetryTests(unittest.TestCase):
             update = read()
         assert update is not None
         self.assertTrue(update._read_failed)
-        assert update.hong_kong is not None
+        assert update.hong_kong is not MISSING
         self.assertEqual(update.hong_kong.symbol, "HZ5017")
         client.close.assert_called_once()
         self.assertNotIn("Hong Kong", source._external)

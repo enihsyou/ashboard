@@ -19,7 +19,9 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
         current = MarketSnapshot(
             source="test", generated_at=now, phase="open", trade_date="2026-12-11"
         )
-        quote = Quote(symbol="sz000001", name="平安银行", price=12)
+        quote = Quote(
+            symbol="sz000001", name="平安银行", market="深", currency="CNY", price=12
+        )
         closed = False
 
         async def updates(symbols, _deadline):
@@ -72,16 +74,27 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
             phase="closed",
             trade_date=day.isoformat(),
         )
-        quote = Quote(symbol="sz000001", name="平安银行", previous_close=10)
+        quote = Quote(
+            symbol="sz000001",
+            name="平安银行",
+            market="深",
+            currency="CNY",
+            previous_close=10,
+        )
         points = [PricePoint(time="10:00", price=11)]
         with (
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard.source, "read_anomaly_chart", return_value=points),
-            patch.object(dashboard.source, "read_alert_quotes", return_value=[quote]),
+            patch.object(
+                dashboard.source, "read_alert_quotes", side_effect=[[quote], []]
+            ),
         ):
             result = await dashboard.alert_preview(day, quote.symbol, Response())
             self.assertEqual(result.points, points)
             self.assertEqual(result.previous_close, 10)
+            missing = await dashboard.alert_preview(day, quote.symbol, Response())
+            self.assertEqual((missing.market, missing.currency), ("深", "CNY"))
+            self.assertIsNone(missing.price)
 
     async def test_stopping_live_quotes_releases_subscription_and_client(self):
         stop = asyncio.Event()

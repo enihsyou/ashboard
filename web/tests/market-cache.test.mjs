@@ -18,7 +18,7 @@ test('clearing market data preserves watchlist and preferences', () => {
   const trade_date = '2026-12-14'
   localStorage.setItem('ashboard:watchlist', '[]')
   localStorage.setItem('ashboard:theme', 'dark')
-  saveSnapshot({ trade_date, indexes: [], breadth: {}, turnover: {}, anomalies: {} })
+  saveSnapshot({ trade_date, indexes: [], apac: [], breadth: {}, turnover: {}, anomalies: {} })
   savePrevious(trade_date, [{ previous: 50 }])
   clearMarketCache()
   assert.equal(readSnapshot(), undefined)
@@ -28,7 +28,7 @@ test('clearing market data preserves watchlist and preferences', () => {
 })
 
 test('browser cache keeps the current snapshot and its previous turnover, with a bounded lifetime', () => {
-  const friday = { trade_date: '2026-12-11', indexes: [], breadth: { up: 1800 }, turnover: {}, anomalies: {} }
+  const friday = { trade_date: '2026-12-11', indexes: [], apac: [], breadth: { up: 1800 }, turnover: {}, anomalies: {} }
   saveSnapshot(friday)
   saveSnapshot({ trade_date: null })
   assert.deepEqual(readSnapshot(), friday)

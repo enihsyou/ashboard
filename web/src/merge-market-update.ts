@@ -1,9 +1,6 @@
 import { hongKong, mainlandIndexes } from './index-catalog.ts'
 import type { MarketSnapshot, MarketUpdate, Quote } from './contract'
 
-// SSE sends only set fields. Direct replacements have the snapshot's nullability.
-type Update = Partial<MarketUpdate & Pick<MarketSnapshot, keyof MarketSnapshot & keyof MarketUpdate>>
-
 function withChart(quote: Quote, chart: Quote): Quote {
   return { ...quote, points: chart.points, chart_state: chart.chart_state, chart_feed: chart.chart_feed }
 }
@@ -11,7 +8,7 @@ function withChart(quote: Quote, chart: Quote): Quote {
 // Match the service's index order even when Hong Kong arrives first.
 const indexOrder = [...mainlandIndexes, hongKong]
 
-export function mergeMarketUpdate(snapshot: MarketSnapshot, update: Update): MarketSnapshot {
+export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate): MarketSnapshot {
   const {
     index_charts, index_quotes, hong_kong,
     breadth_counts, breadth_points, breadth_points_state, breadth_distribution,

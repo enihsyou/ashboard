@@ -5,6 +5,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from fastapi import HTTPException, Response
+from pydantic import MISSING
 
 from ashboard import app as api
 from ashboard import intraday
@@ -29,6 +30,8 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.quote = Quote(
             symbol="sh000001",
             name="上证指数",
+            market="沪",
+            currency="CNY",
             previous_close=3000,
             chart_feed=Feed(as_of=now),
             chart_state="ready",
@@ -44,7 +47,13 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
             trade_date=self.day.isoformat(),
             indexes=[
                 self.quote,
-                Quote(symbol="HZ5017", name="恒生科技", points=self.quote.points),
+                Quote(
+                    symbol="HZ5017",
+                    name="恒生科技",
+                    market="港",
+                    currency="HKD",
+                    points=self.quote.points,
+                ),
             ],
             breadth=Breadth(
                 points=[BreadthPoint(time="10:00", up=10, down=12)],
@@ -122,12 +131,10 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(same.index_charts)
         self.assertNotIn("breadth_points", same.model_fields_set)
         corrected = update.model_copy(deep=True)
-        assert corrected.index_charts is not None
-        assert corrected.breadth_points is not None
+        assert corrected.breadth_points is not MISSING
         corrected.index_charts[0].points[0].leading_value = 3011
         corrected.breadth_points[0].down = 13
         changed = intraday.notification(corrected, self.data)
-        assert changed.index_charts is not None
         self.assertEqual(changed.index_charts[0].points, [])
         self.assertEqual(changed.breadth_points, [])
         self.assertEqual(corrected.index_charts[0].points[0].leading_value, 3011)

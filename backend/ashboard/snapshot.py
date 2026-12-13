@@ -1,5 +1,7 @@
 from datetime import date
 
+from pydantic import MISSING
+
 from ashboard.models import Breadth, Feed, MarketSnapshot, MarketUpdate, Quote
 
 
@@ -22,19 +24,19 @@ def _merge_indexes(
 ) -> tuple[list[Quote], MarketUpdate]:
     indexes = {quote.symbol: quote for quote in current}
     accepted: list[Quote] = []
-    for chart in update.index_charts or ():
+    for chart in update.index_charts:
         previous = indexes.get(chart.symbol)
         if chart.chart_state == "failed" and previous and previous.points:
             continue
         accepted.append(chart)
         indexes[chart.symbol] = _with_chart(previous, chart) if previous else chart
     # Subscribers must replay exactly the charts accepted into the snapshot.
-    if update.index_charts and len(accepted) != len(update.index_charts):
+    if len(accepted) != len(update.index_charts):
         update = update.model_copy(update={"index_charts": accepted})
-    for quote in update.index_quotes or ():
+    for quote in update.index_quotes:
         previous = indexes.get(quote.symbol)
         indexes[quote.symbol] = _with_chart(quote, previous) if previous else quote
-    if update.hong_kong is not None:
+    if update.hong_kong is not MISSING:
         previous = indexes.get(update.hong_kong.symbol)
         if (
             previous
@@ -51,22 +53,22 @@ def _merge_indexes(
 
 def _merge_breadth(current: Breadth, update: MarketUpdate) -> Breadth:
     changed: dict[str, object] = {}
-    if counts := update.breadth_counts:
-        changed.update(counts)
-    if update.breadth_points is not None:
+    if update.breadth_counts is not MISSING:
+        changed.update(update.breadth_counts)
+    if update.breadth_points is not MISSING:
         changed["points"] = update.breadth_points
-    if update.breadth_points_state is not None:
+    if update.breadth_points_state is not MISSING:
         changed["points_state"] = update.breadth_points_state
-    if distribution := update.breadth_distribution:
-        changed["distribution_feed"] = distribution.feed
-        changed["bins"] = distribution.bins
+    if update.breadth_distribution is not MISSING:
+        changed["distribution_feed"] = update.breadth_distribution.feed
+        changed["bins"] = update.breadth_distribution.bins
     return current.model_copy(update=changed) if changed else current
 
 
 def merge_update(
     snapshot: MarketSnapshot, update: MarketUpdate, index_order: tuple[str, ...]
 ) -> tuple[MarketSnapshot, MarketUpdate]:
-    if update.trade_date is not None and snapshot.trade_date not in {
+    if update.trade_date is not MISSING and snapshot.trade_date not in {
         None,
         update.trade_date,
     }:
@@ -90,7 +92,7 @@ def merge_update(
         snapshot = snapshot.model_copy(update=changed_session)
     fields = update.model_fields_set & MarketSnapshot.model_fields.keys()
     changed = {field: getattr(update, field) for field in fields}
-    if update.index_quotes or update.index_charts or update.hong_kong is not None:
+    if update.index_quotes or update.index_charts or update.hong_kong is not MISSING:
         changed["indexes"], update = _merge_indexes(
             snapshot.indexes, update, index_order
         )

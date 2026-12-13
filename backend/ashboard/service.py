@@ -7,6 +7,8 @@ from pathlib import Path
 from time import monotonic
 from typing import Protocol
 
+from pydantic import MISSING
+
 from ashboard.cache import SnapshotCache
 from ashboard.increments import LatestChanges
 from ashboard.models import MarketSnapshot, MarketUpdate
@@ -198,7 +200,7 @@ class MarketService:
             )
             # Wait for dated mainland bars before replacing a restored snapshot.
             # Later collectors also belong to this session, including on weekends.
-            self._session_confirmed |= update.trade_date is not None
+            self._session_confirmed |= update.trade_date is not MISSING
             self._cache_dirty = self._session_confirmed
             self.revision += 1
             self._changes.record(self.revision, accepted)

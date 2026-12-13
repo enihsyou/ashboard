@@ -1,7 +1,7 @@
 import { StockName } from '../StockChart'
 import { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { QuoteSparkline } from '../charts'
-import type { LoadState, Quote, Rankings } from '../contract'
+import type { LoadState, RankedQuote, Rankings } from '../contract'
 import { copy } from '../copy'
 import { feedLabel, formatAmount, formatDelta, formatPercent, tone } from '../presentation'
 import { Empty, Panel } from './shared'
@@ -12,7 +12,7 @@ function RankRow({
   rank,
   watched,
 }: {
-  quote: Quote
+  quote: RankedQuote
   rank: number
   watched: boolean
 }) {
@@ -45,7 +45,7 @@ function RankGroup({
 }: {
   title: string
   direction: 'positive' | 'negative'
-  rows?: Quote[]
+  rows?: RankedQuote[]
   state?: LoadState
   watchlist: WatchStock[]
 }) {

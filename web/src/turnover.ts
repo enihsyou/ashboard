@@ -1,0 +1,15 @@
+import { tradingSessions } from './charts/geometry.ts'
+import type { MarketSnapshot, TurnoverPoint } from './contract'
+
+export function forecastTurnover(
+  phase: MarketSnapshot['phase'] | undefined,
+  latest: TurnoverPoint | undefined,
+  points: ReadonlyMap<string, TurnoverPoint>,
+) {
+  if (phase !== 'open' && phase !== 'break') return
+  const close = tradingSessions.mainland.close
+  if (latest?.today == null || latest.time >= close || latest.previous == null || latest.previous <= 0) return
+  const total = points.get(close)?.previous
+  if (total == null || total < latest.previous) return
+  return latest.today * (total / latest.previous)
+}

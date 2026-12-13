@@ -64,6 +64,7 @@ def quote_from_refresh(
     row: QuoteRefreshRecord, name: str, market: str, feed: Feed
 ) -> Quote:
     return make_quote(
+        Quote,
         row.full_code,
         name,
         market,

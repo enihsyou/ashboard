@@ -47,6 +47,8 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                         Quote(
                             symbol="sh000001",
                             name="上证",
+                            market="沪",
+                            currency="CNY",
                             points=[PricePoint(time="10:15", price=3000)],
                             chart_state="ready",
                             chart_feed=Feed(status="live", as_of=observed),
@@ -97,6 +99,8 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
         quote = Quote(
             symbol="HZ5017",
             name="恒生科技",
+            market="港",
+            currency="HKD",
             price=6000,
             points=[PricePoint(time="10:15", price=6000)],
         )
@@ -106,6 +110,8 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 hong_kong=Quote(
                     symbol="HZ5017",
                     name="恒生科技",
+                    market="港",
+                    currency="HKD",
                     feed=Feed(status="unavailable"),
                     chart_state="failed",
                 )

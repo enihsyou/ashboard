@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, PrivateAttr
+from pydantic import MISSING, BaseModel, ConfigDict, Field, PrivateAttr
 
 Availability = Literal["loading", "live", "partial", "unavailable", "delayed", "closed"]
 LoadState = Literal["loading", "failed", "ready"]
@@ -37,22 +37,18 @@ class PricePoint(ResponseModel):
     price: float
     leading_value: float | None = None
     momentum: float | None = None
-    volume: float | None = None
     amount: float | None = None
 
 
 class Quote(ResponseModel):
     symbol: str
     name: str
+    market: str
+    currency: str
     price: float | None = None
     previous_close: float | None = None
     change: float | None = None
     change_pct: float | None = None
-    speed_pct: float | None = None
-    amount: float | None = None
-    actual_turnover_pct: float | None = None
-    currency: str | None = None
-    market: str | None = None
     feed: Feed = Feed()
     points: list[PricePoint] = []
     chart_state: LoadState = "loading"
@@ -98,7 +94,6 @@ class BreadthCounts(ResponseModel):
     up: int | None = None
     down: int | None = None
     flat: int | None = None
-    sentiment: str | None = None
 
 
 class BreadthDistribution(ResponseModel):
@@ -123,17 +118,16 @@ class TurnoverPoint(ResponseModel):
 
 class Turnover(ResponseModel):
     feed: Feed = Feed()
-    forecast: float | None = None
     points: list[TurnoverPoint] = []
 
 
-class FlowValues(ResponseModel):
-    super_large: float | None = None
-    large: float | None = None
-    medium: float | None = None
-    small: float | None = None
+class ShanghaiFunding(ResponseModel):
     main_net: float | None = None
     main_buy_net: float | None = None
+
+
+class FlowValues(ResponseModel):
+    main_net: float
 
 
 class FlowPoint(FlowValues):
@@ -147,10 +141,16 @@ class Funding(ResponseModel):
     points: list[FlowPoint] = []
 
 
+class RankedQuote(Quote):
+    speed_pct: float
+    amount: float | None = None
+    actual_turnover_pct: float | None = None
+
+
 class Rankings(ResponseModel):
     feed: Feed = Feed()
-    rising: list[Quote] = []
-    falling: list[Quote] = []
+    rising: list[RankedQuote] = []
+    falling: list[RankedQuote] = []
     rising_state: LoadState = "loading"
     falling_state: LoadState = "loading"
 
@@ -184,7 +184,7 @@ class MarketSnapshot(ResponseModel):
     breadth: Breadth = Breadth()
     turnover: Turnover = Turnover()
     funding: Funding = Funding()
-    shanghai_funding: FlowValues | None = None
+    shanghai_funding: ShanghaiFunding | None = None
     rankings: Rankings = Rankings()
     anomalies: Anomalies = Anomalies()
 
@@ -192,19 +192,20 @@ class MarketSnapshot(ResponseModel):
 class MarketUpdate(BaseModel):
     _read_failed: bool = PrivateAttr(default=False)
 
-    generated_at: datetime | None = None
-    trade_date: str | None = None
-    phase: MarketPhase | None = None
-    index_quotes: list[Quote] | None = None
-    index_charts: list[Quote] | None = None
-    hong_kong: Quote | None = None
-    apac: list[Quote] | None = None
-    breadth_counts: BreadthCounts | None = None
-    breadth_points: list[BreadthPoint] | None = None
-    breadth_points_state: LoadState | None = None
-    breadth_distribution: BreadthDistribution | None = None
-    turnover: Turnover | None = None
-    funding: Funding | None = None
-    shanghai_funding: FlowValues | None = None
-    rankings: Rankings | None = None
-    anomalies: Anomalies | None = None
+    # Omitted sections stay unchanged. Only Shanghai funding can be cleared.
+    generated_at: datetime | MISSING = MISSING
+    trade_date: str | MISSING = MISSING
+    phase: MarketPhase | MISSING = MISSING
+    index_quotes: list[Quote] = Field(default_factory=list)
+    index_charts: list[Quote] = Field(default_factory=list)
+    hong_kong: Quote | MISSING = MISSING
+    apac: list[Quote] | MISSING = MISSING
+    breadth_counts: BreadthCounts | MISSING = MISSING
+    breadth_points: list[BreadthPoint] | MISSING = MISSING
+    breadth_points_state: LoadState | MISSING = MISSING
+    breadth_distribution: BreadthDistribution | MISSING = MISSING
+    turnover: Turnover | MISSING = MISSING
+    funding: Funding | MISSING = MISSING
+    shanghai_funding: ShanghaiFunding | None | MISSING = MISSING
+    rankings: Rankings | MISSING = MISSING
+    anomalies: Anomalies | MISSING = MISSING

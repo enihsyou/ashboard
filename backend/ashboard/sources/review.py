@@ -8,7 +8,15 @@ from eltdx.models import TradePage
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache import CACHE_DIR, SnapshotCache
-from ashboard.models import Breadth, Candle, Feed, MarketSnapshot, PricePoint, Turnover
+from ashboard.models import (
+    Breadth,
+    Candle,
+    Feed,
+    MarketSnapshot,
+    PricePoint,
+    Quote,
+    Turnover,
+)
 from ashboard.schedule import MAINLAND, SHANGHAI
 from ashboard.sources.clients import request, tdx_client
 from ashboard.sources.quotes import (
@@ -153,6 +161,7 @@ def review(day: date) -> MarketSnapshot | None:
         last = closes.get(day, rows[-1].close if rows else 0)
         quotes.append(
             make_quote(
+                Quote,
                 symbol,
                 name,
                 market,

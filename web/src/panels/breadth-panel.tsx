@@ -63,7 +63,6 @@ export function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFl
             {counts}
           </button>
         ) : <div className="breadth-summary">{counts}</div>}
-        {data?.sentiment && <p className="sentiment">市场情绪 · {data.sentiment}</p>}
         <div id={distributionId} className="primary-chart" ref={distributionRef}
           data-ready={Boolean(data?.points.length || showDistribution)}>
           {showDistribution && bins

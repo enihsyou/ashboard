@@ -131,8 +131,7 @@ function RulePanel({ market, symbol, snapshot, rules, onChange }: PanelProps) {
   const { data: stock } = useJson<Quote>(!market && date ? `/api/alert-preview/${date}/${symbol}` : undefined)
   const quote = market ? snapshot?.indexes.find(item => item.symbol === symbol) : stock
   const prices = quote?.points.map(({ time, price }) => ({ time, value: price })) ?? []
-  const flow = snapshot?.funding.points.flatMap(({ time, main_net }) =>
-    main_net == null ? [] : [{ time, value: main_net }]) ?? []
+  const flow = snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []
   const visible = rules.filter(rule => rule.kind === 'flow' ? market : rule.kind !== 'anomaly' && rule.symbol === symbol)
   const editor = useRef<HTMLDivElement>(null)
 

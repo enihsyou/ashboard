@@ -41,7 +41,7 @@ const formatFlow = (value: number) =>
 export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
   const fundingPoints = points.map((point, index): FundingPoint => {
     const previous = points[index - 1];
-    if (previous == null || previous.main_net == null || point.main_net == null) {
+    if (!previous) {
       return { ...point, minuteChange: null };
     }
 

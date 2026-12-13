@@ -28,6 +28,9 @@ def openapi_schema() -> dict:
         schemas.update(schema.pop("$defs", {}))
         schemas[model.__name__] = schema
 
+    # The service timestamps every SSE update after collection.
+    schemas["MarketUpdate"]["required"] = ["generated_at"]
+
     # Direction and availability are also used independently in the browser.
     aliases = {
         "Availability": schemas["Feed"]["properties"]["status"],

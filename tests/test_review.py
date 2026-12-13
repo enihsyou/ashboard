@@ -141,6 +141,8 @@ class ReviewTests(unittest.TestCase):
                 Quote(
                     symbol="sh000001",
                     name="上证指数",
+                    market="沪",
+                    currency="CNY",
                     chart_feed=Feed(
                         as_of=datetime.combine(self.monday, time(14, 59), SHANGHAI)
                     ),

@@ -23,7 +23,7 @@ export async function fetchIntraday(symbol: string, day: string, {
   throw new Error('Unexpected intraday kind')
 }
 
-export function chartSymbols(snapshot: MarketSnapshot, update?: Partial<MarketUpdate>) {
+export function chartSymbols(snapshot: MarketSnapshot, update?: MarketUpdate) {
   const indexes = update ? update.index_charts ?? [] : snapshot.indexes
   const symbols = indexes.filter(q => q.chart_state === 'ready'
     && mainlandIndexes.some(index => index.symbol === q.symbol)).map(q => q.symbol)
