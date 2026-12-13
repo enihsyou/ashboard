@@ -8,6 +8,7 @@ import { Panel } from './shared'
 
 const priceSeries: Series<PricePoint> = {
   label: '指数',
+  showExtrema: true,
   color: 'accent',
   value: (point) => point.price,
 }

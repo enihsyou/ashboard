@@ -25,6 +25,9 @@
   font-variant-numeric: tabular-nums;
 }
 
+.charts-plot[role=button] { cursor: pointer; user-select: none; }
+.charts-plot[role=button] .charts-svg { pointer-events: none; }
+
 .charts-plot:focus-visible {
   outline: 1px solid var(--charts-accent);
   outline-offset: 2px;
@@ -147,6 +150,13 @@
 .charts-tick {
   font-size: 12px;
   fill: var(--charts-muted);
+}
+
+.charts-extreme {
+  paint-order: stroke;
+  stroke: var(--charts-surface);
+  stroke-width: 4px;
+  stroke-linejoin: round;
 }
 
 .charts-tip {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { forecastTurnover } from '../src/turnover.ts'
+import { forecastTurnover, turnoverChangePercent } from '../src/turnover.ts'
 
 const latest = { time: '10:30', today: 9200e8, previous: 8000e8 }
 const previous = new Map([['15:00', { previous: 2e12 }]])
@@ -23,4 +23,13 @@ test('requires both a matching minute and a valid previous close', () => {
   for (const value of [null, 0, 3e12]) {
     assert.equal(forecastTurnover('open', { ...latest, previous: value }, previous), undefined)
   }
+})
+
+test('compares cumulative turnover at the same minute and skips missing bases', () => {
+  assert.equal(turnoverChangePercent(latest), 15)
+  assert.equal(turnoverChangePercent({ ...latest, today: 6000e8 }), -25)
+  assert.equal(turnoverChangePercent({ ...latest, today: latest.previous }), 0)
+  assert.equal(turnoverChangePercent({ ...latest, today: null }), null)
+  assert.equal(turnoverChangePercent({ ...latest, previous: null }), null)
+  assert.equal(turnoverChangePercent({ ...latest, previous: 0 }), null)
 })
