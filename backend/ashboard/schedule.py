@@ -12,6 +12,7 @@ MAINLAND = (
 )
 HONG_KONG = ((time(9, 30), time(12)), (time(13), time(16)))
 SESSIONS = {
+    "index quotes": MAINLAND[1:],
     "Hong Kong": HONG_KONG,
     "N225": ((time(8), time(10, 30)), (time(11, 30), time(14, 30))),
     "KS11": ((time(8), time(14, 30)),),

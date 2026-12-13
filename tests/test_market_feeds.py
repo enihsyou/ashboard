@@ -12,13 +12,20 @@ from eltdx import MacClient, TdxClient
 from eltdx.mac.models import MacQuoteField
 from pydantic import MISSING
 
-from ashboard.models import Anomalies, Feed, MarketUpdate, PricePoint, Quote
+from ashboard.models import (
+    Anomalies,
+    Feed,
+    MarketUpdate,
+    PricePoint,
+    Quote,
+    ShanghaiFunding,
+)
 from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.quotes import domestic_charts, rank_quotes
-from ashboard.sources.totals import market_feed, percent_distribution
+from ashboard.sources.totals import MARKET_INDEX, market_feed, percent_distribution
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
@@ -30,7 +37,11 @@ class MarketFeedTests(unittest.TestCase):
             with self.subTest(bars=bars):
                 source = EltdxSource()
                 source._mainland["market history"] = cast(TdxClient, object())
-                with patch.object(source._minute_bars, "read", return_value=bars):
+                with (
+                    patch.object(source._minute_bars, "read", return_value=bars),
+                    patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+                ):
+                    clock.now.return_value = NOW
                     source._market_history()
                     anomalies = source._anomalies()
                     funding = source._funding()
@@ -58,6 +69,30 @@ class MarketFeedTests(unittest.TestCase):
             source._funding()
         self.assertEqual(events.call_args.args[1], NOW.date())
         self.assertEqual(funding.call_args.args[0], NOW.date())
+
+    def test_minute_bars_confirm_session_when_auction_is_unavailable(self):
+        source = EltdxSource()
+        monday = (NOW + timedelta(days=3)).replace(hour=9, minute=15)
+        bars = [SimpleNamespace(time=NOW, amount=100, up_count=1, down_count=2)]
+        with (
+            patch.object(TdxClient, "from_hosts") as factory,
+            patch.object(source._minute_bars, "read", return_value=bars),
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+        ):
+            auction = factory.return_value.auctions.series
+            auction.side_effect = TimeoutError()
+            clock.now.return_value = monday
+            with self.assertLogs("ashboard.sources.clients"):
+                self.assertEqual(source._market_history().trade_date, "2026-12-11")
+            clock.now.return_value = monday.replace(minute=30)
+            self.assertIsNone(source.collectors()["Shanghai funding"][1]())
+            first = monday.replace(minute=31)
+            clock.now.return_value = first
+            bars.append(SimpleNamespace(time=first, amount=7, up_count=3, down_count=4))
+            update = source._market_history()
+            self.assertEqual(update.trade_date, "2026-12-14")
+            self.assertEqual(update.phase, "open")
+            auction.assert_called_once()
 
     def test_market_feed_uses_observation_timestamp(self):
         fresh = NOW - timedelta(minutes=1)
@@ -144,7 +179,6 @@ class MarketFeedTests(unittest.TestCase):
         )
         mac = SimpleNamespace(get_tick_chart=lambda *_args, **_kwargs: None)
         source = EltdxSource()
-        source._session = (stale, None)
         source._mainland["index quotes"] = cast(TdxClient, client)
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
@@ -172,6 +206,100 @@ class MarketFeedTests(unittest.TestCase):
 
 
 class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
+    async def test_auction_rollover_waits_for_dated_prices_then_for_minute_bars(self):
+        source = EltdxSource()
+        market = MarketService(source, "test")
+        monday = (NOW + timedelta(days=3)).replace(hour=9, minute=15)
+        friday = SimpleNamespace(time=NOW, amount=100, up_count=1, down_count=2)
+        bars = [friday]
+        client = SimpleNamespace(auctions=SimpleNamespace())
+        source._mainland["market history"] = cast(TdxClient, client)
+        chart = Quote(
+            symbol="sh000001",
+            name="上证",
+            market="沪",
+            currency="CNY",
+            price=3000,
+            previous_close=2980,
+            change=20,
+            change_pct=0.67,
+            points=[PricePoint(time="10:15", price=3000)],
+            chart_state="ready",
+            chart_feed=Feed(as_of=NOW),
+        )
+        hk = Quote(
+            symbol="HZ5017", name="恒科", market="港", currency="HKD", price=5000
+        )
+        with (
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch.object(source._minute_bars, "read", return_value=bars),
+            patch.object(client.auctions, "series", create=True) as auction,
+        ):
+            clock.now.return_value = monday.replace(minute=14)
+            await market._publish(source._market_history())
+            await market._publish(
+                MarketUpdate(
+                    index_quotes=[chart],
+                    hong_kong=hk,
+                    shanghai_funding=ShanghaiFunding(main_net=11),
+                )
+            )
+            auction.assert_not_called()
+            clock.now.return_value = monday
+            for points in ([], [SimpleNamespace(price=0)]):
+                auction.return_value = SimpleNamespace(points=points)
+                await market._publish(source._market_history())
+                self.assertEqual(market.snapshot.trade_date, "2026-12-11")
+                self.assertEqual(market.snapshot.indexes[0].price, 3000)
+            auction.return_value = SimpleNamespace(
+                points=[SimpleNamespace(price=10033, matched_volume=0)]
+            )
+            await market._publish(source._market_history())
+            auction.assert_called_with(MARKET_INDEX, monday.date())
+            self.assertEqual(source._session_dates(), (monday.date(), NOW.date()))
+            self.assertEqual(market.snapshot.trade_date, "2026-12-14")
+            self.assertEqual(market.snapshot.phase, "preopen")
+            self.assertEqual(market.snapshot.turnover.points, [])
+            self.assertEqual(market.snapshot.breadth.points, [])
+            self.assertIsNone(market.snapshot.shanghai_funding)
+            index, other = market.snapshot.indexes
+            self.assertEqual(other, hk)
+            self.assertIsNone(index.price)
+            self.assertIsNone(index.change)
+            self.assertIsNone(index.change_pct)
+            self.assertEqual(index.points, [])
+            self.assertEqual(index.chart_state, "loading")
+            self.assertIsNone(source._index_charts())
+            self.assertIsNone(source.collectors()["Shanghai funding"][1]())
+            auction.reset_mock()
+            for minute in (25, 30):
+                clock.now.return_value = monday.replace(minute=minute)
+                await market._publish(source._market_history())
+                self.assertEqual(market.snapshot.trade_date, "2026-12-14")
+                self.assertNotEqual(market.snapshot.phase, "open")
+            await market._publish(MarketUpdate(trade_date="2026-12-11"))
+            self.assertEqual(market.snapshot.trade_date, "2026-12-14")
+            revision = market.revision
+            await market._publish(MarketUpdate(index_charts=[chart]))
+            self.assertEqual(market.snapshot.indexes[0].points, [])
+            self.assertEqual((await market.after(revision))[1].index_charts, [])
+            first = monday.replace(minute=31)
+            bars.append(SimpleNamespace(time=first, amount=7, up_count=3, down_count=4))
+            clock.now.return_value = first
+            await market._publish(source._market_history())
+            auction.assert_not_called()
+            self.assertEqual(market.snapshot.phase, "open")
+            self.assertEqual([p.today for p in market.snapshot.turnover.points], [7])
+            self.assertEqual([p.up for p in market.snapshot.breadth.points], [3])
+            current = chart.model_copy(
+                update={
+                    "chart_feed": Feed(as_of=first),
+                    "points": [PricePoint(time="09:31", price=3010)],
+                }
+            )
+            await market._publish(MarketUpdate(index_charts=[current]))
+            self.assertEqual(market.snapshot.indexes[0].points, current.points)
+
     async def test_failure_preserves_chart_for_a_lagging_subscriber(self):
         source = EltdxSource()
         service = MarketService(source, "test")

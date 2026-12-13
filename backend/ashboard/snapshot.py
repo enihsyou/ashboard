@@ -20,11 +20,19 @@ def _with_chart(quote: Quote, chart: Quote) -> Quote:
 
 
 def _merge_indexes(
-    current: list[Quote], update: MarketUpdate, order: tuple[str, ...]
+    snapshot: MarketSnapshot, update: MarketUpdate, order: tuple[str, ...]
 ) -> tuple[list[Quote], MarketUpdate]:
-    indexes = {quote.symbol: quote for quote in current}
+    indexes = {quote.symbol: quote for quote in snapshot.indexes}
     accepted: list[Quote] = []
+    day = update.trade_date if update.trade_date is not MISSING else snapshot.trade_date
     for chart in update.index_charts:
+        # A chart read can finish after the opening auction has advanced the session.
+        if (
+            day
+            and chart.points
+            and not _from_session(chart.chart_feed, date.fromisoformat(day))
+        ):
+            continue
         previous = indexes.get(chart.symbol)
         if chart.chart_state == "failed" and previous and previous.points:
             continue
@@ -76,14 +84,21 @@ def merge_update(
         session = date.fromisoformat(update.trade_date)
         indexes: list[Quote] = []
         for quote in snapshot.indexes:
-            if quote.symbol.startswith(("sh", "sz", "bj")) and not _from_session(
-                quote.chart_feed, session
-            ):
-                quote = quote.model_copy(
-                    update={"points": [], "chart_state": "loading", "chart_feed": None}
+            if quote.symbol.startswith(("sh", "sz", "bj")):
+                fresh = Quote(
+                    symbol=quote.symbol,
+                    name=quote.name,
+                    market=quote.market,
+                    currency=quote.currency,
                 )
+                if _from_session(quote.chart_feed, session):
+                    fresh = _with_chart(fresh, quote)
+                quote = fresh
             indexes.append(quote)
-        changed_session: dict[str, object] = {"indexes": indexes}
+        changed_session: dict[str, object] = {
+            "indexes": indexes,
+            "shanghai_funding": None,
+        }
         for field in ("breadth", "turnover", "funding", "rankings"):
             section = getattr(snapshot, field)
             if not _from_session(section.feed, session):
@@ -94,9 +109,7 @@ def merge_update(
     fields = update.model_fields_set & MarketSnapshot.model_fields.keys()
     changed = {field: getattr(update, field) for field in fields}
     if update.index_quotes or update.index_charts or update.hong_kong is not MISSING:
-        changed["indexes"], update = _merge_indexes(
-            snapshot.indexes, update, index_order
-        )
+        changed["indexes"], update = _merge_indexes(snapshot, update, index_order)
     breadth = _merge_breadth(snapshot.breadth, update)
     if breadth is not snapshot.breadth:
         changed["breadth"] = breadth
