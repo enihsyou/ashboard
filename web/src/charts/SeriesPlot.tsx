@@ -117,6 +117,9 @@ export function SeriesPlot<T extends TimedPoint>({
     domain[1] = Math.max(domain[1], reference + room);
   }
   const y = (value: number) => bottom - ((value - domain[0]) / (domain[1] - domain[0])) * (bottom - top);
+  const gridValues = spark
+    ? reference === undefined ? [] : [reference]
+    : [domain[1], reference ?? (domain[0] + domain[1]) / 2, domain[0]];
   const lastIndex = points.length - 1;
   const { active: inspection, handlers } = useInspection({
     width, x, anchorYRatio: top / height,
@@ -182,7 +185,7 @@ export function SeriesPlot<T extends TimedPoint>({
             <rect key={start} className="charts-outside-hours" x={xPosition(start)} y={top}
               width={xPosition(end) - xPosition(start)} height={plotEnd - top} />
           ))}
-          {!spark && [domain[1], (domain[0] + domain[1]) / 2, domain[0]].map((value) => (
+          {gridValues.map((value) => (
             <g key={value}>
               <line className="charts-grid" x1={left} x2={right} y1={y(value)} y2={y(value)} />
               {showPriceAxes && <>
@@ -195,10 +198,6 @@ export function SeriesPlot<T extends TimedPoint>({
               </>}
             </g>
           ))}
-          {reference !== undefined && (
-            <line className={formatChange || centeredAxis ? "charts-reference charts-baseline" : "charts-reference"}
-              x1={left} x2={right} y1={y(reference)} y2={y(reference)} />
-          )}
           {dividers.map((minute) => (
             <line key={minute} className="charts-reference" x1={xPosition(minute)} x2={xPosition(minute)}
               y1={top} y2={plotEnd} />
