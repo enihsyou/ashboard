@@ -27,7 +27,7 @@ RUN --mount=type=cache,target=/root/.cache/uv \
 COPY LICENSE ./
 COPY backend ./backend
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --locked --no-dev --no-editable
+    uv sync --locked --no-dev --no-editable --refresh-package ashboard
 
 FROM python-base AS runtime
 WORKDIR /app
