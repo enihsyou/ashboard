@@ -15,6 +15,8 @@ const endpointLabels: Record<string, string> = {
   'GET /api/events': '行情订阅',
   'GET /api/stocks': '股票目录与搜索',
   'GET /api/stocks/{symbol}/candles': '个股日 K',
+  'GET /api/etfs': 'ETF 名录',
+  'GET /api/etfs/{trade_date}': 'ETF 分时行情',
   'GET /api/review': '复盘日 K',
   'GET /api/review/{trade_date}': '复盘行情',
   'GET /api/alert-quotes': '报警报价订阅',
