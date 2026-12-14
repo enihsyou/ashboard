@@ -9,24 +9,24 @@ from ashboard.models import (
     BreadthDistributionStats,
     BreadthPoint,
     Feed,
+    IndexFunding,
     MarketUpdate,
     PricePoint,
     Quote,
-    ShanghaiFunding,
 )
 from ashboard.service import MarketService, _CollectionSchedule, apply_update
 from ashboard.sources.eltdx import EltdxSource
 
 
 class IncrementTests(unittest.IsolatedAsyncioTestCase):
-    def test_only_shanghai_funding_accepts_an_explicit_null(self):
+    def test_only_index_funding_accepts_an_explicit_null(self):
         for field in MarketUpdate.model_fields:
-            if field != "shanghai_funding":
+            if field != "index_funding":
                 with self.subTest(field=field), self.assertRaises(ValidationError):
                     MarketUpdate.model_validate({field: None})
-        clear = MarketUpdate(shanghai_funding=None)
+        clear = MarketUpdate(index_funding=None)
         self.assertEqual(
-            clear.model_dump(include=clear.model_fields_set), {"shanghai_funding": None}
+            clear.model_dump(include=clear.model_fields_set), {"index_funding": None}
         )
 
     async def test_replay_filters_failures_per_symbol_and_revision(self):
@@ -77,7 +77,7 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
             MarketUpdate(
                 breadth_points=[BreadthPoint(time="10:00", up=10, down=20)],
                 breadth_points_state="ready",
-                shanghai_funding=ShanghaiFunding(main_net=15),
+                index_funding={"sh000001": IndexFunding(main_net=15)},
             )
         )
         first = service.snapshot
@@ -92,12 +92,12 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
             MarketUpdate(
                 breadth_counts=BreadthCounts(up=12),
                 breadth_points=[],
-                shanghai_funding=None,
+                index_funding=None,
             )
         )
         _, recent = await service.after(1)
-        self.assertIn("shanghai_funding", recent.model_fields_set)
-        self.assertIsNone(recent.shanghai_funding)
+        self.assertIn("index_funding", recent.model_fields_set)
+        self.assertIsNone(recent.index_funding)
         self.assertNotIn("breadth_points_state", recent.model_fields_set)
         self.assertEqual(recent.breadth_points, [])
         self.assertEqual(apply_update(first, recent, ()), service.snapshot)

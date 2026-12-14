@@ -1,5 +1,5 @@
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
-import type { ShanghaiFunding, PricePoint, Quote } from '../contract'
+import type { IndexFunding, PricePoint, Quote } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { copy } from '../copy'
 import { IndexQuote } from './index-quote'
@@ -12,21 +12,21 @@ const priceSeries: Series<PricePoint> = {
   value: (point) => point.price,
 }
 
-const leadingSeries: Series<PricePoint> = {
-  label: '上证领先',
-  color: 'amber',
-  behind: true,
-  value: (point) => point.leading_value,
-}
-
 const momentum = (point: PricePoint) => point.momentum
 
-export function MainIndexPanel({ name, quote, funding, reviewing }: {
+export function MainIndexPanel({ name, leadingLabel, quote, funding, reviewing }: {
   name: string
+  leadingLabel: string
   reviewing: boolean
   quote?: Quote
-  funding?: ShanghaiFunding | null
+  funding?: IndexFunding | null
 }) {
+  const leadingSeries: Series<PricePoint> = {
+    label: leadingLabel,
+    color: 'amber',
+    behind: true,
+    value: (point) => point.leading_value,
+  }
   const points = quote?.points ?? []
   const close = quote?.previous_close
   const change = close ? (price: number) => formatDelta(((price - close) / close) * 100, '%') : undefined

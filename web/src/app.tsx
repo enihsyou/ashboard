@@ -1,6 +1,6 @@
 import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { mainlandIndexes, shanghai, swapMainIndex } from './index-catalog'
+import { mainlandIndexes, swapMainIndex } from './index-catalog'
 import { Review } from './Review'
 import { Panel } from './panels/shared'
 import { copy } from './copy'
@@ -126,9 +126,10 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
       <MainIndexPanel
         key={mainIndex.symbol}
         name={mainIndex.name}
+        leadingLabel={mainIndex.leadingLabel}
         quote={snapshot?.indexes.find((quote) => quote.symbol === mainIndex.symbol)}
         reviewing={!!review}
-        funding={mainIndex.symbol === shanghai.symbol ? snapshot?.shanghai_funding : undefined}
+        funding={snapshot?.index_funding?.[mainIndex.symbol]}
       />
     ),
     breadth: review && !review.breadth.points.length

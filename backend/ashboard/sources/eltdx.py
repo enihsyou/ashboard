@@ -26,10 +26,10 @@ from ashboard.models import (
     BreadthDistribution,
     Feed,
     Funding,
+    IndexFunding,
     MarketUpdate,
     PricePoint,
     Quote,
-    ShanghaiFunding,
     Turnover,
     TurnoverPoint,
 )
@@ -53,17 +53,18 @@ from ashboard.sources.minute_bars import MinuteBars, read_market_bars
 from ashboard.sources.overseas import APAC_SYMBOLS, read_apac_quote, read_hang_seng_tech
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
-    SHANGHAI_INDEX,
     domestic_charts,
     domestic_quotes,
     free_float_shares,
     hang_seng_tech,
+    index_code,
     ranking,
 )
 from ashboard.sources.totals import (
     BREADTH_INDEXES,
     MAINLAND_MARKETS,
     MARKET_INDEXES,
+    MARKET_PREFIXES,
     breadth_points,
     latest_session,
     market_feed,
@@ -135,7 +136,7 @@ class EltdxSource:
             "breadth counts": (1, partial(with_auction, self._breadth_counts)),
             "market history": (5, self._market_history),
             "index charts": (5, self._index_charts),
-            "Shanghai funding": (5, partial(continuous, self._shanghai_funding)),
+            "index funding": (5, partial(continuous, self._index_funding)),
             "Hong Kong": (5, self._hong_kong),
             "distribution": (15, partial(with_auction, self._distribution)),
             "rankings": (5, partial(continuous, self._rankings)),
@@ -225,23 +226,28 @@ class EltdxSource:
                 ]
                 yield MarketUpdate(index_quotes=quotes) if quotes else None
 
-    def _shanghai_funding(self) -> MarketUpdate:
-        client = self._mac["Shanghai funding"]
+    def _index_funding(self) -> MarketUpdate:
+        client = self._mac["index funding"]
         fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
+        codes = [index_code(symbol) for symbol, _, _ in DOMESTIC_INDEXES]
         quotes = request(
-            "Shanghai funding",
-            lambda: client.get_stock_quotes([(1, SHANGHAI_INDEX[2:])], fields=fields),
+            "index funding",
+            lambda: client.get_stock_quotes(codes, fields=fields),
         )
         if not quotes:
-            return MarketUpdate(shanghai_funding=None)
-        amounts = quotes[0].fields
+            return MarketUpdate(index_funding=None)
         return MarketUpdate(
-            shanghai_funding=ShanghaiFunding(
-                main_net=_finite(amounts.get(FieldBit.MAIN_NET_AMOUNT.field_name)),
-                main_buy_net=_finite(
-                    amounts.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name)
-                ),
-            )
+            index_funding={
+                MARKET_PREFIXES[row.market] + row.code: IndexFunding(
+                    main_net=_finite(
+                        row.fields.get(FieldBit.MAIN_NET_AMOUNT.field_name)
+                    ),
+                    main_buy_net=_finite(
+                        row.fields.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name)
+                    ),
+                )
+                for row in quotes
+            }
         )
 
     def _breadth_counts(self) -> MarketUpdate | None:
@@ -380,9 +386,9 @@ class EltdxSource:
     def _index_charts(self) -> MarketUpdate | None:
         now = datetime.now(SHANGHAI)
         if (
-            self._session_dates()[0] is not None
+            now.time() < MAINLAND[1][0]
+            and self._session_dates()[0] is not None
             and self._last_minute is None
-            and now.time() < MAINLAND[1][0]
         ):
             return None
         charts = domestic_charts(
