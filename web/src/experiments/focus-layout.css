@@ -1,0 +1,31 @@
+/* Keep every panel visible. Narrow screens have room to grow vertically. */
+@container dashboard-frame (width < 1024px) {
+  .dashboard-grid.focus-layout #mainIndex {
+    min-height: clamp(360px, 54svh, 620px);
+  }
+
+  .dashboard-grid.focus-layout {
+    grid-template-rows: auto auto 275px 245px 340px 195px 360px;
+  }
+}
+
+@container dashboard-frame (600px <= width < 1024px) {
+  .dashboard-grid.focus-layout {
+    grid-template-rows: auto auto 220px 260px 360px;
+  }
+}
+
+@container dashboard-frame (min-width: 1024px) {
+  .dashboard-grid.focus-layout {
+    grid-template-columns: minmax(260px, 1fr) minmax(0, 3fr) minmax(280px, 1fr);
+    grid-template-rows: minmax(220px, 36fr) minmax(200px, 32fr) minmax(290px, 32fr);
+  }
+}
+
+@container dashboard-frame (min-width: 1440px) and (min-height: 0px) {
+  .dashboard-grid.focus-layout {
+    grid-template-columns: minmax(205px, .83fr) minmax(0, 2.8fr) minmax(260px, 1.16fr)
+      minmax(255px, 1.07fr) minmax(280px, 1.19fr);
+    grid-template-rows: 50fr 20fr 30fr;
+  }
+}

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { speechLimit } from '../alert-engine'
 import type { Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
@@ -23,7 +23,7 @@ type Props = {
   onSend: (item: Simulation) => void
 }
 
-export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimulateMarket?: () => void }) {
+export function DeveloperMenu({ children, onSimulateMarket, ...props }: Props & { children: ReactNode; onSimulateMarket?: () => void }) {
   const [open, setOpen] = useState(false)
   return <>
     <button className="developer-trigger" type="button" popoverTarget="developer-menu">开发模式</button>
@@ -37,6 +37,7 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
         <button type="button" popoverTarget="developer-menu" popoverTargetAction="hide" aria-label="关闭开发模式">×</button>
       </div>
       {open && <>
+        {children}
         {onSimulateMarket && <div className="clock-voice developer-action">
           <h3>分时模拟</h3>
           <button type="button" className="simulate-market" onClick={onSimulateMarket}>开始模拟</button>
