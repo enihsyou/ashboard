@@ -87,3 +87,28 @@ test('extrema avoid crossing segments on other series and respect gaps', () => {
   assert.equal(place([null, null, 20, 80])[0].end, 0)
   assert.equal(place([null, null, null, 80])[0].end, 300)
 })
+
+// The price peaks at x 50 (y 50), and both lines run within 20px of that row at the left and right edges.
+const crowded = {
+  high: { value: 3647.89, text: '3647.89', start: 50, level: 50 },
+  price: Array.from({ length: 31 }, (_, i) => i <= 2 ? 70 : i <= 7 ? 50 + Math.abs(i - 5) * 5 : 70),
+  leading: Array.from({ length: 31 }, (_, i) => i <= 2 || i >= 24 ? 40 : 30),
+}
+
+test('a crowded high steps to a free row instead of disappearing', () => {
+  const [label] = placeExtrema([crowded.high], [{ values: crowded.price }, { values: crowded.leading }],
+    i => i * 10, v => v, 0, 300, 120)
+  assert.equal(label.labelY, 14)
+  assert.equal(label.end, 300)
+  assert.equal(label.inner, 234)
+  assert.equal(label.level, 50)
+})
+
+test('an extremum sits on its line when every row is crowded', () => {
+  // A leading line sweeping the full height at both edges leaves no row free.
+  const leading = Array.from({ length: 31 }, (_, i) => i <= 6 ? 120 - i * 20 : i >= 24 ? (i - 24) * 20 : 30)
+  const [label] = placeExtrema([crowded.high], [{ values: crowded.price }, { values: leading }],
+    i => i * 10, v => v, 0, 300, 120)
+  assert.equal(label.labelY, 50)
+  assert.equal(label.end, 300)
+})
