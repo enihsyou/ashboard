@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo, useId } from "react";
 import { useInspection } from "./useInspection";
 import type { BreadthBin, BreadthDistributionStats, BreadthPoint } from "../contract";
 import { ChartTip } from "./ChartTip";
@@ -119,7 +119,7 @@ export function BreadthDistribution({ bins, stats }: DistributionProps) {
   );
 }
 
-export function BreadthChart({ points }: { points: readonly BreadthPoint[] }) {
+export const BreadthChart = memo(function BreadthChart({ points }: { points: readonly BreadthPoint[] }) {
   return (
     <SeriesPlot
       label="涨跌家数分时"
@@ -132,4 +132,4 @@ export function BreadthChart({ points }: { points: readonly BreadthPoint[] }) {
       ]}
     />
   );
-}
+})
