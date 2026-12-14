@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { alertSubscriptions } from '../src/alert-subscriptions.ts'
 import { AlertEngine, anomalyNotice, noticeText, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
@@ -342,4 +343,25 @@ test('an alert outside the visible page is delivered once without replaying the 
   assert.deepEqual(evaluate(0), [])
   assert.deepEqual(evaluate(1), [anomalyNotice(event(1))])
   assert.deepEqual(evaluate(1), [])
+})
+
+test('only enabled stock price rules subscribe and each stock shares one history request', () => {
+  const move = { ...rule, kind: 'move' }
+  const fall = { ...rule, kind: 'fall' }
+  const other = { symbol: 'sh600000', name: '浦发银行' }
+  const above = { ...rule, symbol: other.symbol, kind: 'above' }
+  const muted = { ...rule, enabled: false }
+  const disabled = { ...move, enabled: false, symbol: other.symbol }
+  const plan = alertSubscriptions([muted, move, above, fall, disabled, { kind: 'etf', symbol: 'sh510300' }], [stock, other])
+  assert.equal(plan.symbols, 'sh600000,sz000001')
+  assert.deepEqual(plan.history, new Map([[stock.symbol, [move, fall]]]))
+  assert.deepEqual(plan.rules, [muted, move, above, fall])
+  assert.equal(plan.indexes, false)
+  assert.equal(plan.funding, false)
+
+  const market = alertSubscriptions([flow, { ...rise, symbol: index.symbol }], [stock])
+  assert.equal(market.symbols, '')
+  assert.equal(market.history.size, 0)
+  assert.equal(market.indexes, true)
+  assert.equal(market.funding, true)
 })

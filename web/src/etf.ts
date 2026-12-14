@@ -65,7 +65,8 @@ export function signal(rule: EtfRule, data: EtfDay) {
       mean -= data.means[index - minutes]!
     }
     const threshold = rule.multiplier * mean
-    const minimum = Math.min(...data.points.slice(i + 1 - minutes, i + 1).map(point => point.amount))
+    let minimum = bar.amount
+    for (let j = i + 1 - minutes; j < i; j++) minimum = Math.min(minimum, data.points[j]!.amount)
     const point = { time: etfTime(index), index, amount, minimum, threshold, ratio: mean > 0 ? amount / mean : null,
       hit: minimum > rule.threshold * 1e8 && amount >= threshold - 1e-4 }
     windows.push(point)
@@ -85,7 +86,8 @@ export function overlay(rules: EtfRule[], data: EtfData) {
     const day = data[rule.symbol]
     if (!day) continue
     const { episodes, windows } = signal(rule, day)
-    const byIndex = new Map(windows.map(point => [point.index, point]))
+    if (!episodes.length) continue
+    const byIndex = new Map(windows.filter(point => point.hit).map(point => [point.index, point]))
     for (const episode of episodes) {
       for (let i = episode.start.index; i <= episode.end.index; i++) {
         const point = byIndex.get(i)!
@@ -122,7 +124,7 @@ export function etfNotice(rule: EtfRule, point: Window): Notice {
 export class EtfAnnouncements {
   private seen = new Map<string, number>()
 
-  update(rules: EtfRule[], data: EtfData, date: string, now: number): Notice[] {
+  update(rules: EtfRule[], data: EtfData, date: string, now: number, events = overlay(rules, data)): Notice[] {
     const notices: Notice[] = []
     const next = new Map<string, number>()
     for (const rule of rules) {
@@ -134,8 +136,9 @@ export class EtfAnnouncements {
       next.set(key, Math.max(last ?? -1, bar.index))
       // Initial, revised and gap-filled snapshots only establish the baseline.
       if (last !== bar.index - 1) continue
-      const episode = signal(rule, day).episodes.at(-1)
-      if (!episode || episode.start.index !== bar.index) continue
+      const hit = events.hits.get(etfTime(bar.index))?.find(hit => hit.rule === rule)
+      if (!hit || hit.episode.start.index !== bar.index) continue
+      const { episode } = hit
       const age = now - Date.parse(date + 'T' + episode.end.time + ':00+08:00')
       if (age < 0 || age >= 60_000) continue
       notices.push({

@@ -1,9 +1,8 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { markAnnounced, readAlertHistory, recordAlerts } from './alert-history'
-import { AlertEngine, anomalyNotice, priceSpeed, type Notice, type Rule } from './alert-engine'
-import type { Anomaly, MarketSnapshot, Quote } from './contract'
-import { openApiStream } from './diagnostics'
-import { fetchIntraday } from './intraday'
+import { anomalyNotice, type Notice } from './alert-engine'
+import type { Anomaly, MarketSnapshot } from './contract'
+import { useMarketAlerts } from './use-market-alerts'
 import { preferences } from './preferences'
 import { useEtfs } from './use-etfs'
 import { SpeechPlayer } from './speech-player'
@@ -15,11 +14,6 @@ const toastLimit = 3
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction' | 'quote'>
 export type Toast = Notice & { id: number; error?: string }
 
-function needsHistory(rule: Rule, watchlist: WatchStock[]) {
-  return rule.enabled && priceSpeed(rule)
-    && watchlist.some(stock => stock.symbol === rule.symbol)
-}
-
 export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[]) {
   const [settings, setSettings] = useState(() => preferences.alerts.read(watchlist))
   const { rules, speed, voice } = settings
@@ -29,11 +23,6 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   const [sample, setSample] = useState<Anomaly>()
   const sequence = useRef(0)
   const [player] = useState(() => new SpeechPlayer())
-  const engine = useRef<AlertEngine | null>(null)
-  const prices = useRef<Quote[]>([])
-  const history = useRef(new Map<string, Quote['points']>())
-  const loaded = useRef(new Set<Rule>())
-
   useEffect(() => () => player.dispose(), [player])
   useEffect(() => { preferences.alerts.write(settings) }, [settings])
   useEffect(() => { player.setSpeed(speed) }, [player, speed])
@@ -68,63 +57,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   }
 
   const etfs = useEtfs(snapshot, connected, rules, notify)
-  const evaluate = useEffectEvent(() => {
-    if (!connected || !snapshot) return
-    engine.current ??= new AlertEngine()
-    const ready = rules.filter(rule => !needsHistory(rule, watchlist) || loaded.current.has(rule))
-    notify(engine.current.evaluate(ready, watchlist, snapshot, prices.current, history.current, hidden))
-  })
-
-  const day = connected && snapshot?.phase === 'open' ? snapshot.trade_date : undefined
-  const symbols = day
-    ? watchlist.filter(stock => rules.some(rule =>
-      rule.enabled && rule.symbol === stock.symbol && rule.kind !== 'anomaly')).map(stock => stock.symbol).join(',')
-    : ''
-  useEffect(() => {
-    history.current.clear()
-    loaded.current.clear()
-  }, [connected, snapshot?.trade_date])
-
-  useEffect(() => {
-    if (!day) {
-      // Retain active rules over lunch while their minute history refreshes at reopen.
-      history.current.clear()
-      return
-    }
-    const controller = new AbortController()
-    const { signal } = controller
-    const active = rules.filter(rule => needsHistory(rule, watchlist))
-    loaded.current = new Set(active.filter(rule => loaded.current.has(rule)))
-    for (const symbol of new Set(active.map(rule => rule.symbol))) {
-      const added = active.filter(rule => rule.symbol === symbol && !loaded.current.has(rule))
-      if (!added.length && history.current.has(symbol)) continue
-      // Only new speed rules wait for history. Existing alerts keep receiving quotes.
-      void fetchIntraday(symbol, day, { signal })
-        .then(chart => chart.kind === 'price' ? chart.points : [])
-        .catch(() => [])
-        .then(points => {
-          if (signal.aborted) return
-          history.current.set(symbol, points)
-          for (const rule of added) loaded.current.add(rule)
-          evaluate()
-        })
-    }
-    return () => controller.abort()
-  }, [day, rules, watchlist])
-  useEffect(() => {
-    prices.current = []
-    if (!symbols) return
-    const stream = openApiStream('/api/alert-quotes?symbols=' + symbols, 'message')
-    stream.onmessage = event => {
-      prices.current = JSON.parse(event.data) as Quote[]
-      evaluate()
-    }
-    return () => stream.close()
-  }, [symbols])
-  useEffect(() => {
-    if (!connected) engine.current = null
-    else evaluate()
-  }, [snapshot, connected, rules, watchlist])
+  useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify)
 
   function simulate(source: Simulation) {
     const item: Anomaly = {
