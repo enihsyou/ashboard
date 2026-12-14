@@ -9,6 +9,7 @@ from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache import CACHE_DIR, SnapshotCache
 from ashboard.models import (
+    MARKET_SCOPE,
     Breadth,
     Candle,
     Feed,
@@ -27,7 +28,12 @@ from ashboard.sources.quotes import (
     make_quote,
     read_shanghai_ticks,
 )
-from ashboard.sources.totals import MARKET_INDEX, breadth_points, turnover_points
+from ashboard.sources.totals import (
+    MARKET_INDEXES,
+    breadth_points,
+    sh_sz_bars,
+    turnover_points,
+)
 
 DAYS = 50  # 25 visible sessions plus one screen for panning.
 MINUTES = 240
@@ -134,7 +140,7 @@ def review(day: date) -> MarketSnapshot | None:
         minutes = cast(
             dict[str, KlineSeries],
             client.bars.get(
-                [*symbols, MARKET_INDEX],
+                [*symbols, *MARKET_INDEXES],
                 kind="index",
                 period="1min",
                 start=start,
@@ -176,7 +182,13 @@ def review(day: date) -> MarketSnapshot | None:
         )
         if symbol == SHANGHAI_INDEX and rows:
             enrich_shanghai(day, quotes[-1].points)
-    market_bars = session(MARKET_INDEX, day)
+
+    def market_session(target: date | None) -> list[KlineBar]:
+        rows = sh_sz_bars(*(session(symbol, target) for symbol in MARKET_INDEXES))
+        return rows if len(rows) == MINUTES else []
+
+    market_bars = market_session(day)
+    feed = Feed(status="closed", scope=MARKET_SCOPE)
     points = breadth_points(market_bars)
     if len(points) != MINUTES:
         points = []
@@ -195,7 +207,7 @@ def review(day: date) -> MarketSnapshot | None:
         ),
         turnover=Turnover(
             feed=feed if market_bars else unavailable,
-            points=turnover_points(market_bars, session(MARKET_INDEX, previous))
+            points=turnover_points(market_bars, market_session(previous))
             if market_bars
             else [],
         ),

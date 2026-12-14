@@ -11,9 +11,9 @@ from zoneinfo import ZoneInfo
 
 from ashboard.http import get_json
 from ashboard.models import Feed, LoadState, PricePoint, Quote
-from ashboard.schedule import SESSIONS, SHANGHAI, quote_status
+from ashboard.schedule import HONG_KONG, SESSIONS, SHANGHAI, quote_status
 from ashboard.sources import eastmoney
-from ashboard.sources.quotes import make_quote
+from ashboard.sources.quotes import HK_INDEX, make_quote
 
 log = logging.getLogger(__name__)
 _apac_lock = Lock()
@@ -132,11 +132,47 @@ def _naver_rows(
         yield stamp, _number(row.get("currentPrice"))
 
 
+def read_hang_seng_tech() -> Quote | None:
+    with _apac_lock:
+        trends = eastmoney.read_trends("124.HSTECH")
+    if trends is None:
+        return None
+    _, symbol, name, market, currency = HK_INDEX
+    prices = dict(trends.rows)
+    last = max(prices)
+    quote = make_quote(
+        Quote,
+        symbol,
+        name,
+        market,
+        currency=currency,
+        last=prices[last],
+        previous=trends.previous,
+        feed=Feed(
+            scope="东方财富",
+            status=quote_status(datetime.now(SHANGHAI), last, HONG_KONG),
+            as_of=last,
+        ),
+        points=[
+            PricePoint(
+                time=stamp.strftime("%H:%M"),
+                price=price,
+                amount=trends.amounts.get(stamp),
+            )
+            for stamp, price in sorted(prices.items())
+            if stamp.date() == last.date()
+        ],
+        chart_state="ready",
+    )
+    quote.change, quote.change_pct = trends.change, trends.change_pct
+    return quote
+
+
 def read_apac_quote(symbol: str) -> Quote:
     instrument = INSTRUMENTS.get(symbol, TAIWAN)
     # Keep the cooldown check and both HTTP sources in the same critical section.
     with _apac_lock:
-        trends = eastmoney.read_trends(instrument.symbol)
+        trends = eastmoney.read_trends(f"100.{instrument.symbol}")
         if trends:
             quote = _minute_quote(
                 instrument, "东方财富", trends.previous, trends.rows, delayed=False

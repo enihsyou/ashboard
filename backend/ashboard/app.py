@@ -154,9 +154,7 @@ async def stocks(
         return list(islice(matches, limit))
 
 
-STOCK_SYMBOL = (
-    r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4}|bj(?:[48][0-9]{5}|920[0-9]{3}))"
-)
+STOCK_SYMBOL = r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4})"
 
 
 def require_stock(symbol: str) -> None:
@@ -325,7 +323,7 @@ async def alert_preview(trade_date: date, symbol: str, response: Response) -> Qu
 
 @app.get("/api/anomalies/{trade_date}/history")
 async def anomaly_history(
-    trade_date: date, before: str = Query(pattern=r"^[0-9]{1,5}(,[0-9]{1,5}){2}$")
+    trade_date: date, before: str = Query(pattern=r"^[0-9]{1,5},[0-9]{1,5}$")
 ) -> Anomalies:
     offsets = tuple(map(int, before.split(",")))
     if any(offset > MAX_OFFSET + 1 for offset in offsets):

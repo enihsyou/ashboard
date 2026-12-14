@@ -11,9 +11,12 @@ from unittest.mock import patch
 from urllib.error import URLError
 from urllib.request import Request
 
+from pydantic import MISSING
+
 from ashboard.http import USER_AGENT
 from ashboard.schedule import SHANGHAI
 from ashboard.sources import eastmoney
+from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.overseas import APAC_SYMBOLS, read_apac_quote
 
 
@@ -66,13 +69,30 @@ class EastmoneyTests(TestCase):
             quote.feed.as_of, datetime(2026, 12, 14, 8, 35, tzinfo=SHANGHAI)
         )
 
+    def test_hang_seng_tech_uses_eastmoney_before_tdx(self):
+        data = payload(102, 100)
+        data["data"].update(
+            code="HSTECH", trends=["2026-12-14 09:31,101,102,103,100,5,18234.00,0"]
+        )
+        source = EltdxSource()
+        with patch.object(eastmoney, "get_json", return_value=data) as fetch:
+            quote = source._hong_kong().hong_kong
+        assert quote is not MISSING
+        self.assertIn("secid=124.HSTECH", fetch.call_args.args[0])
+        self.assertEqual(
+            (quote.symbol, quote.price, quote.change_pct), ("HZ5017", 102, 2)
+        )
+        self.assertEqual(quote.points[0].amount, 18234)
+        self.assertEqual(quote.feed.scope, "东方财富")
+        self.assertFalse(source._external)
+
     def test_second_route_succeeds_after_connection_error(self):
         with patch.object(
             eastmoney,
             "get_json",
             side_effect=[URLError(ConnectionResetError()), payload()],
         ) as fetch:
-            trends = eastmoney.read_trends("N225")
+            trends = eastmoney.read_trends("100.N225")
         self.assertIsNotNone(trends)
         self.assertEqual(fetch.call_count, 2)
         first, second = (call.args[0] for call in fetch.call_args_list)
@@ -118,7 +138,7 @@ class EastmoneyTests(TestCase):
                 self.subTest(response=response),
                 patch.object(eastmoney, "get_json", return_value=response) as fetch,
             ):
-                self.assertIsNone(eastmoney.read_trends("KS11"))
+                self.assertIsNone(eastmoney.read_trends("100.KS11"))
                 self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
                 self.assertEqual(eastmoney._cooldown_until, 0)
 

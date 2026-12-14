@@ -22,7 +22,7 @@ from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.quotes import domestic_charts, rank_quotes
-from ashboard.sources.totals import MARKET_INDEX, market_feed, percent_distribution
+from ashboard.sources.totals import MARKET_INDEXES, market_feed, percent_distribution
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
@@ -136,6 +136,33 @@ class MarketFeedTests(unittest.TestCase):
                 self.assertEqual(feed.status, status)
                 self.assertEqual(feed.as_of, observed)
 
+    def test_breadth_sums_all_three_boards_and_requires_each(self):
+        source = EltdxSource()
+        rows = [
+            SimpleNamespace(
+                code="880035", last_price=30, open_price=12, low_price=3, high_price=45
+            ),
+            SimpleNamespace(
+                code="880015",
+                last_price=100,
+                open_price=70,
+                low_price=11,
+                high_price=181,
+            ),
+            SimpleNamespace(
+                code="880045", last_price=10, open_price=8, low_price=2, high_price=20
+            ),
+        ]
+        client = SimpleNamespace(quotes=SimpleNamespace(legacy=lambda codes: rows))
+        source._mainland["breadth counts"] = cast(TdxClient, client)
+        result = source._breadth_counts()
+        assert result is not None and result.breadth_counts is not MISSING
+        counts = result.breadth_counts
+        self.assertEqual((counts.up, counts.down, counts.flat), (140, 90, 16))
+        self.assertEqual(counts.feed.scope, "沪深")
+        rows.pop(0)
+        self.assertIsNone(source._breadth_counts())
+
     def test_distribution_statistics_include_flat_and_overflow_quotes(self):
         quotes = [
             MacQuoteField(
@@ -148,6 +175,11 @@ class MarketFeedTests(unittest.TestCase):
                 [(85, 1), (100, 1), (100.5, 1), (125.5, 1), (150, 0)]
             )
         ]
+        quotes.append(
+            MacQuoteField(
+                2, "920001", "北交所", {"pre_close": 100, "close": 130, "vol": 2}
+            )
+        )
         result = percent_distribution(quotes, Feed())
         self.assertEqual(sum(bucket.count for bucket in result.bins), 4)
         assert result.stats is not None
@@ -159,6 +191,7 @@ class MarketFeedTests(unittest.TestCase):
         rows = [
             MacQuoteField(1, "600000", "浦发银行", {"speed_pct": 1.5}),
             MacQuoteField(1, "600001", "缺少涨速"),
+            MacQuoteField(2, "920001", "北交所", {"speed_pct": 6.0}),
         ]
         client = SimpleNamespace(minutes=SimpleNamespace(today=lambda _symbol: None))
         ranked = rank_quotes(
@@ -259,7 +292,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 points=[SimpleNamespace(price=10033, matched_volume=0)]
             )
             await market._publish(source._market_history())
-            auction.assert_called_with(MARKET_INDEX, monday.date())
+            auction.assert_called_with(MARKET_INDEXES[0], monday.date())
             self.assertEqual(source._session_dates(), (monday.date(), NOW.date()))
             self.assertEqual(market.snapshot.trade_date, "2026-12-14")
             self.assertEqual(market.snapshot.phase, "preopen")

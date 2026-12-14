@@ -26,7 +26,11 @@ from ashboard.sources.minute_bars import (
     minute_price_point,
     session_price_bars,
 )
-from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, market_feed
+from ashboard.sources.totals import (
+    MAINLAND_MARKETS,
+    MARKET_PREFIXES,
+    market_feed,
+)
 
 SHANGHAI_INDEX = "sh000001"
 DOMESTIC_INDEXES = (
@@ -334,7 +338,7 @@ def free_float_shares(
     values: dict[str, tuple[str, float]] = {}
     for row in rows:
         parts = row.split("|")
-        if len(parts) <= 11 or parts[0] not in {"0", "1", "2"} or parts[4] not in dates:
+        if len(parts) <= 11 or parts[0] not in {"0", "1"} or parts[4] not in dates:
             continue
         try:
             shares = float(parts[11]) * 10_000
@@ -401,7 +405,7 @@ def rank_quotes(
     for row in rows:
         speed = float(row.fields.get("speed_pct", 0))
         if (
-            row.market not in MARKET_PREFIXES
+            row.market not in MAINLAND_MARKETS
             or not isfinite(speed)
             or (speed <= 0 if rising else speed >= 0)
         ):

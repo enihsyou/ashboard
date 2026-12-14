@@ -84,7 +84,7 @@ def merge_update(
         session = date.fromisoformat(update.trade_date)
         indexes: list[Quote] = []
         for quote in snapshot.indexes:
-            if quote.symbol.startswith(("sh", "sz", "bj")):
+            if quote.symbol.startswith(("sh", "sz")):
                 fresh = Quote(
                     symbol=quote.symbol,
                     name=quote.name,

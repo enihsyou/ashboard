@@ -65,12 +65,13 @@ class UnusualTests(unittest.TestCase):
         ]
 
         def read(_client, market, start, count):
+            self.assertNotEqual(market, 2)
             return rows[start : start + count] if market == 1 else []
 
         window = EventWindow()
         client = Mock(spec=MacClient)
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
-            page = read_stock_history(client, now.date(), (0, 3, 0))
+            page = read_stock_history(client, now.date(), (0, 3))
             self.assertEqual(
                 [item.symbol for item in page.items], ["sh600002", "sh600001"]
             )
@@ -84,4 +85,6 @@ class UnusualTests(unittest.TestCase):
             [item.symbol for item in page.items],
             ["sh600004", "sh600003", "sh600002", "sh600001"],
         )
+        self.assertEqual(page.feed.scope, "沪深")
+        self.assertEqual(page.feed.status, "live")
         self.assertEqual(page.feed.as_of, now.replace(hour=9, minute=31))

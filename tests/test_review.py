@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -8,7 +9,7 @@ from eltdx.models.kline import KlineBar
 from ashboard.models import Feed, MarketSnapshot, PricePoint, Quote
 from ashboard.schedule import SHANGHAI
 from ashboard.sources.review import DAYS, closed_days, review
-from ashboard.sources.totals import MARKET_INDEX
+from ashboard.sources.totals import MARKET_INDEXES
 
 
 def bar(day: date, close: int) -> KlineBar:
@@ -35,6 +36,15 @@ def bar(day: date, close: int) -> KlineBar:
     )
 
 
+@dataclass
+class Minute:
+    time: datetime
+    close: float
+    up_count: int | None
+    down_count: int
+    amount: float
+
+
 class ReviewTests(unittest.TestCase):
     def test_open_session_excluded_until_close(self):
         now = datetime(2026, 12, 11, 14, 59, tzinfo=SHANGHAI)
@@ -48,7 +58,7 @@ class ReviewTests(unittest.TestCase):
         friday, monday, tuesday = date(2025, 1, 3), date(2025, 1, 6), date(2025, 1, 7)
         daily = [bar(friday, 100), bar(monday, 105), bar(tuesday, 120)]
         minutes = [
-            SimpleNamespace(
+            Minute(
                 time=row.time - timedelta(minutes=i),
                 close=row.close,
                 up_count=15,
@@ -67,7 +77,10 @@ class ReviewTests(unittest.TestCase):
         )
         self.monday = monday
         self.minutes = minutes
-        self.overrides = {}
+        self.overrides = {
+            symbol: [Minute(row.time, 1, 3, 2, 5) for row in minutes]
+            for symbol in MARKET_INDEXES[1:]
+        }
 
         def get(symbols, *, period, **kwargs):
             if period == "day":
@@ -109,9 +122,9 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(snapshot.indexes), 4)
         self.assertEqual(snapshot.indexes[0].change_pct, 5)
         self.assertEqual(snapshot.indexes[0].points[-1].price, 105)
-        self.assertEqual(snapshot.breadth.up, 15)
-        self.assertEqual(snapshot.turnover.points[-1].today, 25200)
-        self.assertEqual(snapshot.turnover.points[-1].previous, 24000)
+        self.assertEqual(snapshot.breadth.up, 21)
+        self.assertEqual(snapshot.turnover.points[-1].today, 27600)
+        self.assertEqual(snapshot.turnover.points[-1].previous, 26400)
 
     def test_shanghai_ticks_align_minute_ends_and_preserve_amount(self):
         self.ticks.return_value = SimpleNamespace(
@@ -174,24 +187,30 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(quotes["sz399001"].points, [])
         self.assertEqual(quotes["sz399001"].price, 105)
         self.assertEqual(len(quotes["sh000001"].points), 240)
-        self.assertEqual(snapshot.breadth.up, 15)
-        self.assertEqual(snapshot.turnover.points[-1].today, 25200)
+        self.assertEqual(snapshot.breadth.up, 21)
+        self.assertEqual(snapshot.turnover.points[-1].today, 27600)
 
     def test_incomplete_market_session_does_not_show_previous_day_alone(self):
-        self.overrides[MARKET_INDEX] = self.minutes[:240] + self.minutes[241:]
+        self.overrides[MARKET_INDEXES[0]] = self.minutes[:240] + self.minutes[241:]
         snapshot = self.monday_review()
         self.assertEqual(snapshot.breadth.points, [])
         self.assertEqual(snapshot.turnover.points, [])
         self.assertEqual(len(snapshot.indexes[0].points), 240)
 
     def test_incomplete_previous_session_only_removes_comparison(self):
-        self.overrides[MARKET_INDEX] = self.minutes[1:]
+        self.overrides[MARKET_INDEXES[0]] = self.minutes[1:]
         snapshot = self.monday_review()
-        self.assertEqual(snapshot.turnover.points[-1].today, 25200)
+        self.assertEqual(snapshot.turnover.points[-1].today, 27600)
         self.assertIsNone(snapshot.turnover.points[-1].previous)
+
+    def test_missing_board_minute_invalidates_market_totals(self):
+        self.overrides[MARKET_INDEXES[2]].pop(260)
+        snapshot = self.monday_review()
+        self.assertEqual(snapshot.breadth.points, [])
+        self.assertEqual(snapshot.turnover.points, [])
 
     def test_missing_breadth_preserves_turnover(self):
         self.minutes[250].up_count = None
         snapshot = self.monday_review()
         self.assertEqual(snapshot.breadth.points, [])
-        self.assertEqual(snapshot.turnover.points[-1].today, 25200)
+        self.assertEqual(snapshot.turnover.points[-1].today, 27600)

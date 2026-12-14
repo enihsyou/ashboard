@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import MISSING, BaseModel, ConfigDict, Field, PrivateAttr
 
+MARKET_SCOPE = "沪深"
+
 Availability = Literal["loading", "live", "partial", "unavailable", "delayed", "closed"]
 LoadState = Literal["loading", "failed", "ready"]
 Direction = Literal["up", "down", "neutral"]

@@ -24,8 +24,8 @@ class StockCandleTests(unittest.TestCase):
             client = connect.return_value.__enter__.return_value
             client.bars.get.return_value.bars = (bar,)
             response = Response()
-            rows = stock_candles("bj920802", response)
-            client.bars.get.assert_called_once_with("bj920802", period="day", count=143)
+            rows = stock_candles("sh600000", response)
+            client.bars.get.assert_called_once_with("sh600000", period="day", count=143)
             connect.return_value.__exit__.assert_called_once()
         self.assertEqual(rows[0].date, bar.time.date())
         self.assertEqual(rows[0].close, 11)
@@ -35,6 +35,6 @@ class StockCandleTests(unittest.TestCase):
     def test_invalid_symbol_never_reaches_market(self):
         with patch.object(TdxClient, "from_hosts") as connect:
             with self.assertRaises(HTTPException) as error:
-                stock_candles("sh000001", Response())
+                stock_candles("bj920802", Response())
             self.assertEqual(error.exception.status_code, 404)
             connect.assert_not_called()

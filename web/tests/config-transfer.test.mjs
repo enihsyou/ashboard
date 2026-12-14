@@ -8,7 +8,7 @@ const rule = { id: '1', kind: 'rise', symbol: stock.symbol, threshold: 2, minute
 test('configuration round-trips in readable JSON, including stock order and alert targets', () => {
   const config = {
     theme: 'system', layout: 'tv',
-    watchlist: [stock, { symbol: 'bj920001', name: '纬达光电' }, { symbol: 'sz000001', name: '平安银行' }],
+    watchlist: [stock, { symbol: 'sz000001', name: '平安银行' }],
     rules: [
       rule, { ...rule, id: '2', symbol: 'sh000001', kind: 'above', threshold: 3800 },
       { ...rule, id: '3', symbol: '*', kind: 'flow' },
@@ -37,7 +37,7 @@ test('invalid documents and malformed modules reject the whole import', () => {
     assert.throws(() => parseConfig(text), Error)
   }
   for (const invalid of [
-    { theme: 'constructor' }, { layout: 'wide' }, { watchlist: null }, { watchlist: [stock, stock] },
+    { theme: 'constructor' }, { layout: 'wide' }, { watchlist: null }, { watchlist: [stock, stock] }, { watchlist: [{ ...stock, symbol: 'bj920001' }] },
     { watchlist: [{ ...stock, symbol: 'sh600000&x' }] }, { watchlist: [{ ...stock, addedAt: 'bad' }] },
     { rules: [rule, rule] }, { rules: [null] }, { speech: { voice: true, speed: 3 } },
     { stockIndicators: { ma: 'false', bbi: true } },
