@@ -5,6 +5,7 @@ import json
 from ashboard.models import (
     BreadthIntraday,
     Candle,
+    EtfDay,
     MarketSnapshot,
     MarketUpdate,
     PriceIntraday,
@@ -18,6 +19,7 @@ def openapi_schema() -> dict:
         MarketSnapshot,
         MarketUpdate,
         Candle,
+        EtfDay,
         StockCandle,
         PriceIntraday,
         BreadthIntraday,
