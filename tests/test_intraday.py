@@ -7,8 +7,9 @@ from unittest.mock import patch
 from fastapi import HTTPException, Response
 from pydantic import MISSING
 
-from ashboard import app as api
 from ashboard import intraday
+from ashboard.api import charts as api
+from ashboard.app import events, snapshot
 from ashboard.models import (
     Breadth,
     BreadthIntraday,
@@ -63,11 +64,11 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(api.market, "snapshot", self.data))
 
     async def test_snapshot_and_stream_leave_series_to_dated_endpoint(self):
-        summary = await api.snapshot()
+        summary = await snapshot()
         self.assertEqual(summary.indexes[0].points, [])
         self.assertEqual(summary.breadth.points, [])
         self.assertTrue(summary.indexes[1].points)
-        stream = api.events()
+        stream = events()
         self.addAsyncCleanup(stream.aclose)
         raw_data = (await anext(stream)).raw_data
         assert raw_data is not None

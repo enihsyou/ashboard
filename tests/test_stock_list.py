@@ -7,7 +7,7 @@ from unittest.mock import patch
 from eltdx import TdxClient
 from fastapi import HTTPException
 
-from ashboard import app as dashboard
+from ashboard.api import stocks as dashboard
 from ashboard.sources.eltdx import EltdxSource
 
 

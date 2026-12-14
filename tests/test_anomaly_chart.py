@@ -8,7 +8,8 @@ from unittest.mock import patch
 from eltdx import TdxClient
 from fastapi import Response
 
-from ashboard import app as dashboard
+from ashboard.api import stocks as dashboard
+from ashboard.api.charts import intraday
 from ashboard.models import MarketSnapshot, PricePoint
 from ashboard.schedule import SHANGHAI
 from ashboard.sources.eltdx import EltdxSource
@@ -62,7 +63,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
 
     async def chart(self, symbol):
         response = Response()
-        chart = await dashboard.intraday(symbol, self.stamp.date(), response)
+        chart = await intraday(symbol, self.stamp.date(), response)
         points = chart.points
         self.assertEqual(response.headers["Cache-Control"], "private, max-age=30")
         self.assertEqual(points, [PricePoint(time="09:31", price=12, opening_price=11)])
@@ -70,10 +71,8 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stock_cursor_reuses_cached_points(self):
         day = self.stamp.date()
-        full = await dashboard.intraday("sh600000", day, Response())
-        delta = await dashboard.intraday(
-            "sh600000", day, Response(), cursor=full.cursor
-        )
+        full = await intraday("sh600000", day, Response())
+        delta = await intraday("sh600000", day, Response(), cursor=full.cursor)
         self.assertEqual(delta.replace_from, 0)
         self.assertEqual(delta.points, full.points)
         self.assertEqual(self.started.qsize(), 1)

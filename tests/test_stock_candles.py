@@ -6,7 +6,7 @@ from unittest.mock import patch
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
 
-from ashboard.app import stock_candles
+from ashboard.api.stocks import stock_candles
 
 
 class StockCandleTests(unittest.TestCase):
