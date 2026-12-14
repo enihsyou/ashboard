@@ -1,9 +1,11 @@
-import { useLayoutEffect, useRef } from 'react'
+import { Hdr } from '../hdr'
+import { use, useLayoutEffect, useRef } from 'react'
 import type { Quote } from '../contract'
 import { formatDelta, formatPrice, tone } from '../presentation'
 import { useNumberFlash } from '../use-number-flash'
 
 export function IndexQuote({ quote, fitPrice }: { quote?: Quote; fitPrice?: boolean }) {
+  const hdr = use(Hdr)
   const pointFigure = useRef<HTMLElement>(null)
   const price = quote?.price
   const displayed = formatPrice(price)
@@ -37,6 +39,7 @@ export function IndexQuote({ quote, fitPrice }: { quote?: Quote; fitPrice?: bool
 
   return (
     <div className={`index-meta ${tone(quote?.change_pct)}`} ref={numbers} data-ready={price != null}>
+      {hdr?.price && <span className="hdr-flash" aria-hidden="true" />}
       <strong className="index-price" ref={pointFigure}>{displayed}</strong>
       <span className="index-change">
         <span>{formatDelta(quote?.change_pct, '%')}</span>
