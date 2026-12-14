@@ -1,7 +1,7 @@
 FROM node:22-bookworm-slim AS frontend
 WORKDIR /build/web
-ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com \
-    pnpm_config_registry=https://registry.npmmirror.com
+ARG COREPACK_NPM_REGISTRY
+ARG pnpm_config_registry
 COPY web/package.json web/pnpm-lock.yaml ./
 RUN --mount=type=cache,target=/pnpm/store \
     --mount=type=cache,target=/root/.cache/node/corepack \
@@ -20,6 +20,9 @@ FROM python-base AS backend-build
 COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /usr/local/bin/uv
 ENV UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
+ARG UV_PROXY_INDEX
+ARG UV_PROXY_INDEX_MIRROR_PROXY_FOR
+ARG UV_PROXY_INDEX_MIRROR_ARTIFACT_BASE_URL
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
