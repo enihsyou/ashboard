@@ -116,6 +116,36 @@ class UnusualTests(unittest.TestCase):
         self.assertEqual(page.feed.status, "live")
         self.assertEqual(page.feed.as_of, now.replace(hour=9, minute=31))
 
+    def test_initial_window_reuses_last_block_and_only_fetches_older_rows(self):
+        now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+        rows = [
+            UnusualItem(i, 1, "600001", "测试", time(9, 30), "拉升", "", 0x1D)
+            for i in range(628)
+        ]
+        requests = []
+
+        def read(_client, market, start, count):
+            if market != 1:
+                return []
+            if count > 1:
+                requests.append((start, count))
+            return rows[start : start + count]
+
+        with patch("ashboard.sources.unusual.read_rows", side_effect=read):
+            for size in (628, 604):
+                with self.subTest(size=size):
+                    rows = rows[:size]
+                    requests.clear()
+                    page = EventWindow().read(
+                        Mock(spec=MacClient), now.date(), now, closed=False
+                    )
+                    self.assertEqual(len(page.items), 24)
+                    self.assertEqual(page.history_cursor, f"0,{size - 24}")
+                    self.assertEqual(
+                        requests,
+                        [(600, 600)] if size == 628 else [(600, 600), (552, 48)],
+                    )
+
     def test_burst_keeps_new_alerts_outside_the_display_page(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
         rows = [

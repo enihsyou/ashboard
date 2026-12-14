@@ -21,7 +21,8 @@ from ashboard.models import (
 from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
-from ashboard.sources.quotes import domestic_charts, rank_quotes
+from ashboard.sources.quotes import domestic_charts
+from ashboard.sources.rankings import rank_quotes
 from ashboard.sources.totals import MARKET_INDEXES, market_feed, percent_distribution
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -47,7 +48,7 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_auction_collects_breadth_before_match_and_publishes_for_today(self):
         source = EltdxSource()
-        source._market_history_loaded.set()
+        source._history.loaded.set()
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
             patch.object(
@@ -62,12 +63,12 @@ class MarketFeedTests(unittest.TestCase):
         ):
             collectors = source.collectors()
             clock.now.return_value = NOW.replace(hour=9, minute=15)
-            source._session = (NOW.date() - timedelta(days=1), None)
+            source._history.dates = (NOW.date() - timedelta(days=1), None)
             for name in ("breadth counts", "distribution"):
                 self.assertIsNone(collectors[name][1]())
             counts.assert_called_once()
             distribution.assert_called_once()
-            source._session = (NOW.date(), None)
+            source._history.dates = (NOW.date(), None)
             for hour, minute in ((9, 15), (9, 27), (10, 0)):
                 clock.now.return_value = NOW.replace(hour=hour, minute=minute)
                 for name in ("breadth counts", "distribution"):
@@ -85,8 +86,8 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_index_auction_only_publishes_matched_quotes_and_waits_for_all(self):
         source = EltdxSource()
-        source._market_history_loaded.set()
-        source._session = (NOW.date(), None)
+        source._history.loaded.set()
+        source._history.dates = (NOW.date(), None)
         rows = [
             SimpleNamespace(
                 full_code=symbol,
@@ -294,7 +295,7 @@ class MarketFeedTests(unittest.TestCase):
         source = EltdxSource()
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
-            patch.object(source, "_session_dates") as dates,
+            patch.object(source._history, "session_dates") as dates,
             patch("ashboard.sources.eltdx.domestic_charts", return_value=[]) as charts,
         ):
             for minute in (15, 25, 30):
@@ -441,7 +442,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             )
             await market._publish(source._market_history())
             auction.assert_called_with(MARKET_INDEXES[0], monday.date())
-            self.assertEqual(source._session_dates(), (monday.date(), NOW.date()))
+            self.assertEqual(
+                source._history.session_dates(), (monday.date(), NOW.date())
+            )
             self.assertEqual(market.snapshot.trade_date, "2026-12-14")
             self.assertEqual(market.snapshot.phase, "preopen")
             self.assertEqual(market.snapshot.turnover.points, [])

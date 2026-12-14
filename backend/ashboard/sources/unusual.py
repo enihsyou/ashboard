@@ -148,9 +148,17 @@ def stock_events(
 
 
 def stock_page(
-    client: MacClient, market: int, end: int, session: date
+    client: MacClient,
+    market: int,
+    end: int,
+    session: date,
+    *,
+    tail: Sequence[UnusualItem] = (),
 ) -> list[tuple[int, Anomaly]]:
-    stocks: list[tuple[int, Anomaly]] = []
+    # On initial load the final block is already available from the cursor search.
+    stocks = list(
+        islice(stock_events(tail, end, session, newest_first=True), HISTORY_PAGE_SIZE)
+    )
     while end and len(stocks) < HISTORY_PAGE_SIZE:
         start = max(0, end - HISTORY_PAGE_SIZE * 2)
         rows = read_rows(client, market, start, end - start)
@@ -230,7 +238,7 @@ class EventWindow:
                 state.last = rows[-1]
                 state.cursor = start + len(rows)
                 state.stocks.extend(
-                    reversed(stock_page(client, market, state.cursor, session))
+                    reversed(stock_page(client, market, start, session, tail=rows))
                 )
         self.markets[market] = state
         return state
