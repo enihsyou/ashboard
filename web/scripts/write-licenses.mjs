@@ -7,7 +7,6 @@ const reactDom = require.resolve('react-dom/package.json')
 const scheduler = createRequire(reactDom).resolve('scheduler/package.json')
 const licenses = [
   ['ashboard', new URL('../../LICENSE', import.meta.url)],
-  ['Brightpixels', join(dirname(require.resolve('brightpixels')), 'LICENSE.txt')],
   ['React', join(dirname(require.resolve('react/package.json')), 'LICENSE')],
   ['React DOM', join(dirname(reactDom), 'LICENSE')],
   ['Scheduler', join(dirname(scheduler), 'LICENSE')],

@@ -5,14 +5,14 @@ import { BreadthDistribution } from '../charts/BreadthChart'
 import type { Breadth } from '../contract'
 import { copy } from '../copy'
 import { formatInteger } from '../presentation'
-import { NumberFlash } from '../NumberFlash'
+import { RollingNumber } from '../RollingNumber'
 import { Empty, Panel } from './shared'
 
 function BreadthCount({ value, label, tone }: { value?: number | null; label: string; tone: string }) {
   const displayed = formatInteger(value)
   return (
     <span className={tone}>
-      <strong><NumberFlash value={value} displayed={displayed} />{displayed}</strong>
+      <strong><RollingNumber value={value} displayed={displayed} /></strong>
       <span>{label}</span>
     </span>
   )

@@ -1,4 +1,3 @@
-import { Hdr } from "../hdr";
 import { useInspection } from "./useInspection";
 import { use, useId, type ReactNode } from "react";
 import type { LoadState } from "../contract";
@@ -84,7 +83,6 @@ export function SeriesPlot<T extends TimedPoint>({
   detail,
 }: SeriesPlotProps<T>) {
   const { ref, width, height } = usePlotSize();
-  const hdr = use(Hdr);
   const extremeBackground = useId();
   const streamFailed = use(StreamFailed);
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
@@ -214,12 +212,6 @@ export function SeriesPlot<T extends TimedPoint>({
           </defs>}
           {bands?.map(({ start, end, count }) => {
             const bounds = { x: xPosition(start), y: top, width: xPosition(end) - xPosition(start), height: plotEnd - top };
-            // The sparkline uses a band as a minute cursor, independent of ETF activity.
-            if (hdr?.bands && !spark) {
-              return <foreignObject key={start} {...bounds}>
-                <div className="hdr-band" style={{ opacity: 1 - .65 ** count }} />
-              </foreignObject>;
-            }
             return <rect key={start} {...bounds} fill="var(--charts-amber)" opacity={.68 - .52 * .8 ** (count - 1)} />;
           })}
           {marketTime?.dimmed.map(([start, end]) => (
