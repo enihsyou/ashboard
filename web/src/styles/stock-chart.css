@@ -13,6 +13,9 @@
 
 .stock-name:hover { text-decoration: underline; text-underline-offset: 3px; }
 
+/* ss08 把名称里的 * 换成大号居中的星号，*ST 一眼可辨；数字的等宽由根节点的 tabular-nums 保持。 */
+.stock-name, .stock-name-text { font-feature-settings: 'ss08'; }
+
 .stock-chart {
   position: fixed;
   inset: auto;

@@ -110,7 +110,7 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
           {suggestions.map((stock) => (
             <li key={stock.symbol}>
               <button type="button" onClick={() => add(stock)}>
-                <span>{stock.name}</span><span>{stock.symbol.slice(2)}</span>
+                <span className="stock-name-text">{stock.name}</span><span>{stock.symbol.slice(2)}</span>
               </button>
             </li>
           ))}
