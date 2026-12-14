@@ -3,6 +3,11 @@ import { fetchJson } from './fetch-json.ts'
 
 export type WatchStock = { symbol: string; name: string; addedAt?: string }
 
+export function addWatchStock(stocks: WatchStock[], { symbol, name }: WatchStock) {
+  if (stocks.some(stock => stock.symbol === symbol)) return stocks
+  return [...stocks, { symbol, name, addedAt: new Date().toISOString() }]
+}
+
 const maxSuggestions = 8
 
 export function fetchStocks(signal?: AbortSignal, term = '', selectedCount = 0): Promise<WatchStock[]> {

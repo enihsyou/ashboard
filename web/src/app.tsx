@@ -20,6 +20,7 @@ import { MarketIndexes } from './panels/market-indexes'
 import { RankingsPanel } from './panels/rankings-panel'
 import { ShanghaiPanel } from './panels/shanghai-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
+import type { WatchStock } from './stock-catalog'
 import { preferences } from './preferences'
 import { useMarketStream } from './use-market-stream'
 
@@ -85,6 +86,12 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
 
   const anomalies = live?.anomalies.trade_date && live.anomalies.trade_date !== live.trade_date
     ? undefined : live?.anomalies
+  function changeWatchlist(stocks: WatchStock[]) {
+    const removed = watchlist.find(stock => !stocks.some(item => item.symbol === stock.symbol))
+    if (removed) alerts.configure({ rules: alerts.rules.filter(rule => rule.symbol !== removed.symbol) })
+    setWatchlist(stocks)
+  }
+
   const cards = {
     overview: (
       <div className="header-dock">
@@ -134,18 +141,15 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
         mutedAnomalies={new Set(alerts.rules.filter(rule => rule.kind === 'anomaly' && !rule.enabled).map(rule => rule.symbol))}
         sample={alerts.sample}
         onAlerts={setScope}
-        onWatchlistChange={stocks => {
-          const removed = watchlist.find(stock => !stocks.some(item => item.symbol === stock.symbol))
-          if (removed) alerts.configure({ rules: alerts.rules.filter(rule => rule.symbol !== removed.symbol) })
-          setWatchlist(stocks)
-        }}
+        onWatchlistChange={changeWatchlist}
       />
     ),
   }
 
   return (
     <DashboardPausedAt value={pause?.at}>
-      <StockCharts>
+      <StockCharts watchlist={watchlist} onChange={changeWatchlist}
+        hasRules={symbol => alerts.rules.some(rule => rule.symbol === symbol)}>
         <main className="dashboard-frame" data-layout={layout}>
           <StreamFailed value={displayedConnection === 'reconnecting'}>
             <div className="dashboard-grid">

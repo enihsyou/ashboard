@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fetchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
+import { addWatchStock, fetchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
 
 test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
@@ -40,4 +40,13 @@ test('catalog and fallback use the same endpoint with room for excluded stocks',
   await fetchStocks(signal)
   await fetchStocks(signal, '银行', 2)
   assert.deepEqual(requests, ['/api/stocks', '/api/stocks?q=银行&limit=10'])
+})
+
+test('quick add stores only stock fields and preserves existing watchlist entries', () => {
+  const stocks = [{ symbol: 'sh600000', name: '浦发银行' }]
+  const target = { symbol: 'sz000001', name: '平安银行', anchor: {}, x: 10, y: 20 }
+  const next = addWatchStock(stocks, target)
+  assert.deepEqual(next, [...stocks, { symbol: target.symbol, name: target.name, addedAt: next[1].addedAt }])
+  assert.ok(Number.isFinite(Date.parse(next[1].addedAt)))
+  assert.equal(addWatchStock(next, target), next)
 })

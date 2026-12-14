@@ -1,7 +1,7 @@
 import { StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
-import { fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../stock-catalog'
+import { addWatchStock, fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../stock-catalog'
 
 export type { WatchStock } from '../stock-catalog'
 
@@ -53,7 +53,7 @@ export function Watchlist({ stocks, mutedAnomalies, onChange, onAlerts }: {
   const suggestions = useMemo(() => term && rows ? stockSuggestions(rows, stocks, term) : [], [rows, stocks, term])
 
   function add(stock: WatchStock) {
-    onChange([...stocks, { ...stock, addedAt: new Date().toISOString() }])
+    onChange(addWatchStock(stocks, stock))
     setQuery('')
   }
 
