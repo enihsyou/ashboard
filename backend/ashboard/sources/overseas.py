@@ -1,21 +1,22 @@
-import gzip
-import json
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import datetime
 from functools import cached_property
+from http.client import HTTPException
 from math import isfinite
+from threading import Lock
 from typing import Any
-from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from ashboard.http import USER_AGENT
+from ashboard.http import get_json
 from ashboard.models import Feed, LoadState, PricePoint, Quote
 from ashboard.schedule import SESSIONS, SHANGHAI, quote_status
+from ashboard.sources import eastmoney
 from ashboard.sources.quotes import make_quote
 
 log = logging.getLogger(__name__)
+_apac_lock = Lock()
 TOKYO = ZoneInfo("Asia/Tokyo")
 SEOUL = ZoneInfo("Asia/Seoul")
 NAVER_CHART = "https://api.stock.naver.com/chart"
@@ -79,27 +80,13 @@ def _number(value: str | int | float | None) -> float | None:
     return amount if isfinite(amount) else None
 
 
-def _get_json(url: str) -> dict[str, Any]:
-    request = Request(
-        url,
-        headers={
-            "User-Agent": USER_AGENT,
-            "Accept": "application/json",
-            "Accept-Encoding": "gzip",
-        },
-    )
-    with urlopen(request, timeout=10) as response:
-        if response.headers.get("Content-Encoding") == "gzip":
-            with gzip.GzipFile(fileobj=response) as body:
-                return json.load(body)
-        return json.load(response)
-
-
 def _minute_quote(
     instrument: Instrument,
     scope: str,
     previous: float | None,
     rows: Iterable[tuple[datetime, float | None]],
+    *,
+    delayed: bool,
 ) -> Quote:
     prices = {stamp: price for stamp, price in rows if price is not None and price > 0}
     if not prices:
@@ -111,9 +98,7 @@ def _minute_quote(
         if stamp.date() == as_of.date()
     ]
     now = datetime.now(SHANGHAI)
-    status = quote_status(
-        now, as_of, SESSIONS[instrument.symbol], delayed=instrument is NIKKEI
-    )
+    status = quote_status(now, as_of, SESSIONS[instrument.symbol], delayed=delayed)
     return make_quote(
         Quote,
         instrument.symbol,
@@ -149,8 +134,21 @@ def _naver_rows(
 
 def read_apac_quote(symbol: str) -> Quote:
     instrument = INSTRUMENTS.get(symbol, TAIWAN)
+    # Keep the cooldown check and both HTTP sources in the same critical section.
+    with _apac_lock:
+        trends = eastmoney.read_trends(instrument.symbol)
+        if trends:
+            quote = _minute_quote(
+                instrument, "东方财富", trends.previous, trends.rows, delayed=False
+            )
+            quote.change, quote.change_pct = trends.change, trends.change_pct
+            return quote
+        return _fallback_quote(instrument)
+
+
+def _fallback_quote(instrument: Instrument) -> Quote:
     try:
-        data = _get_json(instrument.url)
+        data = get_json(instrument.url)
         if instrument is TAIWAN:
             if data["rtcode"] != "0000" or data["ch"] != "t00.tw":
                 return _empty_quote(instrument, "failed")
@@ -165,14 +163,17 @@ def read_apac_quote(symbol: str) -> Quote:
                     )
                     for row in data["ohlcArray"]
                 ),
+                delayed=True,
             )
         return _minute_quote(
             instrument,
             "NAVER 证券",
             _number(data.get("lastClosePrice")),
             _naver_rows(instrument, data),
+            delayed=True,
         )
     except (
+        HTTPException,
         OSError,
         EOFError,
         ValueError,

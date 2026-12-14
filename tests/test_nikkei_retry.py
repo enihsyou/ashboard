@@ -1,13 +1,44 @@
 import asyncio
 import unittest
+from datetime import datetime
 from unittest.mock import patch
 
 from ashboard.models import Feed, PricePoint, Quote
+from ashboard.schedule import SHANGHAI
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 
 
 class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
+    def test_both_sources_fail_after_live_quote(self):
+        source = EltdxSource()
+        read = source.collectors()["N225"][1]
+        data = {
+            "preClose": 100,
+            "decimal": 2,
+            "trends": ["2026-12-14 08:35,100,101,0,0,0,0,0"],
+        }
+        with (
+            patch("ashboard.sources.overseas.datetime", wraps=datetime) as clock,
+            patch(
+                "ashboard.sources.eastmoney.get_json",
+                side_effect=[{"rc": 0, "data": data}, {"rc": 102}],
+            ),
+            patch("ashboard.sources.overseas.get_json", side_effect=TimeoutError()),
+        ):
+            clock.now.return_value = datetime(2026, 12, 14, 8, 35, tzinfo=SHANGHAI)
+            first = read()
+            with self.assertLogs("ashboard.sources.overseas"):
+                second = read()
+        assert first and isinstance(first.apac, list)
+        assert second and isinstance(second.apac, list)
+        original, cached = first.apac[0], second.apac[0]
+        self.assertEqual(original.feed.status, "live")
+        self.assertEqual(cached.feed.status, "delayed")
+        self.assertEqual(cached.feed.scope, "东方财富")
+        self.assertEqual(cached.points, original.points)
+        self.assertEqual(cached.price, 101)
+
     async def test_closed_failure_retries_with_a_cached_ready_quote(self):
         stop = asyncio.Event()
         original = Quote(
