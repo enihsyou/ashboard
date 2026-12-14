@@ -68,6 +68,7 @@ const formatFlow = (value: number) =>
   `${formatSignedAmount(value, true)}${Math.abs(value) < 1e4 ? "元" : ""}`;
 
 export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
+  const [showOrders, setShowOrders] = useState(false);
   const fundingPoints = points.map((point, index): FundingPoint => {
     const previous = points[index - 1];
     if (!previous) {
@@ -84,12 +85,14 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
 
   return (
     <SeriesPlot
-      label="大盘资金净流入分时"
+      label={`大盘资金净流入分时，双击或按回车、空格${showOrders ? "隐藏" : "显示"}各档订单净流入曲线`}
+      onToggle={() => setShowOrders((current) => !current)}
       points={fundingPoints}
       session="mainland"
       reference={0}
       format={formatFlow}
-      series={fundingSeries}
+      series={showOrders ? fundingSeries : fundingSeries.slice(0, 1)}
+      tipSeries={fundingSeries}
       baselineBars={(point) => point.minuteChange}
       baselineBarFill={0.9}
       detail={(point) => [{
