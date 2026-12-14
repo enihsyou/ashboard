@@ -1,6 +1,8 @@
 import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
+import { createSimulation } from './simulated-market'
+import { SimulationControls } from './SimulationControls'
 import { ReplayControls } from './ReplayControls'
 import { replayEtfs, replayNotices, replaySnapshot, replayTimes } from './replay'
 import { Review } from './Review'
@@ -59,8 +61,8 @@ export function App({ slots = defaultSlots }: { slots?: Slots }) {
   </>
 }
 
-function Unavailable({ title }: { title: string }) {
-  return <Panel title={title}><div className="empty-state">{copy.status.historyUnavailable}</div></Panel>
+function Unavailable({ title, message = copy.status.historyUnavailable }: { title: string; message?: string }) {
+  return <Panel title={title}><div className="empty-state">{message}</div></Panel>
 }
 
 function usePreference<T>(preference: { read: () => T; write: (value: T) => void }) {
@@ -88,9 +90,10 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   const { snapshot: live, connection } = useMarketStream(!review)
   const [pause, setPause] = useState<{ at: number; etfs: EtfOverlay; snapshot: typeof live; connection: typeof connection }>()
   const [replay, setReplay] = useState<{ source: MarketSnapshot; times: string[]; data: EtfData }>()
+  const [simulation, setSimulation] = useState<MarketSnapshot>()
   const [frame, seek] = useState(0)
   const time = replay?.times[frame]
-  const snapshot = replay && time ? replaySnapshot(replay.source, time) : review ?? (pause ? pause.snapshot : live)
+  const snapshot = simulation ?? (replay && time ? replaySnapshot(replay.source, time) : review ?? (pause ? pause.snapshot : live))
   const displayedConnection = pause?.connection ?? connection
   const alerts = useAlerts(review ?? live, connection === 'connected', watchlist, hidden)
   const [transferring, setTransferring] = useState(false)
@@ -105,7 +108,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   const anomalies = events?.anomalies.trade_date && events.anomalies.trade_date !== events.trade_date
     ? undefined : events?.anomalies
   const etfs = replay && time ? replayEtfs(replay.data, alerts.rules, time) : pause?.etfs ?? alerts.etfs.events
-  const times = !replay && live?.trade_date === beijingDate.format() ? replayTimes(live) : []
+  const times = !simulation && !replay && live?.trade_date === beijingDate.format() ? replayTimes(live) : []
   function changeWatchlist(stocks: WatchStock[]) {
     const removed = watchlist.find(stock => !stocks.some(item => item.symbol === stock.symbol))
     if (removed) alerts.configure({ rules: alerts.rules.filter(rule => rule.symbol !== removed.symbol) })
@@ -124,7 +127,11 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
             seek(0)
             setReplay({ source: live, times, data: alerts.etfs.data ?? {} })
           } : undefined}
-          playback={replay && <ReplayControls times={replay.times} index={frame} seek={seek}
+          playback={simulation ? <span className="clock-display simulation-clock">
+            <strong>模拟分时</strong>
+            <time>{simulation.turnover.points.at(-1)?.time ?? '开盘前'}</time>
+            <button className="review-return" onClick={() => setSimulation(undefined)}>退出模拟</button>
+          </span> : replay && <ReplayControls times={replay.times} index={frame} seek={seek}
             onFrame={() => alerts.showToasts(replayNotices(etfs, replay.times[frame]!))}
             exit={() => setReplay(undefined)} />}
           onReview={onReview}
@@ -137,7 +144,11 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
           onTransfer={() => setTransferring(true)}
           developerMenu={<>
             <HdrMenu settings={hdr} supported={supported} onChange={setHdr} />
-            <DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items} />
+            <DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items}
+              onSimulateMarket={review || replay || simulation ? undefined : () => {
+                setPause(undefined)
+                setSimulation(createSimulation(beijingDate.format(), live))
+              }} />
           </>}
           theme={theme}
           onThemeChange={setTheme}
@@ -145,6 +156,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
           onLayoutChange={setLayout}
         />
         <MarketIndexes snapshot={snapshot} reviewing={!!review} indexes={indexes.slice(1)}
+          controls={simulation && <SimulationControls snapshot={simulation} onChange={setSimulation} />}
           onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))} />
       </div>
     ),
@@ -162,11 +174,14 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
       ? <Unavailable title={copy.breadth.title} />
       : <BreadthPanel data={snapshot?.breadth} showFlat={!review && !replay} />,
     funding: review ? <Unavailable title="大盘资金流向" /> : <FundingPanel data={snapshot?.funding} />,
-    rankings: review || replay ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
+    rankings: simulation ? <Unavailable title={copy.rates.title} message="模拟分时不含个股排行" />
+      : review || replay ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: review && !review.turnover.points.length
       ? <Unavailable title={copy.turnoverAndCapital.title} />
-      : <TurnoverPanel etfs={etfs} turnover={snapshot?.turnover} tradeDate={review ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
-    anomalies: review ? <Unavailable title={copy.anomalies.title} /> : (
+      : <TurnoverPanel etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}
+          tradeDate={review || simulation ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
+    anomalies: simulation ? <Unavailable title={copy.anomalies.title} message="模拟分时不含个股异动" />
+      : review ? <Unavailable title={copy.anomalies.title} /> : (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
         data={anomalies}
@@ -183,14 +198,14 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   }
 
   return (
-    <DashboardPausedAt value={replay ? Date.parse(snapshot!.generated_at) : pause?.at}>
+    <DashboardPausedAt value={simulation || replay ? Date.parse(snapshot!.generated_at) : pause?.at}>
       <StockCharts watchlist={watchlist} onChange={changeWatchlist}
         hasRules={symbol => alerts.rules.some(rule => rule.symbol === symbol)}>
         <Hdr value={activeHdr}>
           <main className="dashboard-frame" data-layout={layout} data-hdr={activeHdr?.gain} data-hdr-names={activeHdr?.names}
             style={activeHdr ? { '--hdr-gain': activeHdr.gain } as React.CSSProperties : undefined}>
-            <StreamFailed value={displayedConnection === 'reconnecting'}>
-              <div className="dashboard-grid">
+            <StreamFailed value={!simulation && displayedConnection === 'reconnecting'}>
+              <div className="dashboard-grid" key={simulation ? 'simulation' : 'market'}>
                 {Object.entries(slots).map(([slot, card]) => (
                   <div className="dashboard-card" id={card} key={card} style={{ gridArea: slot }}>
                     {cards[card]}
@@ -200,7 +215,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
             </StreamFailed>
           </main>
         </Hdr>
-        {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
+        {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
           history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       </StockCharts>
       {transferring && <ConfigDialog current={{

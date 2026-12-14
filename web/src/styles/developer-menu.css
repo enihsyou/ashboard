@@ -61,15 +61,19 @@
   font-weight: 550;
 }
 .developer-menu button:disabled { opacity: .5; cursor: default; box-shadow: none; }
-.developer-menu .developer-clear > button {
-  border-top: 1px solid var(--rule);
-  border-radius: 0;
-  margin-top: 14px;
-  padding: 12px 0 0;
-  background: transparent;
-  color: var(--muted);
+.developer-menu h3 { font-size: 13px; }
+.developer-action { padding-block: 8px; }
+.developer-action:last-child { margin-top: 14px; padding-bottom: 0; }
+.developer-action .simulate-market,
+.developer-action .developer-clear > button {
+  width: auto;
+  padding: 6px 10px;
+  font-size: 12px;
 }
-.developer-menu .developer-clear > button:hover { box-shadow: none; color: var(--ink); }
+.developer-action .simulate-market {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--accent);
+}
 
 .developer-metrics {
   border-top: 1px solid var(--rule);
@@ -85,7 +89,6 @@
 }
 
 .developer-metrics-heading { justify-content: space-between; }
-.developer-metrics-heading h3 { font-size: 13px; }
 .developer-scope { display: flex; gap: 2px; }
 .developer-menu .developer-scope button[aria-pressed=true] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
@@ -93,13 +96,12 @@
 }
 .developer-reset { --arrow: 40px; }
 .developer-clear .confirm-bubble {
-  inset: auto 0 calc(100% - 5px);
-  margin-inline: auto;
+  inset: auto 0 calc(100% + 9px) auto;
 }
 .developer-clear .confirm-bubble::before {
   top: auto;
   bottom: -6px;
-  right: 50%;
+  right: 40px;
   transform: translateX(50%) rotate(225deg);
 }
 .developer-menu .developer-reset > button,
@@ -168,3 +170,31 @@ summary.developer-metric::after {
   font-size: 20px;
   line-height: 1;
 }
+
+.simulation-clock {
+  font-size: clamp(12px, 6cqi, 15px);
+  white-space: nowrap;
+}
+
+.simulation-controls {
+  grid-template-columns: 1.2fr 1fr;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  font-size: clamp(12px, 1.5cqi, 14px);
+  color: var(--ink);
+}
+
+.simulation-controls button {
+  padding: 4px 0;
+  border: 0;
+  border-radius: 6px;
+  background: var(--surface-alt);
+  color: inherit;
+  cursor: pointer;
+}
+
+.simulation-controls .positive { color: var(--up); }
+.simulation-controls .negative { color: var(--down); }
+.simulation-controls button:enabled:hover { box-shadow: inset 0 0 0 1px currentColor; }
+.simulation-controls button:enabled:active { background: color-mix(in srgb, currentColor 14%, var(--surface)); }
+.simulation-controls button:disabled { opacity: .5; cursor: default; }

@@ -66,7 +66,7 @@
 }
 
 .index-tile h2 {
-  margin-bottom: 1px;
+  margin-bottom: 5px;
   font-size: 14px;
   font-weight: 530;
 }
@@ -85,7 +85,7 @@
 .index-tile .index-meta {
   flex-direction: column;
   align-items: flex-start;
-  gap: 2px;
+  gap: 5px;
 }
 
 .index-tile .index-price {
@@ -250,8 +250,7 @@
   }
 
   .rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *), .shanghai-funding,
-  .breadth-panel .primary-chart[data-ready='true'],
-  .index-meta[data-ready='true'], .breadth-summary strong[data-ready='true'] {
+  .breadth-panel .primary-chart[data-ready='true'] {
     animation: data-arrival 350ms ease-out;
   }
 

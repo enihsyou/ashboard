@@ -23,7 +23,7 @@ type Props = {
   onSend: (item: Simulation) => void
 }
 
-export function DeveloperMenu(props: Props) {
+export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimulateMarket?: () => void }) {
   const [open, setOpen] = useState(false)
   return <>
     <button className="developer-trigger" type="button" popoverTarget="developer-menu">开发模式</button>
@@ -33,18 +33,26 @@ export function DeveloperMenu(props: Props) {
         if (event.target === event.currentTarget) setOpen(event.newState === 'open')
       }}>
       <div className="developer-title">
-        <strong>模拟异动</strong>
+        <strong>开发模式</strong>
         <button type="button" popoverTarget="developer-menu" popoverTargetAction="hide" aria-label="关闭开发模式">×</button>
       </div>
       {open && <>
+        {onSimulateMarket && <div className="clock-voice developer-action">
+          <h3>分时模拟</h3>
+          <button type="button" className="simulate-market" onClick={onSimulateMarket}>开始模拟</button>
+        </div>}
+        <h3 className="clock-voice" id="anomaly-simulator-title">异动模拟</h3>
         <Simulator {...props} />
         <DeveloperDiagnostics />
-        <ConfirmButton className="developer-clear" question="清理本地行情缓存并刷新？"
-          note="清除行情快照和上日成交额，保留设置和生涯统计。" confirm="清理并刷新" onConfirm={() => {
-            // Clear after the market stream flushes its pending snapshot on pagehide.
-            window.addEventListener('pagehide', clearMarketCache, { once: true })
-            window.location.reload()
-          }}>清理本地缓存并刷新</ConfirmButton>
+        <div className="clock-voice developer-action">
+          <h3>本地行情缓存</h3>
+          <ConfirmButton className="developer-clear" question="清理本地行情缓存并刷新？"
+            note="清除行情快照和上日成交额，保留设置和生涯统计。" confirm="清理并刷新" onConfirm={() => {
+              // Clear after the market stream flushes its pending snapshot on pagehide.
+              window.addEventListener('pagehide', clearMarketCache, { once: true })
+              window.location.reload()
+            }}>清理并刷新</ConfirmButton>
+        </div>
       </>}
     </section>
   </>
@@ -98,7 +106,7 @@ function Simulator({ events, stocks, onSend }: Props) {
     }, 1000)
   }
 
-  return <form onSubmit={event => {
+  return <form className="clock-suboptions" aria-labelledby="anomaly-simulator-title" onSubmit={event => {
     event.preventDefault()
     if (!sending) send()
   }}>
@@ -136,7 +144,7 @@ function Simulator({ events, stocks, onSend }: Props) {
     </div>
     {tooLong && <small role="alert">股票名称和异动内容合计最多 {speechLimit - 1} 个字符</small>}
     <div className="developer-send">
-      <button type="submit" disabled={!ready || sending}>发送模拟异动</button>
+      <button type="submit" disabled={!ready || sending}>发送一次</button>
       <button type="button" disabled={!ready && !sending} onClick={burst}>{sending ? '停止连发' : '连发 3 次'}</button>
     </div>
   </form>

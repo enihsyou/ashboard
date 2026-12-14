@@ -1,15 +1,13 @@
-import { Hdr } from '../hdr'
-import { use, useLayoutEffect, useRef } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 import type { Quote } from '../contract'
 import { formatDelta, formatPrice, tone } from '../presentation'
-import { useNumberFlash } from '../use-number-flash'
+import { NumberFlash } from '../NumberFlash'
 
 export function IndexQuote({ quote, fitPrice }: { quote?: Quote; fitPrice?: boolean }) {
-  const hdr = use(Hdr)
   const pointFigure = useRef<HTMLElement>(null)
   const price = quote?.price
   const displayed = formatPrice(price)
-  const numbers = useNumberFlash<HTMLDivElement>(price, displayed, true)
+  const numbers = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
     const figure = pointFigure.current
@@ -35,12 +33,14 @@ export function IndexQuote({ quote, fitPrice }: { quote?: Quote; fitPrice?: bool
       document.fonts.removeEventListener('loadingdone', fit)
       figure.style.fontSize = ''
     }
-  }, [displayed, fitPrice, numbers])
+  }, [displayed, fitPrice])
 
   return (
-    <div className={`index-meta ${tone(quote?.change_pct)}`} ref={numbers} data-ready={price != null}>
-      {hdr?.price && <span className="hdr-flash" aria-hidden="true" />}
-      <strong className="index-price" ref={pointFigure}>{displayed}</strong>
+    <div className={`index-meta ${tone(quote?.change_pct)}`} ref={numbers}>
+      <strong className="index-price" ref={pointFigure}>
+        <NumberFlash key={quote?.symbol} value={price} displayed={displayed} directional />
+        {displayed}
+      </strong>
       <span className="index-change">
         <span>{formatDelta(quote?.change_pct, '%')}</span>
         {quote?.change != null && <span>{formatDelta(quote.change)}</span>}
