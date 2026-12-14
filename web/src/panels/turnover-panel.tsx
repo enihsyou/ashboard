@@ -6,7 +6,7 @@ import { DashboardPausedAt } from '../dashboard-pause'
 import { fetchJson } from '../fetch-json'
 import { readPrevious, savePrevious } from '../market-cache'
 import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
-import { forecastTurnover, turnoverChangePercent } from '../turnover'
+import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../turnover'
 import { useNumberFlash } from '../use-number-flash'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
@@ -45,13 +45,8 @@ export function TurnoverPanel({ turnover, tradeDate, phase }: {
     }
   }, [paused, tradeDate, previous?.date])
 
-  const points = new Map<string, TurnoverPoint>()
-  if (previous && previous.date === tradeDate) {
-    for (const point of previous.points) points.set(point.time, point)
-  }
-  for (const point of turnover?.points ?? []) {
-    points.set(point.time, { ...point, previous: point.previous ?? points.get(point.time)?.previous ?? null })
-  }
+  const previousPoints = previous && previous.date === tradeDate ? previous.points : []
+  const points = turnoverByTime(turnover?.points ?? [], previousPoints)
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast((point) => point.today != null)
   const forecast = forecastTurnover(phase, latest, points)
