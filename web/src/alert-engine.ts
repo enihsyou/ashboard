@@ -93,28 +93,36 @@ function measure(rule: Rule, state: State, elapsed: number, value: number, pct?:
   const start = Math.max(0, elapsed - rule.minutes * minute)
   while (samples[1] && samples[1].at <= start) samples.shift()
   const base = samples[0]!
-  const flow = rule.kind === 'flow'
-  // Cumulative inflow starts at zero. Prices start at the opening trade, never yesterday's close.
-  if (flow && !start) return elapsed ? value / 1e8 / (elapsed / minute) : 0
+  if (rule.kind === 'flow') {
+    // Cumulative inflow starts at zero. Prefer corrected history over a live sample.
+    if (!start) return elapsed ? value / 1e8 / (elapsed / minute) : 0
+    const before = historicalValue(history, start) ?? (base.at === start ? base.value : undefined)
+    if (before != null) return (value - before) / 1e8 / rule.minutes
+    return
+  }
+  const before = priceBaseline(history, start, base)
+  if (before != null) return (value - before) / before * 100
+}
+
+function historicalValue(history: History | undefined, start: number) {
+  const target = Math.floor(start / minute)
+  const point = history?.findLast(p => {
+    const clock = minuteOfDay(p.time)
+    return !onBreak(clock) && tradingMinute(clock) === target
+  })
+  if (point) return 'price' in point ? point.price : point.main_net
+}
+
+function priceBaseline(history: History | undefined, start: number, base: Sample) {
+  // Use the opening trade, then prefer sub-minute live samples to minute closes.
   const first = history?.[0]
-  let before: number | null | undefined
   if (!start && first && 'price' in first) {
-    before = first.opening_price ?? (first.time === '09:30' ? first.price : undefined)
+    if (first.opening_price != null) return first.opening_price
+    if (first.time === '09:30' && first.price != null) return first.price
   }
-  // A live sample preserves sub-minute timing. Funding history includes upstream corrections.
-  if (!flow && before == null && ((!start && base.at <= minute) ||
-      (base.at <= start && start - base.at < minute))) before = base.value
-  if (before == null && history) {
-    const target = Math.floor(start / minute)
-    const point = history.findLast(p => {
-      const clock = minuteOfDay(p.time)
-      return !onBreak(clock) && tradingMinute(clock) === target
-    })
-    if (point) before = 'price' in point ? point.price : point.main_net
-  }
-  if (flow && before == null && base.at === start) before = base.value
-  if (before == null) return
-  return flow ? (value - before) / 1e8 / rule.minutes : (value - before) / before * 100
+  if (!start && base.at <= minute) return base.value
+  if (base.at <= start && start - base.at < minute) return base.value
+  return historicalValue(history, start)
 }
 
 function thresholdDirection({ kind, threshold }: Rule, value: number): Direction | undefined {
@@ -199,6 +207,53 @@ export function previewRule(rule: Rule, points: { time: string; value: number; o
 
 type TimedNotice = { at: number; notice: Notice }
 
+type Observation = {
+  feed: Quote['feed']
+  current: number
+  points: History
+  quote?: Quote
+  name: string
+  stockSymbol?: string
+}
+
+function fundingObservation({ current, feed, points }: MarketSnapshot['funding']): Observation | undefined {
+  if (current?.main_net == null) return
+  return { feed, current: current.main_net, points, name: '大盘主力净流入' }
+}
+
+function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points']): Observation | undefined {
+  if (quote?.price == null || (stock != null && !quote.feed.as_of)) return
+  if ((rule.kind === 'gain' || rule.kind === 'loss') && quote.change_pct == null) return
+  return {
+    feed: quote.feed, current: quote.price, points: history ?? quote.points, quote,
+    name: stock ?? quote.name ?? rule.symbol, stockSymbol: stock == null ? undefined : rule.symbol,
+  }
+}
+
+function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number): TimedNotice | undefined {
+  const { feed, quote, current, points, stockSymbol, name } = observation
+  if (feed.status !== 'live' && feed.status !== 'partial') return
+  // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.
+  if (quote && quote === state.quote) return
+  const at = feed.as_of ? Date.parse(feed.as_of) : now
+  if (now - at > 2 * minute || (state.at != null && at <= state.at)) return
+  const clock = ((at + 8 * 3600_000) % 86_400_000) / minute
+  const elapsed = Math.round(tradingMinute(clock) * minute)
+  if (elapsed < 0 || onBreak(clock)) return
+
+  state.quote = quote
+  const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
+  // An index chart can arrive after the quote with the same timestamp.
+  const stock = stockSymbol != null
+  if (value == null && state.at == null && quote && !stock && !points?.length) return
+  const direction = trigger(rule, state, at, value)
+  if (!direction || value == null) return
+  return { at, notice: {
+    name, stockSymbol, direction, event: noticeEvent(rule, value, stock),
+    speech: spokenAlert(rule, name, direction, stock),
+  } }
+}
+
 export class AlertEngine {
   private date?: string
   private states = new Map<string, State>()
@@ -209,17 +264,9 @@ export class AlertEngine {
     history?: ReadonlyMap<string, Quote['points']>, hidden: readonly string[] = []): Notice[] {
     const { trade_date: date, anomalies } = snapshot
     if (!date || snapshot.phase !== 'open' || date !== this.date) {
-      if (date && date === this.date && snapshot.phase === 'break') {
-        const keep = new Set(rules.filter(rolling).map(rule => JSON.stringify(rule)))
-        for (const key of this.states.keys()) if (!keep.has(key)) this.states.delete(key)
-      } else {
-        this.states.clear()
-      }
-      this.date = date ?? undefined
-      this.seen.clear()
-      this.previous = undefined
-      if (!date || snapshot.phase !== 'open') return []
+      this.resetSession(snapshot, rules)
     }
+    if (!date || snapshot.phase !== 'open') return []
 
     const now = Date.parse(snapshot.generated_at)
     const names = new Map(watchlist.map(stock => [stock.symbol, stock.name]))
@@ -235,37 +282,28 @@ export class AlertEngine {
       const key = JSON.stringify(rule)
       const state: State = this.states.get(key) ?? { samples: [], last: {} }
       next.set(key, state)
-      const flow = rule.kind === 'flow'
-      const quote = prices.get(rule.symbol)
-      const feed = flow ? snapshot.funding.feed : quote?.feed
-      if (!feed || (feed.status !== 'live' && feed.status !== 'partial')) continue
-      // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.
-      if (!flow && quote === state.quote) continue
-      const at = feed.as_of ? Date.parse(feed.as_of) : now
-      if (now - at > 2 * minute || (state.at != null && at <= state.at)) continue
-      const stock = names.get(rule.symbol)
-      const current = flow ? snapshot.funding.current?.main_net : quote?.price
-      if (current == null || (stock != null && !feed.as_of)) continue
-      if ((rule.kind === 'gain' || rule.kind === 'loss') && quote?.change_pct == null) continue
-      const clock = ((at + 8 * 3600_000) % 86_400_000) / minute
-      const elapsed = Math.round(tradingMinute(clock) * minute)
-      if (elapsed < 0 || onBreak(clock)) continue
-      const points = flow ? snapshot.funding.points : history?.get(rule.symbol) ?? quote?.points
-      state.quote = quote
-      const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
-      // An index chart can arrive after the quote with the same timestamp.
-      if (value == null && state.at == null && !stock && !flow && !points?.length) continue
-      const direction = trigger(rule, state, at, value)
-      if (direction && value != null) {
-        const name = flow ? '大盘主力净流入' : stock ?? quote?.name ?? rule.symbol
-        notices.push({ at, notice: {
-          name, stockSymbol: stock == null ? undefined : rule.symbol,
-          event: noticeEvent(rule, value, stock != null), direction, speech: spokenAlert(rule, name, direction, stock != null),
-        } })
-      }
+      const observation = rule.kind === 'flow'
+        ? fundingObservation(snapshot.funding)
+        : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol))
+      if (!observation) continue
+      const event = evaluateObservation(rule, state, observation, now)
+      if (event) notices.push(event)
     }
     this.states = next
     return notices.sort((a, b) => a.at - b.at).map(event => event.notice)
+  }
+
+  private resetSession({ trade_date: date, phase }: MarketSnapshot, rules: Rule[]) {
+    // Only rolling windows span the lunch break.
+    if (date && date === this.date && phase === 'break') {
+      const keep = new Set(rules.filter(rolling).map(rule => JSON.stringify(rule)))
+      for (const key of this.states.keys()) if (!keep.has(key)) this.states.delete(key)
+    } else {
+      this.states.clear()
+    }
+    this.date = date ?? undefined
+    this.seen.clear()
+    this.previous = undefined
   }
 
   private collectAnomalies(anomalies: MarketSnapshot['anomalies'], date: string, now: number,
