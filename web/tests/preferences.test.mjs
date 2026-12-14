@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { etfRule } from '../src/etf.ts'
 import { preferences } from '../src/preferences.ts'
 
 test.beforeEach(t => {
@@ -18,6 +19,14 @@ test('speech defaults to enabled and respects a saved mute', () => {
   assert.equal(preferences.alerts.read([]).voice, true)
   preferences.alerts.write({ voice: false, speed: 1.25, rules: [] })
   assert.equal(preferences.alerts.read([]).voice, false)
+})
+
+test('stored ETF rules keep the global speech setting and drop individual mute flags', () => {
+  const rule = etfRule('sh510300', '沪深300ETF华泰柏瑞')
+  for (const voice of [true, false]) {
+    preferences.alerts.write({ voice, speed: 1.25, rules: [{ ...rule, enabled: false }] })
+    assert.deepEqual(preferences.alerts.read([]), { voice, speed: 1.25, rules: [rule] })
+  }
 })
 
 test('migrates a disabled global anomaly rule only to existing stocks without overrides', () => {

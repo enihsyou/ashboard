@@ -311,3 +311,22 @@ test('separate updates form a same-stock queue before the next anomaly clears it
   audio.onended()
   await Promise.all([first, fresh])
 })
+
+test('ETF episodes survive a new anomaly batch and queue independently', async t => {
+  const { requests, audio } = streamingBrowser(t)
+  const player = new SpeechPlayer()
+  const pending = [1, 2, 3, 4, 5].map(id => {
+    const play = player.play(id, '通知' + id, 1, id < 3 ? 'stock' : 'episode-' + id,
+      id < 3 ? { anomaly: true } : { retain: true })
+    requests.at(-1).enqueue(Uint8Array.of(id))
+    requests.at(-1).close()
+    return play
+  })
+  player.beginAnomalyBatch()
+  for (const id of [1, 3, 4, 5]) {
+    await tick()
+    assert.equal(player.current, id)
+    audio.onended()
+  }
+  await Promise.all(pending)
+})

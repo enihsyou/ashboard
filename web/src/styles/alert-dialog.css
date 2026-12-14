@@ -342,3 +342,43 @@
   .alert-dialog header:has(.alert-history-trigger) { padding-inline: 8px; gap: 3px; }
   .alert-dialog .alert-scopes:has(> :nth-child(3)) button { padding-inline: 5px; }
 }
+
+.etf-picker .alert-stock-picker { flex-basis: 13em; }
+.etf-picker input {
+  width: 100%;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: text;
+}
+.etf-picker .alert-stock-picker-list [role='option'] { grid-template-columns: minmax(0, 1fr) 7ch; }
+.etf-picker .alert-stock-picker-list [role='option']:has(small) { grid-template-columns: minmax(0, 1fr) 7ch auto; }
+.etf-picker ~ .alert-editor .alert-fields { margin-top: 10px; }
+.etf-plot { display: flex; height: 164px; margin-top: 10px; }
+.etf-plot > small { margin: auto; }
+.alert-dialog .etf-legend { margin-right: auto; color: var(--accent); }
+.etf-legend span { color: var(--warn); }
+.etf-rules {
+  display: grid;
+  grid-template-columns: minmax(3em, 1fr) max-content max-content max-content;
+  column-gap: clamp(4px, 2vw, 14px);
+  overflow-x: auto;
+  padding-inline: 4px;
+  margin-inline: -4px;
+}
+.etf-rules .alert-rule,
+.etf-rules .alert-card {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+  column-gap: inherit;
+  white-space: nowrap;
+}
+.etf-rules .alert-card { grid-column: 1 / 4; }
+.etf-rules strong { overflow: hidden; text-overflow: ellipsis; }
+.alert-dialog .alert-card[aria-pressed=true] { color: var(--accent); }
+@media (max-width: 500px) {
+  .alert-scopes:has(> :nth-child(4)) button { padding-inline: 4px; }
+  .alert-dialog header:has(.alert-scopes) { gap: 2px; padding-inline: 5px; }
+}

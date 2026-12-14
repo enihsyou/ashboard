@@ -1,5 +1,5 @@
 import { anomalyLabels } from './anomaly-types.ts'
-import type { Rule } from './alert-engine'
+import { normalizeRules, type Rule } from './alert-engine.ts'
 import type { Layout, Theme } from './panels/market-header'
 import type { WatchStock } from './stock-catalog'
 
@@ -82,7 +82,7 @@ export const preferences = {
               stockRules.push({ ...previousDefault, id: 'anomaly-' + symbol, symbol })
             }
           }
-          return { voice: saved.voice, speed: saved.speed, rules: stockRules }
+          return { voice: saved.voice, speed: saved.speed, rules: normalizeRules(stockRules) }
         }
       } catch {
         return defaultAlerts

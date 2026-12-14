@@ -3,16 +3,26 @@ import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
 import type { WatchStock } from './stock-catalog'
 
-export type Rule = {
+type BaseRule = {
   id: string
-  kind: 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
   symbol: string
   threshold: number
   minutes: number
-  enabled: boolean
   excludedTypes?: string[]
 }
+export type EtfRule = BaseRule & { kind: 'etf'; enabled?: never; name: string; multiplier: number }
+export type Rule = EtfRule | BaseRule & {
+  enabled: boolean
+  kind: 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
+}
+// Both local settings and imported backups may contain the old per-ETF speech flag.
+export function normalizeRules(rules: Rule[]) {
+  for (const rule of rules) if (rule.kind === 'etf') delete rule.enabled
+  return rules
+}
+
 export type Notice = {
+  episode?: string
   name: string
   stockSymbol?: string
   event: string
@@ -235,7 +245,7 @@ export class AlertEngine {
     for (const quote of quotes) if (names.has(quote.symbol)) prices.set(quote.symbol, quote)
     const next = new Map<string, State>()
     for (const rule of rules) {
-      if (!rule.enabled || rule.kind === 'anomaly') continue
+      if (rule.kind === 'etf' || !rule.enabled || rule.kind === 'anomaly') continue
       // Editing a threshold or re-enabling a rule starts a new baseline.
       const key = JSON.stringify(rule)
       const state: State = this.states.get(key) ?? { samples: [], last: {} }
