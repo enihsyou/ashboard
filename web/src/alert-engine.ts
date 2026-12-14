@@ -22,6 +22,7 @@ export function normalizeRules(rules: Rule[]) {
 }
 
 export type Notice = {
+  tag?: '回放' | '测试'
   episode?: string
   name: string
   stockSymbol?: string

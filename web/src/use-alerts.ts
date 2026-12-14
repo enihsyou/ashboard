@@ -39,10 +39,16 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   useEffect(() => { player.setSpeed(speed) }, [player, speed])
   useEffect(() => { if (!voice) player.stop() }, [player, voice])
 
-  function notify(notices: Notice[], audible = voice) {
-    if (!notices.length) return
+  function showToasts(notices: Notice[]) {
+    if (!notices.length) return []
     const incoming = notices.map(notice => ({ ...notice, id: ++sequence.current }))
     setToasts(items => [...items, ...incoming].slice(-toastLimit))
+    return incoming
+  }
+
+  function notify(notices: Notice[], audible = voice) {
+    const incoming = showToasts(notices)
+    if (!incoming.length) return
     const at = Date.now()
     latestHistory.current = recordAlerts(latestHistory.current, incoming, at)
     setAlertHistory(latestHistory.current)
@@ -127,7 +133,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     }
     setSample(item)
     const notice = anomalyNotice(item)
-    notify([{ ...notice, event: '测试，' + notice.event }], true)
+    notify([{ ...notice, tag: '测试' }], true)
   }
 
   useEffect(() => {
@@ -137,7 +143,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   }, [sample])
 
   return {
-    ...settings, etfs, toasts, simulate, sample, alertHistory,
+    ...settings, etfs, toasts, showToasts, simulate, sample, alertHistory,
     dismiss(id: number) {
       player.dismiss(id)
       setToasts(items => items.filter(item => item.id !== id))

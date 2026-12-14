@@ -1,15 +1,22 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 
-export function ReplayControls({ times, index, seek, exit }: {
+export function ReplayControls({ times, index, seek, onFrame, exit }: {
   times: string[]
   index: number
   seek: (index: number) => void
+  onFrame: () => void
   exit: () => void
 }) {
   const [running, setRunning] = useState(true)
   const [speed, setSpeed] = useState(1)
   const ended = index === times.length - 1
   const playing = running && !ended
+  // Scrubbing pauses playback. Resuming on the same frame must not repeat a notice.
+  const announce = useEffectEvent(() => {
+    if (running) onFrame()
+  })
+  useEffect(() => { announce() }, [index])
+
   useEffect(() => {
     if (!playing) return
     const timer = window.setTimeout(() => seek(index + 1), 1000 / speed)

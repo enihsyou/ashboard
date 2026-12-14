@@ -27,6 +27,13 @@ test('restores the latest visible toast text first with only stocks linked', () 
   assert.equal(anomalyNotice({ symbol: 'test', name: '自定义', label: '快涨' }).stockSymbol, undefined)
 })
 
+test('simulation tags stay out of the toast body but identify tests in history', () => {
+  const simulated = { ...stock, tag: '测试' }
+  assert.equal(noticeText(simulated), '平安银行，快速拉升')
+  recordAlerts([], [simulated], at)
+  assert.equal(noticeText(readAlertHistory()[0]), '平安银行，测试，快速拉升')
+})
+
 test('marks only the spoken event even after more alerts arrive and history reloads', () => {
   const batch = recordAlerts([], [stock, { ...stock, id: 2 }], at)
   const rows = recordAlerts(batch, [stock], at + 1)

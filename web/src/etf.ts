@@ -111,6 +111,14 @@ export function overlay(rules: EtfRule[], data: EtfData) {
 
 export type EtfOverlay = ReturnType<typeof overlay>
 
+export function etfNotice(rule: EtfRule, point: Window): Notice {
+  return {
+    name: rule.name, direction: 'neutral',
+    event: '近' + rule.minutes + '分钟成交' + (point.amount / 1e8).toFixed(2) + '亿元，' + ratioLabel(point),
+    speech: ([...rule.name].length <= 15 ? rule.name : rule.symbol.slice(2)) + '，明显放量',
+  }
+}
+
 export class EtfAnnouncements {
   private seen = new Map<string, number>()
 
@@ -131,9 +139,8 @@ export class EtfAnnouncements {
       const age = now - Date.parse(date + 'T' + episode.end.time + ':00+08:00')
       if (age < 0 || age >= 60_000) continue
       notices.push({
-        episode: date + rule.symbol + episode.start.time, name: rule.name, direction: 'neutral',
-        event: '近' + rule.minutes + '分钟成交' + (episode.end.amount / 1e8).toFixed(2) + '亿元，' + ratioLabel(episode.end),
-        speech: ([...rule.name].length <= 15 ? rule.name : rule.symbol.slice(2)) + '，明显放量',
+        ...etfNotice(rule, episode.start),
+        episode: date + rule.symbol + episode.start.time,
       })
     }
     this.seen = next
