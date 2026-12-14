@@ -1,3 +1,9 @@
+.index-switch {
+  user-select: none;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
 .index-carousel {
   user-select: none;
   touch-action: pan-y pinch-zoom;
@@ -147,25 +153,25 @@
   border-radius: 4px;
 }
 
-.panel-shanghai .panel-title {
+.panel-main-index .panel-title {
   justify-content: flex-start;
   flex-wrap: wrap;
   gap: 2px 10px;
   margin-bottom: 3px;
 }
 
-.panel-shanghai .index-meta {
+.panel-main-index .index-meta {
   flex-direction: row;
   align-items: baseline;
   gap: 7px;
 }
 
-.panel-shanghai .index-price {
+.panel-main-index .index-price {
   font-size: clamp(23px, 1.55vw, 32px);
   font-weight: 650;
 }
 
-.panel-shanghai .index-change {
+.panel-main-index .index-change {
   font-size: 14px;
   font-weight: 550;
 }

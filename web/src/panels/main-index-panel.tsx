@@ -1,7 +1,6 @@
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { ShanghaiFunding, PricePoint, Quote } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
-import { shanghai } from '../index-catalog'
 import { copy } from '../copy'
 import { IndexQuote } from './index-quote'
 import { Panel } from './shared'
@@ -22,7 +21,8 @@ const leadingSeries: Series<PricePoint> = {
 
 const momentum = (point: PricePoint) => point.momentum
 
-export function ShanghaiPanel({ quote, funding, reviewing }: {
+export function MainIndexPanel({ name, quote, funding, reviewing }: {
+  name: string
   reviewing: boolean
   quote?: Quote
   funding?: ShanghaiFunding | null
@@ -39,9 +39,9 @@ export function ShanghaiPanel({ quote, funding, reviewing }: {
 
   return (
     <Panel
-      title={shanghai.name}
+      title={name}
       delayAsOf={oldestQuoteTimestamp(quote)}
-      className="panel-shanghai"
+      className="panel-main-index"
       headerEnd={<>
         <IndexQuote quote={quote} />
         {flowFigures.some(({ value }) => value != null) && (
@@ -59,7 +59,7 @@ export function ShanghaiPanel({ quote, funding, reviewing }: {
       {reviewing && !points.length
         ? <div className="empty-state">{copy.status.historyUnavailable}</div>
         : <SeriesPlot
-            label={shanghai.name + '分时'}
+            label={name + '分时'}
             points={points}
             chartState={quote?.chart_state ?? 'loading'}
             session="mainland"

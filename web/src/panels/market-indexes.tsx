@@ -1,4 +1,4 @@
-import { secondaryIndexes } from '../index-catalog'
+import type { mainlandIndexes } from '../index-catalog'
 import { copy } from '../copy'
 import { QuoteSparkline } from '../charts'
 import type { MarketSnapshot } from '../contract'
@@ -7,14 +7,24 @@ import { DelayClock } from './delay-clock'
 import { IndexQuote } from './index-quote'
 import { OverseasCarousel } from './overseas-carousel'
 
-export function MarketIndexes({ snapshot, reviewing }: { reviewing?: boolean; snapshot?: MarketSnapshot }) {
+export function MarketIndexes({ snapshot, reviewing, indexes, onSelect }: {
+  reviewing?: boolean
+  snapshot?: MarketSnapshot
+  indexes: typeof mainlandIndexes
+  onSelect: (position: number) => void
+}) {
   return (
     <section className="index-grid" aria-label="核心指数">
-      {secondaryIndexes.map(({ symbol, name }) => {
+      {indexes.map(({ symbol, name }, position) => {
         const quote = snapshot?.indexes.find((quote) => quote.symbol === symbol)
         const asOf = oldestQuoteTimestamp(quote)
         return (
-          <article className="index-tile" key={symbol}>
+          <article className="index-tile index-switch" key={symbol}
+            title={`双击将${name}切换到主图`}
+            onDoubleClick={() => onSelect(position)}
+            onKeyDown={event => {
+              if (event.key === 'Enter') onSelect(position)
+            }}>
             <div>
               <h2>{name}{asOf && <DelayClock asOf={asOf} />}</h2>
               <IndexQuote quote={quote} fitPrice />

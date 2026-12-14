@@ -50,7 +50,7 @@ export async function capture(page, url, output, node) {
     await page.waitForFunction(() => {
       const list = document.querySelector('.anomaly-list')
       if (!list || !document.querySelector('.turnover-comparison')) return false
-      if (!document.querySelector('.panel-shanghai .charts-series') ||
+      if (!document.querySelector('.panel-main-index .charts-series') ||
           !document.querySelector('.funding-panel .charts-series') ||
           !document.querySelector('.turnover-panel .charts-series')) return false
       const bottom = list.getBoundingClientRect().bottom
