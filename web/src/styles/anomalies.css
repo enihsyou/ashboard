@@ -15,7 +15,7 @@
 
 .anomaly-list li {
   display: grid;
-  grid-template-columns: max-content minmax(0, 4.25em) minmax(0, 1fr) 7ch clamp(5em, 24%, 7em);
+  grid-template-columns: max-content minmax(0, 5.25em) minmax(0, 1fr) 7ch clamp(5em, 24%, 7em);
   align-items: center;
   column-gap: 4px;
   min-height: clamp(23px, 5.4svh, 33px);

@@ -4,6 +4,7 @@ import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'
 import { use, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
+import { usePlotSize } from '../charts/usePlotSize'
 import type { Anomalies, Anomaly, MarketSnapshot, PriceIntraday } from '../contract'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
@@ -18,6 +19,8 @@ import { Watchlist, type WatchStock } from './watchlist'
 
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
 const pendingCharts = new Map<string, Promise<PriceIntraday | undefined>>()
+// 窄于这个宽度的分时小图读不出形状，不显示也不请求。
+const minSparklineWidth = 24
 
 function loadChart(symbol: string, day: string, previous?: PriceIntraday) {
   const url = day + symbol
@@ -41,13 +44,14 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
   phase?: MarketSnapshot['phase']
   paused: boolean
 }) {
-  const container = useRef<HTMLDivElement>(null)
+  const { ref: container, width } = usePlotSize()
   const baseline = useRef<PriceIntraday | undefined>(undefined)
   const [history, setHistory] = useState<PriceIntraday['points'] | null>()
   const state = Array.isArray(history) ? 'ready' : history === null ? 'failed' : 'loading'
+  const narrow = width < minSparklineWidth
 
   useLayoutEffect(() => {
-    if (paused || !container.current || !tradeDate) return
+    if (paused || narrow || !container.current || !tradeDate) return
     let active = true
     let timer: number | undefined
     const refresh = () => {
@@ -69,14 +73,14 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
       window.clearInterval(timer)
       observer.disconnect()
     }
-  }, [paused, phase, symbol, tradeDate])
+  }, [paused, phase, symbol, tradeDate, narrow, container])
 
   return (
     <div ref={container} className="anomaly-chart">
-      {history?.length
+      {!narrow && (history?.length
         ? <Sparkline points={history} previousClose={previousClose}
             label={`${name}分时`} compact session="mainland" />
-        : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>}
+        : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
     </div>
   )
 }
