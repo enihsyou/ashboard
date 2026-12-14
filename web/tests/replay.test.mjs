@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { etfRule } from '../src/etf.ts'
-import { replayEtfs, replayNotices, replaySnapshot, replayTimes } from '../src/replay.ts'
+import { canReplay, replayEtfs, replayNotices, replaySnapshot, replayTimes } from '../src/replay.ts'
 
 const points = [{ time: '09:31', price: 102 }, { time: '11:30', price: 99 }, { time: '13:01', price: 104 }]
 const source = {
@@ -64,4 +64,10 @@ test('playback shows each ETF once per episode, including simultaneous starts an
   assert.deepEqual(notices('09:34'), [])
   assert.equal(notices('09:38').length, 2)
   assert.deepEqual(notices('09:33'), first)
+})
+
+test('replay availability requires distinct trading minutes and stops after the second', () => {
+  const one = { ...source, indexes: [], funding: { points: [] } }
+  assert.equal(canReplay(one), false)
+  assert.equal(canReplay({ ...source, get funding() { return { get points() { throw Error('unneeded') } } } }), true)
 })

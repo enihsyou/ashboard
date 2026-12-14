@@ -3,17 +3,28 @@ import { etfNotice, etfTime, overlay, type EtfData, type EtfOverlay } from './et
 import type { Rule } from './alert-engine'
 import { mainlandIndexes } from './index-catalog.ts'
 
-export function replayTimes(source: MarketSnapshot) {
-  const minutes = new Set<string>()
+function* replayMinutes(source: MarketSnapshot) {
   const mainland = source.indexes.filter(q => mainlandIndexes.some(index => index.symbol === q.symbol))
   for (const series of [...mainland, source.breadth, source.funding, source.turnover]) {
     for (const point of series.points) {
       if ('today' in point && point.today == null) continue
       const time = 'today' in point && point.time === '13:00' ? '11:30' : point.time
-      if ((time >= '09:30' && time <= '11:30') || (time > '13:00' && time <= '15:00')) minutes.add(time)
+      if ((time >= '09:30' && time <= '11:30') || (time > '13:00' && time <= '15:00')) yield time
     }
   }
-  return [...minutes].sort()
+}
+
+export function canReplay(source: MarketSnapshot) {
+  let first: string | undefined
+  for (const minute of replayMinutes(source)) {
+    first ??= minute
+    if (minute !== first) return true
+  }
+  return false
+}
+
+export function replayTimes(source: MarketSnapshot) {
+  return [...new Set(replayMinutes(source))].sort()
 }
 
 export function replaySnapshot(source: MarketSnapshot, time: string): MarketSnapshot {
