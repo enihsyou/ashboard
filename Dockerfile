@@ -34,7 +34,8 @@ WORKDIR /app
 COPY --from=backend-build /app/.venv ./.venv
 COPY --from=frontend /build/web/dist ./web/dist
 ENV ASHBOARD_WEB_DIST=/app/web/dist \
-    ASHBOARD_CACHE_DIR=/data/ashboard-cache
+    ASHBOARD_CACHE_DIR=/data/ashboard-cache \
+    TZ=Asia/Shanghai
 VOLUME /data
 EXPOSE 8000
 CMD ["/app/.venv/bin/uvicorn", "ashboard.app:app", "--host", "0.0.0.0", "--port", "8000"]
