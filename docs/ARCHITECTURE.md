@@ -4,7 +4,7 @@
 
 - 通达信行情通过 [eltdx](https://github.com/electkismet/eltdx) 采集，覆盖沪深京市场行情、核心指数和异动。恒生科技指数的报价和 1 分钟 K 线来自通达信经典扩展行情的 `27 / HZ5017`。
 - 大盘主力资金流由后端直接向牛股王采集，同一交易日暂时取数失败时，保留内存中最近一次成功读取的曲线。参考 [牛股王主力资金流向](https://skillhub.360.com/skills/main-capital-flow-direction)，其公开说明未细分资金覆盖范围。
-- 海外轮播包含恒生科技、日经 225、韩国 KOSPI 和台湾加权。日经 225 和韩国 KOSPI 直接读取 NAVER 证券图表接口，台湾加权直接读取台湾证交所 MIS。后端将分时时间转为北京时间，浏览器通过同源 SSE 接收。（[NAVER 日经 225](https://api.stock.naver.com/chart/foreign/index/.N225?periodType=day) · [NAVER KOSPI](https://api.stock.naver.com/chart/domestic/index/KOSPI?periodType=day) · [台湾证交所 MIS](https://mis.twse.com.tw/stock/api/getChartOhlcStatis.jsp?ex=tse&ch=t00.tw)）
+- 海外轮播包含恒生科技、日经 225、韩国 KOSPI 和台湾加权。后三项优先读取东方财富 `trends2` 分时，用最新有效分钟的收盘价和昨收计算涨跌。东财不可用时，日经 225 和韩国 KOSPI 回退到 NAVER 证券图表接口，台湾加权回退到台湾证交所 MIS，盘中均标记为延迟。后端将分时时间转为北京时间，浏览器通过同源 SSE 接收。（[NAVER 日经 225](https://api.stock.naver.com/chart/foreign/index/.N225?periodType=day) · [NAVER KOSPI](https://api.stock.naver.com/chart/domestic/index/KOSPI?periodType=day) · [台湾证交所 MIS](https://mis.twse.com.tw/stock/api/getChartOhlcStatis.jsp?ex=tse&ch=t00.tw)）
 - 部分通达信协议解析参考 [gotdx](https://github.com/bensema/gotdx/blob/c01a48c3d3da60c1242b8a6ef86c72e018ac5483/proto/get_unusual.go#L239-L243)，包括按报文中涨跌值的符号区分「盘中强势」和「盘中弱势」。
 
 项目的 MIT 许可适用于 ashboard 自身的代码。第三方依赖和行情数据各有使用条件，向他人提供行情前请确认数据源的授权范围。
@@ -21,7 +21,7 @@ A 股指数在交易时段使用通达信 `0x0547` 订阅报价。激活时读�
 
 大盘、国内指数和恒生科技的分钟 K 线首次读取完整窗口，同日后续只读取交易分钟缺口，并覆盖可能仍在变化的末尾 K 线。累计成交额的上一交易日数据由浏览器通过 `/api/turnover/{trade_date}/previous` 独立请求，后端按交易日缓存。今日曲线和上一交易日曲线各自在收到数据后渐入。日经 225、韩国 KOSPI 和台湾加权分时使用上游的整段响应，上证领先和分时动量也通过独立接口全量读取。
 
-恒生科技由后端每 5 秒独立采集。日经 225、韩国 KOSPI 和台湾加权在各自交易时段内每 60 秒采集一次，分时响应同时提供昨收。单次请求失败时使用最近一次成功的行情，下一轮再请求。上述网页行情接口没有查到公开的官方请求配额，60 秒是项目的轮询间隔。[NAVER 日经 225 元数据](https://api.stock.naver.com/index/.N225/basic) 将日经 225 标记为延时 15 分钟。
+恒生科技由后端每 5 秒独立采集。日经 225、韩国 KOSPI 和台湾加权在各自交易时段内每 60 秒采集一次，三个指数的主备请求全局串行，单次超时 10 秒。东财断连或超时后，三个指数共用 5 分钟冷却期，期间直接请求备用源。主备均失败时保留最近一次成功的行情。上述网页行情接口没有查到公开的官方请求配额，60 秒是项目的轮询间隔。[NAVER 日经 225 元数据](https://api.stock.naver.com/index/.N225/basic) 将日经 225 标记为延时 15 分钟。
 
 服务启动时在后台预热，每个采集任务尝试读取一次；预热期间接入的 `/api/events` SSE 客户端共享同一组采集任务。预热结束且没有客户端时停止采集，之后首个客户端接入时恢复采集。最后一个客户端断开后停止派发读取，已派发的同步读取可以完成。客户端重连后先收到内存快照。上一轮同步读取结束后，服务端恢复采集，并通过 `update` 事件推送刷新结果。
 

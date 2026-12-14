@@ -3,10 +3,31 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from ashboard.schedule import SHANGHAI
+from ashboard.sources.eastmoney import Trends
 from ashboard.sources.overseas import read_apac_quote
 
 
 class OverseasTests(TestCase):
+    def setUp(self) -> None:
+        clock = self.enterContext(
+            patch("ashboard.sources.overseas.datetime", wraps=datetime)
+        )
+        clock.now.return_value = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
+        self.primary = self.enterContext(
+            patch("ashboard.sources.eastmoney.read_trends", return_value=None)
+        )
+
+    def test_eastmoney_live_without_fallback(self) -> None:
+        stamp = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
+        self.primary.return_value = Trends(100, [(stamp, 102)], 2, 2)
+        with patch("ashboard.sources.overseas.get_json") as fallback:
+            for symbol in ("N225", "KS11", "TWII"):
+                quote = read_apac_quote(symbol)
+                self.assertEqual(quote.feed.scope, "东方财富")
+                self.assertEqual(quote.feed.status, "live")
+                self.assertEqual(quote.price, 102)
+            fallback.assert_not_called()
+
     def test_nikkei_keeps_session_endpoints_and_latest_day(self) -> None:
         data = {
             "lastClosePrice": "100",
@@ -22,8 +43,10 @@ class OverseasTests(TestCase):
                 ]
             ],
         }
-        with patch("ashboard.sources.overseas._get_json", return_value=data):
+        with patch("ashboard.sources.overseas.get_json", return_value=data):
             quote = read_apac_quote("N225")
+        self.assertEqual(quote.feed.scope, "NAVER 证券")
+        self.assertEqual(quote.feed.status, "delayed")
         self.assertEqual(quote.sessions, [(480, 630), (690, 870)])
         self.assertEqual(
             [(p.time, p.price) for p in quote.points], [("10:30", 101), ("11:30", 105)]
@@ -32,34 +55,38 @@ class OverseasTests(TestCase):
 
     def test_kospi_has_no_lunch_break(self) -> None:
         data = {
-            "priceInfos": [{"localDateTime": "20261211120000", "currentPrice": 102}]
+            "priceInfos": [{"localDateTime": "20261211110000", "currentPrice": 102}]
         }
-        with patch("ashboard.sources.overseas._get_json", return_value=data):
+        with patch("ashboard.sources.overseas.get_json", return_value=data):
             quote = read_apac_quote("KS11")
-        self.assertEqual(quote.points[0].time, "11:00")
+        self.assertEqual(quote.feed.scope, "NAVER 证券")
+        self.assertEqual(quote.feed.status, "delayed")
+        self.assertEqual(quote.points[0].time, "10:00")
         self.assertEqual(quote.sessions, [(480, 870)])
 
     def test_twse_milliseconds_and_previous_close(self) -> None:
-        stamp = datetime(2026, 12, 11, 13, 30, tzinfo=SHANGHAI)
+        stamp = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
         data = {
             "rtcode": "0000",
             "ch": "t00.tw",
             "infoArray": [{"y": "200"}],
             "ohlcArray": [{"t": int(stamp.timestamp() * 1000), "c": "201"}],
         }
-        with patch("ashboard.sources.overseas._get_json", return_value=data):
+        with patch("ashboard.sources.overseas.get_json", return_value=data):
             quote = read_apac_quote("TWII")
-        self.assertEqual(quote.points[0].time, "13:30")
+        self.assertEqual(quote.feed.scope, "台湾证交所 MIS")
+        self.assertEqual(quote.feed.status, "delayed")
+        self.assertEqual(quote.points[0].time, "10:00")
         self.assertEqual(quote.change, 1)
         self.assertEqual(quote.sessions, [(540, 810)])
 
     def test_empty_data_and_bad_response_are_distinct(self) -> None:
         with patch(
-            "ashboard.sources.overseas._get_json", return_value={"priceInfos": []}
+            "ashboard.sources.overseas.get_json", return_value={"priceInfos": []}
         ):
             self.assertEqual(read_apac_quote("KS11").chart_state, "ready")
         with (
-            patch("ashboard.sources.overseas._get_json", return_value={}),
+            patch("ashboard.sources.overseas.get_json", return_value={}),
             self.assertLogs("ashboard.sources.overseas"),
         ):
             for symbol in ("KS11", "TWII"):
