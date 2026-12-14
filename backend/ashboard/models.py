@@ -28,6 +28,18 @@ class StockCandle(Candle):
     amount: float
 
 
+class EtfMinute(ResponseModel):
+    index: int
+    price: float
+    volume_lots: float
+    amount: float
+
+
+class EtfDay(ResponseModel):
+    points: list[EtfMinute]
+    means: list[float]
+
+
 class Feed(ResponseModel):
     status: Availability = "loading"
     scope: str | None = None

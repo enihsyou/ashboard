@@ -690,6 +690,24 @@ export interface components {
             /** Close */
             close: number;
         };
+        /** EtfMinute */
+        EtfMinute: {
+            /** Index */
+            index: number;
+            /** Price */
+            price: number;
+            /** Volume Lots */
+            volume_lots: number;
+            /** Amount */
+            amount: number;
+        };
+        /** EtfDay */
+        EtfDay: {
+            /** Points */
+            points: components["schemas"]["EtfMinute"][];
+            /** Means */
+            means: number[];
+        };
         /** StockCandle */
         StockCandle: {
             /**
@@ -823,6 +841,8 @@ export type BreadthCounts = components["schemas"]["BreadthCounts"];
 export type BreadthDistribution = components["schemas"]["BreadthDistribution"];
 export type MarketUpdate = components["schemas"]["MarketUpdate"];
 export type Candle = components["schemas"]["Candle"];
+export type EtfMinute = components["schemas"]["EtfMinute"];
+export type EtfDay = components["schemas"]["EtfDay"];
 export type StockCandle = components["schemas"]["StockCandle"];
 export type PriceIntraday = components["schemas"]["PriceIntraday"];
 export type BreadthIntraday = components["schemas"]["BreadthIntraday"];

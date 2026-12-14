@@ -31,6 +31,7 @@ from ashboard.models import (
     Anomalies,
     BreadthIntraday,
     Candle,
+    EtfDay,
     MarketSnapshot,
     PriceIntraday,
     PricePoint,
@@ -43,6 +44,7 @@ from ashboard.service import MarketService
 from ashboard.sources.anomaly_quotes import EXCHANGES
 from ashboard.sources.clients import tdx_client
 from ashboard.sources.eltdx import EltdxSource
+from ashboard.sources.etf import catalog, etf_days
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
 from ashboard.sources.review import candles
 from ashboard.sources.unusual import MAX_OFFSET
@@ -130,6 +132,31 @@ async def review_snapshot(trade_date: date, response: Response) -> MarketSnapsho
         "private, max-age=3600" if complete(result) else "no-store"
     )
     return summary(result)
+
+
+@app.get("/api/etfs")
+def etfs() -> dict[str, str]:
+    try:
+        return catalog()
+    except (EltdxError, OSError) as error:
+        raise HTTPException(status_code=503) from error
+
+
+@app.get("/api/etfs/{trade_date}")
+def etf_intraday(
+    trade_date: date,
+    symbols: Annotated[
+        str, Query(max_length=576, pattern=r"^(sh|sz)[0-9]{6}(,(sh|sz)[0-9]{6})*$")
+    ],
+) -> dict[str, EtfDay]:
+    try:
+        return etf_days(
+            trade_date,
+            symbols.split(","),
+            market.snapshot.trade_date != trade_date.isoformat(),
+        )
+    except (EltdxError, OSError) as error:
+        raise HTTPException(status_code=503) from error
 
 
 @app.get("/api/stocks")
