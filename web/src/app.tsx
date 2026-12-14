@@ -9,6 +9,7 @@ import { AlertDialog } from './AlertDialog'
 import { ConfigDialog } from './ConfigDialog'
 import { AlertStack } from './AlertStack'
 import './styles/alert-stack.css'
+import type { EtfOverlay } from './etf'
 import { useAlerts } from './use-alerts'
 import { StreamFailed } from './data-status'
 import { DashboardPausedAt } from './dashboard-pause'
@@ -76,7 +77,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
   const { snapshot: live, connection } = useMarketStream(!review)
-  const [pause, setPause] = useState<{ at: number; snapshot: typeof live; connection: typeof connection }>()
+  const [pause, setPause] = useState<{ at: number; etfs: EtfOverlay; snapshot: typeof live; connection: typeof connection }>()
   const snapshot = review ?? (pause ? pause.snapshot : live)
   const displayedConnection = pause?.connection ?? connection
   const alerts = useAlerts(review ?? live, connection === 'connected', watchlist, hidden)
@@ -139,13 +140,13 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     rankings: review ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: review && !review.turnover.points.length
       ? <Unavailable title={copy.turnoverAndCapital.title} />
-      : <TurnoverPanel turnover={snapshot?.turnover} tradeDate={review ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
+      : <TurnoverPanel etfs={!review && pause ? pause.etfs : alerts.etfs.events} turnover={snapshot?.turnover} tradeDate={review ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
     anomalies: review ? <Unavailable title={copy.anomalies.title} /> : (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
         data={anomalies}
         phase={live?.phase}
-        onTogglePause={() => setPause(pause ? undefined : { at: Date.now(), snapshot: live, connection })}
+        onTogglePause={() => setPause(pause ? undefined : { at: Date.now(), etfs: alerts.etfs.events, snapshot: live, connection })}
         watchlist={watchlist}
         anomalyRules={new Map(alerts.rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule]))}
         sample={alerts.sample}
@@ -170,7 +171,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
             </div>
           </StreamFailed>
         </main>
-        {scope && <AlertDialog hidden={hidden} snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
+        {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
           history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       </StockCharts>
       {transferring && <ConfigDialog current={{

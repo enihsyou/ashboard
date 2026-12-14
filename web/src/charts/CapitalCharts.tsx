@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from "../etf";
 import { turnoverChangePercent } from "../turnover";
 import type { FlowPoint, TurnoverPoint } from "../contract";
 import { formatAmount as formatSignedAmount, formatDelta } from "../presentation";
@@ -18,7 +19,35 @@ function turnoverChangeAmount({ today, previous }: TurnoverPoint) {
   return today === null || previous === null ? null : today - previous;
 }
 
-export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) {
+function EtfDetail({ hits }: { hits: EtfHit[] }) {
+  const [symbol, select] = useState("");
+  const selected = hits.find(hit => hit.rule.symbol === symbol) ?? hits[0]!;
+  const { data, episode, point } = selected;
+  const minutes = data.points.map(bar => ({ ...bar, time: etfTime(bar.index) }));
+  const bar = minutes.find(bar => bar.index === point.index)!;
+  return <div className="etf-detail">
+    <strong>ETF 放量 · {hits.length} 只</strong>
+    <div className="etf-list">
+      {hits.map(hit => <button key={hit.rule.symbol} type="button" tabIndex={-1}
+        aria-pressed={hit === selected} onClick={() => select(hit.rule.symbol)}>
+        <span>{hit.rule.name}</span>
+        <span className="decimal">{hit.rule.minutes} 分钟 {formatAmount(hit.point.amount)} · {ratioLabel(hit.point)}</span>
+      </button>)}
+    </div>
+    <div>{selected.rule.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;门槛 {formatAmount(point.threshold)}</div>
+    <div className="decimal">{point.time}&emsp;{bar.price.toFixed(3)} 元&emsp;{formatEtfLots(bar.volume_lots)}</div>
+    <div inert>
+      <SeriesPlot label={selected.rule.name + "分时"} points={minutes} session="mainland" spark
+        format={value => value.toFixed(3)}
+        bands={[{ start: point.index + .5, end: point.index + 1.5, count: 5 }]}
+        series={[{ label: "价格", color: "accent", value: item => item.price }]}
+        bottomBars={{ label: "成交额", value: item => item.amount, overlayRatio: 0.6,
+          color: (item, i) => item.price >= (minutes[i - 1]?.price ?? item.price) ? "up" : "down" }} />
+    </div>
+  </div>;
+}
+
+export function TurnoverChart({ points, etfs }: { points: readonly TurnoverPoint[]; etfs?: EtfOverlay }) {
   const [showAmounts, setShowAmounts] = useState(false);
   const comparable = points.some((point) => turnoverChangePercent(point) !== null);
   const percent = comparable && !showAmounts;
@@ -29,6 +58,11 @@ export function TurnoverChart({ points }: { points: readonly TurnoverPoint[] }) 
       onToggle={comparable ? () => setShowAmounts((current) => !current) : undefined}
       minAxisRadius={percent ? 1 : undefined}
       points={points}
+      bands={etfs?.bands}
+      tipContent={point => {
+        const hits = etfs?.hits.get(point.time);
+        return hits && <EtfDetail hits={hits} />;
+      }}
       session="mainland"
       hideTimeLabels
       reference={0}

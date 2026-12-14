@@ -1,4 +1,5 @@
 import { use, useEffect, useState } from 'react'
+import type { EtfOverlay } from '../etf'
 import { TurnoverChart } from '../charts'
 import type { MarketSnapshot, Turnover, TurnoverPoint } from '../contract'
 import { copy } from '../copy'
@@ -13,7 +14,8 @@ import { Empty, Panel } from './shared'
 
 const labels = copy.turnoverAndCapital
 
-export function TurnoverPanel({ turnover, tradeDate, phase }: {
+export function TurnoverPanel({ turnover, tradeDate, phase, etfs }: {
+  etfs?: EtfOverlay
   turnover?: Turnover
   tradeDate?: string | null
   phase?: MarketSnapshot['phase']
@@ -82,7 +84,7 @@ export function TurnoverPanel({ turnover, tradeDate, phase }: {
     >
       <div className="primary-chart">
         {chartPoints.length
-          ? <TurnoverChart key={tradeDate} points={chartPoints} />
+          ? <TurnoverChart etfs={etfs} key={tradeDate} points={chartPoints} />
           : <Empty feed={turnover?.feed} />}
       </div>
     </Panel>
