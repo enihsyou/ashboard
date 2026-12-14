@@ -1,0 +1,51 @@
+import type { MarketSnapshot, Quote } from './contract'
+import { etfTime, overlay, type EtfData } from './etf.ts'
+import type { Rule } from './alert-engine'
+import { mainlandIndexes } from './index-catalog.ts'
+
+export function replayTimes(source: MarketSnapshot) {
+  const minutes = new Set<string>()
+  const mainland = source.indexes.filter(q => mainlandIndexes.some(index => index.symbol === q.symbol))
+  for (const series of [...mainland, source.breadth, source.funding, source.turnover]) {
+    for (const point of series.points) {
+      if ('today' in point && point.today == null) continue
+      const time = 'today' in point && point.time === '13:00' ? '11:30' : point.time
+      if ((time >= '09:30' && time <= '11:30') || (time > '13:00' && time <= '15:00')) minutes.add(time)
+    }
+  }
+  return [...minutes].sort()
+}
+
+export function replaySnapshot(source: MarketSnapshot, time: string): MarketSnapshot {
+  const visible = (point: { time: string }) => point.time <= time
+  function quoteAt(quote: Quote) {
+    const points = quote.points.filter(visible)
+    const price = points.at(-1)?.price ?? null
+    const close = quote.previous_close
+    const change = price != null && close != null ? price - close : null
+    return { ...quote, points, price, change, change_pct: close && change != null ? change / close * 100 : null }
+  }
+  const breadth = source.breadth.points.filter(visible)
+  const funding = source.funding.points.filter(visible)
+  const anomalies = source.anomalies
+  return {
+    ...source,
+    generated_at: source.trade_date + 'T' + time + ':00+08:00',
+    phase: time === '15:00' ? 'closed' : time === '11:30' ? 'break' : 'open',
+    indexes: source.indexes.map(quoteAt), apac: source.apac.map(quoteAt), index_funding: null,
+    breadth: { ...source.breadth, points: breadth, up: breadth.at(-1)?.up ?? null,
+      down: breadth.at(-1)?.down ?? null, flat: null, bins: [], stats: null },
+    funding: { ...source.funding, points: funding, current: funding.at(-1) ?? null },
+    turnover: { ...source.turnover, points: source.turnover.points.filter(point => visible(point) || (point.time === '13:00' && time >= '11:30')) },
+    anomalies: { ...anomalies, history_cursor: null, items: anomalies.items
+      .filter(item => item.time <= time + ':00')
+      .map(item => ({ ...item, quote: item.quote ? quoteAt(item.quote) : null })) },
+  }
+}
+
+export function replayEtfs(data: EtfData, rules: Rule[], time: string) {
+  // Truncate the source too so the detail chart cannot show bars beyond the replay cursor.
+  const days = Object.fromEntries(Object.entries(data).map(([symbol, day]) =>
+    [symbol, { ...day, points: day.points.filter(point => etfTime(point.index) <= time) }]))
+  return overlay(rules.filter(rule => rule.kind === 'etf'), days)
+}

@@ -94,19 +94,19 @@ export function AnomaliesPanel({ filter, data, phase, watchlist, anomalyRules, o
   watchlist: WatchStock[]
   anomalyRules: ReadonlyMap<string, Rule>
   onWatchlistChange: (stocks: WatchStock[]) => void
-  onTogglePause: () => void
+  onTogglePause?: () => void
 }) {
   const paused = use(DashboardPausedAt) !== undefined
   const pauseLabel = paused ? '恢复看板更新' : '暂停看板更新'
   return (
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
       headerEnd={<div className="anomaly-tools">
-        <button type="button" className="anomaly-pause" data-paused={paused}
+        {onTogglePause && <button type="button" className="anomaly-pause" data-paused={paused}
           aria-label={pauseLabel} title={pauseLabel} onClick={onTogglePause}>
           <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
             <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
           </svg>
-        </button>
+        </button>}
         <Watchlist filter={filter} onAlerts={onAlerts} stocks={watchlist} anomalyRules={anomalyRules}
           onChange={onWatchlistChange} />
       </div>}>
@@ -117,7 +117,7 @@ export function AnomaliesPanel({ filter, data, phase, watchlist, anomalyRules, o
         </li>
       </ol>}
       {data?.items.length
-        ? <AnomalyList hidden={filter.hidden} key={data.trade_date} data={data} phase={phase} watchlist={watchlist} paused={paused} />
+        ? <AnomalyList hidden={filter.hidden} key={data.trade_date} data={data} phase={phase} watchlist={watchlist} replay={!onTogglePause} paused={!!onTogglePause && paused} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )
@@ -131,7 +131,8 @@ function visibleAnomaly(list: HTMLOListElement) {
   }
 }
 
-function AnomalyList({ hidden, data, phase, watchlist, paused }: {
+function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
+  replay: boolean
   hidden: string[]
   data: Anomalies
   phase?: MarketSnapshot['phase']
@@ -237,8 +238,10 @@ function AnomalyList({ hidden, data, phase, watchlist, paused }: {
           <li key={item.id} data-event-id={item.id} className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}>
             <time dateTime={item.time}>{item.time}</time>
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
-            <AnomalySparkline key={data.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
-              symbol={item.symbol} tradeDate={data.trade_date} phase={phase} paused={paused} />
+            {replay ? <div className="anomaly-chart">{!!item.quote?.points.length &&
+              <Sparkline points={item.quote.points} previousClose={item.quote.previous_close} label={name + '分时'} compact session="mainland" />}
+            </div> : <AnomalySparkline key={data.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
+              symbol={item.symbol} tradeDate={data.trade_date} phase={phase} paused={paused} />}
             <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
               {formatDelta(percent, '%')}
             </span>

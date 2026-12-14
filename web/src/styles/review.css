@@ -110,3 +110,45 @@
 .breadth-summary:has(> span:nth-child(2):last-child) {
   grid-template-columns: repeat(2, 1fr);
 }
+
+.review-choices {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  min-width: max-content;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  box-shadow: 0 8px 24px #0002;
+}
+
+.review-choices button, .replay-controls button {
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.review-choices button { display: block; width: 100%; padding: 8px 12px; }
+.review-choices button:disabled { color: var(--muted); opacity: .6; cursor: default; }
+.review-choices button:enabled:hover, .replay-controls button:hover { background: var(--surface-alt); color: var(--accent); }
+
+.replay-controls {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--accent);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.replay-controls button { flex: none; padding: 4px; }
+.replay-controls button:first-child { width: 2em; padding-inline: 0; text-align: center; }
+.replay-controls input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+@container clock (width < 220px) {
+  .replay-controls { gap: 2px; font-size: 12px; }
+  .replay-controls button { padding-inline: 2px; font-size: 12px; }
+}
