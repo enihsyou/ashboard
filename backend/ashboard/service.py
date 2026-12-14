@@ -13,7 +13,6 @@ from ashboard.cache import SnapshotCache
 from ashboard.increments import LatestChanges
 from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import (
-    AUCTION_FEEDS,
     PREWARM,
     PREWARM_FEEDS,
     SHANGHAI,
@@ -51,18 +50,18 @@ class _CollectionSchedule:
             return 0
         now = datetime.now(SHANGHAI)
         active, boundary = market_schedule(self.name, now, prewarm=True)
+        interval_delay = min(max(0.1, self.interval - elapsed), boundary)
         if active or not failed:
             self.closed_retries = 0
             if not active:
                 return boundary
-        elif self.closed_retries < 3 and (
-            self.name in {"N225", "Hong Kong"}
-            or (self.name in AUCTION_FEEDS and auction_snapshot_due(now))
-        ):
+        elif self.name == "index quotes" and auction_snapshot_due(now):
+            return interval_delay
+        elif self.closed_retries < 3 and self.name in {"N225", "Hong Kong"}:
             self.closed_retries += 1
         else:
             return boundary
-        return min(max(0.1, self.interval - elapsed), boundary)
+        return interval_delay
 
 
 class MarketService:
@@ -195,7 +194,12 @@ class MarketService:
                         async for update in updates:
                             await self._accept(name, update)
                     failed = False
-                elif warming and self._preconnect and name not in self._warming:
+                elif (
+                    warming
+                    and not active
+                    and self._preconnect
+                    and name not in self._warming
+                ):
                     await asyncio.to_thread(self._preconnect, name)
                     failed = False
                 else:

@@ -44,7 +44,7 @@ def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
         bar.time.date()
         for bar in bars
         if bar.time.date() < now.date()
-        or (bar.time.date() == now.date() and now.time() >= MAINLAND[-1][1])
+        or (bar.time.date() == now.date() and now.time() >= MAINLAND.afternoon.end)
     ][-DAYS:]
 
 
