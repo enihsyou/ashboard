@@ -30,7 +30,7 @@ function isStockSymbol(value: unknown): value is string {
 
 function isStock(value: unknown): value is WatchStock {
   return isObject(value) && isStockSymbol(value.symbol) &&
-    typeof value.name === 'string' && value.name.trim() !== '' &&
+    nonEmpty(value.name) &&
     (value.addedAt === undefined || (typeof value.addedAt === 'string' && Number.isFinite(Date.parse(value.addedAt))))
 }
 
@@ -39,22 +39,52 @@ function isAnomalyList(value: unknown): value is string[] {
     new Set(value).size === value.length
 }
 
+function nonEmpty(value: unknown): value is string {
+  return typeof value === 'string' && !!value.trim()
+}
+
+function finite(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value)
+}
+
 function isRule(value: unknown): value is Rule {
   if (!isObject(value)) return false
-  const { id, kind, symbol, threshold, minutes, enabled } = value
-  if (typeof id !== 'string' || !id.trim() || (kind !== 'etf' && typeof enabled !== 'boolean') ||
-      typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 60 ||
-      typeof threshold !== 'number' || !Number.isFinite(threshold)) return false
-
-  if (kind === 'anomaly') return isStockSymbol(symbol) && threshold >= 0 &&
-    (value.excludedTypes === undefined || isAnomalyList(value.excludedTypes))
+  const { id, kind, symbol, threshold, minutes, enabled, multiplier, excludedTypes } = value
+  if (!nonEmpty(id) || !finite(threshold)) return false
+  if (!finite(minutes) || !Number.isInteger(minutes) || minutes < 1 || minutes > 60) return false
+  if (kind !== 'etf' && typeof enabled !== 'boolean') return false
+  if (kind === 'anomaly') {
+    return isStockSymbol(symbol) && threshold >= 0 &&
+      (excludedTypes === undefined || isAnomalyList(excludedTypes))
+  }
   if (threshold <= 0) return false
-  if (kind === 'etf') return typeof symbol === 'string' && /^(sh|sz)\d{6}$/.test(symbol) &&
-    typeof value.name === 'string' && !!value.name.trim() &&
-    typeof value.multiplier === 'number' && Number.isFinite(value.multiplier) && value.multiplier > 0
+  if (kind === 'etf') {
+    return typeof symbol === 'string' && /^(sh|sz)\d{6}$/.test(symbol) &&
+      nonEmpty(value.name) && finite(multiplier) && multiplier > 0
+  }
   if (kind === 'flow') return symbol === '*'
   return typeof kind === 'string' && ['rise', 'fall', 'gain', 'loss', 'above', 'below'].includes(kind) &&
     (isStockSymbol(symbol) || mainlandIndexes.some(index => index.symbol === symbol))
+}
+
+function uniqueList<T>(value: unknown, valid: (item: unknown) => item is T, key: (item: T) => string, error: string): T[] {
+  if (!Array.isArray(value) || !value.every(valid) || new Set(value.map(key)).size !== value.length) {
+    throw new Error(error)
+  }
+  return value
+}
+
+function parseRules(value: unknown) {
+  const rules = uniqueList(value, isRule, rule => rule.id, '报警规则格式有误或编号重复')
+  const seen = { anomaly: new Set<string>(), etf: new Set<string>() }
+  for (const { kind, symbol } of rules) {
+    if (kind !== 'anomaly' && kind !== 'etf') continue
+    if (seen[kind].has(symbol)) {
+      throw new Error(kind === 'anomaly' ? '同一只股票的异动报警规则重复' : '同一只 ETF 的放量规则重复')
+    }
+    seen[kind].add(symbol)
+  }
+  return normalizeRules(rules)
 }
 
 export function parseConfig(text: string): Partial<Config> {
@@ -77,23 +107,13 @@ export function parseConfig(text: string): Partial<Config> {
     config.layout = layout as Layout
   }
   if (watchlist !== undefined) {
-    if (!Array.isArray(watchlist) || !watchlist.every(isStock) ||
-        new Set(watchlist.map(stock => stock.symbol)).size !== watchlist.length) throw new Error('自选股格式有误或代码重复')
-    config.watchlist = watchlist
+    config.watchlist = uniqueList(watchlist, isStock, stock => stock.symbol, '自选股格式有误或代码重复')
   }
   if (hiddenAnomalies !== undefined) {
     if (!isAnomalyList(hiddenAnomalies)) throw new Error('异动类型无效或重复')
     config.hiddenAnomalies = hiddenAnomalies
   }
-  if (rules !== undefined) {
-    if (!Array.isArray(rules) || !rules.every(isRule) ||
-        new Set(rules.map(rule => rule.id)).size !== rules.length) throw new Error('报警规则格式有误或编号重复')
-    const symbols = rules.filter(rule => rule.kind === 'anomaly').map(rule => rule.symbol)
-    if (new Set(symbols).size !== symbols.length) throw new Error('同一只股票的异动报警规则重复')
-    const etfs = rules.filter(rule => rule.kind === 'etf').map(rule => rule.symbol)
-    if (new Set(etfs).size !== etfs.length) throw new Error('同一只 ETF 的放量规则重复')
-    config.rules = normalizeRules(rules)
-  }
+  if (rules !== undefined) config.rules = parseRules(rules)
   if (speech !== undefined) {
     if (!isObject(speech) || typeof speech.voice !== 'boolean' ||
         typeof speech.speed !== 'number' || speech.speed < .75 || speech.speed > 2.5) throw new Error('语音播报设置无效')

@@ -11,6 +11,7 @@ import { Panel } from './panels/shared'
 import { copy } from './copy'
 import type { MarketSnapshot } from './contract'
 import { AlertDialog } from './AlertDialog'
+import type { Config } from './config-transfer'
 import { ConfigDialog } from './ConfigDialog'
 import { AlertStack } from './AlertStack'
 import './styles/alert-stack.css'
@@ -48,6 +49,23 @@ export function App() {
 
 function Unavailable({ title, message = copy.status.historyUnavailable }: { title: string; message?: string }) {
   return <Panel title={title}><div className="empty-state">{message}</div></Panel>
+}
+
+function unavailableCards(review: MarketSnapshot | undefined, view: ReturnType<typeof useDashboardView>) {
+  const cards: Partial<Record<Card, React.ReactElement>> = {}
+  if (view.simulation) {
+    cards.rankings = <Unavailable title={copy.rates.title} message="模拟分时不含个股排行" />
+    cards.anomalies = <Unavailable title={copy.anomalies.title} message="模拟分时不含个股异动" />
+    return cards
+  }
+  if (review || view.replay) cards.rankings = <Unavailable title={copy.rates.title} />
+  if (!review) return cards
+
+  cards.funding = <Unavailable title="大盘资金流向" />
+  cards.anomalies = <Unavailable title={copy.anomalies.title} />
+  if (!review.breadth.points.length) cards.breadth = <Unavailable title={copy.breadth.title} />
+  if (!review.turnover.points.length) cards.turnover = <Unavailable title={copy.turnoverAndCapital.title} />
+  return cards
 }
 
 function usePreference<T>(preference: { read: () => T; write: (value: T) => void }) {
@@ -93,6 +111,17 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     setWatchlist(stocks)
   }
 
+  function importConfig({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
+    if (theme) setTheme(theme)
+    if (layout) setLayout(layout)
+    if (watchlist) setWatchlist(watchlist)
+    if (hiddenAnomalies) setHidden(hiddenAnomalies)
+    if (rules || speech) alerts.configure({ ...speech, rules: rules ?? alerts.rules })
+    if (stockIndicators) preferences.stockIndicators.write(stockIndicators)
+    setTransferring(false)
+  }
+
+  const unavailable = unavailableCards(review, view)
   const cards: Record<Card, React.ReactNode> = {
     overview: (
       <div className="header-dock">
@@ -138,18 +167,14 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         funding={snapshot?.index_funding?.[mainIndex.symbol]}
       />
     ),
-    breadth: review && !review.breadth.points.length
-      ? <Unavailable title={copy.breadth.title} />
-      : <BreadthPanel data={snapshot?.breadth} showFlat={!review && !replay} />,
-    funding: review ? <Unavailable title="大盘资金流向" /> : <FundingPanel data={snapshot?.funding} />,
-    rankings: simulation ? <Unavailable title={copy.rates.title} message="模拟分时不含个股排行" />
-      : review || replay ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
-    turnover: review && !review.turnover.points.length
-      ? <Unavailable title={copy.turnoverAndCapital.title} />
-      : <TurnoverPanel etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}
-          tradeDate={review || simulation ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
-    anomalies: simulation ? <Unavailable title={copy.anomalies.title} message="模拟分时不含个股异动" />
-      : review ? <Unavailable title={copy.anomalies.title} /> : (
+    breadth: unavailable.breadth ?? <BreadthPanel data={snapshot?.breadth} showFlat={!review && !replay} />,
+    funding: unavailable.funding ?? <FundingPanel data={snapshot?.funding} />,
+    rankings: unavailable.rankings ?? <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
+    turnover: unavailable.turnover ?? (
+      <TurnoverPanel etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}
+        tradeDate={review || simulation ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />
+    ),
+    anomalies: unavailable.anomalies ?? (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
         data={anomalies}
@@ -186,15 +211,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
       {transferring && <ConfigDialog current={{
         theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
         stockIndicators: preferences.stockIndicators.read(),
-      }} onClose={() => setTransferring(false)} onImport={({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }) => {
-        if (theme) setTheme(theme)
-        if (layout) setLayout(layout)
-        if (watchlist) setWatchlist(watchlist)
-        if (hiddenAnomalies) setHidden(hiddenAnomalies)
-        if (rules || speech) alerts.configure({ ...speech, rules: rules ?? alerts.rules })
-        if (stockIndicators) preferences.stockIndicators.write(stockIndicators)
-        setTransferring(false)
-      }} />}
+      }} onClose={() => setTransferring(false)} onImport={importConfig} />}
       <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
     </DashboardPausedAt>
   )
