@@ -1,23 +1,33 @@
 import { execFileSync } from 'node:child_process'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { scenes } from './dashboard-scenes.mjs'
 
-const url = new URL(process.argv[2] ?? 'http://localhost:5173/')
-if (!['http:', 'https:'].includes(url.protocol) || process.argv.length > 3) {
-  throw new Error('Usage: pnpm --dir web screenshots [http(s)://host:port/]')
+const args = process.argv.slice(2)
+const available = Object.keys(scenes)
+if (args.length === 1 && args[0] === '--list') {
+  console.log(available.join('\n'))
+  process.exit(0)
+}
+const url = new URL(/^https?:\/\//i.test(args[0]) ? args.shift() : 'http://localhost:5173/')
+const names = args.length === 0 ? available.filter(name => scenes[name].readme)
+  : args.length === 1 && args[0] === '--all' ? available : [...new Set(args)]
+for (const name of names) {
+  if (!available.includes(name)) throw new Error(`Unknown screenshot "${name}". Choose from: ${available.join(', ')}`)
 }
 const output = process.env.ASHBOARD_SCREENSHOT_DIR
   ? resolve(process.env.ASHBOARD_SCREENSHOT_DIR)
   : fileURLToPath(new URL('../../docs/', import.meta.url))
-const space = JSON.stringify('ashboard previews ' + Date.now())
+const space = JSON.stringify(`ashboard previews ${process.pid}-${Date.now()}`)
 const script = JSON.stringify(new URL('./capture-dashboard.mjs', import.meta.url).href)
 
-// Ego runs each round outside the project. Load the module by absolute URL.
-function run(code) {
-  execFileSync('ego-browser', ['nodejs', '-e', code], { stdio: 'inherit' })
-}
-
-run(`const { capture } = await import(${script})
+// Ego imports the capture module outside the project, so it needs an absolute URL.
+const options = JSON.stringify({ url: url.href, output, node: process.execPath, names })
+const code = `const { capture } = await import(${script})
 const task = await createTaskSpace(${space})
-await capture(task.page('p1'), ${JSON.stringify(url.href)}, ${JSON.stringify(output)}, ${JSON.stringify(process.execPath)})`)
-run(`const task = await useTaskSpace(${space}); await task.finish({ keep: [] })`)
+try {
+  await capture(task.page('p1'), ${options})
+} finally {
+  await task.finish({ keep: [] })
+}`
+execFileSync('ego-browser', ['nodejs', '-e', code], { stdio: 'inherit' })
