@@ -141,32 +141,32 @@ export function placeExtrema(
     const high = index === 0;
     const limit = high && extrema.length > 1 ? height - 27 : height - 9;
     const level = Math.max(9, Math.min(limit, point.level));
-    const rows = high ? [level, level - 18, level + 18]
-      : [level, Math.min(height - 9, level + 18), level - 18];
-    search: for (const labelY of rows) {
-      if (labelY < 9 || labelY > height - 9) continue;
-      for (const toRight of [preferred, !preferred]) {
-        const end = toRight ? right : left;
-        const inner = end + (toRight ? -width : width);
-        if (inner < left || inner > right) continue;
-        const other = labels[0];
-        if (other && labelY < other.labelY + 18 &&
-          (toRight === other.toRight || width + Math.abs(other.end - other.inner) > right - left)) continue;
-        // Include segments that cross the label even when both endpoints lie outside it.
-        const blocked = lines.some(({ values }) => values.some((value, i) => {
-          if (value === null) return false;
-          const previous = values[i - 1];
-          const from = previous == null ? i : i - 1;
-          if (toRight ? x(i) < inner : x(from) > inner) return false;
-          const a = y(previous ?? value);
-          const b = y(value);
-          return Math.min(a, b) <= labelY + 12 && Math.max(a, b) >= labelY - 12;
-        }));
-        if (blocked) continue;
-        labels.push({ ...point, end, inner, toRight, labelY });
-        break search;
-      }
-    }
+    const rows = high ? [level, level - 18, level + 18, level - 36, level + 36]
+      : [level, Math.min(height - 9, level + 18), level - 18, Math.min(height - 9, level + 36), level - 36];
+    const clear = (labelY: number, toRight: boolean) => {
+      const end = toRight ? right : left;
+      const inner = end + (toRight ? -width : width);
+      if (labelY < 9 || labelY > height - 9 || inner < left || inner > right) return false;
+      const other = labels[0];
+      if (other && labelY < other.labelY + 18 &&
+        (toRight === other.toRight || width + Math.abs(other.end - other.inner) > right - left)) return false;
+      // Include segments that cross the label even when both endpoints lie outside it.
+      return !lines.some(({ values }) => values.some((value, i) => {
+        if (value === null) return false;
+        const previous = values[i - 1];
+        const from = previous == null ? i : i - 1;
+        if (toRight ? x(i) < inner : x(from) > inner) return false;
+        const a = y(previous ?? value);
+        const b = y(value);
+        return Math.min(a, b) <= labelY + 12 && Math.max(a, b) >= labelY - 12;
+      }));
+    };
+    const spot = rows.flatMap((labelY) => [preferred, !preferred].map((toRight) => ({ labelY, toRight })))
+      .find(({ labelY, toRight }) => clear(labelY, toRight));
+    // Sit on the line rather than drop the extremum when every row is crowded.
+    const { labelY, toRight } = spot ?? { labelY: level, toRight: preferred };
+    const end = toRight ? right : left;
+    labels.push({ ...point, end, inner: end + (toRight ? -width : width), toRight, labelY });
   }
   return labels;
 }
