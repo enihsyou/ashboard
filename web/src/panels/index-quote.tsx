@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Quote } from '../contract'
 import { formatDelta, formatPrice, tone } from '../presentation'
-import { NumberFlash } from '../NumberFlash'
+import { RollingNumber } from '../RollingNumber'
 
 export function IndexQuote({ quote, fitPrice }: { quote?: Quote; fitPrice?: boolean }) {
   const pointFigure = useRef<HTMLElement>(null)
@@ -38,8 +38,7 @@ export function IndexQuote({ quote, fitPrice }: { quote?: Quote; fitPrice?: bool
   return (
     <div className={`index-meta ${tone(quote?.change_pct)}`} ref={numbers}>
       <strong className="index-price" ref={pointFigure}>
-        <NumberFlash key={quote?.symbol} value={price} displayed={displayed} directional />
-        {displayed}
+        <RollingNumber key={quote?.symbol} value={price} displayed={displayed} />
       </strong>
       <span className="index-change">
         <span>{formatDelta(quote?.change_pct, '%')}</span>

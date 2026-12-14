@@ -50,15 +50,3 @@ test('anomaly types start fully selected and remember excluded labels', () => {
   preferences.hiddenAnomalies.write([])
   assert.deepEqual(preferences.hiddenAnomalies.read(), [])
 })
-
-test('HDR is opt-in and retains brightness and independent targets when switched off', () => {
-  assert.equal(preferences.hdr.read().enabled, false)
-  assert.equal(preferences.hdr.read().gain, 1)
-  const settings = { enabled: true, gain: 8, price: false, bands: true, names: false }
-  preferences.hdr.write(settings)
-  assert.deepEqual(preferences.hdr.read(), settings)
-  preferences.hdr.write({ ...settings, enabled: false })
-  assert.deepEqual(preferences.hdr.read(), { ...settings, enabled: false })
-  preferences.hdr.write({ ...settings, gain: 99 })
-  assert.equal(preferences.hdr.read().enabled, false)
-})

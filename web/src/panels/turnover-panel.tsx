@@ -8,7 +8,7 @@ import { fetchJson } from '../fetch-json'
 import { readPrevious, savePrevious } from '../market-cache'
 import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
 import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../turnover'
-import { NumberFlash } from '../NumberFlash'
+import { RollingNumber } from '../RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
@@ -63,7 +63,7 @@ export function TurnoverPanel({ turnover, tradeDate, phase, etfs }: {
   return (
     <Panel
       title={<>{labels.title}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
-        <strong><NumberFlash key={tradeDate} value={latest?.today} displayed={displayed} />{displayed}</strong></>}
+        <strong><RollingNumber key={tradeDate} value={latest?.today} displayed={displayed} /></strong></>}
       feed={turnover?.feed}
       meta={difference != null ? '' : undefined}
       headerEnd={difference != null && comparison && (

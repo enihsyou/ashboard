@@ -4,7 +4,6 @@ import type { Layout, Theme } from './panels/market-header'
 import type { WatchStock } from './stock-catalog'
 
 const keys = {
-  hdr: 'ashboard:hdr',
   theme: 'ashboard:theme',
   layout: 'ashboard:layout',
   hiddenAnomalies: 'ashboard:hidden-anomalies',
@@ -21,27 +20,7 @@ const defaultAlerts: AlertSettings = {
 
 export const defaultStockIndicators = { ma: true, bbi: false }
 
-const defaultHdr = { enabled: false, gain: 1, price: true, bands: true, names: true }
-export type HdrSettings = typeof defaultHdr
-
 export const preferences = {
-  hdr: {
-    read(): HdrSettings {
-      try {
-        const saved = JSON.parse(localStorage.getItem(keys.hdr) ?? 'null')
-        if (Number.isInteger(saved?.gain) && saved.gain >= 1 && saved.gain <= 8 && typeof saved.enabled === 'boolean' &&
-          typeof saved.price === 'boolean' && typeof saved.bands === 'boolean' && typeof saved.names === 'boolean') {
-          return saved
-        }
-      } catch {
-        return defaultHdr
-      }
-      return defaultHdr
-    },
-    write(value: HdrSettings) {
-      localStorage.setItem(keys.hdr, JSON.stringify(value))
-    },
-  },
   theme: {
     read(): Theme {
       const saved = localStorage.getItem(keys.theme)

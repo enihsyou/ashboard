@@ -185,9 +185,6 @@ importers:
 
   .:
     dependencies:
-      brightpixels:
-        specifier: 1.5.0
-        version: 1.5.0(react@19.3.1)
       react:
         specifier: ^19.3.1
         version: 19.3.1
@@ -660,14 +657,6 @@ packages:
   brace-expansion@5.1.4:
     resolution: {integrity: sha512-67xbBmHsLUybwUsV3GakzDq/IcaE7bdwqj3BVasf47RkxthHS8jWUTDVydoODGiIUJbsgqDlII9SAIA83YlfHQ==}
     engines: {node: 20 || >=22}
-
-  brightpixels@1.5.0:
-    resolution: {integrity: sha512-n3SYJOOE2CFhTeAFLlyijQ1B8kb/h3FKPhcM5OKIVUXz2rGb2Xfta8w/tn9MJa68QuK1dvzeTUzvLqyZLrhzIg==}
-    peerDependencies:
-      react: ^18.0.0 || ^19.0.0
-    peerDependenciesMeta:
-      react:
-        optional: true
 
   browserslist@4.29.6:
     resolution: {integrity: sha512-CmVVIQ3RVc5HxYEc9X84GvxK/C8C1wH8TlKAiO7uTxF8PDwt7r8t9Qk3J9NkMOVzX5O/HbLv3yzxZg9HPrnI9w==}
@@ -1728,10 +1717,6 @@ snapshots:
   brace-expansion@5.1.4:
     dependencies:
       balanced-match: 4.0.4
-
-  brightpixels@1.5.0(react@19.3.1):
-    optionalDependencies:
-      react: 19.3.1
 
   browserslist@4.29.6:
     dependencies:
