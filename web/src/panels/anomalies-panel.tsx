@@ -1,3 +1,4 @@
+import type { Rule } from '../alert-engine'
 import { followsAnomaly, anomalyLabels } from '../anomaly-types'
 import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'
@@ -80,14 +81,14 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
   )
 }
 
-export function AnomaliesPanel({ filter, data, phase, watchlist, mutedAnomalies, onWatchlistChange, onAlerts, sample, onTogglePause }: {
+export function AnomaliesPanel({ filter, data, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
   filter: AnomalyFilterProps
   sample?: Anomaly
   onAlerts: (symbol: string) => void
   data?: Anomalies
   phase?: MarketSnapshot['phase']
   watchlist: WatchStock[]
-  mutedAnomalies: ReadonlySet<string>
+  anomalyRules: ReadonlyMap<string, Rule>
   onWatchlistChange: (stocks: WatchStock[]) => void
   onTogglePause: () => void
 }) {
@@ -102,7 +103,7 @@ export function AnomaliesPanel({ filter, data, phase, watchlist, mutedAnomalies,
             <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
           </svg>
         </button>
-        <Watchlist filter={filter} onAlerts={onAlerts} stocks={watchlist} mutedAnomalies={mutedAnomalies}
+        <Watchlist filter={filter} onAlerts={onAlerts} stocks={watchlist} anomalyRules={anomalyRules}
           onChange={onWatchlistChange} />
       </div>}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">

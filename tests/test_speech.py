@@ -114,6 +114,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(cache)
 
     def test_only_short_nonblank_text_is_accepted(self):
-        for text in ["", "  ", "股" * 201]:
+        self.assertEqual(SpeechRequest(text="股" * 20).text, "股" * 20)
+        for text in ["", "  ", "股" * 21]:
             with self.assertRaises(ValidationError):
                 SpeechRequest(text=text)

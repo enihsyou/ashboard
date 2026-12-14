@@ -44,21 +44,50 @@ async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<
   }
 }
 
+type Announcement = {
+  id: number
+  text: string
+  key: string
+  controller: AbortController
+  source: Blob | Promise<Response | undefined>
+  resolve: (error?: string) => void
+}
+
 export class SpeechPlayer {
   private cache = new Map<string, Blob>()
   private cacheBytes = 0
   private audio?: HTMLAudioElement
-  private request?: AbortController
-  current?: number
+  private queue: Announcement[] = []
+
+  get current() { return this.queue[0]?.id }
 
   setSpeed(value: number) {
     if (this.audio) this.audio.playbackRate = this.audio.defaultPlaybackRate = value
   }
 
   stop() {
-    this.request?.abort()
-    this.audio?.pause()
-    this.current = undefined
+    this.pause()
+    for (const item of this.queue.splice(0)) {
+      item.controller.abort()
+      item.resolve()
+    }
+  }
+
+  private pause() {
+    const audio = this.audio
+    if (!audio) return
+    audio.onended = audio.onerror = null
+    audio.pause()
+  }
+
+  dismiss(id: number) {
+    const index = this.queue.findIndex(item => item.id === id)
+    if (index < 0) return
+    if (index === 0) this.pause()
+    const item = this.queue.splice(index, 1)[0]!
+    item.controller.abort()
+    item.resolve()
+    if (index === 0) this.startNext()
   }
 
   dispose() {
@@ -83,25 +112,51 @@ export class SpeechPlayer {
     this.cacheBytes -= entry.size
   }
 
-  async play(id: number, text: string, speed: number) {
-    this.stop()
-    this.current = id
-    const request = this.request = new AbortController()
-    const { signal } = request
-    const audio = this.audio ??= new Audio()
-    this.setSpeed(speed)
+  play(id: number, text: string, speed: number, key: string): Promise<string | undefined> {
+    if (this.queue.some(item => item.key === key)) return Promise.resolve(undefined)
+    const controller = new AbortController()
+    const cached = this.cache.get(text)
+    recordCacheLookup('speech', !!cached)
+    // Start synthesis on arrival. Only the head of the queue can use the audio element.
+    const source = cached ?? fetchApi('/api/speech', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }), signal: controller.signal,
+    }).catch(() => undefined)
+    return new Promise(resolve => {
+      this.queue.push({ id, text, key, controller, source, resolve })
+      if (this.queue.length === 1) {
+        this.audio ??= new Audio()
+        this.setSpeed(speed)
+        this.startNext()
+      }
+    })
+  }
+
+  private startNext() {
+    const item = this.queue[0]
+    if (!item) return
+    void this.perform(item).then(error => {
+      if (this.queue[0] !== item) return
+      this.queue.shift()
+      item.resolve(error)
+      this.startNext()
+    })
+  }
+
+  private async perform(item: Announcement) {
+    const { text, controller } = item
+    const { signal } = controller
+    const audio = this.audio!
     let url: string | undefined
     try {
-      let source: Blob | MediaSource | undefined = this.cache.get(text)
-      recordCacheLookup('speech', !!source)
+      let source: Blob | MediaSource
       let streaming: Promise<void> | undefined
-      if (!source) {
-        const response = await fetchApi('/api/speech', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text }), signal,
-        })
+      if (item.source instanceof Blob) {
+        source = item.source
+      } else {
+        const response = await item.source
         signal.throwIfAborted()
-        if (!response.ok) throw new Error()
+        if (!response?.ok) throw new Error()
         if (response.headers.get('X-Speech-Stream') === '1' && response.body &&
             globalThis.MediaSource?.isTypeSupported(mp3)) {
           source = new MediaSource()
@@ -124,16 +179,16 @@ export class SpeechPlayer {
       await Promise.all([playing, streaming])
     } catch (error) {
       if (signal.aborted) return
-      this.stop()
+      controller.abort()
+      audio.pause()
       this.forget(text)
       setCacheBytes('speech', this.cacheBytes)
       return error instanceof DOMException && error.name === 'NotAllowedError'
         ? '请允许此网站自动播放声音' : '语音播报失败'
     } finally {
       if (url) URL.revokeObjectURL(url)
-      if (this.request === request) {
+      if (this.queue[0] === item) {
         audio.onended = audio.onerror = null
-        this.current = this.request = undefined
       }
     }
   }

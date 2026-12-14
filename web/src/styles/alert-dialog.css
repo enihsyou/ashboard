@@ -234,7 +234,8 @@
   margin-bottom: 8px;
 }
 
-.alert-anomaly input[role='switch'] { margin-inline-start: auto; }
+.alert-anomaly .stock-anomaly-types { margin-inline-start: auto; color: var(--accent); }
+.alert-anomaly :disabled { opacity: .5; cursor: default; }
 .alert-anomaly label { cursor: pointer; font-weight: 600; }
 
 .alert-stock-rules-title {

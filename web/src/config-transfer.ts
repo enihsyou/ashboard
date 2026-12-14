@@ -1,4 +1,5 @@
 import type { Rule } from './alert-engine'
+import { anomalyLabels } from './anomaly-types.ts'
 import { copy } from './copy.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 import type { Layout, Theme } from './panels/market-header'
@@ -8,6 +9,7 @@ export type Config = {
   theme: Theme
   layout: Layout
   watchlist: WatchStock[]
+  hiddenAnomalies: string[]
   rules: Rule[]
   speech: { voice: boolean; speed: number }
   stockIndicators: { ma: boolean; bbi: boolean }
@@ -32,6 +34,11 @@ function isStock(value: unknown): value is WatchStock {
     (value.addedAt === undefined || (typeof value.addedAt === 'string' && Number.isFinite(Date.parse(value.addedAt))))
 }
 
+function isAnomalyList(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(label => anomalyLabels.includes(label)) &&
+    new Set(value).size === value.length
+}
+
 function isRule(value: unknown): value is Rule {
   if (!isObject(value)) return false
   const { id, kind, symbol, threshold, minutes, enabled } = value
@@ -39,7 +46,8 @@ function isRule(value: unknown): value is Rule {
       typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 60 ||
       typeof threshold !== 'number' || !Number.isFinite(threshold)) return false
 
-  if (kind === 'anomaly') return isStockSymbol(symbol) && threshold >= 0
+  if (kind === 'anomaly') return isStockSymbol(symbol) && threshold >= 0 &&
+    (value.excludedTypes === undefined || isAnomalyList(value.excludedTypes))
   if (threshold <= 0) return false
   if (kind === 'flow') return symbol === '*'
   return typeof kind === 'string' && ['rise', 'fall', 'gain', 'loss', 'above', 'below'].includes(kind) &&
@@ -55,7 +63,7 @@ export function parseConfig(text: string): Partial<Config> {
   }
   if (!isObject(data) || data.version !== 1) throw new Error('配置格式或版本不支持')
 
-  const { theme, layout, watchlist, rules, speech, stockIndicators } = data
+  const { theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators } = data
   const config: Partial<Config> = {}
   if (theme !== undefined) {
     if (typeof theme !== 'string' || !Object.hasOwn(copy.controls.themes, theme)) throw new Error('主题无效')
@@ -70,9 +78,15 @@ export function parseConfig(text: string): Partial<Config> {
         new Set(watchlist.map(stock => stock.symbol)).size !== watchlist.length) throw new Error('自选股格式有误或代码重复')
     config.watchlist = watchlist
   }
+  if (hiddenAnomalies !== undefined) {
+    if (!isAnomalyList(hiddenAnomalies)) throw new Error('异动类型无效或重复')
+    config.hiddenAnomalies = hiddenAnomalies
+  }
   if (rules !== undefined) {
     if (!Array.isArray(rules) || !rules.every(isRule) ||
         new Set(rules.map(rule => rule.id)).size !== rules.length) throw new Error('报警规则格式有误或编号重复')
+    const symbols = rules.filter(rule => rule.kind === 'anomaly').map(rule => rule.symbol)
+    if (new Set(symbols).size !== symbols.length) throw new Error('同一只股票的异动报警规则重复')
     config.rules = rules
   }
   if (speech !== undefined) {

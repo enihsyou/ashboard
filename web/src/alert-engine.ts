@@ -1,4 +1,4 @@
-import { followsAnomaly } from './anomaly-types.ts'
+import { anomalyType } from './anomaly-types.ts'
 import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
 import type { WatchStock } from './stock-catalog'
@@ -10,6 +10,7 @@ export type Rule = {
   threshold: number
   minutes: number
   enabled: boolean
+  excludedTypes?: string[]
 }
 export type Notice = {
   name: string
@@ -32,13 +33,24 @@ const onBreak = (clock: number) => clock > morningClose && clock < reopen
 const reached = (value: number, threshold: number) => value >= threshold - 1e-9
 const change = (value: number) => `${value >= 0 ? '上涨' : '下跌'}${Math.abs(value).toFixed(2)}%`
 
+export const speechLimit = 20
+
+function shortSpeech(name: string, symbol: string, event: string) {
+  // Keep the event intact. Long stock names can be read as six-digit codes.
+  const text = name + event
+  if ([...text].length < speechLimit) return text + '！'
+  if ([...text].length === speechLimit) return text
+  const code = symbol.slice(2)
+  return [...(code + event)].length <= speechLimit ? code + event : code + '出现异动'
+}
+
 export function anomalyNotice(item: Anomaly): Notice {
   const pct = item.quote?.change_pct
   const name = item.name || item.symbol.slice(2)
   return {
     name, stockSymbol: item.symbol === 'test' ? undefined : item.symbol,
     event: item.label + (pct == null ? '' : '，今日' + change(pct)),
-    speech: `${name}${item.label}！`, direction: item.direction,
+    speech: shortSpeech(name, item.symbol, item.label), direction: item.direction,
   }
 }
 
@@ -121,13 +133,14 @@ function trigger(rule: Rule, state: State, at: number, value: number | null | un
 
 function spokenAlert(rule: Rule, name: string, direction: Direction) {
   const up = direction === 'up'
+  const speak = (event: string) => shortSpeech(name, rule.symbol, event)
   switch (rule.kind) {
     case 'flow': return up ? '大盘主力资金快速流入！' : '大盘主力资金快速流出！'
-    case 'above': return `${name}突破目标位！`
-    case 'below': return `${name}跌破目标位！`
-    case 'gain': return `${name}涨幅达标！`
-    case 'loss': return `${name}跌幅达标！`
-    default: return `${name}${up ? '快速拉升' : '快速下跌'}！`
+    case 'above': return speak('突破目标位')
+    case 'below': return speak('跌破目标位')
+    case 'gain': return speak('涨幅达标')
+    case 'loss': return speak('跌幅达标')
+    default: return speak(up ? '快速拉升' : '快速下跌')
   }
 }
 
@@ -201,13 +214,17 @@ export class AlertEngine {
     const notices: { at: number; notice: Notice }[] = []
     if (anomalies !== this.previous && anomalies.trade_date === date &&
         (anomalies.feed.status === 'live' || anomalies.feed.status === 'partial')) {
-      const enabled = new Map(rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule.enabled]))
-      for (const item of anomalies.items.slice().reverse()) {
+      const byStock = new Map(rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule]))
+      const events = anomalies.items.concat(anomalies.alert_overflow ?? [])
+      for (const item of events.reverse()) {
+        if (item.kind !== 'stock' || this.seen.has(item.id)) continue
+        const type = anomalyType(item.label)
         const name = names.get(item.symbol)
-        if (item.kind !== 'stock' || !name || this.seen.has(item.id)) continue
+        if (!name) continue
+        const rule = byStock.get(item.symbol)
         this.seen.add(item.id)
         if (!this.previous || this.previous.items.some(old => old.id === item.id) ||
-            enabled.get(item.symbol) === false || !followsAnomaly(item.label, hidden)) continue
+            rule?.enabled === false || hidden.includes(type) || rule?.excludedTypes?.includes(type)) continue
         const at = Date.parse(`${date}T${item.time}+08:00`)
         const key = item.symbol + ':' + item.label
         if (now - at > minute || at - (this.anomalyTimes.get(key) ?? 0) < minute) continue

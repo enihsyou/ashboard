@@ -236,7 +236,7 @@ class EventWindow:
         return state
 
     def _poll_market(
-        self, client: MacClient, market: int, session: date
+        self, client: MacClient, market: int, session: date, fresh: list[Anomaly]
     ) -> MarketEvents:
         state = self.markets.get(market)
         if state is None:
@@ -249,7 +249,9 @@ class EventWindow:
             rows = read_rows(client, market, start, count)
             if overlap and (not rows or rows[0] != state.last):
                 return self._latest_market(client, market, session)
-            state.stocks.extend(stock_events(rows[overlap:], start + overlap, session))
+            for offset, event in stock_events(rows[overlap:], start + overlap, session):
+                state.stocks.append((offset, event))
+                fresh.append(event)
             if rows:
                 state.last = rows[-1]
             start += len(rows)
@@ -267,9 +269,10 @@ class EventWindow:
             self.markets.clear()
 
         pages: dict[int, list[tuple[int, Anomaly]]] = {}
+        fresh: list[Anomaly] = []
         for market in MAINLAND_MARKETS:
             try:
-                state = self._poll_market(client, market, session)
+                state = self._poll_market(client, market, session, fresh)
             except EltdxError:
                 continue
             pages[market] = list(reversed(state.stocks))
@@ -288,6 +291,13 @@ class EventWindow:
             else "live"
         )
         page = merge_pages(session, pages)
+        # Keep pagination and quote lookups bounded even during a burst of new alerts.
+        visible = {item.id for item in page.items}
+        page.alert_overflow = sorted(
+            (item for item in fresh if item.id not in visible),
+            key=lambda item: item.time,
+            reverse=True,
+        )
         page.feed = Feed(
             status=status,
             scope=scopes or None,

@@ -203,6 +203,7 @@
 .watchlist-results button span:last-child, .watchlist-selected small { color: var(--muted); }
 .watchlist-selected { margin-top: 6px; }
 .watchlist-selected li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; }
+.watchlist-selected li > button[data-custom='true'],
 .watchlist-selected button:hover { color: var(--accent); }
 .dashboard-frame .watched-name, .anomaly-list li .stock-name.watched-name { color: var(--accent); font-weight: 650; }
 .anomaly-list .watched-anomaly {
@@ -248,7 +249,9 @@
   border-radius: 8px;
   cursor: pointer;
 }
-.anomaly-options label:hover { border-color: var(--accent); }
+.anomaly-options label:has(:disabled) { opacity: .45; cursor: default; }
+.anomaly-options input:disabled { cursor: default; }
+.anomaly-options label:has(:enabled):hover { border-color: var(--accent); }
 .anomaly-options svg { color: var(--muted); flex: none; }
 .anomaly-options label:has(:checked) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .anomaly-options label:has(:checked) svg { color: var(--accent); }

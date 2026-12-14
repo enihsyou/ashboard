@@ -5,17 +5,18 @@ import { copy } from './copy'
 import './styles/config-dialog.css'
 
 const labels = {
-  theme: '主题', layout: '布局', watchlist: '自选股', rules: '报警规则',
+  theme: '主题', layout: '布局', watchlist: '自选股', hiddenAnomalies: '异动类型', rules: '报警规则',
   speech: '语音播报', stockIndicators: '个股指标',
 }
 type Module = keyof Config
 const modules = Object.keys(labels) as Module[]
 
-function summaries({ theme, layout, watchlist, rules, speech, stockIndicators }: Partial<Config>) {
+function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
   return {
     theme: theme && copy.controls.themes[theme],
     layout: layout && copy.controls.modes[layout],
     watchlist: watchlist && watchlist.length + ' 只',
+    hiddenAnomalies: hiddenAnomalies && (hiddenAnomalies.length ? '已关闭 ' + hiddenAnomalies.length + ' 种' : '全部开启'),
     rules: rules && rules.length + ' 条',
     speech: speech && (speech.voice ? speech.speed + '×' : '关闭'),
     stockIndicators: stockIndicators && ([

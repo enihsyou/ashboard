@@ -1,3 +1,5 @@
+import { availableTypes } from '../anomaly-types'
+import type { Rule } from '../alert-engine'
 import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
 import { RemoveWatchButton, StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -6,10 +8,10 @@ import { addWatchStock, fetchStocks, loadCatalog, stockSuggestions, type WatchSt
 
 export type { WatchStock } from '../stock-catalog'
 
-export function Watchlist({ filter, stocks, mutedAnomalies, onChange, onAlerts }: {
+export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: {
   filter: AnomalyFilterProps
   stocks: WatchStock[]
-  mutedAnomalies: ReadonlySet<string>
+  anomalyRules: ReadonlyMap<string, Rule>
   onAlerts: (symbol: string) => void
   onChange: (stocks: WatchStock[]) => void
 }) {
@@ -115,12 +117,15 @@ export function Watchlist({ filter, stocks, mutedAnomalies, onChange, onAlerts }
         </ul>
       )}
       <ul className="watchlist-selected">{stocks.map(stock => {
-        const muted = mutedAnomalies.has(stock.symbol)
-        const alertLabel = `配置 ${stock.name} 报警（异动提醒已${muted ? '关闭' : '开启'}）`
+        const rule = anomalyRules.get(stock.symbol)
+        const { count, total } = availableTypes(filter.hidden, rule?.excludedTypes)
+        const muted = rule?.enabled === false || !count
+        const mode = muted ? '已关闭' : count < total ? `已选 ${count} 种` : '全部开启'
+        const alertLabel = `配置 ${stock.name} 报警（异动提醒${mode}）`
         return <li key={stock.symbol}>
           <StockName symbol={stock.symbol} name={stock.name} className="watched-name" />
           <small>{stock.symbol.slice(2)}</small>
-          <button type="button" aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog" onClick={() => {
+          <button type="button" data-custom={!muted && count < total} aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog" onClick={() => {
             setOpen(false)
             toggle.current?.focus()
             onAlerts(stock.symbol)

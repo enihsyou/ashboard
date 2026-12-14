@@ -88,3 +88,31 @@ class UnusualTests(unittest.TestCase):
         self.assertEqual(page.feed.scope, "沪深")
         self.assertEqual(page.feed.status, "live")
         self.assertEqual(page.feed.as_of, now.replace(hour=9, minute=31))
+
+    def test_burst_keeps_new_alerts_outside_the_display_page(self):
+        now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+        rows = [
+            UnusualItem(i, 1, "600001", "测试", time(9, 30, i), "拉升", "", 0x1D)
+            for i in range(55)
+        ]
+        end = 25
+
+        def read(_client, market, start, count):
+            return rows[start : min(end, start + count)] if market == 1 else []
+
+        window = EventWindow()
+        client = Mock(spec=MacClient)
+        with patch("ashboard.sources.unusual.read_rows", side_effect=read):
+            baseline = window.read(client, now.date(), now, closed=False)
+            self.assertFalse(baseline.alert_overflow)
+            end = 55
+            burst = window.read(client, now.date(), now, closed=False)
+            self.assertEqual(len(burst.items), 24)
+            self.assertEqual(burst.history_cursor, "0,31")
+            self.assertEqual(
+                [item.time for item in burst.alert_overflow],
+                [row.time.isoformat() for row in reversed(rows[25:31])],
+            )
+            self.assertFalse(
+                window.read(client, now.date(), now, closed=False).alert_overflow
+            )

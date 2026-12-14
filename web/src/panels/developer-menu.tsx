@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { speechLimit } from '../alert-engine'
 import type { Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
@@ -69,7 +70,8 @@ function Simulator({ events, stocks, onSend }: Props) {
   const item: Simulation | undefined = mode === '真实异动' ? real
     : mode === '自选股' ? stock && { ...stock, ...presets[preset]!, quote: null }
     : { symbol: 'test', name: name.trim(), label: label.trim(), direction, quote: null }
-  const ready = !!item?.name && !!item.label
+  const tooLong = mode === '自定义' && [...(name.trim() + label.trim())].length > speechLimit
+  const ready = !!item?.name && !!item.label && !tooLong
 
   function send() {
     if (!ready) return
@@ -122,9 +124,9 @@ function Simulator({ events, stocks, onSend }: Props) {
           {presets.map((row, index) => <option key={row.label} value={index}>{row.label}</option>)}
         </select>
       </> : <>
-        <input aria-label="股票名称" placeholder="股票名称" maxLength={20} disabled={sending}
+        <input aria-label="股票名称" placeholder="股票名称" maxLength={speechLimit} disabled={sending}
           value={name} onChange={event => setName(event.target.value)} />
-        <input aria-label="异动内容" placeholder="异动内容" maxLength={40} disabled={sending}
+        <input aria-label="异动内容" placeholder="异动内容" maxLength={speechLimit} disabled={sending}
           value={label} onChange={event => setLabel(event.target.value)} />
         <select aria-label="异动方向" disabled={sending} value={direction}
           onChange={event => setDirection(event.target.value as Anomaly['direction'])}>
@@ -132,6 +134,7 @@ function Simulator({ events, stocks, onSend }: Props) {
         </select>
       </>}
     </div>
+    {tooLong && <small role="alert">股票名称和异动内容合计最多 {speechLimit} 个字符</small>}
     <div className="developer-send">
       <button type="submit" disabled={!ready || sending}>发送模拟异动</button>
       <button type="button" disabled={!ready && !sending} onClick={burst}>{sending ? '停止连发' : '连发 3 次'}</button>

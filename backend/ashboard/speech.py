@@ -27,7 +27,7 @@ speech_dir = CACHE_DIR / "speech"
 
 
 class SpeechRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=200, pattern=r"\S")
+    text: str = Field(min_length=1, max_length=20, pattern=r"\S")
 
 
 class Voice(BaseModel):

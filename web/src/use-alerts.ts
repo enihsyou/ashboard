@@ -40,18 +40,16 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
 
   function notify(notices: Notice[], audible = voice) {
     if (!notices.length) return
-    const incoming = notices.slice(-toastLimit).map(notice => ({ ...notice, id: ++sequence.current }))
+    const incoming = notices.map(notice => ({ ...notice, id: ++sequence.current }))
     setToasts(items => [...items, ...incoming].slice(-toastLimit))
     latestHistory.current = recordAlerts(latestHistory.current, incoming, Date.now())
     setAlertHistory(latestHistory.current)
-    if (!audible) {
-      player.stop()
-      return
+    if (!audible) return
+    for (const notice of incoming) {
+      void player.play(notice.id, notice.speech, speed, notice.stockSymbol ?? notice.name).then(error => {
+        if (error) setToasts(items => items.map(item => item.id === notice.id ? { ...item, error } : item))
+      })
     }
-    const latest = incoming[incoming.length - 1]!
-    void player.play(latest.id, latest.speech, speed).then(error => {
-      if (error) setToasts(items => items.map(item => item.id === latest.id ? { ...item, error } : item))
-    })
   }
 
   const evaluate = useEffectEvent(() => {
@@ -131,7 +129,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   return {
     ...settings, toasts, simulate, sample, alertHistory,
     dismiss(id: number) {
-      if (player.current === id) player.stop()
+      player.dismiss(id)
       setToasts(items => items.filter(item => item.id !== id))
     },
     expire(id: number) {

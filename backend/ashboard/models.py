@@ -187,6 +187,9 @@ class Anomalies(ResponseModel):
     feed: Feed = Feed()
     trade_date: str | None = None
     items: list[Anomaly] = []
+    alert_overflow: list[Anomaly] = Field(
+        default_factory=list, exclude_if=lambda rows: not rows
+    )
     history_cursor: str | None = None
 
 

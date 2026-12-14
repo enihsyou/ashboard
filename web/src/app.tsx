@@ -140,7 +140,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
         phase={live?.phase}
         onTogglePause={() => setPause(pause ? undefined : { at: Date.now(), snapshot: live, connection })}
         watchlist={watchlist}
-        mutedAnomalies={new Set(alerts.rules.filter(rule => rule.kind === 'anomaly' && !rule.enabled).map(rule => rule.symbol))}
+        anomalyRules={new Map(alerts.rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule]))}
         sample={alerts.sample}
         onAlerts={setScope}
         onWatchlistChange={changeWatchlist}
@@ -163,16 +163,17 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
             </div>
           </StreamFailed>
         </main>
-        {scope && <AlertDialog snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
+        {scope && <AlertDialog hidden={hidden} snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
           history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       </StockCharts>
       {transferring && <ConfigDialog current={{
-        theme, layout, watchlist, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
+        theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
         stockIndicators: preferences.stockIndicators.read(),
-      }} onClose={() => setTransferring(false)} onImport={({ theme, layout, watchlist, rules, speech, stockIndicators }) => {
+      }} onClose={() => setTransferring(false)} onImport={({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }) => {
         if (theme) setTheme(theme)
         if (layout) setLayout(layout)
         if (watchlist) setWatchlist(watchlist)
+        if (hiddenAnomalies) setHidden(hiddenAnomalies)
         if (rules || speech) alerts.configure({ ...speech, rules: rules ?? alerts.rules })
         if (stockIndicators) preferences.stockIndicators.write(stockIndicators)
         setTransferring(false)

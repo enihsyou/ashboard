@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'react'
 import { mainlandIndexes, shanghai } from './index-catalog'
 import { useJson } from './use-json'
+import { availableTypes } from './anomaly-types'
+import { AnomalyTypeDialog } from './panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
 import { AlertPlot } from './AlertPlot'
@@ -42,6 +44,7 @@ type Props = {
   snapshot?: MarketSnapshot
   rules: Rule[]
   watchlist: WatchStock[]
+  hidden: string[]
   history: AlertEntry[]
   initialSymbol: string
   onChange: (rules: Rule[]) => void
@@ -58,8 +61,9 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
   </span>
 }
 
-export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
+export function AlertDialog({ hidden, snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
   const stockAlertId = useId()
+  const [showTypes, setShowTypes] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
   const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '指数' : '个股')
   const [group, setGroup] = useState<Group>('price')
@@ -67,6 +71,19 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, history
   const [stock, setStock] = useState(initialSymbol === '*' ? watchlist[0]?.symbol : initialSymbol)
   const symbol = scope === '大盘' ? '*' : scope === '指数' ? index : stock
   const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === stock)
+  const target = watchlist.find(item => item.symbol === stock)
+  const enabled = anomaly?.enabled ?? true
+  const excluded = anomaly?.excludedTypes ?? []
+  const { count, total } = availableTypes(hidden, excluded)
+  function updateAnomaly(symbol: string, enabled: boolean, excludedTypes: string[]) {
+    const remaining = rules.filter(rule => rule !== anomaly)
+    if (!enabled || excludedTypes.length) {
+      remaining.push({
+        id: anomaly?.id ?? 'anomaly-' + symbol, symbol, kind: 'anomaly', enabled, excludedTypes, threshold: 0, minutes: 1,
+      })
+    }
+    onChange(remaining)
+  }
   const options = (scope === '指数' ? mainlandIndexes : watchlist).map(item => ({
     ...item, count: rules.filter(rule => rule.symbol === item.symbol && rule.kind !== 'anomaly').length,
   }))
@@ -99,6 +116,8 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, history
           </svg>
         </button>
       </>}>
+      {showTypes && target && <AnomalyTypeDialog stock={target} disabled={hidden} hidden={excluded}
+        onChange={types => updateAnomaly(target.symbol, enabled, types)} onClose={() => setShowTypes(false)} />}
       {showHistory && <AlertHistory entries={history} onClose={() => setShowHistory(false)} />}
       {symbol ? <>
         {scope !== '大盘' && <div className="alert-target">
@@ -111,15 +130,15 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, history
         {scope === '个股' && <div className="alert-anomaly">
           <label htmlFor={stockAlertId}>接受异动提醒</label>
           <AlertHelp id={stockAlertId + '-help'} label="接受异动提醒">
-            收到这只股票的盘中异动时进行播报提醒。
+            只提醒这只股票已选且全局关注的异动。暂停提醒会保留已选类型。
           </AlertHelp>
+          <button type="button" className="stock-anomaly-types" disabled={!enabled || !total}
+            aria-haspopup="dialog" onClick={() => setShowTypes(true)}>
+            {!total ? '全局已关闭' : count === total ? '全部类型' : `${count} / ${total} 种`} ›
+          </button>
           <input id={stockAlertId} type="checkbox" role="switch" aria-describedby={stockAlertId + '-help'}
-            checked={anomaly?.enabled ?? true} onChange={event => {
-              const remaining = rules.filter(rule => rule !== anomaly)
-              onChange(event.target.checked ? remaining : [...remaining, {
-                id: 'anomaly-' + symbol, symbol, kind: 'anomaly', enabled: false, threshold: 0, minutes: 1,
-              }])
-            }} />
+            checked={enabled} disabled={!total}
+            onChange={event => updateAnomaly(symbol, event.target.checked, excluded)} />
         </div>}
         <RulePanel key={symbol + snapshot?.trade_date} {...{ group, setGroup, scope, symbol, snapshot, rules, onChange }} />
       </> : <p>请先添加自选股</p>}
