@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertEngine, anomalyNotice, previewRule } from '../src/alert-engine.ts'
+import { AlertEngine, anomalyNotice, noticeText, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行' }
@@ -23,7 +23,7 @@ test('only fresh watched stock events speak, with per-label cooldown and no repl
   assert.deepEqual(evaluate(2, [event(2)]), [anomalyNotice(event(2))])
   assert.deepEqual(evaluate(3, [event(3)]), [])
   const down = event(4, { direction: 'down', label: '急速下跌', quote: { change_pct: -1.2 } })
-  assert.deepEqual(evaluate(4, [down]), [{ direction: 'down', speech: '平安银行急速下跌！', text: '平安银行，急速下跌，今日下跌1.20%' }])
+  assert.deepEqual(evaluate(4, [down]), [{ direction: 'down', speech: '平安银行急速下跌！', name: stock.name, stockSymbol: stock.symbol, event: '急速下跌，今日下跌1.20%' }])
   assert.deepEqual(evaluate(62, [event(62), event(2), event(-30)]), [anomalyNotice(event(62))])
 })
 
@@ -53,7 +53,7 @@ test('price and day thresholds trigger on entry, rearm after cooldown and reset 
   }))
   const evaluate = (at, price, pct, phase = 'open') => engine.evaluate(rules, [stock], { ...snapshot(at), phase }, [
     { symbol: stock.symbol, name: stock.symbol, price, change_pct: pct, feed: { status: 'live', as_of: iso(at) } },
-  ]).map(notice => notice.text)
+  ]).map(noticeText)
   assert.deepEqual(evaluate(0, 9, -4), [])
   assert.deepEqual(evaluate(15, 11, 3), ['平安银行，股价上穿10元，现价11.00元', '平安银行，今日上涨3.00%'])
   assert.deepEqual(evaluate(30, 9, -3), ['平安银行，股价下穿10元，现价9.00元', '平安银行，今日下跌3.00%'])
@@ -73,7 +73,9 @@ test('index and stock rolling windows use distinct samples and reject stale and 
     [{ ...stock, price, feed: { status: 'live', as_of: iso(stamp) } }])
   assert.deepEqual(evaluate(0, 100), [])
   assert.deepEqual(evaluate(45, 102), [])
-  assert.deepEqual(evaluate(60, 102).map(n => n.text), ['平安银行，近1分钟上涨2.00%', '上证指数，近1分钟上涨2.00%'])
+  const notices = evaluate(60, 102)
+  assert.deepEqual(notices.map(n => n.stockSymbol), [stock.symbol, undefined])
+  assert.deepEqual(notices.map(noticeText), ['平安银行，近1分钟上涨2.00%', '上证指数，近1分钟上涨2.00%'])
   assert.deepEqual(evaluate(61, 103), [])
   assert.deepEqual(evaluate(120, 99, -20).map(n => n.direction), ['down'])
   assert.deepEqual(evaluate(360, 108), [])
@@ -89,10 +91,10 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
     },
   }, [])
   assert.deepEqual(evaluate(0, 0), [])
-  assert.deepEqual(evaluate(60, 6), [{ speech: '大盘主力资金快速流入！', text: '大盘主力净流入，近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
+  assert.deepEqual(evaluate(60, 6), [{ speech: '大盘主力资金快速流入！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
   assert.deepEqual(evaluate(120, 8), [])
   assert.deepEqual(evaluate(180, -8, 'delayed'), [])
-  assert.deepEqual(evaluate(240, -3), [{ speech: '大盘主力资金快速流出！', text: '大盘主力净流入，近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
+  assert.deepEqual(evaluate(240, -3), [{ speech: '大盘主力资金快速流出！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
 })
 
 test('a new trading day or a modified rule takes a fresh baseline', () => {
@@ -118,7 +120,7 @@ test('index alerts use points for crossings and independent daily percentage thr
     ({ ...rule, id: kind, kind, symbol: index.symbol, threshold }))
   const evaluate = (at, price, pct) => engine.evaluate(rules, [], {
     ...snapshot(at), indexes: [{ ...index, price, change_pct: pct }],
-  }, []).map(item => item.text)
+  }, []).map(noticeText)
   assert.deepEqual(evaluate(0, 3470, 0), [])
   assert.deepEqual(evaluate(10, 3505, 1.01), ['上证指数，点位上穿3500点，当前3505.00点', '上证指数，今日上涨1.01%'])
   assert.deepEqual(evaluate(20, 3440, -1.1), ['上证指数，点位下穿3450点，当前3440.00点'])
@@ -134,7 +136,7 @@ test('stock and index minute rises and falls use separate limits and switches', 
   ])
   const evaluate = (at, price) => engine.evaluate(rules, [stock], {
     ...snapshot(at), indexes: [{ ...index, price }],
-  }, [{ ...stock, price, feed: { status: 'live', as_of: iso(at) } }]).map(item => item.text)
+  }, [{ ...stock, price, feed: { status: 'live', as_of: iso(at) } }]).map(noticeText)
   assert.deepEqual(evaluate(0, 100), [])
   assert.deepEqual(evaluate(60, 102), ['平安银行，近1分钟上涨2.00%'])
   assert.deepEqual(evaluate(120, 99.96), [])

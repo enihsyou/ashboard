@@ -36,7 +36,8 @@
   width: min(1040px, 96vw);
 }
 
-.stock-chart::backdrop { background: #070b1466; }
+.stock-chart::backdrop { background: transparent; }
+.stock-chart[data-expanded=true]::backdrop { background: #070b1466; }
 
 .stock-chart header, .candle-indicators, .stock-chart [role=status] {
   display: flex;

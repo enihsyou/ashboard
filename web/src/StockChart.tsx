@@ -75,8 +75,10 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
       box.showModal()
       return () => box.close()
     }
-    // Non-modal preview keeps keyboard focus on the triggering stock.
-    box.open = true
+    // A preview launched from a modal must join the top layer to remain interactive.
+    const fromDialog = target.anchor.closest('dialog:modal')
+    if (fromDialog) box.showModal()
+    else box.open = true
     function position() {
       const x = target.x + 10 + box.offsetWidth <= innerWidth ? target.x + 10 : target.x - box.offsetWidth - 10
       const detail = target.anchor.closest('.rank-row')?.querySelector('.rank-detail')?.getBoundingClientRect()
@@ -105,9 +107,14 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
     }
     function dismiss(event: PointerEvent) {
       if (outside(event)) close()
+      if (fromDialog && event.target === box) {
+        const rect = box.getBoundingClientRect()
+        if (event.clientX < rect.left || event.clientX > rect.right ||
+            event.clientY < rect.top || event.clientY > rect.bottom) close()
+      }
     }
     function escape(event: KeyboardEvent) {
-      if (event.key === 'Escape') close()
+      if (!fromDialog && event.key === 'Escape') close()
     }
     document.addEventListener('pointerover', track)
     document.documentElement.addEventListener('pointerleave', track)
