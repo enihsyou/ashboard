@@ -40,7 +40,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("ashboard.app.market", self.market))
         self.enterContext(patch("ashboard.app.source", self.source))
         self.enterContext(
-            patch("ashboard.service.market_schedule", return_value=(False, 3600))
+            patch("ashboard.service.market_schedule", return_value=(True, 3600))
         )
         self.addAsyncCleanup(self.market.close)
         self.addCleanup(self.source.release.set)
@@ -141,6 +141,24 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(self.source.started.get(), 1)
         await asyncio.wait_for(self.market.after(1), 1)
         await disconnect()
+
+    async def test_reconnect_reuses_closed_snapshot_until_next_session(self):
+        with patch("ashboard.service.market_schedule", return_value=(False, 7200)):
+            await self.market.warmup()
+            await self.market.close()
+            await self.source.started.get()
+            snapshot, disconnect = await self.connect()
+            self.assertIn(b"2026-12-11", snapshot)
+            with self.assertRaises(TimeoutError):
+                await asyncio.wait_for(self.source.started.get(), 0.05)
+            await disconnect()
+            await self.market.close()
+
+        self.market._resume_at["index quotes"] = (
+            asyncio.get_running_loop().time() + 0.02
+        )
+        with self.market.subscribe():
+            await asyncio.wait_for(self.source.started.get(), 1)
 
     async def test_market_break_releases_client_while_still_subscribed(self):
         with patch("ashboard.service.market_schedule", return_value=(False, 7200)):

@@ -3,7 +3,7 @@ import unittest
 from datetime import datetime, timedelta
 from types import SimpleNamespace
 from typing import cast
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from eltdx import MacClient, TdxClient
@@ -29,6 +29,22 @@ NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
 
 
 class MarketFeedTests(unittest.TestCase):
+    def test_release_closes_only_the_named_feed_across_transports(self):
+        source = EltdxSource()
+        mainland, mac, external = Mock(), Mock(), Mock()
+        source._mainland["index charts"] = mainland
+        source._mac["index charts"] = mac
+        source._external["Hong Kong"] = external
+        source.release_client("index charts")
+        mainland.close.assert_called_once()
+        mac.close.assert_called_once()
+        external.close.assert_not_called()
+        self.assertFalse(source._mainland)
+        self.assertFalse(source._mac)
+        source.release_client("Hong Kong")
+        external.close.assert_called_once()
+        self.assertFalse(source._external)
+
     def test_auction_snapshot_requires_today_and_leaves_other_feeds_on_hold(self):
         source = EltdxSource()
         source._market_history_loaded.set()

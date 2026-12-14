@@ -4,7 +4,7 @@ import asyncio
 import logging
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Callable
-from contextlib import aclosing
+from contextlib import aclosing, closing
 from datetime import date, datetime, time
 from functools import partial
 from math import isfinite
@@ -158,16 +158,14 @@ class EltdxSource:
         )
 
     def release_client(self, name: str) -> None:
-        # Each connected TdxClient keeps a runtime thread ticking even when idle.
-        client = self._mainland.pop(name, None)
-        if client is not None:
-            request("close", client.close)
+        for clients in (self._mainland, self._mac, self._external):
+            client = clients.pop(name, None)
+            if client is not None:
+                request("close", client.close)
 
     def close(self) -> None:
-        for clients in (self._mainland, self._mac, self._external):
-            for client in clients.values():
-                request("close", client.close)
-            clients.clear()
+        for name in self._mainland.keys() | self._mac.keys() | self._external.keys():
+            self.release_client(name)
 
     def _index_quotes(self) -> MarketUpdate | None:
         quotes = domestic_quotes(self._mainland["index quotes"])
@@ -511,12 +509,11 @@ class EltdxSource:
     def read_anomaly_history(
         self, trade_date: date, offsets: tuple[int, ...]
     ) -> Anomalies | None:
-        page = request(
-            "anomaly history",
-            lambda: read_stock_history(
-                self._mac["older anomalies"], trade_date, offsets
-            ),
-        )
+        with closing(MacClient(timeout=3)) as mac:
+            page = request(
+                "anomaly history",
+                lambda: read_stock_history(mac, trade_date, offsets),
+            )
         if page is None or not page.items:
             return page
         now = datetime.now(SHANGHAI)
