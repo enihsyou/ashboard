@@ -39,11 +39,29 @@ def apply_update(
     return merge_update(snapshot, update, index_order)[0]
 
 
+async def _wait_for_stop(stop: asyncio.Event, delay: float) -> None:
+    if delay > 0:
+        with suppress(TimeoutError):
+            await asyncio.wait_for(stop.wait(), timeout=delay)
+
+
 class _CollectionSchedule:
     def __init__(self, name: str, interval: float) -> None:
         self.name = name
         self.interval = interval
         self.closed_retries = 0
+
+    def window(self, now: datetime, streaming: bool) -> tuple[bool, bool, float]:
+        active, boundary = market_schedule(self.name, now, prewarm=True)
+        if self.name not in PREWARM_FEEDS or now.weekday() >= 5:
+            return active, False, boundary
+        opening = continuous_open(now)
+        warming = opening - PREWARM <= now < opening
+        if warming and streaming:
+            # Keep a prewarmed subscription across the bell until the session ends.
+            _, duration = market_schedule(self.name, opening)
+            boundary = (opening - now).total_seconds() + duration
+        return active, warming, boundary
 
     def delay(self, elapsed: float, until_boundary: float, failed: bool) -> float:
         if elapsed >= until_boundary:
@@ -171,26 +189,16 @@ class MarketService:
         loop = asyncio.get_running_loop()
         # Reconnecting during the same break reuses this feed's closing read.
         remaining = self._resume_at.get(name, 0) - loop.time()
-        if remaining > 0 and name not in self._warming:
-            with suppress(TimeoutError):
-                await asyncio.wait_for(stop.wait(), timeout=remaining)
+        if name not in self._warming:
+            await _wait_for_stop(stop, remaining)
         schedule = _CollectionSchedule(name, interval)
         while not stop.is_set():
             started = loop.time()
-            now = datetime.now(SHANGHAI)
-            active, until_boundary = market_schedule(name, now, prewarm=True)
-            opening = continuous_open(now)
-            warming = (
-                name in PREWARM_FEEDS
-                and now.weekday() < 5
-                and opening - PREWARM <= now < opening
-            )
             stream = self._streams.get(name)
+            active, warming, until_boundary = schedule.window(
+                datetime.now(SHANGHAI), stream is not None
+            )
             try:
-                if warming and stream is not None:
-                    # Keep the same subscription across the bell until the session ends.
-                    _, duration = market_schedule(name, opening)
-                    until_boundary = (opening - now).total_seconds() + duration
                 if (active or warming) and stream is not None:
                     async with aclosing(
                         stream(stop, started + until_boundary)
@@ -222,9 +230,7 @@ class MarketService:
             # A wait longer than the polling interval spans a market break.
             if delay > interval and not warming:
                 await asyncio.to_thread(self.source.release_client, name)
-            if delay:
-                with suppress(TimeoutError):
-                    await asyncio.wait_for(stop.wait(), timeout=delay)
+            await _wait_for_stop(stop, delay)
 
         await asyncio.to_thread(self.source.release_client, name)
 

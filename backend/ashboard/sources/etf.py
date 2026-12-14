@@ -5,6 +5,7 @@ from datetime import date, datetime, timedelta
 from threading import Lock
 from typing import cast
 
+from eltdx import TdxClient
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.models import EtfDay, EtfMinute
@@ -89,6 +90,46 @@ def summarize(
     return EtfDay(points=[current[i] for i in sorted(current)], means=means)
 
 
+def _historical_offset(client: TdxClient, day: date) -> int | None:
+    daily = cast(
+        KlineSeries,
+        client.bars.get("sh000001", kind="index", period="day", count=DAYS + 2),
+    )
+    dates = [bar.time.date() for bar in daily.bars]
+    if day not in dates:
+        return None
+    # The most recent trading day may still be incomplete.
+    return max(0, sum(stamp > day for stamp in dates) - 1) * MINUTES
+
+
+def _minute_bars(
+    client: TdxClient, codes: list[str], offset: int, count: int
+) -> dict[str, list[KlineBar]]:
+    rows: dict[str, list[KlineBar]] = defaultdict(list)
+    for start in range(0, count, PAGE):
+        batch = cast(
+            dict[str, KlineSeries],
+            client.bars.get(
+                codes,
+                kind="stock",
+                period="1min",
+                start=offset + start,
+                count=min(PAGE, count - start),
+            ),
+        )
+        for symbol, series in batch.items():
+            rows[symbol].extend(series.bars)
+    return rows
+
+
+def _expires_at(data: EtfDay, completed: int, now: datetime) -> datetime:
+    if completed and (not data.points or data.points[-1].index < completed - 1):
+        return now + timedelta(seconds=5)
+    if len(data.points) == MINUTES:
+        return now + timedelta(hours=12)
+    return now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+
+
 def load(
     day: date, symbols: list[str], now: datetime, historical: bool
 ) -> dict[str, EtfDay]:
@@ -108,50 +149,22 @@ def load(
         return result
 
     with one_off_client() as client:
-        offset = 0
-        if historical and cold:
-            daily = cast(
-                KlineSeries,
-                client.bars.get("sh000001", kind="index", period="day", count=DAYS + 2),
-            )
-            if not any(bar.time.date() == day for bar in daily.bars):
-                return {}
-            offset = (
-                max(0, sum(bar.time.date() > day for bar in daily.bars) - 1) * MINUTES
-            )
+        offset = _historical_offset(client, day) if historical else 0
+        if offset is None:
+            return {}
         # Include the previous close and the forming bar. Fill any missed minutes.
         start_count = min((len(data.points) for data in warm.values()), default=0)
         refresh = min(MINUTES, max(2, completed - start_count + 2))
         for codes, count in ((cold, (HISTORY + 3) * MINUTES), (list(warm), refresh)):
             if not codes:
                 continue
-            rows: dict[str, list[KlineBar]] = defaultdict(list)
-            for start in range(0, count, PAGE):
-                batch = cast(
-                    dict[str, KlineSeries],
-                    client.bars.get(
-                        codes,
-                        kind="stock",
-                        period="1min",
-                        start=offset + start,
-                        count=min(PAGE, count - start),
-                    ),
-                )
-                for symbol, series in batch.items():
-                    rows[symbol].extend(series.bars)
+            rows = _minute_bars(client, codes, offset, count)
             for symbol, bars in rows.items():
                 key = (day, symbol)
                 data = summarize(bars, day, now, warm.get(symbol))
-                expiry = now.replace(second=0, microsecond=0) + timedelta(minutes=1)
-                if completed and (
-                    not data.points or data.points[-1].index < completed - 1
-                ):
-                    expiry = now + timedelta(seconds=5)
-                elif len(data.points) == MINUTES:
-                    expiry = now + timedelta(hours=12)
                 if key not in _cache and len(_cache) >= 256:
                     _cache.pop(next(iter(_cache)))
-                _cache[key] = expiry, data
+                _cache[key] = _expires_at(data, completed, now), data
                 result[symbol] = data
     return result
 
