@@ -49,23 +49,32 @@ function MarketSlide({ market, snapshot, switching }: {
 export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
   const paused = use(DashboardPausedAt) !== undefined
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
+  const [locked, setLocked] = useState(false)
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
   const current = selection?.market ?? markets[0]
   const active = markets.indexOf(current)
+  const rotating = !locked && !paused && !hovering && !keyboardFocus
+  const action = locked ? '恢复轮播' : '锁定当前指数'
 
   useEffect(() => {
-    if (paused || hovering || keyboardFocus) return
+    if (!rotating) return
     const timer = window.setTimeout(() => {
       setSelection({ market: markets[(active + 1) % markets.length]!, direction: 'next' })
     }, rotationMs)
     return () => window.clearTimeout(timer)
-  }, [active, hovering, keyboardFocus, paused])
+  }, [active, rotating])
 
   return (
     <article
       className="index-tile index-carousel"
-      aria-label="海外市场行情轮播"
+      aria-label={locked ? `海外市场行情，已锁定${current.name}` : '海外市场行情轮播'}
+      title={`双击${action}`}
+      onDoubleClick={event => {
+        // A chart click focuses the plot, which would keep rotation paused after unlocking.
+        event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
+        setLocked(value => !value)
+      }}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovering(true) }}
       onPointerLeave={() => setHovering(false)}
       onFocusCapture={(event) => setKeyboardFocus(event.target.matches(':focus-visible, .charts-plot'))}
@@ -79,10 +88,19 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
         {markets.map((item, index) => (
           <button key={item.symbol} type="button" aria-pressed={item === current}
-            aria-label={item.name} title={item.name} onClick={() => {
+            aria-label={item === current ? `${item.name}，${action}` : item.name}
+            title={item === current ? `${item.name} · 双击${action}` : item.name}
+            onClick={event => {
               if (item !== current) setSelection({ market: item, direction: index > active ? 'next' : 'previous' })
+              else if (event.detail === 0) setLocked(value => !value)
             }}>
-            {item === current && !paused && !hovering && !keyboardFocus &&
+            {item === current && locked && (
+              <svg className="carousel-pin" width="12" height="12" viewBox="0 0 16 16"
+                fill="currentColor" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
+                <path transform="rotate(38 8 8)" d="M4 1.5h8l-1.5 2v4L13 10H3l2.5-2.5v-4ZM8 10v5" />
+              </svg>
+            )}
+            {item === current && rotating &&
               <span className="carousel-progress" style={{ animationDuration: `${rotationMs}ms` }} />}
           </button>
         ))}
