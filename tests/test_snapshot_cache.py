@@ -1,7 +1,9 @@
+import asyncio
 import tempfile
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
+from threading import Event
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
@@ -29,6 +31,37 @@ class EmptySource:
 
 
 class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def test_slow_disk_does_not_block_publication_or_lose_later_updates(self):
+        day = datetime.now(SHANGHAI).date()
+        writing, release = Event(), Event()
+        with tempfile.TemporaryDirectory() as directory:
+            cache = Path(directory)
+            service = MarketService(EmptySource(), "test", cache_dir=cache)
+            store = SnapshotCache.store
+
+            def slow_store(target: SnapshotCache, snapshot: MarketSnapshot):
+                writing.set()
+                release.wait(3)
+                store(target, snapshot)
+
+            with patch.object(SnapshotCache, "store", slow_store):
+                first = asyncio.create_task(
+                    service._publish(MarketUpdate(trade_date=day.isoformat()))
+                )
+                try:
+                    self.assertTrue(await asyncio.to_thread(writing.wait, 1))
+                    await asyncio.wait_for(
+                        service._publish(MarketUpdate(phase="open")), 1
+                    )
+                    self.assertEqual(service.snapshot.phase, "open")
+                finally:
+                    release.set()
+                    await first
+            await service.close()
+            saved = SnapshotCache(cache).read_day("test", day)
+            assert saved is not None
+            self.assertEqual(saved.phase, "open")
+
     async def test_restart_restores_history_as_delayed_and_rolls_to_new_day(self):
         today = datetime.now(SHANGHAI).date()
         observed = datetime.combine(today, datetime.min.time(), SHANGHAI).replace(

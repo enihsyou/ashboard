@@ -96,7 +96,8 @@ class MarketService:
         self._warming: set[str] = set()
         self._warmed = asyncio.Event()
         self._changes = LatestChanges()
-        self._cache_dirty = False
+        self._cache_lock = asyncio.Lock()
+        self._stored_revision = 0
         self._session_confirmed = False
         self._cache_written_at: float | None = None
 
@@ -131,17 +132,20 @@ class MarketService:
         await self._flush_cache()
 
     async def _flush_cache(self) -> None:
-        if self._cache is None:
+        if self._cache is None or not self._session_confirmed:
             return
-        async with self.updated:
-            if not self._cache_dirty:
+        # Publishing replaces the snapshot. A disk write can safely finish on the
+        # captured version while other collectors publish the next one.
+        async with self._cache_lock:
+            revision = self.revision
+            if revision == self._stored_revision:
                 return
             try:
                 await asyncio.to_thread(self._cache.store, self.snapshot)
             except OSError:
                 log.exception("Could not persist market snapshot")
             else:
-                self._cache_dirty = False
+                self._stored_revision = revision
                 self._cache_written_at = monotonic()
 
     async def _run(self) -> None:
@@ -248,11 +252,12 @@ class MarketService:
             # Wait for a dated mainland observation before replacing a restored snapshot.
             # Later collectors also belong to this session, including on weekends.
             self._session_confirmed |= update.trade_date is not MISSING
-            self._cache_dirty = self._session_confirmed
             self.revision += 1
             self._changes.record(self.revision, accepted)
             self.updated.notify_all()
-        if self._cache_written_at is None or monotonic() - self._cache_written_at >= 30:
+        if not self._cache_lock.locked() and (
+            self._cache_written_at is None or monotonic() - self._cache_written_at >= 30
+        ):
             await self._flush_cache()
 
     async def after(self, revision: int) -> tuple[int, MarketUpdate]:
