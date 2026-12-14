@@ -60,3 +60,10 @@ test('invalid documents and malformed modules reject the whole import', () => {
     { symbol: '*' }, { kind: 'flow' }, { symbol: 'sh999999' }, { id: '' },
   ]) assert.throws(() => parseConfig(serializeConfig({ rules: [{ ...rule, ...change }] })), /报警规则/)
 })
+
+test('only ETF and anomaly rules require unique symbols within their own kind', () => {
+  const etf = { id: '3', kind: 'etf', symbol: 'sh510300', name: '沪深300ETF', threshold: 1, minutes: 5, multiplier: 2 }
+  const rules = [rule, { ...rule, id: '2', kind: 'fall' }, etf]
+  assert.deepEqual(parseConfig(serializeConfig({ rules })), { rules })
+  assert.throws(() => parseConfig(serializeConfig({ rules: [...rules, { ...etf, id: '4' }] })), /ETF 的放量规则重复/)
+})
