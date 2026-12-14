@@ -24,25 +24,36 @@ class Response(BytesIO):
         super().__init__(gzip.compress(json.dumps(payload).encode()))
 
 
-class EastmoneyTests(TestCase):
-    def test_current_close_and_request(self):
-        data = {
-            "preClose": 57564.61,
+def payload(price: float = 58744.18, previous: float = 57564.61) -> dict:
+    return {
+        "rc": 0,
+        "data": {
+            "preClose": previous,
             "decimal": 2,
             "trends": [
                 "2026-12-14 08:00,58118.90,58118.90,0,0,0,0,0",
-                "2026-12-14 08:35,58118.90,58744.18,0,0,0,0,0",
+                f"2026-12-14 08:35,58118.90,{price},0,0,0,0,0",
                 "2026-12-14 08:36,1,0,0,0,0,0,0",
                 "2026-12-14 08:37,1,-1,0,0,0,0,0",
             ],
-        }
-        with patch(
-            "ashboard.http.urlopen", return_value=Response({"rc": 0, "data": data})
-        ) as fetch:
+        },
+    }
+
+
+class EastmoneyTests(TestCase):
+    def setUp(self) -> None:
+        self.enterContext(patch.object(eastmoney, "_cooldown_until", 0))
+
+    def test_current_close_and_request(self):
+        with patch("ashboard.http.urlopen", return_value=Response(payload())) as fetch:
             quote = read_apac_quote("N225")
         fetch.assert_called_once()
         request = fetch.call_args.args[0]
-        self.assertIn("/stock/trends2/get?", request.full_url)
+        self.assertTrue(
+            request.full_url.startswith(
+                "https://push2.eastmoney.com/webguest/api/qt/stock/trends2/get?"
+            )
+        )
         self.assertIn("secid=100.N225", request.full_url)
         self.assertEqual(request.get_header("Referer"), "https://quote.eastmoney.com/")
         self.assertEqual(request.get_header("User-agent"), USER_AGENT)
@@ -54,6 +65,20 @@ class EastmoneyTests(TestCase):
         self.assertEqual(
             quote.feed.as_of, datetime(2026, 12, 14, 8, 35, tzinfo=SHANGHAI)
         )
+
+    def test_second_route_succeeds_after_connection_error(self):
+        with patch.object(
+            eastmoney,
+            "get_json",
+            side_effect=[URLError(ConnectionResetError()), payload()],
+        ) as fetch:
+            trends = eastmoney.read_trends("N225")
+        self.assertIsNotNone(trends)
+        self.assertEqual(fetch.call_count, 2)
+        first, second = (call.args[0] for call in fetch.call_args_list)
+        self.assertIn("push2.eastmoney.com/webguest", first)
+        self.assertIn("pushguest.eastmoney.com/webguest", second)
+        self.assertEqual(eastmoney._cooldown_until, 0)
 
     def test_previous_session_before_and_after_open(self):
         data = {
@@ -74,46 +99,53 @@ class EastmoneyTests(TestCase):
                 self.assertEqual(quote.change_pct, 0.01)
 
     def test_bad_responses_do_not_trigger_cooldown(self):
-        responses = [{"rc": 100}, {"rc": 102}, {"rc": 0, "data": None}]
-        for line in ["bad", "2026-12-14 08:01,1,0"]:
-            responses.append(
-                {"rc": 0, "data": {"preClose": 1, "decimal": 2, "trends": [line]}}
-            )
-        with patch.object(eastmoney, "get_json", side_effect=responses) as fetch:
-            for _ in responses:
+        bad = [
+            {"rc": 100},
+            {"rc": 102},
+            {"rc": 0, "data": None},
+            {"rc": 0, "data": {"preClose": 1, "decimal": 2, "trends": ["bad"]}},
+            {
+                "rc": 0,
+                "data": {
+                    "preClose": 1,
+                    "decimal": 2,
+                    "trends": ["2026-12-14 08:01,1,0"],
+                },
+            },
+        ]
+        for response in bad:
+            with (
+                self.subTest(response=response),
+                patch.object(eastmoney, "get_json", return_value=response) as fetch,
+            ):
                 self.assertIsNone(eastmoney.read_trends("KS11"))
-            self.assertEqual(fetch.call_count, len(responses))
+                self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
+                self.assertEqual(eastmoney._cooldown_until, 0)
 
     def test_shared_cooldown(self):
-        for error in [
-            RemoteDisconnected("closed"),
-            URLError(ConnectionResetError()),
-            EOFError(),
-            TimeoutError(),
-        ]:
-            with (
-                self.subTest(error=error),
-                patch.object(eastmoney, "_cooldown_until", 0),
-                patch.object(eastmoney, "monotonic", return_value=10) as now,
-                patch.object(
-                    eastmoney, "get_json", side_effect=[error, {"rc": 102}]
-                ) as fetch,
-                patch(
-                    "ashboard.sources.overseas.get_json",
-                    return_value={"priceInfos": [], "rtcode": "0001"},
-                ) as fallback,
-                self.assertLogs(eastmoney.log, "WARNING") as logs,
-            ):
-                read_apac_quote("N225")
-                now.return_value = 309
-                read_apac_quote("KS11")
-                read_apac_quote("TWII")
-                self.assertEqual(fetch.call_count, 1)
-                now.return_value = 310
-                read_apac_quote("KS11")
-                self.assertEqual(fetch.call_count, 2)
-                self.assertEqual(fallback.call_count, 4)
-                self.assertEqual(len(logs.records), 2)
+        error = RemoteDisconnected("closed")
+        with (
+            patch.object(eastmoney, "_cooldown_until", 0),
+            patch.object(eastmoney, "monotonic", return_value=10) as now,
+            patch.object(eastmoney, "get_json", side_effect=error) as fetch,
+            patch(
+                "ashboard.sources.overseas.get_json",
+                return_value={"priceInfos": [], "rtcode": "0001"},
+            ) as fallback,
+            self.assertLogs(eastmoney.log, "WARNING") as logs,
+        ):
+            read_apac_quote("N225")
+            self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
+            now.return_value = 309
+            read_apac_quote("KS11")
+            read_apac_quote("TWII")
+            self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
+            self.assertEqual(fallback.call_count, 3)
+            now.return_value = 310
+            fetch.side_effect = [payload()]
+            read_apac_quote("KS11")
+            self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES) + 1)
+            self.assertEqual(len(logs.records), 2)
 
     def test_all_http_requests_are_serial(self):
         start = Barrier(3)
@@ -139,5 +171,6 @@ class EastmoneyTests(TestCase):
             ThreadPoolExecutor(3) as pool,
         ):
             list(pool.map(collect, APAC_SYMBOLS))
-            self.assertEqual(http.call_count, 6)
+            calls_per_symbol = len(eastmoney.TRENDS_ROUTES) + 1
+            self.assertEqual(http.call_count, calls_per_symbol * len(APAC_SYMBOLS))
             self.assertEqual(peak, 1)

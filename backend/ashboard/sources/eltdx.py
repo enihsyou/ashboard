@@ -443,8 +443,9 @@ class EltdxSource:
     def _apac(self, symbol: str) -> MarketUpdate:
         fresh = read_apac_quote(symbol)
         failed = fresh.chart_state == "failed"
+        empty = not fresh.points or fresh.price is None
         previous = self._apac_quotes.get(symbol)
-        if previous and previous.points and failed:
+        if previous and previous.points and (failed or empty):
             status = "closed" if previous.feed.status == "closed" else "delayed"
             fresh = previous.model_copy(
                 update={"feed": previous.feed.model_copy(update={"status": status})}
