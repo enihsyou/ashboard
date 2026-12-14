@@ -1,5 +1,5 @@
 from collections.abc import Iterable, Iterator
-from datetime import date, datetime, time
+from datetime import date, datetime
 from math import isfinite
 from typing import cast
 
@@ -7,7 +7,7 @@ from eltdx import TdxClient
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.models import PricePoint
-from ashboard.schedule import MAINLAND
+from ashboard.schedule import MAINLAND, TradingSession
 from ashboard.sources.totals import (
     MARKET_INDEXES,
     latest_session,
@@ -37,7 +37,7 @@ def minute_bar_count(
     last: datetime,
     now: datetime,
     limit: int,
-    sessions: tuple[tuple[time, time], ...] = MAINLAND[1:],
+    sessions: tuple[TradingSession, ...] = MAINLAND.continuous,
 ) -> int:
     if last.date() != now.date():
         return limit
@@ -45,11 +45,11 @@ def minute_bar_count(
         max(
             0,
             (
-                min(now, datetime.combine(now.date(), end, now.tzinfo))
-                - max(last, datetime.combine(now.date(), start, now.tzinfo))
+                min(now, datetime.combine(now.date(), session.end, now.tzinfo))
+                - max(last, datetime.combine(now.date(), session.start, now.tzinfo))
             ).total_seconds(),
         )
-        for start, end in sessions
+        for session in sessions
     )
     # Include the latest cached bar because it can still change.
     return min(limit, max(2, int(elapsed // 60) + 2))

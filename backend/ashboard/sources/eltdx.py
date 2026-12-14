@@ -38,6 +38,7 @@ from ashboard.schedule import (
     SHANGHAI,
     auction_snapshot_due,
     continuous_open,
+    market_schedule,
     trading_phase,
 )
 from ashboard.sources.anomaly_charts import AnomalyCharts
@@ -109,21 +110,27 @@ class EltdxSource:
 
     def _hold_undated(self, now: datetime) -> bool:
         # Neither the auction's old close nor a new quote belongs on the other day's snapshot.
-        if now.weekday() >= 5 or not MAINLAND[0][0] <= now.time() < MAINLAND[-1][1]:
+        if (
+            now.weekday() >= 5
+            or not MAINLAND.auction.start <= now.time() < MAINLAND.afternoon.end
+        ):
             return False
-        return now.time() < MAINLAND[1][0] or self._session[0] not in (None, now.date())
+        return now.time() < MAINLAND.morning.start or self._session[0] not in (
+            None,
+            now.date(),
+        )
 
     def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
         def continuous(read: Callable[[], MarketUpdate | None]) -> MarketUpdate | None:
             return None if self._hold_undated(datetime.now(SHANGHAI)) else read()
 
-        def with_auction(
-            read: Callable[[], MarketUpdate | None],
-        ) -> MarketUpdate | None:
+        def index_quotes() -> MarketUpdate | None:
             now = datetime.now(SHANGHAI)
             if not auction_snapshot_due(now):
-                return continuous(read)
-            update = read() if self._session_dates()[0] == now.date() else None
+                return continuous(self._index_quotes)
+            update = self._index_quotes()
+            if self._session_dates()[0] != now.date():
+                update = None
             if update is None:
                 update = MarketUpdate()
                 update._read_failed = True
@@ -131,14 +138,34 @@ class EltdxSource:
                 update.trade_date = now.date().isoformat()
             return update
 
+        def session_breadth(
+            name: str, read: Callable[[], MarketUpdate | None]
+        ) -> MarketUpdate | None:
+            now = datetime.now(SHANGHAI)
+            update = read()
+            if update is None:
+                return None
+            session, _ = self._session_dates()
+            if market_schedule(name, now)[0] and session != now.date():
+                return None
+            if session is not None:
+                update.trade_date = session.isoformat()
+            return update
+
         return {
-            "index quotes": (1, partial(with_auction, self._index_quotes)),
-            "breadth counts": (1, partial(with_auction, self._breadth_counts)),
+            "index quotes": (1, index_quotes),
+            "breadth counts": (
+                1,
+                partial(session_breadth, "breadth counts", self._breadth_counts),
+            ),
             "market history": (5, self._market_history),
             "index charts": (5, self._index_charts),
             "index funding": (5, partial(continuous, self._index_funding)),
             "Hong Kong": (5, self._hong_kong),
-            "distribution": (15, partial(with_auction, self._distribution)),
+            "distribution": (
+                15,
+                partial(session_breadth, "distribution", self._distribution),
+            ),
             "rankings": (5, partial(continuous, self._rankings)),
             "anomalies": (2.5, self._anomalies),
             "funding": (30, self._funding),
@@ -168,11 +195,14 @@ class EltdxSource:
             self.release_client(name)
 
     def _index_quotes(self) -> MarketUpdate | None:
-        quotes = domestic_quotes(self._mainland["index quotes"])
+        now = datetime.now(SHANGHAI)
+        quotes = domestic_quotes(
+            self._mainland["index quotes"], matched_only=auction_snapshot_due(now)
+        )
         if not quotes:
             return None
         # The snapshot exposes a raw time without a documented encoding or date.
-        feed = market_feed(datetime.now(SHANGHAI))
+        feed = market_feed(now)
         for quote in quotes:
             quote.feed = feed
         update = MarketUpdate(index_quotes=quotes)
@@ -300,17 +330,23 @@ class EltdxSource:
         now = datetime.now(SHANGHAI)
         day = now.date()
         session, prior = self._session
-        if session == day and MAINLAND[0][0] <= now.time() < MAINLAND[1][0]:
+        if (
+            session == day
+            and MAINLAND.auction.start <= now.time() < MAINLAND.morning.start
+        ):
             return MarketUpdate(trade_date=day.isoformat(), phase="preopen")
         bars = request(
             "market minute bars",
             lambda: self._minute_bars.read(client, count=241),
         )
+        if bars and now.time() < MAINLAND.morning.start:
+            # The server can send today’s 09:31 placeholder before the auction.
+            bars = [bar for bar in bars if bar.time.astimezone(SHANGHAI).date() < day]
         latest = bars[-1].time.astimezone(SHANGHAI).date() if bars else None
         if (
             day not in (latest, session)
             and now.weekday() < 5
-            and MAINLAND[0][0] <= now.time() < time(9, 31)
+            and MAINLAND.auction.start <= now.time() < time(9, 31)
         ):
             # Without an explicit date TDX can return the last trading day's auction.
             auction: AuctionSeries | None = request(
@@ -383,12 +419,6 @@ class EltdxSource:
 
     def _index_charts(self) -> MarketUpdate | None:
         now = datetime.now(SHANGHAI)
-        if (
-            now.time() < MAINLAND[1][0]
-            and self._session_dates()[0] is not None
-            and self._last_minute is None
-        ):
-            return None
         charts = domestic_charts(
             self._mainland["index charts"],
             self._mac["index charts"],
@@ -413,6 +443,7 @@ class EltdxSource:
 
     def _distribution(self) -> MarketUpdate:
         mac = self._mac["distribution"]
+        now = datetime.now(SHANGHAI)
         quotes = request(
             "A-share distribution",
             lambda: mac.get_stock_quotes_list(
@@ -420,10 +451,15 @@ class EltdxSource:
                 count=DISTRIBUTION_LIMIT,
                 sort_type=SortType.CODE,
                 sort_order=SortOrder.ASC,
-                fields=[FieldBit.PRE_CLOSE, FieldBit.CLOSE, FieldBit.VOL],
+                fields=[
+                    FieldBit.PRE_CLOSE,
+                    FieldBit.CLOSE,
+                    FieldBit.VOL,
+                    FieldBit.OPEN_AMOUNT,
+                ],
             ),
         )
-        feed = market_feed(datetime.now(SHANGHAI))
+        feed = market_feed(now)
         if quotes is None:
             update = MarketUpdate(
                 breadth_distribution=BreadthDistribution(
@@ -471,7 +507,7 @@ class EltdxSource:
         if (
             now.date() != trade_date
             and now.weekday() < 5
-            and MAINLAND[0][0] <= now.time() < MAINLAND[-1][1]
+            and MAINLAND.auction.start <= now.time() < MAINLAND.afternoon.end
         ):
             return None
         feed = market_feed(now)

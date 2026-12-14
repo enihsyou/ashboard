@@ -112,7 +112,10 @@ def percent_distribution(
             continue
         previous = float(quote.fields.get("pre_close", 0))
         last = float(quote.fields.get("close", 0))
-        if previous <= 0 or last <= 0 or int(quote.fields.get("vol", 0)) <= 0:
+        traded = int(quote.fields.get("vol", 0)) > 0
+        # TDX can report an indicative opening amount before the auction creates any trades.
+        has_open_amount = float(quote.fields.get("open_amount", 0)) > 0
+        if previous <= 0 or last <= 0 or not (traded or has_open_amount):
             continue
         pct = round((last / previous - 1) * 100, 5)
         if not isfinite(pct):
@@ -172,7 +175,7 @@ def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[Kline
 def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
     # The opening auction is collected but does not count as live continuous trading.
     return Feed(
-        status=quote_status(now, observed, MAINLAND[1:]),
+        status=quote_status(now, observed, MAINLAND.continuous),
         scope=MARKET_SCOPE,
         as_of=observed,
     )

@@ -37,8 +37,11 @@ class Instrument:
     @cached_property
     def sessions(self) -> tuple[tuple[int, int], ...]:
         return tuple(
-            (start.hour * 60 + start.minute, end.hour * 60 + end.minute)
-            for start, end in SESSIONS[self.symbol]
+            (
+                session.start.hour * 60 + session.start.minute,
+                session.end.hour * 60 + session.end.minute,
+            )
+            for session in SESSIONS[self.symbol]
         )
 
 

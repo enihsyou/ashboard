@@ -127,7 +127,7 @@ def quote_from_snapshot[T: Quote](
     )
 
 
-def domestic_quotes(client: TdxClient) -> list[Quote]:
+def domestic_quotes(client: TdxClient, *, matched_only: bool = False) -> list[Quote]:
     codes = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
     rows = read_snapshots(client, codes, "index quotes")
     by_code = {row.full_code: row for row in rows}
@@ -135,6 +135,7 @@ def domestic_quotes(client: TdxClient) -> list[Quote]:
         quote_from_snapshot(Quote, row, name, market, Feed())
         for symbol, name, market in DOMESTIC_INDEXES
         if (row := by_code.get(symbol)) is not None
+        and (not matched_only or (row.open_price > 0 and row.total_hand > 0))
     ]
 
 
