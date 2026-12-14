@@ -2,7 +2,7 @@ import type { Rule } from '../alert-engine'
 import { followsAnomaly, anomalyLabels } from '../anomaly-types'
 import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'
-import { use, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, use, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
 import { usePlotSize } from '../charts/usePlotSize'
@@ -38,7 +38,7 @@ function loadChart(symbol: string, day: string, previous?: PriceIntraday) {
   return request
 }
 
-function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, paused }: {
+const AnomalySparkline = memo(function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, paused }: {
   previousClose?: number | null
   name: string
   symbol: string
@@ -85,7 +85,7 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
         : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
     </div>
   )
-}
+})
 
 export function AnomaliesPanel({ filter, data, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
   filter: AnomalyFilterProps
@@ -133,7 +133,7 @@ function visibleAnomaly(list: HTMLOListElement) {
   }
 }
 
-function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
+const AnomalyList = memo(function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
   replay: boolean
   hidden: string[]
   data: Anomalies
@@ -289,4 +289,4 @@ function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
       </li>}
     </ol>
   )
-}
+})

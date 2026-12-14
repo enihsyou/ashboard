@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import type { LoadState, PricePoint, Quote } from "../contract";
 import { decimalNumber, type MarketTimeAxis, type TradingSession } from "./geometry";
 import { SeriesPlot } from "./SeriesPlot";
@@ -19,7 +20,7 @@ export function QuoteSparkline({ quote, ...props }: Pick<SparklineProps, "label"
     chartState={quote?.chart_state ?? "loading"} previousClose={quote?.previous_close} />;
 }
 
-export function Sparkline({
+export const Sparkline = memo(function Sparkline({
   points,
   chartState,
   previousClose,
@@ -46,4 +47,4 @@ export function Sparkline({
       series={[{ label: "价格", color, value: (point) => point.price }]}
     />
   );
-}
+})

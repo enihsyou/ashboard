@@ -1,5 +1,5 @@
 import { StockName } from '../StockChart'
-import { useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { QuoteSparkline } from '../charts'
 import type { LoadState, RankedQuote, Rankings } from '../contract'
 import { copy } from '../copy'
@@ -83,7 +83,7 @@ function RankGroup({
   )
 }
 
-export function RankingsPanel({ data, watchlist }: { data?: Rankings; watchlist: WatchStock[] }) {
+export const RankingsPanel = memo(function RankingsPanel({ data, watchlist }: { data?: Rankings; watchlist: WatchStock[] }) {
   const hasRows = Boolean(data?.rising.length || data?.falling.length)
   return (
     <Panel
@@ -103,4 +103,4 @@ export function RankingsPanel({ data, watchlist }: { data?: Rankings; watchlist:
       <RankGroup title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
     </Panel>
   )
-}
+})

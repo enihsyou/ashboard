@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { memo, useId, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { BreadthChart } from '../charts'
 import { BreadthDistribution } from '../charts/BreadthChart'
@@ -18,7 +18,7 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
   )
 }
 
-export function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFlat?: boolean }) {
+export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFlat?: boolean }) {
   const [distribution, setDistribution] = useState<'hover' | 'pinned'>()
   const distributionId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -78,4 +78,4 @@ export function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFl
       </div>
     </Panel>
   )
-}
+})

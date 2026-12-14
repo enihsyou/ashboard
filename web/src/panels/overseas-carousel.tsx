@@ -1,7 +1,7 @@
-import { use, useEffect, useState, type Touch } from 'react'
+import { memo, use, useEffect, useState, type Touch } from 'react'
 import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
-import type { MarketSnapshot } from '../contract'
+import type { MarketSnapshot, Quote } from '../contract'
 import { overseasIndexes as markets } from '../index-catalog'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
@@ -14,13 +14,12 @@ const rotationMs = 10_000
 
 type Market = (typeof markets)[number]
 
-function MarketSlide({ market, snapshot, switching }: {
+const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
   market: Market
-  snapshot?: MarketSnapshot
+  quote?: Quote
   switching: boolean
 }) {
-  const { symbol, name, source } = market
-  const quote = snapshot?.[source].find(item => item.symbol === symbol)
+  const { name } = market
   const [chartReadyOnSwitch] = useState(() => switching && !!quote)
   const timeAxis = quote ? {
     sessions: 'sessions' in market ? market.sessions : quote.sessions,
@@ -44,7 +43,7 @@ function MarketSlide({ market, snapshot, switching }: {
       </div>
     </div>
   )
-}
+})
 
 export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
   const paused = use(DashboardPausedAt) !== undefined
@@ -100,7 +99,8 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
       }}
     >
       <div className="carousel-viewport" data-direction={selection?.direction}>
-        <MarketSlide key={current.symbol} market={current} snapshot={snapshot} switching={!!selection} />
+        <MarketSlide key={current.symbol} market={current}
+          quote={snapshot?.[current.source].find(item => item.symbol === current.symbol)} switching={!!selection} />
       </div>
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
         {markets.map((item, index) => (
