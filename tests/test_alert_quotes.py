@@ -6,7 +6,7 @@ from unittest.mock import patch
 
 from eltdx import TdxClient
 
-from ashboard import app as dashboard
+from ashboard.api import stocks as dashboard
 from ashboard.models import MarketSnapshot, Quote
 from ashboard.schedule import SHANGHAI
 from ashboard.sources.eltdx import EltdxSource

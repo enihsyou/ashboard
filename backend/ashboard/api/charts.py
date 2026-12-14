@@ -1,0 +1,138 @@
+import asyncio
+from datetime import date
+from typing import Annotated
+
+from fastapi import APIRouter, HTTPException, Query, Response
+
+from ashboard.api.shared import available, market, require_session, source, upstream
+from ashboard.api.stocks import stock_chart
+from ashboard.intraday import (
+    INDEXES,
+    complete,
+    review_day,
+    summary,
+    with_cursor,
+)
+from ashboard.models import (
+    Anomalies,
+    BreadthIntraday,
+    Candle,
+    EtfDay,
+    MarketSnapshot,
+    PriceIntraday,
+    TurnoverPoint,
+)
+from ashboard.sources.etf import catalog, etf_days
+from ashboard.sources.review import candles
+from ashboard.sources.unusual import MAX_OFFSET
+
+router = APIRouter(prefix="/api")
+anomaly_history_lock = asyncio.Lock()
+previous_turnover_lock = asyncio.Lock()
+
+
+@router.get("/review")
+def review_candles(response: Response) -> list[Candle]:
+    with upstream():
+        rows = candles()
+    if not rows:
+        raise HTTPException(status_code=503)
+    response.headers["Cache-Control"] = "private, max-age=300"
+    return rows
+
+
+@router.get("/review/{trade_date}")
+async def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
+    result = await review_day(trade_date)
+    response.headers["Cache-Control"] = (
+        "private, max-age=3600" if complete(result) else "no-store"
+    )
+    return summary(result)
+
+
+@router.get("/etfs")
+def etfs() -> dict[str, str]:
+    with upstream():
+        return catalog()
+
+
+@router.get("/etfs/{trade_date}")
+def etf_intraday(
+    trade_date: date,
+    symbols: Annotated[
+        str, Query(max_length=576, pattern=r"^(sh|sz)[0-9]{6}(,(sh|sz)[0-9]{6})*$")
+    ],
+) -> dict[str, EtfDay]:
+    with upstream():
+        return etf_days(
+            trade_date,
+            symbols.split(","),
+            market.snapshot.trade_date != trade_date.isoformat(),
+        )
+
+
+@router.get("/intraday/{symbol}")
+async def intraday(
+    symbol: str,
+    trade_date: Annotated[date, Query(alias="date")],
+    response: Response,
+    review: bool = False,
+    cursor: str | None = None,
+) -> PriceIntraday | BreadthIntraday:
+    if symbol in INDEXES or symbol == "breadth":
+        response.headers["Cache-Control"] = "no-store"
+        chart = await market_chart(symbol, trade_date, review)
+    elif review:
+        raise HTTPException(status_code=404)
+    else:
+        chart = await stock_chart(symbol, trade_date, response)
+    return chart if review else with_cursor(chart, cursor)
+
+
+async def market_chart(
+    symbol: str, trade_date: date, review: bool
+) -> PriceIntraday | BreadthIntraday:
+    data = market.snapshot
+    # A closed-day review can have a more complete leading line than the live snapshot.
+    if review or data.trade_date != trade_date.isoformat():
+        data = await review_day(trade_date)
+    if symbol == "breadth":
+        return BreadthIntraday(trade_date=trade_date, points=data.breadth.points)
+    quote = next((q for q in data.indexes if q.symbol == symbol), None)
+    if quote is None:
+        raise HTTPException(status_code=404)
+    if (
+        quote.chart_feed
+        and quote.chart_feed.as_of
+        and quote.chart_feed.as_of.date() != trade_date
+    ):
+        raise HTTPException(status_code=404)
+    return PriceIntraday(
+        symbol=symbol,
+        trade_date=trade_date,
+        previous_close=quote.previous_close,
+        points=quote.points,
+    )
+
+
+@router.get("/anomalies/{trade_date}/history")
+async def anomaly_history(
+    trade_date: date, before: str = Query(pattern=r"^[0-9]{1,5},[0-9]{1,5}$")
+) -> Anomalies:
+    offsets = tuple(map(int, before.split(",")))
+    if any(offset > MAX_OFFSET + 1 for offset in offsets):
+        raise HTTPException(status_code=422)
+    async with anomaly_history_lock:
+        require_session(trade_date)
+        if market.snapshot.anomalies.trade_date != trade_date.isoformat():
+            raise HTTPException(status_code=404)
+        page = await asyncio.to_thread(source.read_anomaly_history, trade_date, offsets)
+    return available(page)
+
+
+@router.get("/turnover/{trade_date}/previous")
+async def previous_turnover(trade_date: date) -> list[TurnoverPoint]:
+    async with previous_turnover_lock:
+        require_session(trade_date)
+        points = await asyncio.to_thread(source.read_previous_turnover, trade_date)
+    return available(points)
