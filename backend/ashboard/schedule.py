@@ -71,38 +71,46 @@ def continuous_open(now: datetime) -> datetime:
     return datetime.combine(now.date(), start, SHANGHAI)
 
 
-def market_schedule(
-    name: str, now: datetime, *, prewarm: bool = False
-) -> tuple[bool, float]:
-    local = now.astimezone(SHANGHAI)
-    sessions = SESSIONS.get(name, MAINLAND.sessions)
+def _next_session(
+    local: datetime, sessions: tuple[TradingSession, ...]
+) -> tuple[TradingSession, datetime, datetime]:
     # Sessions are ordered and non-overlapping. Start yesterday for overnight sessions.
     day = local.date() - timedelta(days=1)
     while True:
         if day.weekday() < 5:
             for session in sessions:
                 start_at = datetime.combine(day, session.start, SHANGHAI)
-                if local < start_at:
-                    if name == "index quotes" and session == MAINLAND.morning:
-                        snapshot = datetime.combine(day, MAINLAND.auction.end, SHANGHAI)
-                        if local < snapshot:
-                            return False, (snapshot - local).total_seconds()
-                    if (
-                        prewarm
-                        and name in PREWARM_FEEDS
-                        and session in MAINLAND.continuous
-                        and local < start_at - PREWARM
-                    ):
-                        return False, (start_at - PREWARM - local).total_seconds()
-                    return False, (start_at - local).total_seconds()
                 end_at = datetime.combine(
                     day + timedelta(days=session.end <= session.start),
                     session.end,
                     SHANGHAI,
                 )
                 if local < end_at:
-                    return True, (end_at - local).total_seconds()
+                    return session, start_at, end_at
         day += timedelta(days=1)
+
+
+def market_schedule(
+    name: str, now: datetime, *, prewarm: bool = False
+) -> tuple[bool, float]:
+    local = now.astimezone(SHANGHAI)
+    sessions = SESSIONS.get(name, MAINLAND.sessions)
+    session, start, end = _next_session(local, sessions)
+    if local >= start:
+        return True, (end - local).total_seconds()
+
+    if name == "index quotes" and session == MAINLAND.morning:
+        snapshot = datetime.combine(start.date(), MAINLAND.auction.end, SHANGHAI)
+        if local < snapshot:
+            return False, (snapshot - local).total_seconds()
+    if (
+        prewarm
+        and name in PREWARM_FEEDS
+        and session in MAINLAND.continuous
+        and local < start - PREWARM
+    ):
+        return False, (start - PREWARM - local).total_seconds()
+    return False, (start - local).total_seconds()
 
 
 def trading_phase(now: datetime, last_minute: datetime | None) -> MarketPhase:
