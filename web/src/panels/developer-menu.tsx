@@ -70,7 +70,7 @@ function Simulator({ events, stocks, onSend }: Props) {
   const item: Simulation | undefined = mode === '真实异动' ? real
     : mode === '自选股' ? stock && { ...stock, ...presets[preset]!, quote: null }
     : { symbol: 'test', name: name.trim(), label: label.trim(), direction, quote: null }
-  const tooLong = mode === '自定义' && [...(name.trim() + label.trim())].length > speechLimit
+  const tooLong = mode === '自定义' && [...(name.trim() + '，' + label.trim())].length > speechLimit
   const ready = !!item?.name && !!item.label && !tooLong
 
   function send() {
@@ -134,7 +134,7 @@ function Simulator({ events, stocks, onSend }: Props) {
         </select>
       </>}
     </div>
-    {tooLong && <small role="alert">股票名称和异动内容合计最多 {speechLimit} 个字符</small>}
+    {tooLong && <small role="alert">股票名称和异动内容合计最多 {speechLimit - 1} 个字符</small>}
     <div className="developer-send">
       <button type="submit" disabled={!ready || sending}>发送模拟异动</button>
       <button type="button" disabled={!ready && !sending} onClick={burst}>{sending ? '停止连发' : '连发 3 次'}</button>

@@ -17,6 +17,7 @@ export type Notice = {
   stockSymbol?: string
   event: string
   speech: string
+  anomaly?: boolean
   direction: Direction
 }
 
@@ -41,16 +42,16 @@ function shortSpeech(name: string, symbol: string, event: string) {
   if ([...text].length < speechLimit) return text + '！'
   if ([...text].length === speechLimit) return text
   const code = symbol.slice(2)
-  return [...(code + event)].length <= speechLimit ? code + event : code + '出现异动'
+  return [...(code + event)].length <= speechLimit ? code + event : code + '，出现异动'
 }
 
 export function anomalyNotice(item: Anomaly): Notice {
   const pct = item.quote?.change_pct
   const name = item.name || item.symbol.slice(2)
   return {
-    name, stockSymbol: item.symbol === 'test' ? undefined : item.symbol,
+    anomaly: true, name, stockSymbol: item.symbol === 'test' ? undefined : item.symbol,
     event: item.label + (pct == null ? '' : '，今日' + change(pct)),
-    speech: shortSpeech(name, item.symbol, item.label), direction: item.direction,
+    speech: shortSpeech(name, item.symbol, '，' + item.label), direction: item.direction,
   }
 }
 
@@ -131,9 +132,9 @@ function trigger(rule: Rule, state: State, at: number, value: number | null | un
   }
 }
 
-function spokenAlert(rule: Rule, name: string, direction: Direction) {
+function spokenAlert(rule: Rule, name: string, direction: Direction, isStock: boolean) {
   const up = direction === 'up'
-  const speak = (event: string) => shortSpeech(name, rule.symbol, event)
+  const speak = (event: string) => shortSpeech(name, rule.symbol, isStock ? '，' + event : event)
   switch (rule.kind) {
     case 'flow': return up ? '大盘主力资金快速流入！' : '大盘主力资金快速流出！'
     case 'above': return speak('突破目标位')
@@ -189,7 +190,6 @@ export class AlertEngine {
   private date?: string
   private states = new Map<string, State>()
   private seen = new Set<string>()
-  private anomalyTimes = new Map<string, number>()
   private previous?: MarketSnapshot['anomalies']
 
   evaluate(rules: Rule[], watchlist: WatchStock[], snapshot: MarketSnapshot, quotes: Quote[],
@@ -204,7 +204,6 @@ export class AlertEngine {
       }
       this.date = date ?? undefined
       this.seen.clear()
-      this.anomalyTimes.clear()
       this.previous = undefined
       if (!date || snapshot.phase !== 'open') return []
     }
@@ -226,9 +225,7 @@ export class AlertEngine {
         if (!this.previous || this.previous.items.some(old => old.id === item.id) ||
             rule?.enabled === false || hidden.includes(type) || rule?.excludedTypes?.includes(type)) continue
         const at = Date.parse(`${date}T${item.time}+08:00`)
-        const key = item.symbol + ':' + item.label
-        if (now - at > minute || at - (this.anomalyTimes.get(key) ?? 0) < minute) continue
-        this.anomalyTimes.set(key, at)
+        if (now - at > minute) continue
         notices.push({ at, notice: anomalyNotice({ ...item, name }) })
       }
       this.previous = anomalies
@@ -268,7 +265,7 @@ export class AlertEngine {
         const name = flow ? '大盘主力净流入' : stock ?? quote?.name ?? rule.symbol
         notices.push({ at, notice: {
           name, stockSymbol: stock == null ? undefined : rule.symbol,
-          event: noticeEvent(rule, value, stock != null), direction, speech: spokenAlert(rule, name, direction),
+          event: noticeEvent(rule, value, stock != null), direction, speech: spokenAlert(rule, name, direction, stock != null),
         } })
       }
     }

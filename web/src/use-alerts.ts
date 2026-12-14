@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { readAlertHistory, recordAlerts } from './alert-history'
+import { markAnnounced, readAlertHistory, recordAlerts } from './alert-history'
 import { AlertEngine, anomalyNotice, priceSpeed, type Notice, type Rule } from './alert-engine'
 import type { Anomaly, MarketSnapshot, Quote } from './contract'
 import { openApiStream } from './diagnostics'
@@ -42,11 +42,19 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     if (!notices.length) return
     const incoming = notices.map(notice => ({ ...notice, id: ++sequence.current }))
     setToasts(items => [...items, ...incoming].slice(-toastLimit))
-    latestHistory.current = recordAlerts(latestHistory.current, incoming, Date.now())
+    const at = Date.now()
+    latestHistory.current = recordAlerts(latestHistory.current, incoming, at)
     setAlertHistory(latestHistory.current)
     if (!audible) return
+    if (incoming.some(item => item.anomaly)) player.beginAnomalyBatch()
     for (const notice of incoming) {
-      void player.play(notice.id, notice.speech, speed, notice.stockSymbol ?? notice.name).then(error => {
+      void player.play(notice.id, notice.speech, speed, notice.stockSymbol ?? notice.name, {
+        anomaly: notice.anomaly,
+        onStarted() {
+          latestHistory.current = markAnnounced(latestHistory.current, at, notice.id)
+          setAlertHistory(latestHistory.current)
+        },
+      }).then(error => {
         if (error) setToasts(items => items.map(item => item.id === notice.id ? { ...item, error } : item))
       })
     }

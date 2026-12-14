@@ -15,15 +15,17 @@ const snapshot = (seconds, items = []) => ({
   anomalies: { trade_date: date, items, feed: { status: 'live' } },
 })
 
-test('only fresh watched stock events speak, with per-label cooldown and no replay', () => {
+test('only fresh watched stock events speak, once per event ID even within a minute', () => {
   const engine = new AlertEngine()
   const evaluate = (at, items) => engine.evaluate([], [stock], snapshot(at, items), [])
   assert.deepEqual(evaluate(0, [event(0)]), [])
   assert.deepEqual(evaluate(1, [event(1, { symbol: 'other' }), event(0)]), [])
   assert.deepEqual(evaluate(2, [event(2)]), [anomalyNotice(event(2))])
-  assert.deepEqual(evaluate(3, [event(3)]), [])
+  const buy = event(3, { id: 'buy', label: '大笔买入' })
+  assert.deepEqual(evaluate(3, [buy, event(3), event(2)]), [anomalyNotice(event(3)), anomalyNotice(buy)])
+  assert.deepEqual(evaluate(3, [buy, event(3)]), [])
   const down = event(4, { direction: 'down', label: '急速下跌', quote: { change_pct: -1.2 } })
-  assert.deepEqual(evaluate(4, [down]), [{ direction: 'down', speech: '平安银行急速下跌！', name: stock.name, stockSymbol: stock.symbol, event: '急速下跌，今日下跌1.20%' }])
+  assert.deepEqual(evaluate(4, [down]), [{ anomaly: true, direction: 'down', speech: '平安银行，急速下跌！', name: stock.name, stockSymbol: stock.symbol, event: '急速下跌，今日下跌1.20%' }])
   assert.deepEqual(evaluate(62, [event(62), event(2), event(-30)]), [anomalyNotice(event(62))])
 })
 
@@ -235,7 +237,7 @@ test('intraday history seeds stock and index windows without replaying past cros
       .map(n => n.speech)
   }
   assert.deepEqual(evaluate('10:30', 100, 204), [])
-  assert.deepEqual(evaluate('10:31', 101, 205), ['平安银行快速拉升！'])
+  assert.deepEqual(evaluate('10:31', 101, 205), ['平安银行，快速拉升！'])
   assert.deepEqual(evaluate('10:32', 100, 200), [])
   assert.deepEqual(evaluate('10:33', 100, 202), ['创业板指快速拉升！'])
 })
@@ -322,12 +324,12 @@ test('only watched stocks alert and a stock exclusion does not silence another s
 })
 
 test('speech preserves the event within twenty characters without shortening the displayed name', () => {
-  const name = '股'.repeat(16)
-  assert.equal(anomalyNotice(event(1, { name })).speech, name + '急速拉升')
+  const name = '股'.repeat(15)
+  assert.equal(anomalyNotice(event(1, { name })).speech, name + '，急速拉升')
   const long = anomalyNotice(event(2, { name: name + '份' }))
-  assert.equal(long.speech, '000001急速拉升')
+  assert.equal(long.speech, '000001，急速拉升')
   assert.equal(long.name, name + '份')
-  assert.equal(anomalyNotice(event(3, { label: '异动'.repeat(10) })).speech, '000001出现异动')
+  assert.equal(anomalyNotice(event(3, { label: '异动'.repeat(10) })).speech, '000001，出现异动')
 })
 
 test('an alert outside the visible page is delivered once without replaying the initial batch', () => {
