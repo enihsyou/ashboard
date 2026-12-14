@@ -337,6 +337,98 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             await market._publish(MarketUpdate(index_charts=[current]))
             self.assertEqual(market.snapshot.indexes[0].points, current.points)
 
+    async def test_index_subscription_spans_open_without_publishing_early(self):
+        for opening in (NOW.replace(hour=9, minute=30), NOW.replace(hour=13, minute=0)):
+            source = EltdxSource()
+            stop = asyncio.Event()
+            service = MarketService(
+                source, "test", streams={"index quotes": source.stream_index_quotes}
+            )
+            with (
+                patch("ashboard.service.datetime", wraps=datetime) as clock,
+                patch("ashboard.sources.eltdx.datetime", clock),
+                self.assertLogs("uvicorn.error", "INFO") as logs,
+            ):
+                clock.now.return_value = opening - timedelta(seconds=30)
+
+                async def batches(symbols, deadline, *, stop):
+                    self.assertAlmostEqual(
+                        deadline - asyncio.get_running_loop().time(), 7230, delta=1
+                    )
+                    for offset, price in [
+                        (-25, 3100),
+                        (-1, 3101),
+                        (1, 3102),
+                        (2, 3103),
+                    ]:
+                        clock.now.return_value = opening + timedelta(seconds=offset)
+                        yield [
+                            SimpleNamespace(
+                                full_code="sh000001",
+                                last_price=price,
+                                last_close_price=3000,
+                            )
+                        ]
+                        if offset < 0:
+                            self.assertEqual(service.revision, 0)
+                    stop.set()
+
+                with patch("ashboard.sources.eltdx.live_quotes", batches):
+                    await service._collect(stop, "index quotes", 1, self.fail)
+            self.assertEqual(service.revision, 2)
+            self.assertEqual(service.snapshot.indexes[0].price, 3103)
+            self.assertEqual(sum("首次变价" in line for line in logs.output), 1)
+            self.assertIn("距开盘 1.000 秒", logs.output[-1])
+
+    def test_first_minute_log_ignores_morning_close_and_repeated_points(self):
+        source = EltdxSource()
+        opening = NOW.replace(hour=13, minute=0)
+        with (
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            self.assertLogs("uvicorn.error", "INFO") as logs,
+        ):
+            clock.now.return_value = opening + timedelta(seconds=4)
+            for stamp in (
+                opening,
+                opening + timedelta(minutes=1),
+                opening + timedelta(minutes=1),
+            ):
+                source._log_first_minute("上证指数", stamp)
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("13:01", logs.output[0])
+        self.assertIn("距开盘 4.000 秒", logs.output[0])
+
+    async def test_preconnected_clients_survive_until_first_poll(self):
+        source = EltdxSource()
+        service = MarketService(source, "test", preconnect=source.preconnect)
+        opening = NOW.replace(hour=13, minute=0)
+        for name in ("index charts", "market history", "breadth counts"):
+            stop = asyncio.Event()
+            with (
+                patch("ashboard.service.datetime", wraps=datetime) as clock,
+                patch("ashboard.sources.eltdx.MacClient") as mac,
+                patch("eltdx.TdxClient.from_hosts") as factory,
+            ):
+                clock.now.return_value = opening - timedelta(seconds=30)
+
+                async def wait_for_open(wait, timeout):
+                    wait.close()
+                    self.assertEqual(timeout, 30)
+                    self.assertEqual(service.revision, 0)
+                    factory.return_value.connect.assert_called_once()
+                    factory.return_value.close.assert_not_called()
+                    clock.now.return_value = opening
+
+                def read():
+                    self.assertEqual(clock.now.return_value, opening)
+                    stop.set()
+
+                with patch("ashboard.service.asyncio.wait_for", wait_for_open):
+                    await service._collect(stop, name, 5, read)
+                factory.return_value.close.assert_called_once()
+                if name == "index charts":
+                    mac.return_value.connect.assert_called_once()
+
     async def test_failure_preserves_chart_for_a_lagging_subscriber(self):
         source = EltdxSource()
         service = MarketService(source, "test")

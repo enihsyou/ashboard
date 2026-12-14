@@ -1,4 +1,4 @@
-import { use, useEffect, useState } from 'react'
+import { use, useEffect, useState, type Touch } from 'react'
 import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
 import type { MarketSnapshot } from '../contract'
@@ -52,9 +52,10 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
   const [locked, setLocked] = useState(false)
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
+  const [touchStart, setTouchStart] = useState<Touch>()
   const current = selection?.market ?? markets[0]
   const active = markets.indexOf(current)
-  const rotating = !locked && !paused && !hovering && !keyboardFocus
+  const rotating = !locked && !paused && !hovering && !keyboardFocus && !touchStart
   const action = locked ? '恢复轮播' : '锁定当前指数'
 
   useEffect(() => {
@@ -77,6 +78,22 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
       }}
       onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovering(true) }}
       onPointerLeave={() => setHovering(false)}
+      onTouchStart={event => setTouchStart(event.touches.length === 1 ? event.touches[0] : undefined)}
+      onTouchCancel={() => setTouchStart(undefined)}
+      onTouchEnd={event => {
+        setTouchStart(undefined)
+        const end = event.changedTouches[0]
+        if (!touchStart || !end || event.touches.length) return
+        const dx = end.clientX - touchStart.clientX
+        const dy = end.clientY - touchStart.clientY
+        if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return
+
+        // A swipe across the plot should neither pin a tip nor leave rotation paused.
+        event.preventDefault()
+        event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
+        const index = (active + (dx < 0 ? 1 : -1) + markets.length) % markets.length
+        setSelection({ market: markets[index]!, direction: dx < 0 ? 'next' : 'previous' })
+      }}
       onFocusCapture={(event) => setKeyboardFocus(event.target.matches(':focus-visible, .charts-plot'))}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false)

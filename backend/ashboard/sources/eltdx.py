@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
@@ -32,7 +33,13 @@ from ashboard.models import (
     Turnover,
     TurnoverPoint,
 )
-from ashboard.schedule import MAINLAND, SHANGHAI, auction_snapshot_due, trading_phase
+from ashboard.schedule import (
+    MAINLAND,
+    SHANGHAI,
+    auction_snapshot_due,
+    continuous_open,
+    trading_phase,
+)
 from ashboard.sources.anomaly_charts import AnomalyCharts
 from ashboard.sources.anomaly_quotes import (
     EXCHANGES,
@@ -65,6 +72,8 @@ from ashboard.sources.totals import (
 )
 from ashboard.sources.unusual import EventWindow, latest_event_time, read_stock_history
 
+log = logging.getLogger("uvicorn.error")
+
 DISTRIBUTION_LIMIT = 6_400
 
 
@@ -83,6 +92,7 @@ class EltdxSource:
         )
         self._session: tuple[date | None, date | None] = (None, None)
         self._last_minute: datetime | None = None
+        self._logged_open: dict[str, datetime] = {}
         self._market_history_loaded = Event()
         self._empty_status: Availability | None = None
         self._previous_turnover = PreviousTurnoverCache(cache_dir)
@@ -134,6 +144,18 @@ class EltdxSource:
             **{symbol: (60, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
         }
 
+    def preconnect(self, name: str) -> None:
+        started = monotonic()
+        self._mainland[name].connect()
+        if name == "index charts":
+            self._mac[name].connect()
+        log.info(
+            "%s 预连接完成，时间 %s，耗时 %.3f 秒",
+            name,
+            datetime.now(SHANGHAI).isoformat(),
+            monotonic() - started,
+        )
+
     def release_client(self, name: str) -> None:
         # Each connected TdxClient keeps a runtime thread ticking even when idle.
         client = self._mainland.pop(name, None)
@@ -164,10 +186,36 @@ class EltdxSource:
         self, stop: asyncio.Event, deadline: float
     ) -> AsyncGenerator[MarketUpdate | None, None]:
         indexes = {symbol: (name, market) for symbol, name, market in DOMESTIC_INDEXES}
+        started = monotonic()
+        now = datetime.now(SHANGHAI)
+        opening = continuous_open(now)
+        baseline: dict[str, float] = {}
+        activated = changed = False
+        log.info("指数订阅开始，时间 %s", now.isoformat())
         async with aclosing(live_quotes(list(indexes), deadline, stop=stop)) as updates:
             async for records in updates:
                 now = datetime.now(SHANGHAI)
-                if self._hold_undated(now):
+                if not activated:
+                    log.info(
+                        "指数订阅激活，时间 %s，耗时 %.3f 秒",
+                        now.isoformat(),
+                        monotonic() - started,
+                    )
+                    activated = True
+                if not changed:
+                    for row in records:
+                        old = baseline.get(row.full_code)
+                        baseline[row.full_code] = row.last_price
+                        if now >= opening and old is not None and old != row.last_price:
+                            log.info(
+                                "指数首次变价 %s，时间 %s，距开盘 %.3f 秒",
+                                row.full_code,
+                                now.isoformat(),
+                                (now - opening).total_seconds(),
+                            )
+                            changed = True
+                            break
+                if now < opening or self._hold_undated(now):
                     yield None
                     continue
                 feed = market_feed(now)
@@ -218,6 +266,24 @@ class EltdxSource:
                 feed=market_feed(datetime.now(SHANGHAI)), up=up, down=down, flat=flat
             )
         )
+
+    def _log_first_minute(self, name: str, stamp: datetime | None) -> None:
+        now = datetime.now(SHANGHAI)
+        opening = continuous_open(now)
+        if (
+            stamp
+            and stamp > opening
+            and now >= opening
+            and self._logged_open.get(name) != opening
+        ):
+            self._logged_open[name] = opening
+            log.info(
+                "%s 首个分时点 %s，时间 %s，距开盘 %.3f 秒",
+                name,
+                stamp.strftime("%H:%M"),
+                now.isoformat(),
+                (now - opening).total_seconds(),
+            )
 
     def _market_history(self) -> MarketUpdate:
         try:
@@ -270,6 +336,7 @@ class EltdxSource:
         last_minute = today[-1].time.astimezone(SHANGHAI)
         previous_date = previous[-1].time.date() if previous else None
         self._last_minute = last_minute
+        self._log_first_minute("涨跌家数和成交额", last_minute)
         self._session = (
             last_minute.date(),
             previous_date or (prior if latest == session else session),
@@ -311,14 +378,22 @@ class EltdxSource:
         return points
 
     def _index_charts(self) -> MarketUpdate | None:
-        if self._session_dates()[0] is not None and self._last_minute is None:
+        now = datetime.now(SHANGHAI)
+        if (
+            self._session_dates()[0] is not None
+            and self._last_minute is None
+            and now.time() < MAINLAND[1][0]
+        ):
             return None
         charts = domestic_charts(
             self._mainland["index charts"],
             self._mac["index charts"],
-            datetime.now(SHANGHAI),
+            now,
             self._minute_bars,
         )
+        for chart in charts:
+            if chart.chart_feed:
+                self._log_first_minute(chart.name, chart.chart_feed.as_of)
         return MarketUpdate(index_charts=charts) if charts else None
 
     def _hong_kong(self) -> MarketUpdate:

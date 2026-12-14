@@ -23,6 +23,9 @@ def session_price_bars(bars: Iterable[KlineBar], day: date) -> Iterator[KlineBar
 
 def minute_price_point(bar: KlineBar, *, amount: float | None = None) -> PricePoint:
     label = bar.time.strftime("%H:%M")
+    # TDX can stamp the last morning bar 13:00. Minutes and MAC end it at 11:30.
+    if label == "13:00":
+        label = "11:30"
     point = PricePoint(time=label, price=bar.close, amount=amount)
     # TDX labels each minute by its end. Only the 09:31 bar contains the day's open.
     if label == "09:31" and isfinite(bar.open) and bar.open > 0:

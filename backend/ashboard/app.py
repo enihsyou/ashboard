@@ -55,6 +55,7 @@ market = MarketService(
     "eltdx",
     (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1]),
     cache_dir=CACHE_DIR,
+    preconnect=source.preconnect,
     streams={"index quotes": source.stream_index_quotes},
 )
 anomaly_history_lock = asyncio.Lock()

@@ -14,8 +14,11 @@ from ashboard.increments import LatestChanges
 from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import (
     AUCTION_FEEDS,
+    PREWARM,
+    PREWARM_FEEDS,
     SHANGHAI,
     auction_snapshot_due,
+    continuous_open,
     market_schedule,
 )
 from ashboard.snapshot import merge_update
@@ -47,7 +50,7 @@ class _CollectionSchedule:
         if elapsed >= until_boundary:
             return 0
         now = datetime.now(SHANGHAI)
-        active, boundary = market_schedule(self.name, now)
+        active, boundary = market_schedule(self.name, now, prewarm=True)
         if active or not failed:
             self.closed_retries = 0
             if not active:
@@ -70,6 +73,7 @@ class MarketService:
         index_order: tuple[str, ...] = (),
         cache_dir: Path | None = None,
         *,
+        preconnect: Callable[[str], None] | None = None,
         streams: dict[
             str,
             Callable[[asyncio.Event, float], AsyncGenerator[MarketUpdate | None, None]],
@@ -78,6 +82,7 @@ class MarketService:
     ) -> None:
         self.source = source
         self.index_order = index_order
+        self._preconnect = preconnect
         self._streams = streams or {}
         self._cache = SnapshotCache(cache_dir) if cache_dir is not None else None
         self.snapshot = (
@@ -163,15 +168,29 @@ class MarketService:
         schedule = _CollectionSchedule(name, interval)
         while not stop.is_set():
             started = loop.time()
-            active, until_boundary = market_schedule(name, datetime.now(UTC))
+            now = datetime.now(SHANGHAI)
+            active, until_boundary = market_schedule(name, now, prewarm=True)
+            opening = continuous_open(now)
+            warming = (
+                name in PREWARM_FEEDS
+                and now.weekday() < 5
+                and opening - PREWARM <= now < opening
+            )
             stream = self._streams.get(name)
             try:
-                if active and stream is not None:
+                if warming and stream is not None:
+                    # Keep the same subscription across the bell until the session ends.
+                    _, duration = market_schedule(name, opening)
+                    until_boundary = (opening - now).total_seconds() + duration
+                if (active or warming) and stream is not None:
                     async with aclosing(
                         stream(stop, started + until_boundary)
                     ) as updates:
                         async for update in updates:
                             await self._accept(name, update)
+                    failed = False
+                elif warming and self._preconnect and name not in self._warming:
+                    await asyncio.to_thread(self._preconnect, name)
                     failed = False
                 else:
                     update = await asyncio.to_thread(read)
@@ -185,7 +204,7 @@ class MarketService:
                 break
             delay = schedule.delay(loop.time() - started, until_boundary, failed)
             # A wait longer than the polling interval spans a market break.
-            if delay > interval:
+            if delay > interval and not warming:
                 await asyncio.to_thread(self.source.release_client, name)
             if delay:
                 with suppress(TimeoutError):
