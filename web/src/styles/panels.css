@@ -148,15 +148,41 @@
 }
 
 /* Give flashes room without moving the numbers or their neighbours. */
-.index-meta, .breadth-summary strong, .turnover-panel .panel-title strong {
-  padding: 2px 4px;
-  margin: -2px -4px;
-  border-radius: 4px;
+.index-price, .breadth-summary strong, .turnover-panel .panel-title strong {
+  position: relative;
+  isolation: isolate;
+}
+
+.number-flash {
+  position: absolute;
+  inset: -2px -4px;
+  z-index: -1;
+  background-color: var(--accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.number-flash[data-direction='up'] { background-color: var(--up); }
+.number-flash[data-direction='down'] { background-color: var(--down); }
+
+.number-flash bright-shape {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  dynamic-range-limit: no-limit;
+}
+
+.number-flash bright-shape[data-brightpixels-mode='hdr'] { opacity: var(--shape-opacity); }
+
+@media (prefers-reduced-motion: reduce) {
+  .number-flash { display: none; }
 }
 
 .index-meta {
   width: fit-content;
-  max-width: calc(100% + 8px);
+  max-width: 100%;
 }
 
 .panel-main-index .panel-title {
@@ -169,7 +195,7 @@
 .panel-main-index .index-meta {
   flex-direction: row;
   align-items: baseline;
-  gap: 7px;
+  gap: 9px;
 }
 
 .panel-main-index .index-price {
@@ -260,6 +286,9 @@ button.breadth-summary[aria-pressed='true'] {
 }
 
 .breadth-summary strong {
+  flex: 0 0 4ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
   font-size: clamp(16px, 6.8cqi, 25px);
   font-weight: 580;
   line-height: 1.16;

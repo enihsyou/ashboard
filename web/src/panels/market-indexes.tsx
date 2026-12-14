@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import type { mainlandIndexes } from '../index-catalog'
 import { copy } from '../copy'
 import { QuoteSparkline } from '../charts'
@@ -7,7 +8,8 @@ import { DelayClock } from './delay-clock'
 import { IndexQuote } from './index-quote'
 import { OverseasCarousel } from './overseas-carousel'
 
-export function MarketIndexes({ snapshot, reviewing, indexes, onSelect }: {
+export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls }: {
+  controls?: ReactNode
   reviewing?: boolean
   snapshot?: MarketSnapshot
   indexes: typeof mainlandIndexes
@@ -37,7 +39,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect }: {
           </article>
         )
       })}
-      {reviewing ? (
+      {controls ?? (reviewing ? (
         <article className="index-tile">
           <div className="carousel-quote">
             <h2><span>海外指数</span></h2>
@@ -45,7 +47,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect }: {
           </div>
           <div className="index-chart empty-state">{copy.status.historyUnavailable}</div>
         </article>
-      ) : <OverseasCarousel snapshot={snapshot} />}
+      ) : <OverseasCarousel snapshot={snapshot} />)}
     </section>
   )
 }

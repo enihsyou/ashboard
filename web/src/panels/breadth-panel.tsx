@@ -5,13 +5,17 @@ import { BreadthDistribution } from '../charts/BreadthChart'
 import type { Breadth } from '../contract'
 import { copy } from '../copy'
 import { formatInteger } from '../presentation'
-import { useNumberFlash } from '../use-number-flash'
+import { NumberFlash } from '../NumberFlash'
 import { Empty, Panel } from './shared'
 
 function BreadthCount({ value, label, tone }: { value?: number | null; label: string; tone: string }) {
   const displayed = formatInteger(value)
-  const numberRef = useNumberFlash<HTMLElement>(value, displayed)
-  return <span className={tone}><strong ref={numberRef} data-ready={value != null}>{displayed}</strong><span>{label}</span></span>
+  return (
+    <span className={tone}>
+      <strong><NumberFlash value={value} displayed={displayed} />{displayed}</strong>
+      <span>{label}</span>
+    </span>
+  )
 }
 
 export function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFlat?: boolean }) {

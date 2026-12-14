@@ -3,28 +3,12 @@
 #hdr-menu fieldset:last-child { margin-bottom: 0; }
 
 /* Sample the middle half of each tile to avoid blending adjacent PQ colors. */
-.hdr-flash, .hdr-band, [data-hdr-names='true'] .stock-name.watched-name {
+.hdr-band, [data-hdr-names='true'] .stock-name.watched-name {
   background-image: url('./hdr.png');
   background-size: 1600% 800%;
   background-position: calc((var(--hdr-gain) * 200% - 150%) / 15) var(--hdr-y);
   dynamic-range-limit: no-limit;
 }
-
-[data-hdr] .index-meta {
-  position: relative;
-  isolation: isolate;
-}
-
-.hdr-flash {
-  --hdr-y: calc(50% / 7);
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  border-radius: inherit;
-  opacity: 0;
-  pointer-events: none;
-}
-.hdr-flash[data-direction='down'] { --hdr-y: calc(250% / 7); }
 
 .hdr-band {
   --hdr-y: calc(450% / 7);

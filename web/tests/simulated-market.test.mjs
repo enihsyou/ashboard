@@ -1,0 +1,61 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { advanceSimulation, createSimulation } from '../src/simulated-market.ts'
+import { mainlandIndexes } from '../src/index-catalog.ts'
+
+const date = '2026-12-15'
+
+test('simulation starts from quoted closes with offline defaults and no live history', () => {
+  const source = {
+    indexes: [{ symbol: 'sz399001', price: 11000, previous_close: 10999.12, points: [{ time: '10:00' }] }],
+    anomalies: { items: [{ id: 'live' }] },
+  }
+  const start = createSimulation(date, source)
+  assert.deepEqual(start.indexes.map(q => q.symbol), mainlandIndexes.map(q => q.symbol))
+  assert.equal(start.indexes.find(q => q.symbol === 'sz399001').price, 10999.12)
+  assert.ok(start.indexes.every(q => q.price === q.previous_close && q.price > 0 && !q.points.length))
+  assert.deepEqual(start.anomalies.items, [])
+  assert.equal(start.phase, 'preopen')
+})
+
+test('direction moves all four quotes from the last tick and leaves the previous snapshot intact', () => {
+  const start = createSimulation(date)
+  const up = advanceSimulation(start, 'up')
+  const down = advanceSimulation(up, 'down')
+  assert.equal(start.turnover.points.length, 0)
+  assert.equal(up.turnover.points.length, 1)
+  assert.equal(down.turnover.points.length, 2)
+  for (const [i, quote] of down.indexes.entries()) {
+    assert.ok(up.indexes[i].price > start.indexes[i].price)
+    assert.ok(quote.price < up.indexes[i].price)
+    assert.equal(quote.points.at(-1).price, quote.price)
+    assert.equal(quote.change_pct, quote.change / quote.previous_close * 100)
+    assert.ok(Number.isFinite(quote.points.at(-1).leading_value))
+    assert.ok(Number.isFinite(quote.points.at(-1).momentum))
+    assert.ok(Number.isFinite(down.index_funding[quote.symbol].main_net))
+  }
+  const reset = createSimulation(date, down)
+  assert.deepEqual(reset, start)
+})
+
+test('a random trading day advances in sync across lunch and stops at close', () => {
+  let snapshot = createSimulation(date)
+  for (let i = 0; i <= 240; i++) {
+    const before = snapshot.turnover.points.at(-1)?.today ?? 0
+    snapshot = advanceSimulation(snapshot, 'random')
+    const bar = snapshot.turnover.points.at(-1)
+    assert.equal(bar.today, before + bar.minute)
+    assert.ok(bar.today > before)
+    assert.equal(snapshot.breadth.points.at(-1).time, bar.time)
+    assert.equal(snapshot.funding.points.at(-1).time, bar.time)
+    assert.equal(snapshot.breadth.up + snapshot.breadth.down + snapshot.breadth.flat, 5200)
+    assert.ok(snapshot.indexes.every(q => q.points.at(-1).time === bar.time))
+    if (i === 120) assert.equal(snapshot.phase, 'break')
+  }
+  const times = snapshot.turnover.points.map(p => p.time)
+  assert.equal(times[0], '09:30')
+  assert.deepEqual(times.slice(120, 122), ['11:30', '13:01'])
+  assert.equal(times.at(-1), '15:00')
+  assert.equal(snapshot.phase, 'closed')
+  assert.equal(advanceSimulation(snapshot, 'up'), snapshot)
+})

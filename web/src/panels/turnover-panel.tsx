@@ -8,7 +8,7 @@ import { fetchJson } from '../fetch-json'
 import { readPrevious, savePrevious } from '../market-cache'
 import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
 import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../turnover'
-import { useNumberFlash } from '../use-number-flash'
+import { NumberFlash } from '../NumberFlash'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
@@ -55,7 +55,6 @@ export function TurnoverPanel({ turnover, tradeDate, phase, etfs }: {
   // 按上日进度等比例外推，预计全天增幅与同刻累计增幅相同。
   const forecastChange = latest && turnoverChangePercent(latest)
   const displayed = formatAmount(latest?.today)
-  const numberRef = useNumberFlash<HTMLElement>(latest?.today, displayed)
   const comparison = chartPoints.findLast((point) => point.today != null && point.previous != null)
   const difference = comparison?.today != null && comparison.previous != null
     ? comparison.today - comparison.previous : null
@@ -64,7 +63,7 @@ export function TurnoverPanel({ turnover, tradeDate, phase, etfs }: {
   return (
     <Panel
       title={<>{labels.title}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
-        <strong ref={numberRef}>{displayed}</strong></>}
+        <strong><NumberFlash key={tradeDate} value={latest?.today} displayed={displayed} />{displayed}</strong></>}
       feed={turnover?.feed}
       meta={difference != null ? '' : undefined}
       headerEnd={difference != null && comparison && (
