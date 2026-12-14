@@ -2,9 +2,9 @@
 
 ashboard 是为家庭局域网设计的 A 股行情看板，以上证指数分时图为主图，覆盖沪深两市。
 
-可以为大盘、指数、个股和 ETF 设置弹窗与语音报警。点击股票名称可查看日 K 线和 MA、BBI 指标。时钟卡片上的回滚菜单支持按交易日复盘和今日分时回放。
+可以为大盘、指数、个股和 ETF 设置弹窗与语音报警。点击股票名称可查看日 K 线和 MA、BBI 指标。时钟旁的复盘菜单支持按交易日复盘和今日分时回放。
 
-[行情报警与语音播报指南](docs/ALERTS.md) · [架构说明](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
+[行情报警与语音播报指南](docs/ALERTS.md) · [行情来源与统计口径](docs/MARKET_DATA.md) · [架构与开发](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
 
 ## 界面预览
 
