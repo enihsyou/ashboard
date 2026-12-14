@@ -157,13 +157,18 @@
   position: absolute;
   inset: -2px -4px;
   z-index: -1;
-  background-color: var(--accent);
-  opacity: 0;
   pointer-events: none;
 }
 
-.number-flash[data-direction='up'] { background-color: var(--up); }
-.number-flash[data-direction='down'] { background-color: var(--down); }
+.number-flash-background {
+  position: absolute;
+  inset: 0;
+  background-color: var(--accent);
+  opacity: 0;
+}
+
+.number-flash-background[data-direction='up'] { background-color: var(--up); }
+.number-flash-background[data-direction='down'] { background-color: var(--down); }
 
 .number-flash bright-shape {
   position: absolute;
@@ -171,10 +176,11 @@
   width: 100%;
   height: 100%;
   opacity: 0;
+  visibility: hidden;
   dynamic-range-limit: no-limit;
 }
 
-.number-flash bright-shape[data-brightpixels-mode='hdr'] { opacity: var(--shape-opacity); }
+.number-flash bright-shape[data-brightpixels-mode='hdr'] { visibility: visible; }
 
 @media (prefers-reduced-motion: reduce) {
   .number-flash { display: none; }

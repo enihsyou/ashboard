@@ -33,24 +33,39 @@ test('flashes only visible changes and restarts the background on reversal', () 
   assert.deepEqual(events.slice(3), ['cancel'])
 })
 
-test('passes the resolved background color to HDR and honors reduced motion', () => {
+test('HDR uses the resolved direction color and fades from its own peak', () => {
   const update = createNumberFlash()
   let reduced = true
   globalThis.matchMedia = query => ({ matches: reduced && query === '(prefers-reduced-motion: reduce)' })
   globalThis.getComputedStyle = () => ({ backgroundColor: 'rgb(86, 205, 152)' })
   const attributes = {}
+  const events = []
+  const shape = {
+    setAttribute(name, value) { attributes[name] = value },
+    animate(frames, timing) {
+      events.push({ frames, timing })
+      return { cancel: () => events.push('cancel') }
+    },
+  }
   const layer = {
     dataset: {},
-    firstElementChild: { setAttribute(name, value) { attributes[name] = value } },
     animate() { assert.equal(reduced, false) },
   }
-  update(layer, 1, '1')
-  update(layer, 3, '3')
+  const hdr = { shape, opacity: priceHighlight(8).opacity }
+  update(layer, 1, '1', true, hdr)
+  update(layer, 3, '3', true, hdr)
   assert.deepEqual(attributes, {})
+  assert.deepEqual(events, [])
   reduced = false
-  update(layer, 2, '2')
+  update(layer, 2, '2', true, hdr)
   assert.equal(layer.dataset.direction, 'down')
   assert.equal(attributes.color, 'rgb(86, 205, 152)')
+  assert.deepEqual(events, [{
+    frames: [{ opacity: .32 }, { opacity: 0 }],
+    timing: { duration: 280, easing: 'ease-out' },
+  }])
+  update(layer, null, '--', true, hdr)
+  assert.equal(events[1], 'cancel')
 })
 
 test('cumulative turnover and breadth use the original short, neutral flash', () => {
@@ -67,7 +82,7 @@ test('cumulative turnover and breadth use the original short, neutral flash', ()
 })
 
 test('every HDR slider step increases the highlight within the renderer limits', () => {
-  assert.deepEqual(priceHighlight(1), { intensity: 4, opacity: .32 })
+  assert.deepEqual(priceHighlight(1), { intensity: 4, opacity: .16 })
   let previous = 0
   for (let gain = 1; gain <= 8; gain++) {
     const { intensity, opacity } = priceHighlight(gain)
