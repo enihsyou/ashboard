@@ -5,8 +5,8 @@ import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
 import { fetchJson } from '../fetch-json'
 import { readPrevious, savePrevious } from '../market-cache'
-import { formatAmount, formatInteger, tone } from '../presentation'
-import { forecastTurnover } from '../turnover'
+import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
+import { forecastTurnover, turnoverChangePercent } from '../turnover'
 import { useNumberFlash } from '../use-number-flash'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
@@ -55,6 +55,8 @@ export function TurnoverPanel({ turnover, tradeDate, phase }: {
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast((point) => point.today != null)
   const forecast = forecastTurnover(phase, latest, points)
+  // 按上日进度等比例外推，预计全天增幅与同刻累计增幅相同。
+  const forecastChange = latest && turnoverChangePercent(latest)
   const displayed = formatAmount(latest?.today)
   const numberRef = useNumberFlash<HTMLElement>(latest?.today, displayed)
   const comparison = chartPoints.findLast((point) => point.today != null && point.previous != null)
@@ -71,8 +73,8 @@ export function TurnoverPanel({ turnover, tradeDate, phase }: {
       headerEnd={difference != null && comparison && (
         <div className="turnover-stats">
           {forecast != null && (
-            <span className="turnover-forecast" title="按上一交易日同刻的成交进度估算">
-              预计全天 <b>{formatAmount(forecast)}</b>
+            <span className="turnover-forecast" title="按上一交易日同刻的成交进度估算，百分比为较上一交易日全天的增减幅">
+              预计全天 <b>{formatAmount(forecast)}</b> <span className={tone(forecastChange)}>{formatDelta(forecastChange, '%')}</span>
             </span>
           )}
           <span className={`turnover-comparison ${tone(difference)}`}

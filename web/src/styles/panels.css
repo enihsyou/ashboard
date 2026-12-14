@@ -103,17 +103,13 @@
 
 .carousel-segments button:has(.carousel-pin)::after {
   opacity: 1;
-  transform: translateY(-5px);
 }
 
 .carousel-pin {
   position: absolute;
   justify-self: center;
-  align-self: center;
-  z-index: 1;
-  width: 18px;
+  bottom: 0;
   color: var(--accent);
-  background: var(--surface);
   pointer-events: none;
 }
 
@@ -280,21 +276,22 @@ button.breadth-summary[aria-pressed='true'] {
 
 .turnover-stats {
   display: flex;
-  flex: 1 0 auto;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 10px;
+  gap: 2px 8px;
   font-size: clamp(10px, 4.5cqi, 12px);
   white-space: nowrap;
 }
 
 .turnover-forecast {
+  font-feature-settings: 'ss01';
   color: var(--muted);
 }
 
 .turnover-forecast b {
   color: var(--ink);
   font-weight: 570;
-  font-feature-settings: 'ss01';
 }
 
 .turnover-comparison {
