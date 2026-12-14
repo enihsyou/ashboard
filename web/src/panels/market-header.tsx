@@ -12,6 +12,8 @@ export function MarketHeader({
   connection,
   reviewDate,
   reviewOpen,
+  onReplay,
+  playback,
   onReview,
   onExit,
   theme,
@@ -28,6 +30,8 @@ export function MarketHeader({
 }: {
   reviewDate?: string | null
   reviewOpen: boolean
+  onReplay?: () => void
+  playback?: ReactNode
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
   connection: 'connecting' | 'connected' | 'reconnecting'
@@ -44,6 +48,10 @@ export function MarketHeader({
   developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [choosing, setChoosing] = useState(false)
+  const reviewTrigger = useRef<HTMLButtonElement>(null)
+  const choices = useRef<HTMLDivElement>(null)
+  usePopoverDismiss(choosing, choices, () => setChoosing(false), reviewTrigger)
   const headerRef = useRef<HTMLElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
@@ -60,29 +68,47 @@ export function MarketHeader({
       ref={headerRef}
       className="market-header"
       onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+          setOpen(false)
+          setChoosing(false)
+        }
       }}
     >
       <div className="market-clock">
-        <span className="clock-display">
+        {playback ?? <span className="clock-display">
           {reviewDate ? <>
             <time className="clock-time review-date" dateTime={reviewDate}>{reviewDate}</time>
             <button className="review-return" aria-label="返回实时" onClick={onExit}>返回<span>实时</span></button>
           </> : <MarketClock connection={connection} />}
-        </span>
-        {!reviewDate && <h1 className="clock-brand">
+        </span>}
+        {!reviewDate && !playback && <h1 className="clock-brand">
           <img src={favicon} width="22" height="22" alt="" />
           {copy.header.brand}
         </h1>}
         <div className="clock-tools">
-          <button type="button" className="review-trigger" aria-haspopup="dialog" aria-expanded={reviewOpen} data-active={!!reviewDate}
-            aria-label="历史行情复盘" onClick={event => { setOpen(false); onReview(event.currentTarget) }}>
+          {!playback && <button type="button" className="review-trigger" aria-expanded={reviewOpen || choosing} data-active={!!reviewDate}
+            aria-label={reviewDate ? '历史行情复盘' : '行情复盘与回放'} onClick={event => {
+              setOpen(false)
+              if (reviewDate) onReview(event.currentTarget)
+              else setChoosing(!choosing)
+            }} ref={reviewTrigger}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2" />
             </svg>
-            <span role="tooltip">历史行情复盘</span>
-          </button>
+            <span role="tooltip">{reviewDate ? '历史行情复盘' : '行情复盘与回放'}</span>
+          </button>}
+          {choosing && <div className="review-choices" ref={choices}>
+            <button type="button" aria-haspopup="dialog" onClick={() => {
+              setChoosing(false)
+              reviewTrigger.current!.focus()
+              onReview(reviewTrigger.current!)
+            }}>历史行情复盘</button>
+            <button type="button" disabled={!onReplay} onClick={() => {
+              setChoosing(false)
+              onReplay?.()
+            }}>今日分时回放</button>
+          </div>}
           <button
             ref={buttonRef}
             type="button"

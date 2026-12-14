@@ -1,6 +1,8 @@
 import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
+import { ReplayControls } from './ReplayControls'
+import { replayEtfs, replaySnapshot, replayTimes } from './replay'
 import { Review } from './Review'
 import { Panel } from './panels/shared'
 import { copy } from './copy'
@@ -9,7 +11,7 @@ import { AlertDialog } from './AlertDialog'
 import { ConfigDialog } from './ConfigDialog'
 import { AlertStack } from './AlertStack'
 import './styles/alert-stack.css'
-import type { EtfOverlay } from './etf'
+import type { EtfData, EtfOverlay } from './etf'
 import { useAlerts } from './use-alerts'
 import { StreamFailed } from './data-status'
 import { DashboardPausedAt } from './dashboard-pause'
@@ -27,6 +29,8 @@ import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
 import { preferences } from './preferences'
 import { useMarketStream } from './use-market-stream'
+
+const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
 
 const defaultSlots = {
   rail: 'overview',
@@ -83,7 +87,10 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
   const { snapshot: live, connection } = useMarketStream(!review)
   const [pause, setPause] = useState<{ at: number; etfs: EtfOverlay; snapshot: typeof live; connection: typeof connection }>()
-  const snapshot = review ?? (pause ? pause.snapshot : live)
+  const [replay, setReplay] = useState<{ source: MarketSnapshot; times: string[]; data: EtfData }>()
+  const [frame, seek] = useState(0)
+  const time = replay?.times[frame]
+  const snapshot = replay && time ? replaySnapshot(replay.source, time) : review ?? (pause ? pause.snapshot : live)
   const displayedConnection = pause?.connection ?? connection
   const alerts = useAlerts(review ?? live, connection === 'connected', watchlist, hidden)
   const [transferring, setTransferring] = useState(false)
@@ -94,8 +101,11 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     preferences.theme.write(theme)
   }, [theme])
 
-  const anomalies = live?.anomalies.trade_date && live.anomalies.trade_date !== live.trade_date
-    ? undefined : live?.anomalies
+  const events = replay ? snapshot : live
+  const anomalies = events?.anomalies.trade_date && events.anomalies.trade_date !== events.trade_date
+    ? undefined : events?.anomalies
+  const etfs = replay && time ? replayEtfs(replay.data, alerts.rules, time) : pause?.etfs ?? alerts.etfs.events
+  const times = !replay && live?.trade_date === beijingDate.format() ? replayTimes(live) : []
   function changeWatchlist(stocks: WatchStock[]) {
     const removed = watchlist.find(stock => !stocks.some(item => item.symbol === stock.symbol))
     if (removed) alerts.configure({ rules: alerts.rules.filter(rule => rule.symbol !== removed.symbol) })
@@ -109,6 +119,12 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
           connection={displayedConnection}
           reviewDate={review?.trade_date}
           reviewOpen={reviewOpen}
+          onReplay={live && times.length > 1 ? () => {
+            setPause(undefined)
+            seek(0)
+            setReplay({ source: live, times, data: alerts.etfs.data ?? {} })
+          } : undefined}
+          playback={replay && <ReplayControls times={replay.times} index={frame} seek={seek} exit={() => setReplay(undefined)} />}
           onReview={onReview}
           onExit={onExit}
           voice={alerts.voice}
@@ -142,18 +158,19 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     ),
     breadth: review && !review.breadth.points.length
       ? <Unavailable title={copy.breadth.title} />
-      : <BreadthPanel data={snapshot?.breadth} showFlat={!review} />,
+      : <BreadthPanel data={snapshot?.breadth} showFlat={!review && !replay} />,
     funding: review ? <Unavailable title="大盘资金流向" /> : <FundingPanel data={snapshot?.funding} />,
-    rankings: review ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
+    rankings: review || replay ? <Unavailable title={copy.rates.title} /> : <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: review && !review.turnover.points.length
       ? <Unavailable title={copy.turnoverAndCapital.title} />
-      : <TurnoverPanel etfs={!review && pause ? pause.etfs : alerts.etfs.events} turnover={snapshot?.turnover} tradeDate={review ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
+      : <TurnoverPanel etfs={etfs} turnover={snapshot?.turnover} tradeDate={review ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
     anomalies: review ? <Unavailable title={copy.anomalies.title} /> : (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
         data={anomalies}
-        phase={live?.phase}
-        onTogglePause={() => setPause(pause ? undefined : { at: Date.now(), etfs: alerts.etfs.events, snapshot: live, connection })}
+        key={replay ? 'replay' : 'live'}
+        phase={events?.phase}
+        onTogglePause={replay ? undefined : () => setPause(pause ? undefined : { at: Date.now(), etfs: alerts.etfs.events, snapshot: live, connection })}
         watchlist={watchlist}
         anomalyRules={new Map(alerts.rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule]))}
         sample={alerts.sample}
@@ -164,7 +181,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   }
 
   return (
-    <DashboardPausedAt value={pause?.at}>
+    <DashboardPausedAt value={replay ? Date.parse(snapshot!.generated_at) : pause?.at}>
       <StockCharts watchlist={watchlist} onChange={changeWatchlist}
         hasRules={symbol => alerts.rules.some(rule => rule.symbol === symbol)}>
         <Hdr value={activeHdr}>
