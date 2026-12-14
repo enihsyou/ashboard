@@ -164,6 +164,26 @@ export interface components {
         FlowPoint: {
             /** Main Net */
             main_net: number;
+            /**
+             * Super Large Net
+             * @default null
+             */
+            super_large_net: number | null;
+            /**
+             * Large Net
+             * @default null
+             */
+            large_net: number | null;
+            /**
+             * Medium Net
+             * @default null
+             */
+            medium_net: number | null;
+            /**
+             * Small Net
+             * @default null
+             */
+            small_net: number | null;
             /** Time */
             time: string;
         };
@@ -171,6 +191,26 @@ export interface components {
         FlowValues: {
             /** Main Net */
             main_net: number;
+            /**
+             * Super Large Net
+             * @default null
+             */
+            super_large_net: number | null;
+            /**
+             * Large Net
+             * @default null
+             */
+            large_net: number | null;
+            /**
+             * Medium Net
+             * @default null
+             */
+            medium_net: number | null;
+            /**
+             * Small Net
+             * @default null
+             */
+            small_net: number | null;
         };
         /** Funding */
         Funding: {

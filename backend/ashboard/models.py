@@ -138,6 +138,10 @@ class ShanghaiFunding(ResponseModel):
 
 class FlowValues(ResponseModel):
     main_net: float
+    super_large_net: float | None = None
+    large_net: float | None = None
+    medium_net: float | None = None
+    small_net: float | None = None
 
 
 class FlowPoint(FlowValues):

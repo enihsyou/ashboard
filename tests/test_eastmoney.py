@@ -174,3 +174,130 @@ class EastmoneyTests(TestCase):
             calls_per_symbol = len(eastmoney.TRENDS_ROUTES) + 1
             self.assertEqual(http.call_count, calls_per_symbol * len(APAC_SYMBOLS))
             self.assertEqual(peak, 1)
+
+
+class MarketFlowTests(TestCase):
+    now = datetime(2026, 12, 14, 10, 0, tzinfo=SHANGHAI)
+    rows = [
+        "2026-12-11 15:00,100,-80,-20,30,70",
+        "2026-12-14 09:55,120,-40,-80,20,100",
+        "2026-12-14 09:31,-0.3,0.2,0.1,-0.1,-0.2",
+    ]
+
+    def setUp(self):
+        self.enterContext(patch.object(eastmoney, "_flow_cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney, "_cooldown_until", 0))
+
+    def read(self):
+        return eastmoney.read_market_flow(self.now.date(), self.now)
+
+    def test_flow_columns_date_and_latest(self):
+        response = Response({"rc": 0, "data": {"klines": self.rows}})
+        with patch("ashboard.http.urlopen", return_value=response) as fetch:
+            flow = self.read()
+        request = fetch.call_args.args[0]
+        self.assertIn(
+            "fflow/kline/get?lmt=0&klt=1&secid=1.000001&secid2=0.399001",
+            request.full_url,
+        )
+        self.assertEqual(request.get_header("Referer"), eastmoney.REFERER)
+        self.assertEqual(request.get_header("User-agent"), USER_AGENT)
+        self.assertEqual(fetch.call_args.kwargs["timeout"], 10)
+        assert flow and flow.current
+        self.assertEqual(flow.source, "东方财富")
+        self.assertEqual(flow.feed.scope, "沪深")
+        self.assertEqual(flow.feed.as_of, self.now.replace(hour=9, minute=55))
+        self.assertEqual(flow.feed.status, "delayed")
+        self.assertEqual([p.time for p in flow.points], ["09:31", "09:55"])
+        self.assertEqual(
+            flow.current.model_dump(),
+            {
+                "main_net": 120,
+                "super_large_net": 100,
+                "large_net": 20,
+                "medium_net": -80,
+                "small_net": -40,
+            },
+        )
+        for point in flow.points:
+            assert point.large_net is not None and point.super_large_net is not None
+            self.assertAlmostEqual(
+                point.main_net, point.large_net + point.super_large_net
+            )
+
+    def test_flow_fallback_and_empty_session(self):
+        with patch.object(
+            eastmoney,
+            "get_json",
+            side_effect=[
+                RemoteDisconnected("closed"),
+                {"rc": 0, "data": {"klines": self.rows[:1]}},
+            ],
+        ) as fetch:
+            flow = self.read()
+        assert flow is not None
+        self.assertEqual(flow.points, [])
+        self.assertIsNone(flow.current)
+        self.assertEqual(flow.source, "东方财富")
+        first, second = (call.args[0] for call in fetch.call_args_list)
+        self.assertIn("push2.eastmoney.com", first)
+        self.assertEqual(second, first.replace("push2.", "pushguest."))
+        self.assertEqual(eastmoney._flow_cooldown_until, 0)
+
+    def test_flow_invalid_payload_does_not_retry_or_cool_down(self):
+        for result in [
+            {"rc": 102},
+            {"rc": 0, "data": None},
+            {"rc": 0, "data": {"klines": ["bad"]}},
+            {"rc": 0, "data": {"klines": ["2026-12-14 09:31,1,2,3,4,5"]}},
+        ]:
+            with (
+                self.subTest(result=result),
+                patch.object(eastmoney, "get_json", return_value=result) as fetch,
+            ):
+                self.assertIsNone(self.read())
+                fetch.assert_called_once()
+                self.assertEqual(eastmoney._flow_cooldown_until, 0)
+
+    def test_flow_cooldown_is_independent(self):
+        with (
+            patch.object(eastmoney, "monotonic", return_value=10) as clock,
+            patch.object(
+                eastmoney,
+                "get_json",
+                side_effect=[
+                    OSError(),
+                    EOFError(),
+                    {"rc": 0, "data": {"klines": self.rows}},
+                ],
+            ) as fetch,
+            self.assertLogs(eastmoney.log, "WARNING"),
+        ):
+            self.assertIsNone(self.read())
+            self.assertEqual(eastmoney._cooldown_until, 0)
+            clock.return_value = 309
+            self.assertIsNone(self.read())
+            self.assertEqual(fetch.call_count, 2)
+            clock.return_value = 310
+            self.assertIsNotNone(self.read())
+            self.assertEqual(fetch.call_count, 3)
+
+    def test_flow_requests_are_serial(self):
+        start = Barrier(3)
+        guard = Lock()
+
+        def fetch(*args, **kwargs):
+            self.assertTrue(guard.acquire(blocking=False))
+            sleep(0.01)
+            guard.release()
+            return {"rc": 0, "data": {"klines": self.rows}}
+
+        def collect(_):
+            start.wait()
+            return self.read()
+
+        with (
+            patch.object(eastmoney, "get_json", side_effect=fetch),
+            ThreadPoolExecutor(3) as pool,
+        ):
+            self.assertTrue(all(pool.map(collect, range(3))))
