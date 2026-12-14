@@ -26,6 +26,7 @@ export interface Series<T> {
   value: (point: T) => number | null;
   dashed?: boolean;
   behind?: boolean;
+  width?: number;
   showExtrema?: boolean;
 }
 
@@ -249,7 +250,7 @@ export function SeriesPlot<T extends TimedPoint>({
             return (
               <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
                 <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
-                  d={path} />
+                  style={item.width ? { strokeWidth: item.width } : undefined} d={path} />
                 <circle className="charts-marker" {...marker} r={spark ? 1.65 : 2.3} />
               </g>
             );

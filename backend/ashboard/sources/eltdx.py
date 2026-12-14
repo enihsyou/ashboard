@@ -42,9 +42,9 @@ from ashboard.sources.anomaly_quotes import (
     with_anomaly_quotes,
 )
 from ashboard.sources.clients import one_off_client, request, tdx_client
+from ashboard.sources.eastmoney import read_market_flow
 from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.minute_bars import MinuteBars
-from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.overseas import APAC_SYMBOLS, read_apac_quote
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
@@ -131,7 +131,7 @@ class EltdxSource:
             "distribution": (15, partial(with_auction, self._distribution)),
             "rankings": (5, partial(continuous, self._rankings)),
             "anomalies": (5, self._anomalies),
-            "funding": (15, self._funding),
+            "funding": (30, self._funding),
             **{symbol: (60, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
         }
 
@@ -451,7 +451,7 @@ class EltdxSource:
                 return None
             return MarketUpdate(funding=Funding(feed=Feed(status=self._empty_status)))
         now = datetime.now(SHANGHAI)
-        funding = read_funding(trade_date, now)
+        funding = read_market_flow(trade_date, now)
         if trade_date != self._session[0]:
             return None
         if funding is not None and funding.points:
@@ -460,6 +460,7 @@ class EltdxSource:
         cached = self._last_funding
         if cached.feed.as_of is not None and cached.feed.as_of.date() == trade_date:
             stale_feed = market_feed(now, cached.feed.as_of)
+            stale_feed.scope = cached.feed.scope
             if stale_feed.status == "live":
                 stale_feed.status = "partial"
             return MarketUpdate(funding=cached.model_copy(update={"feed": stale_feed}))

@@ -1,23 +1,34 @@
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from http.client import HTTPException
 from math import isfinite
+from threading import Lock
 from time import monotonic
 from typing import Any
 
 from ashboard.http import get_json
+from ashboard.models import FlowPoint, FlowValues, Funding
 from ashboard.schedule import SHANGHAI
+from ashboard.sources.totals import market_feed
 
 log = logging.getLogger(__name__)
 REFERER = "https://quote.eastmoney.com/"
 # The standard /api/qt route has been refusing trends2 while the anonymous
 # web guest route keeps working, so use the guest routes on both hosts.
-TRENDS_ROUTES = (
-    "https://push2.eastmoney.com/webguest/api/qt/stock/trends2/get",
-    "https://pushguest.eastmoney.com/webguest/api/qt/stock/trends2/get",
+GUEST_ROUTES = (
+    "https://push2.eastmoney.com/webguest/api/qt/stock",
+    "https://pushguest.eastmoney.com/webguest/api/qt/stock",
 )
+TRENDS_ROUTES = tuple(f"{route}/trends2/get" for route in GUEST_ROUTES)
+FLOW_QUERY = (
+    "fflow/kline/get?lmt=0&klt=1&secid=1.000001&secid2=0.399001"
+    "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56"
+    "&ut=b2884a393a59ad64002292a3e90d46a5"
+)
+_flow_lock = Lock()
+_flow_cooldown_until = 0.0
 TRENDS_QUERY = (
     "fields1=f1,f2,f3,f4,f5,f6,f7,f8"
     "&fields2=f51,f52,f53,f54,f55,f56,f57,f58&ndays=1&iscr=0"
@@ -98,4 +109,72 @@ def read_trends(symbol: str) -> Trends | None:
     if errors:
         _cooldown_until = monotonic() + 300
         log.warning("东方财富分时全部路径不可用，暂停请求 5 分钟：%s", errors[-1])
+    return None
+
+
+def _parse_flow(
+    payload: dict[str, Any], trade_date: date, now: datetime
+) -> Funding | None:
+    try:
+        if payload.get("rc") != 0 or not (data := payload.get("data")):
+            return None
+        rows = data["klines"]
+        if not isinstance(rows, list):
+            return None
+        amounts: dict[datetime, FlowPoint] = {}
+        for row in rows:
+            raw_time, *fields = row.split(",")
+            stamp = datetime.strptime(raw_time, "%Y-%m-%d %H:%M").replace(
+                tzinfo=SHANGHAI
+            )
+            if stamp.date() != trade_date:
+                continue
+            main, small, medium, large, super_large = map(Decimal, fields)
+            if (
+                not all(map(isfinite, (main, small, medium, large, super_large)))
+                or main != large + super_large
+            ):
+                return None
+            amounts[stamp] = FlowPoint(
+                time=stamp.strftime("%H:%M"),
+                main_net=float(main),
+                small_net=float(small),
+                medium_net=float(medium),
+                large_net=float(large),
+                super_large_net=float(super_large),
+            )
+    except (AttributeError, InvalidOperation, KeyError, TypeError, ValueError):
+        return None
+
+    stamps = sorted(amounts)
+    feed = market_feed(now, stamps[-1] if stamps else None)
+    feed.scope = "沪深"
+    if not stamps:
+        return Funding(feed=feed, source="东方财富")
+    return Funding(
+        feed=feed,
+        source="东方财富",
+        current=FlowValues(**amounts[stamps[-1]].model_dump(exclude={"time"})),
+        points=[amounts[stamp] for stamp in stamps],
+    )
+
+
+def read_market_flow(trade_date: date, now: datetime) -> Funding | None:
+    global _flow_cooldown_until
+    with _flow_lock:
+        if monotonic() < _flow_cooldown_until:
+            return None
+        for route in GUEST_ROUTES:
+            try:
+                payload = get_json(f"{route}/{FLOW_QUERY}", referer=REFERER)
+            except (OSError, EOFError, HTTPException) as error:
+                if route == GUEST_ROUTES[-1]:
+                    _flow_cooldown_until = monotonic() + 300
+                    log.warning(
+                        "东方财富大盘资金全部路径不可用，暂停请求 5 分钟：%s", error
+                    )
+                continue
+            except ValueError:
+                return None
+            return _parse_flow(payload, trade_date, now)
     return None

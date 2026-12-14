@@ -1,4 +1,5 @@
 .charts-plot,
+.charts-flow-legend,
 .charts-tip {
   --charts-up: var(--chart-up, light-dark(#b73346, #f78292));
   --charts-down: var(--chart-down, light-dark(#167758, #63d4ad));
@@ -17,6 +18,27 @@
 .charts-muted { color: var(--charts-muted); }
 .charts-amber { color: var(--charts-amber); }
 .charts-violet { color: var(--charts-violet); }
+
+.charts-flow-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 9px;
+  font-size: 11px;
+  color: var(--charts-muted);
+}
+
+.charts-flow-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.charts-flow-legend i {
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+}
 
 .charts-plot {
   position: relative;

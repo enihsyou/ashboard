@@ -1,8 +1,6 @@
 import asyncio
-import json
 import unittest
 from datetime import datetime, timedelta
-from io import StringIO
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import patch
@@ -23,7 +21,6 @@ from ashboard.models import (
 from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
-from ashboard.sources.niuguwang import read_funding
 from ashboard.sources.quotes import domestic_charts, rank_quotes
 from ashboard.sources.totals import MARKET_INDEX, market_feed, percent_distribution
 
@@ -87,7 +84,9 @@ class MarketFeedTests(unittest.TestCase):
         with (
             patch.object(source._minute_bars, "read", side_effect=[[bar], None]),
             patch.object(source.events, "read", return_value=Anomalies()) as events,
-            patch("ashboard.sources.eltdx.read_funding", return_value=None) as funding,
+            patch(
+                "ashboard.sources.eltdx.read_market_flow", return_value=None
+            ) as funding,
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
         ):
             clock.now.return_value = NOW
@@ -155,29 +154,6 @@ class MarketFeedTests(unittest.TestCase):
         self.assertEqual(result.stats.mean_pct, 2.75)
         self.assertEqual(result.stats.median_pct, 0.25)
         self.assertIsNone(percent_distribution(quotes[-1:], Feed()).stats)
-
-    def test_funding_uses_its_latest_point(self):
-        stale = NOW - timedelta(minutes=5)
-        payload = {
-            "data": {
-                "todaylines": {
-                    "lines": [
-                        {"time": stale.strftime("%Y%m%d%H%M%S"), "netinflow": "100"}
-                    ]
-                }
-            }
-        }
-        with patch(
-            "ashboard.sources.niuguwang.urlopen",
-            return_value=StringIO(json.dumps(payload)),
-        ):
-            funding = read_funding(NOW.date(), NOW)
-        assert funding is not None
-        assert funding.current is not None
-        self.assertEqual(funding.current.main_net, 100)
-        self.assertEqual(funding.points[-1].main_net, 100)
-        self.assertEqual(funding.feed.as_of, stale)
-        self.assertEqual(funding.feed.status, "delayed")
 
     def test_rank_requires_speed_but_not_free_float(self):
         rows = [
