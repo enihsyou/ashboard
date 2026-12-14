@@ -326,7 +326,7 @@ button.breadth-summary[aria-pressed='true'] {
 
 .rank-row, .rankings-panel .panel-title:has(.rank-column) {
   display: grid;
-  grid-template-columns: 1.5ch minmax(32px, 4.25em) minmax(18px, 1fr) 6.8ch 6.8ch;
+  grid-template-columns: 1.5ch minmax(32px, 5.25em) minmax(18px, 1fr) 6.8ch 6.8ch;
   gap: 4px;
   align-items: center;
   font-size: 13px;

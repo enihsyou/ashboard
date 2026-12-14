@@ -15,7 +15,7 @@ const keys = {
 type AlertSettings = { voice: boolean; speed: number; rules: Rule[] }
 
 const defaultAlerts: AlertSettings = {
-  voice: true, speed: 1.25, rules: [],
+  voice: true, speed: 1.2, rules: [],
 }
 
 export const defaultStockIndicators = { ma: true, bbi: false }
