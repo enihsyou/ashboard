@@ -1,12 +1,9 @@
 import { useEffect, useState } from 'react'
 import type { MarketSnapshot, MarketUpdate } from './contract'
-import { openApiStream } from './diagnostics'
-import { fetchJson } from './fetch-json'
+import { subscribeMarket, type Connection } from './market-stream'
 import { applyChart, chartSymbols, fetchIntraday, type Intraday } from './intraday'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { mergeMarketUpdate } from './merge-market-update'
-
-type Connection = 'connecting' | 'connected' | 'reconnecting'
 
 export function useMarketStream(enabled: boolean) {
   const [initial] = useState(() => enabled ? readSnapshot() : undefined)
@@ -15,10 +12,7 @@ export function useMarketStream(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return
-    const request = new AbortController()
-    const events = openApiStream('/api/events', 'snapshot', 'update')
     let streamSnapshot = initial
-    let bootstrapTime: string | undefined
     const charts = new Map<string, AbortController>()
     const baselines = new Map<string, Intraday>()
     let pending: MarketSnapshot | undefined
@@ -73,34 +67,13 @@ export function useMarketStream(enabled: boolean) {
     }
     window.addEventListener('pagehide', flush)
 
-    events.addEventListener('snapshot', (event: MessageEvent<string>) => {
-      request.abort()
-      const next: MarketSnapshot = JSON.parse(event.data)
-      // HTTP and the first SSE event can deliver the same server snapshot.
-      if (next.generated_at !== bootstrapTime) receive(next)
-      bootstrapTime = undefined
-      setConnection('connected')
-    })
-    events.addEventListener('update', (event: MessageEvent<string>) => {
-      if (!streamSnapshot) return
-      const update: MarketUpdate = JSON.parse(event.data)
-      receive(mergeMarketUpdate(streamSnapshot, update), update)
-    })
-    events.onerror = () => setConnection('reconnecting')
-
-    fetchJson<MarketSnapshot>('/api/snapshot', request.signal)
-      .then(next => {
-        bootstrapTime = next.generated_at
-        receive(next)
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setConnection('reconnecting')
-      })
+    const disconnect = subscribeMarket(receive, update => {
+      if (streamSnapshot) receive(mergeMarketUpdate(streamSnapshot, update), update)
+    }, setConnection)
 
     return () => {
-      request.abort()
+      disconnect()
       for (const chart of charts.values()) chart.abort()
-      events.close()
       window.removeEventListener('pagehide', flush)
       flush()
     }
