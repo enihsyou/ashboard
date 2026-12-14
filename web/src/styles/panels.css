@@ -1,4 +1,6 @@
 .index-carousel {
+  user-select: none;
+  touch-action: manipulation;
   grid-template-rows: minmax(0, 1fr) 12px;
   row-gap: 2px;
   min-height: 0;
@@ -97,6 +99,22 @@
 .carousel-segments button:hover::after {
   background: var(--accent);
   opacity: 1;
+}
+
+.carousel-segments button:has(.carousel-pin)::after {
+  opacity: 1;
+  transform: translateY(-5px);
+}
+
+.carousel-pin {
+  position: absolute;
+  justify-self: center;
+  align-self: center;
+  z-index: 1;
+  width: 18px;
+  color: var(--accent);
+  background: var(--surface);
+  pointer-events: none;
 }
 
 .carousel-progress {
