@@ -35,6 +35,7 @@ interface SeriesPlotProps<T> {
   points: readonly T[];
   chartState?: LoadState;
   series: readonly Series<T>[];
+  tipSeries?: readonly Series<T>[];
   reference?: number;
   minAxisRadius?: number;
   onToggle?: () => void;
@@ -56,6 +57,7 @@ export function SeriesPlot<T extends TimedPoint>({
   points,
   chartState = "ready",
   series,
+  tipSeries = series,
   reference,
   minAxisRadius,
   onToggle,
@@ -278,9 +280,9 @@ export function SeriesPlot<T extends TimedPoint>({
           position={inspection.position}
           heading={activePoint.time}
           rows={[
-            ...series.map((item) => {
+            ...tipSeries.map((item) => {
               const value = item.value(activePoint);
-              return { name: item.label, color: series.length > 1 ? item.color : undefined, value: value === null ? "—" : format(value) };
+              return { name: item.label, color: tipSeries.length > 1 ? item.color : undefined, value: value === null ? "—" : format(value) };
             }),
             ...(detail?.(activePoint) ?? []),
           ]}
