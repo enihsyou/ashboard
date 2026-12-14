@@ -22,7 +22,7 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             patch("ashboard.sources.overseas.datetime", wraps=datetime) as clock,
             patch(
                 "ashboard.sources.eastmoney.get_json",
-                side_effect=[{"rc": 0, "data": data}, {"rc": 102}],
+                side_effect=[{"rc": 0, "data": data}, {"rc": 102}, {"rc": 102}],
             ),
             patch("ashboard.sources.overseas.get_json", side_effect=TimeoutError()),
         ):
@@ -111,6 +111,37 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             stop.set()
             await task
         self.assertEqual(fetch.call_count, 4)
+
+
+class ApacEmptyFallbackTests(unittest.TestCase):
+    def test_empty_fallback_keeps_cached_quote(self):
+        cached = Quote(
+            symbol="TWII",
+            name="台湾加权",
+            market="TW",
+            currency="TWD",
+            price=36814.39,
+            points=[PricePoint(time="13:30", price=36814.39)],
+            feed=Feed(status="live", scope="东方财富"),
+            chart_state="ready",
+        )
+        empty = Quote(
+            symbol="TWII",
+            name="台湾加权",
+            market="TW",
+            currency="TWD",
+            chart_state="ready",
+        )
+        source = EltdxSource()
+        source._apac_quotes["TWII"] = cached
+        with patch("ashboard.sources.eltdx.read_apac_quote", return_value=empty):
+            update = source._apac("TWII")
+        apac = update.apac
+        assert isinstance(apac, list)
+        self.assertEqual(apac[0].price, 36814.39)
+        self.assertEqual(apac[0].points[0].time, "13:30")
+        self.assertEqual(apac[0].feed.status, "delayed")
+        self.assertFalse(update._read_failed)
 
 
 if __name__ == "__main__":
