@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import type { Connection } from '../market-stream'
 import { HelpDialog } from '../HelpDialog'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { copy } from '../copy'
@@ -36,7 +37,7 @@ export function MarketHeader({
   playback?: ReactNode
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
-  connection: 'connecting' | 'connected' | 'reconnecting'
+  connection: Connection
   theme: Theme
   onThemeChange: (theme: Theme) => void
   layout: Layout

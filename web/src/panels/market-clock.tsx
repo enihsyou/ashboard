@@ -1,8 +1,9 @@
+import type { Connection } from '../market-stream'
 import { useDashboardTime } from '../dashboard-pause'
 import { formatMarketTime } from '../presentation'
 import { marketSession, secondsAt } from '../market-session'
 
-export function MarketClock({ connection }: { connection: 'connecting' | 'connected' | 'reconnecting' }) {
+export function MarketClock({ connection }: { connection: Connection }) {
   const { now: timestamp, paused } = useDashboardTime()
   const now = new Date(timestamp)
   const iso = now.toISOString()
