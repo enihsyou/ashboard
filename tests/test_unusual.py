@@ -1,12 +1,15 @@
 import unittest
 from datetime import date, datetime, time
 from struct import pack
+from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from eltdx import MacClient
 from eltdx.mac.models import UnusualItem
 
+from ashboard.models import Anomalies, Feed
 from ashboard.schedule import SHANGHAI
+from ashboard.sources.anomaly_quotes import with_anomaly_quotes
 from ashboard.sources.unusual import (
     EventWindow,
     MarketUnusualCmd,
@@ -16,6 +19,30 @@ from ashboard.sources.unusual import (
 
 
 class UnusualTests(unittest.TestCase):
+    def test_stock_anomaly_quotes_include_amount_and_actual_turnover(self):
+        event = to_event(
+            UnusualItem(1, 1, "600001", "测试", time(9, 30), "拉升", "", 0x1D),
+            date(2026, 12, 11),
+        )
+        assert event is not None
+        page = Anomalies(items=[event])
+        client = Mock()
+        client.quotes.get_snapshots.return_value = [
+            SimpleNamespace(
+                full_code=event.symbol,
+                last_price=11,
+                pre_close_price=10,
+                amount=2e8,
+                total_hand=200_000,
+            )
+        ]
+        for shares, expected in [({event.symbol: 1e9}, 2), (None, None)]:
+            quoted = with_anomaly_quotes(client, page, Feed(), shares)
+            quote = quoted.model_dump()["items"][0]["quote"]
+            self.assertEqual(
+                (quote["amount"], quote["actual_turnover_pct"]), (2e8, expected)
+            )
+
     def test_decodes_multiple_event_types_in_one_response(self):
         cases = [
             (0x10, 10, pack("<Bfff", 0, 0, 42, 12.5), "大单托盘", "12.50/42.00", "up"),

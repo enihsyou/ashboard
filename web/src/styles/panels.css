@@ -222,6 +222,10 @@
   padding-block-end: 5px;
 }
 
+.breadth-panel .charts-svg {
+  pointer-events: none;
+}
+
 .breadth-summary {
   margin-block: 1px 6px;
   display: grid;
@@ -378,31 +382,39 @@ button.breadth-summary[aria-pressed='true'] {
   min-width: 0;
 }
 
+.quote-detail {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px 9px;
+  width: max-content;
+  min-width: 154px;
+  margin: 0;
+  padding: 7px;
+  border: 1px solid var(--rule);
+  border-radius: 7px;
+  background: var(--surface);
+  font-size: 13px;
+  pointer-events: none;
+}
+
 .rank-detail {
   display: none;
   position: absolute;
   right: 100%;
   inset-block-end: 0;
-  width: max-content;
-  min-width: 154px;
   z-index: 4;
-  margin: 0 5px 0 0;
-  padding: 7px;
-  border: 1px solid var(--rule);
-  border-radius: 7px;
-  background: var(--surface);
-  pointer-events: none;
+  margin-inline-end: 5px;
 }
 
 .rank-group:first-of-type .rank-row:nth-child(-n+3) .rank-detail {
   inset-block: 0 auto;
 }
 
-.rank-detail dt {
+.quote-detail dt {
   color: var(--muted);
 }
 
-.rank-detail dd {
+.quote-detail dd {
   text-align: end;
   margin: 0;
 }
@@ -410,8 +422,6 @@ button.breadth-summary[aria-pressed='true'] {
 .rank-row:hover:not(:has(.rank-chart :hover)) .rank-detail,
 .rank-row:is(:focus, :has(.rank-name:focus)) > .rank-detail {
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 4px 9px;
 }
 
 @media (max-width: 870px) {

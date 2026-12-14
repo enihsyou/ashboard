@@ -39,7 +39,8 @@ export function replaySnapshot(source: MarketSnapshot, time: string): MarketSnap
     turnover: { ...source.turnover, points: source.turnover.points.filter(point => visible(point) || (point.time === '13:00' && time >= '11:30')) },
     anomalies: { ...anomalies, history_cursor: null, items: anomalies.items
       .filter(item => item.time <= time + ':00')
-      .map(item => ({ ...item, quote: item.quote ? quoteAt(item.quote) : null })) },
+      .map(item => ({ ...item, quote: item.quote
+        ? { ...quoteAt(item.quote), amount: null, actual_turnover_pct: null } : null })) },
   }
 }
 

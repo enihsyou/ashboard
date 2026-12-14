@@ -59,7 +59,7 @@ export interface components {
              */
             value: string | null;
             /** @default null */
-            quote: components["schemas"]["Quote"] | null;
+            quote: components["schemas"]["StockQuote"] | null;
         };
         /** Breadth */
         Breadth: {
@@ -393,8 +393,6 @@ export interface components {
                 number,
                 number
             ][];
-            /** Speed Pct */
-            speed_pct: number;
             /**
              * Amount
              * @default null
@@ -405,6 +403,8 @@ export interface components {
              * @default null
              */
             actual_turnover_pct: number | null;
+            /** Speed Pct */
+            speed_pct: number;
         };
         /** Rankings */
         Rankings: {
@@ -438,6 +438,76 @@ export interface components {
              * @enum {string}
              */
             falling_state: "loading" | "failed" | "ready";
+        };
+        /** StockQuote */
+        StockQuote: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Market */
+            market: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Price
+             * @default null
+             */
+            price: number | null;
+            /**
+             * Previous Close
+             * @default null
+             */
+            previous_close: number | null;
+            /**
+             * Change
+             * @default null
+             */
+            change: number | null;
+            /**
+             * Change Pct
+             * @default null
+             */
+            change_pct: number | null;
+            /**
+             * @default {
+             *       "status": "loading",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Points
+             * @default []
+             */
+            points: components["schemas"]["PricePoint"][];
+            /**
+             * Chart State
+             * @default loading
+             * @enum {string}
+             */
+            chart_state: "loading" | "failed" | "ready";
+            /** @default null */
+            chart_feed: components["schemas"]["Feed"] | null;
+            /**
+             * Sessions
+             * @default []
+             */
+            sessions: [
+                number,
+                number
+            ][];
+            /**
+             * Amount
+             * @default null
+             */
+            amount: number | null;
+            /**
+             * Actual Turnover Pct
+             * @default null
+             */
+            actual_turnover_pct: number | null;
         };
         /** Turnover */
         Turnover: {
@@ -834,6 +904,7 @@ export type PricePoint = components["schemas"]["PricePoint"];
 export type Quote = components["schemas"]["Quote"];
 export type RankedQuote = components["schemas"]["RankedQuote"];
 export type Rankings = components["schemas"]["Rankings"];
+export type StockQuote = components["schemas"]["StockQuote"];
 export type Turnover = components["schemas"]["Turnover"];
 export type TurnoverPoint = components["schemas"]["TurnoverPoint"];
 export type MarketSnapshot = components["schemas"]["MarketSnapshot"];

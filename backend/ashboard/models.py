@@ -169,10 +169,13 @@ class Funding(ResponseModel):
     points: list[FlowPoint] = []
 
 
-class RankedQuote(Quote):
-    speed_pct: float
+class StockQuote(Quote):
     amount: float | None = None
     actual_turnover_pct: float | None = None
+
+
+class RankedQuote(StockQuote):
+    speed_pct: float
 
 
 class Rankings(ResponseModel):
@@ -192,7 +195,7 @@ class Anomaly(ResponseModel):
     direction: Direction
     label: str
     value: str | None = None
-    quote: Quote | None = None
+    quote: StockQuote | None = None
 
 
 class Anomalies(ResponseModel):

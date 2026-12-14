@@ -2,7 +2,8 @@ import type { Rule } from '../alert-engine'
 import { followsAnomaly, anomalyLabels } from '../anomaly-types'
 import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'
-import { use, useLayoutEffect, useRef, useState } from 'react'
+import { use, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
 import { usePlotSize } from '../charts/usePlotSize'
 import type { Anomalies, Anomaly, MarketSnapshot, PriceIntraday } from '../contract'
@@ -14,6 +15,7 @@ import { fetchIntraday } from '../intraday'
 import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
+import { QuoteDetails } from './quote-details'
 import { Empty, Panel } from './shared'
 import { Watchlist, type WatchStock } from './watchlist'
 
@@ -46,8 +48,8 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
 }) {
   const { ref: container, width } = usePlotSize()
   const baseline = useRef<PriceIntraday | undefined>(undefined)
-  const [history, setHistory] = useState<PriceIntraday['points'] | null>()
-  const state = Array.isArray(history) ? 'ready' : history === null ? 'failed' : 'loading'
+  const [history, setHistory] = useState<PriceIntraday | null>()
+  const state = history ? 'ready' : history === null ? 'failed' : 'loading'
   const narrow = width < minSparklineWidth
 
   useLayoutEffect(() => {
@@ -58,7 +60,7 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
       void loadChart(symbol, tradeDate, baseline.current).then((result) => {
         if (!active) return
         if (result) baseline.current = result
-        setHistory((previous) => result?.points ?? previous ?? null)
+        setHistory((previous) => result ?? previous ?? null)
       })
     }
     const observer = new IntersectionObserver(([entry]) => {
@@ -77,8 +79,8 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
 
   return (
     <div ref={container} className="anomaly-chart">
-      {!narrow && (history?.length
-        ? <Sparkline points={history} previousClose={previousClose}
+      {!narrow && (history?.points.length
+        ? <Sparkline points={history.points} previousClose={previousClose ?? history.previous_close}
             label={`${name}分时`} compact session="mainland" />
         : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
     </div>
@@ -140,6 +142,8 @@ function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
   paused: boolean
 }) {
   const list = useRef<HTMLOListElement>(null)
+  const detailsId = useId()
+  const [details, setDetails] = useState<{ id: Anomaly['id']; style: CSSProperties }>()
   const anchor = useRef<ReturnType<typeof visibleAnomaly>>(undefined)
   const previousIds = useRef<Set<string | undefined> | undefined>(undefined)
   const loadingPage = useRef(false)
@@ -159,6 +163,13 @@ function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
   }
   const stocks = [...items.values()].filter((item) => item.kind === 'stock' && followsAnomaly(item.label, hidden))
   stocks.sort((left, right) => right.time.localeCompare(left.time))
+
+  function showDetails(id: Anomaly['id'], row: HTMLLIElement) {
+    const rect = row.getBoundingClientRect()
+    const right = Math.max(6, innerWidth - (rect.left >= 200 ? rect.left - 5 : rect.right))
+    const vertical = rect.bottom < 110 ? { top: rect.top } : { bottom: innerHeight - rect.bottom }
+    setDetails({ id, style: { right, ...vertical } })
+  }
 
   async function loadOlder() {
     if (noneSelected || !cursor || !data.trade_date || loadingPage.current) return
@@ -224,6 +235,7 @@ function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
   return (
     <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={copy.anomalies.title} tabIndex={0}
       onScroll={({ currentTarget }) => {
+        setDetails(undefined)
         if (paused) anchor.current = visibleAnomaly(currentTarget)
         if (pageStatus !== 'failed' && currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64) {
           void loadOlder()
@@ -234,20 +246,37 @@ function AnomalyList({ hidden, data, phase, watchlist, paused, replay }: {
         const watched = watchlist.some((stock) => stock.symbol === item.symbol)
         const percent = item.quote?.change_pct
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
+        const detailStyle = details?.id === item.id ? details.style : undefined
         return (
-          <li key={item.id} data-event-id={item.id} className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}>
+          <li key={item.id} data-event-id={item.id} tabIndex={0} aria-describedby={detailStyle ? detailsId : undefined}
+            className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}
+            onPointerOver={event => {
+              if (event.pointerType !== 'mouse') return
+              if ((event.target as Element).closest('.anomaly-chart .charts-plot')) setDetails(undefined)
+              else if (!detailStyle) showDetails(item.id, event.currentTarget)
+            }}
+            onPointerLeave={() => setDetails(undefined)}
+            onFocus={event => {
+              const target = event.target
+              if (!target.matches(':focus-visible') || target.closest('.anomaly-chart .charts-plot')) return
+              showDetails(item.id, event.currentTarget)
+            }}
+            onBlur={() => setDetails(undefined)}
+            onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
             <time dateTime={item.time}>{item.time}</time>
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {replay ? <div className="anomaly-chart">{!!item.quote?.points.length &&
               <Sparkline points={item.quote.points} previousClose={item.quote.previous_close} label={name + '分时'} compact session="mainland" />}
             </div> : <AnomalySparkline key={data.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
               symbol={item.symbol} tradeDate={data.trade_date} phase={phase} paused={paused} />}
-            <span className={`anomaly-change ${tone(percent)}`} title="当日涨跌幅">
+            <span className={`anomaly-change ${tone(percent)}`}>
               {formatDelta(percent, '%')}
             </span>
-            <span className="anomaly-type" title={item.value ? `${item.label} · ${item.value}` : item.label}>
+            <span className="anomaly-type">
               {item.label}
             </span>
+            {detailStyle && createPortal(<QuoteDetails id={detailsId} className="anomaly-detail"
+              quote={item.quote} style={detailStyle} />, document.body)}
           </li>
         )
       })}
