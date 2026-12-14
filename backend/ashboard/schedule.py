@@ -11,13 +11,20 @@ MAINLAND = (
     (time(13), time(15)),
 )
 HONG_KONG = ((time(9, 30), time(12)), (time(13), time(16)))
+# Allow the opening auction match to reach the quote servers before taking a snapshot.
+AUCTION_SNAPSHOT = time(9, 25, 5)
+AUCTION_FEEDS = {"index quotes", "breadth counts", "distribution"}
 SESSIONS = {
-    "index quotes": MAINLAND[1:],
+    **dict.fromkeys(AUCTION_FEEDS, MAINLAND[1:]),
     "Hong Kong": HONG_KONG,
     "N225": ((time(8), time(10, 30)), (time(11, 30), time(14, 30))),
     "KS11": ((time(8), time(14, 30)),),
     "TWII": ((time(9), time(13, 30)),),
 }
+
+
+def auction_snapshot_due(now: datetime) -> bool:
+    return now.weekday() < 5 and AUCTION_SNAPSHOT <= now.time() < MAINLAND[1][0]
 
 
 def market_schedule(name: str, now: datetime) -> tuple[bool, float]:
@@ -30,6 +37,10 @@ def market_schedule(name: str, now: datetime) -> tuple[bool, float]:
             for start, end in sessions:
                 start_at = datetime.combine(day, start, SHANGHAI)
                 if local < start_at:
+                    if name in AUCTION_FEEDS and start == MAINLAND[1][0]:
+                        snapshot = datetime.combine(day, AUCTION_SNAPSHOT, SHANGHAI)
+                        if local < snapshot:
+                            return False, (snapshot - local).total_seconds()
                     return False, (start_at - local).total_seconds()
                 end_at = datetime.combine(
                     day + timedelta(days=end <= start), end, SHANGHAI

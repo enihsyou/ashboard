@@ -12,7 +12,12 @@ from pydantic import MISSING
 from ashboard.cache import SnapshotCache
 from ashboard.increments import LatestChanges
 from ashboard.models import MarketSnapshot, MarketUpdate
-from ashboard.schedule import market_schedule
+from ashboard.schedule import (
+    AUCTION_FEEDS,
+    SHANGHAI,
+    auction_snapshot_due,
+    market_schedule,
+)
 from ashboard.snapshot import merge_update
 
 log = logging.getLogger(__name__)
@@ -41,12 +46,16 @@ class _CollectionSchedule:
     def delay(self, elapsed: float, until_boundary: float, failed: bool) -> float:
         if elapsed >= until_boundary:
             return 0
-        active, boundary = market_schedule(self.name, datetime.now(UTC))
+        now = datetime.now(SHANGHAI)
+        active, boundary = market_schedule(self.name, now)
         if active or not failed:
             self.closed_retries = 0
             if not active:
                 return boundary
-        elif self.name in {"N225", "Hong Kong"} and self.closed_retries < 3:
+        elif self.closed_retries < 3 and (
+            self.name in {"N225", "Hong Kong"}
+            or (self.name in AUCTION_FEEDS and auction_snapshot_due(now))
+        ):
             self.closed_retries += 1
         else:
             return boundary

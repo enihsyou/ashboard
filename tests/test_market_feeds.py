@@ -32,6 +32,34 @@ NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
 
 
 class MarketFeedTests(unittest.TestCase):
+    def test_auction_snapshot_requires_today_and_leaves_other_feeds_on_hold(self):
+        source = EltdxSource()
+        source._market_history_loaded.set()
+        with (
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch.object(
+                source, "_index_quotes", return_value=MarketUpdate()
+            ) as quotes,
+            patch.object(source, "_breadth_counts", return_value=MarketUpdate()),
+            patch.object(source, "_distribution", return_value=MarketUpdate()),
+        ):
+            collectors = source.collectors()
+            clock.now.return_value = NOW.replace(hour=9, minute=24)
+            self.assertIsNone(collectors["index quotes"][1]())
+            clock.now.return_value = NOW.replace(hour=9, minute=25, second=5)
+            source._session = (NOW.date() - timedelta(days=1), None)
+            pending = collectors["index quotes"][1]()
+            assert pending is not None
+            self.assertTrue(pending._read_failed)
+            quotes.assert_not_called()
+            source._session = (NOW.date(), None)
+            for name in ("index quotes", "breadth counts", "distribution"):
+                update = collectors[name][1]()
+                assert update is not None
+                self.assertEqual(update.trade_date, NOW.date().isoformat())
+            for name in ("Shanghai funding", "rankings"):
+                self.assertIsNone(collectors[name][1]())
+
     def test_missing_market_history_sets_dependent_feed_statuses(self):
         for bars, status in ((None, "unavailable"), ([], "closed")):
             with self.subTest(bars=bars):

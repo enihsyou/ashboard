@@ -34,7 +34,7 @@ from ashboard.models import (
     Turnover,
     TurnoverPoint,
 )
-from ashboard.schedule import MAINLAND, SHANGHAI, trading_phase
+from ashboard.schedule import MAINLAND, SHANGHAI, auction_snapshot_due, trading_phase
 from ashboard.sources.anomaly_charts import AnomalyCharts
 from ashboard.sources.anomaly_quotes import (
     EXCHANGES,
@@ -107,14 +107,28 @@ class EltdxSource:
         def continuous(read: Callable[[], MarketUpdate | None]) -> MarketUpdate | None:
             return None if self._hold_undated(datetime.now(SHANGHAI)) else read()
 
+        def with_auction(
+            read: Callable[[], MarketUpdate | None],
+        ) -> MarketUpdate | None:
+            now = datetime.now(SHANGHAI)
+            if not auction_snapshot_due(now):
+                return continuous(read)
+            update = read() if self._session_dates()[0] == now.date() else None
+            if update is None:
+                update = MarketUpdate()
+                update._read_failed = True
+            else:
+                update.trade_date = now.date().isoformat()
+            return update
+
         return {
-            "index quotes": (1, partial(continuous, self._index_quotes)),
-            "breadth counts": (1, partial(continuous, self._breadth_counts)),
+            "index quotes": (1, partial(with_auction, self._index_quotes)),
+            "breadth counts": (1, partial(with_auction, self._breadth_counts)),
             "market history": (5, self._market_history),
             "index charts": (5, self._index_charts),
             "Shanghai funding": (5, partial(continuous, self._shanghai_funding)),
             "Hong Kong": (5, self._hong_kong),
-            "distribution": (15, partial(continuous, self._distribution)),
+            "distribution": (15, partial(with_auction, self._distribution)),
             "rankings": (5, partial(continuous, self._rankings)),
             "anomalies": (5, self._anomalies),
             "funding": (15, self._funding),
@@ -141,7 +155,11 @@ class EltdxSource:
         feed = market_feed(datetime.now(SHANGHAI))
         for quote in quotes:
             quote.feed = feed
-        return MarketUpdate(index_quotes=quotes)
+        update = MarketUpdate(index_quotes=quotes)
+        update._read_failed = len(quotes) < len(DOMESTIC_INDEXES) or any(
+            quote.price is None for quote in quotes
+        )
+        return update
 
     async def stream_index_quotes(
         self, stop: asyncio.Event, deadline: float
@@ -182,7 +200,9 @@ class EltdxSource:
     def _breadth_counts(self) -> MarketUpdate | None:
         client = self._mainland["breadth counts"]
         summary = request("market statistics", client.helpers.market_stat)
-        if summary is None:
+        if summary is None or not (
+            summary.up_count or summary.down_count or summary.neutral_count
+        ):
             return None
         feed = market_feed(datetime.now(SHANGHAI))
         return MarketUpdate(
@@ -324,15 +344,20 @@ class EltdxSource:
         )
         feed = market_feed(datetime.now(SHANGHAI))
         if quotes is None:
-            return MarketUpdate(
+            update = MarketUpdate(
                 breadth_distribution=BreadthDistribution(
                     feed=Feed(status="unavailable")
                 )
             )
+            update._read_failed = True
+            return update
         markets = {row.market for row in quotes}
         if markets != MAINLAND_MARKETS.keys() or len(quotes) >= DISTRIBUTION_LIMIT:
             feed.status = "partial"
-        return MarketUpdate(breadth_distribution=percent_distribution(quotes, feed))
+        distribution = percent_distribution(quotes, feed)
+        update = MarketUpdate(breadth_distribution=distribution)
+        update._read_failed = distribution.stats is None or feed.status == "partial"
+        return update
 
     def _session_dates(self) -> tuple[date | None, date | None]:
         self._market_history_loaded.wait()
