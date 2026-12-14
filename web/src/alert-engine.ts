@@ -1,3 +1,4 @@
+import { followsAnomaly } from './anomaly-types.ts'
 import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
 import type { WatchStock } from './stock-catalog'
@@ -179,7 +180,7 @@ export class AlertEngine {
   private previous?: MarketSnapshot['anomalies']
 
   evaluate(rules: Rule[], watchlist: WatchStock[], snapshot: MarketSnapshot, quotes: Quote[],
-    history?: ReadonlyMap<string, Quote['points']>): Notice[] {
+    history?: ReadonlyMap<string, Quote['points']>, hidden: readonly string[] = []): Notice[] {
     const { trade_date: date, anomalies } = snapshot
     if (!date || snapshot.phase !== 'open' || date !== this.date) {
       if (date && date === this.date && snapshot.phase === 'break') {
@@ -206,7 +207,7 @@ export class AlertEngine {
         if (item.kind !== 'stock' || !name || this.seen.has(item.id)) continue
         this.seen.add(item.id)
         if (!this.previous || this.previous.items.some(old => old.id === item.id) ||
-            enabled.get(item.symbol) === false) continue
+            enabled.get(item.symbol) === false || !followsAnomaly(item.label, hidden)) continue
         const at = Date.parse(`${date}T${item.time}+08:00`)
         const key = item.symbol + ':' + item.label
         if (now - at > minute || at - (this.anomalyTimes.get(key) ?? 0) < minute) continue

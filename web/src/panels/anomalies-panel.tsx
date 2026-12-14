@@ -1,3 +1,5 @@
+import { followsAnomaly, anomalyLabels } from '../anomaly-types'
+import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'
 import { use, useLayoutEffect, useRef, useState } from 'react'
 import { Sparkline } from '../charts'
@@ -78,7 +80,8 @@ function AnomalySparkline({ previousClose, name, symbol, tradeDate, phase, pause
   )
 }
 
-export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatchlistChange, onAlerts, sample, onTogglePause }: {
+export function AnomaliesPanel({ filter, data, phase, watchlist, mutedAnomalies, onWatchlistChange, onAlerts, sample, onTogglePause }: {
+  filter: AnomalyFilterProps
   sample?: Anomaly
   onAlerts: (symbol: string) => void
   data?: Anomalies
@@ -99,7 +102,7 @@ export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatch
             <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
           </svg>
         </button>
-        <Watchlist onAlerts={onAlerts} stocks={watchlist} mutedAnomalies={mutedAnomalies}
+        <Watchlist filter={filter} onAlerts={onAlerts} stocks={watchlist} mutedAnomalies={mutedAnomalies}
           onChange={onWatchlistChange} />
       </div>}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
@@ -109,7 +112,7 @@ export function AnomaliesPanel({ data, phase, watchlist, mutedAnomalies, onWatch
         </li>
       </ol>}
       {data?.items.length
-        ? <AnomalyList key={data.trade_date} data={data} phase={phase} watchlist={watchlist} paused={paused} />
+        ? <AnomalyList hidden={filter.hidden} key={data.trade_date} data={data} phase={phase} watchlist={watchlist} paused={paused} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )
@@ -123,7 +126,8 @@ function visibleAnomaly(list: HTMLOListElement) {
   }
 }
 
-function AnomalyList({ data, phase, watchlist, paused }: {
+function AnomalyList({ hidden, data, phase, watchlist, paused }: {
+  hidden: string[]
   data: Anomalies
   phase?: MarketSnapshot['phase']
   watchlist: WatchStock[]
@@ -138,6 +142,7 @@ function AnomalyList({ data, phase, watchlist, paused }: {
   })>()
   const [pageStatus, setPageStatus] = useState<'loading' | 'failed'>()
   const cursor = history ? history.history_cursor : data.history_cursor
+  const noneSelected = hidden.length === anomalyLabels.length
   const items = new Map(data.items.map((item) => [item.id, item]))
   for (const item of history?.items ?? []) {
     if (paused || !items.has(item.id)) items.set(item.id, item)
@@ -146,11 +151,11 @@ function AnomalyList({ data, phase, watchlist, paused }: {
     // Save the live window once paused or paginated so rows remain available as it advances.
     setHistory({ items: [...items.values()], history_cursor: cursor, liveItems: data.items })
   }
-  const stocks = [...items.values()].filter((item) => item.kind === 'stock')
+  const stocks = [...items.values()].filter((item) => item.kind === 'stock' && followsAnomaly(item.label, hidden))
   stocks.sort((left, right) => right.time.localeCompare(left.time))
 
   async function loadOlder() {
-    if (!cursor || !data.trade_date || loadingPage.current) return
+    if (noneSelected || !cursor || !data.trade_date || loadingPage.current) return
     loadingPage.current = true
     setPageStatus('loading')
     try {
@@ -218,6 +223,7 @@ function AnomalyList({ data, phase, watchlist, paused }: {
           void loadOlder()
         }
       }}>
+      {!stocks.length && <li className="anomaly-page-loader">{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
       {stocks.map((item) => {
         const watched = watchlist.some((stock) => stock.symbol === item.symbol)
         const percent = item.quote?.change_pct
@@ -237,7 +243,7 @@ function AnomalyList({ data, phase, watchlist, paused }: {
           </li>
         )
       })}
-      {cursor && <li className="anomaly-page-loader">
+      {!noneSelected && cursor && <li className="anomaly-page-loader">
         {pageStatus === 'loading'
           ? <span role="status"><span className="anomaly-spinner" aria-hidden="true" />加载中</span>
           : <button type="button" onClick={() => { void loadOlder() }}>

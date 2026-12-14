@@ -70,12 +70,13 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
 }) {
   const [theme, setTheme] = useState(preferences.theme.read)
   const [layout, setLayout] = usePreference(preferences.layout)
+  const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
   const { snapshot: live, connection } = useMarketStream(!review)
   const [pause, setPause] = useState<{ at: number; snapshot: typeof live; connection: typeof connection }>()
   const snapshot = review ?? (pause ? pause.snapshot : live)
   const displayedConnection = pause?.connection ?? connection
-  const alerts = useAlerts(review ?? live, connection === 'connected', watchlist)
+  const alerts = useAlerts(review ?? live, connection === 'connected', watchlist, hidden)
   const [transferring, setTransferring] = useState(false)
   const [scope, setScope] = useState<string>()
 
@@ -134,6 +135,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
       : <TurnoverPanel turnover={snapshot?.turnover} tradeDate={review ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />,
     anomalies: review ? <Unavailable title={copy.anomalies.title} /> : (
       <AnomaliesPanel
+        filter={{ hidden, onChange: setHidden }}
         data={anomalies}
         phase={live?.phase}
         onTogglePause={() => setPause(pause ? undefined : { at: Date.now(), snapshot: live, connection })}

@@ -1,3 +1,4 @@
+import { anomalyLabels } from './anomaly-types.ts'
 import type { Rule } from './alert-engine'
 import type { Layout, Theme } from './panels/market-header'
 import type { WatchStock } from './stock-catalog'
@@ -5,6 +6,7 @@ import type { WatchStock } from './stock-catalog'
 const keys = {
   theme: 'ashboard:theme',
   layout: 'ashboard:layout',
+  hiddenAnomalies: 'ashboard:hidden-anomalies',
   watchlist: 'ashboard:watchlist',
   alerts: 'ashboard:alerts:v1',
   stockIndicators: 'ashboard:stock-indicators',
@@ -34,6 +36,19 @@ export const preferences = {
     },
     write(value: Layout) {
       localStorage.setItem(keys.layout, value)
+    },
+  },
+  hiddenAnomalies: {
+    read(): string[] {
+      try {
+        const saved: unknown = JSON.parse(localStorage.getItem(keys.hiddenAnomalies) ?? '[]')
+        return Array.isArray(saved) ? anomalyLabels.filter(label => saved.includes(label)) : []
+      } catch {
+        return []
+      }
+    },
+    write(value: string[]) {
+      localStorage.setItem(keys.hiddenAnomalies, JSON.stringify(value))
     },
   },
   watchlist: {
