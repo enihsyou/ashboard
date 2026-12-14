@@ -90,21 +90,36 @@
 }
 
 .clock-time time {
-  -webkit-text-stroke: var(--clock-stroke, 0px) var(--clock-outline, transparent);
+  color: var(--ink);
+}
+
+.clock-time time[data-warning='open'] {
+  color: var(--accent);
+}
+
+.clock-time time[data-warning='close'] {
+  color: var(--warn);
+}
+
+@media (forced-colors: none) {
+  .clock-time time[data-warning] {
+    background-image: linear-gradient(to right, currentColor 48%, var(--ink) 52%);
+    background-size: 210% 100%;
+    background-repeat: no-repeat;
+    -webkit-background-clip: text;
+    background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
   .clock-time time {
-    transition: -webkit-text-stroke-width 1s linear;
+    transition: color 650ms ease-out, font-weight 650ms ease-out;
   }
-}
 
-.clock-time time[data-warning='open'] {
-  --clock-outline: var(--accent);
-}
-
-.clock-time time[data-warning='close'] {
-  --clock-outline: var(--warn);
+  .clock-time time[data-warning] {
+    transition: font-weight 1s linear, background-position-x 1s linear;
+  }
 }
 
 .clock-label {
