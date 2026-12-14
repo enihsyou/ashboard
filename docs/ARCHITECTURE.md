@@ -118,17 +118,32 @@ Python 源码包和 wheel 随包提供 `LICENSE`。前端构建将本项目和�
 
 ## 更新预览图
 
-先启动看板，并确保终端可调用 [ego lite](https://lite.ego.app/) 提供的 `ego-browser`。在仓库根目录运行以下命令，默认访问 `http://localhost:5173/`：
+先启动看板，并确保终端可调用 [ego lite](https://lite.ego.app/) 提供的 `ego-browser`。在仓库根目录运行，默认访问 `http://localhost:5173/`。不传场景名时只生成 README 使用的三张图（`tv`、`desktop`、`turnover`）。
 
 ```sh
 pnpm --dir web screenshots
+pnpm --dir web screenshots --list
+pnpm --dir web screenshots stock review turnover
+pnpm --dir web screenshots http://127.0.0.1:8000/ --all
 ```
 
-也可以指定已运行的看板地址，例如 `pnpm --dir web screenshots http://127.0.0.1:8000/`。
+可选的看板地址放在场景名前。要试拍而不覆盖文档图片，在命令前加 `ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots"`。脚本会等本批所有图片通过 2 倍分辨率和无损 WebP 校验后，再写入输出目录，默认文件名为 `docs/dashboard-<场景名>.webp`。
 
-命令使用已运行的看板，无需 AI 参与。建议在当日分时、涨跌幅分布、资金流向和个股异动数据齐全时运行。脚本会等待行情、图表和字体加载，再生成 README 使用的六张 2 倍分辨率无损 WebP。
+| 场景 | 画面和所需数据 |
+| --- | --- |
+| `tv`、`desktop` | 浅色超宽全景和深色桌面全景。需有完整分时、资金、成交额对比和异动数据。桌面图用真实异动渲染报警组件，不发送报警。 |
+| `menu`、`alerts` | 悬停时钟后打开设置菜单，以及指数报警的分时预览。 |
+| `watchlist`、`types-preview` | 自选股菜单和异动类型的第一组。示例自选股只在截图页面生效。 |
+| `stock` | 从自选股打开贵州茅台日 K，放大并叠加 MA 和 BBI。 |
+| `review` | 打开历史复盘选日窗口，显示上证指数日 K。 |
+| `replay` | 将今日分时回放拖到已有进度的 60%，保留控制条和第一条指数走势。需要北京时间当天至少两个回放时间点，运行 `--all` 时也需要。 |
+| `breadth` | 点击涨跌家数展开分布。 |
+| `turnover` | 在截图页面一键添加 11 只宽基 ETF 的默认报警，切换到两日累计成交额，固定最宽放量区间首分钟的明细，截到 ETF 分时图下沿。 |
 
-- 浅色超宽布局使用默认图表。深色桌面布局展示涨跌幅分布、五条资金净流入曲线、两日累计成交额和韩国 KOSPI。脚本从行情快照中取一条真实个股异动，用看板的报警组件渲染提示，不发送模拟报警。
-- 四张浅色设置图分别展示时钟菜单、指数报警、自选股和异动类型。自选股示例只在截图页面生效。异动类型只截取第一组，不生成完整长图。
+如果当天没有符合规则的 ETF 放量区间，`turnover` 会超时并保留原图。要单独刷新两张全景，运行 `pnpm --dir web screenshots tv desktop`。
 
-所有图片通过格式和尺寸校验后才会写入 `docs/`。如果行情缺失导致等待超时，已有图片会保留。可设置环境变量 `ASHBOARD_SCREENSHOT_DIR` 指定其他输出目录，建议使用绝对路径。
+### 添加截图场景
+
+在 [dashboard-scenes.mjs](../web/scripts/dashboard-scenes.mjs) 的 `scenes` 中新增一项，键名同时用作命令参数和文件名。每个场景重新打开页面，默认使用浅色自动布局和 1440 × 1000 视口。可单独指定 `layout`、`theme`、`width`、`height`，或用 `watchlist: true` 加载示例自选股。README 开始引用该图后加上 `readme: true`。
+
+静态容器用 `target` 指定选择器，省略时截整个视口。需要交互时，在 `async prepare(page)` 中执行操作并等待目标内容出现。只等待本图需要的数据，行情页的 SSE 连接会一直保持打开。裁剪范围按元素位置计算，`padding` 以 CSS 像素为单位。用 `bottom` 截到指定元素的下沿（见 `types-preview`），用 `include` 把容器外的浮层也纳入画面（见 `turnover`）。

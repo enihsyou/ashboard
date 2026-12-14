@@ -2,9 +2,7 @@
 
 ashboard 是为家庭局域网设计的 A 股行情看板，以上证指数分时图为主图，覆盖沪深两市。
 
-添加自选股后，可以为指数和个股设置行情报警。
-
-点击股票名称，可以查看该股的日 K 线及 MA、BBI 指标。
+可以为大盘、指数、个股和 ETF 设置弹窗与语音报警。点击股票名称可查看日 K 线和 MA、BBI 指标。时钟卡片上的回滚菜单支持按交易日复盘和今日分时回放。
 
 [行情报警与语音播报指南](docs/ALERTS.md) · [架构说明](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
 
@@ -20,14 +18,9 @@ ashboard 是为家庭局域网设计的 A 股行情看板，以上证指数分�
 
 ![1366 × 768 深色桌面布局，展示涨跌幅分布、五条资金净流入曲线、成交额对比、韩国 KOSPI 和个股异动提醒](docs/dashboard-desktop.webp)
 
-## 常用设置
+**ETF 放量**直接标在两市累计成交额图上。在「报警设置」的「ETF」页可一键添加 11 只宽基 ETF。点击琥珀色区间，可查看当时放量的 ETF、成交额及其相对过去 20 个交易日同期均额的倍数。点选其中一只，还能查看它的分时量价图。
 
-| 看板设置 | 个股异动与自选股 |
-| :---: | :---: |
-| 回滚图标可选择交易日整板复盘。 | 点击「个股异动」右上角的设置按钮。 |
-| [<img src="docs/dashboard-menu.webp" width="248" alt="时钟卡片与看板设置菜单">](docs/dashboard-menu.webp) | [<img src="docs/dashboard-watchlist.webp" width="321" alt="异动列表设置与自选股管理">](docs/dashboard-watchlist.webp) |
-| **报警设置** | **关注的异动类型** |
-| [![报警规则与分时预览](docs/dashboard-alerts.webp)](docs/dashboard-alerts.webp) | [![关注的异动类型中的价格走势分组](docs/dashboard-types-preview.webp)](docs/dashboard-types-preview.webp) |
+![累计成交额图上固定的 ETF 放量明细，展示放量区间、同期倍数和分时量价](docs/dashboard-turnover.webp)
 
 ## 快速启动
 
