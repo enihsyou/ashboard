@@ -1,8 +1,10 @@
 import unittest
 from datetime import datetime
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from ashboard.schedule import market_schedule
+from ashboard.service import _CollectionSchedule
 
 
 class MarketScheduleTests(unittest.TestCase):
@@ -22,7 +24,7 @@ class MarketScheduleTests(unittest.TestCase):
         )
         close = datetime(2026, 12, 11, 15, tzinfo=zone)
         self.assertEqual(market_schedule("market history", close), (False, 238500))
-        self.assertEqual(market_schedule("index quotes", close), (False, 239400))
+        self.assertEqual(market_schedule("index quotes", close), (False, 239105))
 
     def test_mainland_auction_and_open_boundaries(self):
         zone = ZoneInfo("Asia/Shanghai")
@@ -37,10 +39,28 @@ class MarketScheduleTests(unittest.TestCase):
 
     def test_index_subscription_starts_at_continuous_trading(self):
         now = datetime(2026, 12, 14, 9, 15, tzinfo=ZoneInfo("Asia/Shanghai"))
-        self.assertEqual(market_schedule("index quotes", now), (False, 900))
+        for name in ("index quotes", "breadth counts", "distribution"):
+            self.assertEqual(market_schedule(name, now), (False, 605))
+            snapshot = now.replace(minute=25, second=5)
+            self.assertEqual(market_schedule(name, snapshot), (False, 295))
+            self.assertEqual(
+                market_schedule(name, now.replace(minute=28)), (False, 120)
+            )
         self.assertEqual(
             market_schedule("index quotes", now.replace(minute=30)), (True, 7200)
         )
+
+    def test_auction_retries_stop_on_success_or_after_three_failures(self):
+        now = datetime(2026, 12, 14, 9, 26, tzinfo=ZoneInfo("Asia/Shanghai"))
+        with patch("ashboard.service.datetime") as clock:
+            clock.now.return_value = now
+            schedule = _CollectionSchedule("index quotes", 1)
+            self.assertEqual(
+                [schedule.delay(0, 240, True) for _ in range(4)], [1, 1, 1, 240]
+            )
+            self.assertEqual(schedule.delay(0, 240, False), 240)
+            clock.now.return_value = now.replace(hour=11, minute=30)
+            self.assertEqual(schedule.delay(0, 5400, True), 5400)
 
     def test_separate_asian_sessions(self):
         now = datetime(2026, 12, 11, 8, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
