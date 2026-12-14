@@ -18,7 +18,9 @@ A 股行情仅覆盖沪深两市，明确排除北交所。行情统计、个股
 
 **自动布局**随窗口大小切换为单列、双列、三列或五列。普通桌面上，主图居中，涨跌速榜、累计成交额和个股异动排在下方。
 
-![1366 × 768 桌面上的自动布局，深色主题](docs/dashboard-desktop.webp)
+点击涨跌家数可查看涨跌幅分布。双击大盘资金流向图可展开各档订单的净流入曲线，双击累计成交额图可对比当日与上一交易日的成交额。
+
+![1366 × 768 深色桌面布局，展示涨跌幅分布、五条资金净流入曲线、成交额对比、韩国 KOSPI 和个股异动提醒](docs/dashboard-desktop.webp)
 
 ## 常用设置
 
@@ -27,8 +29,8 @@ A 股行情仅覆盖沪深两市，明确排除北交所。行情统计、个股
 | 点击左上角时钟旁的齿轮，切换布局和主题、调整播报语速，或备份与恢复配置。 | 点击「个股异动」右上角的设置按钮，按名称或代码添加自选股。点击股票旁的铃铛，单独设置这只股票的提醒。 |
 | [<img src="docs/dashboard-menu.webp" width="248" alt="看板设置菜单">](docs/dashboard-menu.webp) | [<img src="docs/dashboard-watchlist.webp" width="321" alt="异动列表设置与自选股管理">](docs/dashboard-watchlist.webp) |
 | **报警设置** | **关注的异动类型** |
-| 从齿轮菜单打开「报警设置」，为大盘资金、指数或自选股设置规则。分时图可预览当天哪些时刻会触发报警。 | 打开[关注的异动类型](docs/dashboard-types.webp)，选择主力买入、封涨停板等事件。取消勾选后，异动列表和自选股提醒都会忽略该类型。 |
-| [![报警规则与分时预览](docs/dashboard-alerts.webp)](docs/dashboard-alerts.webp) | [![价格走势类异动，点击查看全部 41 项](docs/dashboard-types-preview.webp)](docs/dashboard-types.webp) |
+| 从齿轮菜单打开「报警设置」，为大盘资金、指数或自选股设置规则。分时图可预览当天哪些时刻会触发报警。 | 打开「关注的异动类型」，选择主力买入、封涨停板等事件。取消勾选后，异动列表和自选股提醒都会忽略该类型。 |
+| [![报警规则与分时预览](docs/dashboard-alerts.webp)](docs/dashboard-alerts.webp) | [![关注的异动类型中的价格走势分组](docs/dashboard-types-preview.webp)](docs/dashboard-types-preview.webp) |
 
 ## 快速启动
 

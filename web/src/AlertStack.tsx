@@ -1,6 +1,5 @@
 import { noticeText } from './alert-engine'
 import type { Toast } from './use-alerts'
-import './styles/alert-stack.css'
 
 export function AlertStack({ toasts, dismiss, expire }: {
   toasts: Toast[]
