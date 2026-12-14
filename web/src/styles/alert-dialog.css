@@ -301,7 +301,6 @@
 }
 
 @media (max-width: 500px) {
-  .alert-scopes:has(> :nth-child(3)) button { padding-inline: 8px; }
   .alert-types { gap: 4px; }
   .alert-types button { padding: 6px; font-size: 12px; }
   .alert-dialog .alert-card { gap: 6px; }
@@ -337,10 +336,6 @@
   .alert-history li { grid-template-columns: 1fr auto; gap: 2px 8px; }
   .alert-history time { grid-area: 1 / 2; }
   .alert-history li > span { grid-column: 1 / -1; }
-}
-@media (max-width: 400px) {
-  .alert-dialog header:has(.alert-history-trigger) { padding-inline: 8px; gap: 3px; }
-  .alert-dialog .alert-scopes:has(> :nth-child(3)) button { padding-inline: 5px; }
 }
 
 .etf-picker .alert-stock-picker { flex-basis: 13em; }
@@ -379,6 +374,17 @@
 .etf-rules strong { overflow: hidden; text-overflow: ellipsis; }
 .alert-dialog .alert-card[aria-pressed=true] { color: var(--accent); }
 @media (max-width: 500px) {
-  .alert-scopes:has(> :nth-child(4)) button { padding-inline: 4px; }
-  .alert-dialog header:has(.alert-scopes) { gap: 2px; padding-inline: 5px; }
+  .alert-dialog:has(.config-modules) header { gap: 2px; padding-inline: 5px; }
+  .alert-dialog header:has(.alert-history-trigger) { flex-wrap: wrap; }
+  .alert-editor { scroll-margin-top: 116px; }
+  .alert-scopes:has(+ .alert-history-trigger) {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .alert-scopes:has(+ .alert-history-trigger) button {
+    flex: 1;
+    min-height: 40px;
+    padding-inline: 0;
+    font-size: 14px;
+  }
 }

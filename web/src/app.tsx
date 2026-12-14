@@ -42,7 +42,7 @@ const defaultSlots = {
   feed: 'anomalies',
 } as const
 
-type Card = typeof defaultSlots[keyof typeof defaultSlots]
+export type Card = typeof defaultSlots[keyof typeof defaultSlots]
 type Slots = Record<keyof typeof defaultSlots, Card>
 
 export function App({ slots = defaultSlots }: { slots?: Slots }) {
@@ -192,7 +192,7 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
             <StreamFailed value={displayedConnection === 'reconnecting'}>
               <div className="dashboard-grid">
                 {Object.entries(slots).map(([slot, card]) => (
-                  <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
+                  <div className="dashboard-card" id={card} key={card} style={{ gridArea: slot }}>
                     {cards[card]}
                   </div>
                 ))}

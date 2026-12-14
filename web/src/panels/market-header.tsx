@@ -1,4 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { createPortal } from 'react-dom'
+import { HelpDialog } from '../HelpDialog'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { copy } from '../copy'
 import favicon from '../favicon.svg?no-inline'
@@ -48,6 +50,7 @@ export function MarketHeader({
   developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [help, setHelp] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const reviewTrigger = useRef<HTMLButtonElement>(null)
   const choices = useRef<HTMLDivElement>(null)
@@ -56,6 +59,12 @@ export function MarketHeader({
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   usePopoverDismiss(open, headerRef, () => setOpen(false), buttonRef)
+
+  function toggleReview() {
+    setOpen(false)
+    if (reviewDate) onReview(reviewTrigger.current!)
+    else setChoosing(!choosing)
+  }
 
   function runAction(action: () => void) {
     setOpen(false)
@@ -87,11 +96,7 @@ export function MarketHeader({
         </h1>}
         <div className="clock-tools">
           {!playback && <button type="button" className="review-trigger" aria-expanded={reviewOpen || choosing} data-active={!!reviewDate}
-            aria-label={reviewDate ? '历史行情复盘' : '行情复盘与回放'} onClick={event => {
-              setOpen(false)
-              if (reviewDate) onReview(event.currentTarget)
-              else setChoosing(!choosing)
-            }} ref={reviewTrigger}>
+            aria-label={reviewDate ? '历史行情复盘' : '行情复盘与回放'} onClick={toggleReview} ref={reviewTrigger}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2" />
@@ -153,6 +158,12 @@ export function MarketHeader({
         </div>
         <div className="clock-build">
           <span>{import.meta.env.ASHBOARD_BUILD_VERSION}</span>
+          <button type="button" aria-label="看板帮助" title="看板帮助" aria-haspopup="dialog"
+            onClick={() => runAction(() => setHelp(true))}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path fillRule="evenodd" d="M12 0a12 12 0 1 0 0 24 12 12 0 1 0 0-24ZM8 9a4 4 0 1 1 6 3.46c-.8.46-1 .8-1 1.54a1 1 0 0 1-2 0c0-1.55.72-2.56 2-3.27A2 2 0 1 0 10 9a1 1 0 0 1-2 0Zm4 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 1 0 0-2.6Z" />
+            </svg>
+          </button>
           <a href={import.meta.env.ASHBOARD_REPOSITORY_URL} target="_blank" rel="noopener noreferrer"
             aria-label="在 GitHub 查看源码" title="GitHub">
             <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
@@ -161,6 +172,12 @@ export function MarketHeader({
           </a>
         </div>
       </div>
+      {help && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={() => setHelp(false)}
+        onAlerts={onAlerts} onTransfer={onTransfer}
+        onReview={playback ? undefined : () => {
+          reviewTrigger.current!.focus()
+          toggleReview()
+        }} />, document.body)}
     </header>
   )
 }

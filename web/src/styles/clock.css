@@ -228,36 +228,28 @@
 }
 
 input[role='switch'] {
+  -webkit-appearance: none;
   appearance: none;
   flex: none;
-  border: none;
   width: 34px;
+  height: 20px;
   margin: 0;
-  padding: 3px;
+  padding: 0;
+  border: 0;
   border-radius: 10px;
-  background: var(--muted);
+  /* Keep the thumb independent of WebKit's checkbox content box. */
+  background: radial-gradient(circle, var(--surface) 6.5px, transparent 7.5px)
+    left center / 20px 20px no-repeat var(--muted);
   cursor: pointer;
 }
 
-input[role='switch']::after {
-  content: '';
-  display: block;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: var(--surface);
-}
-
 input[role='switch']:checked {
-  background: var(--accent);
-}
-
-input[role='switch']:checked::after {
-  transform: translateX(14px);
+  background-color: var(--accent);
+  background-position: right center;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  input[role='switch']::after { transition: transform 120ms ease-out; }
+  input[role='switch'] { transition: background-position 120ms ease-out; }
 }
 
 .clock-suboptions {
@@ -321,7 +313,13 @@ input[role='switch']:checked::after {
   font-size: 12px;
 }
 
-.clock-build a {
+.clock-build span { margin-right: auto; }
+
+.clock-build :is(a, button) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
   display: grid;
   width: 28px;
   height: 28px;
@@ -330,7 +328,7 @@ input[role='switch']:checked::after {
   color: inherit;
 }
 
-.clock-build a:is(:hover, :focus-visible) {
+.clock-build :is(a, button):is(:hover, :focus-visible) {
   color: var(--ink);
   background: var(--surface-alt);
 }
