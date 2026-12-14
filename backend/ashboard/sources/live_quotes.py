@@ -19,9 +19,8 @@ async def live_quotes(
     codes = tuple(dict.fromkeys(symbols))
     client = tdx_client(pool_size=ceil(len(codes) / 100))
     records: list[QuoteRefreshRecord] = []
-    subscription = client.quotes.subscribe(
-        codes, records.append, reactivate_interval=None
-    )
+    # Without periodic renewal the server can silently stop pushing quotes.
+    subscription = client.quotes.subscribe(codes, records.append)
 
     def remaining() -> float:
         if stop is not None and stop.is_set():

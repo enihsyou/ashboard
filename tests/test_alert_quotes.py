@@ -110,6 +110,9 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(StopAsyncIteration):
                 await anext(stream)
             self.assertEqual(client.quotes.subscribe.call_args.args[0], ("sh600000",))
+            self.assertNotIn(
+                "reactivate_interval", client.quotes.subscribe.call_args.kwargs
+            )
             subscription.run_once.assert_not_called()
             subscription.close.assert_called_once()
             client.close.assert_called_once()
