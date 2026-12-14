@@ -1,9 +1,11 @@
+from collections.abc import Mapping
 from itertools import batched
+from math import isfinite
 
 from eltdx import TdxClient
 
-from ashboard.models import Anomalies, Feed, Quote
-from ashboard.sources.quotes import quote_from_snapshot, read_snapshots
+from ashboard.models import Anomalies, Feed, StockQuote
+from ashboard.sources.quotes import actual_turnover, quote_from_snapshot, read_snapshots
 from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES
 
 EXCHANGES = {
@@ -20,26 +22,40 @@ def anomaly_stock_names(anomalies: Anomalies) -> dict[str, str]:
 
 
 def stock_quotes(
-    client: TdxClient, names: dict[str, str], feed: Feed
-) -> dict[str, Quote]:
-    quotes: dict[str, Quote] = {}
+    client: TdxClient,
+    names: dict[str, str],
+    feed: Feed,
+    shares: Mapping[str, float] | None = None,
+) -> dict[str, StockQuote]:
+    quotes: dict[str, StockQuote] = {}
     for batch in batched(names, 80):
         for row in read_snapshots(client, batch, "stock quotes"):
             symbol = row.full_code
             quotes[symbol] = quote_from_snapshot(
-                row, names[symbol], EXCHANGES[symbol[:2]], feed
+                StockQuote,
+                row,
+                names[symbol],
+                EXCHANGES[symbol[:2]],
+                feed,
+                amount=row.amount if isfinite(row.amount) else None,
+                actual_turnover_pct=actual_turnover(row.total_hand, shares.get(symbol))
+                if shares
+                else None,
             )
     return quotes
 
 
 def with_anomaly_quotes(
-    client: TdxClient, anomalies: Anomalies, feed: Feed
+    client: TdxClient,
+    anomalies: Anomalies,
+    feed: Feed,
+    shares: Mapping[str, float] | None,
 ) -> Anomalies:
     names = anomaly_stock_names(anomalies)
     if not names:
         return anomalies
 
-    quotes = stock_quotes(client, names, feed)
+    quotes = stock_quotes(client, names, feed, shares)
     return anomalies.model_copy(
         update={
             "items": [

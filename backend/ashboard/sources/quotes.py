@@ -105,11 +105,16 @@ def read_snapshots(
     return cast(Sequence[QuoteSnapshot], rows or ())
 
 
-def quote_from_snapshot(
-    row: QuoteSnapshot, name: str, market: str, feed: Feed
-) -> Quote:
+def quote_from_snapshot[T: Quote](
+    quote_type: type[T],
+    row: QuoteSnapshot,
+    name: str,
+    market: str,
+    feed: Feed,
+    **kwargs,
+) -> T:
     return make_quote(
-        Quote,
+        quote_type,
         row.full_code,
         name,
         market,
@@ -118,6 +123,7 @@ def quote_from_snapshot(
         points=[],
         currency="CNY",
         feed=feed,
+        **kwargs,
     )
 
 
@@ -126,7 +132,7 @@ def domestic_quotes(client: TdxClient) -> list[Quote]:
     rows = read_snapshots(client, codes, "index quotes")
     by_code = {row.full_code: row for row in rows}
     return [
-        quote_from_snapshot(row, name, market, Feed())
+        quote_from_snapshot(Quote, row, name, market, Feed())
         for symbol, name, market in DOMESTIC_INDEXES
         if (row := by_code.get(symbol)) is not None
     ]
@@ -396,6 +402,10 @@ def ranking(
     )
 
 
+def actual_turnover(lots: float, free_float: float | None) -> float | None:
+    return lots * 10_000 / free_float if free_float and isfinite(lots) else None
+
+
 def rank_quotes(
     client: TdxClient,
     rows: Sequence[MacQuoteField],
@@ -445,9 +455,7 @@ def rank_quotes(
                 ),
                 speed_pct=speed,
                 amount=amount if isfinite(amount) else None,
-                actual_turnover_pct=lots * 10_000 / free_float
-                if free_float and isfinite(lots)
-                else None,
+                actual_turnover_pct=actual_turnover(lots, free_float),
                 currency="CNY",
             )
         )

@@ -481,7 +481,10 @@ class EltdxSource:
         # MAC event rows carry a time but no date and may still end at yesterday's close.
         if events.feed.as_of and events.feed.as_of > now:
             return None
-        anomalies = with_anomaly_quotes(self._mainland["anomalies"], events, feed)
+        shares = self._shares if self._share_session == trade_date else None
+        anomalies = with_anomaly_quotes(
+            self._mainland["anomalies"], events, feed, shares
+        )
         return MarketUpdate(anomalies=anomalies)
 
     def read_alert_quotes(self, symbols: list[str]) -> list[Quote]:
@@ -520,7 +523,8 @@ class EltdxSource:
         page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
         feed = market_feed(now)
         with one_off_client() as client:
-            return with_anomaly_quotes(client, page, feed)
+            shares = self._shares if self._share_session == trade_date else None
+            return with_anomaly_quotes(client, page, feed, shares)
 
     async def read_anomaly_chart(
         self, trade_date: date, symbol: str

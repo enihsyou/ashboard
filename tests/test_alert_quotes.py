@@ -119,7 +119,13 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_alert_snapshots_keep_successful_batches_when_another_fails(self):
         symbols = [f"sh{600000 + i}" for i in range(81)]
-        row = SimpleNamespace(full_code=symbols[-1], last_price=11, pre_close_price=10)
+        row = SimpleNamespace(
+            full_code=symbols[-1],
+            last_price=11,
+            pre_close_price=10,
+            amount=0,
+            total_hand=0,
+        )
         with (
             patch.object(TdxClient, "from_hosts") as factory,
             self.assertLogs("ashboard.sources.clients"),

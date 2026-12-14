@@ -3,7 +3,8 @@ import { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { QuoteSparkline } from '../charts'
 import type { LoadState, RankedQuote, Rankings } from '../contract'
 import { copy } from '../copy'
-import { feedLabel, formatAmount, formatDelta, formatPercent, tone } from '../presentation'
+import { feedLabel, formatDelta, tone } from '../presentation'
+import { QuoteDetails } from './quote-details'
 import { Empty, Panel } from './shared'
 import type { WatchStock } from './watchlist'
 
@@ -26,12 +27,7 @@ function RankRow({
       </div>
       <strong className={tone(quote.speed_pct)}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(quote.change_pct)}`}>{formatDelta(quote.change_pct, '%')}</span>
-      <dl className="rank-detail" id={detailsId}>
-        <dt>当日涨跌幅</dt><dd className={tone(quote.change_pct)}>{formatDelta(quote.change_pct, '%')}</dd>
-        <dt>涨跌额</dt><dd className={tone(quote.change)}>{formatDelta(quote.change)}</dd>
-        <dt>成交额</dt><dd>{formatAmount(quote.amount)}</dd>
-        <dt>实际换手率</dt><dd>{formatPercent(quote.actual_turnover_pct)}</dd>
-      </dl>
+      <QuoteDetails id={detailsId} className="rank-detail" quote={quote} />
     </li>
   )
 }
