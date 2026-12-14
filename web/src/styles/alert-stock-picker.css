@@ -57,7 +57,6 @@
   border-radius: 10px;
   background: var(--surface);
   box-shadow: 0 8px 24px #0002, 0 2px 5px #0001;
-  scrollbar-width: thin;
 }
 
 .alert-stock-picker-list [role='option'] {

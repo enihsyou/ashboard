@@ -98,6 +98,7 @@ select:focus-visible,
     background: var(--surface);
     box-shadow: 0 8px 24px #0002, 0 2px 5px #0001;
     scrollbar-width: thin;
+    scrollbar-color: var(--scroll-thumb) transparent;
   }
   select option {
     padding: 8px 10px;
