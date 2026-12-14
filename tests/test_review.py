@@ -43,6 +43,7 @@ class Minute:
     up_count: int | None
     down_count: int
     amount: float
+    open: float = 0
 
 
 class ReviewTests(unittest.TestCase):
@@ -59,7 +60,8 @@ class ReviewTests(unittest.TestCase):
         daily = [bar(friday, 100), bar(monday, 105), bar(tuesday, 120)]
         minutes = [
             Minute(
-                time=row.time - timedelta(minutes=i),
+                # The 120th bar carries TDX's 13:00 stamp instead of 11:30.
+                time=row.time - timedelta(minutes=i + (90 if i > 120 else 0)),
                 close=row.close,
                 up_count=15,
                 down_count=20,
@@ -130,11 +132,15 @@ class ReviewTests(unittest.TestCase):
         self.ticks.return_value = SimpleNamespace(
             close=105,
             charts=[
+                SimpleNamespace(time=time(11, 29), avg=106, momentum=0.1),
                 SimpleNamespace(time=time(13), avg=104, momentum=-0.25),
                 SimpleNamespace(time=time(14, 59), avg=107, momentum=0),
             ],
         )
         points = {p.time: p for p in self.monday_review().indexes[0].points}
+        self.assertEqual(list(points)[118:121], ["11:29", "11:30", "13:01"])
+        self.assertEqual(points["11:30"].leading_value, 106)
+        self.assertEqual(points["11:30"].momentum, 0.1)
         self.assertEqual(points["13:01"].leading_value, 104)
         self.assertEqual(points["13:01"].momentum, -0.25)
         self.assertEqual(points["15:00"].leading_value, 107)

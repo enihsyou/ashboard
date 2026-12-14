@@ -56,11 +56,31 @@ class MarketScheduleTests(unittest.TestCase):
             clock.now.return_value = now
             schedule = _CollectionSchedule("index quotes", 1)
             self.assertEqual(
-                [schedule.delay(0, 240, True) for _ in range(4)], [1, 1, 1, 240]
+                [schedule.delay(0, 240, True) for _ in range(4)], [1, 1, 1, 210]
             )
-            self.assertEqual(schedule.delay(0, 240, False), 240)
+            self.assertEqual(schedule.delay(0, 240, False), 210)
             clock.now.return_value = now.replace(hour=11, minute=30)
-            self.assertEqual(schedule.delay(0, 5400, True), 5400)
+            self.assertEqual(schedule.delay(0, 5400, True), 5370)
+
+    def test_collector_wakes_for_connections_without_opening_the_market(self):
+        for hour, minute in [(9, 29), (12, 59)]:
+            now = datetime(2026, 12, 14, hour, minute, tzinfo=ZoneInfo("Asia/Shanghai"))
+            for name in (
+                "index quotes",
+                "index charts",
+                "breadth counts",
+                "market history",
+            ):
+                self.assertEqual(market_schedule(name, now, prewarm=True), (False, 30))
+                warm = now.replace(second=30)
+                self.assertEqual(market_schedule(name, warm, prewarm=True), (False, 30))
+                self.assertEqual(market_schedule(name, now), (False, 60))
+            for name in ("alert quotes", "distribution", "rankings"):
+                self.assertEqual(market_schedule(name, now, prewarm=True), (False, 60))
+            weekend = now.replace(day=13)
+            self.assertGreater(
+                market_schedule("index quotes", weekend, prewarm=True)[1], 3600
+            )
 
     def test_separate_asian_sessions(self):
         now = datetime(2026, 12, 11, 8, 30, tzinfo=ZoneInfo("Asia/Shanghai"))

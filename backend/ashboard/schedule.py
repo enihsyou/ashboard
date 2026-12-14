@@ -14,6 +14,8 @@ HONG_KONG = ((time(9, 30), time(12)), (time(13), time(16)))
 # Allow the opening auction match to reach the quote servers before taking a snapshot.
 AUCTION_SNAPSHOT = time(9, 25, 5)
 AUCTION_FEEDS = {"index quotes", "breadth counts", "distribution"}
+PREWARM_FEEDS = {"index quotes", "index charts", "market history", "breadth counts"}
+PREWARM = timedelta(seconds=30)
 SESSIONS = {
     **dict.fromkeys(AUCTION_FEEDS, MAINLAND[1:]),
     "Hong Kong": HONG_KONG,
@@ -27,7 +29,14 @@ def auction_snapshot_due(now: datetime) -> bool:
     return now.weekday() < 5 and AUCTION_SNAPSHOT <= now.time() < MAINLAND[1][0]
 
 
-def market_schedule(name: str, now: datetime) -> tuple[bool, float]:
+def continuous_open(now: datetime) -> datetime:
+    start = MAINLAND[1][0] if now.time() < MAINLAND[1][1] else MAINLAND[2][0]
+    return datetime.combine(now.date(), start, SHANGHAI)
+
+
+def market_schedule(
+    name: str, now: datetime, *, prewarm: bool = False
+) -> tuple[bool, float]:
     local = now.astimezone(SHANGHAI)
     sessions = SESSIONS.get(name, MAINLAND)
     # Sessions are ordered and non-overlapping. Start yesterday for overnight sessions.
@@ -41,6 +50,13 @@ def market_schedule(name: str, now: datetime) -> tuple[bool, float]:
                         snapshot = datetime.combine(day, AUCTION_SNAPSHOT, SHANGHAI)
                         if local < snapshot:
                             return False, (snapshot - local).total_seconds()
+                    if (
+                        prewarm
+                        and name in PREWARM_FEEDS
+                        and (start, end) in MAINLAND[1:]
+                        and local < start_at - PREWARM
+                    ):
+                        return False, (start_at - PREWARM - local).total_seconds()
                     return False, (start_at - local).total_seconds()
                 end_at = datetime.combine(
                     day + timedelta(days=end <= start), end, SHANGHAI

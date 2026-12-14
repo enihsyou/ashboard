@@ -1,6 +1,6 @@
 .index-carousel {
   user-select: none;
-  touch-action: manipulation;
+  touch-action: pan-y pinch-zoom;
   grid-template-rows: minmax(0, 1fr) 12px;
   row-gap: 2px;
   min-height: 0;
