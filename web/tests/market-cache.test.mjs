@@ -5,7 +5,6 @@ import { clearMarketCache, readPrevious, readSnapshot, savePrevious, saveSnapsho
 test.beforeEach((t) => {
   const entries = new Map()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    get length() { return entries.size },
     getItem: (key) => entries.get(key),
     setItem: (key, value) => entries.set(key, value),
     removeItem: (key) => entries.delete(key),
@@ -37,9 +36,12 @@ test('browser cache keeps the current snapshot and its previous turnover, with a
   assert.equal(readPrevious('2026-12-14'), undefined)
   saveSnapshot({ ...friday, trade_date: '2026-12-14' })
   savePrevious('2026-12-14', [{ previous: 80 }])
-  assert.equal(localStorage.length, 2)
+  assert.equal(JSON.parse(localStorage.getItem('ashboard:snapshot:v1')).trade_date, '2026-12-14')
+  assert.equal(readPrevious('2026-12-14').points[0].previous, 80)
   Date.now.mock.mockImplementation(() => Date.parse('2026-12-22T00:00:00+08:00'))
   assert.equal(readSnapshot(), undefined)
   assert.equal(readPrevious('2026-12-14'), undefined)
-  assert.equal(localStorage.length, 0)
+  assert.equal(localStorage.getItem('ashboard:snapshot:v1'), undefined)
+  assert.equal(localStorage.getItem('ashboard:previous:v1'), undefined)
+  assert.ok(localStorage.getItem('ashboard:diagnostics:v1'))
 })

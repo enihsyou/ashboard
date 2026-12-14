@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { resetDiagnostics, useDiagnostics } from '../diagnostics'
+import { ConfirmButton } from '../ConfirmButton'
+import { resetLifetime, useDiagnostics } from '../diagnostics'
 
 const paths = {
   request: 'm8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18',
@@ -81,14 +82,17 @@ function ZeroCountsToggle({ target, expanded, onClick }: { target: string; expan
 export function DeveloperDiagnostics() {
   const [showZeroCounts, setShowZeroCounts] = useState(false)
   const [showZeroCaches, setShowZeroCaches] = useState(false)
-  const { requests, streamEvents, caches, announcements } = useDiagnostics()
+  const [scope, setScope] = useState<'page' | 'lifetime'>('page')
+  const diagnostics = useDiagnostics()
+  const { requests, streamEvents, caches, announcements } = diagnostics[scope]
   const endpoints = [...new Set([...Object.keys(endpointLabels), ...Object.keys(requests)])]
     .map(key => ({ key, label: endpointLabels[key] ?? key, count: requests[key] ?? 0 }))
   const events = Object.entries(streamEventLabels)
     .map(([key, label]) => ({ key, label, count: streamEvents[key] ?? 0 }))
   const hasZeroCounts = [...endpoints, ...events].some(row => row.count === 0)
   const isVisible = (row: CountRow) => showZeroCounts || row.count > 0
-  const categories = Object.entries(caches)
+  const categories = (Object.keys(caches) as (keyof typeof caches)[]).map(key =>
+    [key, { ...caches[key], bytes: diagnostics.bytes[key] ?? 0 }] as const)
   const usedCaches = categories.filter(([, cache]) => cache.lookups > 0)
   const visibleCaches = showZeroCaches ? categories : usedCaches
   const calls = Object.values(requests).reduce((total, count) => total + count, 0)
@@ -101,8 +105,15 @@ export function DeveloperDiagnostics() {
 
   return <section className="developer-metrics" aria-labelledby="developer-metrics-title">
     <div className="developer-metrics-heading">
-      <h3 id="developer-metrics-title" title="自打开本页或统计清零后累计">运行统计</h3>
-      <button type="button" onClick={resetDiagnostics}><Icon name="reset" />统计清零</button>
+      <h3 id="developer-metrics-title">运行统计</h3>
+      <div className="developer-scope" role="group" aria-label="统计范围">
+        <button type="button" aria-pressed={scope === 'page'} onClick={() => setScope('page')}>本页</button>
+        <button type="button" aria-pressed={scope === 'lifetime'} onClick={() => setScope('lifetime')}>生涯</button>
+      </div>
+      <ConfirmButton className="developer-reset" question="清零本浏览器的生涯统计？"
+        note="本页统计和缓存将保留。" confirm="确认清零" onConfirm={resetLifetime}>
+        <Icon name="reset" />生涯清零
+      </ConfirmButton>
     </div>
     <details>
       <summary className="developer-metric">
@@ -126,7 +137,7 @@ export function DeveloperDiagnostics() {
             <th scope="col">命中率</th><th scope="col">占用</th></tr></thead>
           <tbody>
             {visibleCaches.map(([key, cache]) => <tr key={key}>
-              <th scope="row">{cacheLabels[key as keyof typeof cacheLabels]}</th><td>{cache.lookups}</td><td>{cache.hits}</td>
+              <th scope="row">{cacheLabels[key]}</th><td>{cache.lookups}</td><td>{cache.hits}</td>
               <td className="developer-metric-decimal">{hitRate(cache.hits, cache.lookups)}</td>
               <td className="developer-metric-decimal" title={`估算 ${cache.bytes} B`}>{formatBytes(cache.bytes)}</td>
             </tr>)}

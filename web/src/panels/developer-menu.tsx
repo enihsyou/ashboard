@@ -3,6 +3,7 @@ import type { Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
 import type { WatchStock } from '../stock-catalog'
+import { ConfirmButton } from '../ConfirmButton'
 import { DeveloperDiagnostics } from './developer-diagnostics'
 import '../styles/developer-menu.css'
 
@@ -37,12 +38,13 @@ export function DeveloperMenu(props: Props) {
       {open && <>
         <Simulator {...props} />
         <DeveloperDiagnostics />
+        <ConfirmButton className="developer-clear" question="清理本地行情缓存并刷新？"
+          note="清除行情快照和上日成交额，保留设置和生涯统计。" confirm="清理并刷新" onConfirm={() => {
+            // Clear after the market stream flushes its pending snapshot on pagehide.
+            window.addEventListener('pagehide', clearMarketCache, { once: true })
+            window.location.reload()
+          }}>清理本地缓存并刷新</ConfirmButton>
       </>}
-      <button className="developer-clear" type="button" onClick={() => {
-        // Clear after the market stream flushes its pending snapshot on pagehide.
-        window.addEventListener('pagehide', clearMarketCache, { once: true })
-        window.location.reload()
-      }}>清理本地缓存并刷新</button>
     </section>
   </>
 }

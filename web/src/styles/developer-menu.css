@@ -61,7 +61,7 @@
   font-weight: 550;
 }
 .developer-menu button:disabled { opacity: .5; cursor: default; box-shadow: none; }
-.developer-menu .developer-clear {
+.developer-menu .developer-clear > button {
   border-top: 1px solid var(--rule);
   border-radius: 0;
   margin-top: 14px;
@@ -69,7 +69,7 @@
   background: transparent;
   color: var(--muted);
 }
-.developer-menu .developer-clear:hover { box-shadow: none; color: var(--ink); }
+.developer-menu .developer-clear > button:hover { box-shadow: none; color: var(--ink); }
 
 .developer-metrics {
   border-top: 1px solid var(--rule);
@@ -86,7 +86,24 @@
 
 .developer-metrics-heading { justify-content: space-between; }
 .developer-metrics-heading h3 { font-size: 13px; }
-.developer-menu .developer-metrics-heading button {
+.developer-scope { display: flex; gap: 2px; }
+.developer-menu .developer-scope button[aria-pressed=true] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--accent);
+}
+.developer-reset { --arrow: 40px; }
+.developer-clear .confirm-bubble {
+  inset: auto 0 calc(100% - 5px);
+  margin-inline: auto;
+}
+.developer-clear .confirm-bubble::before {
+  top: auto;
+  bottom: -6px;
+  right: 50%;
+  transform: translateX(50%) rotate(225deg);
+}
+.developer-menu .developer-reset > button,
+.developer-menu .developer-scope button {
   width: auto;
   min-height: 30px;
   display: inline-flex;
