@@ -33,7 +33,7 @@ export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: Ins
   function inspect(event: MouseEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
     const index = indexAt((event.clientX - rect.left) * (width / rect.width))
-    if (index !== undefined) return { index, position: { x: event.clientX, y: event.clientY } }
+    if (index !== undefined) return { index, position: { x: event.clientX, y: event.clientY, dialog: event.currentTarget.closest('dialog') } }
   }
 
   const handlers = {
@@ -64,6 +64,7 @@ export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: Ins
       event.preventDefault()
       const rect = event.currentTarget.getBoundingClientRect()
       setActive({ index, position: {
+        dialog: event.currentTarget.closest('dialog'),
         x: rect.left + x(index) * (rect.width / width),
         y: rect.top + anchorYRatio * rect.height,
       } })

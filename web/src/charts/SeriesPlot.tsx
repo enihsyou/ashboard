@@ -1,5 +1,5 @@
 import { useInspection } from "./useInspection";
-import { use, useId } from "react";
+import { use, useId, type ReactNode } from "react";
 import type { LoadState } from "../contract";
 import { loadMessage, StreamFailed } from "../data-status";
 import { ChartTip, type TipRow } from "./ChartTip";
@@ -48,7 +48,14 @@ interface SeriesPlotProps<T> {
   formatChange?: (value: number) => string;
   baselineBars?: (point: T) => number | null;
   baselineBarFill?: number;
-  bottomBars?: { label: string; value: (point: T) => number | null; color: (point: T, index: number) => SeriesColor };
+  bottomBars?: {
+    label: string;
+    value: (point: T) => number | null;
+    color: (point: T, index: number) => SeriesColor;
+    overlayRatio?: number;
+  };
+  bands?: readonly { start: number; end: number; count: number }[];
+  tipContent?: (point: T) => ReactNode;
   detail?: (point: T) => readonly TipRow[];
 }
 
@@ -71,6 +78,8 @@ export function SeriesPlot<T extends TimedPoint>({
   baselineBars,
   baselineBarFill,
   bottomBars,
+  bands,
+  tipContent,
   detail,
 }: SeriesPlotProps<T>) {
   const { ref, width, height } = usePlotSize();
@@ -93,7 +102,9 @@ export function SeriesPlot<T extends TimedPoint>({
   const plotEnd = Math.max(top + 1, height - (showTimeLabels ? (showTimeAxis ? 14 : 20) : 2));
   const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
   const bottomMax = Math.max(0, ...bottomValues.map((value) => value ?? 0));
-  const stripHeight = bottomMax > 0 ? Math.min(60, (plotEnd - top) * 0.22) : 0;
+  const overlayRatio = bottomBars?.overlayRatio;
+  const stripHeight = bottomMax > 0 && overlayRatio === undefined ? Math.min(60, (plotEnd - top) * 0.22) : 0;
+  const maxBarHeight = overlayRatio === undefined ? Math.max(0, stripHeight - 4) : (plotEnd - top) * overlayRatio;
   const bottom = plotEnd - stripHeight;
   const xPosition = (position: number) => left + ((position - from) / Math.max(1, to - from)) * (right - left);
   const x = (index: number) => xPosition(positions[index] ?? from);
@@ -199,6 +210,11 @@ export function SeriesPlot<T extends TimedPoint>({
               </feMerge>
             </filter>
           </defs>}
+          {bands?.map(({ start, end, count }) => (
+            <rect key={start} x={xPosition(start)} y={top} width={xPosition(end) - xPosition(start)}
+              height={plotEnd - top} fill="var(--charts-amber)"
+              opacity={.68 - .52 * .8 ** (count - 1)} />
+          ))}
           {marketTime?.dimmed.map(([start, end]) => (
             <rect key={start} className="charts-outside-hours" x={xPosition(start)} y={top}
               width={xPosition(end) - xPosition(start)} height={plotEnd - top} />
@@ -229,19 +245,6 @@ export function SeriesPlot<T extends TimedPoint>({
                 width={barWidth} height={barHeight} />
             );
           })}
-          {bottomBars && stripHeight > 0 && <>
-            {showPriceAxes && <text className="charts-tick" x={left - 5} y={bottom + stripHeight / 2}
-              textAnchor="end" dominantBaseline="central">{bottomBars.label}</text>}
-            {bottomValues.map((value, index) => {
-              const point = points[index];
-              if (!point || !value) return null;
-              const barHeight = value / bottomMax * Math.max(0, stripHeight - 4);
-              return (
-                <rect key={index} className={`charts-minute-bar charts-${bottomBars.color(point, index)}`}
-                  x={x(index) - barWidth / 2} y={plotEnd - barHeight} width={barWidth} height={barHeight} />
-              );
-            })}
-          </>}
           {extremeLabels.map(({ value, start, level, inner, end, labelY }) => (
             <polyline key={value} className="charts-reference charts-baseline"
               points={`${start},${level} ${inner},${level} ${inner},${labelY} ${end},${labelY}`} />
@@ -257,6 +260,19 @@ export function SeriesPlot<T extends TimedPoint>({
               </g>
             );
           })}
+          {bottomBars && bottomMax > 0 && maxBarHeight > 0 && <>
+            {showPriceAxes && stripHeight > 0 && <text className="charts-tick" x={left - 5} y={bottom + stripHeight / 2}
+              textAnchor="end" dominantBaseline="central">{bottomBars.label}</text>}
+            {bottomValues.map((value, index) => {
+              const point = points[index];
+              if (!point || !value) return null;
+              const barHeight = value / bottomMax * maxBarHeight;
+              return (
+                <rect key={index} className={`charts-minute-bar charts-${bottomBars.color(point, index)}`}
+                  x={x(index) - barWidth / 2} y={plotEnd - barHeight} width={barWidth} height={barHeight} />
+              );
+            })}
+          </>}
           {showTimeLabels && axisTicks.map((tick, index) => (
             <text key={tick.minute} className="charts-tick" x={xPosition(tick.minute)} y={height - 4}
               textAnchor={index === 0 ? "start" : index === axisTicks.length - 1 ? "end" : "middle"}>
@@ -278,6 +294,8 @@ export function SeriesPlot<T extends TimedPoint>({
       {activePoint && inspection && (
         <ChartTip
           position={inspection.position}
+          content={tipContent?.(activePoint)}
+          pinned={handlers["data-pinned"]}
           heading={activePoint.time}
           rows={[
             ...tipSeries.map((item) => {
