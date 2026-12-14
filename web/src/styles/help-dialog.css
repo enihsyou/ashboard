@@ -1,0 +1,83 @@
+.help-grid, .help-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 238px), 1fr));
+  gap: 6px;
+}
+
+.alert-dialog .help-entry {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--surface-alt);
+  text-align: left;
+  white-space: normal;
+  line-height: 1.6;
+}
+
+.help-entry svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.help-entry span { flex: 1; }
+.help-entry strong {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.help-entry strong::after {
+  content: '';
+  float: right;
+  width: 6px;
+  height: 6px;
+  margin: 8px 3px 0 0;
+  border: solid var(--accent);
+  border-width: 1.5px 1.5px 0 0;
+  transform: rotate(45deg);
+}
+
+.help-entry i {
+  display: inline-block;
+  width: 18px;
+  margin-right: 4px;
+  vertical-align: middle;
+  border-top: 2px dashed;
+}
+
+.help-delay {
+  margin: 14px 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.help-actions {
+  border-top: 1px solid var(--rule);
+  padding-top: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 174px), 1fr));
+}
+
+.help-actions .help-entry {
+  background: transparent;
+  padding: 8px 4px;
+}
+
+.help-actions strong { color: var(--accent); }
+.help-actions strong::after { display: none; }
+
+.dashboard-card:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dashboard-card:focus:not(:focus-visible) { animation: help-highlight 1.6s forwards; }
+  @keyframes help-highlight {
+    60% { outline-color: var(--accent); }
+    to { outline-color: transparent; }
+  }
+}

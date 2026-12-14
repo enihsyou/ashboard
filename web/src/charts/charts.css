@@ -1,5 +1,6 @@
 .charts-plot,
-.charts-tip {
+.charts-tip,
+.help-grid {
   --charts-up: var(--chart-up, light-dark(#b73346, #f78292));
   --charts-down: var(--chart-down, light-dark(#167758, #63d4ad));
   --charts-accent: var(--chart-accent, light-dark(#266aab, #83bcfd));
