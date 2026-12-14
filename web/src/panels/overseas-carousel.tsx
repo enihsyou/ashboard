@@ -95,9 +95,9 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
               else if (event.detail === 0) setLocked(value => !value)
             }}>
             {item === current && locked && (
-              <svg className="carousel-pin" width="12" height="12" viewBox="0 0 16 16"
-                fill="currentColor" stroke="currentColor" strokeLinecap="round" aria-hidden="true">
-                <path transform="rotate(38 8 8)" d="M4 1.5h8l-1.5 2v4L13 10H3l2.5-2.5v-4ZM8 10v5" />
+              <svg className="carousel-pin" width="12" height="12" viewBox="0 0 12 12"
+                fill="currentColor" aria-hidden="true">
+                <path d="M3 1h6v1H8v3l2 2H6.75L6 11l-.75-4H2l2-2V2H3Z" />
               </svg>
             )}
             {item === current && rotating &&
