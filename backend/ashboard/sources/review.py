@@ -20,7 +20,7 @@ from ashboard.models import (
 )
 from ashboard.schedule import MAINLAND, SHANGHAI
 from ashboard.sources.clients import one_off_client, request, tdx_client
-from ashboard.sources.minute_bars import minute_price_point
+from ashboard.sources.minute_bars import minute_label, minute_price_point
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
     SHANGHAI_INDEX,
@@ -79,7 +79,7 @@ def trade_leading(
         if tick.order_count and tick.order_count > 0:
             minute = tick.time_minutes
             end = minute if minute in (690, 900) else minute + 1
-            values[f"{end // 60:02}:{end % 60:02}"] = tick.order_count / 1000
+            values[minute_label(end)] = tick.order_count / 1000
     for point in points:
         if point.leading_value is None:
             point.leading_value = values.get(point.time)
@@ -121,7 +121,7 @@ def enrich_indexes(day: date, quotes: list[Quote]) -> None:
             )
             # MAC omits the date and reports a more precise close.
             if chart and abs(chart.close - points[-1].price) < 0.02:
-                apply_index_ticks(points, chart, day)
+                apply_index_ticks(points, chart)
             if any(point.leading_value is None for point in points):
                 request(
                     f"{symbol} historical trades",

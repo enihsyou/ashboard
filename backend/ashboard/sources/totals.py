@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from math import ceil, floor, isfinite
 from statistics import fmean, median
 
@@ -164,12 +164,13 @@ def percent_distribution(
 
 
 def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[KlineBar]]:
-    dates = sorted({bar.time.date() for bar in bars})
+    sessions: defaultdict[date, list[KlineBar]] = defaultdict(list)
+    for bar in bars:
+        sessions[bar.time.date()].append(bar)
+    dates = sorted(sessions)
     if not dates:
         return [], []
-    today = [bar for bar in bars if bar.time.date() == dates[-1]]
-    prior = [bar for bar in bars if len(dates) > 1 and bar.time.date() == dates[-2]]
-    return today, prior
+    return sessions[dates[-1]], sessions[dates[-2]] if len(dates) > 1 else []
 
 
 def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
