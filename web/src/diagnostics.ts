@@ -1,24 +1,48 @@
 import { useSyncExternalStore } from 'react'
 
-const emptyCache = { lookups: 0, hits: 0, bytes: 0 }
+const storageKey = 'ashboard:diagnostics:v1'
 const encoder = new TextEncoder()
+const emptyCache = { lookups: 0, hits: 0 }
+
+function emptyCounts() {
+  return {
+    requests: {} as Record<string, number>,
+    streamEvents: {} as Record<string, number>,
+    caches: {
+      snapshot: emptyCache,
+      previousTurnover: emptyCache,
+      stockCatalog: emptyCache,
+      reviewDays: emptyCache,
+      speech: emptyCache,
+      pendingCharts: emptyCache,
+    },
+    announcements: 0,
+  }
+}
+
+type Counts = ReturnType<typeof emptyCounts>
+type CacheKind = keyof Counts['caches']
+
+function readLifetime(): Counts | undefined {
+  try {
+    const saved = localStorage.getItem(storageKey)
+    if (!saved) return
+    const value = JSON.parse(saved)
+    if (value?.requests && value.streamEvents && typeof value.announcements === 'number'
+      && Object.keys(emptyCounts().caches).every(key => value.caches?.[key])) return value
+  } catch {
+    // Storage may be unavailable or contain an incomplete entry.
+  }
+}
 
 function createStore() {
   return {
     listeners: new Set<() => void>(),
     notificationQueued: false,
     snapshot: {
-      requests: {} as Record<string, number>,
-      streamEvents: {} as Record<string, number>,
-      caches: {
-        snapshot: emptyCache,
-        previousTurnover: emptyCache,
-        stockCatalog: emptyCache,
-        reviewDays: emptyCache,
-        speech: emptyCache,
-        pendingCharts: emptyCache,
-      },
-      announcements: 0,
+      page: emptyCounts(),
+      lifetime: readLifetime() ?? emptyCounts(),
+      bytes: {} as Partial<Record<CacheKind, number>>,
     },
   }
 }
@@ -26,11 +50,7 @@ function createStore() {
 // A player preserved by Fast Refresh can still call writers from the previous module.
 const hotData = import.meta.hot?.data
 const store = (hotData?.diagnostics as ReturnType<typeof createStore> | undefined) ?? createStore()
-store.snapshot.streamEvents ??= {}
 if (hotData) hotData.diagnostics = store
-
-type Snapshot = typeof store.snapshot
-type CacheKind = keyof Snapshot['caches']
 
 export function getDiagnostics() {
   return store.snapshot
@@ -45,7 +65,7 @@ export function useDiagnostics() {
   return useSyncExternalStore(subscribe, getDiagnostics)
 }
 
-function publish(next: Snapshot) {
+function publish(next: typeof store.snapshot) {
   store.snapshot = next
   if (store.notificationQueued || !store.listeners.size) return
   // Cache reads may happen during state initialization. Notify after rendering.
@@ -56,30 +76,48 @@ function publish(next: Snapshot) {
   })
 }
 
-export function resetDiagnostics() {
-  const { snapshot } = store
-  const requests = Object.fromEntries(Object.keys(snapshot.requests).map(route => [route, 0]))
-  const caches = { ...snapshot.caches }
-  for (const kind of Object.keys(caches) as CacheKind[]) {
-    caches[kind] = { ...emptyCache, bytes: caches[kind].bytes }
+function saveCounts(page: Counts, lifetime: Counts) {
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(lifetime))
+  } catch {
+    // Keep counting in memory when storage is disabled or full.
   }
-  publish({ requests, streamEvents: {}, caches, announcements: 0 })
+  publish({ ...store.snapshot, page, lifetime })
+}
+
+function record(update: (counts: Counts) => Counts) {
+  const { page, lifetime } = store.snapshot
+  // Another tab may have reset the counters before its storage event reaches us.
+  saveCounts(update(page), update(readLifetime() ?? lifetime))
+}
+
+function syncLifetime(event: StorageEvent) {
+  if (event.key === storageKey || event.key === null) {
+    publish({ ...store.snapshot, lifetime: readLifetime() ?? emptyCounts() })
+  }
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage', syncLifetime)
+  import.meta.hot?.dispose(() => window.removeEventListener('storage', syncLifetime))
+}
+
+export function resetLifetime() {
+  saveCounts(store.snapshot.page, emptyCounts())
 }
 
 export function recordCacheLookup(kind: CacheKind, hit: boolean) {
-  const { snapshot } = store
-  const cache = snapshot.caches[kind]
-  publish({
-    ...snapshot,
-    caches: { ...snapshot.caches, [kind]: { ...cache, lookups: cache.lookups + 1, hits: cache.hits + Number(hit) } },
+  record(counts => {
+    const cache = counts.caches[kind]
+    const next = { lookups: cache.lookups + 1, hits: cache.hits + Number(hit) }
+    return { ...counts, caches: { ...counts.caches, [kind]: next } }
   })
 }
 
 export function setCacheBytes(kind: CacheKind, bytes: number) {
   const { snapshot } = store
-  const cache = snapshot.caches[kind]
-  if (cache.bytes === bytes) return
-  publish({ ...snapshot, caches: { ...snapshot.caches, [kind]: { ...cache, bytes } } })
+  if (snapshot.bytes[kind] === bytes) return
+  publish({ ...snapshot, bytes: { ...snapshot.bytes, [kind]: bytes } })
 }
 
 export function payloadBytes(value: string) {
@@ -87,20 +125,24 @@ export function payloadBytes(value: string) {
 }
 
 export function recordAnnouncement() {
-  const { snapshot } = store
-  publish({ ...snapshot, announcements: snapshot.announcements + 1 })
+  record(counts => ({ ...counts, announcements: counts.announcements + 1 }))
+}
+
+function increment(group: 'requests' | 'streamEvents', key: string) {
+  record(counts => ({
+    ...counts,
+    [group]: { ...counts[group], [key]: (counts[group][key] ?? 0) + 1 },
+  }))
 }
 
 function recordRequest(method: string, url: string) {
-  const { snapshot } = store
   const path = url.split('?')[0]!
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
     .replace(/\/[^/]+(?=\/candles$)/, '/{symbol}')
     .replace(/^\/api\/intraday\/[^/]+$/, '/api/intraday/{symbol}')
     .replace(/^(\/api\/alert-preview\/\{trade_date\}\/)[^/]+$/, '$1{symbol}')
   const route = method + ' ' + path
-  const count = snapshot.requests[route] ?? 0
-  publish({ ...snapshot, requests: { ...snapshot.requests, [route]: count + 1 } })
+  increment('requests', route)
   return route
 }
 
@@ -114,11 +156,7 @@ export function openApiStream(url: string, ...eventTypes: string[]) {
   const stream = new EventSource(url)
   for (const type of eventTypes) {
     const event = `${route} · ${type}`
-    stream.addEventListener(type, () => {
-      const { snapshot } = store
-      const count = snapshot.streamEvents[event] ?? 0
-      publish({ ...snapshot, streamEvents: { ...snapshot.streamEvents, [event]: count + 1 } })
-    })
+    stream.addEventListener(type, () => increment('streamEvents', event))
   }
   let reconnecting = false
   stream.addEventListener('error', () => { reconnecting = true })
