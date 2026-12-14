@@ -17,7 +17,7 @@ from ashboard.api import charts, stocks
 from ashboard.api.shared import market, source
 from ashboard.cache import CACHE_DIR
 from ashboard.intraday import notification, summary
-from ashboard.models import MarketSnapshot
+from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import SHANGHAI, market_schedule
 from ashboard.speech import CACHE_SIZE, configured_voice
 from ashboard.speech import router as speech_router
@@ -76,6 +76,28 @@ async def market_subscription() -> AsyncIterator[None]:
         yield
 
 
+class EventEncoder:
+    """Share one encoded delta across viewers at the same pair of revisions."""
+
+    def __init__(self) -> None:
+        self.previous: MarketSnapshot | None = None
+        self.current: MarketSnapshot | None = None
+        self.payload = ""
+
+    def encode(
+        self, previous: MarketSnapshot, current: MarketSnapshot, update: MarketUpdate
+    ) -> str:
+        # A slow viewer may need a different delta ending at the same snapshot.
+        if previous is not self.previous or current is not self.current:
+            change = notification(update, previous)
+            self.payload = change.model_dump_json(include=change.model_fields_set)
+            self.previous, self.current = previous, current
+        return self.payload
+
+
+encoder = EventEncoder()
+
+
 @app.get(
     "/api/events",
     response_class=EventSourceResponse,
@@ -93,12 +115,9 @@ async def events() -> AsyncGenerator[ServerSentEvent, None]:
             # A new session clears fields that incremental events cannot reset.
             if market.snapshot.trade_date != previous.trade_date:
                 break
-            update = notification(update, previous)
+            payload = encoder.encode(previous, market.snapshot, update)
             previous = market.snapshot
-            yield ServerSentEvent(
-                raw_data=update.model_dump_json(include=update.model_fields_set),
-                event="update",
-            )
+            yield ServerSentEvent(raw_data=payload, event="update")
 
 
 dist = Path(

@@ -1,11 +1,12 @@
 import asyncio
+import json
 import unittest
 from collections.abc import Callable
 from threading import Event
 from unittest.mock import patch
 
 from ashboard.app import app, events
-from ashboard.models import MarketUpdate, Quote
+from ashboard.models import BreadthCounts, MarketUpdate, Quote
 from ashboard.service import MarketService
 
 
@@ -83,6 +84,23 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         self.addAsyncCleanup(disconnect)
         return await asyncio.wait_for(first, 1), disconnect
+
+    async def test_viewers_share_encoding_only_with_the_same_baseline(self):
+        streams = [events() for _ in range(3)]
+        for stream in streams:
+            self.addAsyncCleanup(stream.aclose)
+            await anext(stream)
+        first, second, slow = streams
+        await self.market._publish(MarketUpdate(phase="open"))
+        await anext(first)
+        await anext(second)
+        await self.market._publish(MarketUpdate(breadth_counts=BreadthCounts(up=12)))
+        fast = await anext(first)
+        self.assertIs(fast.raw_data, (await anext(second)).raw_data)
+        self.assertNotIn("phase", json.loads(fast.raw_data or ""))
+        catch_up = json.loads((await anext(slow)).raw_data or "")
+        self.assertEqual(catch_up["phase"], "open")
+        self.assertEqual(catch_up["breadth_counts"]["up"], 12)
 
     async def test_stream_replaces_snapshot_when_trading_date_changes(self):
         await self.market._publish(MarketUpdate(trade_date="2026-12-11"))
