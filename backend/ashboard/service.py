@@ -93,6 +93,7 @@ class MarketService:
         self._subscribers = 0
         self._stop = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
+        self._resume_at: dict[str, float] = {}
         self._warming: set[str] = set()
         self._warmed = asyncio.Event()
         self._changes = LatestChanges()
@@ -165,6 +166,11 @@ class MarketService:
         read: Callable[[], MarketUpdate | None],
     ) -> None:
         loop = asyncio.get_running_loop()
+        # Reconnecting during the same break reuses this feed's closing read.
+        remaining = self._resume_at.get(name, 0) - loop.time()
+        if remaining > 0 and name not in self._warming:
+            with suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=remaining)
         schedule = _CollectionSchedule(name, interval)
         while not stop.is_set():
             started = loop.time()
@@ -196,6 +202,8 @@ class MarketService:
                     update = await asyncio.to_thread(read)
                     await self._accept(name, update)
                     failed = update is not None and update._read_failed
+                    if not active and not warming and not failed:
+                        self._resume_at[name] = started + until_boundary
             except Exception:
                 log.exception("Market collection failed: %s", name)
                 failed = True
