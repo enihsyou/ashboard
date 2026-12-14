@@ -1,3 +1,4 @@
+import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
 import { RemoveWatchButton, StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
@@ -5,7 +6,8 @@ import { addWatchStock, fetchStocks, loadCatalog, stockSuggestions, type WatchSt
 
 export type { WatchStock } from '../stock-catalog'
 
-export function Watchlist({ stocks, mutedAnomalies, onChange, onAlerts }: {
+export function Watchlist({ filter, stocks, mutedAnomalies, onChange, onAlerts }: {
+  filter: AnomalyFilterProps
   stocks: WatchStock[]
   mutedAnomalies: ReadonlySet<string>
   onAlerts: (symbol: string) => void
@@ -63,7 +65,7 @@ export function Watchlist({ stocks, mutedAnomalies, onChange, onAlerts }: {
       toggle.current?.focus()
     }
   }}>
-    <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置自选股" aria-expanded={open}
+    <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置异动类型和自选股" aria-expanded={open}
       onClick={() => {
         if (!open) {
           setCatalog(undefined)
@@ -78,6 +80,10 @@ export function Watchlist({ stocks, mutedAnomalies, onChange, onAlerts }: {
       </svg>
     </button>
     <div className="watchlist-popover" data-open={open} inert={!open}>
+      <AnomalyFilter {...filter} onOpen={() => {
+        setOpen(false)
+        toggle.current?.focus()
+      }} />
       <div className="watchlist-title">自选股</div>
       <input ref={input} aria-label="自选股搜索" autoComplete="off" onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return

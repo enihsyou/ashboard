@@ -292,3 +292,14 @@ test('late intraday data establishes the initial direction without replaying a c
   assert.deepEqual(evaluate('10:32', 100), [])
   assert.equal(evaluate('10:33', 101).length, 1)
 })
+
+test('hidden anomalies are consumed silently without suppressing fresh events after reselecting', () => {
+  const engine = new AlertEngine()
+  const evaluate = (at, items, hidden) => engine.evaluate([], [stock], snapshot(at, items), [], undefined, hidden)
+  evaluate(0, [], [])
+  const hidden = event(1)
+  const visible = event(2, { label: '主力买入' })
+  assert.deepEqual(evaluate(2, [visible, hidden], ['急速拉升']), [anomalyNotice(visible)])
+  assert.deepEqual(evaluate(3, [hidden], []), [])
+  assert.deepEqual(evaluate(4, [event(4)], []), [anomalyNotice(event(4))])
+})

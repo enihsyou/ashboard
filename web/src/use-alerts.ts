@@ -19,7 +19,7 @@ function needsHistory(rule: Rule, watchlist: WatchStock[]) {
     && watchlist.some(stock => stock.symbol === rule.symbol)
 }
 
-export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[]) {
+export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[]) {
   const [settings, setSettings] = useState(() => preferences.alerts.read(watchlist))
   const { rules, speed, voice } = settings
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -58,7 +58,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     if (!connected || !snapshot) return
     engine.current ??= new AlertEngine()
     const ready = rules.filter(rule => !needsHistory(rule, watchlist) || loaded.current.has(rule))
-    notify(engine.current.evaluate(ready, watchlist, snapshot, prices.current, history.current))
+    notify(engine.current.evaluate(ready, watchlist, snapshot, prices.current, history.current, hidden))
   })
 
   const day = connected && snapshot?.phase === 'open' ? snapshot.trade_date : undefined

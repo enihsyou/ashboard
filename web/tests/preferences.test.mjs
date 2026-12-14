@@ -33,3 +33,11 @@ test('migrates a disabled global anomaly rule only to existing stocks without ov
   preferences.alerts.write(migrated)
   assert.deepEqual(preferences.alerts.read([...watched, { symbol: 'sh600519' }]), migrated)
 })
+
+test('anomaly types start fully selected and remember excluded labels', () => {
+  assert.deepEqual(preferences.hiddenAnomalies.read(), [])
+  preferences.hiddenAnomalies.write(['主力买入', '主力买入', '尾盘打压', '过期类型'])
+  assert.deepEqual(preferences.hiddenAnomalies.read(), ['主力买入', '尾盘打压'])
+  preferences.hiddenAnomalies.write([])
+  assert.deepEqual(preferences.hiddenAnomalies.read(), [])
+})
