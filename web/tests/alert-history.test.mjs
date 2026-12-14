@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { anomalyNotice, noticeText } from '../src/alert-engine.ts'
-import { readAlertHistory, recordAlerts } from '../src/alert-history.ts'
+import { markAnnounced, readAlertHistory, recordAlerts } from '../src/alert-history.ts'
 
 const at = Date.parse('2026-12-14T10:00:00+08:00')
 const stock = { id: 1, ...anomalyNotice({ name: '平安银行', symbol: 'sz000001', label: '快速拉升', direction: 'up' }) }
@@ -27,6 +27,15 @@ test('restores the latest visible toast text first with only stocks linked', () 
   assert.equal(anomalyNotice({ symbol: 'test', name: '自定义', label: '快涨' }).stockSymbol, undefined)
 })
 
+test('marks only the spoken event even after more alerts arrive and history reloads', () => {
+  const batch = recordAlerts([], [stock, { ...stock, id: 2 }], at)
+  const rows = recordAlerts(batch, [stock], at + 1)
+  const updated = markAnnounced(rows, at, stock.id)
+  assert.deepEqual(updated.map(row => row.announced), [undefined, undefined, true])
+  assert.deepEqual(readAlertHistory(), updated)
+  assert.equal(rows[2].announced, undefined)
+})
+
 test('retains the latest 100 entries across batches and reloads', () => {
   let rows = []
   for (let i = 0; i < 102; i++) rows = recordAlerts(rows, [stock], at + i)
@@ -34,10 +43,12 @@ test('retains the latest 100 entries across batches and reloads', () => {
   assert.equal(restored.length, 100)
   assert.equal(restored[0].at, at + 101)
   assert.equal(restored.at(-1).at, at + 2)
+  assert.equal(markAnnounced(restored, at, stock.id), restored)
 })
 
 test('blocked storage leaves the in-memory history available', () => {
   localStorage.setItem = () => { throw new Error('quota') }
   const rows = recordAlerts([], [stock], at)
   assert.equal(rows[0].stockSymbol, 'sz000001')
+  assert.equal(markAnnounced(rows, at, stock.id)[0].announced, true)
 })

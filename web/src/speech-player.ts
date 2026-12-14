@@ -48,6 +48,9 @@ type Announcement = {
   id: number
   text: string
   key: string
+  anomaly?: boolean
+  grouped?: boolean
+  onStarted?: () => void
   controller: AbortController
   source: Blob | Promise<Response | undefined>
   resolve: (error?: string) => void
@@ -67,7 +70,16 @@ export class SpeechPlayer {
 
   stop() {
     this.pause()
-    for (const item of this.queue.splice(0)) {
+    this.clearFrom(0)
+  }
+
+  beginAnomalyBatch() {
+    // Finish the current sentence, but discard the backlog of a multi-event stock.
+    if (this.queue[0]?.grouped) this.clearFrom(1)
+  }
+
+  private clearFrom(index: number) {
+    for (const item of this.queue.splice(index)) {
       item.controller.abort()
       item.resolve()
     }
@@ -112,8 +124,9 @@ export class SpeechPlayer {
     this.cacheBytes -= entry.size
   }
 
-  play(id: number, text: string, speed: number, key: string): Promise<string | undefined> {
-    if (this.queue.some(item => item.key === key)) return Promise.resolve(undefined)
+  play(id: number, text: string, speed: number, key: string,
+    options: Pick<Announcement, 'anomaly' | 'onStarted'> = {}): Promise<string | undefined> {
+    if (!options.anomaly && this.queue.some(item => !item.anomaly && item.key === key)) return Promise.resolve(undefined)
     const controller = new AbortController()
     const cached = this.cache.get(text)
     recordCacheLookup('speech', !!cached)
@@ -123,7 +136,9 @@ export class SpeechPlayer {
       body: JSON.stringify({ text }), signal: controller.signal,
     }).catch(() => undefined)
     return new Promise(resolve => {
-      this.queue.push({ id, text, key, controller, source, resolve })
+      const related = options.anomaly && this.queue.find(item => item.anomaly && item.key === key)
+      if (related) related.grouped = true
+      this.queue.push({ id, text, key, ...options, grouped: !!related, controller, source, resolve })
       if (this.queue.length === 1) {
         this.audio ??= new Audio()
         this.setSpeed(speed)
@@ -174,7 +189,10 @@ export class SpeechPlayer {
         audio.onended = () => resolve()
         audio.onerror = () => reject(new Error())
         signal.addEventListener('abort', () => resolve(), { once: true })
-        audio.play().then(recordAnnouncement, reject)
+        audio.play().then(() => {
+          recordAnnouncement()
+          item.onStarted?.()
+        }, reject)
       })
       await Promise.all([playing, streaming])
     } catch (error) {

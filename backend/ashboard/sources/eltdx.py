@@ -140,7 +140,7 @@ class EltdxSource:
             "Hong Kong": (5, self._hong_kong),
             "distribution": (15, partial(with_auction, self._distribution)),
             "rankings": (5, partial(continuous, self._rankings)),
-            "anomalies": (5, self._anomalies),
+            "anomalies": (2.5, self._anomalies),
             "funding": (30, self._funding),
             **{symbol: (60, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
         }

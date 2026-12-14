@@ -3,7 +3,7 @@ import test from 'node:test'
 import { getDiagnostics } from '../src/diagnostics.ts'
 import { SpeechPlayer } from '../src/speech-player.ts'
 
-test('repeated alerts for one stock are dropped throughout synthesis and playback', async t => {
+test('repeated threshold alerts for one stock are dropped throughout synthesis and playback', async t => {
   const original = globalThis.Audio
   t.after(() => { globalThis.Audio = original })
   let audio
@@ -242,4 +242,72 @@ test('a failed queued request does not block the following stock', async t => {
   assert.equal(player.current, 3)
   audio.onended()
   await third
+})
+
+for (const stock of ['sz000001', 'sh600000']) {
+  test(`new anomalies from ${stock} clear the backlog without interrupting the current sentence`, async t => {
+    const { requests, audio } = streamingBrowser(t)
+    const player = new SpeechPlayer()
+    const started = []
+    const enqueue = (id, key) => {
+      const result = player.play(id, '异动' + id, 1, key, {
+        anomaly: true, onStarted: () => started.push(id),
+      })
+      requests.at(-1).enqueue(Uint8Array.of(id))
+      requests.at(-1).close()
+      return result
+    }
+    player.beginAnomalyBatch()
+    const initial = [1, 2, 3, 4].map(id => enqueue(id, 'sz000001'))
+    await tick()
+    audio.onended()
+    await tick()
+    assert.deepEqual(started, [1, 2])
+    player.beginAnomalyBatch()
+    const next = [enqueue(5, stock), enqueue(6, stock)]
+    for (const id of [2, 5, 6]) {
+      assert.equal(player.current, id)
+      audio.onended()
+      await tick()
+    }
+    await Promise.all([...initial, ...next])
+    assert.deepEqual(started, [1, 2, 5, 6])
+    assert.equal(player.current, undefined)
+  })
+}
+
+test('blocked playback and cancelled waiting items do not report a start', async t => {
+  const { audio, requests } = streamingBrowser(t)
+  audio.play = async () => { throw new DOMException('blocked', 'NotAllowedError') }
+  const player = new SpeechPlayer()
+  const options = { anomaly: true, onStarted: () => assert.fail('unexpected playback') }
+  const first = player.play(1, '甲', 1, 'a', options)
+  const second = player.play(2, '乙', 1, 'a', options)
+  player.dismiss(2)
+  requests[0].enqueue(Uint8Array.of(1))
+  requests[0].close()
+  assert.equal(await second, undefined)
+  assert.equal(await first, '请允许此网站自动播放声音')
+})
+
+test('separate updates form a same-stock queue before the next anomaly clears it', async t => {
+  const { requests, audio } = streamingBrowser(t)
+  const player = new SpeechPlayer()
+  const play = (id, key) => {
+    player.beginAnomalyBatch()
+    const result = player.play(id, '异动' + id, 1, key, { anomaly: true })
+    requests.at(-1).enqueue(Uint8Array.of(id))
+    requests.at(-1).close()
+    return result
+  }
+  const first = play(1, 'a')
+  await tick()
+  const waiting = play(2, 'a')
+  const fresh = play(3, 'b')
+  await waiting
+  audio.onended()
+  await tick()
+  assert.equal(player.current, 3)
+  audio.onended()
+  await Promise.all([first, fresh])
 })
