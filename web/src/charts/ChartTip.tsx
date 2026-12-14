@@ -8,6 +8,7 @@ export interface TipPosition {
 export interface TipRow {
   name: string;
   value: string;
+  color?: string;
 }
 
 interface ChartTipProps {
@@ -26,9 +27,9 @@ export function ChartTip({ position, heading, rows }: ChartTipProps) {
     <div className="charts-tip" role="tooltip" style={{ left: Math.max(6, left), width, ...vertical }}>
       <strong className={heading.includes('.') ? 'decimal' : undefined}>{heading}</strong>
       <dl>
-        {rows.map(({ name, value }, index) => (
+        {rows.map(({ name, value, color }, index) => (
           <div key={`${name}-${index}`}>
-            <dt>{name}</dt>
+            <dt>{color && <i className={`charts-${color}`} aria-hidden="true" />}{name}</dt>
             <dd className={value.includes('.') ? 'decimal' : undefined}>{value}</dd>
           </div>
         ))}

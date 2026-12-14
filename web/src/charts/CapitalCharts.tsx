@@ -58,11 +58,10 @@ type FundingPoint = FlowPoint & { minuteChange: number | null };
 
 const fundingSeries: readonly Series<FundingPoint>[] = [
   { label: "主力净流入", color: "accent", width: 2.3, showExtrema: true, value: (point) => point.main_net },
-  // Browser snapshots saved before the extra series omit these fields.
-  { label: "超大单净流入", color: "up", behind: true, value: (point) => point.super_large_net ?? null },
-  { label: "大单净流入", color: "amber", behind: true, value: (point) => point.large_net ?? null },
-  { label: "中单净流入", color: "violet", behind: true, value: (point) => point.medium_net ?? null },
-  { label: "小单净流入", color: "down", behind: true, value: (point) => point.small_net ?? null },
+  { label: "超大单净流入", color: "up", behind: true, value: (point) => point.super_large_net },
+  { label: "大单净流入", color: "amber", behind: true, value: (point) => point.large_net },
+  { label: "中单净流入", color: "violet", behind: true, value: (point) => point.medium_net },
+  { label: "小单净流入", color: "down", behind: true, value: (point) => point.small_net },
 ];
 
 const formatFlow = (value: number) =>
@@ -84,26 +83,19 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
   });
 
   return (
-    <>
-      <div className="charts-flow-legend">
-        {fundingSeries.map(({ label, color }) => (
-          <span key={label}><i className={`charts-${color}`} />{label.replace("净流入", "")}</span>
-        ))}
-      </div>
-      <SeriesPlot
-        label="大盘资金净流入分时"
-        points={fundingPoints}
-        session="mainland"
-        reference={0}
-        format={formatFlow}
-        series={fundingSeries}
-        baselineBars={(point) => point.minuteChange}
-        baselineBarFill={0.9}
-        detail={(point) => [{
-          name: "主力较前一分钟",
-          value: point.minuteChange === null ? "—" : formatFlow(point.minuteChange),
-        }]}
-      />
-    </>
+    <SeriesPlot
+      label="大盘资金净流入分时"
+      points={fundingPoints}
+      session="mainland"
+      reference={0}
+      format={formatFlow}
+      series={fundingSeries}
+      baselineBars={(point) => point.minuteChange}
+      baselineBarFill={0.9}
+      detail={(point) => [{
+        name: "主力较前一分钟",
+        value: point.minuteChange === null ? "—" : formatFlow(point.minuteChange),
+      }]}
+    />
   );
 }

@@ -1,5 +1,5 @@
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from http.client import HTTPException
@@ -42,6 +42,7 @@ class Trends:
     rows: list[tuple[datetime, float]]
     change: float
     change_pct: float
+    amounts: dict[datetime, float] = field(default_factory=dict)
 
 
 def _parse(payload: dict[str, Any]) -> Trends | None:
@@ -53,8 +54,10 @@ def _parse(payload: dict[str, Any]) -> Trends | None:
         if not isfinite(previous) or previous <= 0:
             return None
         rows = []
+        amounts = {}
         for line in data["trends"]:
-            stamp, _, close, *_ = line.split(",")
+            fields = line.split(",")
+            stamp, _, close, *_ = fields
             price = float(close)
             if isfinite(price) and price > 0:
                 # Eastmoney already reports overseas markets in Beijing time.
@@ -62,6 +65,14 @@ def _parse(payload: dict[str, Any]) -> Trends | None:
                     tzinfo=SHANGHAI
                 )
                 rows.append((minute, price))
+                if (
+                    data.get("code") == "HSTECH"
+                    and len(fields) > 6
+                    and fields[6] != "-"
+                ):
+                    amount = float(fields[6])
+                    if isfinite(amount) and amount >= 0:
+                        amounts[minute] = amount
         if not rows:
             return None
         last = max(rows, key=lambda row: row[0])[1]
@@ -73,6 +84,7 @@ def _parse(payload: dict[str, Any]) -> Trends | None:
             rows,
             float(change.quantize(unit, rounding=ROUND_HALF_UP)),
             float((change * 100 / base).quantize(unit, rounding=ROUND_HALF_UP)),
+            amounts,
         )
     except (
         InvalidOperation,
@@ -85,7 +97,7 @@ def _parse(payload: dict[str, Any]) -> Trends | None:
         return None
 
 
-def read_trends(symbol: str) -> Trends | None:
+def read_trends(secid: str) -> Trends | None:
     global _cooldown_until
     if _cooldown_until:
         if monotonic() < _cooldown_until:
@@ -93,7 +105,7 @@ def read_trends(symbol: str) -> Trends | None:
         _cooldown_until = 0
         log.warning("东方财富分时冷却结束，恢复请求")
 
-    suffix = f"?{TRENDS_QUERY}&secid=100.{symbol}"
+    suffix = f"?{TRENDS_QUERY}&secid={secid}"
     errors: list[BaseException] = []
     for route in TRENDS_ROUTES:
         try:
@@ -148,7 +160,6 @@ def _parse_flow(
 
     stamps = sorted(amounts)
     feed = market_feed(now, stamps[-1] if stamps else None)
-    feed.scope = "沪深"
     if not stamps:
         return Funding(feed=feed, source="东方财富")
     return Funding(

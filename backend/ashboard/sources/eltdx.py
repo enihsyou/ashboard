@@ -10,14 +10,12 @@ from math import isfinite
 from pathlib import Path
 from threading import Event
 from time import monotonic
-from typing import cast
 
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.ex.models import ExInstrumentBar
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.models.auction import AuctionSeries
-from eltdx.models.kline import KlineSeries
 
 from ashboard.cache import PreviousTurnoverCache
 from ashboard.models import (
@@ -44,8 +42,8 @@ from ashboard.sources.anomaly_quotes import (
 from ashboard.sources.clients import one_off_client, request, tdx_client
 from ashboard.sources.eastmoney import read_market_flow
 from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
-from ashboard.sources.minute_bars import MinuteBars
-from ashboard.sources.overseas import APAC_SYMBOLS, read_apac_quote
+from ashboard.sources.minute_bars import MinuteBars, read_market_bars
+from ashboard.sources.overseas import APAC_SYMBOLS, read_apac_quote, read_hang_seng_tech
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
     SHANGHAI_INDEX,
@@ -56,8 +54,9 @@ from ashboard.sources.quotes import (
     ranking,
 )
 from ashboard.sources.totals import (
+    BREADTH_INDEXES,
     MAINLAND_MARKETS,
-    MARKET_INDEX,
+    MARKET_INDEXES,
     breadth_points,
     latest_session,
     market_feed,
@@ -199,18 +198,24 @@ class EltdxSource:
 
     def _breadth_counts(self) -> MarketUpdate | None:
         client = self._mainland["breadth counts"]
-        summary = request("market statistics", client.helpers.market_stat)
-        if summary is None or not (
-            summary.up_count or summary.down_count or summary.neutral_count
-        ):
+        # TDX encodes advances, declines and unchanged counts in last/open/low.
+        rows = request(
+            "market statistics", lambda: client.quotes.legacy(list(BREADTH_INDEXES))
+        )
+        if not rows or len(rows) != len(BREADTH_INDEXES):
             return None
-        feed = market_feed(datetime.now(SHANGHAI))
+        if {row.code for row in rows if row.high_price} != {
+            symbol[2:] for symbol in BREADTH_INDEXES
+        }:
+            return None
+        up = round(sum(row.last_price for row in rows))
+        down = round(sum(row.open_price for row in rows))
+        flat = round(sum(row.low_price for row in rows))
+        if min(up, down, flat) < 0 or not (up or down or flat):
+            return None
         return MarketUpdate(
             breadth_counts=BreadthCounts(
-                feed=feed,
-                up=summary.up_count,
-                down=summary.down_count,
-                flat=summary.neutral_count,
+                feed=market_feed(datetime.now(SHANGHAI)), up=up, down=down, flat=flat
             )
         )
 
@@ -229,7 +234,7 @@ class EltdxSource:
             return MarketUpdate(trade_date=day.isoformat(), phase="preopen")
         bars = request(
             "market minute bars",
-            lambda: self._minute_bars.read(client, MARKET_INDEX, count=241),
+            lambda: self._minute_bars.read(client, count=241),
         )
         latest = bars[-1].time.astimezone(SHANGHAI).date() if bars else None
         if (
@@ -239,7 +244,8 @@ class EltdxSource:
         ):
             # Without an explicit date TDX can return the last trading day's auction.
             auction: AuctionSeries | None = request(
-                "opening auction", lambda: client.auctions.series(MARKET_INDEX, day)
+                "opening auction",
+                lambda: client.auctions.series(MARKET_INDEXES[0], day),
             )
             if auction and any(
                 isfinite(p.price) and p.price > 0 for p in auction.points
@@ -283,27 +289,21 @@ class EltdxSource:
             rows = request("stock list", client.helpers.latest_stock_list)
         if rows is None:
             return None
-        return [{"symbol": row.full_code, "name": row.name} for row in rows]
+        return [
+            {"symbol": row.full_code, "name": row.name}
+            for row in rows
+            if row.market_id in MAINLAND_MARKETS
+        ]
 
     def read_previous_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
         cached = self._previous_turnover.load(trade_date)
         if cached is not None:
             return cached
         with one_off_client() as client:
-            series = request(
+            prior = request(
                 "previous turnover",
-                lambda: client.bars.get(
-                    MARKET_INDEX, period="1min", kind="index", count=500
-                ),
+                lambda: read_market_bars(client, 500, before=trade_date),
             )
-        if series is None:
-            return None
-        older = [
-            bar
-            for bar in cast(KlineSeries, series).bars
-            if bar.time.date() < trade_date
-        ]
-        prior, _ = latest_session(older)
         if not prior:
             return None
         points = turnover_points([], prior)
@@ -322,6 +322,8 @@ class EltdxSource:
         return MarketUpdate(index_charts=charts) if charts else None
 
     def _hong_kong(self) -> MarketUpdate:
+        if quote := read_hang_seng_tech():
+            return MarketUpdate(hong_kong=quote)
         quote = hang_seng_tech(self._external["Hong Kong"], self._hk_bars)
         update = MarketUpdate(hong_kong=quote)
         if quote.chart_state == "failed":
@@ -352,7 +354,10 @@ class EltdxSource:
             update._read_failed = True
             return update
         markets = {row.market for row in quotes}
-        if markets != MAINLAND_MARKETS.keys() or len(quotes) >= DISTRIBUTION_LIMIT:
+        if (
+            not markets.issuperset(MAINLAND_MARKETS)
+            or len(quotes) >= DISTRIBUTION_LIMIT
+        ):
             feed.status = "partial"
         distribution = percent_distribution(quotes, feed)
         update = MarketUpdate(breadth_distribution=distribution)
@@ -460,7 +465,6 @@ class EltdxSource:
         cached = self._last_funding
         if cached.feed.as_of is not None and cached.feed.as_of.date() == trade_date:
             stale_feed = market_feed(now, cached.feed.as_of)
-            stale_feed.scope = cached.feed.scope
             if stale_feed.status == "live":
                 stale_feed.status = "partial"
             return MarketUpdate(funding=cached.model_copy(update={"feed": stale_feed}))

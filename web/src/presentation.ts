@@ -64,5 +64,5 @@ export function oldestQuoteTimestamp(quote: Quote | undefined) {
 }
 
 export function feedLabel(feed: Feed | undefined) {
-  return feed?.scope === copy.controls.scopes.hsj ? '' : feed?.scope ?? ''
+  return feed?.scope === copy.controls.scopes.hs ? '' : feed?.scope ?? ''
 }

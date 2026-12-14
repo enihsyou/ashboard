@@ -8,6 +8,11 @@ from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.models import PricePoint
 from ashboard.schedule import MAINLAND
+from ashboard.sources.totals import (
+    MARKET_INDEXES,
+    latest_session,
+    sh_sz_bars,
+)
 
 
 def session_price_bars(bars: Iterable[KlineBar], day: date) -> Iterator[KlineBar]:
@@ -47,24 +52,54 @@ def minute_bar_count(
     return min(limit, max(2, int(elapsed // 60) + 2))
 
 
+def read_market_bars(
+    client: TdxClient, count: int, *, before: date | None = None
+) -> list[KlineBar]:
+    series = cast(
+        dict[str, KlineSeries],
+        client.bars.get(
+            list(MARKET_INDEXES),
+            period="1min",
+            kind="index",
+            count=count,
+        ),
+    )
+    if any(symbol not in series for symbol in MARKET_INDEXES):
+        return []
+    boards = [series[symbol].bars for symbol in MARKET_INDEXES]
+    if before is None:
+        return sh_sz_bars(*boards)
+    sessions = [
+        latest_session([bar for bar in rows if bar.time.date() < before])[0]
+        for rows in boards
+    ]
+    result = sh_sz_bars(*sessions)
+    return result if all(len(rows) == len(result) for rows in sessions) else []
+
+
 class MinuteBars:
     def __init__(self) -> None:
-        self._bars: dict[str, list[KlineBar]] = {}
+        self._bars: dict[str | None, list[KlineBar]] = {}
 
-    def read(self, client: TdxClient, symbol: str, *, count: int) -> list[KlineBar]:
+    def read(
+        self, client: TdxClient, symbol: str | None = None, *, count: int
+    ) -> list[KlineBar]:
         previous = self._bars.get(symbol, [])
         requested = count
         if previous:
             last = previous[-1].time
             requested = minute_bar_count(last, datetime.now(last.tzinfo), count)
-        series = cast(
-            KlineSeries,
-            client.bars.get(symbol, period="1min", kind="index", count=requested),
-        )
-        if not series.bars:
+        if symbol is None:
+            fresh = read_market_bars(client, requested)
+        else:
+            fresh = cast(
+                KlineSeries,
+                client.bars.get(symbol, period="1min", kind="index", count=requested),
+            ).bars
+        if not fresh:
             return previous
         merged = {bar.time: bar for bar in previous}
-        merged.update((bar.time, bar) for bar in series.bars)
+        merged.update((bar.time, bar) for bar in fresh)
         bars = sorted(merged.values(), key=lambda bar: bar.time)[-count:]
         self._bars[symbol] = bars
         return bars

@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 from types import SimpleNamespace
@@ -11,7 +12,15 @@ from eltdx import TdxClient
 
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
-from ashboard.sources.totals import MARKET_INDEX
+from ashboard.sources.totals import MARKET_INDEXES
+
+
+@dataclass
+class Minute:
+    time: datetime
+    amount: float
+    up_count: int = 0
+    down_count: int = 0
 
 
 class BarsClient:
@@ -26,6 +35,15 @@ class BarsClient:
 
     def get(self, symbol, *, period, count, kind=None):
         self.calls.append((symbol, count))
+        if isinstance(symbol, list):
+            return {
+                key: SimpleNamespace(
+                    bars=self.rows
+                    if key == MARKET_INDEXES[0]
+                    else [Minute(row.time, 1) for row in self.rows]
+                )
+                for key in symbol
+            }
         return SimpleNamespace(bars=self.rows[-count:])
 
 
@@ -36,7 +54,7 @@ class TurnoverCacheTests(unittest.TestCase):
         old = today - timedelta(days=2)
 
         def bar(day, minute, amount):
-            return SimpleNamespace(
+            return Minute(
                 time=datetime.combine(
                     day, datetime.min.time(), ZoneInfo("Asia/Shanghai")
                 )
@@ -60,10 +78,10 @@ class TurnoverCacheTests(unittest.TestCase):
         self.assertTrue(client.closed)
         self.assertNotIn("previous turnover", source._mainland)
         self.assertEqual(
-            [(p.time, p.previous) for p in points], [("09:31", 10), ("09:32", 30)]
+            [(p.time, p.previous) for p in points], [("09:31", 12), ("09:32", 34)]
         )
         self.assertIs(source.read_previous_turnover(today), points)
-        self.assertEqual(client.calls, [(MARKET_INDEX, 500)])
+        self.assertEqual(client.calls, [(list(MARKET_INDEXES), 500)])
         restarted = EltdxSource(cache_dir=directory)
         with patch.object(TdxClient, "from_hosts", side_effect=AssertionError):
             self.assertEqual(restarted.read_previous_turnover(today), points)
@@ -74,15 +92,15 @@ class TurnoverCacheTests(unittest.TestCase):
         last = SimpleNamespace(time=now - timedelta(minutes=1), close=2)
         client = BarsClient([first, last])
         cache = MinuteBars()
-        cache.read(cast(TdxClient, client), MARKET_INDEX, count=240)
+        cache.read(cast(TdxClient, client), "sh000001", count=240)
         replacement = SimpleNamespace(time=last.time, close=3)
         client.rows = [first, replacement, SimpleNamespace(time=now, close=4)]
-        result = cache.read(cast(TdxClient, client), MARKET_INDEX, count=240)
+        result = cache.read(cast(TdxClient, client), "sh000001", count=240)
         self.assertEqual([bar.close for bar in result], [1, 3, 4])
         self.assertLess(client.calls[-1][1], 240)
         client.rows = []
         self.assertIs(
-            cache.read(cast(TdxClient, client), MARKET_INDEX, count=240), result
+            cache.read(cast(TdxClient, client), "sh000001", count=240), result
         )
 
     def test_gap_counts_exclude_recess_and_request_full_window_on_rollover(self):

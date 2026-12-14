@@ -23,7 +23,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 // Match the stock and alert endpoints' STOCK_SYMBOL.
 function isStockSymbol(value: unknown): value is string {
-  return typeof value === 'string' && /^(?:sh(?:60|68)\d{4}|sz(?:00|30)\d{4}|bj(?:[48]\d{5}|920\d{3}))$/.test(value)
+  return typeof value === 'string' && /^(?:sh(?:60|68)\d{4}|sz(?:00|30)\d{4})$/.test(value)
 }
 
 function isStock(value: unknown): value is WatchStock {

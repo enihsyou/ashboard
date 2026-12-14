@@ -42,7 +42,7 @@ DOWN_WORDS = (
     "打压",
     "盘中弱势",
 )
-STOCK_PREFIXES = {0: ("00", "30"), 1: ("60", "68"), 2: ("920", "4", "8")}
+STOCK_PREFIXES = {0: ("00", "30"), 1: ("60", "68")}
 AUCTION_ACTIONS = {0x01: "对倒", 0x02: "拉升", 0x03: "打压"}
 
 
@@ -95,9 +95,9 @@ def direction_of(label: str) -> Direction:
 
 
 def to_event(item: UnusualItem, session: date) -> Anomaly | None:
-    if item.market not in MARKET_PREFIXES:
+    if item.market not in MAINLAND_MARKETS:
         return None
-    if item.market != 2 and item.code.startswith("88"):
+    if item.code.startswith("88"):
         kind = "board"
     elif item.code.startswith(STOCK_PREFIXES[item.market]):
         kind = "stock"
@@ -274,7 +274,9 @@ class EventWindow:
                 continue
             pages[market] = list(reversed(state.stocks))
         scopes = "".join(
-            MAINLAND_MARKETS[market] for market in (1, 0, 2) if market in pages
+            MAINLAND_MARKETS[market]
+            for market in reversed(MAINLAND_MARKETS)
+            if market in pages
         )
         status = (
             "unavailable"

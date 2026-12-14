@@ -14,6 +14,9 @@ class HongKongRetryTests(unittest.TestCase):
         client.get_instrument_quote.side_effect = TimeoutError("timed out")
         source._external["Hong Kong"] = client
         interval, read = source.collectors()["Hong Kong"]
+        self.enterContext(
+            patch("ashboard.sources.eastmoney.read_trends", return_value=None)
+        )
         with self.assertLogs("ashboard.sources.clients", "WARNING"):
             update = read()
         assert update is not None

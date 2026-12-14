@@ -280,7 +280,7 @@ export function SeriesPlot<T extends TimedPoint>({
           rows={[
             ...series.map((item) => {
               const value = item.value(activePoint);
-              return { name: item.label, value: value === null ? "—" : format(value) };
+              return { name: item.label, color: series.length > 1 ? item.color : undefined, value: value === null ? "—" : format(value) };
             }),
             ...(detail?.(activePoint) ?? []),
           ]}

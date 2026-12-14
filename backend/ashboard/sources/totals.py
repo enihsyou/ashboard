@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Sequence
+from dataclasses import replace
 from datetime import datetime, timedelta
 from math import ceil, floor, isfinite
 from statistics import fmean, median
@@ -10,6 +11,7 @@ from eltdx.mac.models import MacQuoteField
 from eltdx.models.kline import KlineBar
 
 from ashboard.models import (
+    MARKET_SCOPE,
     BreadthBin,
     BreadthDistribution,
     BreadthDistributionStats,
@@ -19,10 +21,39 @@ from ashboard.models import (
 )
 from ashboard.schedule import MAINLAND, quote_status
 
-MARKET_INDEX = "sh880001"
-MARKET_SCOPE = "沪深京"
-MAINLAND_MARKETS = {0: "深", 1: "沪", 2: "京"}
-MARKET_PREFIXES = {0: "sz", 1: "sh", 2: "bj"}
+# Main boards (Shanghai and Shenzhen), ChiNext and STAR Market.
+MARKET_INDEXES = ("sh880011", "sh880031", "sh880041")
+BREADTH_INDEXES = ("sh880015", "sh880035", "sh880045")
+MAINLAND_MARKETS = {0: "深", 1: "沪"}
+MARKET_PREFIXES = {0: "sz", 1: "sh"}
+
+
+def sh_sz_bars(
+    main: Sequence[KlineBar], growth: Sequence[KlineBar], star: Sequence[KlineBar]
+) -> list[KlineBar]:
+    # Boards can roll to the next minute separately. Never sum a partial minute.
+    by_time = [{bar.time: bar for bar in rows} for rows in (main, growth, star)]
+    if not all(by_time):
+        return []
+    start = max(min(rows) for rows in by_time)
+    result: list[KlineBar] = []
+    for stamp in sorted(set().union(*by_time)):
+        if stamp < start:
+            continue
+        if not all(stamp in rows for rows in by_time):
+            break
+        bars = [rows[stamp] for rows in by_time]
+        up = [b.up_count for b in bars if b.up_count is not None]
+        down = [b.down_count for b in bars if b.down_count is not None]
+        result.append(
+            replace(
+                bars[0],
+                amount=sum(b.amount for b in bars),
+                up_count=sum(up) if len(up) == 3 else None,
+                down_count=sum(down) if len(down) == 3 else None,
+            )
+        )
+    return result
 
 
 def breadth_points(bars: Sequence[KlineBar]) -> list[BreadthPoint]:
@@ -77,6 +108,8 @@ def percent_distribution(
     counts: Counter[int] = Counter()
     changes: list[float] = []
     for quote in quotes:
+        if quote.market not in MAINLAND_MARKETS:
+            continue
         previous = float(quote.fields.get("pre_close", 0))
         last = float(quote.fields.get("close", 0))
         if previous <= 0 or last <= 0 or int(quote.fields.get("vol", 0)) <= 0:

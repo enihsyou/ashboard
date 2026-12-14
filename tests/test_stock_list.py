@@ -17,7 +17,10 @@ class StockClient:
         self.closed = False
 
     def latest_stock_list(self):
-        return [SimpleNamespace(full_code="sz000001", name="平安银行")]
+        return [
+            SimpleNamespace(market_id=0, full_code="sz000001", name="平安银行"),
+            SimpleNamespace(market_id=2, full_code="bj920001", name="北交所"),
+        ]
 
     def close(self):
         self.closed = True
