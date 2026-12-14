@@ -138,7 +138,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
     aria-label={`${target.name} 日 K 线`} onCancel={() => close()}>
     <section>
       <header>
-        <strong>{target.name}</strong>
+        <strong className="stock-name-text">{target.name}</strong>
         <span>{target.symbol.slice(2)} · 日 K</span>
         <WatchButton target={target} />
         <button className="stock-resize" aria-label={resizeLabel} title={resizeLabel}

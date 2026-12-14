@@ -69,7 +69,7 @@ export function AlertStockPicker({ value, options, onChange }: {
 
 function StockLabel({ option }: { option: StockOption }) {
   return <>
-    <span>{option.name}</span><span className="alert-stock-picker-code">{option.symbol.slice(-6)}</span>
+    <span className="stock-name-text">{option.name}</span><span className="alert-stock-picker-code">{option.symbol.slice(-6)}</span>
     {option.count > 0 && <span className="alert-stock-picker-count">({option.count})</span>}
   </>
 }
