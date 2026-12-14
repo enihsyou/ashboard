@@ -16,7 +16,7 @@
 .dashboard-grid {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-areas: 'rail' 'main' 'upper' 'lower' 'list' 'strip' 'feed';
+  grid-template-areas: 'overview' 'mainIndex' 'breadth' 'funding' 'rankings' 'turnover' 'anomalies';
   grid-template-rows: auto clamp(245px, 36svh, 360px) 275px 245px 340px 195px 360px;
   gap: 1px;
   background: var(--rule);
@@ -160,11 +160,11 @@
     reading-flow: grid-rows;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     grid-template-areas:
-      'rail rail'
-      'main main'
-      'strip strip'
-      'upper lower'
-      'list feed';
+      'overview overview'
+      'mainIndex mainIndex'
+      'turnover turnover'
+      'breadth funding'
+      'rankings anomalies';
     grid-template-rows: auto clamp(310px, 38svh, 520px) 220px 260px 360px;
   }
 }
@@ -174,9 +174,9 @@
     height: max(720px, 100svh);
     grid-template-columns: minmax(260px, 1fr) minmax(0, 2.15fr) minmax(280px, 1fr);
     grid-template-areas:
-      'rail main upper'
-      'rail main lower'
-      'list strip feed';
+      'overview mainIndex breadth'
+      'overview mainIndex funding'
+      'rankings turnover anomalies';
     grid-template-rows: minmax(220px, 32fr) minmax(200px, 28fr) minmax(290px, 40fr);
   }
 
@@ -216,9 +216,9 @@
     grid-template-columns: minmax(205px, .83fr) minmax(0, 2.04fr) minmax(260px, 1.16fr)
       minmax(255px, 1.07fr) minmax(280px, 1.19fr);
     grid-template-areas:
-      'rail main upper list feed'
-      'rail main lower list feed'
-      'rail main lower strip feed';
+      'overview mainIndex breadth rankings anomalies'
+      'overview mainIndex funding rankings anomalies'
+      'overview mainIndex funding turnover anomalies';
     grid-template-rows: 50fr 20fr 30fr;
   }
 
