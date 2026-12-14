@@ -1,6 +1,6 @@
 import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { shanghai } from './index-catalog'
+import { mainlandIndexes, shanghai, swapMainIndex } from './index-catalog'
 import { Review } from './Review'
 import { Panel } from './panels/shared'
 import { copy } from './copy'
@@ -19,7 +19,7 @@ import { FundingPanel } from './panels/funding-panel'
 import { MarketHeader } from './panels/market-header'
 import { MarketIndexes } from './panels/market-indexes'
 import { RankingsPanel } from './panels/rankings-panel'
-import { ShanghaiPanel } from './panels/shanghai-panel'
+import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
 import { preferences } from './preferences'
@@ -27,7 +27,7 @@ import { useMarketStream } from './use-market-stream'
 
 const defaultSlots = {
   rail: 'overview',
-  main: 'shanghai',
+  main: 'mainIndex',
   upper: 'breadth',
   lower: 'funding',
   list: 'rankings',
@@ -69,6 +69,8 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
 }) {
+  const [indexes, setIndexes] = useState(mainlandIndexes)
+  const mainIndex = indexes[0]!
   const [theme, setTheme] = useState(preferences.theme.read)
   const [layout, setLayout] = usePreference(preferences.layout)
   const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
@@ -116,14 +118,17 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
           layout={layout}
           onLayoutChange={setLayout}
         />
-        <MarketIndexes snapshot={snapshot} reviewing={!!review} />
+        <MarketIndexes snapshot={snapshot} reviewing={!!review} indexes={indexes.slice(1)}
+          onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))} />
       </div>
     ),
-    shanghai: (
-      <ShanghaiPanel
-        quote={snapshot?.indexes.find((quote) => quote.symbol === shanghai.symbol)}
+    mainIndex: (
+      <MainIndexPanel
+        key={mainIndex.symbol}
+        name={mainIndex.name}
+        quote={snapshot?.indexes.find((quote) => quote.symbol === mainIndex.symbol)}
         reviewing={!!review}
-        funding={snapshot?.shanghai_funding}
+        funding={mainIndex.symbol === shanghai.symbol ? snapshot?.shanghai_funding : undefined}
       />
     ),
     breadth: review && !review.breadth.points.length
