@@ -197,6 +197,8 @@ export function previewRule(rule: Rule, points: { time: string; value: number; o
   return result
 }
 
+type TimedNotice = { at: number; notice: Notice }
+
 export class AlertEngine {
   private date?: string
   private states = new Map<string, State>()
@@ -221,26 +223,8 @@ export class AlertEngine {
 
     const now = Date.parse(snapshot.generated_at)
     const names = new Map(watchlist.map(stock => [stock.symbol, stock.name]))
-    const notices: { at: number; notice: Notice }[] = []
-    if (anomalies !== this.previous && anomalies.trade_date === date &&
-        (anomalies.feed.status === 'live' || anomalies.feed.status === 'partial')) {
-      const byStock = new Map(rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule]))
-      const events = anomalies.items.concat(anomalies.alert_overflow ?? [])
-      for (const item of events.reverse()) {
-        if (item.kind !== 'stock' || this.seen.has(item.id)) continue
-        const type = anomalyType(item.label)
-        const name = names.get(item.symbol)
-        if (!name) continue
-        const rule = byStock.get(item.symbol)
-        this.seen.add(item.id)
-        if (!this.previous || this.previous.items.some(old => old.id === item.id) ||
-            rule?.enabled === false || hidden.includes(type) || rule?.excludedTypes?.includes(type)) continue
-        const at = Date.parse(`${date}T${item.time}+08:00`)
-        if (now - at > minute) continue
-        notices.push({ at, notice: anomalyNotice({ ...item, name }) })
-      }
-      this.previous = anomalies
-    }
+    const notices: TimedNotice[] = []
+    this.collectAnomalies(anomalies, date, now, rules, names, hidden, notices)
 
     const prices = new Map(snapshot.indexes.map(quote => [quote.symbol, quote]))
     for (const quote of quotes) if (names.has(quote.symbol)) prices.set(quote.symbol, quote)
@@ -282,5 +266,32 @@ export class AlertEngine {
     }
     this.states = next
     return notices.sort((a, b) => a.at - b.at).map(event => event.notice)
+  }
+
+  private collectAnomalies(anomalies: MarketSnapshot['anomalies'], date: string, now: number,
+    rules: Rule[], names: Map<string, string>, hidden: readonly string[], notices: TimedNotice[]) {
+    if (anomalies === this.previous || anomalies.trade_date !== date ||
+        (anomalies.feed.status !== 'live' && anomalies.feed.status !== 'partial')) return
+    if (!names.size) {
+      this.previous = anomalies
+      return
+    }
+    const byStock = new Map(rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule]))
+    const events = anomalies.alert_overflow?.length ? anomalies.items.concat(anomalies.alert_overflow) : anomalies.items
+    for (let i = events.length - 1; i >= 0; i--) {
+      const item = events[i]!
+      if (item.kind !== 'stock' || this.seen.has(item.id)) continue
+      const name = names.get(item.symbol)
+      if (!name) continue
+      const type = anomalyType(item.label)
+      const rule = byStock.get(item.symbol)
+      this.seen.add(item.id)
+      if (!this.previous || this.previous.items.some(old => old.id === item.id) ||
+          rule?.enabled === false || hidden.includes(type) || rule?.excludedTypes?.includes(type)) continue
+      const at = Date.parse(`${date}T${item.time}+08:00`)
+      if (now - at > minute) continue
+      notices.push({ at, notice: anomalyNotice({ ...item, name }) })
+    }
+    this.previous = anomalies
   }
 }
