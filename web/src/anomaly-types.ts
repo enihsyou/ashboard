@@ -70,6 +70,15 @@ export const anomalyGroups: { name: string; options: Option[] }[] = [
 
 export const anomalyLabels = anomalyGroups.flatMap(group => group.options.map(([label]) => label))
 
+export function anomalyType(label: string) {
+  return anomalyLabels.includes(label) ? label : '其他异动'
+}
+
 export function followsAnomaly(label: string, hidden: readonly string[]) {
-  return !hidden.includes(anomalyLabels.includes(label) ? label : '其他异动')
+  return !hidden.includes(anomalyType(label))
+}
+
+export function availableTypes(disabled: string[], excluded: string[] = []) {
+  const available = anomalyLabels.filter(label => !disabled.includes(label))
+  return { total: available.length, count: available.filter(label => !excluded.includes(label)).length }
 }

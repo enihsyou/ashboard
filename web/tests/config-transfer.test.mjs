@@ -9,10 +9,12 @@ test('configuration round-trips in readable JSON, including stock order and aler
   const config = {
     theme: 'system', layout: 'tv',
     watchlist: [stock, { symbol: 'sz000001', name: '平安银行' }],
+    hiddenAnomalies: ['主力买入', '其他异动'],
     rules: [
       rule, { ...rule, id: '2', symbol: 'sh000001', kind: 'above', threshold: 3800 },
       { ...rule, id: '3', symbol: '*', kind: 'flow' },
-      { ...rule, id: '4', kind: 'anomaly', threshold: 0, enabled: false },
+      { ...rule, id: '4', kind: 'anomaly', threshold: 0, enabled: false, excludedTypes: ['高位回落'] },
+      { ...rule, id: '5', symbol: 'sz000001', kind: 'anomaly', threshold: 0, enabled: false },
     ],
     speech: { voice: false, speed: 1.25 }, stockIndicators: { ma: true, bbi: false },
   }
@@ -27,9 +29,20 @@ test('configuration round-trips in readable JSON, including stock order and aler
 })
 
 test('empty lists clear only the specified modules and unrelated properties are ignored', () => {
+  assert.deepEqual(parseConfig('{"version":1,"hiddenAnomalies":[]}'), { hiddenAnomalies: [] })
   assert.deepEqual(parseConfig('{"version":1,"watchlist":[],"rules":[],"cache":true}'), { watchlist: [], rules: [] })
   assert.deepEqual(parseConfig('{"version":1,"speech":{"voice":true,"speed":2,"rules":[]}}'),
     { speech: { voice: true, speed: 2 } })
+})
+
+test('anomaly filters reject invalid types and duplicate settings for a stock', () => {
+  const anomaly = { ...rule, kind: 'anomaly', threshold: 0 }
+  for (const labels of [null, '主力买入', ['未知类型'], ['急速下跌', '急速下跌']]) {
+    assert.throws(() => parseConfig(serializeConfig({ hiddenAnomalies: labels })), /异动类型/)
+    assert.throws(() => parseConfig(serializeConfig({ rules: [{ ...anomaly, excludedTypes: labels }] })), /报警规则/)
+  }
+  const duplicate = { ...anomaly, id: '2', excludedTypes: [] }
+  assert.throws(() => parseConfig(serializeConfig({ rules: [anomaly, duplicate] })), /异动报警规则重复/)
 })
 
 test('invalid documents and malformed modules reject the whole import', () => {

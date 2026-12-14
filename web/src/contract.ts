@@ -23,6 +23,8 @@ export interface components {
              * @default []
              */
             items: components["schemas"]["Anomaly"][];
+            /** Alert Overflow */
+            alert_overflow?: components["schemas"]["Anomaly"][];
             /**
              * History Cursor
              * @default null

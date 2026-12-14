@@ -3,7 +3,7 @@ import test from 'node:test'
 import { getDiagnostics } from '../src/diagnostics.ts'
 import { SpeechPlayer } from '../src/speech-player.ts'
 
-test('only the latest speech plays, replacing pending and playing alerts', async t => {
+test('repeated alerts for one stock are dropped throughout synthesis and playback', async t => {
   const original = globalThis.Audio
   t.after(() => { globalThis.Audio = original })
   let audio
@@ -18,38 +18,35 @@ test('only the latest speech plays, replacing pending and playing alerts', async
     requests.push({ signal: options.signal, finish: () => resolve(new Response('mp3')) })
   }))
   const player = new SpeechPlayer()
-  const first = player.play(1, '第一条', 1.25)
-  const second = player.play(2, '第二条', 1.25)
-  assert.ok(requests[0].signal.aborted)
+  const first = player.play(1, '第一条', 1.25, 'sh600519')
+  await player.play(2, '第二条', 1.25, 'sh600519')
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].signal.aborted, false)
+  assert.equal(player.current, 1)
   requests[0].finish()
-  await first
-  assert.equal(audio.plays, 0)
-  requests[1].finish()
-  await new Promise(resolve => setImmediate(resolve))
+  await tick()
   assert.equal(audio.playbackRate, 1.25)
   assert.equal(audio.plays, 1)
-  const third = player.play(3, '第三条', 2)
-  await second
-  assert.ok(audio.paused)
-  assert.equal(player.current, 3)
-  requests[2].finish()
-  await new Promise(resolve => setImmediate(resolve))
-  assert.equal(audio.plays, 2)
+  await player.play(3, '第三条', 2, 'sh600519')
+  assert.equal(requests.length, 1)
+  assert.equal(audio.paused, false)
+  assert.equal(player.current, 1)
   player.setSpeed(2.5)
   assert.equal(audio.playbackRate, 2.5)
   audio.onended()
-  await third
+  await first
   assert.equal(player.current, undefined)
+  assert.equal(audio.plays, 1)
 
-  const replay = player.play(4, '第二条', 0.75)
-  assert.equal(requests.length, 3)
-  assert.equal(audio.plays, 3)
+  const replay = player.play(4, '第一条', 0.75, 'sh600519')
+  assert.equal(requests.length, 1)
+  assert.equal(audio.plays, 2)
   assert.equal(audio.playbackRate, 0.75)
   audio.onended()
   await replay
-  assert.equal(getDiagnostics().page.announcements, 3)
-  assert.deepEqual(getDiagnostics().page.caches.speech, { lookups: 4, hits: 1 })
-  assert.equal(getDiagnostics().bytes.speech, 6)
+  assert.equal(getDiagnostics().page.announcements, 2)
+  assert.deepEqual(getDiagnostics().page.caches.speech, { lookups: 2, hits: 1 })
+  assert.equal(getDiagnostics().bytes.speech, 3)
   player.dispose()
   assert.equal(getDiagnostics().bytes.speech, 0)
 })
@@ -97,12 +94,14 @@ function streamingBrowser(t) {
 test('MP3 starts before the last chunk and the complete recording replays at a new speed', async t => {
   const { requests, audio, sources } = streamingBrowser(t)
   const player = new SpeechPlayer()
-  const playing = player.play(1, '行情', 1.25)
+  const playing = player.play(1, '行情', 1.25, 'sh600519')
   requests[0].enqueue(Uint8Array.of(1, 2))
   await tick()
   assert.equal(audio.plays, 1)
   assert.deepEqual(sources[0].chunks, [1, 2])
   assert.equal(sources[0].ended, false)
+  await player.play(2, '跳过', 1, 'sh600519')
+  assert.equal(requests.length, 1)
   requests[0].enqueue(Uint8Array.of(3))
   requests[0].close()
   await tick()
@@ -110,7 +109,7 @@ test('MP3 starts before the last chunk and the complete recording replays at a n
   audio.onended()
   await playing
 
-  const replay = player.play(2, '行情', 2)
+  const replay = player.play(2, '行情', 2, 'sh600519')
   assert.equal(requests.length, 1)
   assert.equal(audio.playbackRate, 2)
   assert.deepEqual(await sources[1].bytes(), Uint8Array.of(1, 2, 3))
@@ -121,17 +120,18 @@ test('MP3 starts before the last chunk and the complete recording replays at a n
 test('an interrupted or broken MP3 stream never caches partial audio', async t => {
   const { requests, sources } = streamingBrowser(t)
   const player = new SpeechPlayer()
-  const first = player.play(1, '行情', 1)
+  const first = player.play(1, '行情', 1, 'sh600519')
   requests[0].enqueue(Uint8Array.of(1))
   await tick()
-  const second = player.play(2, '行情', 1)
+  player.stop()
+  const second = player.play(2, '行情', 1, 'sh600519')
   assert.equal(await first, undefined)
   assert.equal(sources[0].ended, false)
   requests[1].enqueue(Uint8Array.of(2))
   await tick()
   requests[1].error(new Error('stream closed early'))
   assert.equal(await second, '语音播报失败')
-  const third = player.play(3, '行情', 1)
+  const third = player.play(3, '行情', 1, 'sh600519')
   assert.equal(requests.length, 3)
   player.stop()
   await third
@@ -141,7 +141,7 @@ test('browsers without MP3 media source support wait for the full stream', async
   const { requests, audio, sources } = streamingBrowser(t)
   globalThis.MediaSource.isTypeSupported = () => false
   const player = new SpeechPlayer()
-  const playing = player.play(1, '行情', 1.25)
+  const playing = player.play(1, '行情', 1.25, 'sh600519')
   requests[0].enqueue(Uint8Array.of(1))
   await tick()
   assert.equal(audio.plays, 0)
@@ -151,4 +151,95 @@ test('browsers without MP3 media source support wait for the full stream', async
   assert.ok(sources[0] instanceof Blob)
   audio.onended()
   await playing
+})
+
+test('different stocks request speech immediately but play in arrival order even if responses finish out of order', async t => {
+  const { requests, audio, sources } = streamingBrowser(t)
+  const player = new SpeechPlayer()
+  const first = player.play(1, '贵州茅台拉升', 2, 'sh600519')
+  const second = player.play(2, '平安银行主力买入', 2, 'sz000001')
+  assert.equal(requests.length, 2)
+  await player.play(3, '平安银行拉升', 2, 'sz000001')
+  requests[1].enqueue(Uint8Array.of(2))
+  requests[1].close()
+  await tick()
+  assert.equal(audio.plays, 1)
+  requests[0].enqueue(Uint8Array.of(1))
+  requests[0].close()
+  await tick()
+  const third = player.play(4, '宁德时代涨停', 2, 'sz300750')
+  assert.equal(requests.length, 3)
+  requests[2].enqueue(Uint8Array.of(3))
+  requests[2].close()
+  await tick()
+  assert.equal(audio.plays, 1)
+  assert.deepEqual(sources[0].chunks, [1])
+  audio.onended()
+  await first
+  await tick()
+  assert.equal(player.current, 2)
+  assert.deepEqual(sources[1].chunks, [2])
+  audio.onended()
+  await second
+  await tick()
+  assert.equal(player.current, 4)
+  assert.deepEqual(sources[2].chunks, [3])
+  audio.onended()
+  await third
+  assert.equal(audio.plays, 3)
+  assert.equal(player.current, undefined)
+})
+
+test('dismiss skips one item, stop aborts pending audio and clears waiting stocks', async t => {
+  const { audio } = streamingBrowser(t)
+  const signals = []
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    signals.push(options.signal)
+    return new Response('mp3')
+  })
+  const player = new SpeechPlayer()
+  const first = player.play(1, '甲', 1, 'a')
+  await tick()
+  const second = player.play(2, '乙', 1, 'b')
+  const third = player.play(3, '丙', 1, 'c')
+  assert.equal(signals.length, 3)
+  player.dismiss(2)
+  await second
+  assert.equal(signals[1].aborted, true)
+  assert.equal(player.current, 1)
+  assert.equal(signals.length, 3)
+  player.dismiss(1)
+  await first
+  await tick()
+  assert.equal(player.current, 3)
+  assert.equal(audio.plays, 2)
+  const fourth = player.play(4, '丁', 1, 'd')
+  const fifth = player.play(5, '戊', 1, 'e')
+  assert.equal(signals.length, 5)
+  player.stop()
+  await Promise.all([third, fourth, fifth])
+  assert.ok(signals.every(signal => signal.aborted))
+  assert.equal(player.current, undefined)
+})
+
+test('a failed queued request does not block the following stock', async t => {
+  const { audio } = streamingBrowser(t)
+  let count = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++count === 2) throw new Error('request failed')
+    return new Response('mp3')
+  })
+  const player = new SpeechPlayer()
+  const first = player.play(1, '甲', 1, 'a')
+  await tick()
+  const second = player.play(2, '乙', 1, 'b')
+  const third = player.play(3, '丙', 1, 'c')
+  await tick()
+  audio.onended()
+  await first
+  assert.equal(await second, '语音播报失败')
+  await tick()
+  assert.equal(player.current, 3)
+  audio.onended()
+  await third
 })

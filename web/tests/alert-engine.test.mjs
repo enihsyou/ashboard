@@ -303,3 +303,41 @@ test('hidden anomalies are consumed silently without suppressing fresh events af
   assert.deepEqual(evaluate(3, [hidden], []), [])
   assert.deepEqual(evaluate(4, [event(4)], []), [anomalyNotice(event(4))])
 })
+
+test('only watched stocks alert and a stock exclusion does not silence another stock', () => {
+  const engine = new AlertEngine()
+  const other = { symbol: 'sh600000', name: '浦发银行' }
+  const filtered = { ...rule, excludedTypes: ['主力买入'] }
+  const evaluate = (at, items, rules = [filtered], hidden = []) =>
+    engine.evaluate(rules, [stock, other], snapshot(at, items), [], undefined, hidden)
+  evaluate(0, [])
+  const buy = event(1, { label: '主力买入' })
+  const otherBuy = { ...buy, ...other, id: 'other-buy' }
+  const unwatched = { ...buy, symbol: 'sz300750', id: 'unwatched' }
+  assert.deepEqual(evaluate(1, [unwatched, buy, otherBuy]), [anomalyNotice(otherBuy)])
+  assert.deepEqual(evaluate(2, [buy], []), [])
+  assert.deepEqual(evaluate(3, [event(3)], [filtered], ['急速拉升']), [])
+  assert.deepEqual(evaluate(4, [event(4)], [{ ...filtered, enabled: false }]), [])
+  assert.deepEqual(evaluate(5, [event(5)]), [anomalyNotice(event(5))])
+})
+
+test('speech preserves the event within twenty characters without shortening the displayed name', () => {
+  const name = '股'.repeat(16)
+  assert.equal(anomalyNotice(event(1, { name })).speech, name + '急速拉升')
+  const long = anomalyNotice(event(2, { name: name + '份' }))
+  assert.equal(long.speech, '000001急速拉升')
+  assert.equal(long.name, name + '份')
+  assert.equal(anomalyNotice(event(3, { label: '异动'.repeat(10) })).speech, '000001出现异动')
+})
+
+test('an alert outside the visible page is delivered once without replaying the initial batch', () => {
+  const engine = new AlertEngine()
+  const evaluate = at => {
+    const snap = snapshot(at, [event(at, { symbol: 'unwatched' })])
+    snap.anomalies.alert_overflow = [event(at)]
+    return engine.evaluate([], [stock], snap, [])
+  }
+  assert.deepEqual(evaluate(0), [])
+  assert.deepEqual(evaluate(1), [anomalyNotice(event(1))])
+  assert.deepEqual(evaluate(1), [])
+})
