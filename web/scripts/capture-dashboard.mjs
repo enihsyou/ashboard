@@ -106,9 +106,15 @@ export async function capture(page, url, output, node) {
   await save('desktop', 'html')
 
   await open('auto', 'light', 1440, 1000, true)
+  // The rewind icon only shows while a real pointer is over the clock card.
+  const gear = await page.evaluate(() => {
+    const box = document.querySelector('.clock-settings').getBoundingClientRect()
+    return { x: box.left + box.width / 2, y: box.top + box.height / 2 }
+  })
+  await page.cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: gear.x, y: gear.y })
   await page.evaluate(() => document.querySelector('.clock-settings').click())
   await page.waitForSelector('.clock-options[data-open="true"]')
-  await save('menu', '.clock-options', 8)
+  await save('menu', '.market-clock', 8, '.clock-options')
   await page.evaluate(() => document.querySelector('.clock-actions button').click())
   await page.waitForSelector('.alert-plot-area svg[aria-label="分时报警预览"]')
   await save('alerts', '.alert-dialog', 20)
