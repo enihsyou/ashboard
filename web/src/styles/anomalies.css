@@ -187,7 +187,9 @@
   width: 100%;
   padding: 5px 4px;
 }
-.watchlist-selected button:not(.stock-name) {
+.watchlist-selected .stock-watch { --arrow: 10px; }
+.watchlist-selected .confirm-bubble { max-width: min(240px, 75vw - 36px); }
+.watchlist-selected li > button:not(.stock-name), .watchlist-selected .stock-watch > button {
   display: grid;
   place-items: center;
   padding: 2px;

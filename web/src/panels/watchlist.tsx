@@ -1,4 +1,4 @@
-import { StockName } from '../StockChart'
+import { RemoveWatchButton, StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { addWatchStock, fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../stock-catalog'
@@ -125,7 +125,7 @@ export function Watchlist({ stocks, mutedAnomalies, onChange, onAlerts }: {
                 : <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0" />}
             </svg>
           </button>
-          <button type="button" aria-label={`删除 ${stock.name}`} onClick={() => onChange(stocks.filter((item) => item.symbol !== stock.symbol))}>×</button>
+          <RemoveWatchButton target={stock}>×</RemoveWatchButton>
         </li>
       })}</ul>
     </div>

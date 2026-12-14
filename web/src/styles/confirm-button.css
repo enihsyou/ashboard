@@ -1,0 +1,75 @@
+.confirm-button {
+  position: relative;
+  --arrow: 14px;
+}
+
+.confirm-bubble {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 9px);
+  right: 0;
+  width: max-content;
+  max-width: min(240px, 100vw - 80px);
+  padding: 13px 14px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  background: var(--surface);
+  box-shadow: 0 8px 24px #0002, 0 2px 5px #0001;
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: normal;
+  text-align: left;
+}
+
+.confirm-bubble::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  right: var(--arrow);
+  width: 9px;
+  height: 9px;
+  background: var(--surface);
+  border-top: 1px solid var(--rule);
+  border-left: 1px solid var(--rule);
+  transform: translateX(50%) rotate(45deg);
+}
+
+.confirm-bubble p {
+  font-weight: 580;
+  overflow-wrap: anywhere;
+}
+.confirm-bubble small {
+  display: block;
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.confirm-bubble > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 14px;
+}
+.confirm-button .confirm-bubble button {
+  width: auto;
+  min-width: 56px;
+  min-height: 30px;
+  padding: 4px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 520;
+  cursor: pointer;
+}
+.confirm-button .confirm-bubble button:hover { background: var(--surface-alt); }
+.confirm-button .confirm-bubble button:last-child {
+  border-color: transparent;
+  background: light-dark(#c3323c, #c93642);
+  color: white;
+}
+.confirm-button .confirm-bubble button:last-child:hover { background: #ad2733; }
+.confirm-button .confirm-bubble button:last-child:active { background: #95202a; }
