@@ -2,7 +2,7 @@ import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
 import { ReplayControls } from './ReplayControls'
-import { replayEtfs, replaySnapshot, replayTimes } from './replay'
+import { replayEtfs, replayNotices, replaySnapshot, replayTimes } from './replay'
 import { Review } from './Review'
 import { Panel } from './panels/shared'
 import { copy } from './copy'
@@ -124,7 +124,9 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
             seek(0)
             setReplay({ source: live, times, data: alerts.etfs.data ?? {} })
           } : undefined}
-          playback={replay && <ReplayControls times={replay.times} index={frame} seek={seek} exit={() => setReplay(undefined)} />}
+          playback={replay && <ReplayControls times={replay.times} index={frame} seek={seek}
+            onFrame={() => alerts.showToasts(replayNotices(etfs, replay.times[frame]!))}
+            exit={() => setReplay(undefined)} />}
           onReview={onReview}
           onExit={onExit}
           voice={alerts.voice}

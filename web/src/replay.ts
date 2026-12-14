@@ -1,5 +1,5 @@
 import type { MarketSnapshot, Quote } from './contract'
-import { etfTime, overlay, type EtfData } from './etf.ts'
+import { etfNotice, etfTime, overlay, type EtfData, type EtfOverlay } from './etf.ts'
 import type { Rule } from './alert-engine'
 import { mainlandIndexes } from './index-catalog.ts'
 
@@ -48,4 +48,14 @@ export function replayEtfs(data: EtfData, rules: Rule[], time: string) {
   const days = Object.fromEntries(Object.entries(data).map(([symbol, day]) =>
     [symbol, { ...day, points: day.points.filter(point => etfTime(point.index) <= time) }]))
   return overlay(rules.filter(rule => rule.kind === 'etf'), days)
+}
+
+export function replayNotices(etfs: EtfOverlay, time: string) {
+  return (etfs.hits.get(time) ?? [])
+    .filter(hit => hit.episode.start.time === time)
+    .map(({ rule, point }) => ({
+      ...etfNotice(rule, point),
+      tag: '回放' as const,
+      name: `${time} · ${rule.name}`,
+    }))
 }

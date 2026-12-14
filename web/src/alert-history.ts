@@ -23,8 +23,8 @@ export function readAlertHistory(): AlertEntry[] {
 }
 
 export function recordAlerts(previous: AlertEntry[], notices: (Notice & { id: number })[], at: number) {
-  const entries = notices.map(({ id, name, stockSymbol, event }) => ({
-    id: `${at}-${id}`, at, name, stockSymbol, event,
+  const entries = notices.map(({ id, name, stockSymbol, event, tag }) => ({
+    id: `${at}-${id}`, at, name, stockSymbol, event: tag ? tag + '，' + event : event,
   }))
   return saveHistory([...entries.reverse(), ...previous].slice(0, limit))
 }

@@ -43,7 +43,12 @@
 }
 .alert-toast[data-direction='up'] { --signal: var(--up); }
 .alert-toast[data-direction='down'] { --signal: var(--down); }
-.alert-toast > svg { flex: none; color: var(--signal); }
+.alert-icon {
+  position: relative;
+  display: flex;
+  flex: none;
+  color: var(--signal);
+}
 .alert-toast small { display: block; color: var(--warn); }
 .alert-toast button {
   position: absolute;
@@ -53,6 +58,19 @@
   border: none;
   cursor: pointer;
   color: var(--muted);
+}
+.alert-tag {
+  position: absolute;
+  top: -4px;
+  left: -12px;
+  width: 28px;
+  transform: rotate(-30deg);
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  color: var(--accent);
+  font-size: 10px;
+  line-height: 14px;
+  text-align: center;
 }
 .alert-toast button:hover { color: var(--ink); }
 .alert-toast button svg { display: block; width: 25px; }

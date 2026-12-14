@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { etfRule } from '../src/etf.ts'
-import { replayEtfs, replaySnapshot, replayTimes } from '../src/replay.ts'
+import { replayEtfs, replayNotices, replaySnapshot, replayTimes } from '../src/replay.ts'
 
 const points = [{ time: '09:31', price: 102 }, { time: '11:30', price: 99 }, { time: '13:01', price: 104 }]
 const source = {
@@ -43,4 +43,19 @@ test('replay triggers on the first qualifying ETF window and hides future bars f
   assert.equal(confirmed.bands.length, 1)
   assert.equal(confirmed.hits.get('09:33')[0].data.points.length, 3)
   assert.equal(confirmed.hits.has('09:34'), false)
+})
+
+test('playback shows each ETF once per episode, including simultaneous starts and replays', () => {
+  const rules = [etfRule('sh510300', '沪深300'), etfRule('sh588080', '科创50')]
+  const points = [3, 3, 3, 3, 0, 3, 3, 3].map((amount, index) => ({ index, amount: amount * 1e8 }))
+  const day = { means: Array(8).fill(1e6), points }
+  const notices = time => replayNotices(replayEtfs({ sh510300: day, sh588080: day }, rules, time), time)
+  assert.deepEqual(notices('09:32'), [])
+  const first = notices('09:33')
+  assert.deepEqual(first.map(item => item.name), ['09:33 · 沪深300', '09:33 · 科创50'])
+  assert.deepEqual(first.map(item => item.tag), ['回放', '回放'])
+  assert.match(first[0].event, /近3分钟成交9.00亿元/)
+  assert.deepEqual(notices('09:34'), [])
+  assert.equal(notices('09:38').length, 2)
+  assert.deepEqual(notices('09:33'), first)
 })
