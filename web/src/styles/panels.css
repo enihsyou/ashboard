@@ -147,10 +147,16 @@
   from { opacity: .55; transform: translateX(var(--carousel-offset, 12px)); }
 }
 
+/* Give flashes room without moving the numbers or their neighbours. */
+.index-meta, .breadth-summary strong, .turnover-panel .panel-title strong {
+  padding: 2px 4px;
+  margin: -2px -4px;
+  border-radius: 4px;
+}
+
 .index-meta {
   width: fit-content;
-  max-width: 100%;
-  border-radius: 4px;
+  max-width: calc(100% + 8px);
 }
 
 .panel-main-index .panel-title {

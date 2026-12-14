@@ -1,3 +1,4 @@
+import { Hdr } from "../hdr";
 import { useInspection } from "./useInspection";
 import { use, useId, type ReactNode } from "react";
 import type { LoadState } from "../contract";
@@ -83,6 +84,7 @@ export function SeriesPlot<T extends TimedPoint>({
   detail,
 }: SeriesPlotProps<T>) {
   const { ref, width, height } = usePlotSize();
+  const hdr = use(Hdr);
   const extremeBackground = useId();
   const streamFailed = use(StreamFailed);
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
@@ -200,7 +202,7 @@ export function SeriesPlot<T extends TimedPoint>({
       }}
     >
       {viewportReady && (points.length > 0 || showTimeAxis) && (
-        <svg className="charts-svg" viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
+        <svg className="charts-svg" data-bands={bands?.length || undefined} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">
           {extremeLabels.length > 0 && <defs>
             <filter id={extremeBackground} x="-6%" y="-12%" width="112%" height="124%" colorInterpolationFilters="sRGB">
               <feFlood floodColor="var(--charts-surface)" result="background" />
@@ -210,11 +212,16 @@ export function SeriesPlot<T extends TimedPoint>({
               </feMerge>
             </filter>
           </defs>}
-          {bands?.map(({ start, end, count }) => (
-            <rect key={start} x={xPosition(start)} y={top} width={xPosition(end) - xPosition(start)}
-              height={plotEnd - top} fill="var(--charts-amber)"
-              opacity={.68 - .52 * .8 ** (count - 1)} />
-          ))}
+          {bands?.map(({ start, end, count }) => {
+            const bounds = { x: xPosition(start), y: top, width: xPosition(end) - xPosition(start), height: plotEnd - top };
+            // The sparkline uses a band as a minute cursor, independent of ETF activity.
+            if (hdr?.bands && !spark) {
+              return <foreignObject key={start} {...bounds}>
+                <div className="hdr-band" style={{ opacity: 1 - .65 ** count }} />
+              </foreignObject>;
+            }
+            return <rect key={start} {...bounds} fill="var(--charts-amber)" opacity={.68 - .52 * .8 ** (count - 1)} />;
+          })}
           {marketTime?.dimmed.map(([start, end]) => (
             <rect key={start} className="charts-outside-hours" x={xPosition(start)} y={top}
               width={xPosition(end) - xPosition(start)} height={plotEnd - top} />

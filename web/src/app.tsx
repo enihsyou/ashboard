@@ -15,6 +15,8 @@ import { StreamFailed } from './data-status'
 import { DashboardPausedAt } from './dashboard-pause'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
+import { Hdr, useHdrDisplay } from './hdr'
+import { HdrMenu } from './panels/hdr-menu'
 import { DeveloperMenu } from './panels/developer-menu'
 import { FundingPanel } from './panels/funding-panel'
 import { MarketHeader } from './panels/market-header'
@@ -73,6 +75,9 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
   const [indexes, setIndexes] = useState(mainlandIndexes)
   const mainIndex = indexes[0]!
   const [theme, setTheme] = useState(preferences.theme.read)
+  const [hdr, setHdr] = usePreference(preferences.hdr)
+  const supported = useHdrDisplay()
+  const activeHdr = hdr.enabled && supported ? hdr : null
   const [layout, setLayout] = usePreference(preferences.layout)
   const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
@@ -112,8 +117,10 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
           onSpeedChange={speed => alerts.configure({ speed })}
           onAlerts={() => setScope('*')}
           onTransfer={() => setTransferring(true)}
-          developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate}
-            events={anomalies?.items} />}
+          developerMenu={<>
+            <HdrMenu settings={hdr} supported={supported} onChange={setHdr} />
+            <DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items} />
+          </>}
           theme={theme}
           onThemeChange={setTheme}
           layout={layout}
@@ -160,17 +167,20 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
     <DashboardPausedAt value={pause?.at}>
       <StockCharts watchlist={watchlist} onChange={changeWatchlist}
         hasRules={symbol => alerts.rules.some(rule => rule.symbol === symbol)}>
-        <main className="dashboard-frame" data-layout={layout}>
-          <StreamFailed value={displayedConnection === 'reconnecting'}>
-            <div className="dashboard-grid">
-              {Object.entries(slots).map(([slot, card]) => (
-                <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
-                  {cards[card]}
-                </div>
-              ))}
-            </div>
-          </StreamFailed>
-        </main>
+        <Hdr value={activeHdr}>
+          <main className="dashboard-frame" data-layout={layout} data-hdr={activeHdr?.gain} data-hdr-names={activeHdr?.names}
+            style={activeHdr ? { '--hdr-gain': activeHdr.gain } as React.CSSProperties : undefined}>
+            <StreamFailed value={displayedConnection === 'reconnecting'}>
+              <div className="dashboard-grid">
+                {Object.entries(slots).map(([slot, card]) => (
+                  <div className="dashboard-card" key={card} style={{ gridArea: slot }}>
+                    {cards[card]}
+                  </div>
+                ))}
+              </div>
+            </StreamFailed>
+          </main>
+        </Hdr>
         {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
           history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       </StockCharts>
