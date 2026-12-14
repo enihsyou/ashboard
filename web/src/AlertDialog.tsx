@@ -5,6 +5,8 @@ import { availableTypes } from './anomaly-types'
 import { AnomalyTypeDialog } from './panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
+import { EtfEditor } from './EtfEditor'
+import type { EtfData } from './etf'
 import { AlertPlot } from './AlertPlot'
 import { AlertStockPicker } from './AlertStockPicker'
 import type { Rule } from './alert-engine'
@@ -12,7 +14,7 @@ import type { MarketSnapshot, Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
 import { SettingsDialog } from './SettingsDialog'
 
-const scopes = ['大盘', '指数', '个股'] as const
+const scopes = ['大盘', '指数', '个股', 'ETF'] as const
 type Scope = typeof scopes[number]
 
 const groups = {
@@ -41,6 +43,7 @@ function unit(group: Group, market: boolean) {
 }
 
 type Props = {
+  etfs?: EtfData
   snapshot?: MarketSnapshot
   rules: Rule[]
   watchlist: WatchStock[]
@@ -61,7 +64,7 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
   </span>
 }
 
-export function AlertDialog({ hidden, snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
+export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
   const stockAlertId = useId()
   const [showTypes, setShowTypes] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
@@ -119,7 +122,7 @@ export function AlertDialog({ hidden, snapshot, rules, watchlist, initialSymbol,
       {showTypes && target && <AnomalyTypeDialog stock={target} disabled={hidden} hidden={excluded}
         onChange={types => updateAnomaly(target.symbol, enabled, types)} onClose={() => setShowTypes(false)} />}
       {showHistory && <AlertHistory entries={history} onClose={() => setShowHistory(false)} />}
-      {symbol ? <>
+      {scope === 'ETF' ? <EtfEditor data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} /> : symbol ? <>
         {scope !== '大盘' && <div className="alert-target">
           {scope === '指数' ? <select value={symbol} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>
             {options.map(({ symbol, name, count }) => <option key={symbol} value={symbol}>
@@ -162,7 +165,7 @@ function RulePanel({ group, setGroup, scope, symbol, snapshot, rules, onChange }
   const points = scope === '大盘'
     ? snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []
     : quote?.points.map(({ time, price, opening_price }) => ({ time, value: price, opening_price })) ?? []
-  const visible = rules.filter(rule => rule.kind !== 'anomaly' && rule.symbol === symbol)
+  const visible = rules.filter(rule => rule.kind !== 'etf').filter(rule => rule.kind !== 'anomaly' && rule.symbol === symbol)
   const editor = useRef<HTMLDivElement>(null)
 
   return <section aria-labelledby={market ? undefined : 'alert-stock-rules-title'}>

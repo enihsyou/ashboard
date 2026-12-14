@@ -1,4 +1,4 @@
-import type { Rule } from './alert-engine'
+import { normalizeRules, type Rule } from './alert-engine.ts'
 import { anomalyLabels } from './anomaly-types.ts'
 import { copy } from './copy.ts'
 import { mainlandIndexes } from './index-catalog.ts'
@@ -42,13 +42,16 @@ function isAnomalyList(value: unknown): value is string[] {
 function isRule(value: unknown): value is Rule {
   if (!isObject(value)) return false
   const { id, kind, symbol, threshold, minutes, enabled } = value
-  if (typeof id !== 'string' || !id.trim() || typeof enabled !== 'boolean' ||
+  if (typeof id !== 'string' || !id.trim() || (kind !== 'etf' && typeof enabled !== 'boolean') ||
       typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 60 ||
       typeof threshold !== 'number' || !Number.isFinite(threshold)) return false
 
   if (kind === 'anomaly') return isStockSymbol(symbol) && threshold >= 0 &&
     (value.excludedTypes === undefined || isAnomalyList(value.excludedTypes))
   if (threshold <= 0) return false
+  if (kind === 'etf') return typeof symbol === 'string' && /^(sh|sz)\d{6}$/.test(symbol) &&
+    typeof value.name === 'string' && !!value.name.trim() &&
+    typeof value.multiplier === 'number' && Number.isFinite(value.multiplier) && value.multiplier > 0
   if (kind === 'flow') return symbol === '*'
   return typeof kind === 'string' && ['rise', 'fall', 'gain', 'loss', 'above', 'below'].includes(kind) &&
     (isStockSymbol(symbol) || mainlandIndexes.some(index => index.symbol === symbol))
@@ -87,7 +90,9 @@ export function parseConfig(text: string): Partial<Config> {
         new Set(rules.map(rule => rule.id)).size !== rules.length) throw new Error('报警规则格式有误或编号重复')
     const symbols = rules.filter(rule => rule.kind === 'anomaly').map(rule => rule.symbol)
     if (new Set(symbols).size !== symbols.length) throw new Error('同一只股票的异动报警规则重复')
-    config.rules = rules
+    const etfs = rules.filter(rule => rule.kind === 'etf').map(rule => rule.symbol)
+    if (new Set(etfs).size !== etfs.length) throw new Error('同一只 ETF 的放量规则重复')
+    config.rules = normalizeRules(rules)
   }
   if (speech !== undefined) {
     if (!isObject(speech) || typeof speech.voice !== 'boolean' ||

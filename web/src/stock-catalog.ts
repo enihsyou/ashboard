@@ -39,6 +39,8 @@ export function loadCatalog(now = Date.now()) {
 }
 
 export function stockSuggestions(rows: WatchStock[], stocks: WatchStock[], term: string) {
+  term = term.trim().toLowerCase()
+  if (!term) return []
   const selected = new Set(stocks.map((stock) => stock.symbol))
   const matches: WatchStock[] = []
   for (const stock of rows) {

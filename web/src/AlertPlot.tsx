@@ -26,7 +26,7 @@ function limits(rule: Rule): { kind: Rule['kind']; down: boolean; value: number 
 export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Props) {
   const { ref, width, height } = usePlotSize()
   const [expanded, setExpanded] = useState(false)
-  const previews = rules.map(rule => previewRule({ ...rule, enabled: true }, points, previousClose))
+  const previews = rules.map(rule => previewRule(rule, points, previousClose))
   const series = previews[0] ?? []
   const values = series.map(point => point.value)
   const hits = previews.flatMap((data, side) => data.flatMap(({ time, hit, value }, index) =>

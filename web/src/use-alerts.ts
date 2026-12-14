@@ -5,6 +5,7 @@ import type { Anomaly, MarketSnapshot, Quote } from './contract'
 import { openApiStream } from './diagnostics'
 import { fetchIntraday } from './intraday'
 import { preferences } from './preferences'
+import { useEtfs } from './use-etfs'
 import { SpeechPlayer } from './speech-player'
 import { formatMarketTime } from './presentation'
 import type { WatchStock } from './stock-catalog'
@@ -48,8 +49,8 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     if (!audible) return
     if (incoming.some(item => item.anomaly)) player.beginAnomalyBatch()
     for (const notice of incoming) {
-      void player.play(notice.id, notice.speech, speed, notice.stockSymbol ?? notice.name, {
-        anomaly: notice.anomaly,
+      void player.play(notice.id, notice.speech, speed, notice.episode ?? notice.stockSymbol ?? notice.name, {
+        anomaly: notice.anomaly, retain: !!notice.episode,
         onStarted() {
           latestHistory.current = markAnnounced(latestHistory.current, at, notice.id)
           setAlertHistory(latestHistory.current)
@@ -60,6 +61,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     }
   }
 
+  const etfs = useEtfs(snapshot, connected, rules, notify)
   const evaluate = useEffectEvent(() => {
     if (!connected || !snapshot) return
     engine.current ??= new AlertEngine()
@@ -135,7 +137,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   }, [sample])
 
   return {
-    ...settings, toasts, simulate, sample, alertHistory,
+    ...settings, etfs, toasts, simulate, sample, alertHistory,
     dismiss(id: number) {
       player.dismiss(id)
       setToasts(items => items.filter(item => item.id !== id))

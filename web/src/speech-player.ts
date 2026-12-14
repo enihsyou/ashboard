@@ -50,6 +50,7 @@ type Announcement = {
   key: string
   anomaly?: boolean
   grouped?: boolean
+  retain?: boolean
   onStarted?: () => void
   controller: AbortController
   source: Blob | Promise<Response | undefined>
@@ -75,7 +76,9 @@ export class SpeechPlayer {
 
   beginAnomalyBatch() {
     // Finish the current sentence, but discard the backlog of a multi-event stock.
-    if (this.queue[0]?.grouped) this.clearFrom(1)
+    if (this.queue[0]?.grouped) {
+      for (const item of this.queue.slice(1)) if (!item.retain) this.dismiss(item.id)
+    }
   }
 
   private clearFrom(index: number) {
@@ -125,7 +128,7 @@ export class SpeechPlayer {
   }
 
   play(id: number, text: string, speed: number, key: string,
-    options: Pick<Announcement, 'anomaly' | 'onStarted'> = {}): Promise<string | undefined> {
+    options: Pick<Announcement, 'anomaly' | 'retain' | 'onStarted'> = {}): Promise<string | undefined> {
     if (!options.anomaly && this.queue.some(item => !item.anomaly && item.key === key)) return Promise.resolve(undefined)
     const controller = new AbortController()
     const cached = this.cache.get(text)
