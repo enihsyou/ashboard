@@ -162,10 +162,10 @@
     grid-template-areas:
       'rail rail'
       'main main'
+      'strip strip'
       'upper lower'
-      'list feed'
-      'strip strip';
-    grid-template-rows: auto clamp(310px, 38svh, 520px) 260px 360px 220px;
+      'list feed';
+    grid-template-rows: auto clamp(310px, 38svh, 520px) 220px 260px 360px;
   }
 }
 
