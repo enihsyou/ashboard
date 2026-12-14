@@ -1,6 +1,6 @@
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { addWatchStock, type WatchStock } from './stock-catalog'
-import { usePopoverDismiss } from './use-popover-dismiss'
+import { ConfirmButton } from './ConfirmButton'
 import { useJson } from './use-json'
 import { ReviewCandles } from './charts/ReviewCandles'
 import type { StockCandle } from './contract'
@@ -28,62 +28,42 @@ type WatchActions = {
   hasRules: (symbol: string) => boolean
 }
 
+const WatchContext = createContext<WatchActions | null>(null)
+
 export function StockCharts({ children, ...actions }: WatchActions & { children: ReactNode }) {
   const [target, setTarget] = useState<Target>()
   return <OpenChart value={setTarget}>
-    {children}
-    {target && <StockChart key={target.symbol} target={target} close={setTarget} {...actions} />}
+    <WatchContext value={actions}>
+      {children}
+      {target && <StockChart key={target.symbol} target={target} close={setTarget} />}
+    </WatchContext>
   </OpenChart>
 }
 
-function WatchButton({ target, watchlist, onChange, hasRules }: WatchActions & { target: Stock }) {
-  const root = useRef<HTMLDivElement>(null)
-  const button = useRef<HTMLButtonElement>(null)
-  const [confirming, setConfirming] = useState(false)
+function WatchButton({ target }: { target: Stock }) {
+  const { watchlist, onChange } = use(WatchContext)!
   const watched = watchlist.some(stock => stock.symbol === target.symbol)
-  const label = watched ? '移出自选' : '加入自选'
-  usePopoverDismiss(confirming, root, () => setConfirming(false))
+  const icon = <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+    strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+    <path d={watched ? 'M2 8h12' : 'M2 8h12M8 2v12'} />
+  </svg>
 
-  function cancel() {
-    setConfirming(false)
-    button.current?.focus({ preventScroll: true })
-  }
+  if (!watched) return <button type="button" aria-label="加入自选" title="加入自选"
+    onClick={() => onChange(addWatchStock(watchlist, target))}>{icon}</button>
 
-  return <div className="stock-watch" ref={root} onKeyDown={event => {
-    if (confirming && event.key === 'Escape') {
-      event.preventDefault()
-      event.stopPropagation()
-      cancel()
-    }
-  }} onBlur={event => {
-    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setConfirming(false)
-  }}>
-    <button type="button" ref={button} aria-label={label} title={label}
-      aria-expanded={watched ? confirming : undefined} aria-haspopup={watched ? 'dialog' : undefined}
-      onClick={() => {
-        if (watched) setConfirming(!confirming)
-        else onChange(addWatchStock(watchlist, target))
-      }}>
-      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
-        strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
-        <path d={watched ? 'M2 8h12' : 'M2 8h12M8 2v12'} />
-      </svg>
-    </button>
-    {watched && confirming && <div className="stock-watch-confirm" role="dialog" aria-label="确认移出自选">
-      <p>将「{target.name}」移出自选？</p>
-      {hasRules(target.symbol) && <small>该股的报警规则也会删除。</small>}
-      <div>
-        <button type="button" autoFocus onClick={cancel}>取消</button>
-        <button type="button" onClick={() => {
-          cancel()
-          onChange(watchlist.filter(stock => stock.symbol !== target.symbol))
-        }}>确认移出</button>
-      </div>
-    </div>}
-  </div>
+  return <RemoveWatchButton target={target}>{icon}</RemoveWatchButton>
 }
 
-function StockChart({ target, close, ...actions }: WatchActions & { target: Target; close: (value?: undefined) => void }) {
+export function RemoveWatchButton({ target, children }: { target: Stock; children: ReactNode }) {
+  const { watchlist, onChange, hasRules } = use(WatchContext)!
+  return <ConfirmButton className="stock-watch" label={`将${target.name}移出自选`} question={`将「${target.name}」移出自选？`}
+    note={hasRules(target.symbol) ? '该股的报警规则也会删除。' : undefined}
+    confirm="确认移出" onConfirm={() => onChange(watchlist.filter(stock => stock.symbol !== target.symbol))}>
+    {children}
+  </ConfirmButton>
+}
+
+function StockChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [expanded, setExpanded] = useState(false)
   const { data: rows, retry } = useJson<StockCandle[]>(`/api/stocks/${target.symbol}/candles`)
@@ -153,7 +133,7 @@ function StockChart({ target, close, ...actions }: WatchActions & { target: Targ
       <header>
         <strong>{target.name}</strong>
         <span>{target.symbol.slice(2)} · 日 K</span>
-        <WatchButton target={target} {...actions} />
+        <WatchButton target={target} />
         <button className="stock-resize" aria-label={resizeLabel} title={resizeLabel}
           onClick={() => setExpanded(!expanded)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"

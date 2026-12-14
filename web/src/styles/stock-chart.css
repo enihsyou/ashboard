@@ -50,8 +50,7 @@
   background: var(--surface-alt);
 }
 
-.stock-chart header > button, .stock-watch > button { display: grid; place-items: center; width: 28px; height: 28px; }
-.stock-chart header button.stock-resize, .stock-watch > button { padding: 0; }
+.stock-chart header > button, .stock-chart .stock-watch > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
 .stock-chart header strong { font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .stock-chart header span { white-space: nowrap; margin-right: auto; color: var(--muted); }
 .stock-chart [role=status] { height: 220px; justify-content: center; color: var(--muted); }
@@ -69,41 +68,6 @@
   border-color: var(--accent);
   color: var(--accent);
 }
-
-.stock-watch { position: relative; }
-
-.stock-watch-confirm {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 9px);
-  right: -12px;
-  width: max-content;
-  max-width: min(240px, 100vw - 112px);
-  padding: 12px;
-  border: 1px solid var(--rule);
-  border-radius: 9px;
-  background: var(--surface);
-  box-shadow: 0 4px 18px #0002;
-}
-
-.stock-watch-confirm::before {
-  content: '';
-  position: absolute;
-  top: -6px;
-  right: 20px;
-  width: 9px;
-  height: 9px;
-  border-top: 1px solid var(--rule);
-  border-left: 1px solid var(--rule);
-  background: var(--surface);
-  transform: rotate(45deg);
-}
-
-.stock-watch-confirm small { color: var(--muted); }
-.stock-watch-confirm > div { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.stock-watch-confirm button { min-height: 28px; }
-.stock-chart .stock-watch-confirm button:last-child { color: var(--up); }
-.stock-chart .stock-watch-confirm button:last-child:hover { border-color: var(--up); }
 
 .stock-chart .candle-detail { column-gap: 10px; }
 .stock-chart .candle-plot { --plot-height: clamp(100px, 35dvh, 172px); }
