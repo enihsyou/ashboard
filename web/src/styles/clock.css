@@ -260,6 +260,15 @@ input[role='switch']:checked::after {
   input[role='switch']::after { transition: transform 120ms ease-out; }
 }
 
+.clock-suboptions {
+  margin-inline-start: 5px;
+  padding-inline-start: 12px;
+  border-inline-start: 2px solid var(--rule);
+}
+
+.clock-suboptions[aria-disabled='true'] { opacity: .5; }
+.clock-suboptions[aria-disabled='true'] :is(label, input) { cursor: default; }
+
 .clock-speed input {
   flex: 1;
   min-width: 0;

@@ -107,22 +107,24 @@ export function MarketHeader({
         <RadioGroup name="dashboard-theme" legend={copy.controls.themeLabel}
           options={copy.controls.themes} value={theme} onChange={onThemeChange} />
         <div className="clock-voice">
-          语音播报
-          <input type="checkbox" role="switch" aria-label="语音播报" checked={voice}
+          <strong id="voice-title">语音播报</strong>
+          <input type="checkbox" role="switch" aria-labelledby="voice-title" checked={voice}
             onChange={(event) => onVoiceChange(event.currentTarget.checked)} />
         </div>
-        <label className="clock-speed">
-          语速
-          <input type="range" min={0.75} max={2.5} step={0.05} value={speed}
-            aria-label="播报语速" aria-valuetext={`${speed} 倍`}
-            onChange={(event) => onSpeedChange(event.currentTarget.valueAsNumber)} />
-          <span>{speed.toFixed(2)}×</span>
-        </label>
-        {!reviewDate && <div className="clock-actions">
+        <div className="clock-suboptions" role="group" aria-labelledby="voice-title" aria-disabled={!voice}>
+          <label className="clock-speed">
+            语速
+            <input type="range" min={0.75} max={2.5} step={0.05} value={speed} disabled={!voice}
+              aria-label="播报语速" aria-valuetext={`${speed} 倍`}
+              onChange={(event) => onSpeedChange(event.currentTarget.valueAsNumber)} />
+            <span>{speed.toFixed(2)}×</span>
+          </label>
+        </div>
+        <div className="clock-actions">
           <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>报警设置</button>
           <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>备份与恢复</button>
           {open && developerMenu}
-        </div>}
+        </div>
         <div className="clock-build">
           <span>{import.meta.env.ASHBOARD_BUILD_VERSION}</span>
           <a href={import.meta.env.ASHBOARD_REPOSITORY_URL} target="_blank" rel="noopener noreferrer"
