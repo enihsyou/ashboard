@@ -1,3 +1,4 @@
+import { noticeText } from './alert-engine'
 import type { Toast } from './use-alerts'
 import './styles/alert-stack.css'
 
@@ -13,7 +14,7 @@ export function AlertStack({ toasts, dismiss, expire }: {
           strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M2 12h5l3-8 4 16 3-8h5" />
         </svg>
-        <div>{item.text}{item.error && <small>{item.error}</small>}</div>
+        <div>{noticeText(item)}{item.error && <small>{item.error}</small>}</div>
         <button type="button" aria-label="关闭报警" onClick={() => dismiss(item.id)}>
           <svg viewBox="0 0 28 28" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
             <circle cx="14" cy="14" r="12" stroke="var(--rule)" />

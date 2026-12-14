@@ -1,6 +1,8 @@
 import { useId, useRef, useState } from 'react'
 import { mainlandIndexes, shanghai } from './index-catalog'
 import { useJson } from './use-json'
+import { AlertHistory } from './AlertHistory'
+import type { AlertEntry } from './alert-history'
 import { AlertPlot } from './AlertPlot'
 import { AlertStockPicker } from './AlertStockPicker'
 import type { Rule } from './alert-engine'
@@ -40,6 +42,7 @@ type Props = {
   snapshot?: MarketSnapshot
   rules: Rule[]
   watchlist: WatchStock[]
+  history: AlertEntry[]
   initialSymbol: string
   onChange: (rules: Rule[]) => void
   onClose: () => void
@@ -55,8 +58,9 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
   </span>
 }
 
-export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChange, onClose }: Props) {
+export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
   const stockAlertId = useId()
+  const [showHistory, setShowHistory] = useState(false)
   const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '指数' : '个股')
   const [group, setGroup] = useState<Group>('price')
   const [index, setIndex] = useState(shanghai.symbol)
@@ -79,7 +83,7 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
       event.preventDefault()
       tips.forEach(tip => { tip.dataset.dismissed = '' })
     }}
-      controls={
+      controls={<>
         <div className="alert-scopes" role="group" aria-label="报警范围">
           {scopes.map(next => <button key={next} aria-pressed={scope === next} onClick={() => {
             if (next === scope) return
@@ -87,7 +91,15 @@ export function AlertDialog({ snapshot, rules, watchlist, initialSymbol, onChang
             setGroup(next === '大盘' ? 'flow' : 'price')
           }}>{next}</button>)}
         </div>
-      }>
+        <button type="button" className="alert-history-trigger" title="报警历史" aria-label="报警历史"
+          aria-haspopup="dialog" onClick={() => setShowHistory(true)}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2" />
+          </svg>
+        </button>
+      </>}>
+      {showHistory && <AlertHistory entries={history} onClose={() => setShowHistory(false)} />}
       {symbol ? <>
         {scope !== '大盘' && <div className="alert-target">
           {scope === '指数' ? <select value={symbol} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>

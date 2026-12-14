@@ -10,7 +10,17 @@ export type Rule = {
   minutes: number
   enabled: boolean
 }
-export type Notice = { text: string; speech: string; direction: Direction }
+export type Notice = {
+  name: string
+  stockSymbol?: string
+  event: string
+  speech: string
+  direction: Direction
+}
+
+export function noticeText(notice: Notice) {
+  return notice.name + '，' + notice.event
+}
 
 const minute = 60_000
 const open = minuteOfDay('09:30')
@@ -24,7 +34,11 @@ const change = (value: number) => `${value >= 0 ? '上涨' : '下跌'}${Math.abs
 export function anomalyNotice(item: Anomaly): Notice {
   const pct = item.quote?.change_pct
   const name = item.name || item.symbol.slice(2)
-  return { speech: `${name}${item.label}！`, text: `${name}，${item.label}${pct == null ? '' : '，今日' + change(pct)}`, direction: item.direction }
+  return {
+    name, stockSymbol: item.symbol === 'test' ? undefined : item.symbol,
+    event: item.label + (pct == null ? '' : '，今日' + change(pct)),
+    speech: `${name}${item.label}！`, direction: item.direction,
+  }
 }
 
 type Sample = { at: number; value: number }
@@ -116,19 +130,19 @@ function spokenAlert(rule: Rule, name: string, direction: Direction) {
   }
 }
 
-function noticeText(rule: Rule, value: number, name: string, stock: boolean) {
+function noticeEvent(rule: Rule, value: number, stock: boolean) {
   const { kind, minutes, threshold } = rule
   if (kind === 'flow') {
-    return `大盘主力净流入，近${minutes}分钟平均每分钟${value > 0 ? '增加' : '减少'}${Math.abs(value).toFixed(2)}亿元`
+    return `近${minutes}分钟平均每分钟${value > 0 ? '增加' : '减少'}${Math.abs(value).toFixed(2)}亿元`
   }
   if (kind === 'above' || kind === 'below') {
     const crossing = kind === 'above' ? '上穿' : '下穿'
     return stock
-      ? `${name}，股价${crossing}${threshold}元，现价${value.toFixed(2)}元`
-      : `${name}，点位${crossing}${threshold}点，当前${value.toFixed(2)}点`
+      ? `股价${crossing}${threshold}元，现价${value.toFixed(2)}元`
+      : `点位${crossing}${threshold}点，当前${value.toFixed(2)}点`
   }
   const period = kind === 'gain' || kind === 'loss' ? '今日' : `近${minutes}分钟`
-  return `${name}，${period}${change(value)}`
+  return `${period}${change(value)}`
 }
 
 export function previewRule(rule: Rule, points: { time: string; value: number; opening_price?: number | null }[], previousClose?: number | null) {
@@ -233,9 +247,11 @@ export class AlertEngine {
       if (value == null && state.at == null && !stock && !flow && !points?.length) continue
       const direction = trigger(rule, state, at, value)
       if (direction && value != null) {
-        const name = stock ?? quote?.name ?? rule.symbol
-        const text = noticeText(rule, value, name, stock != null)
-        notices.push({ at, notice: { text, direction, speech: spokenAlert(rule, name, direction) } })
+        const name = flow ? '大盘主力净流入' : stock ?? quote?.name ?? rule.symbol
+        notices.push({ at, notice: {
+          name, stockSymbol: stock == null ? undefined : rule.symbol,
+          event: noticeEvent(rule, value, stock != null), direction, speech: spokenAlert(rule, name, direction),
+        } })
       }
     }
     this.states = next

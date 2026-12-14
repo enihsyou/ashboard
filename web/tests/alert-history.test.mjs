@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { anomalyNotice, noticeText } from '../src/alert-engine.ts'
+import { readAlertHistory, recordAlerts } from '../src/alert-history.ts'
+
+const at = Date.parse('2026-12-14T10:00:00+08:00')
+const stock = { id: 1, ...anomalyNotice({ name: '平安银行', symbol: 'sz000001', label: '快速拉升', direction: 'up' }) }
+const index = { id: 2, name: '上证指数', event: '今日上涨1.10%', direction: 'up', speech: '上证指数涨幅达标！' }
+
+test.beforeEach(t => {
+  const storage = new Map()
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem: key => storage.get(key),
+    setItem: (key, value) => storage.set(key, value),
+  } })
+  t.after(() => { delete globalThis.localStorage })
+})
+
+test('restores the latest visible toast text first with only stocks linked', () => {
+  assert.deepEqual(readAlertHistory(), [])
+  recordAlerts([], [stock, index], at)
+  const rows = readAlertHistory()
+  assert.deepEqual(rows.map(noticeText), ['上证指数，今日上涨1.10%', '平安银行，快速拉升'])
+  assert.deepEqual(rows.map(row => row.stockSymbol), [undefined, 'sz000001'])
+  assert.equal(rows[1].at, at)
+  assert.equal('speech' in rows[1], false)
+  assert.equal(anomalyNotice({ symbol: 'test', name: '自定义', label: '快涨' }).stockSymbol, undefined)
+})
+
+test('retains the latest 100 entries across batches and reloads', () => {
+  let rows = []
+  for (let i = 0; i < 102; i++) rows = recordAlerts(rows, [stock], at + i)
+  const restored = readAlertHistory()
+  assert.equal(restored.length, 100)
+  assert.equal(restored[0].at, at + 101)
+  assert.equal(restored.at(-1).at, at + 2)
+})
+
+test('blocked storage leaves the in-memory history available', () => {
+  localStorage.setItem = () => { throw new Error('quota') }
+  const rows = recordAlerts([], [stock], at)
+  assert.equal(rows[0].stockSymbol, 'sz000001')
+})

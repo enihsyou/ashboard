@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { readAlertHistory, recordAlerts } from './alert-history'
 import { AlertEngine, anomalyNotice, priceSpeed, type Notice, type Rule } from './alert-engine'
 import type { Anomaly, MarketSnapshot, Quote } from './contract'
 import { openApiStream } from './diagnostics'
@@ -7,6 +8,8 @@ import { preferences } from './preferences'
 import { SpeechPlayer } from './speech-player'
 import { formatMarketTime } from './presentation'
 import type { WatchStock } from './stock-catalog'
+
+const toastLimit = 3
 
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction' | 'quote'>
 export type Toast = Notice & { id: number; error?: string }
@@ -20,6 +23,8 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   const [settings, setSettings] = useState(() => preferences.alerts.read(watchlist))
   const { rules, speed, voice } = settings
   const [toasts, setToasts] = useState<Toast[]>([])
+  const [alertHistory, setAlertHistory] = useState(readAlertHistory)
+  const latestHistory = useRef(alertHistory)
   const [sample, setSample] = useState<Anomaly>()
   const sequence = useRef(0)
   const [player] = useState(() => new SpeechPlayer())
@@ -35,8 +40,10 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
 
   function notify(notices: Notice[], audible = voice) {
     if (!notices.length) return
-    const incoming = notices.map(notice => ({ ...notice, id: ++sequence.current }))
-    setToasts(items => [...items, ...incoming].slice(-3))
+    const incoming = notices.slice(-toastLimit).map(notice => ({ ...notice, id: ++sequence.current }))
+    setToasts(items => [...items, ...incoming].slice(-toastLimit))
+    latestHistory.current = recordAlerts(latestHistory.current, incoming, Date.now())
+    setAlertHistory(latestHistory.current)
     if (!audible) {
       player.stop()
       return
@@ -112,7 +119,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     }
     setSample(item)
     const notice = anomalyNotice(item)
-    notify([{ ...notice, text: '测试，' + notice.text }], true)
+    notify([{ ...notice, event: '测试，' + notice.event }], true)
   }
 
   useEffect(() => {
@@ -122,7 +129,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   }, [sample])
 
   return {
-    ...settings, toasts, simulate, sample,
+    ...settings, toasts, simulate, sample, alertHistory,
     dismiss(id: number) {
       if (player.current === id) player.stop()
       setToasts(items => items.filter(item => item.id !== id))

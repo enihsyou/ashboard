@@ -161,9 +161,9 @@ function Dashboard({ slots, review, reviewOpen, onReview, onExit }: {
             </div>
           </StreamFailed>
         </main>
+        {scope && <AlertDialog snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
+          history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       </StockCharts>
-      {scope && <AlertDialog snapshot={snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
-        onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       {transferring && <ConfigDialog current={{
         theme, layout, watchlist, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
         stockIndicators: preferences.stockIndicators.read(),
