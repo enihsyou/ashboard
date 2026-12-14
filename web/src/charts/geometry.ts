@@ -141,32 +141,38 @@ export function placeExtrema(
     const high = index === 0;
     const limit = high && extrema.length > 1 ? height - 27 : height - 9;
     const level = Math.max(9, Math.min(limit, point.level));
-    const rows = high ? [level, level - 18, level + 18, level - 36, level + 36]
-      : [level, Math.min(height - 9, level + 18), level - 18, Math.min(height - 9, level + 36), level - 36];
-    const clear = (labelY: number, toRight: boolean) => {
+    const step = high ? -18 : 18;
+    const edge = (toRight: boolean) => {
       const end = toRight ? right : left;
-      const inner = end + (toRight ? -width : width);
-      if (labelY < 9 || labelY > height - 9 || inner < left || inner > right) return false;
-      const other = labels[0];
-      if (other && labelY < other.labelY + 18 &&
-        (toRight === other.toRight || width + Math.abs(other.end - other.inner) > right - left)) return false;
-      // Include segments that cross the label even when both endpoints lie outside it.
-      return !lines.some(({ values }) => values.some((value, i) => {
-        if (value === null) return false;
-        const previous = values[i - 1];
-        const from = previous == null ? i : i - 1;
-        if (toRight ? x(i) < inner : x(from) > inner) return false;
-        const a = y(previous ?? value);
-        const b = y(value);
-        return Math.min(a, b) <= labelY + 12 && Math.max(a, b) >= labelY - 12;
-      }));
+      return { end, inner: end + (toRight ? -width : width), toRight };
     };
-    const spot = rows.flatMap((labelY) => [preferred, !preferred].map((toRight) => ({ labelY, toRight })))
-      .find(({ labelY, toRight }) => clear(labelY, toRight));
-    // Sit on the line rather than drop the extremum when every row is crowded.
-    const { labelY, toRight } = spot ?? { labelY: level, toRight: preferred };
-    const end = toRight ? right : left;
-    labels.push({ ...point, end, inner: end + (toRight ? -width : width), toRight, labelY });
+    const sides = [edge(preferred), edge(!preferred)] as const;
+    const other = labels[0];
+    let chosen: typeof labels[number] | undefined;
+    search: for (const offset of [0, step, -step, 2 * step, -2 * step]) {
+      const labelY = Math.min(limit, level + offset);
+      if (labelY < 9) continue;
+      for (const side of sides) {
+        const { inner, toRight } = side;
+        if (inner < left || inner > right) continue;
+        if (other && labelY < other.labelY + 18 &&
+          (toRight === other.toRight || width + Math.abs(other.end - other.inner) > right - left)) continue;
+        // A label may cover the curve as a last resort, but never another label.
+        // Include segments that cross the label even when both endpoints lie outside it.
+        const blocked = lines.some(({ values }) => values.some((value, i) => {
+          if (value === null) return false;
+          const previous = values[i - 1];
+          const from = previous == null ? i : i - 1;
+          if (toRight ? x(i) < inner : x(from) > inner) return false;
+          const a = y(previous ?? value);
+          const b = y(value);
+          return Math.min(a, b) <= labelY + 12 && Math.max(a, b) >= labelY - 12;
+        }));
+        if (!chosen || !blocked) chosen = { ...point, ...side, labelY };
+        if (!blocked) break search;
+      }
+    }
+    labels.push(chosen ?? { ...point, ...sides[0], labelY: other ? Math.max(level, other.labelY + 18) : level });
   }
   return labels;
 }

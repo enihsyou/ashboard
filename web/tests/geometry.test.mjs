@@ -112,3 +112,12 @@ test('an extremum sits on its line when every row is crowded', () => {
   assert.equal(label.labelY, 50)
   assert.equal(label.end, 300)
 })
+
+test('crowded extrema keep their labels separate even when both prefer the same edge', () => {
+  const labels = placeExtrema([
+    crowded.high,
+    { value: 3647, text: '3647.00', start: 55, level: 54 },
+  ], [{ values: [0, 120, 120, 0] }], i => i * 40, v => v, 0, 120, 120)
+  assert.deepEqual(labels.map(label => label.level), [50, 54])
+  assert.ok(labels[1].labelY - labels[0].labelY >= 18)
+})
