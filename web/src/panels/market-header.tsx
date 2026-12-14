@@ -106,11 +106,11 @@ export function MarketHeader({
           options={copy.controls.modes} value={layout} onChange={onLayoutChange} />
         <RadioGroup name="dashboard-theme" legend={copy.controls.themeLabel}
           options={copy.controls.themes} value={theme} onChange={onThemeChange} />
-        <label className="clock-voice">
+        <div className="clock-voice">
           语音播报
-          <input type="checkbox" role="switch" checked={voice}
+          <input type="checkbox" role="switch" aria-label="语音播报" checked={voice}
             onChange={(event) => onVoiceChange(event.currentTarget.checked)} />
-        </label>
+        </div>
         <label className="clock-speed">
           语速
           <input type="range" min={0.75} max={2.5} step={0.05} value={speed}
