@@ -97,7 +97,7 @@ export function EtfEditor({ rules, onChange, data, date }: Props) {
       <button className="alert-card" aria-pressed={selected?.symbol === rule.symbol} onClick={() => choose(rule)}>
         <strong title={rule.name}>{rule.name}</strong>
         <span className="alert-stock-picker-code">{rule.symbol.slice(2)}</span>
-        <small>{rule.minutes} 分钟 · {rule.multiplier} 倍 · {rule.threshold} 亿</small>
+        <small>{rule.minutes} 分钟 · {rule.multiplier} 倍 · 每分钟 &gt; {rule.threshold} 亿</small>
       </button>
       <button className="alert-remove" aria-label={'删除 ' + rule.name + ' ' + rule.symbol.slice(2)} onClick={() => {
         if (saved === rule) select(undefined)
@@ -132,19 +132,20 @@ function EtfForm({ ref, date, data, saved, rule, onSave }: Pick<Props, 'date' | 
         value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>
       <label className="alert-number">20 日同期均额<input type="number" step="any" min="0" required
         value={multiple} onChange={event => setMultiple(event.target.value)} />倍</label>
-      <label className="alert-number">至少<input type="number" step="any" min="0" required
+      <label className="alert-number">每分钟 &gt;<input type="number" step="any" min="0" required
         value={floor} onChange={event => setFloor(event.target.value)} />亿</label>
     </div>
     <div className="etf-plot">
       {day && plot?.windows.length ? <SeriesPlot label="ETF 放量预览" session="mainland" points={plot.windows}
         format={formatAmount} reference={0} bands={overlay([draft], { [rule.symbol]: day }).bands}
+        detail={point => [{ name: '单分钟最低', value: formatAmount(point.minimum) }]}
         series={[{ label: '滚动成交额', color: 'accent', value: point => point.amount, showExtrema: true },
-          { label: '触发门槛', color: 'amber', value: point => point.threshold, dashed: true }]} />
+          { label: '同期倍数线', color: 'amber', value: point => point.threshold, dashed: true }]} />
         : <small>{!valid ? '请填写有效条件' : !day ? preview === undefined && date ? '正在加载分时…' : '暂无分时数据'
           : !day.means.length ? '不足 20 个完整交易日，暂不报警' : '等待完整时间窗口'}</small>}
     </div>
     <div className="alert-actions">
-      <small className="etf-legend">滚动成交额&emsp;<span>┄ 触发门槛</span>&emsp;{plot?.episodes.length ?? 0} 段放量</small>
+      <small className="etf-legend">滚动成交额&emsp;<span>┄ 同期倍数线</span>&emsp;{plot?.episodes.length ?? 0} 段放量</small>
       <button className="alert-save" disabled={!valid}>{saved ? '保存修改' : '＋ 添加规则'}</button>
     </div>
   </form>

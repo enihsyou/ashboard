@@ -34,7 +34,7 @@ function EtfDetail({ hits }: { hits: EtfHit[] }) {
         <span className="decimal">{hit.rule.minutes} 分钟 {formatAmount(hit.point.amount)} · {ratioLabel(hit.point)}</span>
       </button>)}
     </div>
-    <div>{selected.rule.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;门槛 {formatAmount(point.threshold)}</div>
+    <div>{selected.rule.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
     <div className="decimal">{point.time}&emsp;{bar.price.toFixed(3)} 元&emsp;{formatEtfLots(bar.volume_lots)}</div>
     <div inert>
       <SeriesPlot label={selected.rule.name + "分时"} points={minutes} session="mainland" spark

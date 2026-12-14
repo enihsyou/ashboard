@@ -61,20 +61,31 @@ test('same-window average, absolute floor, gaps and separate sessions', () => {
   data.means[116] = 2e8
   const { windows, episodes } = signal(first, data)
   assert.deepEqual(windows.map(p => p.time), ['11:29', '11:30', '13:03', '13:04'])
-  assert.deepEqual(windows.map(p => p.threshold), [11e8, 5e8, 5e8, 5e8])
-  assert.deepEqual(episodes.map(e => e.start.time), ['13:03'])
-  data.points.splice(5, 1)
+  assert.deepEqual(windows.map(p => p.threshold), [11e8, 1.5e8, 1.5e8, 1.5e8])
+  assert.deepEqual(episodes.map(e => e.start.time), ['11:30', '13:03'])
+  data.points.splice(3, 3)
   assert.equal(signal(first, data).episodes.length, 0)
   assert.equal(signal(first, { ...data, means: [] }).windows.length, 0)
 })
 
-test('confirmation spans a single dip, ends at the last hit and counts overlaps', () => {
+test('each minute must exceed the floor, including when the rolling sum remains high', () => {
+  const rule = { ...first, threshold: 5 }
+  const data = day([6, 6, 6, 5, 9, 9, 9, 4, 8, 8])
+  const { windows, episodes } = signal(rule, data)
+  assert.equal(windows[1].amount, 17e8)
+  assert.equal(windows[1].minimum, 5e8)
+  assert.deepEqual(windows.map(point => point.hit), [true, false, false, false, true, false, false, false])
+  assert.deepEqual(episodes.map(e => [e.start.index, e.end.index]), [[2, 2], [6, 6]])
+  assert.deepEqual([...overlay([rule], { [rule.symbol]: data }).hits.keys()], ['09:33', '09:37'])
+})
+
+test('a single miss splits episodes and overlapping ETF counts immediately', () => {
   const a = { ...first, minutes: 1 }, b = { ...second, minutes: 1 }
   const data = { [a.symbol]: day([5, 5, 0, 6, 0, 0, 5, 5]), [b.symbol]: day([0, 6, 7, 7]) }
-  assert.deepEqual(signal(a, data[a.symbol]).episodes.map(e => [e.start.index, e.end.index]), [[0, 3], [6, 7]])
+  assert.deepEqual(signal(a, data[a.symbol]).episodes.map(e => [e.start.index, e.end.index]), [[0, 1], [3, 3], [6, 7]])
   const { hits, bands } = overlay([a, b], data)
-  assert.deepEqual(bands.map(item => item.count), [1, 2, 1])
-  assert.equal(hits.get('09:33').length, 2)
+  assert.deepEqual(bands.map(item => item.count), [1, 2, 1, 2, 1])
+  assert.equal(hits.get('09:33').length, 1)
   assert.equal(hits.has('09:35'), false)
   const lunch = overlay([a], { [a.symbol]: day([5, 5, 5, 5], 118) })
   assert.equal(lunch.bands.length, 2)
@@ -84,7 +95,7 @@ test('confirmation spans a single dip, ends at the last hit and counts overlaps'
 test('simultaneous entry and reentry speak once each, stale, reconnect and backfill stay silent', () => {
   const date = '2026-12-14'
   const rules = [first, second].map(rule => ({ ...rule, minutes: 1 }))
-  const amounts = [6, 6, 7, 0, 0, 8, 8]
+  const amounts = [0, 6, 7, 0, 0, 0, 8]
   const tracker = new EtfAnnouncements()
   function step(n, engine = tracker, delay = 0) {
     const data = day(amounts.slice(0, n))

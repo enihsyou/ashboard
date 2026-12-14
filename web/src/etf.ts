@@ -11,7 +11,7 @@ export const presets: Record<string, string> = {
 }
 
 export function etfRule(symbol: string, name: string): EtfRule {
-  return { id: 'etf-' + symbol, kind: 'etf', symbol, name, minutes: 3, multiplier: 5, threshold: 5 }
+  return { id: 'etf-' + symbol, kind: 'etf', symbol, name, minutes: 3, multiplier: 5, threshold: 1 }
 }
 
 export function etfSuggestions(rows: WatchStock[], configured: EtfRule[], query: string) {
@@ -27,7 +27,7 @@ export function addPresets(rules: Rule[]) {
 }
 
 export type EtfData = Record<string, EtfDay>
-type Window = { time: string; index: number; amount: number; threshold: number; ratio: number | null; hit: boolean }
+type Window = { time: string; index: number; amount: number; minimum: number; threshold: number; ratio: number | null; hit: boolean }
 type Episode = { start: Window; end: Window }
 export type EtfHit = { episode: Episode; point: Window; rule: EtfRule; data: EtfDay }
 export type EtfBand = { start: number; end: number; count: number }
@@ -64,16 +64,15 @@ export function signal(rule: EtfRule, data: EtfDay) {
       amount -= data.points[i - minutes]!.amount
       mean -= data.means[index - minutes]!
     }
-    const threshold = Math.max(rule.threshold * 1e8, rule.multiplier * mean)
-    const point = { time: etfTime(index), index, amount, threshold, ratio: mean > 0 ? amount / mean : null,
-      hit: amount >= threshold - 1e-4 }
-    const previous = windows.at(-1)
+    const threshold = rule.multiplier * mean
+    const minimum = Math.min(...data.points.slice(i + 1 - minutes, i + 1).map(point => point.amount))
+    const point = { time: etfTime(index), index, amount, minimum, threshold, ratio: mean > 0 ? amount / mean : null,
+      hit: minimum > rule.threshold * 1e8 && amount >= threshold - 1e-4 }
     windows.push(point)
-    if (active) {
-      if (point.hit) active.end = point
-      else if (!previous?.hit) active = undefined
-    } else if (length > minutes && point.hit && previous?.hit) {
-      active = { start: previous, end: point }
+    if (!point.hit) active = undefined
+    else if (active) active.end = point
+    else {
+      active = { start: point, end: point }
       episodes.push(active)
     }
   }
@@ -128,7 +127,7 @@ export class EtfAnnouncements {
       // Initial, revised and gap-filled snapshots only establish the baseline.
       if (last !== bar.index - 1) continue
       const episode = signal(rule, day).episodes.at(-1)
-      if (!episode || episode.start.index + 1 !== bar.index) continue
+      if (!episode || episode.start.index !== bar.index) continue
       const age = now - Date.parse(date + 'T' + episode.end.time + ':00+08:00')
       if (age < 0 || age >= 60_000) continue
       notices.push({
