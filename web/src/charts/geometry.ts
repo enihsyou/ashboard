@@ -118,6 +118,59 @@ export function seriesPath(
   return { path, marker: path ? { cx, cy } : undefined };
 }
 
+interface Extremum {
+  value: number;
+  start: number;
+  level: number;
+  text: string;
+}
+
+export function placeExtrema(
+  extrema: Extremum[],
+  lines: { values: (number | null)[] }[],
+  x: (index: number) => number,
+  y: (value: number) => number,
+  left: number, right: number, height: number,
+) {
+  const labels: (Extremum & { end: number; inner: number; toRight: boolean; labelY: number })[] = [];
+  for (const [index, point] of extrema.entries()) {
+    // Include the 12px tick's opaque background and the series marker.
+    const width = 10 + point.text.replace(/[^\x20-\x7e]/g, "00").length * 8;
+    const preferred = point.start < (left + right) / 2;
+    // Reserve a row below the high so the low never has to sit above it at the bottom edge.
+    const high = index === 0;
+    const limit = high && extrema.length > 1 ? height - 27 : height - 9;
+    const level = Math.max(9, Math.min(limit, point.level));
+    const rows = high ? [level, level - 18, level + 18]
+      : [level, Math.min(height - 9, level + 18), level - 18];
+    search: for (const labelY of rows) {
+      if (labelY < 9 || labelY > height - 9) continue;
+      for (const toRight of [preferred, !preferred]) {
+        const end = toRight ? right : left;
+        const inner = end + (toRight ? -width : width);
+        if (inner < left || inner > right) continue;
+        const other = labels[0];
+        if (other && labelY < other.labelY + 18 &&
+          (toRight === other.toRight || width + Math.abs(other.end - other.inner) > right - left)) continue;
+        // Include segments that cross the label even when both endpoints lie outside it.
+        const blocked = lines.some(({ values }) => values.some((value, i) => {
+          if (value === null) return false;
+          const previous = values[i - 1];
+          const from = previous == null ? i : i - 1;
+          if (toRight ? x(i) < inner : x(from) > inner) return false;
+          const a = y(previous ?? value);
+          const b = y(value);
+          return Math.min(a, b) <= labelY + 12 && Math.max(a, b) >= labelY - 12;
+        }));
+        if (blocked) continue;
+        labels.push({ ...point, end, inner, toRight, labelY });
+        break search;
+      }
+    }
+  }
+  return labels;
+}
+
 export function chartDomain(values: readonly number[], reference?: number): [number, number] {
   const extent = reference === undefined ? values : [...values, reference];
   if (extent.length === 0) return [0, 1];

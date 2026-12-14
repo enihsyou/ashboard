@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { seriesPath, stockChartData, timePositions, zoomCandles } from '../src/charts/geometry.ts'
+import { placeExtrema, seriesPath, stockChartData, timePositions, zoomCandles } from '../src/charts/geometry.ts'
 
 test('gaps restart the line and the marker keeps the last valid unrounded coordinates', () => {
   const x = (i) => i * 10
@@ -65,4 +65,25 @@ test('mainland lunch shares one x coordinate and connects the two sessions', () 
   assert.deepEqual(minutes, [119, 120, 120, 121])
   const { path } = seriesPath([1, 2, 5, 6], i => minutes[i], v => v)
   assert.equal(path, 'M119.0 1.0L120.0 2.0L120.0 5.0L121.0 6.0')
+})
+
+test('nearby opening extrema share the empty right edge without masking the first minutes', () => {
+  for (const level of [10, 50, 86]) {
+    const labels = placeExtrema([
+      { value: 3632, text: '3632.00', start: 55, level },
+      { value: 3631, text: '3631.00', start: 59, level: level + 4 },
+    ], [{ values: [level, level + 4] }], i => 55 + i * 4, v => v, 55, 350, 100)
+    assert.deepEqual(labels.map(label => label.end), [350, 350])
+    assert.ok(labels[1].labelY - labels[0].labelY >= 18)
+    assert.deepEqual(labels.map(label => label.level), [level, level + 4])
+  }
+})
+
+test('extrema avoid crossing segments on other series and respect gaps', () => {
+  const place = values => placeExtrema(
+    [{ value: 1, text: '1.00%', start: 100, level: 50 }],
+    [{ values: [null, 50] }, { values }], i => i * 100, v => v, 0, 300, 120,
+  )
+  assert.equal(place([null, null, 20, 80])[0].end, 0)
+  assert.equal(place([null, null, null, 80])[0].end, 300)
 })

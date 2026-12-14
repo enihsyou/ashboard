@@ -8,6 +8,7 @@ import {
   chartDomain,
   marketTimeLayout,
   nearestIndex,
+  placeExtrema,
   seriesPath,
   timePositions,
   tradingSessions,
@@ -118,13 +119,10 @@ export function SeriesPlot<T extends TimedPoint>({
     domain[1] = Math.max(domain[1], reference + room);
   }
   const y = (value: number) => bottom - ((value - domain[0]) / (domain[1] - domain[0])) * (bottom - top);
-  const [high, low] = extrema;
-  const extremeLabels = extrema.map(({ value, start }) => {
-    // Use opposite edges when the two labels would overlap.
-    const toRight = high && low && y(low.value) - y(high.value) < 16
-      ? start === Math.min(high.start, low.start) : start < (left + right) / 2;
-    return { value, start, level: y(value), end: toRight ? right : left, toRight };
-  });
+  const extremeLabels = placeExtrema(
+    extrema.map(point => ({ ...point, level: y(point.value), text: format(point.value) })),
+    lines, x, y, left, right, plotEnd,
+  );
   const gridValues = spark
     ? reference === undefined ? [] : [reference]
     : [domain[1], reference ?? (domain[0] + domain[1]) / 2, domain[0]];
@@ -241,6 +239,10 @@ export function SeriesPlot<T extends TimedPoint>({
               );
             })}
           </>}
+          {extremeLabels.map(({ value, start, level, inner, end, labelY }) => (
+            <polyline key={value} className="charts-reference charts-baseline"
+              points={`${start},${level} ${inner},${level} ${inner},${labelY} ${end},${labelY}`} />
+          ))}
           {[...lines].sort((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind)).map(({ item, values }) => {
             const { path, marker } = seriesPath(values, x, y);
             if (!marker) return null;
@@ -252,9 +254,6 @@ export function SeriesPlot<T extends TimedPoint>({
               </g>
             );
           })}
-          {extremeLabels.map(({ value, start, level, end }) => (
-            <line key={value} className="charts-reference charts-baseline" x1={start} x2={end} y1={level} y2={level} />
-          ))}
           {showTimeLabels && axisTicks.map((tick, index) => (
             <text key={tick.minute} className="charts-tick" x={xPosition(tick.minute)} y={height - 4}
               textAnchor={index === 0 ? "start" : index === axisTicks.length - 1 ? "end" : "middle"}>
@@ -264,10 +263,10 @@ export function SeriesPlot<T extends TimedPoint>({
           {activePoint && (
             <line className="charts-crosshair" x1={x(activeIndex)} x2={x(activeIndex)} y1={top} y2={plotEnd} />
           )}
-          {extremeLabels.map(({ value, level, end, toRight }) => (
-            <text key={value} className="charts-tick" x={end} y={Math.max(9, Math.min(height - 9, level))}
+          {extremeLabels.map(({ value, text, labelY, end, toRight }) => (
+            <text key={value} className="charts-tick" x={end} y={labelY}
               filter={`url(#${extremeBackground})`} textAnchor={toRight ? "end" : "start"} dominantBaseline="central">
-              {format(value)}
+              {text}
             </text>
           ))}
         </svg>

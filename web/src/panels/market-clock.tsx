@@ -1,4 +1,3 @@
-import type { CSSProperties } from 'react'
 import { useDashboardTime } from '../dashboard-pause'
 import { formatMarketTime } from '../presentation'
 import { marketSession, secondsAt } from '../market-session'
@@ -18,6 +17,7 @@ export function MarketClock({ connection }: { connection: 'connecting' | 'connec
   const warning = !paused ? deadlines.find(({ at, active }) =>
     active && seconds >= at - 60 && seconds < at,
   ) : undefined
+  const remaining = warning ? warning.at - seconds : 0
   return (
     <>
       <span className="clock-time">
@@ -25,7 +25,11 @@ export function MarketClock({ connection }: { connection: 'connecting' | 'connec
         <time
           dateTime={iso}
           data-warning={warning?.color}
-          style={warning && { '--clock-stroke': `${(seconds - warning.at + 60) / 59}px` } as CSSProperties}
+          style={warning && {
+            fontWeight: 600 + Math.min(50, 60 - remaining) * 2,
+            // Aim one tick ahead so the fill reaches the right edge at the deadline.
+            backgroundPositionX: `${Math.min(100, (remaining - 1) * 10)}%`,
+          }}
         >
           {clock}
         </time>
