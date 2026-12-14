@@ -47,10 +47,12 @@ def read_minutes(client: TdxClient, symbol: str) -> MinuteSeries | None:
     return request(symbol, lambda: cast(MinuteSeries, client.minutes.today(symbol)))
 
 
-def read_shanghai_ticks(mac: MacClient, session: date) -> MacTickChart:
-    return mac.get_tick_chart(
-        1, SHANGHAI_INDEX[2:], date=int(session.strftime("%Y%m%d"))
-    )
+def index_code(symbol: str) -> tuple[int, str]:
+    return (1 if symbol.startswith("sh") else 0, symbol[2:])
+
+
+def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart:
+    return mac.get_tick_chart(*index_code(symbol), date=int(session.strftime("%Y%m%d")))
 
 
 def price_points(data: MinuteSeries | None) -> list[PricePoint]:
@@ -143,7 +145,7 @@ def intraday_feed(
     return market_feed(now, observed)
 
 
-def apply_shanghai_ticks(
+def apply_index_ticks(
     points: list[PricePoint], chart: MacTickChart, session: date
 ) -> None:
     # MAC timestamps denote minute starts. Mainland K bars use minute ends.
@@ -206,13 +208,15 @@ def domestic_charts(
                 }
                 for point in points:
                     point.leading_value = leading.get(point.time)
-        if symbol == SHANGHAI_INDEX and points and session is not None:
+        if points and session is not None:
             chart = request(
-                "Shanghai intraday momentum",
-                lambda session=session: read_shanghai_ticks(mac, session),
+                f"{symbol} intraday momentum",
+                lambda symbol=symbol, session=session: read_index_ticks(
+                    mac, symbol, session
+                ),
             )
             if chart is not None:
-                apply_shanghai_ticks(points, chart, session)
+                apply_index_ticks(points, chart, session)
         indexes.append(
             Quote(
                 symbol=symbol,

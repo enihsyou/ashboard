@@ -97,7 +97,7 @@ def merge_update(
             indexes.append(quote)
         changed_session: dict[str, object] = {
             "indexes": indexes,
-            "shanghai_funding": None,
+            "index_funding": None,
         }
         for field in ("breadth", "turnover", "funding", "rankings"):
             section = getattr(snapshot, field)

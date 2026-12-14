@@ -237,6 +237,19 @@ export interface components {
              */
             points: components["schemas"]["FlowPoint"][];
         };
+        /** IndexFunding */
+        IndexFunding: {
+            /**
+             * Main Net
+             * @default null
+             */
+            main_net: number | null;
+            /**
+             * Main Buy Net
+             * @default null
+             */
+            main_buy_net: number | null;
+        };
         /** PricePoint */
         PricePoint: {
             /** Time */
@@ -426,19 +439,6 @@ export interface components {
              */
             falling_state: "loading" | "failed" | "ready";
         };
-        /** ShanghaiFunding */
-        ShanghaiFunding: {
-            /**
-             * Main Net
-             * @default null
-             */
-            main_net: number | null;
-            /**
-             * Main Buy Net
-             * @default null
-             */
-            main_buy_net: number | null;
-        };
         /** Turnover */
         Turnover: {
             /**
@@ -556,8 +556,13 @@ export interface components {
              *     }
              */
             funding: components["schemas"]["Funding"];
-            /** @default null */
-            shanghai_funding: components["schemas"]["ShanghaiFunding"] | null;
+            /**
+             * Index Funding
+             * @default null
+             */
+            index_funding: {
+                [key: string]: components["schemas"]["IndexFunding"];
+            } | null;
             /**
              * @default {
              *       "feed": {
@@ -662,7 +667,10 @@ export interface components {
             breadth_distribution?: components["schemas"]["BreadthDistribution"];
             turnover?: components["schemas"]["Turnover"];
             funding?: components["schemas"]["Funding"];
-            shanghai_funding?: components["schemas"]["ShanghaiFunding"] | null;
+            /** Index Funding */
+            index_funding?: {
+                [key: string]: components["schemas"]["IndexFunding"];
+            } | null;
             rankings?: components["schemas"]["Rankings"];
             anomalies?: components["schemas"]["Anomalies"];
         };
@@ -803,11 +811,11 @@ export type Feed = components["schemas"]["Feed"];
 export type FlowPoint = components["schemas"]["FlowPoint"];
 export type FlowValues = components["schemas"]["FlowValues"];
 export type Funding = components["schemas"]["Funding"];
+export type IndexFunding = components["schemas"]["IndexFunding"];
 export type PricePoint = components["schemas"]["PricePoint"];
 export type Quote = components["schemas"]["Quote"];
 export type RankedQuote = components["schemas"]["RankedQuote"];
 export type Rankings = components["schemas"]["Rankings"];
-export type ShanghaiFunding = components["schemas"]["ShanghaiFunding"];
 export type Turnover = components["schemas"]["Turnover"];
 export type TurnoverPoint = components["schemas"]["TurnoverPoint"];
 export type MarketSnapshot = components["schemas"]["MarketSnapshot"];

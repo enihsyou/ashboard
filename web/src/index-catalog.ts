@@ -1,9 +1,9 @@
-export const shanghai = { symbol: 'sh000001', name: '上证指数' }
+export const shanghai = { symbol: 'sh000001', name: '上证指数', leadingLabel: '上证领先' }
 export const mainlandIndexes = [
   shanghai,
-  { symbol: 'sz399001', name: '深证成指' },
-  { symbol: 'sz399006', name: '创业板指' },
-  { symbol: 'sh000688', name: '科创50' },
+  { symbol: 'sz399001', name: '深证成指', leadingLabel: '深证领先' },
+  { symbol: 'sz399006', name: '创业板指', leadingLabel: '创业板领先' },
+  { symbol: 'sh000688', name: '科创50', leadingLabel: '科创50领先' },
 ]
 
 export function swapMainIndex(indexes: typeof mainlandIndexes, position: number) {

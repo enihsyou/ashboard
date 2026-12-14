@@ -13,10 +13,10 @@ from pydantic import MISSING
 from ashboard.models import (
     Anomalies,
     Feed,
+    IndexFunding,
     MarketUpdate,
     PricePoint,
     Quote,
-    ShanghaiFunding,
 )
 from ashboard.service import MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
@@ -54,7 +54,7 @@ class MarketFeedTests(unittest.TestCase):
                 update = collectors[name][1]()
                 assert update is not None
                 self.assertEqual(update.trade_date, NOW.date().isoformat())
-            for name in ("Shanghai funding", "rankings"):
+            for name in ("index funding", "rankings"):
                 self.assertIsNone(collectors[name][1]())
 
     def test_missing_market_history_sets_dependent_feed_statuses(self):
@@ -112,7 +112,7 @@ class MarketFeedTests(unittest.TestCase):
             with self.assertLogs("ashboard.sources.clients"):
                 self.assertEqual(source._market_history().trade_date, "2026-12-11")
             clock.now.return_value = monday.replace(minute=30)
-            self.assertIsNone(source.collectors()["Shanghai funding"][1]())
+            self.assertIsNone(source.collectors()["index funding"][1]())
             first = monday.replace(minute=31)
             clock.now.return_value = first
             bars.append(SimpleNamespace(time=first, amount=7, up_count=3, down_count=4))
@@ -200,6 +200,40 @@ class MarketFeedTests(unittest.TestCase):
         self.assertEqual([(q.symbol, q.speed_pct) for q in ranked], [("sh600000", 1.5)])
         self.assertIsNone(ranked[0].actual_turnover_pct)
 
+    def test_index_funding_matches_symbols_even_for_partial_reordered_quotes(self):
+        source = EltdxSource()
+        with patch.object(MacClient, "get_stock_quotes") as read:
+            read.return_value = [
+                MacQuoteField(1, "000688", "科创50", {"main_net_amount": 20}),
+                MacQuoteField(0, "399001", "深证成指", {"main_buy_net_amount": -10}),
+            ]
+            result = source._index_funding()
+            read.assert_called_once()
+            self.assertEqual(
+                read.call_args.args[0],
+                [(1, "000001"), (0, "399001"), (0, "399006"), (1, "000688")],
+            )
+            self.assertEqual(
+                result.index_funding,
+                {
+                    "sh000688": IndexFunding(main_net=20),
+                    "sz399001": IndexFunding(main_buy_net=-10),
+                },
+            )
+
+    def test_open_index_charts_do_not_wait_for_market_history(self):
+        source = EltdxSource()
+        with (
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch.object(source, "_session_dates") as dates,
+            patch("ashboard.sources.eltdx.domestic_charts", return_value=[]) as charts,
+        ):
+            clock.now.return_value = NOW.replace(hour=9, minute=30)
+            source._index_charts()
+            dates.assert_not_called()
+            charts.assert_called_once()
+        source.close()
+
     def test_quote_and_chart_clocks_are_independent(self):
         stale = NOW - timedelta(minutes=5)
         bar = SimpleNamespace(time=stale, close=3000.0, amount=100.0)
@@ -278,7 +312,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 MarketUpdate(
                     index_quotes=[chart],
                     hong_kong=hk,
-                    shanghai_funding=ShanghaiFunding(main_net=11),
+                    index_funding={"sh000001": IndexFunding(main_net=11)},
                 )
             )
             auction.assert_not_called()
@@ -298,7 +332,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(market.snapshot.phase, "preopen")
             self.assertEqual(market.snapshot.turnover.points, [])
             self.assertEqual(market.snapshot.breadth.points, [])
-            self.assertIsNone(market.snapshot.shanghai_funding)
+            self.assertIsNone(market.snapshot.index_funding)
             index, other = market.snapshot.indexes
             self.assertEqual(other, hk)
             self.assertIsNone(index.price)
@@ -307,7 +341,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(index.points, [])
             self.assertEqual(index.chart_state, "loading")
             self.assertIsNone(source._index_charts())
-            self.assertIsNone(source.collectors()["Shanghai funding"][1]())
+            self.assertIsNone(source.collectors()["index funding"][1]())
             auction.reset_mock()
             for minute in (25, 30):
                 clock.now.return_value = monday.replace(minute=minute)

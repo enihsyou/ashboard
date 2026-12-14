@@ -1,9 +1,9 @@
 from collections.abc import Sequence
+from contextlib import closing
 from datetime import date, datetime
 from typing import cast
 
-from eltdx import MacClient
-from eltdx.mac.models import MacTickChart
+from eltdx import MacClient, TdxClient
 from eltdx.models import TradePage
 from eltdx.models.kline import KlineBar, KlineSeries
 
@@ -19,14 +19,14 @@ from ashboard.models import (
     Turnover,
 )
 from ashboard.schedule import MAINLAND, SHANGHAI
-from ashboard.sources.clients import request, tdx_client
+from ashboard.sources.clients import one_off_client, request, tdx_client
 from ashboard.sources.minute_bars import minute_price_point
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
     SHANGHAI_INDEX,
-    apply_shanghai_ticks,
+    apply_index_ticks,
     make_quote,
-    read_shanghai_ticks,
+    read_index_ticks,
 )
 from ashboard.sources.totals import (
     MARKET_INDEXES,
@@ -62,21 +62,17 @@ def candles() -> list[Candle]:
     ]
 
 
-def shanghai_ticks(day: date) -> MacTickChart:
-    with MacClient(timeout=3) as mac:
-        return read_shanghai_ticks(mac, day)
-
-
-def trade_leading(day: date, points: list[PricePoint]) -> None:
-    with tdx_client() as client:
-        page = cast(TradePage, client.trades.all_history(SHANGHAI_INDEX, day))
+def trade_leading(
+    client: TdxClient, symbol: str, day: date, points: list[PricePoint]
+) -> None:
+    page = cast(TradePage, client.trades.all_history(symbol, day))
     if (
         page.trading_date != day
         or not page.ticks
         or abs(page.ticks[-1].price - points[-1].price) >= 0.02
     ):
         return
-    # For this index TDX stores the leading line in thousandths in order_count.
+    # For these indexes TDX stores the leading line in thousandths in order_count.
     # Keep the last observation in each minute, including session-end prints.
     values = {}
     for tick in page.ticks:
@@ -92,32 +88,47 @@ def trade_leading(day: date, points: list[PricePoint]) -> None:
                 point.leading_value = values.get("14:58")
 
 
-def enrich_shanghai(day: date, points: list[PricePoint]) -> None:
-    # Once the session rolls over, only the live snapshot retains momentum.
+def enrich_indexes(day: date, quotes: list[Quote]) -> None:
+    # Archived charts may lack momentum. Retain each index's own live observations.
     cached = SnapshotCache(CACHE_DIR).read_day("eltdx", day)
-    if cached:
-        quote = next((q for q in cached.indexes if q.symbol == SHANGHAI_INDEX), None)
-        if (
-            quote
-            and quote.chart_feed
+    saved = (
+        {
+            quote.symbol: {p.time: p for p in quote.points}
+            for quote in cached.indexes
+            if quote.chart_feed
             and quote.chart_feed.as_of
             and quote.chart_feed.as_of.date() == day
-        ):
-            saved = {p.time: p for p in quote.points}
+        }
+        if cached
+        else {}
+    )
+    # Connect lazily so a cached session needs no extra network requests.
+    with closing(MacClient(timeout=3)) as mac, one_off_client() as client:
+        for quote in quotes:
+            symbol, points = quote.symbol, quote.points
+            previous = saved.get(symbol, {})
             for point in points:
-                if old := saved.get(point.time):
+                if old := previous.get(point.time):
                     point.leading_value = old.leading_value
                     point.momentum = old.momentum
             if all(
                 p.leading_value is not None and p.momentum is not None for p in points
             ):
-                return
-    chart = request("Shanghai review", lambda: shanghai_ticks(day))
-    # The MAC response omits the date and reports a more precise close.
-    if chart and abs(chart.close - points[-1].price) < 0.02:
-        apply_shanghai_ticks(points, chart, day)
-    if any(point.leading_value is None for point in points):
-        request("Shanghai historical trades", lambda: trade_leading(day, points))
+                continue
+            chart = request(
+                f"{symbol} review",
+                lambda symbol=symbol: read_index_ticks(mac, symbol, day),
+            )
+            # MAC omits the date and reports a more precise close.
+            if chart and abs(chart.close - points[-1].price) < 0.02:
+                apply_index_ticks(points, chart, day)
+            if any(point.leading_value is None for point in points):
+                request(
+                    f"{symbol} historical trades",
+                    lambda symbol=symbol, points=points: trade_leading(
+                        client, symbol, day, points
+                    ),
+                )
 
 
 def review(day: date) -> MarketSnapshot | None:
@@ -180,8 +191,7 @@ def review(day: date) -> MarketSnapshot | None:
                 points=[minute_price_point(b, amount=b.amount) for b in rows],
             )
         )
-        if symbol == SHANGHAI_INDEX and rows:
-            enrich_shanghai(day, quotes[-1].points)
+    enrich_indexes(day, quotes)
 
     def market_session(target: date | None) -> list[KlineBar]:
         rows = sh_sz_bars(*(session(symbol, target) for symbol in MARKET_INDEXES))

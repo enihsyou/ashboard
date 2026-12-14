@@ -72,7 +72,7 @@ class ReviewTests(unittest.TestCase):
         ]
 
         self.ticks = self.enterContext(
-            patch("ashboard.sources.review.shanghai_ticks", return_value=None)
+            patch("ashboard.sources.review.read_index_ticks", return_value=None)
         )
         self.cache = self.enterContext(
             patch("ashboard.sources.review.SnapshotCache.read_day", return_value=None)
@@ -93,7 +93,8 @@ class ReviewTests(unittest.TestCase):
             }
 
         connect = self.enterContext(patch("eltdx.TdxClient.from_hosts"))
-        client = connect.return_value.__enter__.return_value
+        client = connect.return_value
+        client.__enter__.return_value = client
         client.bars.get.side_effect = get
         self.trades = client.trades.all_history
         self.trades.return_value = SimpleNamespace(trading_date=monday, ticks=[])
@@ -128,7 +129,7 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(snapshot.turnover.points[-1].today, 27600)
         self.assertEqual(snapshot.turnover.points[-1].previous, 26400)
 
-    def test_shanghai_ticks_align_minute_ends_and_preserve_amount(self):
+    def test_index_ticks_align_minute_ends_and_preserve_amount(self):
         self.ticks.return_value = SimpleNamespace(
             close=105,
             charts=[
@@ -147,6 +148,24 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(points["15:00"].momentum, 0)
         self.assertEqual(points["15:00"].amount, 105)
 
+    def test_review_uses_each_index_chart_and_reads_cache_once(self):
+        def ticks(mac, symbol, day):
+            self.assertEqual(day, self.monday)
+            value = int(symbol[2:])
+            return SimpleNamespace(
+                close=105,
+                charts=[SimpleNamespace(time=time(11, 29), avg=value, momentum=-value)],
+            )
+
+        self.ticks.side_effect = ticks
+        quotes = self.monday_review().indexes
+        self.cache.assert_called_once_with("eltdx", self.monday)
+        for quote in quotes:
+            point = quote.points[119]
+            self.assertEqual(point.time, "11:30")
+            self.assertEqual(point.leading_value, int(quote.symbol[2:]))
+            self.assertEqual(point.momentum, -int(quote.symbol[2:]))
+
     def test_archive_zeros_do_not_erase_saved_momentum(self):
         self.ticks.return_value = SimpleNamespace(
             close=105,
@@ -158,9 +177,9 @@ class ReviewTests(unittest.TestCase):
         self.cache.return_value = SimpleNamespace(
             indexes=[
                 Quote(
-                    symbol="sh000001",
-                    name="上证指数",
-                    market="沪",
+                    symbol="sz399006",
+                    name="创业板指",
+                    market="深",
                     currency="CNY",
                     chart_feed=Feed(
                         as_of=datetime.combine(self.monday, time(14, 59), SHANGHAI)
@@ -169,7 +188,9 @@ class ReviewTests(unittest.TestCase):
                 )
             ]
         )
-        points = self.monday_review().indexes[0].points
+        indexes = self.monday_review().indexes
+        self.assertIsNone(indexes[0].points[-2].momentum)
+        points = indexes[2].points
         self.assertEqual(points[-2].momentum, 0.15)
         self.assertIsNone(points[-1].momentum)
         self.assertEqual(points[-1].leading_value, 107)

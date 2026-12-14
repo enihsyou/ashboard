@@ -60,8 +60,10 @@ def with_cursor(
 
 
 def complete(snapshot: MarketSnapshot) -> bool:
-    points = snapshot.indexes[0].points
-    return bool(points) and all(p.leading_value is not None for p in points)
+    return bool(snapshot.indexes) and all(
+        quote.points and all(p.leading_value is not None for p in quote.points)
+        for quote in snapshot.indexes
+    )
 
 
 async def review_day(day: date) -> MarketSnapshot:

@@ -5,7 +5,7 @@ import { mergeMarketUpdate } from '../src/merge-market-update.ts'
 const quote = { symbol: 'sz399001', price: 12, points: [], chart_state: 'loading', chart_feed: {} }
 const chart = { ...quote, price: 10, chart_state: 'ready', points: [{ price: 11 }], chart_feed: { as_of: '10:00' } }
 const failed = { ...quote, chart_state: 'failed' }
-const snapshot = { indexes: [], trade_date: '2026-12-11', shanghai_funding: { main_net: 12 }, breadth: { points: [1] } }
+const snapshot = { indexes: [], trade_date: '2026-12-11', index_funding: { sh000001: { main_net: 12 } }, breadth: { points: [1] } }
 
 test('charts precede quotes, including a failed first chart when the quote has points', () => {
   const next = mergeMarketUpdate(snapshot, { index_charts: [failed], index_quotes: [chart] })
@@ -37,8 +37,8 @@ test('omission preserves fields, explicit null clears nullable fields, and empty
   const next = mergeMarketUpdate(snapshot, {})
   assert.deepEqual(next, snapshot)
   assert.equal(next.breadth, snapshot.breadth)
-  const cleared = mergeMarketUpdate(next, { shanghai_funding: null, breadth_points: [] })
-  assert.deepEqual(cleared, { ...snapshot, shanghai_funding: null, breadth: { points: [] } })
+  const cleared = mergeMarketUpdate(next, { index_funding: null, breadth_points: [] })
+  assert.deepEqual(cleared, { ...snapshot, index_funding: null, breadth: { points: [] } })
 })
 
 test('breadth counts, state and distribution merge independently', () => {

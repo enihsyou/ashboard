@@ -133,7 +133,7 @@ class Turnover(ResponseModel):
     points: list[TurnoverPoint] = []
 
 
-class ShanghaiFunding(ResponseModel):
+class IndexFunding(ResponseModel):
     main_net: float | None = None
     main_buy_net: float | None = None
 
@@ -203,7 +203,7 @@ class MarketSnapshot(ResponseModel):
     breadth: Breadth = Breadth()
     turnover: Turnover = Turnover()
     funding: Funding = Funding()
-    shanghai_funding: ShanghaiFunding | None = None
+    index_funding: dict[str, IndexFunding] | None = None
     rankings: Rankings = Rankings()
     anomalies: Anomalies = Anomalies()
 
@@ -211,7 +211,7 @@ class MarketSnapshot(ResponseModel):
 class MarketUpdate(BaseModel):
     _read_failed: bool = PrivateAttr(default=False)
 
-    # Omitted sections stay unchanged. Only Shanghai funding can be cleared.
+    # Omitted sections stay unchanged. Only index funding can be cleared.
     generated_at: datetime | MISSING = MISSING
     trade_date: str | MISSING = MISSING
     phase: MarketPhase | MISSING = MISSING
@@ -225,6 +225,6 @@ class MarketUpdate(BaseModel):
     breadth_distribution: BreadthDistribution | MISSING = MISSING
     turnover: Turnover | MISSING = MISSING
     funding: Funding | MISSING = MISSING
-    shanghai_funding: ShanghaiFunding | None | MISSING = MISSING
+    index_funding: dict[str, IndexFunding] | None | MISSING = MISSING
     rankings: Rankings | MISSING = MISSING
     anomalies: Anomalies | MISSING = MISSING
