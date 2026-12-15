@@ -9,7 +9,7 @@ from fastapi import HTTPException, Response
 from fastapi.responses import StreamingResponse
 from pydantic import ValidationError
 
-from ashboard.speech import SpeechRequest, cache, configured_voice, speech
+from ashboard.api.speech import SpeechRequest, cache, configured_voice, speech
 
 
 async def read_stream(response: Response) -> bytes:
@@ -25,23 +25,23 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, {"MINIMAX_API_KEY": ""}))
         folder = self.enterContext(TemporaryDirectory())
-        self.enterContext(patch("ashboard.speech.speech_dir", Path(folder)))
+        self.enterContext(patch("ashboard.api.speech.speech_dir", Path(folder)))
         cache.clear()
         self.addCleanup(cache.clear)
 
-    @patch("ashboard.speech.edge_tts.Communicate")
+    @patch("ashboard.api.speech.minimax_audio")
     async def test_stream_starts_before_completion_and_late_listener_replays(
-        self, communicate
+        self, synthesize
     ):
+        os.environ["MINIMAX_API_KEY"] = "test-key"
         complete = asyncio.Event()
 
-        async def stream():
-            yield {"type": "audio", "data": b"first"}
+        async def stream(text, voice):
+            yield b"first"
             await complete.wait()
-            yield {"type": "SentenceBoundary", "text": "异动"}
-            yield {"type": "audio", "data": b"second"}
+            yield b"second"
 
-        communicate.return_value.stream.side_effect = stream
+        synthesize.side_effect = stream
         request = SpeechRequest(text="异动")
         response = await asyncio.wait_for(speech(request), 1)
         assert isinstance(response, StreamingResponse)
@@ -56,11 +56,24 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await read_stream(response), b"second")
         self.assertEqual(await read_stream(second), b"second")
         self.assertEqual((await speech(request)).body, b"firstsecond")
-        communicate.assert_called_once_with("异动", "zh-CN-YunjianNeural")
+        self.assertEqual(synthesize.call_args.args[0], "异动")
 
-    @patch("ashboard.speech.edge_tts.Communicate")
-    async def test_empty_audio_is_not_cached(self, communicate):
-        communicate.return_value.stream.return_value.__aiter__.return_value = []
+    @patch("ashboard.api.speech.minimax_audio")
+    async def test_empty_audio_is_not_cached(self, synthesize):
+        os.environ["MINIMAX_API_KEY"] = "test-key"
+
+        async def stream(text, voice):
+            if False:
+                yield b""
+
+        synthesize.side_effect = stream
+        request = SpeechRequest(text="异动")
+        with self.assertRaises(HTTPException) as raised:
+            await speech(request)
+        self.assertEqual(raised.exception.status_code, 502)
+        self.assertFalse(cache)
+
+    async def test_missing_api_key_is_unavailable(self):
         request = SpeechRequest(text="异动")
         with self.assertRaises(HTTPException) as raised:
             await speech(request)
@@ -97,7 +110,9 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await speech(request)).body, b"\xff\xf3d")
         post.assert_called_once()
         os.environ["MINIMAX_API_KEY"] = "test-key"
-        self.assertNotIn("test-key", configured_voice().description())
+        voice = configured_voice()
+        assert voice is not None
+        self.assertNotIn("test-key", voice.description())
 
     @patch("aiohttp.ClientSession.post")
     async def test_minimax_rejects_failed_and_truncated_audio(self, post):

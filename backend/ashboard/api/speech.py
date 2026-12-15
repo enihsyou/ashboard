@@ -8,8 +8,6 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 
 import aiohttp
-import edge_tts
-from edge_tts.exceptions import EdgeTTSException
 from fastapi import APIRouter, HTTPException, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field, SecretStr
@@ -17,10 +15,9 @@ from starlette.config import Config
 
 from ashboard.cache import CACHE_DIR
 
-router = APIRouter()
+router = APIRouter(prefix="/api")
 MODEL = "speech-2.8-turbo"
 MINIMAX_VOICE = "male-qn-jingying"
-EDGE_VOICE = "zh-CN-YunjianNeural"
 CACHE_SIZE = 8192
 config = Config(".env" if Path(".env").is_file() else None)
 speech_dir = CACHE_DIR / "speech"
@@ -32,21 +29,18 @@ class SpeechRequest(BaseModel):
 
 class Voice(BaseModel):
     model_config = ConfigDict(frozen=True)
-    api_key: SecretStr | None = None
+    api_key: SecretStr
 
     def description(self) -> str:
-        if self.api_key:
-            return f"MiniMax CN / {MODEL} / {MINIMAX_VOICE}"
-        return f"Edge TTS / {EDGE_VOICE}"
+        return f"MiniMax CN / {MODEL} / {MINIMAX_VOICE}"
 
 
-def configured_voice() -> Voice:
+def configured_voice() -> Voice | None:
     key = config("MINIMAX_API_KEY", default="").strip()
-    return Voice(api_key=SecretStr(key) if key else None)
+    return Voice(api_key=SecretStr(key)) if key else None
 
 
 async def minimax_audio(text: str, voice: Voice) -> AsyncIterator[bytes]:
-    assert voice.api_key
     async with aiohttp.ClientSession(
         raise_for_status=True, read_bufsize=1024 * 1024
     ) as client:
@@ -78,12 +72,6 @@ async def minimax_audio(text: str, voice: Voice) -> AsyncIterator[bytes]:
             raise ValueError("Incomplete MiniMax stream")
 
 
-async def edge_audio(text: str) -> AsyncIterator[bytes]:
-    async for chunk in edge_tts.Communicate(text, EDGE_VOICE).stream():
-        if chunk["type"] == "audio" and "data" in chunk:
-            yield chunk["data"]
-
-
 def save_audio(path: Path, audio: bytes) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     # Publish only complete files, even when several workers share the volume.
@@ -112,9 +100,8 @@ class Synthesis:
                     self.chunks.append(audio)
                     remember(key, audio)
                     return
-            stream = minimax_audio(text, voice) if voice.api_key else edge_audio(text)
             async with asyncio.timeout(15):
-                async for chunk in stream:
+                async for chunk in minimax_audio(text, voice):
                     if chunk:
                         self.chunks.append(chunk)
                         self.changed.set()
@@ -126,7 +113,6 @@ class Synthesis:
                 await asyncio.to_thread(save_audio, path, audio)
         except (
             aiohttp.ClientError,
-            EdgeTTSException,
             TimeoutError,
             ValueError,
         ):
@@ -153,7 +139,7 @@ class Synthesis:
 
 
 cache: OrderedDict[tuple[Voice, str], bytes] = OrderedDict()
-pending: dict[tuple[Voice, str], Synthesis] = {}
+pending: dict[tuple[Voice, str], "Synthesis"] = {}
 
 
 def remember(key: tuple[Voice, str], audio: bytes) -> None:
@@ -162,9 +148,12 @@ def remember(key: tuple[Voice, str], audio: bytes) -> None:
         cache.popitem(last=False)
 
 
-@router.post("/api/speech")
+@router.post("/speech")
 async def speech(request: SpeechRequest) -> Response:
-    key = (configured_voice(), request.text)
+    voice = configured_voice()
+    if voice is None:
+        raise HTTPException(status_code=502, detail="语音合成服务不可用")
+    key = (voice, request.text)
     if key in cache:
         cache.move_to_end(key)
         return Response(content=cache[key], media_type="audio/mpeg")

@@ -13,14 +13,12 @@ from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from ashboard.api import charts, stocks, transfer
+from ashboard.api import charts, speech, stocks, transfer
 from ashboard.api.shared import market, source
 from ashboard.cache import CACHE_DIR
 from ashboard.intraday import notification, summary
 from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import SHANGHAI, market_schedule
-from ashboard.speech import CACHE_SIZE, configured_voice
-from ashboard.speech import router as speech_router
 
 
 @asynccontextmanager
@@ -44,10 +42,11 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
         SHANGHAI,
         "交易中" if active else "休市",
     )
+    voice = speech.configured_voice()
     log.info(
         "语音 %s | MP3 流式传输 | 内存缓存 %d 条 | 磁盘长期缓存",
-        configured_voice().description(),
-        CACHE_SIZE,
+        voice.description() if voice else "未配置 MINIMAX_API_KEY",
+        speech.CACHE_SIZE,
     )
     warmup = asyncio.create_task(market.warmup())
     try:
@@ -61,7 +60,7 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
 
 
 app = FastAPI(title="A 股行情看板", version=version("ashboard"), lifespan=lifespan)
-app.include_router(speech_router)
+app.include_router(speech.router)
 app.include_router(charts.router)
 app.include_router(stocks.router)
 app.include_router(transfer.router)
