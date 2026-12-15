@@ -102,6 +102,8 @@ def quote_from_snapshot[T: Quote](
     name: str,
     market: str,
     feed: Feed,
+    *,
+    last: float | None = None,
     **kwargs,
 ) -> T:
     return make_quote(
@@ -109,7 +111,7 @@ def quote_from_snapshot[T: Quote](
         row.full_code,
         name,
         market,
-        last=row.last_price,
+        last=row.last_price if last is None else last,
         previous=row.pre_close_price,
         points=[],
         currency="CNY",
@@ -118,17 +120,17 @@ def quote_from_snapshot[T: Quote](
     )
 
 
-def domestic_quotes(
-    client: TdxClient, feed: Feed, *, matched_only: bool = False
-) -> list[Quote]:
+def domestic_quotes(client: TdxClient, feed: Feed) -> list[Quote]:
     codes = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
     rows = read_snapshots(client, codes, "index quotes")
     by_code = {row.full_code: row for row in rows}
     return [
-        quote_from_snapshot(Quote, row, name, market, feed)
+        # Shenzhen index snapshots can report zero until the opening match.
+        quote_from_snapshot(
+            Quote, row, name, market, feed, last=row.last_price or row.pre_close_price
+        )
         for symbol, name, market in DOMESTIC_INDEXES
         if (row := by_code.get(symbol)) is not None
-        and (not matched_only or (row.open_price > 0 and row.total_hand > 0))
     ]
 
 

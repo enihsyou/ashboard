@@ -16,7 +16,6 @@ from ashboard.schedule import (
     PREWARM,
     PREWARM_FEEDS,
     SHANGHAI,
-    auction_snapshot_due,
     continuous_open,
     market_schedule,
 )
@@ -57,6 +56,8 @@ class _CollectionSchedule:
             return active, False, boundary
         opening = continuous_open(now)
         warming = opening - PREWARM <= now < opening
+        if streaming and active and now < opening - PREWARM:
+            boundary = (opening - PREWARM - now).total_seconds()
         if warming and streaming:
             # Keep a prewarmed subscription across the bell until the session ends.
             _, duration = market_schedule(self.name, opening)
@@ -68,13 +69,13 @@ class _CollectionSchedule:
             return 0
         now = datetime.now(SHANGHAI)
         active, boundary = market_schedule(self.name, now, prewarm=True)
-        interval_delay = min(max(0.1, self.interval - elapsed), boundary)
+        interval_delay = min(
+            max(0.1, self.interval - elapsed), boundary, until_boundary - elapsed
+        )
         if active or not failed:
             self.closed_retries = 0
             if not active:
                 return boundary
-        elif self.name == "index quotes" and auction_snapshot_due(now):
-            return interval_delay
         elif self.closed_retries < 3 and self.name in {"N225", "Hong Kong"}:
             self.closed_retries += 1
         else:
@@ -194,12 +195,14 @@ class MarketService:
         schedule = _CollectionSchedule(name, interval)
         while not stop.is_set():
             started = loop.time()
+            now = datetime.now(SHANGHAI)
             stream = self._streams.get(name)
-            active, warming, until_boundary = schedule.window(
-                datetime.now(SHANGHAI), stream is not None
-            )
+            active, warming, until_boundary = schedule.window(now, stream is not None)
             try:
-                if (active or warming) and stream is not None:
+                # Before prewarm, the auction result only arrives via snapshots.
+                if stream is not None and (
+                    warming or (active and now >= continuous_open(now))
+                ):
                     async with aclosing(
                         stream(stop, started + until_boundary)
                     ) as updates:

@@ -34,12 +34,19 @@ MAINLAND = MainlandSessions(
     afternoon=TradingSession(time(13), time(15)),
 )
 HONG_KONG = (TradingSession(time(9, 30), time(12)), TradingSession(time(13), time(16)))
-PREWARM_FEEDS = {"index quotes", "index charts", "market history", "breadth counts"}
+MAINLAND_FEEDS = {
+    "index quotes",
+    "index charts",
+    "market history",
+    "breadth counts",
+    "index funding",
+    "distribution",
+}
+PREWARM_FEEDS = MAINLAND_FEEDS - {"index funding", "distribution"}
 PREWARM = timedelta(seconds=30)
 SESSIONS = {
-    "index quotes": MAINLAND.continuous,
     **dict.fromkeys(
-        ("breadth counts", "distribution", "index charts"),
+        MAINLAND_FEEDS,
         (
             TradingSession(MAINLAND.auction.start, MAINLAND.morning.end),
             MAINLAND.afternoon,
@@ -53,13 +60,6 @@ SESSIONS = {
     "KS11": (TradingSession(time(8), time(14, 30)),),
     "TWII": (TradingSession(time(9), time(13, 30)),),
 }
-
-
-def auction_snapshot_due(now: datetime) -> bool:
-    return (
-        now.weekday() < 5
-        and MAINLAND.auction.end <= now.time() < MAINLAND.morning.start
-    )
 
 
 def continuous_open(now: datetime) -> datetime:
@@ -99,14 +99,10 @@ def market_schedule(
     if local >= start:
         return True, (end - local).total_seconds()
 
-    if name == "index quotes" and session == MAINLAND.morning:
-        snapshot = datetime.combine(start.date(), MAINLAND.auction.end, SHANGHAI)
-        if local < snapshot:
-            return False, (snapshot - local).total_seconds()
     if (
         prewarm
         and name in PREWARM_FEEDS
-        and session in MAINLAND.continuous
+        and session == MAINLAND.afternoon
         and local < start - PREWARM
     ):
         return False, (start - PREWARM - local).total_seconds()

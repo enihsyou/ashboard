@@ -46,83 +46,68 @@ class MarketFeedTests(unittest.TestCase):
         external.close.assert_called_once()
         self.assertFalse(source._external)
 
-    def test_auction_collects_breadth_before_match_and_publishes_for_today(self):
+    def test_undated_feeds_publish_only_for_the_current_session(self):
         source = EltdxSource()
         source._history.loaded.set()
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
-            patch.object(
-                source, "_index_quotes", return_value=MarketUpdate()
-            ) as quotes,
-            patch.object(
-                source, "_breadth_counts", return_value=MarketUpdate()
-            ) as counts,
-            patch.object(
-                source, "_distribution", return_value=MarketUpdate()
-            ) as distribution,
+            patch.object(source, "_index_quotes", return_value=MarketUpdate()),
+            patch.object(source, "_index_funding", return_value=MarketUpdate()),
+            patch.object(source, "_breadth_counts", return_value=MarketUpdate()),
+            patch.object(source, "_distribution", return_value=MarketUpdate()),
         ):
             collectors = source.collectors()
-            clock.now.return_value = NOW.replace(hour=9, minute=15)
-            source._history.dates = (NOW.date() - timedelta(days=1), None)
-            for name in ("breadth counts", "distribution"):
-                self.assertIsNone(collectors[name][1]())
-            counts.assert_called_once()
-            distribution.assert_called_once()
-            source._history.dates = (NOW.date(), None)
-            for hour, minute in ((9, 15), (9, 27), (10, 0)):
-                clock.now.return_value = NOW.replace(hour=hour, minute=minute)
-                for name in ("breadth counts", "distribution"):
-                    update = collectors[name][1]()
+            for name in (
+                "index quotes",
+                "index funding",
+                "breadth counts",
+                "distribution",
+            ):
+                read = collectors[name][1]
+                clock.now.return_value = NOW.replace(hour=9, minute=15)
+                source._history.dates = (NOW.date() - timedelta(days=1), None)
+                self.assertIsNone(read())
+                source._history.dates = (NOW.date(), None)
+                for hour, minute in ((9, 15), (9, 27), (10, 0)):
+                    clock.now.return_value = NOW.replace(hour=hour, minute=minute)
+                    update = read()
                     assert update is not None
                     self.assertEqual(update.trade_date, NOW.date().isoformat())
-            clock.now.return_value = NOW.replace(hour=9, minute=15)
-            self.assertIsNone(collectors["index quotes"][1]())
-            quotes.assert_not_called()
-            clock.now.return_value = NOW.replace(hour=9, minute=25)
-            update = collectors["index quotes"][1]()
-            assert update is not None
-            self.assertEqual(update.trade_date, NOW.date().isoformat())
-            quotes.assert_called_once()
 
-    def test_index_auction_only_publishes_matched_quotes_and_waits_for_all(self):
+    def test_index_auction_uses_previous_close_only_for_zero_prices(self):
         source = EltdxSource()
         source._history.loaded.set()
         source._history.dates = (NOW.date(), None)
         rows = [
             SimpleNamespace(
-                full_code=symbol,
-                last_price=100,
-                pre_close_price=99,
-                open_price=0,
-                total_hand=0,
-            )
-            for symbol in ("sh000001", "sz399001", "sz399006", "sh000688")
+                full_code="sh000001", last_price=3628.82, pre_close_price=3629.10
+            ),
+            SimpleNamespace(
+                full_code="sz399001", last_price=0, pre_close_price=10684.36
+            ),
         ]
         client = SimpleNamespace(
             quotes=SimpleNamespace(get_snapshots=lambda *_a, **_kw: rows)
         )
         source._mainland["index quotes"] = cast(TdxClient, client)
         with patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock:
-            clock.now.return_value = NOW.replace(hour=9, minute=25)
-            read = source.collectors()["index quotes"][1]
-            pending = read()
-            assert pending is not None
-            self.assertTrue(pending._read_failed)
-            self.assertEqual(pending.index_quotes, [])
-            for row in rows[:2]:
-                row.open_price, row.total_hand = 100, 20
-            partial = read()
-            assert partial is not None
-            self.assertEqual(
-                [q.symbol for q in partial.index_quotes], ["sh000001", "sz399001"]
-            )
-            self.assertTrue(partial._read_failed)
-            for row in rows[2:]:
-                row.open_price, row.total_hand = 100, 20
-            complete = read()
-            assert complete is not None
-            self.assertFalse(complete._read_failed)
-            self.assertEqual(len(complete.index_quotes), 4)
+            clock.now.return_value = NOW.replace(hour=9, minute=15)
+            collectors = source.collectors()
+            interval, read = collectors["index quotes"]
+            self.assertEqual(interval, 5)
+            self.assertEqual(collectors["breadth counts"][0], 5)
+            update = read()
+            assert update is not None
+            sh, sz = update.index_quotes
+            self.assertEqual(sh.price, 3628.82)
+            assert sh.change is not None
+            self.assertAlmostEqual(sh.change, -0.28)
+            self.assertEqual((sz.price, sz.change_pct), (10684.36, 0))
+            clock.now.return_value = NOW.replace(hour=9, minute=25, second=15)
+            rows[1].last_price = 10753.41
+            update = read()
+            assert update is not None
+            self.assertEqual(update.index_quotes[1].price, 10753.41)
 
     def test_missing_market_history_sets_dependent_feed_statuses(self):
         for bars, status in ((None, "unavailable"), ([], "closed")):
@@ -179,7 +164,8 @@ class MarketFeedTests(unittest.TestCase):
             with self.assertLogs("ashboard.sources.clients"):
                 self.assertEqual(source._market_history().trade_date, "2026-12-11")
             clock.now.return_value = monday.replace(minute=30)
-            self.assertIsNone(source.collectors()["index funding"][1]())
+            with patch.object(source, "_index_funding", return_value=MarketUpdate()):
+                self.assertIsNone(source.collectors()["index funding"][1]())
             first = monday.replace(minute=31)
             clock.now.return_value = first
             bars.append(SimpleNamespace(time=first, amount=7, up_count=3, down_count=4))
@@ -457,7 +443,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertIsNone(index.change_pct)
             self.assertEqual(index.points, [])
             self.assertEqual(index.chart_state, "loading")
-            self.assertIsNone(source.collectors()["index funding"][1]())
             auction.reset_mock()
             bars.remove(placeholder)
             for minute in (25, 30):
@@ -500,7 +485,17 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 patch("ashboard.sources.eltdx.datetime", clock),
                 self.assertLogs("uvicorn.error", "INFO") as logs,
             ):
-                clock.now.return_value = opening - timedelta(seconds=30)
+                clock.now.return_value = opening - timedelta(seconds=31)
+
+                def snapshot():
+                    self.assertEqual(
+                        clock.now.return_value, opening - timedelta(seconds=31)
+                    )
+
+                async def advance(wait, timeout):
+                    wait.close()
+                    self.assertAlmostEqual(timeout, 1, delta=0.1)
+                    clock.now.return_value = opening - timedelta(seconds=30)
 
                 async def batches(symbols, deadline, *, stop):
                     self.assertAlmostEqual(
@@ -524,8 +519,16 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                             self.assertEqual(service.revision, 0)
                     stop.set()
 
-                with patch("ashboard.sources.eltdx.live_quotes", batches):
-                    await service._collect(stop, "index quotes", 1, self.fail)
+                with (
+                    patch("ashboard.sources.eltdx.live_quotes", batches),
+                    patch("ashboard.service.asyncio.wait_for", advance),
+                ):
+                    await service._collect(
+                        stop,
+                        "index quotes",
+                        source.collectors()["index quotes"][0],
+                        snapshot,
+                    )
             self.assertEqual(service.revision, 2)
             self.assertEqual(service.snapshot.indexes[0].price, 3103)
             self.assertEqual(sum("首次变价" in line for line in logs.output), 1)

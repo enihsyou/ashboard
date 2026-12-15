@@ -32,7 +32,6 @@ from ashboard.models import (
 from ashboard.schedule import (
     MAINLAND,
     SHANGHAI,
-    auction_snapshot_due,
     continuous_open,
     market_schedule,
 )
@@ -95,37 +94,8 @@ class EltdxSource:
         self._minute_bars = MinuteBars()
         self._anomaly_charts = AnomalyCharts()
 
-    def _hold_undated(self, now: datetime) -> bool:
-        # Neither the auction's old close nor a new quote belongs on the other day's snapshot.
-        if (
-            now.weekday() >= 5
-            or not MAINLAND.auction.start <= now.time() < MAINLAND.afternoon.end
-        ):
-            return False
-        return now.time() < MAINLAND.morning.start or self._history.dates[0] not in (
-            None,
-            now.date(),
-        )
-
     def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
-        def continuous(read: Callable[[], MarketUpdate | None]) -> MarketUpdate | None:
-            return None if self._hold_undated(datetime.now(SHANGHAI)) else read()
-
-        def index_quotes() -> MarketUpdate | None:
-            now = datetime.now(SHANGHAI)
-            if not auction_snapshot_due(now):
-                return continuous(self._index_quotes)
-            update = self._index_quotes()
-            if self._history.session_dates()[0] != now.date():
-                update = None
-            if update is None:
-                update = MarketUpdate()
-                update._read_failed = True
-            else:
-                update.trade_date = now.date().isoformat()
-            return update
-
-        def session_breadth(
+        def session_update(
             name: str, read: Callable[[], MarketUpdate | None]
         ) -> MarketUpdate | None:
             now = datetime.now(SHANGHAI)
@@ -140,20 +110,26 @@ class EltdxSource:
             return update
 
         return {
-            "index quotes": (1, index_quotes),
+            "index quotes": (
+                5,
+                partial(session_update, "index quotes", self._index_quotes),
+            ),
             "breadth counts": (
-                1,
-                partial(session_breadth, "breadth counts", self._breadth_counts),
+                5,
+                partial(session_update, "breadth counts", self._breadth_counts),
             ),
             "market history": (5, self._market_history),
             "index charts": (5, self._index_charts),
-            "index funding": (5, partial(continuous, self._index_funding)),
+            "index funding": (
+                5,
+                partial(session_update, "index funding", self._index_funding),
+            ),
             "Hong Kong": (30, self._hong_kong),
             "distribution": (
                 15,
-                partial(session_breadth, "distribution", self._distribution),
+                partial(session_update, "distribution", self._distribution),
             ),
-            "rankings": (5, partial(continuous, self._rankings)),
+            "rankings": (5, self._rankings),
             "anomalies": (2.5, self._anomalies),
             "funding": (20, self._funding),
             **{symbol: (30, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
@@ -187,7 +163,6 @@ class EltdxSource:
         quotes = domestic_quotes(
             self._mainland["index quotes"],
             market_feed(now),
-            matched_only=auction_snapshot_due(now),
         )
         if not quotes:
             return None
@@ -230,7 +205,7 @@ class EltdxSource:
                             )
                             changed = True
                             break
-                if now < opening or self._hold_undated(now):
+                if now < opening or self._history.dates[0] not in (None, now.date()):
                     yield None
                     continue
                 feed = market_feed(now)
@@ -407,14 +382,15 @@ class EltdxSource:
 
     def _rankings(self) -> MarketUpdate | None:
         trade_date, prior_date = self._history.session_dates()
+        now = datetime.now(SHANGHAI)
+        if market_schedule("rankings", now)[0] and trade_date != now.date():
+            return None
         if trade_date is not None and self._history.last_minute is None:
             return None
         client = self._mainland["rankings"]
         shares = self._shares.read(client, trade_date, prior_date)
         return MarketUpdate(
-            rankings=ranking(
-                self._mac["rankings"], client, shares, datetime.now(SHANGHAI)
-            )
+            rankings=ranking(self._mac["rankings"], client, shares, now)
         )
 
     def _anomalies(self) -> MarketUpdate | None:

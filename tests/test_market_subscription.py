@@ -2,11 +2,13 @@ import asyncio
 import json
 import unittest
 from collections.abc import Callable
+from datetime import datetime
 from threading import Event
 from unittest.mock import patch
 
 from ashboard.app import app, events
 from ashboard.models import BreadthCounts, MarketUpdate, Quote
+from ashboard.schedule import SHANGHAI
 from ashboard.service import MarketService
 
 
@@ -205,8 +207,9 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(market.close)
         with (
             patch("ashboard.app.market", market),
-            patch("ashboard.service.market_schedule", return_value=(True, 3600)),
+            patch("ashboard.service.datetime", wraps=datetime) as clock,
         ):
+            clock.now.return_value = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)
             _, disconnect = await self.connect()
             _, update = await asyncio.wait_for(market.after(0), 1)
             self.assertEqual(update.index_quotes, [quote])
