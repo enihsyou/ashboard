@@ -16,6 +16,8 @@ from ashboard.models import (
     MarketUpdate,
     PricePoint,
     Quote,
+    RankedQuote,
+    Rankings,
 )
 from ashboard.service import MarketService
 
@@ -31,6 +33,64 @@ class EmptySource:
 
 
 class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def test_rankings_keep_full_sides_on_restart_until_replaced_or_next_day(self):
+        day = datetime.now(SHANGHAI).date()
+        rows = [
+            RankedQuote(
+                symbol=f"sh{i:06}",
+                name=str(i),
+                market="沪",
+                currency="CNY",
+                speed_pct=5 - i,
+            )
+            for i in range(10)
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            first = MarketService(EmptySource(), "test", cache_dir=path)
+            await first._publish(
+                MarketUpdate(
+                    trade_date=day.isoformat(),
+                    rankings=Rankings(
+                        rising=rows[:5],
+                        falling=rows[5:],
+                        rising_state="ready",
+                        falling_state="ready",
+                    ),
+                )
+            )
+            await first.close()
+            service = MarketService(EmptySource(), "test", cache_dir=path)
+            await service._publish(MarketUpdate(rankings=Rankings()))
+            self.assertEqual(service.snapshot.rankings.rising, rows[:5])
+            self.assertEqual(service.snapshot.rankings.falling, rows[5:])
+
+            revision = service.revision
+            fresh = list(reversed(rows[5:]))
+            await service._publish(
+                MarketUpdate(
+                    rankings=Rankings(
+                        rising=rows[:2], falling=fresh, feed=Feed(status="live")
+                    )
+                )
+            )
+            _, delta = await service.after(revision)
+            self.assertEqual(delta.rankings, service.snapshot.rankings)
+            self.assertEqual(service.snapshot.rankings.rising, rows[:5])
+            self.assertEqual(service.snapshot.rankings.rising_state, "ready")
+            self.assertEqual(service.snapshot.rankings.falling, fresh)
+            self.assertEqual(service.snapshot.rankings.feed.status, "partial")
+
+            await service._publish(
+                MarketUpdate(
+                    trade_date=(day + timedelta(days=1)).isoformat(),
+                    rankings=Rankings(rising=rows[:2]),
+                )
+            )
+            self.assertEqual(service.snapshot.rankings.rising, rows[:2])
+            self.assertEqual(service.snapshot.rankings.falling, [])
+            await service.close()
+
     async def test_slow_disk_does_not_block_publication_or_lose_later_updates(self):
         day = datetime.now(SHANGHAI).date()
         writing, release = Event(), Event()
