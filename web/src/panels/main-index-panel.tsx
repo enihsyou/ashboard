@@ -82,7 +82,6 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, reviewing, poi
         reference={close ?? undefined}
         format={formatPrice}
         formatChange={change}
-        minAxisRadius={change ? 0 : undefined}
         baselineBars={momentum}
         bottomBars={hasBars ? {
           label: '成交额',

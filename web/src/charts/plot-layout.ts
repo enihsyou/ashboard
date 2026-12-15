@@ -1,3 +1,4 @@
+import type { PlotStyle } from "./plot-presets.ts";
 import {
   beijingTime, chartDomain, marketTimeLayout, timePositions, tradingSessions,
   type MarketTimeAxis, type TimedPoint, type TradingSession,
@@ -69,4 +70,41 @@ export function baselineScale(values: number[], above: number, below: number, fi
   // Fit both directions with one scale, using the space available on each side.
   if (fill === undefined) return Math.min(above, below) * 0.62 / Math.max(positive, negative);
   return fill / Math.max(positive / above, negative / below);
+}
+
+interface FrameInput {
+  axis: ReturnType<typeof plotTimeAxis>;
+  style: PlotStyle;
+  width: number;
+  height: number;
+  samples: number[];
+  reference?: number;
+  barValues: number[];
+  bottomValues: (number | null)[];
+}
+
+export function plotFrame({ axis, style, width, height, samples, reference, barValues, bottomValues }: FrameInput) {
+  const { left, top } = style;
+  const right = Math.max(left, width - style.right);
+  const plotEnd = Math.max(top + 1, height - style.bottom);
+  const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, style.volumeOverlay);
+  const bottom = plotEnd - stripHeight;
+
+  const pixelsPerMinute = (right - left) / Math.max(1, axis.to - axis.from);
+  const xPosition = (minute: number) => left + (minute - axis.from) * pixelsPerMinute;
+  const x = (index: number) => xPosition(axis.positions[index] ?? axis.from);
+  const domain = plotDomain(samples, reference, style.minAxisRadius, barValues.some(Boolean));
+  const [low, high] = domain;
+  const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
+
+  const barZero = barValues.length && reference !== undefined ? y(reference) : undefined;
+  const barScale = barZero === undefined ? 0 : baselineScale(barValues, barZero - top, bottom - barZero, style.baselineBarFill);
+  return {
+    right, bottom, plotEnd, xPosition, x, y,
+    ticks: style.timeLabels ? axis.ticks : [],
+    dividers: style.dividers ? axis.dividers : [],
+    gridValues: style.grid(domain, reference),
+    barZero, barScale, barWidth: Math.min(9, pixelsPerMinute * 0.92),
+    stripHeight, volumeScale,
+  };
 }
