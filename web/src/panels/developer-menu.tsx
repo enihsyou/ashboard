@@ -23,7 +23,7 @@ type Props = {
   onSend: (item: Simulation) => void
 }
 
-export function DeveloperMenu({ children, onSimulateMarket, ...props }: Props & { children: ReactNode; onSimulateMarket?: () => void }) {
+export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimulateMarket?: () => void }) {
   const [open, setOpen] = useState(false)
   return <>
     <button type="button" popoverTarget="developer-menu" aria-label="开发模式" title="开发模式">
@@ -42,7 +42,6 @@ export function DeveloperMenu({ children, onSimulateMarket, ...props }: Props & 
         <button type="button" popoverTarget="developer-menu" popoverTargetAction="hide" aria-label="关闭开发模式">×</button>
       </div>
       {open && <>
-        {children}
         {onSimulateMarket && <div className="clock-voice developer-action">
           <h3>分时模拟</h3>
           <button type="button" className="simulate-market" onClick={onSimulateMarket}>开始模拟</button>
