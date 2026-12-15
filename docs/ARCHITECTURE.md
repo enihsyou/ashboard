@@ -108,7 +108,7 @@ uv run uvicorn ashboard.app:app --port 8000
 
 ### 构建版本
 
-设置菜单从 `web/package.json` 读取版本号。Vite 在 Git 工作区中构建时会读取当前提交，显示为 `v0.1.3 (abc1234567)`。Docker 的默认构建上下文排除了 `.git`，直接构建时显示 `v0.1.3`。需要在镜像中追踪提交时，可以传入可选的构建参数。
+设置菜单从 `web/package.json` 读取版本号。Vite 在 Git 工作区中构建时会读取当前提交，显示为 `vX.Y.Z (abc1234567)`。Docker 的默认构建上下文排除了 `.git`，直接构建时显示 `vX.Y.Z`。需要在镜像中追踪提交时，可以传入可选的构建参数。
 
 ```sh
 docker build --build-arg ASHBOARD_GIT_COMMIT="$(git rev-parse HEAD)" -t ashboard .
@@ -116,14 +116,15 @@ docker build --build-arg ASHBOARD_GIT_COMMIT="$(git rev-parse HEAD)" -t ashboard
 
 ### 发布 GitHub Release
 
-同步 `pyproject.toml`、`uv.lock` 和 `web/package.json` 中的项目版本，在 `CHANGELOG.md` 添加对应的二级标题，例如 `## 0.1.4`。把这些更新与发布工作流一并纳入要发布的提交，再从该提交创建并推送 tag。
+同步 `pyproject.toml`、`uv.lock` 和 `web/package.json` 中的项目版本，在 `CHANGELOG.md` 添加对应的二级标题，例如 `## X.Y.Z`。把这些更新与发布工作流一并纳入要发布的提交，再从该提交创建并推送 tag。
 
 ```sh
-git tag -a v0.1.4 -m v0.1.4
-git push origin v0.1.4
+tag="v$(node -p "require('./web/package.json').version")"
+git tag -a "$tag" -m "$tag"
+git push origin "$tag"
 ```
 
-推送 `vX.Y.Z` 格式的 tag 后，[Release 工作流](../.github/workflows/release.yml) 会调用 [Checks 工作流](../.github/workflows/checks.yml) 验证该提交。检查通过后，Release 构建 `linux/amd64` 镜像并将其推送到 GHCR，例如 `ghcr.io/enihsyou/ashboard:v0.1.4`，然后用该版本的更新日志和镜像拉取命令发布 GitHub Release。
+推送 `vX.Y.Z` 格式的 tag 后，[Release 工作流](../.github/workflows/release.yml) 会调用 [Checks 工作流](../.github/workflows/checks.yml) 验证该提交。检查通过后，Release 构建 `linux/amd64` 镜像并将其推送到 GHCR，例如 `ghcr.io/enihsyou/ashboard:vX.Y.Z`，然后用该版本的更新日志和镜像拉取命令发布 GitHub Release。
 
 GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版本中 SemVer 最高的版本。补发旧版本时，仍可通过该版本的标签单独拉取镜像。
 
