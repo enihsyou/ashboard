@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Callable, Generator
 from contextlib import aclosing, contextmanager, suppress
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
@@ -13,8 +14,8 @@ from ashboard.cache import SnapshotCache
 from ashboard.increments import LatestChanges
 from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import (
+    MAINLAND_FEEDS,
     PREWARM,
-    PREWARM_FEEDS,
     SHANGHAI,
     continuous_open,
     market_schedule,
@@ -24,10 +25,18 @@ from ashboard.snapshot import merge_update
 log = logging.getLogger(__name__)
 
 
+@dataclass(frozen=True)
+class Collector:
+    interval: float
+    read: Callable[[], MarketUpdate | None]
+    stream: (
+        Callable[[asyncio.Event, float], AsyncGenerator[MarketUpdate | None, None]]
+        | None
+    ) = None
+
+
 class MarketSource(Protocol):
-    def collectors(
-        self,
-    ) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]: ...
+    def collectors(self) -> dict[str, Collector]: ...
 
     def release_client(self, name: str) -> None: ...
 
@@ -52,7 +61,7 @@ class _CollectionSchedule:
 
     def window(self, now: datetime, streaming: bool) -> tuple[bool, bool, float]:
         active, boundary = market_schedule(self.name, now, prewarm=True)
-        if self.name not in PREWARM_FEEDS or now.weekday() >= 5:
+        if self.name not in MAINLAND_FEEDS or now.weekday() >= 5:
             return active, False, boundary
         opening = continuous_open(now)
         warming = opening - PREWARM <= now < opening
@@ -92,16 +101,10 @@ class MarketService:
         cache_dir: Path | None = None,
         *,
         preconnect: Callable[[str], None] | None = None,
-        streams: dict[
-            str,
-            Callable[[asyncio.Event, float], AsyncGenerator[MarketUpdate | None, None]],
-        ]
-        | None = None,
     ) -> None:
         self.source = source
         self.index_order = index_order
         self._preconnect = preconnect
-        self._streams = streams or {}
         self._cache = SnapshotCache(cache_dir) if cache_dir is not None else None
         self.snapshot = (
             self._cache.load(source_name) if self._cache else None
@@ -173,8 +176,8 @@ class MarketService:
             stop = self._stop
             await asyncio.gather(
                 *(
-                    self._collect(stop, name, interval, read)
-                    for name, (interval, read) in self.source.collectors().items()
+                    self._collect(stop, name, collector)
+                    for name, collector in self.source.collectors().items()
                 )
             )
             if stop is self._stop:
@@ -184,19 +187,18 @@ class MarketService:
         self,
         stop: asyncio.Event,
         name: str,
-        interval: float,
-        read: Callable[[], MarketUpdate | None],
+        collector: Collector,
     ) -> None:
         loop = asyncio.get_running_loop()
         # Reconnecting during the same break reuses this feed's closing read.
         remaining = self._resume_at.get(name, 0) - loop.time()
         if name not in self._warming:
             await _wait_for_stop(stop, remaining)
-        schedule = _CollectionSchedule(name, interval)
+        schedule = _CollectionSchedule(name, collector.interval)
+        stream = collector.stream
         while not stop.is_set():
             started = loop.time()
             now = datetime.now(SHANGHAI)
-            stream = self._streams.get(name)
             active, warming, until_boundary = schedule.window(now, stream is not None)
             try:
                 # Before prewarm, the auction result only arrives via snapshots.
@@ -218,7 +220,7 @@ class MarketService:
                     await asyncio.to_thread(self._preconnect, name)
                     failed = False
                 else:
-                    update = await asyncio.to_thread(read)
+                    update = await asyncio.to_thread(collector.read)
                     await self._accept(name, update)
                     failed = update is not None and update._read_failed
                     if not active and not warming and not failed:
@@ -231,7 +233,7 @@ class MarketService:
                 break
             delay = schedule.delay(loop.time() - started, until_boundary, failed)
             # A wait longer than the polling interval spans a market break.
-            if delay > interval and not warming:
+            if delay > collector.interval and not warming:
                 await asyncio.to_thread(self.source.release_client, name)
             await _wait_for_stop(stop, delay)
 

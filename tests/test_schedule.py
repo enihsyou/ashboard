@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from ashboard.schedule import PREWARM_FEEDS, market_schedule
+from ashboard.schedule import MAINLAND_FEEDS, market_schedule
 
 
 class MarketScheduleTests(unittest.TestCase):
@@ -26,7 +26,7 @@ class MarketScheduleTests(unittest.TestCase):
 
     def test_opening_feeds_poll_through_the_auction_gap(self):
         now = datetime(2026, 12, 14, 9, 15, tzinfo=ZoneInfo("Asia/Shanghai"))
-        for name in PREWARM_FEEDS | {"distribution", "index funding"}:
+        for name in MAINLAND_FEEDS:
             for minute, duration in ((15, 8100), (25, 7500), (29, 7260), (30, 7200)):
                 self.assertEqual(
                     market_schedule(name, now.replace(minute=minute), prewarm=True),
@@ -38,13 +38,13 @@ class MarketScheduleTests(unittest.TestCase):
 
     def test_collector_wakes_for_connections_without_opening_the_market(self):
         now = datetime(2026, 12, 14, 12, 59, tzinfo=ZoneInfo("Asia/Shanghai"))
-        for name in PREWARM_FEEDS:
+        for name in MAINLAND_FEEDS:
             self.assertEqual(market_schedule(name, now, prewarm=True), (False, 30))
             self.assertEqual(
                 market_schedule(name, now.replace(second=30), prewarm=True), (False, 30)
             )
             self.assertEqual(market_schedule(name, now), (False, 60))
-        for name in ("distribution", "index funding", "alert quotes", "rankings"):
+        for name in ("stock quotes", "rankings"):
             self.assertEqual(market_schedule(name, now, prewarm=True), (False, 60))
         self.assertGreater(
             market_schedule("index quotes", now.replace(day=13), prewarm=True)[1], 3600

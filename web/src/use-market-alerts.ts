@@ -57,7 +57,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   useEffect(() => {
     prices.current = []
     if (!symbols) return
-    const stream = openApiStream('/api/alert-quotes?symbols=' + symbols, 'message')
+    const stream = openApiStream('/api/stock-quotes/events?symbols=' + symbols, 'message')
     stream.onmessage = event => {
       prices.current = JSON.parse(event.data) as Quote[]
       evaluate()

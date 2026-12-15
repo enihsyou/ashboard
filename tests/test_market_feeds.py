@@ -18,7 +18,7 @@ from ashboard.models import (
     PricePoint,
     Quote,
 )
-from ashboard.service import MarketService, apply_update
+from ashboard.service import Collector, MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.quotes import domestic_charts
@@ -63,7 +63,7 @@ class MarketFeedTests(unittest.TestCase):
                 "breadth counts",
                 "distribution",
             ):
-                read = collectors[name][1]
+                read = collectors[name].read
                 clock.now.return_value = NOW.replace(hour=9, minute=15)
                 source._history.dates = (NOW.date() - timedelta(days=1), None)
                 self.assertIsNone(read())
@@ -93,10 +93,10 @@ class MarketFeedTests(unittest.TestCase):
         with patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock:
             clock.now.return_value = NOW.replace(hour=9, minute=15)
             collectors = source.collectors()
-            interval, read = collectors["index quotes"]
-            self.assertEqual(interval, 5)
-            self.assertEqual(collectors["breadth counts"][0], 5)
-            update = read()
+            quotes = collectors["index quotes"]
+            self.assertEqual(quotes.interval, 5)
+            self.assertEqual(collectors["breadth counts"].interval, 5)
+            update = quotes.read()
             assert update is not None
             sh, sz = update.index_quotes
             self.assertEqual(sh.price, 3628.82)
@@ -105,7 +105,7 @@ class MarketFeedTests(unittest.TestCase):
             self.assertEqual((sz.price, sz.change_pct), (10684.36, 0))
             clock.now.return_value = NOW.replace(hour=9, minute=25, second=15)
             rows[1].last_price = 10753.41
-            update = read()
+            update = quotes.read()
             assert update is not None
             self.assertEqual(update.index_quotes[1].price, 10753.41)
 
@@ -165,7 +165,7 @@ class MarketFeedTests(unittest.TestCase):
                 self.assertEqual(source._market_history().trade_date, "2026-12-11")
             clock.now.return_value = monday.replace(minute=30)
             with patch.object(source, "_index_funding", return_value=MarketUpdate()):
-                self.assertIsNone(source.collectors()["index funding"][1]())
+                self.assertIsNone(source.collectors()["index funding"].read())
             first = monday.replace(minute=31)
             clock.now.return_value = first
             bars.append(SimpleNamespace(time=first, amount=7, up_count=3, down_count=4))
@@ -477,9 +477,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         for opening in (NOW.replace(hour=9, minute=30), NOW.replace(hour=13, minute=0)):
             source = EltdxSource()
             stop = asyncio.Event()
-            service = MarketService(
-                source, "test", streams={"index quotes": source.stream_index_quotes}
-            )
+            service = MarketService(source, "test")
             with (
                 patch("ashboard.service.datetime", wraps=datetime) as clock,
                 patch("ashboard.sources.eltdx.datetime", clock),
@@ -521,13 +519,13 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
 
                 with (
                     patch("ashboard.sources.eltdx.live_quotes", batches),
+                    patch.object(source, "_index_quotes", snapshot),
                     patch("ashboard.service.asyncio.wait_for", advance),
                 ):
                     await service._collect(
                         stop,
                         "index quotes",
-                        source.collectors()["index quotes"][0],
-                        snapshot,
+                        source.collectors()["index quotes"],
                     )
             self.assertEqual(service.revision, 2)
             self.assertEqual(service.snapshot.indexes[0].price, 3103)
@@ -556,7 +554,13 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         source = EltdxSource()
         service = MarketService(source, "test", preconnect=source.preconnect)
         opening = NOW.replace(hour=13, minute=0)
-        for name in ("index charts", "market history", "breadth counts"):
+        for name, use_tdx, use_mac in (
+            ("index charts", True, True),
+            ("market history", True, False),
+            ("breadth counts", True, False),
+            ("index funding", False, True),
+            ("distribution", False, True),
+        ):
             stop = asyncio.Event()
             with (
                 patch("ashboard.service.datetime", wraps=datetime) as clock,
@@ -569,8 +573,11 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     wait.close()
                     self.assertEqual(timeout, 30)
                     self.assertEqual(service.revision, 0)
-                    factory.return_value.connect.assert_called_once()
-                    factory.return_value.close.assert_not_called()
+                    for client, used in ((factory, use_tdx), (mac, use_mac)):
+                        self.assertEqual(
+                            client.return_value.connect.call_count, int(used)
+                        )
+                        client.return_value.close.assert_not_called()
                     clock.now.return_value = opening
 
                 def read():
@@ -578,10 +585,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     stop.set()
 
                 with patch("ashboard.service.asyncio.wait_for", wait_for_open):
-                    await service._collect(stop, name, 5, read)
-                factory.return_value.close.assert_called_once()
-                if name == "index charts":
-                    mac.return_value.connect.assert_called_once()
+                    await service._collect(stop, name, Collector(5, read))
+                self.assertEqual(factory.return_value.close.call_count, int(use_tdx))
+                self.assertEqual(mac.return_value.close.call_count, int(use_mac))
 
     async def test_failure_preserves_chart_for_a_lagging_subscriber(self):
         source = EltdxSource()
@@ -616,7 +622,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
 
         with patch("ashboard.service.market_schedule", return_value=(True, 3600)):
             await asyncio.wait_for(
-                service._collect(stop, "index charts", 0.01, read), timeout=2
+                service._collect(stop, "index charts", Collector(0.01, read)), timeout=2
             )
         revision, replay = await service.after(0)
         self.assertEqual(revision, 2)

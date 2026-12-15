@@ -35,6 +35,7 @@ from ashboard.schedule import (
     continuous_open,
     market_schedule,
 )
+from ashboard.service import Collector
 from ashboard.sources.anomaly_charts import AnomalyCharts
 from ashboard.sources.anomaly_quotes import (
     EXCHANGES,
@@ -94,7 +95,7 @@ class EltdxSource:
         self._minute_bars = MinuteBars()
         self._anomaly_charts = AnomalyCharts()
 
-    def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
+    def collectors(self) -> dict[str, Collector]:
         def session_update(
             name: str, read: Callable[[], MarketUpdate | None]
         ) -> MarketUpdate | None:
@@ -110,35 +111,41 @@ class EltdxSource:
             return update
 
         return {
-            "index quotes": (
+            "index quotes": Collector(
                 5,
                 partial(session_update, "index quotes", self._index_quotes),
+                stream=self.stream_index_quotes,
             ),
-            "breadth counts": (
+            "breadth counts": Collector(
                 5,
                 partial(session_update, "breadth counts", self._breadth_counts),
             ),
-            "market history": (5, self._market_history),
-            "index charts": (5, self._index_charts),
-            "index funding": (
+            "market history": Collector(5, self._market_history),
+            "index charts": Collector(5, self._index_charts),
+            "index funding": Collector(
                 5,
                 partial(session_update, "index funding", self._index_funding),
             ),
-            "Hong Kong": (30, self._hong_kong),
-            "distribution": (
+            "Hong Kong": Collector(30, self._hong_kong),
+            "distribution": Collector(
                 15,
                 partial(session_update, "distribution", self._distribution),
             ),
-            "rankings": (5, self._rankings),
-            "anomalies": (2.5, self._anomalies),
-            "funding": (20, self._funding),
-            **{symbol: (30, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
+            "rankings": Collector(5, self._rankings),
+            "anomalies": Collector(2.5, self._anomalies),
+            "funding": Collector(20, self._funding),
+            **{
+                symbol: Collector(30, partial(self._apac, symbol))
+                for symbol in APAC_SYMBOLS
+            },
         }
 
     def preconnect(self, name: str) -> None:
         started = monotonic()
-        self._mainland[name].connect()
-        if name == "index charts":
+        mac_only = name in {"index funding", "distribution"}
+        if not mac_only:
+            self._mainland[name].connect()
+        if mac_only or name == "index charts":
             self._mac[name].connect()
         log.info(
             "%s 预连接完成，时间 %s，耗时 %.3f 秒",
@@ -421,7 +428,7 @@ class EltdxSource:
         )
         return MarketUpdate(anomalies=anomalies)
 
-    def read_alert_quotes(self, symbols: list[str]) -> list[Quote]:
+    def read_stock_quotes(self, symbols: list[str]) -> list[Quote]:
         with tdx_client() as client:
             now = datetime.now(SHANGHAI)
             quotes = stock_quotes(
@@ -429,7 +436,7 @@ class EltdxSource:
             )
             return list(quotes.values())
 
-    async def stream_alert_quotes(
+    async def stream_stock_quotes(
         self, symbols: list[str], deadline: float
     ) -> AsyncGenerator[list[Quote], None]:
         async with aclosing(live_quotes(symbols, deadline)) as updates:

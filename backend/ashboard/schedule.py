@@ -34,6 +34,7 @@ MAINLAND = MainlandSessions(
     afternoon=TradingSession(time(13), time(15)),
 )
 HONG_KONG = (TradingSession(time(9, 30), time(12)), TradingSession(time(13), time(16)))
+
 MAINLAND_FEEDS = {
     "index quotes",
     "index charts",
@@ -42,7 +43,18 @@ MAINLAND_FEEDS = {
     "index funding",
     "distribution",
 }
-PREWARM_FEEDS = MAINLAND_FEEDS - {"index funding", "distribution"}
+"""从集合竞价开始采集、09:25–09:30 仍持续运行的 A 股任务。
+
+连续竞价前提前激活指数订阅或建立轮询连接，早盘已在轮询的任务沿用原连接。
+
+- index quotes：四只指数的点位、涨跌额和涨跌幅，盘前读快照，连续竞价时接收推送。
+- index charts：四只指数的分时曲线和成交额柱。
+- market history：大盘分钟线，供涨跌家数分时图、累计成交额及上日同期对比使用，也负责确认交易日。
+- breadth counts：沪深实时上涨、平盘、下跌家数。
+- index funding：指数面板的主力净额和主买净额。
+- distribution：涨跌家数面板的涨跌幅分布图、平均涨跌幅和中位数。
+"""
+
 PREWARM = timedelta(seconds=30)
 SESSIONS = {
     **dict.fromkeys(
@@ -60,6 +72,10 @@ SESSIONS = {
     "KS11": (TradingSession(time(8), time(14, 30)),),
     "TWII": (TradingSession(time(9), time(13, 30)),),
 }
+"""按采集任务名指定交易时段，未列出的任务沿用 A 股竞价、上午和下午三个独立时段。
+
+Hong Kong 对应恒生科技，N225、KS11、TWII 分别对应日经 225、韩国综合和台湾加权指数。
+"""
 
 
 def continuous_open(now: datetime) -> datetime:
@@ -101,7 +117,7 @@ def market_schedule(
 
     if (
         prewarm
-        and name in PREWARM_FEEDS
+        and name in MAINLAND_FEEDS
         and session == MAINLAND.afternoon
         and local < start - PREWARM
     ):

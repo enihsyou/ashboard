@@ -19,7 +19,7 @@ const endpointLabels: Record<string, string> = {
   'GET /api/etfs/{trade_date}': 'ETF 分时行情',
   'GET /api/review': '复盘日 K',
   'GET /api/review/{trade_date}': '复盘行情',
-  'GET /api/alert-quotes': '报警报价订阅',
+  'GET /api/stock-quotes/events': '个股报价订阅',
   'GET /api/alert-preview/{trade_date}/{symbol}': '报警预览',
   'GET /api/intraday/{symbol}': '分时走势',
   'GET /api/anomalies/{trade_date}/history': '历史异动',
@@ -30,7 +30,7 @@ const endpointLabels: Record<string, string> = {
 const streamEventLabels = {
   'GET /api/events · snapshot': '行情快照推送',
   'GET /api/events · update': '行情增量推送',
-  'GET /api/alert-quotes · message': '报警报价推送',
+  'GET /api/stock-quotes/events · message': '个股报价推送',
 }
 
 const cacheLabels = {

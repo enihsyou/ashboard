@@ -5,14 +5,14 @@ from unittest.mock import patch
 
 from ashboard.models import Feed, PricePoint, Quote
 from ashboard.schedule import SHANGHAI
-from ashboard.service import MarketService
+from ashboard.service import Collector, MarketService
 from ashboard.sources.eltdx import EltdxSource
 
 
 class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
     def test_both_sources_fail_after_live_quote(self):
         source = EltdxSource()
-        read = source.collectors()["N225"][1]
+        read = source.collectors()["N225"].read
         data = {
             "preClose": 100,
             "decimal": 2,
@@ -61,7 +61,7 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         final = original.model_copy(update={"price": 42000})
         source = EltdxSource()
         service = MarketService(source, "test")
-        read = source.collectors()["N225"][1]
+        read = source.collectors()["N225"].read
         responses = iter([original, failed, final])
 
         def upstream(_symbol):
@@ -77,7 +77,9 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             patch("ashboard.service.market_schedule", return_value=(False, 3600)),
         ):
             read()  # Populate the cache before the closed-session refresh fails.
-            task = asyncio.create_task(service._collect(stop, "N225", 0.01, read))
+            task = asyncio.create_task(
+                service._collect(stop, "N225", Collector(0.01, read))
+            )
             try:
                 _, update = await asyncio.wait_for(service.after(0), timeout=2)
                 self.assertEqual(update.apac, [original])
@@ -91,7 +93,7 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
     async def test_closed_failure_has_bounded_retries(self):
         source = EltdxSource()
         service = MarketService(source, "test")
-        read = source.collectors()["N225"][1]
+        read = source.collectors()["N225"].read
         stop = asyncio.Event()
         with (
             patch(
@@ -106,7 +108,9 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             ) as fetch,
             patch("ashboard.service.market_schedule", return_value=(False, 3600)),
         ):
-            task = asyncio.create_task(service._collect(stop, "N225", 0.01, read))
+            task = asyncio.create_task(
+                service._collect(stop, "N225", Collector(0.01, read))
+            )
             await asyncio.sleep(0.45)
             stop.set()
             await task

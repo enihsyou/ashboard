@@ -1,7 +1,6 @@
 import asyncio
 import json
 import unittest
-from collections.abc import Callable
 from datetime import datetime
 from threading import Event
 from unittest.mock import patch
@@ -9,7 +8,7 @@ from unittest.mock import patch
 from ashboard.app import app, events
 from ashboard.models import BreadthCounts, MarketUpdate, Quote
 from ashboard.schedule import SHANGHAI
-from ashboard.service import MarketService
+from ashboard.service import Collector, MarketService
 
 
 class SampleSource:
@@ -20,8 +19,10 @@ class SampleSource:
         self.release = Event()
         self.release.set()
 
-    def collectors(self) -> dict[str, tuple[float, Callable[[], MarketUpdate | None]]]:
-        return {"index quotes": (3600, self.read)}
+        self.collector = Collector(3600, self.read)
+
+    def collectors(self) -> dict[str, Collector]:
+        return {"index quotes": self.collector}
 
     def release_client(self, name):
         self.loop.call_soon_threadsafe(self.released.put_nowait, name)
@@ -203,7 +204,8 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             finally:
                 closed.set()
 
-        market = MarketService(self.source, "test", streams={"index quotes": updates})
+        self.source.collector = Collector(3600, self.source.read, stream=updates)
+        market = MarketService(self.source, "test")
         self.addAsyncCleanup(market.close)
         with (
             patch("ashboard.app.market", market),

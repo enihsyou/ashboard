@@ -85,8 +85,8 @@ def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
     ]
 
 
-@router.get("/alert-quotes", response_class=EventSourceResponse)
-async def alert_quotes(
+@router.get("/stock-quotes/events", response_class=EventSourceResponse)
+async def stock_quotes(
     symbols: Annotated[
         str, Query(max_length=7200, pattern=rf"^{STOCK_SYMBOL}(,{STOCK_SYMBOL})*$")
     ],
@@ -95,7 +95,7 @@ async def alert_quotes(
     loop = asyncio.get_running_loop()
     while True:
         now = datetime.now(SHANGHAI)
-        active, boundary = market_schedule("alert quotes", now)
+        active, boundary = market_schedule("stock quotes", now)
         if (
             active
             and market.snapshot.phase == "open"
@@ -103,18 +103,18 @@ async def alert_quotes(
         ):
             try:
                 async with aclosing(
-                    source.stream_alert_quotes(codes, loop.time() + boundary)
+                    source.stream_stock_quotes(codes, loop.time() + boundary)
                 ) as updates:
                     async for quotes in updates:
                         if quotes:
                             yield ServerSentEvent(data=quotes)
             except (EltdxError, OSError) as error:
                 logging.getLogger(__name__).warning(
-                    "eltdx alert quotes unavailable: %s", error
+                    "eltdx stock quotes unavailable: %s", error
                 )
             else:
                 continue
-            active, boundary = market_schedule("alert quotes", datetime.now(SHANGHAI))
+            active, boundary = market_schedule("stock quotes", datetime.now(SHANGHAI))
         await asyncio.sleep(min(15, boundary) if active else boundary)
 
 
@@ -150,7 +150,7 @@ async def stock_chart(
 @router.get("/alert-preview/{trade_date}/{symbol}")
 async def alert_preview(trade_date: date, symbol: str, response: Response) -> Quote:
     points = await stock_points(trade_date, symbol, response)
-    quotes = await asyncio.to_thread(source.read_alert_quotes, [symbol])
+    quotes = await asyncio.to_thread(source.read_stock_quotes, [symbol])
     quote = (
         quotes[0]
         if quotes

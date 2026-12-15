@@ -13,7 +13,7 @@ test('counts requests, SSE reconnections and incoming events independently', asy
   await fetchApi('/api/intraday/sh600000?date=2026-12-10')
   await fetchApi('/api/intraday/sz000001?date=2026-12-11')
   await fetchApi('/api/speech', { method: 'POST' })
-  const quotes = openApiStream('/api/alert-quotes?symbols=sh600000', 'message')
+  const quotes = openApiStream('/api/stock-quotes/events?symbols=sh600000', 'message')
   const market = openApiStream('/api/events', 'snapshot', 'update')
   quotes.dispatchEvent(new Event('open'))
   quotes.dispatchEvent(new Event('error'))
@@ -24,10 +24,10 @@ test('counts requests, SSE reconnections and incoming events independently', asy
   market.dispatchEvent(new MessageEvent('update'))
   assert.equal(getDiagnostics().page.requests['GET /api/intraday/{symbol}'], 2)
   assert.equal(getDiagnostics().page.requests['POST /api/speech'], 1)
-  assert.equal(getDiagnostics().page.requests['GET /api/alert-quotes'], 2)
+  assert.equal(getDiagnostics().page.requests['GET /api/stock-quotes/events'], 2)
   assert.equal(getDiagnostics().page.requests['GET /api/events'], 1)
   assert.deepEqual(getDiagnostics().page.streamEvents, {
-    'GET /api/alert-quotes · message': 1,
+    'GET /api/stock-quotes/events · message': 1,
     'GET /api/events · snapshot': 1,
     'GET /api/events · update': 2,
   })

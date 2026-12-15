@@ -104,7 +104,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     if (live && codes !== symbols) {
       symbols = codes
       stream?.close()
-      stream = openApiStream('/api/alert-quotes?symbols=' + symbols, 'message')
+      stream = openApiStream('/api/stock-quotes/events?symbols=' + symbols, 'message')
       stream.onmessage = receive
     }
     draw()

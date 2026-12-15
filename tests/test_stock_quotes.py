@@ -13,8 +13,8 @@ from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.live_quotes import live_quotes
 
 
-class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
-    async def test_alert_stream_forwards_quotes_and_closes_subscription(self):
+class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
+    async def test_stock_stream_forwards_quotes_and_closes_subscription(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
         current = MarketSnapshot(
             source="test", generated_at=now, phase="open", trade_date="2026-12-11"
@@ -35,10 +35,10 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(dashboard.source, "stream_alert_quotes", updates),
+            patch.object(dashboard.source, "stream_stock_quotes", updates),
         ):
             clock.now.return_value = now
-            stream = dashboard.alert_quotes("sz000001,sh600000")
+            stream = dashboard.stock_quotes("sz000001,sh600000")
             self.assertEqual((await anext(stream)).data, [quote])
             await stream.aclose()
             self.assertTrue(closed)
@@ -51,12 +51,12 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(dashboard.source, "stream_alert_quotes") as read,
+            patch.object(dashboard.source, "stream_stock_quotes") as read,
             patch.object(dashboard.asyncio, "sleep", side_effect=TimeoutError) as sleep,
         ):
             clock.now.return_value = now
             with self.assertRaises(TimeoutError):
-                await anext(dashboard.alert_quotes("sz000001"))
+                await anext(dashboard.stock_quotes("sz000001"))
             read.assert_not_called()
             sleep.assert_awaited_once_with(3600)
 
@@ -86,7 +86,7 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard.source, "read_anomaly_chart", return_value=points),
             patch.object(
-                dashboard.source, "read_alert_quotes", side_effect=[[quote], []]
+                dashboard.source, "read_stock_quotes", side_effect=[[quote], []]
             ),
         ):
             result = await dashboard.alert_preview(day, quote.symbol, Response())
@@ -132,7 +132,7 @@ class AlertQuoteTests(unittest.IsolatedAsyncioTestCase):
         ):
             snapshots = factory.return_value.__enter__.return_value.quotes.get_snapshots
             snapshots.side_effect = [TimeoutError(), [row]]
-            quotes = EltdxSource().read_alert_quotes(symbols)
+            quotes = EltdxSource().read_stock_quotes(symbols)
         self.assertEqual(
             [len(call.args[0]) for call in snapshots.call_args_list], [80, 1]
         )
