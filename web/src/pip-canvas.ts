@@ -3,10 +3,14 @@ import type { Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
 import { formatDelta, formatPrice } from './presentation.ts'
 import type { pipPages } from './pip-pages'
+import { minuteOfDay, tradingMinute, tradingSessions } from './charts/geometry.ts'
 
 const width = 390
 const rowHeight = 36
 const scale = 3
+const flashHold = 1000
+const flashFadeOut = 272
+const flashDuration = flashHold + flashFadeOut
 
 export type PipScheme = 'light' | 'dark'
 const palettes = {
@@ -14,14 +18,20 @@ const palettes = {
   dark: { surface: '#191b1f', ink: '#edeff2', rule: '#30343b', baseline: '#626975', up: '#ff777e', down: '#56cd98' },
 }
 
-function sparkline(ctx: CanvasRenderingContext2D, quote: Quote, y: number, baseline: string) {
+function sparkline(ctx: CanvasRenderingContext2D, quote: Quote, y: number, baseline: string, day?: string) {
   const x = 94
   const span = 86
   const base = quote.previous_close
   if (!base || !quote.points.length) return
-  const prices = quote.points.map(point => point.price)
-  if (quote.price != null) prices.push(quote.price)
-  const range = Math.max(.01, ...prices.map(price => Math.abs(price - base)))
+  const points = quote.points.map(({ time, price }) => ({ time, price }))
+  const asOf = quote.feed.as_of
+  const time = asOf?.slice(11, 16)
+  if (day && asOf?.slice(0, 10) === day && time && time >= points.at(-1)!.time && quote.price != null) {
+    if (time === points.at(-1)!.time) points[points.length - 1] = { time, price: quote.price }
+    else points.push({ time, price: quote.price })
+  }
+  const range = Math.max(.01, ...points.map(({ price }) => Math.abs(price - base)))
+  const { duration } = tradingSessions.mainland
   ctx.lineWidth = 1
   ctx.strokeStyle = baseline
   ctx.setLineDash([2, 2])
@@ -33,8 +43,15 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: Quote, y: number, basel
   ctx.lineWidth = 1.5
   ctx.strokeStyle = ctx.fillStyle
   ctx.beginPath()
-  prices.forEach((price, i) => ctx.lineTo(x + span * i / Math.max(1, prices.length - 1), y - 11 * (price - base) / range))
-  ctx.stroke()
+  for (const { time, price } of points) {
+    const position = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
+    const px = x + span * position / duration
+    const py = y - 11 * (price - base) / range
+    if (points.length === 1) ctx.arc(px, py, 1, 0, 2 * Math.PI)
+    else ctx.lineTo(px, py)
+  }
+  if (points.length === 1) ctx.fill()
+  else ctx.stroke()
 }
 
 export type PipRoll = { before: Quote; start: number }
@@ -87,7 +104,7 @@ export function sizePipCanvas(canvas: HTMLCanvasElement, { pinned, pages }: Retu
 
 export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pipPages>,
   quotes: Map<string, Quote>, index: number, scheme: PipScheme, progress = 0,
-  rolls?: Map<string, PipRoll>, now = performance.now()) {
+  rolls?: Map<string, PipRoll>, day?: string, now = performance.now()) {
   const palette = palettes[scheme]
   const { pinned, pages } = layout
   let animating = false
@@ -110,6 +127,20 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       const y = 2 + (start + i + .5) * rowHeight
       const q = quotes.get(symbol)
       const color = !q?.change ? palette.ink : q.change > 0 ? palette.up : palette.down
+      const roll = rolls?.get(symbol)
+      const before = roll?.before
+      const elapsed = roll ? now - roll.start : 0
+      const direction = q?.price != null && before?.price != null ? Math.sign(q.price - before.price) : 0
+      const flashing = direction !== 0 && elapsed < flashDuration
+      if (flashing) {
+        const gradient = ctx.createLinearGradient(0, 0, width, 0)
+        gradient.addColorStop(0, 'transparent')
+        gradient.addColorStop(1, direction > 0 ? palette.up : palette.down)
+        ctx.fillStyle = gradient
+        ctx.globalAlpha = .16 * Math.min(1, (flashDuration - elapsed) / flashFadeOut)
+        ctx.fillRect(0, y - rowHeight / 2 + 1, width, rowHeight - 1)
+        ctx.globalAlpha = 1
+      }
       ctx.textAlign = 'left'
       ctx.fillStyle = palette.ink
       ctx.fillText(name, 10, y, 78)
@@ -117,18 +148,14 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       ctx.textAlign = 'right'
       ctx.fillStyle = color
       const price = formatPrice(q?.price)
-      const roll = rolls?.get(symbol)
-      const before = roll?.before
-      const elapsed = roll ? now - roll.start : 0
-      const direction = q?.price != null && before?.price != null ? Math.sign(q.price - before.price) : 0
       const priceMoving = drawNumber(ctx, price, formatPrice(before?.price), 248, y, 60, direction, elapsed)
-      if (q) sparkline(ctx, q, y, palette.baseline)
+      if (q) sparkline(ctx, q, y, palette.baseline, day)
 
       const pctMoving = drawNumber(ctx, formatDelta(q?.change_pct, '%'), formatDelta(before?.change_pct, '%'),
         318, y, 62, direction, elapsed)
       const deltaMoving = drawNumber(ctx, formatDelta(q?.change), formatDelta(before?.change),
         380, y, 54, direction, elapsed)
-      if (priceMoving || pctMoving || deltaMoving) animating = true
+      if (flashing || priceMoving || pctMoving || deltaMoving) animating = true
       else rolls?.delete(symbol)
     })
     ctx.restore()

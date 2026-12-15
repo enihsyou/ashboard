@@ -37,7 +37,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
         prepare()
       }
     }
-    const moving = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, now)
+    const moving = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, live ? day : undefined, now)
     if (moving || slideStart != null) frame = window.setTimeout(draw, 16)
   }
 
@@ -76,12 +76,15 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
 
   function receive(event: MessageEvent) {
     const { pinned, pages } = layout
+    const incoming = slideStart == null ? [] : pages[(index + 1) % pages.length]!
     for (const quote of JSON.parse(event.data) as Quote[]) {
       const old = quotes.get(quote.symbol)
       quotes.set(quote.symbol, { ...quote, points: old?.points ?? [] })
       if (old?.price === quote.price && old?.change === quote.change && old?.change_pct === quote.change_pct) continue
-      if (!pinned.some(s => s.symbol === quote.symbol) && !pages[index]!.some(s => s.symbol === quote.symbol)) continue
-      if (old && old.price !== quote.price && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!pinned.some(s => s.symbol === quote.symbol) && !pages[index]!.some(s => s.symbol === quote.symbol)
+        && !incoming.some(s => s.symbol === quote.symbol)) continue
+      if (old?.price != null && quote.price != null && old.price !== quote.price
+        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
         rolls.set(quote.symbol, { before: old, start: performance.now() })
       }
       invalidate()
