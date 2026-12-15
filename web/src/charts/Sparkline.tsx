@@ -8,7 +8,7 @@ interface SparklineProps {
   chartState?: LoadState;
   previousClose?: number | null;
   label: string;
-  preset: "spark" | "compact" | "overseas";
+  preset: "spark" | "compact";
   session?: TradingSession;
   timeAxis?: MarketTimeAxis;
 }

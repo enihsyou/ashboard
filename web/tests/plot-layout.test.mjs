@@ -1,12 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { plotStyle } from '../src/charts/plot-presets.ts'
-import { baselineScale, plotDomain, plotFrame, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
+import { plotPresets } from '../src/charts/plot-presets.ts'
+import { plotFrame, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
 
 test('an explicit overseas axis takes priority and aligns overnight quotes after midnight', () => {
   const axis = plotTimeAxis([], 200, 'mainland', {
     sessions: [[1380, 1440], [1470, 1530]], minutes: [30, 90],
   })
+  const spark = frame('spark', { axis })
+  assert.deepEqual(spark.ticks, axis.ticks)
+  assert.match(spark.className, /charts-timed-spark/)
+  assert.equal(spark.plotEnd, 86)
+  assert.deepEqual(frame('compact', { axis }).ticks, [])
+  assert.equal(frame('full', { axis }).plotEnd, 80)
   assert.deepEqual(axis.positions, [60, 120])
   assert.deepEqual(axis.dividers, [60])
   assert.deepEqual(axis.ticks, [{ minute: 0, time: '23:00' }, { minute: 120, time: '01:30' }])
@@ -22,76 +28,142 @@ test('narrow Hong Kong charts keep the lunch gap collapsed even without a lunch 
 
 test('free time axes use the first and last observation across midnight', () => {
   const axis = plotTimeAxis([{ time: '23:59' }, { time: '00:01' }], 200)
+  assert.deepEqual(frame('spark', { axis }).ticks, [])
   assert.deepEqual([axis.from, axis.to], [1439, 1441])
 })
 
-test('centered prices and asymmetric baseline bars reserve different space', () => {
-  assert.deepEqual(plotDomain([100, 102], 100, 5, true), [95, 105])
-  const [low, high] = plotDomain([100, 110], 100, undefined, true)
-  assert.ok(Math.abs((100 - low) / (high - low) - 0.25) < 1e-9)
-  assert.equal(baselineScale([10, -5], 80, 20, 1), 4)
-  assert.equal(baselineScale([0], 80, 20), 0)
-})
+function frame(preset, overrides = {}) {
+  const axis = plotTimeAxis([], 200, 'mainland')
+  return plotFrame({
+    axis,
+    style: plotPresets[preset],
+    width: 200, height: 100, samples: [0, 0.1], reference: 0,
+    barValues: [], bottomValues: [], ...overrides,
+  })
+}
 
-test('volume overlays preserve price height while a separate strip reserves space only for data', () => {
-  assert.deepEqual(volumeLayout([null, 0], 100), { stripHeight: 0, scale: 0 })
-  assert.deepEqual(volumeLayout([10], 100, 0.4), { stripHeight: 0, scale: 4 })
-  assert.deepEqual(volumeLayout([10], 100), { stripHeight: 22, scale: 1.8 })
-})
-
-test('sparklines share zero vertical insets and only compact rows omit the lunch divider', () => {
-  const spark = plotStyle('spark', 200, false)
-  const compact = plotStyle('compact', 100, false)
-  for (const style of [spark, compact]) {
-    assert.deepEqual([style.top, style.bottom, style.timeLabels], [0, 0, false])
-    assert.deepEqual(style.grid([-1, 1], 0), [0])
-    assert.deepEqual(style.grid([-1, 1]), [])
+test('charts without a reference extend the domain by 8% of the span at each end', () => {
+  for (const preset of ['full', 'spark', 'compact']) {
+    const plot = frame(preset, { reference: undefined, samples: [100, 200] })
+    assert.ok(Math.abs(plot.y(208) / plot.bottom) < 1e-9)
+    assert.ok(Math.abs(plot.y(92) / plot.bottom - 1) < 1e-9)
+    assert.deepEqual(plot.gridValues, preset === 'full' ? [208, 150, 92] : [])
   }
-  assert.equal(spark.dividers, true)
-  assert.equal(compact.dividers, false)
+  assert.equal(frame('spark', { samples: [0] }).y(0), 50)
 })
 
-test('overseas time labels reserve space only with a valid session', () => {
-  const timed = plotStyle('overseas', 200, true)
-  assert.equal(timed.timeLabels, true)
-  assert.equal(timed.bottom, 14)
-  assert.deepEqual(plotStyle('overseas', 200, false), plotStyle('spark', 200, false))
-})
-
-test('index price and percentage axes appear together at 210px with a previous close', () => {
-  const wide = plotStyle('index', 210, false, String)
-  assert.deepEqual([wide.left, wide.right, wide.top, wide.formatChange], [55, 49, 10, String])
-  assert.equal(plotStyle('index', 209, false, String).formatChange, undefined)
-  assert.equal(plotStyle('index', 210, false).formatChange, undefined)
-})
-
-test('narrow index charts keep prices centered while ETF detail overlays volume', () => {
-  const input = {
-    axis: plotTimeAxis([{ time: '09:30' }], 200, 'mainland'),
-    width: 200, height: 100, samples: [100, 110], reference: 100,
-    barValues: [], bottomValues: [10],
+test('zero axes include zero before padding each excursion by 8% without active bars', () => {
+  for (const [samples, low, high] of [
+    [[-800, -100], -864, 64],
+    [[100, 800], -64, 864],
+    [[-200, 600], -216, 648],
+    [[0, 0.1], -0.008, 0.108],
+  ]) {
+    const plot = frame('full', { samples, barValues: [0] })
+    assert.ok(Math.abs(plot.y(high) - plot.top) < 1e-9)
+    assert.ok(Math.abs(plot.y(low) - plot.bottom) < 1e-9)
+    assert.equal(plot.barScale, 0)
   }
-  const index = plotFrame({ ...input, style: plotStyle('index', 200, false, String) })
-  assert.equal(index.y(100), (6 + index.bottom) / 2)
-  assert.ok(index.stripHeight > 0)
-  const etf = plotFrame({ ...input, style: plotStyle('etfDetail', 200, false) })
-  assert.equal(etf.bottom, 100)
-  assert.equal(etf.volumeScale, 6)
-  assert.deepEqual(etf.ticks, [])
 })
 
-test('turnover units select the scale without changing time labels or the plot area', () => {
-  const input = {
-    axis: plotTimeAxis([], 300, 'mainland'),
-    width: 300, height: 100, samples: [0, 0.1], reference: 0,
-    barValues: [1], bottomValues: [],
+test('turnover amounts move zero only as far as needed for the difference bars', () => {
+  for (const barValues of [[-1380, -1600], [1380, 1600], [-1600, 30]]) {
+    const plot = frame('full', {
+      height: 594, samples: [0, 13500, 14880], barValues,
+    })
+    assert.equal(plot.bottom, 574)
+    assert.ok(Math.abs(plot.barZero / plot.bottom - (barValues[0] < 0 ? 0.67 : 0.75)) < 1e-9)
+    assert.ok(Math.abs(1600 * plot.barScale - 189.42) < 1e-9)
   }
-  const amount = plotFrame({ ...input, style: plotStyle('turnover', 300, false) })
-  const percent = plotFrame({ ...input, style: plotStyle('turnoverPercent', 300, false) })
-  assert.equal(amount.bottom, 98)
-  assert.equal(percent.bottom, amount.bottom)
-  assert.deepEqual(amount.ticks, [])
-  assert.deepEqual(percent.ticks, [])
-  assert.deepEqual(percent.gridValues, [1, 0, -1])
-  assert.notDeepEqual(amount.gridValues, percent.gridValues)
+})
+
+test('turnover percentages adapt zero to one-sided changes and keep the largest bar at 33%', () => {
+  for (const sign of [-1, 1]) {
+    const plot = frame('full', {
+      height: 594, samples: [sign, sign * 8], barValues: [sign * 1600, sign * 30],
+    })
+    const fraction = sign < 0 ? 0.25 : 0.75
+    assert.ok(Math.abs(plot.barZero / plot.bottom - fraction) < 1e-9)
+    assert.ok(Math.abs(1600 * plot.barScale - 189.42) < 1e-9)
+  }
+})
+
+test('fund flow reserves a quarter above zero and scales both directions to the largest bar', () => {
+  const plot = frame('full', { height: 354, samples: [-800, -100], barValues: [75, -143, 20] })
+  assert.equal(plot.bottom, 334)
+  assert.ok(Math.abs(plot.barZero - 83.5) < 1e-9)
+  assert.equal(plot.barZero, plot.y(0))
+  assert.equal(plot.gridValues[1], 0)
+  assert.equal(plot.gridValues[2], -864)
+  assert.equal(Math.round(75 * plot.barScale), 58)
+  assert.equal(Math.round(143 * plot.barScale), 110)
+})
+
+test('adaptive zero keeps the largest bar at 33% and both directions inside the plot', () => {
+  for (const sign of [1, -1]) {
+    for (const [up, down] of [[10, 5], [10, 0], [0, 10], [5, 5]]) {
+      const plot = frame('full', {
+        samples: [sign * 800, sign * 100], barValues: [up, -down], bottomValues: [20],
+      })
+      const height = plot.bottom - plot.top
+      assert.ok(Math.abs(Math.max(up, down) * plot.barScale / height - 0.33) < 1e-9)
+      assert.ok(plot.barZero - up * plot.barScale >= plot.top - 1e-9)
+      assert.ok(plot.barZero + down * plot.barScale <= plot.bottom + 1e-9)
+      assert.ok(plot.barZero >= height * 0.25 - 1e-9 && plot.barZero <= height * 0.75 + 1e-9)
+    }
+  }
+})
+
+test('momentum uses 33% of the price area excluding labels and the volume strip', () => {
+  const plot = frame('full', {
+    width: 320, height: 390, samples: [100, 110], reference: 100,
+    formatChange: String, barValues: [10], bottomValues: [20],
+  })
+  assert.equal(plot.bottom - plot.top, 300)
+  assert.ok(Math.abs(plot.barZero - (plot.top + 225)) < 1e-9)
+  assert.equal(10 * plot.barScale, 99)
+})
+
+test('large charts reserve a volume strip only for data and sparklines overlay volume', () => {
+  assert.deepEqual(volumeLayout([null, 0], 100, 'strip'), { stripHeight: 0, scale: 0 })
+  const large = frame('full', { bottomValues: [10], reference: undefined })
+  assert.ok(large.stripHeight > 0)
+  assert.equal(large.y(large.gridValues[0]), large.top)
+  assert.equal(large.y(large.gridValues[2]), large.bottom)
+  const spark = frame('spark', { bottomValues: [10] })
+  assert.equal(spark.bottom, 100)
+  assert.equal(spark.volumeScale, 6)
+})
+
+test('time labels follow the available session and chart size', () => {
+  assert.equal(frame('full').ticks.length, 3)
+  assert.deepEqual(frame('spark').ticks, [])
+  assert.deepEqual(frame('spark').dividers, [120])
+  assert.deepEqual(frame('compact').dividers, [])
+  assert.deepEqual(frame('compact', { reference: undefined }).gridValues, [])
+})
+
+test('price axes follow the previous close and asymmetric prices regardless of label space', () => {
+  for (const width of [209, 210]) {
+    const plot = frame('full', { width, formatChange: String, samples: [95, 110], reference: 100, bottomValues: [20] })
+    assert.deepEqual(plot.gridValues, [110.8, 100, 94.6])
+    assert.ok(Math.abs(plot.y(100) - plot.top - (plot.bottom - plot.top) * 2 / 3) < 1e-9)
+    assert.equal(plot.formatChange, width === 210 ? String : undefined)
+  }
+})
+
+test('one-sided prices keep yesterday’s close inside the frame with and without momentum', () => {
+  for (const sign of [1, -1]) {
+    const samples = [4000 + sign * 50, 4000 + sign * 20]
+    const price = frame('full', { reference: 4000, samples })
+    assert.deepEqual(price.gridValues, sign > 0 ? [4054, 4000, 3996] : [4004, 4000, 3946])
+    const bars = frame('full', { reference: 4000, samples, barValues: [-sign * 10] })
+    const end = bars.barZero + sign * 10 * bars.barScale
+    assert.ok(Math.abs(end - (sign > 0 ? bars.bottom : bars.top)) < 1e-9)
+  }
+})
+
+test('mixed turnover percentages use both extremes without forcing symmetry', () => {
+  const plot = frame('full', { samples: [-5, 2], barValues: [-500, 200] })
+  assert.deepEqual(plot.gridValues, [2.16, 0, -5.4])
 })
