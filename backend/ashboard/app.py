@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.staticfiles import StaticFiles
 
-from ashboard.api import charts, stocks
+from ashboard.api import charts, stocks, transfer
 from ashboard.api.shared import market, source
 from ashboard.cache import CACHE_DIR
 from ashboard.intraday import notification, summary
@@ -64,6 +64,7 @@ app = FastAPI(title="A 股行情看板", version=version("ashboard"), lifespan=l
 app.include_router(speech_router)
 app.include_router(charts.router)
 app.include_router(stocks.router)
+app.include_router(transfer.router)
 
 
 @app.get("/api/snapshot", response_model=MarketSnapshot)
