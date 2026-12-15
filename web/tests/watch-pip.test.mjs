@@ -22,8 +22,19 @@ function recordingCanvas() {
   const strokes = []
   const backgrounds = []
   const baselines = []
+  const flashes = []
   const context = {
-    setTransform() {}, fillRect(x) { if (!x) backgrounds.push(this.fillStyle) }, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, scale() {},
+    setTransform() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, scale() {},
+    createLinearGradient(...axis) {
+      return { axis, stops: [], addColorStop(...stop) { this.stops.push(stop) } }
+    },
+    fillRect(x, y, width, height) {
+      if (typeof this.fillStyle === 'object') {
+        const { axis, stops } = this.fillStyle
+        flashes.push({ axis, stops, rect: [x, y, width, height], alpha: this.globalAlpha })
+      }
+      else if (!x) backgrounds.push(this.fillStyle)
+    },
     setLineDash(dash) { this.dash = dash },
     moveTo(x) { baselines.push([x]) },
     lineTo(x) { if (this.dash.length) baselines.at(-1).push(x) },
@@ -33,7 +44,7 @@ function recordingCanvas() {
     fillText(text, x, y) { labels.push([text, this.x + x, y]) },
   }
   const canvas = { getContext: () => context }
-  return { canvas, labels, strokes, baselines, backgrounds }
+  return { canvas, labels, strokes, baselines, backgrounds, flashes }
 }
 
 test('short final pages retain the same video height and only rotating rows move during a slide', () => {
@@ -70,7 +81,7 @@ test('long names and four-digit prices leave the chart and numeric columns align
   const { canvas, labels, baselines } = recordingCanvas()
   const layout = pipPages([{ symbol: 'A', name: '平安银行' }, { symbol: 'B', name: '中证新能源产业ETF' }],
     { limit: 4, slots: {} })
-  const quote = { previous_close: 10, points: [{ price: 10 }] }
+  const quote = { previous_close: 10, feed: {}, points: [{ time: '09:30', price: 10 }, { time: '10:00', price: 10 }] }
   drawPip(canvas, layout, new Map([
     ['A', { ...quote, price: 9.99 }],
     ['B', { ...quote, price: 1234.56 }],
@@ -82,7 +93,7 @@ test('long names and four-digit prices leave the chart and numeric columns align
 test('each mini chart has a fine dashed close and a heavier red or green price line', () => {
   const { canvas, strokes } = recordingCanvas()
   const layout = pipPages(stocks.slice(0, 2), { limit: 4, slots: {} })
-  const quote = { previous_close: 10, points: [{ price: 10 }] }
+  const quote = { previous_close: 10, feed: {}, points: [{ time: '09:30', price: 10 }, { time: '10:00', price: 10 }] }
   drawPip(canvas, layout, new Map([
     ['A', { ...quote, price: 11, change: 1 }],
     ['B', { ...quote, price: 9, change: -1 }],
@@ -136,19 +147,31 @@ test('a late preview preserves the live price and closing cancels queued redraws
   assert.equal(labels.at(-3)[0], '11.00')
 })
 
-test('only changed digits move vertically, in the direction of the price', () => {
+test('price changes roll only changed digits and briefly tint the full row in the tick direction', () => {
   const layout = pipPages(stocks.slice(0, 1), { limit: 1, slots: {} })
   for (const direction of [-1, 1]) {
-    const { canvas, labels } = recordingCanvas()
+    const { canvas, labels, flashes } = recordingCanvas()
     const before = { price: 10.12, points: [] }
-    const quotes = new Map([['A', { price: 10.12 + direction * .01, points: [] }]])
+    const quotes = new Map([['A', { price: 10.12 + direction * .01, change: -1, points: [] }]])
     const rolls = new Map([['A', { before, start: 0 }]])
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 95), true)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 0), true)
     assert.deepEqual(labels.slice(1, 5).map(([text, , y]) => [text, y]), [['1', 0], ['0', 0], ['.', 0], ['1', 0]])
     assert.equal(labels[5][0], '2')
-    assert.equal(Math.sign(labels[5][2]), -direction)
+    assert.equal(labels[5][2], 0)
     assert.equal(Math.sign(labels[6][2]), direction)
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 190), false)
+    assert.deepEqual(flashes[0], {
+      axis: [0, 0, 390, 0], rect: [0, 3, 390, 35], alpha: .16,
+      stops: [[0, 'transparent'], [1, direction > 0 ? '#ff777e' : '#56cd98']],
+    })
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 190), true)
+    assert.deepEqual(labels.slice(-3).map(([text, , y]) => [text, y]), [[(10.12 + direction * .01).toFixed(2), 20], ['—', 20], ['-1.00', 20]])
+    assert.equal(flashes[1].alpha, .16)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1000), true)
+    assert.equal(flashes[2].alpha, .16)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1136), true)
+    assert.equal(flashes[3].alpha, .08)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1272), false)
+    assert.equal(flashes.length, 4)
     assert.equal(rolls.size, 0)
   }
 })
