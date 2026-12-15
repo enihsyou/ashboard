@@ -1,6 +1,6 @@
 type Grid = (domain: readonly [number, number], reference?: number) => number[];
 
-interface PlotStyle {
+export interface PlotStyle {
   className: string;
   top: number;
   right: number;
@@ -10,6 +10,9 @@ interface PlotStyle {
   timeLabels: boolean;
   dividers: boolean;
   grid: Grid;
+  minAxisRadius?: number;
+  baselineBarFill?: number;
+  volumeOverlay?: number;
   formatChange?: (value: number) => string;
 }
 
@@ -31,9 +34,15 @@ const spark: PlotStyle = {
   grid: (_, reference) => reference === undefined ? [] : [reference],
 };
 
+const turnover = { ...full, bottom: 2, timeLabels: false };
+const index = { ...full, minAxisRadius: 0 };
+
 const presets = {
   full,
-  turnover: { ...full, bottom: 2, timeLabels: false },
+  turnover,
+  turnoverPercent: { ...turnover, minAxisRadius: 1 },
+  funding: { ...full, baselineBarFill: 0.9 },
+  etfDetail: { ...spark, volumeOverlay: 0.6 },
   spark,
   compact: { ...spark, className: "charts-plot charts-spark charts-spark-compact", dividers: false },
   overseas: { ...spark, className: "charts-plot charts-spark charts-timed-spark", bottom: 14, timeLabels: true },
@@ -45,6 +54,8 @@ export function plotStyle(preset: PlotPreset, width: number, timed: boolean, for
   // Without a trading session the overseas carousel has no opening or closing ticks.
   if (preset === "overseas" && !timed) return spark;
   if (preset !== "index") return presets[preset];
-  if (!formatChange || width < 210) return full;
-  return { ...full, top: 10, left: 55, right: 49, formatChange };
+  if (!formatChange) return full;
+  // Keep the scale centered on yesterday's close even when the side labels don't fit.
+  if (width < 210) return index;
+  return { ...index, top: 10, left: 55, right: 49, formatChange };
 }

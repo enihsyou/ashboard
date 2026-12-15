@@ -11,7 +11,7 @@ import {
   type TimedPoint,
   type TradingSession,
 } from "./geometry";
-import { baselineScale, plotDomain, plotTimeAxis, volumeLayout } from "./plot-layout";
+import { plotFrame, plotTimeAxis } from "./plot-layout";
 import { plotStyle, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
 
@@ -34,7 +34,6 @@ interface SeriesPlotProps<T> {
   series: readonly Series<T>[];
   tipSeries?: readonly Series<T>[];
   reference?: number;
-  minAxisRadius?: number;
   onToggle?: () => void;
   session?: TradingSession;
   timeAxis?: MarketTimeAxis;
@@ -42,12 +41,10 @@ interface SeriesPlotProps<T> {
   format: (value: number) => string;
   formatChange?: (value: number) => string;
   baselineBars?: (point: T) => number | null;
-  baselineBarFill?: number;
   bottomBars?: {
     label: string;
     value: (point: T) => number | null;
     color: (point: T, index: number) => SeriesColor;
-    overlayRatio?: number;
   };
   bands?: readonly { start: number; end: number; count: number }[];
   tipContent?: (point: T) => ReactNode;
@@ -85,25 +82,18 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
 }
 
 function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: number, height: number) {
-  const {
-    points, series, reference, minAxisRadius, session, timeAxis, preset,
-    format, baselineBars, baselineBarFill, bottomBars, bands,
-  } = props;
-  const axis = plotTimeAxis(points, width, session, timeAxis);
-  const { positions, from, to, dimmed } = axis;
-  const style = plotStyle(preset, width, axis.timed, props.formatChange);
+  const { points, series, reference, format, baselineBars, bottomBars, bands } = props;
+  const axis = plotTimeAxis(points, width, props.session, props.timeAxis);
+  const style = plotStyle(props.preset, width, axis.timed, props.formatChange);
   const { top, left, className, markerRadius, formatChange } = style;
-  const right = Math.max(left, width - style.right);
-  const plotEnd = Math.max(top + 1, height - style.bottom);
-  const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
-  const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, bottomBars?.overlayRatio);
-  const bottom = plotEnd - stripHeight;
-  const xPosition = (position: number) => left + ((position - from) / Math.max(1, to - from)) * (right - left);
-  const x = (index: number) => xPosition(positions[index] ?? from);
-  const barValues = baselineBars ? points.map((point) => baselineBars(point) ?? 0) : [];
   const lines = series.map((item) => ({ item, values: points.map(item.value) }));
   const samples = lines.flatMap(({ values }) => values).filter((value) => value !== null);
-  const domain = plotDomain(samples, reference, minAxisRadius, barValues.some(Boolean));
+  const barValues = baselineBars ? points.map((point) => baselineBars(point) ?? 0) : [];
+  const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
+  const {
+    right, bottom, plotEnd, xPosition, x, y, ticks, dividers, gridValues,
+    barZero, barWidth, barScale, stripHeight, volumeScale,
+  } = plotFrame({ axis, style, width, height, samples, reference, barValues, bottomValues });
   const marked = lines.find(({ item }) => item.showExtrema);
   const values = marked?.values.filter((value) => value !== null);
   const extrema = marked && values?.length
@@ -111,15 +101,10 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
         value, start: x(marked.values.indexOf(value)),
       }))
     : [];
-  const y = (value: number) => bottom - ((value - domain[0]) / (domain[1] - domain[0])) * (bottom - top);
   const extremeLabels = placeExtrema(
     extrema.map(point => ({ ...point, level: y(point.value), text: format(point.value) })),
     lines, x, y, left, right, plotEnd,
   );
-  const gridValues = style.grid(domain, reference);
-  const barZero = reference === undefined ? undefined : y(reference);
-  const barWidth = Math.min(9, ((right - left) / Math.max(1, to - from)) * 0.92);
-  const barScale = barZero === undefined ? 0 : baselineScale(barValues, barZero - top, bottom - barZero, baselineBarFill);
   const viewportReady = width > 10 && height > 10;
   const visible = viewportReady && (points.length > 0 || axis.timed);
   const content = visible && (
@@ -128,7 +113,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
         const bounds = { x: xPosition(start), y: top, width: xPosition(end) - xPosition(start), height: plotEnd - top };
         return <rect key={start} {...bounds} fill="var(--charts-amber)" opacity={.68 - .52 * .8 ** (count - 1)} />;
       })}
-      {dimmed.map(([start, end]) => (
+      {axis.dimmed.map(([start, end]) => (
         <rect key={start} className="charts-outside-hours" x={xPosition(start)} y={top}
           width={xPosition(end) - xPosition(start)} height={plotEnd - top} />
       ))}
@@ -145,7 +130,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           </>}
         </g>
       ))}
-      {style.dividers && axis.dividers.map((minute) => (
+      {dividers.map((minute) => (
         <line key={minute} className="charts-reference" x1={xPosition(minute)} x2={xPosition(minute)}
           y1={top} y2={plotEnd} />
       ))}
@@ -186,9 +171,9 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           );
         })}
       </>}
-      {style.timeLabels && axis.ticks.map((tick, index) => (
+      {ticks.map((tick, index) => (
         <text key={tick.minute} className="charts-tick" x={xPosition(tick.minute)} y={height - 4}
-          textAnchor={index === 0 ? "start" : index === axis.ticks.length - 1 ? "end" : "middle"}>
+          textAnchor={index === 0 ? "start" : index === ticks.length - 1 ? "end" : "middle"}>
           {tick.time?.slice(0, 5)}
         </text>
       ))}
@@ -197,6 +182,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   const labels = extremeLabels.map(({ value, text, labelY, end, toRight }) => (
     <ExtremeLabel key={value} text={text} x={end} y={labelY} toRight={toRight} />
   ));
+  const { from, to, positions } = axis;
   return { x, top, left, right, from, to, positions, plotEnd, visible, className, content, labels };
 }
 

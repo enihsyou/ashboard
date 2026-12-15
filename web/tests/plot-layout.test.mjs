@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { plotStyle } from "../src/charts/plot-presets.ts"
-import { baselineScale, plotDomain, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
+import { plotStyle } from '../src/charts/plot-presets.ts'
+import { baselineScale, plotDomain, plotFrame, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
 
 test('an explicit overseas axis takes priority and aligns overnight quotes after midnight', () => {
   const axis = plotTimeAxis([], 200, 'mainland', {
@@ -63,4 +63,35 @@ test('index price and percentage axes appear together at 210px with a previous c
   assert.deepEqual([wide.left, wide.right, wide.top, wide.formatChange], [55, 49, 10, String])
   assert.equal(plotStyle('index', 209, false, String).formatChange, undefined)
   assert.equal(plotStyle('index', 210, false).formatChange, undefined)
+})
+
+test('narrow index charts keep prices centered while ETF detail overlays volume', () => {
+  const input = {
+    axis: plotTimeAxis([{ time: '09:30' }], 200, 'mainland'),
+    width: 200, height: 100, samples: [100, 110], reference: 100,
+    barValues: [], bottomValues: [10],
+  }
+  const index = plotFrame({ ...input, style: plotStyle('index', 200, false, String) })
+  assert.equal(index.y(100), (6 + index.bottom) / 2)
+  assert.ok(index.stripHeight > 0)
+  const etf = plotFrame({ ...input, style: plotStyle('etfDetail', 200, false) })
+  assert.equal(etf.bottom, 100)
+  assert.equal(etf.volumeScale, 6)
+  assert.deepEqual(etf.ticks, [])
+})
+
+test('turnover units select the scale without changing time labels or the plot area', () => {
+  const input = {
+    axis: plotTimeAxis([], 300, 'mainland'),
+    width: 300, height: 100, samples: [0, 0.1], reference: 0,
+    barValues: [1], bottomValues: [],
+  }
+  const amount = plotFrame({ ...input, style: plotStyle('turnover', 300, false) })
+  const percent = plotFrame({ ...input, style: plotStyle('turnoverPercent', 300, false) })
+  assert.equal(amount.bottom, 98)
+  assert.equal(percent.bottom, amount.bottom)
+  assert.deepEqual(amount.ticks, [])
+  assert.deepEqual(percent.ticks, [])
+  assert.deepEqual(percent.gridValues, [1, 0, -1])
+  assert.notDeepEqual(amount.gridValues, percent.gridValues)
 })
