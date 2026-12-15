@@ -136,7 +136,7 @@ function EtfForm({ ref, date, data, saved, rule, onSave }: Pick<Props, 'date' | 
         value={floor} onChange={event => setFloor(event.target.value)} />亿</label>
     </div>
     <div className="etf-plot">
-      {day && plot?.windows.length ? <SeriesPlot label="ETF 放量预览" session="mainland" points={plot.windows}
+      {day && plot?.windows.length ? <SeriesPlot preset="full" label="ETF 放量预览" session="mainland" points={plot.windows}
         format={formatAmount} reference={0} bands={overlay([draft], { [rule.symbol]: day }).bands}
         detail={point => [{ name: '单分钟最低', value: formatAmount(point.minimum) }]}
         series={[{ label: '滚动成交额', color: 'accent', value: point => point.amount, showExtrema: true },

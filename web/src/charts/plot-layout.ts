@@ -4,7 +4,7 @@ import {
 } from "./geometry.ts";
 
 export function plotTimeAxis(
-  points: readonly TimedPoint[], width: number, compact: boolean,
+  points: readonly TimedPoint[], width: number,
   session?: TradingSession, timeAxis?: MarketTimeAxis,
 ) {
   const market = timeAxis && marketTimeLayout(timeAxis);
@@ -27,7 +27,7 @@ export function plotTimeAxis(
     ticks.push({ minute: duration, time: close });
     return {
       timed: false, from: 0, to: duration, positions, ticks,
-      dividers: compact ? [] : [morningMinutes], dimmed: [],
+      dividers: [morningMinutes], dimmed: [],
     };
   }
 

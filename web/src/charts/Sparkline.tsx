@@ -8,12 +8,12 @@ interface SparklineProps {
   chartState?: LoadState;
   previousClose?: number | null;
   label: string;
-  compact?: boolean;
+  preset: "spark" | "compact" | "overseas";
   session?: TradingSession;
   timeAxis?: MarketTimeAxis;
 }
 
-export function QuoteSparkline({ quote, ...props }: Pick<SparklineProps, "label" | "compact" | "session" | "timeAxis"> & {
+export function QuoteSparkline({ quote, ...props }: Pick<SparklineProps, "label" | "preset" | "session" | "timeAxis"> & {
   quote?: Quote;
 }) {
   return <Sparkline {...props} points={quote?.points ?? []}
@@ -25,7 +25,7 @@ export const Sparkline = memo(function Sparkline({
   chartState,
   previousClose,
   label,
-  compact,
+  preset,
   session,
   timeAxis,
 }: SparklineProps) {
@@ -41,8 +41,7 @@ export const Sparkline = memo(function Sparkline({
       reference={previousClose ?? undefined}
       session={session}
       timeAxis={timeAxis}
-      compact={compact}
-      spark
+      preset={preset}
       format={(price) => decimalNumber.format(price)}
       series={[{ label: "价格", color, value: (point) => point.price }]}
     />

@@ -122,6 +122,7 @@ export function BreadthDistribution({ bins, stats }: DistributionProps) {
 export const BreadthChart = memo(function BreadthChart({ points }: { points: readonly BreadthPoint[] }) {
   return (
     <SeriesPlot
+      preset="full"
       label="涨跌家数分时"
       points={points}
       session="mainland"
