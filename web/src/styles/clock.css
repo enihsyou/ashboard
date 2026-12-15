@@ -280,10 +280,10 @@ input[role='switch']:checked {
 }
 
 .clock-actions {
-  margin-top: 14px;
+  margin-top: 8px;
 }
 
-.clock-actions button {
+.clock-media, :is(.clock-actions, .developer-menu) button {
   width: 100%;
   padding: 7px 0;
   border: 0;
@@ -293,7 +293,7 @@ input[role='switch']:checked {
   cursor: pointer;
 }
 
-.clock-actions > button[aria-haspopup] {
+.clock-media, .clock-actions > button[aria-haspopup] {
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   color: var(--accent);
   font-weight: 550;
@@ -301,7 +301,7 @@ input[role='switch']:checked {
 
 .clock-actions > button + button[aria-haspopup] { margin-top: 8px; }
 
-.clock-actions button:hover {
+.clock-media[aria-expanded='false']:hover, :is(.clock-actions, .developer-menu) button:hover {
   box-shadow: inset 0 0 0 1px var(--accent);
 }
 
@@ -317,9 +317,9 @@ input[role='switch']:checked {
   font-size: 12px;
 }
 
-.clock-build span { margin-right: auto; }
+.clock-build > span { margin-right: auto; }
 
-.clock-build :is(a, button) {
+.clock-build > :is(a, button) {
   padding: 0;
   border: 0;
   background: transparent;
@@ -332,7 +332,34 @@ input[role='switch']:checked {
   color: inherit;
 }
 
-.clock-build :is(a, button):is(:hover, :focus-visible) {
+.clock-build > :is(a, button):is(:hover, :focus-visible) {
   color: var(--ink);
   background: var(--surface-alt);
 }
+
+.clock-media {
+  position: relative;
+  margin-top: 4px;
+}
+
+.clock-media svg {
+  position: absolute;
+  right: var(--clock-row-inset);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.clock-media[aria-expanded='true'] {
+  margin-top: 0;
+  background: none;
+}
+
+.clock-media[aria-expanded='true'] svg {
+  left: 0;
+  transform: translateY(-50%) rotate(180deg);
+}
+
+#media-options { padding-bottom: 6px; }
+#media-options .clock-speed { min-height: 32px; }
+#media-options .clock-speed input { height: 28px; }
+#media-options .clock-voice { padding-block: 10px 4px; }

@@ -164,6 +164,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onVoiceChange={voice => alerts.configure({ voice })}
           onSpeedChange={speed => alerts.configure({ speed })}
           onAlerts={() => setScope('*')}
+          pip={review ? undefined : { stocks: watchlist, day: live?.trade_date, live: live?.phase === 'open' }}
           onTransfer={() => setTransferring(true)}
           developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items}
             onSimulateMarket={view.startSimulation}>{focus.control}</DeveloperMenu>}

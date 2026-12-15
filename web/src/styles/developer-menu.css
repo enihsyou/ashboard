@@ -1,21 +1,4 @@
 .clock-options { anchor-name: --clock-menu; }
-.clock-actions .developer-trigger {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 8px;
-  padding-inline: var(--clock-row-inset);
-  color: var(--muted);
-  background: transparent;
-}
-.developer-trigger::after {
-  content: '';
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 1.5px 1.5px 0 0;
-  transform: rotate(45deg);
-}
 
 .developer-menu {
   position: fixed;
