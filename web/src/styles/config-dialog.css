@@ -37,3 +37,62 @@
 .config-actions { flex-wrap: wrap; }
 .config-actions small { margin: 0 auto 0 0; }
 .config-actions small[data-error='true'] { color: var(--up); }
+
+.config-receive { padding: 32px 0; text-align: center; }
+.config-receive strong {
+  display: block;
+  margin: 16px 0;
+  font-size: clamp(36px, 10vw, 72px);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .12em;
+  color: var(--accent);
+}
+.config-actions .config-code {
+  width: 8em;
+  padding: 6px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--surface-alt);
+  text-align: center;
+  font-size: 16px;
+  cursor: text;
+}
+
+@media (max-width: 500px) {
+  .alert-dialog header:has(.config-modes) { flex-wrap: wrap; }
+  .config-modes { order: 1; flex-basis: 100%; }
+  .config-modes button { flex: 1; padding: 8px 0; }
+  .config-actions:has(.config-code) small { flex-basis: 100%; }
+}
+
+.config-permissions { margin: 0 0 10px; }
+.config-actions select {
+  max-width: 100%;
+  color: var(--ink);
+  background: var(--surface-alt);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  padding: 7px;
+  font: inherit;
+}
+.screen-pairing {
+  position: fixed;
+  z-index: 40;
+  top: 10vh;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 20px 36px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--ink);
+  text-align: center;
+  box-shadow: 0 12px 42px #0003;
+  font-size: clamp(16px, 2vw, 32px);
+}
+.screen-pairing strong {
+  display: block;
+  font-size: clamp(36px, 7vw, 110px);
+  letter-spacing: .12em;
+  color: var(--accent);
+}

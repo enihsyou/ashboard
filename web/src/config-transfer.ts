@@ -127,3 +127,16 @@ export function parseConfig(text: string): Partial<Config> {
   if (!Object.keys(config).length) throw new Error('未找到可导入的配置')
   return config
 }
+
+export const configLabels = {
+  theme: '主题', layout: '布局', watchlist: '自选股', hiddenAnomalies: '异动类型', rules: '报警规则',
+  speech: '语音播报', stockIndicators: '个股指标',
+}
+export type Module = keyof Config
+export const configModules = Object.keys(configLabels) as Module[]
+export const sharedModules: Module[] = ['watchlist', 'hiddenAnomalies', 'rules', 'stockIndicators']
+
+export function receivedConfig(text: string, allowed: Module[]): Partial<Config> {
+  const config = parseConfig(text)
+  return Object.fromEntries(Object.entries(config).filter(([key]) => allowed.includes(key as Module)))
+}

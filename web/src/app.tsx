@@ -11,7 +11,8 @@ import { Panel } from './panels/shared'
 import { copy } from './copy'
 import type { MarketSnapshot } from './contract'
 import { AlertDialog } from './AlertDialog'
-import type { Config } from './config-transfer'
+import { configLabels, configModules, receivedConfig, type Config, type Module } from './config-transfer'
+import { useConfigScreen } from './use-config-screen'
 import { ConfigDialog } from './ConfigDialog'
 import { AlertStack } from './AlertStack'
 import './styles/alert-stack.css'
@@ -121,6 +122,25 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     setTransferring(false)
   }
 
+  function notifyConfig(name: string, event: string) {
+    alerts.showToasts([{ name, event, direction: 'neutral', speech: '' }])
+  }
+
+  function receiveConfig(text: string, allowed: Module[]) {
+    setTransferring(false)
+    try {
+      const config = receivedConfig(text, allowed)
+      const labels = configModules.filter(key => key in config).map(key => configLabels[key])
+      if (!labels.length) return notifyConfig('配置未更新', '没有允许覆盖的模块')
+      importConfig(config)
+      notifyConfig('已接收配置', labels.join('、') + '已更新')
+    } catch (error) {
+      notifyConfig('接收失败', (error as Error).message)
+    }
+  }
+
+  const screen = useConfigScreen(receiveConfig, () => notifyConfig('配对成功', '已允许此设备发送配置'))
+
   const unavailable = unavailableCards(review, view)
   const cards: Record<Card, React.ReactNode> = {
     overview: (
@@ -208,10 +228,13 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
           history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
       </StockCharts>
-      {transferring && <ConfigDialog current={{
+      {transferring && <ConfigDialog screen={screen} onReceive={receiveConfig} current={{
         theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
         stockIndicators: preferences.stockIndicators.read(),
       }} onClose={() => setTransferring(false)} onImport={importConfig} />}
+      {screen.pairing && <div className="screen-pairing" role="status">
+        {screen.name} · 配对码<strong>{screen.pairing}</strong>
+      </div>}
       <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
     </DashboardPausedAt>
   )

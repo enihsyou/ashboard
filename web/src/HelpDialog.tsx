@@ -67,8 +67,8 @@ export function HelpDialog({ reviewing, onReview, onAlerts, onTransfer, onClose 
       <Guide onClose={onClose} title="报警设置" target={onAlerts} icon="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0">
         设置行情触发条件
       </Guide>
-      <Guide onClose={onClose} title="备份与恢复" target={onTransfer} icon="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5">
-        导出或导入看板配置
+      <Guide onClose={onClose} title="配置管理" target={onTransfer} icon="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5">
+        备份、恢复或在设备间传送配置
       </Guide>
     </div>
   </SettingsDialog>

@@ -154,7 +154,7 @@ export function MarketHeader({
         </div>
         <div className="clock-actions">
           <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>报警设置</button>
-          <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>备份与恢复</button>
+          <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>配置管理</button>
           {open && developerMenu}
         </div>
         <div className="clock-build">

@@ -1,0 +1,86 @@
+import { useEffect, useState } from 'react'
+import { fetchApi } from './diagnostics'
+
+export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
+  const [screens, setScreens] = useState<Record<string, string>>({})
+  const [target, setTarget] = useState('')
+  const [code, setCode] = useState('')
+  const [pairing, setPairing] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [result, setResult] = useState('')
+  const storageKey = 'ashboard:sender:' + target
+  const token = target && localStorage.getItem(storageKey)
+
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchApi('/api/config/screens', { signal: controller.signal })
+      .then(response => response.json())
+      .then(devices => {
+        delete devices[ownId]
+        setScreens(devices)
+      })
+      .catch(() => { if (!controller.signal.aborted) setResult('无法获取在线大屏') })
+    return () => controller.abort()
+  }, [ownId])
+
+  function select(key: string) {
+    setTarget(key)
+    setPairing(false)
+    setCode('')
+    setResult('')
+  }
+
+  const action = !target || token ? 'send' : pairing ? 'pair' : 'request'
+  const needsCode = !target || pairing
+  async function submit() {
+    setSending(true)
+    setResult('')
+    try {
+      const path = target ? '/screens/' + target + '/' + action : '/send'
+      const body = action === 'request' ? {} : action === 'pair' ? { code }
+        : target ? { token, config: text } : { code, config: text }
+      const response = await fetchApi('/api/config' + path, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      })
+      if (!response.ok) {
+        if (response.status === 403 && token) localStorage.removeItem(storageKey)
+        setResult(response.status === 422 ? '请检查接收码或分批发送' : (await response.json()).detail)
+      } else if (action === 'request') {
+        setPairing(true)
+      } else if (action === 'pair') {
+        localStorage.setItem(storageKey, await response.json())
+        setPairing(false)
+        setCode('')
+        setResult('配对成功')
+      } else {
+        setCode('')
+        setResult('配置已发送')
+      }
+    } catch {
+      setResult('连接失败，请检查网络')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  return <form className="alert-actions config-actions" onSubmit={event => {
+    event.preventDefault()
+    void submit()
+  }}>
+    <select aria-label="发送到" value={target} onChange={event => select(event.target.value)} disabled={sending}>
+      <option value="">使用接收码</option>
+      {Object.entries(screens).map(([key, name]) => <option key={key} value={key}>
+        {name}{localStorage.getItem('ashboard:sender:' + key) ? ' · 已配对' : ''}
+      </option>)}
+    </select>
+    <small role="status">{result || (pairing ? '输入大屏上的配对码' : !target ? '在对方设备上打开「接收」' : '')}</small>
+    {needsCode && <input className="config-code" aria-label={pairing ? '配对码' : '接收码'}
+      placeholder={pairing ? '6 位配对码' : '6 位接收码'} inputMode="numeric"
+      autoComplete="off" maxLength={6} required pattern="[0-9]{6}" value={code} disabled={sending}
+      onChange={event => { setCode(event.target.value.replace(/\D/g, '')); setResult('') }} />}
+    {pairing && <button type="button" disabled={sending} onClick={() => select(target)}>返回</button>}
+    <button className="alert-save" disabled={sending || (action === 'send' && !text) || (needsCode && code.length !== 6)}>
+      {action === 'request' ? '请求配对' : pairing ? '确认配对' : '发送配置'}
+    </button>
+  </form>
+}
