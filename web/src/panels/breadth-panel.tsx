@@ -1,4 +1,4 @@
-import { memo, useId, useRef, useState } from 'react'
+import { memo, useId, useRef, useState, type ReactNode } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { BreadthChart } from '../charts'
 import { BreadthDistribution } from '../charts/BreadthChart'
@@ -19,14 +19,6 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
 }
 
 export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFlat?: boolean }) {
-  const [distribution, setDistribution] = useState<'hover' | 'pinned'>()
-  const distributionId = useId()
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const distributionRef = useRef<HTMLDivElement>(null)
-  const bins = data?.bins
-  const hasDistribution = Boolean(bins?.length)
-  const showDistribution = hasDistribution && Boolean(distribution)
-  const feed = showDistribution ? data?.distribution_feed : data?.feed
   const lastPoint = data?.points.at(-1)
   const counts = (
     <>
@@ -36,10 +28,34 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }
     </>
   )
 
-  usePopoverDismiss(showDistribution, distributionRef, () => setDistribution(undefined), triggerRef)
+  const trend = {
+    title: copy.breadth.title, feed: data?.feed,
+    chart: data?.points.length ? <BreadthChart points={data.points} /> : null,
+  }
+  const histogram = data?.bins.length ? {
+    title: '涨跌幅分布', feed: data.distribution_feed,
+    chart: <BreadthDistribution bins={data.bins} stats={data.stats} />,
+  } : undefined
+  return <BreadthViews counts={counts} trend={trend} histogram={histogram} state={data?.points_state} />
+})
+
+type View = { title: string; feed?: Breadth['feed']; chart: ReactNode }
+
+function BreadthViews({ counts, trend, histogram, state }: {
+  counts: ReactNode
+  trend: View
+  histogram?: View
+  state?: Breadth['points_state']
+}) {
+  const [distribution, setDistribution] = useState<'hover' | 'pinned'>()
+  const distributionId = useId()
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  const distributionRef = useRef<HTMLDivElement>(null)
+  const view = (distribution && histogram) || trend
+  usePopoverDismiss(view === histogram, distributionRef, () => setDistribution(undefined), triggerRef)
 
   return (
-    <Panel title={showDistribution ? '涨跌幅分布' : copy.breadth.title} feed={feed} delayAsOf={feed?.as_of} className="breadth-panel">
+    <Panel title={view.title} feed={view.feed} delayAsOf={view.feed?.as_of} className="breadth-panel">
       <div
         className="primary-chart"
         onPointerLeave={() => {
@@ -51,7 +67,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }
           if (!event.currentTarget.contains(event.relatedTarget)) setDistribution(undefined)
         }}
       >
-        {hasDistribution ? (
+        {histogram ? (
           <button
             type="button"
             className="breadth-summary"
@@ -67,15 +83,10 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }
             {counts}
           </button>
         ) : <div className="breadth-summary">{counts}</div>}
-        <div id={distributionId} className="primary-chart" ref={distributionRef}
-          data-ready={Boolean(data?.points.length || showDistribution)}>
-          {showDistribution && bins
-            ? <BreadthDistribution bins={bins} stats={data?.stats ?? null} />
-            : data?.points.length
-              ? <BreadthChart points={data.points} />
-              : <Empty state={data?.points_state} />}
+        <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!view.chart}>
+          {view.chart ?? <Empty state={state} />}
         </div>
       </div>
     </Panel>
   )
-})
+}

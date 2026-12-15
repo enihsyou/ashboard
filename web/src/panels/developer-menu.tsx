@@ -76,22 +76,60 @@ function Simulator({ events, stocks, onSend }: Props) {
   const timer = useRef<number | undefined>(undefined)
   useEffect(() => () => window.clearInterval(timer.current), [])
 
-  const recent = (events ?? []).filter(item => item.kind === 'stock').sort((a, b) => b.time.localeCompare(a.time))
-  // Keep a chosen event available when it leaves the live window.
-  if (chosen && !recent.some(item => item.id === chosen.id)) recent.unshift(chosen)
-  const stock = stocks.find(item => item.symbol === symbol) ?? stocks[0]
-  const real = chosen ?? recent[0]
-  const item: Simulation | undefined = mode === '真实异动' ? real
-    : mode === '自选股' ? stock && { ...stock, ...presets[preset]!, quote: null }
-    : { symbol: 'test', name: name.trim(), label: label.trim(), direction, quote: null }
-  const tooLong = mode === '自定义' && [...(name.trim() + '，' + label.trim())].length > speechLimit
-  const ready = !!item?.name && !!item.label && !tooLong
-
-  function send() {
-    if (!ready) return
-    if (mode === '真实异动') setChosen(real)
-    onSend(item)
+  function source(): { fields: ReactNode; send?: () => void; error?: string } {
+    switch (mode) {
+      case '真实异动': {
+        const recent = (events ?? []).filter(item => item.kind === 'stock').sort((a, b) => b.time.localeCompare(a.time))
+        // Keep the selection even after the event leaves the live window.
+        if (chosen && !recent.some(item => item.id === chosen.id)) recent.unshift(chosen)
+        const real = chosen ?? recent[0]
+        return {
+          fields: <select aria-label="选择真实异动" disabled={!real} value={real?.id ?? ''}
+            onChange={event => setChosen(recent.find(row => row.id === event.target.value))}>
+            {!real && <option value="">暂无个股异动</option>}
+            {recent.map(row => <option key={row.id} value={row.id}>{row.time} · {row.name} · {row.label}</option>)}
+          </select>,
+          send: real?.name && real.label ? () => { setChosen(real); onSend(real) } : undefined,
+        }
+      }
+      case '自选股': {
+        const stock = stocks.find(item => item.symbol === symbol) ?? stocks[0]
+        return {
+          fields: <>
+            <select aria-label="选择自选股" disabled={!stock} value={stock?.symbol ?? ''}
+              onChange={event => setSymbol(event.target.value)}>
+              {!stock && <option value="">暂无自选股</option>}
+              {stocks.map(row => <option key={row.symbol} value={row.symbol}>{row.name} · {row.symbol.slice(2)}</option>)}
+            </select>
+            <select aria-label="异动类型" value={preset} onChange={event => setPreset(Number(event.target.value))}>
+              {presets.map((row, index) => <option key={row.label} value={index}>{row.label}</option>)}
+            </select>
+          </>,
+          send: stock?.name ? () => onSend({ ...stock, ...presets[preset]!, quote: null }) : undefined,
+        }
+      }
+      case '自定义': {
+        const item = { symbol: 'test', name: name.trim(), label: label.trim(), direction, quote: null }
+        const tooLong = [...(item.name + '，' + item.label)].length > speechLimit
+        return {
+          fields: <>
+            <input aria-label="股票名称" placeholder="股票名称" maxLength={speechLimit}
+              value={name} onChange={event => setName(event.target.value)} />
+            <input aria-label="异动内容" placeholder="异动内容" maxLength={speechLimit}
+              value={label} onChange={event => setLabel(event.target.value)} />
+            <select aria-label="异动方向" value={direction}
+              onChange={event => setDirection(event.target.value as Anomaly['direction'])}>
+              <option value="up">上涨</option><option value="down">下跌</option><option value="neutral">中性</option>
+            </select>
+          </>,
+          error: tooLong ? `股票名称和异动内容合计最多 ${speechLimit - 1} 个字符` : undefined,
+          send: item.name && item.label && !tooLong ? () => onSend(item) : undefined,
+        }
+      }
+    }
   }
+
+  const { fields, send, error } = source()
 
   function burst() {
     if (sending) {
@@ -99,12 +137,12 @@ function Simulator({ events, stocks, onSend }: Props) {
       setSending(false)
       return
     }
-    if (!ready) return
+    if (!send) return
     send()
     setSending(true)
     let remaining = 2
     timer.current = window.setInterval(() => {
-      onSend(item)
+      send()
       if (--remaining === 0) {
         window.clearInterval(timer.current)
         setSending(false)
@@ -114,7 +152,7 @@ function Simulator({ events, stocks, onSend }: Props) {
 
   return <form className="clock-suboptions" aria-labelledby="anomaly-simulator-title" onSubmit={event => {
     event.preventDefault()
-    if (!sending) send()
+    if (!sending) send?.()
   }}>
     <fieldset disabled={sending}>
       <legend>异动来源</legend>
@@ -123,35 +161,11 @@ function Simulator({ events, stocks, onSend }: Props) {
         <span>{source}</span>
       </label>)}
     </fieldset>
-    <div className="developer-fields">
-      {mode === '真实异动' ? <select aria-label="选择真实异动" disabled={sending || !recent.length}
-        value={real?.id ?? ''} onChange={event => setChosen(recent.find(row => row.id === event.target.value))}>
-        {!recent.length && <option value="">暂无个股异动</option>}
-        {recent.map(row => <option key={row.id} value={row.id}>{row.time} · {row.name} · {row.label}</option>)}
-      </select> : mode === '自选股' ? <>
-        <select aria-label="选择自选股" disabled={sending || !stock} value={stock?.symbol ?? ''}
-          onChange={event => setSymbol(event.target.value)}>
-          {!stock && <option value="">暂无自选股</option>}
-          {stocks.map(row => <option key={row.symbol} value={row.symbol}>{row.name} · {row.symbol.slice(2)}</option>)}
-        </select>
-        <select aria-label="异动类型" disabled={sending} value={preset} onChange={event => setPreset(Number(event.target.value))}>
-          {presets.map((row, index) => <option key={row.label} value={index}>{row.label}</option>)}
-        </select>
-      </> : <>
-        <input aria-label="股票名称" placeholder="股票名称" maxLength={speechLimit} disabled={sending}
-          value={name} onChange={event => setName(event.target.value)} />
-        <input aria-label="异动内容" placeholder="异动内容" maxLength={speechLimit} disabled={sending}
-          value={label} onChange={event => setLabel(event.target.value)} />
-        <select aria-label="异动方向" disabled={sending} value={direction}
-          onChange={event => setDirection(event.target.value as Anomaly['direction'])}>
-          <option value="up">上涨</option><option value="down">下跌</option><option value="neutral">中性</option>
-        </select>
-      </>}
-    </div>
-    {tooLong && <small role="alert">股票名称和异动内容合计最多 {speechLimit - 1} 个字符</small>}
+    <fieldset className="developer-fields" disabled={sending}>{fields}</fieldset>
+    {error && <small role="alert">{error}</small>}
     <div className="developer-send">
-      <button type="submit" disabled={!ready || sending}>发送一次</button>
-      <button type="button" disabled={!ready && !sending} onClick={burst}>{sending ? '停止连发' : '连发 3 次'}</button>
+      <button type="submit" disabled={!send || sending}>发送一次</button>
+      <button type="button" disabled={!send && !sending} onClick={burst}>{sending ? '停止连发' : '连发 3 次'}</button>
     </div>
   </form>
 }
