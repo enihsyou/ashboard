@@ -106,6 +106,25 @@ def merge_update(
         if snapshot.anomalies.trade_date != update.trade_date:
             changed_session["anomalies"] = type(snapshot.anomalies)()
         snapshot = snapshot.model_copy(update=changed_session)
+    # After rollover, compare each side only with this session's best coverage.
+    # Publish the same rows to subscribers as we keep in the cached snapshot.
+    if snapshot.trade_date and update.rankings is not MISSING:
+        current, incoming = snapshot.rankings, update.rankings
+        retained: dict[str, object] = {}
+        if len(incoming.rising) < len(current.rising):
+            retained["rising"] = current.rising
+            retained["rising_state"] = current.rising_state
+        if len(incoming.falling) < len(current.falling):
+            retained["falling"] = current.falling
+            retained["falling_state"] = current.falling_state
+        if retained:
+            if incoming.feed.status == "live":
+                retained["feed"] = incoming.feed.model_copy(
+                    update={"status": "partial"}
+                )
+            update = update.model_copy(
+                update={"rankings": incoming.model_copy(update=retained)}
+            )
     fields = update.model_fields_set & MarketSnapshot.model_fields.keys()
     changed = {field: getattr(update, field) for field in fields}
     if update.index_quotes or update.index_charts or update.hong_kong is not MISSING:
