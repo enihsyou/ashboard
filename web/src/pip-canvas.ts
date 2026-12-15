@@ -21,6 +21,8 @@ const palettes = {
 function sparkline(ctx: CanvasRenderingContext2D, quote: Quote, y: number, baseline: string, day?: string) {
   const x = 94
   const span = 86
+  const verticalPadding = 3
+  const halfHeight = rowHeight / 2 - verticalPadding
   const base = quote.previous_close
   if (!base || !quote.points.length) return
   const points = quote.points.map(({ time, price }) => ({ time, price }))
@@ -46,7 +48,7 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: Quote, y: number, basel
   for (const { time, price } of points) {
     const position = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
     const px = x + span * position / duration
-    const py = y - 11 * (price - base) / range
+    const py = y - halfHeight * (price - base) / range
     if (points.length === 1) ctx.arc(px, py, 1, 0, 2 * Math.PI)
     else ctx.lineTo(px, py)
   }
