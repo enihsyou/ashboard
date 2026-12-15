@@ -19,24 +19,25 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
 }
 
 export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFlat?: boolean }) {
-  const lastPoint = data?.points.at(-1)
+  const { points = [], bins = [], stats = null, up, down, flat, feed, distribution_feed, points_state } = data ?? {}
+  const lastPoint = points.at(-1)
   const counts = (
     <>
-      <BreadthCount value={data?.up ?? lastPoint?.up} label={copy.breadth.up} tone="positive" />
-      <BreadthCount value={data?.down ?? lastPoint?.down} label={copy.breadth.down} tone="negative" />
-      {showFlat && <BreadthCount value={data?.flat} label={copy.breadth.flat} tone="neutral" />}
+      <BreadthCount value={up ?? lastPoint?.up} label={copy.breadth.up} tone="positive" />
+      <BreadthCount value={down ?? lastPoint?.down} label={copy.breadth.down} tone="negative" />
+      {showFlat && <BreadthCount value={flat} label={copy.breadth.flat} tone="neutral" />}
     </>
   )
 
   const trend = {
-    title: copy.breadth.title, feed: data?.feed,
-    chart: data?.points.length ? <BreadthChart points={data.points} /> : null,
+    title: copy.breadth.title, feed,
+    chart: points.length ? <BreadthChart points={points} /> : null,
   }
-  const histogram = data?.bins.length ? {
-    title: '涨跌幅分布', feed: data.distribution_feed,
-    chart: <BreadthDistribution bins={data.bins} stats={data.stats} />,
+  const histogram = bins.length ? {
+    title: '涨跌幅分布', feed: distribution_feed,
+    chart: <BreadthDistribution bins={bins} stats={stats} />,
   } : undefined
-  return <BreadthViews counts={counts} trend={trend} histogram={histogram} state={data?.points_state} />
+  return <BreadthViews counts={counts} trend={trend} histogram={histogram} state={points_state} />
 })
 
 type View = { title: string; feed?: Breadth['feed']; chart: ReactNode }
