@@ -4,6 +4,17 @@ import {
   type MarketTimeAxis, type TimedPoint, type TradingSession,
 } from "./geometry.ts";
 
+const lunchLabelMinWidth = 105;
+const axisPaddingRatio = 0.08;
+const maxBarHeightRatio = 0.33;
+const minBaselineSideRatio = 0.25;
+const volumeOverlayRatio = 0.6;
+const volumeStripRatio = 0.22;
+const maxVolumeStripHeight = 60;
+const volumeStripGap = 4;
+const maxBarWidth = 9;
+const barWidthRatio = 0.92;
+
 export function plotTimeAxis(
   points: readonly TimedPoint[], width: number,
   session?: TradingSession, timeAxis?: MarketTimeAxis,
@@ -24,7 +35,7 @@ export function plotTimeAxis(
   if (session) {
     const { morningMinutes, duration, close } = tradingSessions[session];
     const ticks = [{ minute: 0, time: "09:30" }];
-    if (width >= 105) ticks.push({ minute: morningMinutes, time: "午休" });
+    if (width >= lunchLabelMinWidth) ticks.push({ minute: morningMinutes, time: "午休" });
     ticks.push({ minute: duration, time: close });
     return {
       timed: false, from: 0, to: duration, positions, ticks,
@@ -40,41 +51,41 @@ export function plotTimeAxis(
   };
 }
 
-export function plotDomain(
-  samples: number[], reference: number | undefined, minRadius: number | undefined, hasBars: boolean,
+function plotDomain(
+  samples: number[], reference: number | undefined,
+  bars?: { above: number; below: number },
 ): [number, number] {
-  const [low, high] = chartDomain(samples, reference);
-  if (reference === undefined) return [low, high];
-  const radius = Math.max(reference - low, high - reference);
-  if (minRadius !== undefined) {
-    const span = Math.max(minRadius, radius);
-    return [reference - span, reference + span];
-  }
-  if (!hasBars) return [low, high];
-  // Reserve at least a quarter of the plot on each side of the baseline.
-  return [Math.min(low, reference - radius / 3), Math.max(high, reference + radius / 3)];
+  if (reference === undefined) return chartDomain(samples, reference, axisPaddingRatio);
+
+  const [low, high] = chartDomain(samples, reference, 0);
+  const rise = high - reference;
+  const fall = reference - low;
+  // With one-sided data, use the opposite excursion to keep the baseline off the edge.
+  const above = rise + (rise || fall) * axisPaddingRatio;
+  const below = fall + (fall || rise) * axisPaddingRatio;
+  if (!bars) return [reference - below, reference + above];
+
+  // A fraction f of the final span needs f/(1-f) of the opposite side.
+  const upperRatio = Math.max(minBaselineSideRatio, bars.above);
+  const lowerRatio = Math.max(minBaselineSideRatio, bars.below);
+  return [
+    reference - Math.max(below, above * lowerRatio / (1 - lowerRatio)),
+    reference + Math.max(above, below * upperRatio / (1 - upperRatio)),
+  ];
 }
 
-export function volumeLayout(values: readonly (number | null)[], height: number, overlayRatio?: number) {
+export function volumeLayout(values: readonly (number | null)[], height: number, volume: PlotStyle["volume"]) {
   const max = Math.max(0, ...values.map(value => value ?? 0));
   if (!max) return { stripHeight: 0, scale: 0 };
-  if (overlayRatio !== undefined) return { stripHeight: 0, scale: height * overlayRatio / max };
-  const stripHeight = Math.min(60, height * 0.22);
-  return { stripHeight, scale: Math.max(0, stripHeight - 4) / max };
-}
-
-export function baselineScale(values: number[], above: number, below: number, fill?: number) {
-  const positive = Math.max(0, ...values);
-  const negative = -Math.min(0, ...values);
-  if (!positive && !negative) return 0;
-  // Fit both directions with one scale, using the space available on each side.
-  if (fill === undefined) return Math.min(above, below) * 0.62 / Math.max(positive, negative);
-  return fill / Math.max(positive / above, negative / below);
+  if (volume === "overlay") return { stripHeight: 0, scale: height * volumeOverlayRatio / max };
+  const stripHeight = Math.min(maxVolumeStripHeight, height * volumeStripRatio);
+  return { stripHeight, scale: Math.max(0, stripHeight - volumeStripGap) / max };
 }
 
 interface FrameInput {
   axis: ReturnType<typeof plotTimeAxis>;
   style: PlotStyle;
+  formatChange?: (value: number) => string;
   width: number;
   height: number;
   samples: number[];
@@ -83,28 +94,51 @@ interface FrameInput {
   bottomValues: (number | null)[];
 }
 
-export function plotFrame({ axis, style, width, height, samples, reference, barValues, bottomValues }: FrameInput) {
-  const { left, top } = style;
-  const right = Math.max(left, width - style.right);
-  const plotEnd = Math.max(top + 1, height - style.bottom);
-  const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, style.volumeOverlay);
+const defaultInsets = { top: 0, left: 2, right: 3 };
+
+export function plotFrame({
+  axis, style, width, height, samples, reference, barValues, bottomValues, formatChange,
+}: FrameInput) {
+  let { timeAxis, className } = style;
+  if (timeAxis?.marketOnly && !axis.timed) timeAxis = undefined;
+  if (timeAxis?.className) className += ` ${timeAxis.className}`;
+
+  const priceAxis = formatChange && style.sideAxis;
+  let insets = defaultInsets;
+  let changeLabel;
+  if (priceAxis && width >= priceAxis.minWidth) {
+    insets = priceAxis;
+    changeLabel = formatChange;
+  }
+  const { left, top, right: insetRight } = insets;
+  const right = Math.max(left, width - insetRight);
+  const plotEnd = Math.max(top + 1, height - (timeAxis?.height ?? 0));
+  const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, style.volume);
   const bottom = plotEnd - stripHeight;
 
   const pixelsPerMinute = (right - left) / Math.max(1, axis.to - axis.from);
   const xPosition = (minute: number) => left + (minute - axis.from) * pixelsPerMinute;
   const x = (index: number) => xPosition(axis.positions[index] ?? axis.from);
-  const domain = plotDomain(samples, reference, style.minAxisRadius, barValues.some(Boolean));
-  const [low, high] = domain;
-  const y = (value: number) => bottom - ((value - low) / (high - low)) * (bottom - top);
 
-  const barZero = barValues.length && reference !== undefined ? y(reference) : undefined;
-  const barScale = barZero === undefined ? 0 : baselineScale(barValues, barZero - top, bottom - barZero, style.baselineBarFill);
+  const positive = Math.max(0, ...barValues);
+  const negative = -Math.min(0, ...barValues);
+  const peak = Math.max(positive, negative);
+  const barRatio = peak ? maxBarHeightRatio / peak : 0;
+  const [low, high] = plotDomain(samples, reference, peak ? {
+    above: positive * barRatio, below: negative * barRatio,
+  } : undefined);
+  const y = (value: number) => top + (high - value) / (high - low) * (bottom - top);
+
+  const barZero = reference !== undefined && peak > 0 ? y(reference) : undefined;
+  const barScale = (bottom - top) * barRatio;
+
   return {
-    right, bottom, plotEnd, xPosition, x, y,
-    ticks: style.timeLabels ? axis.ticks : [],
+    className, left, top, right, bottom, plotEnd, xPosition, x, y,
+    formatChange: changeLabel,
+    ticks: timeAxis ? axis.ticks : [],
     dividers: style.dividers ? axis.dividers : [],
-    gridValues: style.grid(domain, reference),
-    barZero, barScale, barWidth: Math.min(9, pixelsPerMinute * 0.92),
+    gridValues: style.grid(reference, low, high),
+    barZero, barScale, barWidth: Math.min(maxBarWidth, pixelsPerMinute * barWidthRatio),
     stripHeight, volumeScale,
   };
 }

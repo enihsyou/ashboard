@@ -37,7 +37,7 @@ function EtfDetail({ hits }: { hits: EtfHit[] }) {
     <div>{selected.rule.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
     <div className="decimal">{point.time}&emsp;{bar.price.toFixed(3)} 元&emsp;{formatEtfLots(bar.volume_lots)}</div>
     <div inert>
-      <SeriesPlot preset="etfDetail" label={selected.rule.name + "分时"} points={minutes} session="mainland"
+      <SeriesPlot preset="spark" label={selected.rule.name + "分时"} points={minutes} session="mainland"
         format={value => value.toFixed(3)}
         bands={[{ start: point.index + .5, end: point.index + 1.5, count: 5 }]}
         series={[{ label: "价格", color: "accent", value: item => item.price }]}
@@ -53,7 +53,7 @@ export function TurnoverChart({ points, etfs }: { points: readonly TurnoverPoint
   const percent = comparable && !showAmounts;
   return (
     <SeriesPlot
-      preset={percent ? "turnoverPercent" : "turnover"}
+      preset="full"
       label={percent ? "累计成交额较上日同刻增减幅，双击或按回车、空格切换至金额" :
         comparable ? "累计成交额，双击或按回车、空格切换至增减幅" : "累计成交额"}
       onToggle={comparable ? () => setShowAmounts((current) => !current) : undefined}
@@ -118,7 +118,7 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
 
   return (
     <SeriesPlot
-      preset="funding"
+      preset="full"
       label={`大盘资金净流入分时，双击或按回车、空格${showOrders ? "隐藏" : "显示"}各档订单净流入曲线`}
       onToggle={() => setShowOrders((current) => !current)}
       points={fundingPoints}

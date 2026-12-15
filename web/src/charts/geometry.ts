@@ -125,6 +125,12 @@ interface Extremum {
   text: string;
 }
 
+const labelRowHeight = 18;
+const labelEdgeInset = labelRowHeight / 2;
+const labelWidthPadding = 10;
+const estimatedCharWidth = 8;
+const labelCurveClearance = 12;
+
 export function placeExtrema(
   extrema: Extremum[],
   lines: { values: (number | null)[] }[],
@@ -135,13 +141,13 @@ export function placeExtrema(
   const labels: (Extremum & { end: number; inner: number; toRight: boolean; labelY: number })[] = [];
   for (const [index, point] of extrema.entries()) {
     // Include padding for the 12px label and the series marker.
-    const width = 10 + point.text.replace(/[^\x20-\x7e]/g, "00").length * 8;
+    const width = labelWidthPadding + point.text.replace(/[^\x20-\x7e]/g, "00").length * estimatedCharWidth;
     const preferred = point.start < (left + right) / 2;
     // Reserve a row below the high so the low never has to sit above it at the bottom edge.
     const high = index === 0;
-    const limit = high && extrema.length > 1 ? height - 27 : height - 9;
-    const level = Math.max(9, Math.min(limit, point.level));
-    const step = high ? -18 : 18;
+    const limit = height - labelEdgeInset - (high && extrema.length > 1 ? labelRowHeight : 0);
+    const level = Math.max(labelEdgeInset, Math.min(limit, point.level));
+    const step = high ? -labelRowHeight : labelRowHeight;
     const edge = (toRight: boolean) => {
       const end = toRight ? right : left;
       return { end, inner: end + (toRight ? -width : width), toRight };
@@ -151,11 +157,11 @@ export function placeExtrema(
     let chosen: typeof labels[number] | undefined;
     search: for (const offset of [0, step, -step, 2 * step, -2 * step]) {
       const labelY = Math.min(limit, level + offset);
-      if (labelY < 9) continue;
+      if (labelY < labelEdgeInset) continue;
       for (const side of sides) {
         const { inner, toRight } = side;
         if (inner < left || inner > right) continue;
-        if (other && labelY < other.labelY + 18 &&
+        if (other && labelY < other.labelY + labelRowHeight &&
           (toRight === other.toRight || width + Math.abs(other.end - other.inner) > right - left)) continue;
         // A label may cover the curve as a last resort, but never another label.
         // Include segments that cross the label even when both endpoints lie outside it.
@@ -166,23 +172,30 @@ export function placeExtrema(
           if (toRight ? x(i) < inner : x(from) > inner) return false;
           const a = y(previous ?? value);
           const b = y(value);
-          return Math.min(a, b) <= labelY + 12 && Math.max(a, b) >= labelY - 12;
+          return Math.min(a, b) <= labelY + labelCurveClearance && Math.max(a, b) >= labelY - labelCurveClearance;
         }));
         if (!chosen || !blocked) chosen = { ...point, ...side, labelY };
         if (!blocked) break search;
       }
     }
-    labels.push(chosen ?? { ...point, ...sides[0], labelY: other ? Math.max(level, other.labelY + 18) : level });
+    labels.push(chosen ?? { ...point, ...sides[0], labelY: other ? Math.max(level, other.labelY + labelRowHeight) : level });
   }
   return labels;
 }
 
-export function chartDomain(values: readonly number[], reference?: number): [number, number] {
+const defaultDomainPadding = 0.08;
+const flatSeriesSpanRatio = 0.005;
+const minFlatSeriesSpan = 0.001;
+
+export function chartDomain(values: readonly number[], reference?: number, paddingRatio = defaultDomainPadding): [number, number] {
   const extent = reference === undefined ? values : [...values, reference];
   if (extent.length === 0) return [0, 1];
   const min = Math.min(...extent);
   const max = Math.max(...extent);
-  const padding = (max - min || Math.max(Math.abs(min) * 0.005, 0.001)) * 0.08;
+  // A flat series still needs a nonzero range to place it at the midpoint.
+  const padding = max === min
+    ? Math.max(Math.abs(min) * flatSeriesSpanRatio, minFlatSeriesSpan) * defaultDomainPadding
+    : (max - min) * paddingRatio;
   return [min - padding, max + padding];
 }
 

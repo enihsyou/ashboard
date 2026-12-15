@@ -12,7 +12,7 @@ import {
   type TradingSession,
 } from "./geometry";
 import { plotFrame, plotTimeAxis } from "./plot-layout";
-import { plotStyle, type PlotPreset } from "./plot-presets";
+import { plotPresets, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
 
 type SeriesColor = "up" | "down" | "accent" | "muted" | "amber" | "violet";
@@ -81,19 +81,25 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
   );
 }
 
+const minViewportSize = 10;
+const sideLabelGap = 5;
+const timeLabelBottomInset = 4;
+
 function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: number, height: number) {
   const { points, series, reference, format, baselineBars, bottomBars, bands } = props;
   const axis = plotTimeAxis(points, width, props.session, props.timeAxis);
-  const style = plotStyle(props.preset, width, axis.timed, props.formatChange);
-  const { top, left, className, markerRadius, formatChange } = style;
+  const style = plotPresets[props.preset];
   const lines = series.map((item) => ({ item, values: points.map(item.value) }));
   const samples = lines.flatMap(({ values }) => values).filter((value) => value !== null);
   const barValues = baselineBars ? points.map((point) => baselineBars(point) ?? 0) : [];
   const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
   const {
-    right, bottom, plotEnd, xPosition, x, y, ticks, dividers, gridValues,
+    top, left, className, formatChange, right, bottom, plotEnd, xPosition, x, y, ticks, dividers, gridValues,
     barZero, barWidth, barScale, stripHeight, volumeScale,
-  } = plotFrame({ axis, style, width, height, samples, reference, barValues, bottomValues });
+  } = plotFrame({
+    axis, style, width, height, samples, reference, barValues, bottomValues,
+    formatChange: props.formatChange,
+  });
   const marked = lines.find(({ item }) => item.showExtrema);
   const values = marked?.values.filter((value) => value !== null);
   const extrema = marked && values?.length
@@ -105,7 +111,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
     extrema.map(point => ({ ...point, level: y(point.value), text: format(point.value) })),
     lines, x, y, left, right, plotEnd,
   );
-  const viewportReady = width > 10 && height > 10;
+  const viewportReady = width > minViewportSize && height > minViewportSize;
   const visible = viewportReady && (points.length > 0 || axis.timed);
   const content = visible && (
     <>
@@ -121,10 +127,10 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
         <g key={value}>
           <line className="charts-grid" x1={left} x2={right} y1={y(value)} y2={y(value)} />
           {formatChange && <>
-            <text className="charts-tick charts-price-tick" x={left - 5} y={y(value)} textAnchor="end" dominantBaseline="central">
+            <text className="charts-tick charts-price-tick" x={left - sideLabelGap} y={y(value)} textAnchor="end" dominantBaseline="central">
               {format(value)}
             </text>
-            <text className="charts-tick charts-price-tick" x={right + 5} y={y(value)} dominantBaseline="central">
+            <text className="charts-tick charts-price-tick" x={right + sideLabelGap} y={y(value)} dominantBaseline="central">
               {formatChange(value)}
             </text>
           </>}
@@ -154,12 +160,12 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
             <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
               style={item.width ? { strokeWidth: item.width } : undefined} d={path} />
-            <circle className="charts-marker" {...marker} r={markerRadius} />
+            <circle className="charts-marker" {...marker} r={style.markerRadius} />
           </g>
         );
       })}
       {bottomBars && volumeScale > 0 && <>
-        {formatChange && stripHeight > 0 && <text className="charts-tick" x={left - 5} y={bottom + stripHeight / 2}
+        {formatChange && stripHeight > 0 && <text className="charts-tick" x={left - sideLabelGap} y={bottom + stripHeight / 2}
           textAnchor="end" dominantBaseline="central">{bottomBars.label}</text>}
         {bottomValues.map((value, index) => {
           const point = points[index];
@@ -172,7 +178,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
         })}
       </>}
       {ticks.map((tick, index) => (
-        <text key={tick.minute} className="charts-tick" x={xPosition(tick.minute)} y={height - 4}
+        <text key={tick.minute} className="charts-tick" x={xPosition(tick.minute)} y={height - timeLabelBottomInset}
           textAnchor={index === 0 ? "start" : index === ticks.length - 1 ? "end" : "middle"}>
           {tick.time?.slice(0, 5)}
         </text>

@@ -73,7 +73,7 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, reviewing, poi
   return reviewing && !points.length
     ? <div className="empty-state">{copy.status.historyUnavailable}</div>
     : <SeriesPlot
-        preset="index"
+        preset="full"
         label={name + '分时'}
         points={points}
         chartState={chartState ?? 'loading'}
