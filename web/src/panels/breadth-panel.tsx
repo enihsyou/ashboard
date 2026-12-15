@@ -1,8 +1,9 @@
-import { memo, useId, useRef, useState, type ReactNode } from 'react'
+import { memo, useEffect, useId, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { BreadthChart } from '../charts'
 import { BreadthDistribution } from '../charts/BreadthChart'
-import type { Breadth } from '../contract'
+import { watchDistribution } from '../watch-distribution'
+import type { Breadth, BreadthDistribution as Distribution } from '../contract'
 import { copy } from '../copy'
 import { formatInteger } from '../presentation'
 import { RollingNumber } from '../RollingNumber'
@@ -18,8 +19,13 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
   )
 }
 
-export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }: { data?: Breadth; showFlat?: boolean }) {
-  const { points = [], bins = [], stats = null, up, down, flat, feed, distribution_feed, points_state } = data ?? {}
+export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interactive, polling }: {
+  data?: Breadth
+  showFlat: boolean
+  interactive: boolean
+  polling: boolean
+}) {
+  const { points = [], up, down, flat, feed, points_state } = data ?? {}
   const lastPoint = points.at(-1)
   const counts = (
     <>
@@ -29,46 +35,50 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat = true }
     </>
   )
 
-  const trend = {
-    title: copy.breadth.title, feed,
-    chart: points.length ? <BreadthChart points={points} /> : null,
-  }
-  const histogram = bins.length ? {
-    title: '涨跌幅分布', feed: distribution_feed,
-    chart: <BreadthDistribution bins={bins} stats={stats} />,
-  } : undefined
-  return <BreadthViews counts={counts} trend={trend} histogram={histogram} state={points_state} />
-})
-
-type View = { title: string; feed?: Breadth['feed']; chart: ReactNode }
-
-function BreadthViews({ counts, trend, histogram, state }: {
-  counts: ReactNode
-  trend: View
-  histogram?: View
-  state?: Breadth['points_state']
-}) {
   const [distribution, setDistribution] = useState<'hover' | 'pinned'>()
+  const [cached, setCached] = useState<Distribution>()
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const distributionId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const distributionRef = useRef<HTMLDivElement>(null)
-  const view = (distribution && histogram) || trend
-  usePopoverDismiss(view === histogram, distributionRef, () => setDistribution(undefined), triggerRef)
+  const open = interactive && !!distribution
+  function close() {
+    setDistribution(undefined)
+    setStatus('loading')
+  }
+  usePopoverDismiss(open, distributionRef, close, triggerRef)
+  useEffect(() => {
+    if (!open) return
+    return watchDistribution(polling, result => {
+      if (result) setCached(result)
+      setStatus(result ? 'ready' : 'failed')
+    })
+  }, [open, polling])
+
+  const currentFeed = open ? cached?.feed : feed
+  const title = open ? <>涨跌幅分布{status === 'loading' && (
+    <svg className="breadth-hourglass" viewBox="0 0 20 20" role="img" aria-label="加载中">
+      <path d="M4 2h12M4 18h12M5 2v3c0 3 5 4 5 5s-5 2-5 5v3m10 0v-3c0-3-5-4-5-5s5-2 5-5V2"
+        stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinecap="round" />
+      <path d="M7 5h6l-3 3zM6 17l4-3 4 3z" fill="currentColor" />
+    </svg>
+  )}</> : copy.breadth.title
+  const chart = open && cached
+    ? <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
+    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} /> : null
 
   return (
-    <Panel title={view.title} feed={view.feed} delayAsOf={view.feed?.as_of} className="breadth-panel">
+    <Panel title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of} meta={open && cached && status === 'failed' ? '加载失败' : undefined} className="breadth-panel">
       <div
         className="primary-chart"
         onPointerLeave={() => {
-          if (!distributionRef.current?.contains(document.activeElement)) {
-            setDistribution((open) => open === 'hover' ? undefined : open)
-          }
+          if (distribution === 'hover' && !distributionRef.current?.contains(document.activeElement)) close()
         }}
         onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) setDistribution(undefined)
+          if (!event.currentTarget.contains(event.relatedTarget)) close()
         }}
       >
-        {histogram ? (
+        {interactive ? (
           <button
             type="button"
             className="breadth-summary"
@@ -79,15 +89,15 @@ function BreadthViews({ counts, trend, histogram, state }: {
               if (event.pointerType === 'mouse') setDistribution((open) => open ?? 'hover')
             }}
             aria-controls={distributionId}
-            onClick={() => setDistribution((open) => open === 'pinned' ? undefined : 'pinned')}
+            onClick={() => distribution === 'pinned' ? close() : setDistribution('pinned')}
           >
             {counts}
           </button>
         ) : <div className="breadth-summary">{counts}</div>}
-        <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!view.chart}>
-          {view.chart ?? <Empty state={state} />}
+        <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!chart}>
+          {chart ?? <Empty state={open ? status : points_state} />}
         </div>
       </div>
     </Panel>
   )
-}
+})

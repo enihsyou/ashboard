@@ -125,11 +125,8 @@ class BreadthDistribution(ResponseModel):
 
 
 class Breadth(BreadthCounts):
-    distribution_feed: Feed = Feed()
     points: list[BreadthPoint] = []
     points_state: LoadState = "loading"
-    bins: list[BreadthBin] = []
-    stats: BreadthDistributionStats | None = None
 
 
 class TurnoverPoint(ResponseModel):
@@ -237,7 +234,6 @@ class MarketUpdate(BaseModel):
     breadth_counts: BreadthCounts | MISSING = MISSING
     breadth_points: list[BreadthPoint] | MISSING = MISSING
     breadth_points_state: LoadState | MISSING = MISSING
-    breadth_distribution: BreadthDistribution | MISSING = MISSING
     turnover: Turnover | MISSING = MISSING
     funding: Funding | MISSING = MISSING
     index_funding: dict[str, IndexFunding] | None | MISSING = MISSING

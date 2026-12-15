@@ -12,6 +12,7 @@ const paths = {
 
 const endpointLabels: Record<string, string> = {
   'GET /api/snapshot': '行情快照',
+  'GET /api/breadth/distribution': '涨跌幅分布',
   'GET /api/events': '行情订阅',
   'GET /api/stocks': '股票目录与搜索',
   'GET /api/stocks/{symbol}/candles': '个股日 K',

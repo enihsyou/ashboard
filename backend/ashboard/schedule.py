@@ -41,7 +41,6 @@ MAINLAND_FEEDS = {
     "market history",
     "breadth counts",
     "index funding",
-    "distribution",
 }
 """从集合竞价开始采集、09:25–09:30 仍持续运行的 A 股任务。
 
@@ -52,7 +51,6 @@ MAINLAND_FEEDS = {
 - market history：大盘分钟线，供涨跌家数分时图、累计成交额及上日同期对比使用，也负责确认交易日。
 - breadth counts：沪深实时上涨、平盘、下跌家数。
 - index funding：指数面板的主力净额和主买净额。
-- distribution：涨跌家数面板的涨跌幅分布图、平均涨跌幅和中位数。
 """
 
 PREWARM = timedelta(seconds=30)

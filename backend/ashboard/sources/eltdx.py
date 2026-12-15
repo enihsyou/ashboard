@@ -127,10 +127,6 @@ class EltdxSource:
                 partial(session_update, "index funding", self._index_funding),
             ),
             "Hong Kong": Collector(30, self._hong_kong),
-            "distribution": Collector(
-                15,
-                partial(session_update, "distribution", self._distribution),
-            ),
             "rankings": Collector(5, self._rankings),
             "anomalies": Collector(2.5, self._anomalies),
             "funding": Collector(20, self._funding),
@@ -142,10 +138,9 @@ class EltdxSource:
 
     def preconnect(self, name: str) -> None:
         started = monotonic()
-        mac_only = name in {"index funding", "distribution"}
-        if not mac_only:
+        if name != "index funding":
             self._mainland[name].connect()
-        if mac_only or name == "index charts":
+        if name in {"index funding", "index charts"}:
             self._mac[name].connect()
         log.info(
             "%s 预连接完成，时间 %s，耗时 %.3f 秒",
@@ -349,12 +344,9 @@ class EltdxSource:
             request("close", client.close)
         return update
 
-    def _distribution(self) -> MarketUpdate:
-        mac = self._mac["distribution"]
-        now = datetime.now(SHANGHAI)
-        quotes = request(
-            "A-share distribution",
-            lambda: mac.get_stock_quotes_list(
+    def read_distribution(self) -> BreadthDistribution:
+        with MacClient(timeout=3) as mac:
+            quotes = mac.get_stock_quotes_list(
                 Category.A,
                 count=DISTRIBUTION_LIMIT,
                 sort_type=SortType.CODE,
@@ -365,27 +357,16 @@ class EltdxSource:
                     FieldBit.VOL,
                     FieldBit.OPEN_AMOUNT,
                 ],
-            ),
-        )
-        feed = market_feed(now)
-        if quotes is None:
-            update = MarketUpdate(
-                breadth_distribution=BreadthDistribution(
-                    feed=Feed(status="unavailable")
-                )
             )
-            update._read_failed = True
-            return update
+        now = datetime.now(SHANGHAI)
+        feed = market_feed(now, now)
         markets = {row.market for row in quotes}
         if (
             not markets.issuperset(MAINLAND_MARKETS)
             or len(quotes) >= DISTRIBUTION_LIMIT
         ):
             feed.status = "partial"
-        distribution = percent_distribution(quotes, feed)
-        update = MarketUpdate(breadth_distribution=distribution)
-        update._read_failed = distribution.stats is None or feed.status == "partial"
-        return update
+        return percent_distribution(quotes, feed)
 
     def _rankings(self) -> MarketUpdate | None:
         trade_date, prior_date = self._history.session_dates()

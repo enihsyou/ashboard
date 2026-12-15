@@ -20,8 +20,8 @@ export function createSimulation(date: string, source?: MarketSnapshot): MarketS
     }),
     apac: [], index_funding: null,
     breadth: {
-      feed, up: null, down: null, flat: null, distribution_feed: feed,
-      points: [], points_state: 'ready', bins: [], stats: null,
+      feed, up: null, down: null, flat: null,
+      points: [], points_state: 'ready',
     },
     turnover: { feed, points: [] },
     funding: { feed, current: null, points: [], source: null },

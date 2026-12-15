@@ -15,6 +15,7 @@ from ashboard.intraday import (
 )
 from ashboard.models import (
     Anomalies,
+    BreadthDistribution,
     BreadthIntraday,
     Candle,
     EtfDay,
@@ -29,6 +30,23 @@ from ashboard.sources.unusual import MAX_OFFSET
 router = APIRouter(prefix="/api")
 anomaly_history_lock = asyncio.Lock()
 previous_turnover_lock = asyncio.Lock()
+distribution_lock = asyncio.Lock()
+distribution_cache: BreadthDistribution | None = None
+distribution_until = 0.0
+
+
+@router.get("/breadth/distribution")
+async def breadth_distribution() -> BreadthDistribution:
+    global distribution_cache, distribution_until
+    async with distribution_lock:
+        loop = asyncio.get_running_loop()
+        if distribution_cache is not None and loop.time() < distribution_until:
+            return distribution_cache
+        with upstream():
+            distribution_cache = await asyncio.to_thread(source.read_distribution)
+        # Share a burst of requests without skipping the next five-second poll.
+        distribution_until = loop.time() + 2
+        return distribution_cache
 
 
 @router.get("/review")

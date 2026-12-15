@@ -8,7 +8,7 @@ const source = {
   trade_date: '2026-12-14',
   indexes: [{ symbol: 'sh000001', previous_close: 100, price: 104, points }],
   apac: [],
-  breadth: { points: [{ time: '11:30', up: 25, down: 50 }], up: 100, bins: [{}] },
+  breadth: { points: [{ time: '11:30', up: 25, down: 50 }], up: 100 },
   funding: { points: [{ time: '09:32', main_net: 20 }], current: { main_net: 99 } },
   turnover: { points: [{ time: '13:00', today: 30 }, { time: '15:00', today: null, previous: 50 }] },
   anomalies: { items: [
@@ -23,7 +23,6 @@ test('replay joins available minutes, skips lunch and excludes previous-only tur
   assert.equal(noon.indexes[0].price, 99)
   assert.equal(noon.indexes[0].change_pct, -1)
   assert.equal(noon.breadth.up, 25)
-  assert.deepEqual(noon.breadth.bins, [])
   assert.equal(noon.funding.current.main_net, 20)
   assert.equal(noon.turnover.points.length, 1)
   assert.equal(noon.anomalies.items.length, 1)

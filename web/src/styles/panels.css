@@ -442,3 +442,21 @@ button.breadth-summary[aria-pressed='true'] {
     right: 0;
   }
 }
+
+.breadth-hourglass {
+  width: 0.95em;
+  height: 0.95em;
+  margin-inline-start: 0.4em;
+  vertical-align: -0.1em;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .breadth-hourglass {
+    animation: breadth-flip 1.2s ease-in-out infinite;
+  }
+}
+
+@keyframes breadth-flip {
+  0%, 45% { transform: rotate(0); }
+  85%, 100% { transform: rotate(180deg); }
+}

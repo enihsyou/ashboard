@@ -7,11 +7,12 @@ import { SeriesPlot } from "./SeriesPlot";
 import { usePlotSize } from "./usePlotSize";
 
 interface DistributionProps {
+  stale: boolean;
   bins: readonly BreadthBin[];
   stats: BreadthDistributionStats | null;
 }
 
-export function BreadthDistribution({ bins, stats }: DistributionProps) {
+export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
   const { ref, width, height } = usePlotSize();
   const legendId = useId();
   const orderedBins = [...bins].reverse();
@@ -80,7 +81,7 @@ export function BreadthDistribution({ bins, stats }: DistributionProps) {
             const mid = x(index);
             const size = columnWidth * 0.76;
             const barHeight = max ? (bin.count / max) * (bottom - top) : 0;
-            const color = bin.direction === "neutral" ? "muted" : bin.direction;
+            const color = stale || bin.direction === "neutral" ? "muted" : bin.direction;
             const label = bin.label.replace("−", "-");
             const axisValue = Number.parseFloat(label);
             const showLabel = axisValue % tickStep === 0;

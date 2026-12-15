@@ -11,7 +11,7 @@ const indexOrder = [...mainlandIndexes, hongKong]
 export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate): MarketSnapshot {
   const {
     index_charts, index_quotes, hong_kong,
-    breadth_counts, breadth_points, breadth_points_state, breadth_distribution,
+    breadth_counts, breadth_points, breadth_points_state,
     ...fields
   } = update
   const next = { ...snapshot, ...fields }
@@ -37,15 +37,10 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate
     next.indexes.push(...indexes.values())
   }
 
-  if (breadth_counts || breadth_points || breadth_points_state || breadth_distribution) {
+  if (breadth_counts || breadth_points || breadth_points_state) {
     next.breadth = { ...snapshot.breadth, ...breadth_counts }
     if (breadth_points) next.breadth.points = breadth_points
     if (breadth_points_state) next.breadth.points_state = breadth_points_state
-    if (breadth_distribution) {
-      next.breadth.bins = breadth_distribution.bins
-      next.breadth.stats = breadth_distribution.stats
-      next.breadth.distribution_feed = breadth_distribution.feed
-    }
   }
   return next
 }

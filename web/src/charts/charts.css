@@ -263,3 +263,18 @@
 .etf-list button[aria-pressed=true], .etf-list button:hover {
   background: color-mix(in srgb, var(--charts-amber) 18%, transparent);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .charts-bin-bar {
+    transition: color 360ms ease, y 320ms ease, height 320ms ease, transform 320ms ease;
+    transform-box: fill-box;
+    transform-origin: bottom;
+  }
+
+  @starting-style {
+    .charts-bin-bar {
+      transform: scaleY(0);
+      color: var(--charts-muted);
+    }
+  }
+}

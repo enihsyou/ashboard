@@ -87,14 +87,6 @@ export interface components {
              */
             flat: number | null;
             /**
-             * @default {
-             *       "status": "loading",
-             *       "scope": null,
-             *       "as_of": null
-             *     }
-             */
-            distribution_feed: components["schemas"]["Feed"];
-            /**
              * Points
              * @default []
              */
@@ -105,34 +97,6 @@ export interface components {
              * @enum {string}
              */
             points_state: "loading" | "failed" | "ready";
-            /**
-             * Bins
-             * @default []
-             */
-            bins: components["schemas"]["BreadthBin"][];
-            /** @default null */
-            stats: components["schemas"]["BreadthDistributionStats"] | null;
-        };
-        /** BreadthBin */
-        BreadthBin: {
-            /** Label */
-            label: string;
-            /** Range */
-            range: string;
-            /** Count */
-            count: number;
-            /**
-             * Direction
-             * @enum {string}
-             */
-            direction: "up" | "down" | "neutral";
-        };
-        /** BreadthDistributionStats */
-        BreadthDistributionStats: {
-            /** Mean Pct */
-            mean_pct: number;
-            /** Median Pct */
-            median_pct: number;
         };
         /** BreadthPoint */
         BreadthPoint: {
@@ -590,15 +554,8 @@ export interface components {
              *       "up": null,
              *       "down": null,
              *       "flat": null,
-             *       "distribution_feed": {
-             *         "as_of": null,
-             *         "scope": null,
-             *         "status": "loading"
-             *       },
              *       "points": [],
-             *       "points_state": "loading",
-             *       "bins": [],
-             *       "stats": null
+             *       "points_state": "loading"
              *     }
              */
             breadth: components["schemas"]["Breadth"];
@@ -687,24 +644,6 @@ export interface components {
              */
             flat: number | null;
         };
-        /** BreadthDistribution */
-        BreadthDistribution: {
-            /**
-             * @default {
-             *       "status": "loading",
-             *       "scope": null,
-             *       "as_of": null
-             *     }
-             */
-            feed: components["schemas"]["Feed"];
-            /**
-             * Bins
-             * @default []
-             */
-            bins: components["schemas"]["BreadthBin"][];
-            /** @default null */
-            stats: components["schemas"]["BreadthDistributionStats"] | null;
-        };
         /** MarketUpdate */
         MarketUpdate: {
             /**
@@ -734,7 +673,6 @@ export interface components {
              * @enum {string}
              */
             breadth_points_state?: "loading" | "failed" | "ready";
-            breadth_distribution?: components["schemas"]["BreadthDistribution"];
             turnover?: components["schemas"]["Turnover"];
             funding?: components["schemas"]["Funding"];
             /** Index Funding */
@@ -831,6 +769,45 @@ export interface components {
             /** Points */
             points: components["schemas"]["PricePoint"][];
         };
+        /** BreadthBin */
+        BreadthBin: {
+            /** Label */
+            label: string;
+            /** Range */
+            range: string;
+            /** Count */
+            count: number;
+            /**
+             * Direction
+             * @enum {string}
+             */
+            direction: "up" | "down" | "neutral";
+        };
+        /** BreadthDistributionStats */
+        BreadthDistributionStats: {
+            /** Mean Pct */
+            mean_pct: number;
+            /** Median Pct */
+            median_pct: number;
+        };
+        /** BreadthDistribution */
+        BreadthDistribution: {
+            /**
+             * @default {
+             *       "status": "loading",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Bins
+             * @default []
+             */
+            bins: components["schemas"]["BreadthBin"][];
+            /** @default null */
+            stats: components["schemas"]["BreadthDistributionStats"] | null;
+        };
         /** BreadthIntraday */
         BreadthIntraday: {
             /**
@@ -892,8 +869,6 @@ export type operations = Record<string, never>;
 export type Anomalies = components["schemas"]["Anomalies"];
 export type Anomaly = components["schemas"]["Anomaly"];
 export type Breadth = components["schemas"]["Breadth"];
-export type BreadthBin = components["schemas"]["BreadthBin"];
-export type BreadthDistributionStats = components["schemas"]["BreadthDistributionStats"];
 export type BreadthPoint = components["schemas"]["BreadthPoint"];
 export type Feed = components["schemas"]["Feed"];
 export type FlowPoint = components["schemas"]["FlowPoint"];
@@ -909,13 +884,15 @@ export type Turnover = components["schemas"]["Turnover"];
 export type TurnoverPoint = components["schemas"]["TurnoverPoint"];
 export type MarketSnapshot = components["schemas"]["MarketSnapshot"];
 export type BreadthCounts = components["schemas"]["BreadthCounts"];
-export type BreadthDistribution = components["schemas"]["BreadthDistribution"];
 export type MarketUpdate = components["schemas"]["MarketUpdate"];
 export type Candle = components["schemas"]["Candle"];
 export type EtfMinute = components["schemas"]["EtfMinute"];
 export type EtfDay = components["schemas"]["EtfDay"];
 export type StockCandle = components["schemas"]["StockCandle"];
 export type PriceIntraday = components["schemas"]["PriceIntraday"];
+export type BreadthBin = components["schemas"]["BreadthBin"];
+export type BreadthDistributionStats = components["schemas"]["BreadthDistributionStats"];
+export type BreadthDistribution = components["schemas"]["BreadthDistribution"];
 export type BreadthIntraday = components["schemas"]["BreadthIntraday"];
 export type Availability = components["schemas"]["Availability"];
 export type Direction = components["schemas"]["Direction"];

@@ -29,7 +29,6 @@ def _restore(snapshot: MarketSnapshot) -> MarketSnapshot:
         snapshot.anomalies,
     ):
         _mark_delayed(section.feed)
-    _mark_delayed(snapshot.breadth.distribution_feed)
     for quote in (
         *snapshot.indexes,
         *snapshot.apac,

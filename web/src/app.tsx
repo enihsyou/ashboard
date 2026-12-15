@@ -186,7 +186,9 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         funding={snapshot?.index_funding?.[mainIndex.symbol]}
       />
     ),
-    breadth: unavailable.breadth ?? <BreadthPanel data={snapshot?.breadth} showFlat={!review && !replay} />,
+    breadth: unavailable.breadth ?? <BreadthPanel key={snapshot?.trade_date} data={snapshot?.breadth}
+      showFlat={!review && !replay} interactive={!!snapshot && !review && !replay && !simulation}
+      polling={snapshot?.phase === 'preopen' || snapshot?.phase === 'open'} />,
     funding: unavailable.funding ?? <FundingPanel data={snapshot?.funding} />,
     rankings: unavailable.rankings ?? <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: unavailable.turnover ?? (

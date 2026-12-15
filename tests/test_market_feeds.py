@@ -10,6 +10,7 @@ from eltdx import MacClient, TdxClient
 from eltdx.mac.models import MacQuoteField
 from pydantic import MISSING
 
+from ashboard.api import charts
 from ashboard.models import (
     Anomalies,
     Feed,
@@ -54,14 +55,12 @@ class MarketFeedTests(unittest.TestCase):
             patch.object(source, "_index_quotes", return_value=MarketUpdate()),
             patch.object(source, "_index_funding", return_value=MarketUpdate()),
             patch.object(source, "_breadth_counts", return_value=MarketUpdate()),
-            patch.object(source, "_distribution", return_value=MarketUpdate()),
         ):
             collectors = source.collectors()
             for name in (
                 "index quotes",
                 "index funding",
                 "breadth counts",
-                "distribution",
             ):
                 read = collectors[name].read
                 clock.now.return_value = NOW.replace(hour=9, minute=15)
@@ -333,6 +332,33 @@ class MarketFeedTests(unittest.TestCase):
         self.assertEqual(quote.chart_feed.as_of, stale)
 
 
+class DistributionTests(unittest.IsolatedAsyncioTestCase):
+    async def test_distribution_is_on_demand_and_shared_until_expiry(self):
+        self.assertNotIn("distribution", charts.source.collectors())
+        with (
+            patch.object(charts, "distribution_cache", None),
+            patch.object(charts, "distribution_until", 0),
+            patch.object(charts, "distribution_lock", asyncio.Lock()),
+            patch("ashboard.sources.eltdx.MacClient") as client,
+        ):
+            read = client.return_value.__enter__.return_value.get_stock_quotes_list
+            read.return_value = [
+                SimpleNamespace(
+                    market=m, fields={"pre_close": 10, "close": 11, "vol": 1}
+                )
+                for m in (0, 1)
+            ]
+            first, second = await asyncio.gather(
+                charts.breadth_distribution(), charts.breadth_distribution()
+            )
+            self.assertIs(first, second)
+            self.assertEqual(sum(b.count for b in first.bins), 2)
+            read.assert_called_once()
+            charts.distribution_until = 0
+            await charts.breadth_distribution()
+            self.assertEqual(read.call_count, 2)
+
+
 class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
     async def test_auction_index_chart_revises_the_first_upstream_point(self):
         source = EltdxSource()
@@ -559,7 +585,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             ("market history", True, False),
             ("breadth counts", True, False),
             ("index funding", False, True),
-            ("distribution", False, True),
         ):
             stop = asyncio.Event()
             with (
