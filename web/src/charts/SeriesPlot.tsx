@@ -96,8 +96,9 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   const showPriceAxes = formatChange !== undefined && width >= 210;
   const left = showPriceAxes ? 55 : 2;
   const right = Math.max(left, width - (showPriceAxes ? 49 : 3));
-  const top = spark ? 3 : showPriceAxes ? 10 : 6;
-  const plotEnd = Math.max(top + 1, height - (showTimeLabels ? (showTimeAxis ? 14 : 20) : 2));
+  const top = spark ? 0 : showPriceAxes ? 10 : 6;
+  const bottomInset = showTimeLabels ? (showTimeAxis ? 14 : 20) : (spark ? 0 : 2);
+  const plotEnd = Math.max(top + 1, height - bottomInset);
   const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
   const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, bottomBars?.overlayRatio);
   const bottom = plotEnd - stripHeight;
