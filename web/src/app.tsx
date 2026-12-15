@@ -1,7 +1,6 @@
 import { StockCharts } from './StockChart'
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
-import { useFocusLayout } from './experiments/use-focus-layout'
 import { useDashboardView } from './use-dashboard-view'
 import { SimulationControls } from './SimulationControls'
 import { ReplayControls } from './ReplayControls'
@@ -81,7 +80,6 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
 }) {
-  const focus = useFocusLayout()
   const [indexes, setIndexes] = useState(mainlandIndexes)
   const mainIndex = indexes[0]!
   const [theme, setTheme] = useState(preferences.theme.read)
@@ -167,7 +165,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           pip={review ? undefined : { stocks: watchlist, day: live?.trade_date, live: live?.phase === 'open' }}
           onTransfer={() => setTransferring(true)}
           developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items}
-            onSimulateMarket={view.startSimulation}>{focus.control}</DeveloperMenu>}
+            onSimulateMarket={view.startSimulation} />}
           theme={theme}
           onThemeChange={setTheme}
           layout={layout}
@@ -217,7 +215,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         hasRules={symbol => alerts.rules.some(rule => rule.symbol === symbol)}>
         <main className="dashboard-frame" data-layout={layout}>
           <StreamFailed value={!simulation && view.connection === 'reconnecting'}>
-            <div className={focus.enabled ? 'dashboard-grid focus-layout' : 'dashboard-grid'} key={simulation ? 'simulation' : 'market'}>
+            <div className="dashboard-grid" key={simulation ? 'simulation' : 'market'}>
               {Object.entries(cards).map(([card, content]) => (
                 <div className="dashboard-card" id={card} key={card} style={{ gridArea: card }}>
                   {content}
