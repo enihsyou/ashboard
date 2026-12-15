@@ -29,7 +29,7 @@ class HongKongRetryTests(unittest.TestCase):
         with patch("ashboard.service.market_schedule", return_value=(False, 3600)):
             self.assertEqual(
                 [schedule.delay(3, 3603, update._read_failed) for _ in range(4)],
-                [2, 2, 2, 3600],
+                [27, 27, 27, 3600],
             )
             self.assertEqual(schedule.delay(1, 3601, False), 3600)
-            self.assertEqual(schedule.delay(1, 3601, True), 4)
+            self.assertEqual(schedule.delay(1, 3601, True), 29)

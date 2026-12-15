@@ -148,15 +148,15 @@ class EltdxSource:
             "market history": (5, self._market_history),
             "index charts": (5, self._index_charts),
             "index funding": (5, partial(continuous, self._index_funding)),
-            "Hong Kong": (5, self._hong_kong),
+            "Hong Kong": (30, self._hong_kong),
             "distribution": (
                 15,
                 partial(session_breadth, "distribution", self._distribution),
             ),
             "rankings": (5, partial(continuous, self._rankings)),
             "anomalies": (2.5, self._anomalies),
-            "funding": (30, self._funding),
-            **{symbol: (60, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
+            "funding": (20, self._funding),
+            **{symbol: (30, partial(self._apac, symbol)) for symbol in APAC_SYMBOLS},
         }
 
     def preconnect(self, name: str) -> None:
