@@ -1,5 +1,5 @@
 import { useInspection } from "./useInspection";
-import { use, useId, useMemo, type ReactNode } from "react";
+import { use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { LoadState } from "../contract";
 import { loadMessage, StreamFailed } from "../data-status";
 import { ChartTip, type TipRow } from "./ChartTip";
@@ -55,9 +55,37 @@ interface SeriesPlotProps<T> {
   detail?: (point: T) => readonly TipRow[];
 }
 
-function renderSeries<T extends TimedPoint>(
-  props: SeriesPlotProps<T>, width: number, height: number, extremeBackground: string,
-) {
+function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: number; toRight: boolean }) {
+  const label = useRef<SVGTextElement>(null);
+  const background = useRef<SVGRectElement>(null);
+
+  useLayoutEffect(() => {
+    const number = label.current!;
+    const rect = background.current!;
+    const fitBackground = () => {
+      const bounds = number.getBBox();
+      const padding = 1.5;
+      rect.setAttribute("x", String(bounds.x - padding));
+      rect.setAttribute("y", String(bounds.y - padding));
+      rect.setAttribute("width", String(bounds.width + 2 * padding));
+      rect.setAttribute("height", String(bounds.height + 2 * padding));
+    };
+    fitBackground();
+    document.fonts.addEventListener("loadingdone", fitBackground);
+    return () => document.fonts.removeEventListener("loadingdone", fitBackground);
+  }, [text, toRight]);
+
+  return (
+    <g transform={`translate(${x}, ${y})`}>
+      <rect ref={background} fill="var(--charts-surface)" />
+      <text ref={label} className="charts-tick" textAnchor={toRight ? "end" : "start"} dominantBaseline="central">
+        {text}
+      </text>
+    </g>
+  );
+}
+
+function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: number, height: number) {
   const {
     points, series, reference, minAxisRadius, session, timeAxis, hideTimeLabels,
     compact = false, spark = false, format, formatChange, baselineBars, baselineBarFill, bottomBars, bands,
@@ -106,15 +134,6 @@ function renderSeries<T extends TimedPoint>(
   const visible = viewportReady && (points.length > 0 || showTimeAxis);
   const content = visible && (
     <>
-      {extremeLabels.length > 0 && <defs>
-        <filter id={extremeBackground} x="-6%" y="-12%" width="112%" height="124%" colorInterpolationFilters="sRGB">
-          <feFlood floodColor="var(--charts-surface)" result="background" />
-          <feMerge>
-            <feMergeNode in="background" />
-            <feMergeNode in="SourceGraphic" />
-          </feMerge>
-        </filter>
-      </defs>}
       {bands?.map(({ start, end, count }) => {
         const bounds = { x: xPosition(start), y: top, width: xPosition(end) - xPosition(start), height: plotEnd - top };
         return <rect key={start} {...bounds} fill="var(--charts-amber)" opacity={.68 - .52 * .8 ** (count - 1)} />;
@@ -186,10 +205,7 @@ function renderSeries<T extends TimedPoint>(
     </>
   );
   const labels = extremeLabels.map(({ value, text, labelY, end, toRight }) => (
-    <text key={value} className="charts-tick" x={end} y={labelY}
-      filter={`url(#${extremeBackground})`} textAnchor={toRight ? "end" : "start"} dominantBaseline="central">
-      {text}
-    </text>
+    <ExtremeLabel key={value} text={text} x={end} y={labelY} toRight={toRight} />
   ));
   return { x, top, left, right, from, to, positions, plotEnd, visible, className, content, labels };
 }
@@ -197,12 +213,11 @@ function renderSeries<T extends TimedPoint>(
 export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { label, points, chartState = "ready", tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props;
   const { ref, width, height } = usePlotSize();
-  const extremeBackground = useId();
   const streamFailed = use(StreamFailed);
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
   const { x, top, left, right, from, to, positions, plotEnd, visible, className, content, labels } = useMemo(
-    () => renderSeries(props, width, height, extremeBackground), [props, width, height, extremeBackground],
+    () => renderSeries(props, width, height), [props, width, height],
   );
   const lastIndex = points.length - 1;
   const { active: inspection, handlers } = useInspection({

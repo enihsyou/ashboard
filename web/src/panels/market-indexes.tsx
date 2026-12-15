@@ -27,9 +27,9 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
             onKeyDown={event => {
               if (event.key === 'Enter') onSelect(position)
             }}>
-            <div>
-              <h2>{name}{asOf && <DelayClock asOf={asOf} />}</h2>
-              <IndexQuote quote={quote} fitPrice />
+            <div className="index-quote-column">
+              <h2><span>{name}</span>{asOf && <DelayClock asOf={asOf} />}</h2>
+              <IndexQuote quote={quote} fitRows />
             </div>
             <div className="index-chart">
               {reviewing && !quote?.points.length
@@ -41,9 +41,9 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
       })}
       {controls ?? (reviewing ? (
         <article className="index-tile">
-          <div className="carousel-quote">
+          <div className="index-quote-column">
             <h2><span>海外指数</span></h2>
-            <IndexQuote fitPrice />
+            <IndexQuote fitRows />
           </div>
           <div className="index-chart empty-state">{copy.status.historyUnavailable}</div>
         </article>

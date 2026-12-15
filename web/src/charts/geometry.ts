@@ -134,7 +134,7 @@ export function placeExtrema(
 ) {
   const labels: (Extremum & { end: number; inner: number; toRight: boolean; labelY: number })[] = [];
   for (const [index, point] of extrema.entries()) {
-    // Include the 12px tick's opaque background and the series marker.
+    // Include padding for the 12px label and the series marker.
     const width = 10 + point.text.replace(/[^\x20-\x7e]/g, "00").length * 8;
     const preferred = point.start < (left + right) / 2;
     // Reserve a row below the high so the low never has to sit above it at the bottom edge.
