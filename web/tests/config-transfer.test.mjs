@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
+import { parseConfig, receivedConfig, serializeConfig, sharedModules } from '../src/config-transfer.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', addedAt: '2026-12-11T03:12:15.000Z' }
 const rule = { id: '1', kind: 'rise', symbol: stock.symbol, threshold: 2, minutes: 5, enabled: true }
@@ -66,4 +66,12 @@ test('only ETF and anomaly rules require unique symbols within their own kind', 
   const rules = [rule, { ...rule, id: '2', kind: 'fall' }, etf]
   assert.deepEqual(parseConfig(serializeConfig({ rules })), { rules })
   assert.throws(() => parseConfig(serializeConfig({ rules: [...rules, { ...etf, id: '4' }] })), /ETF 的放量规则重复/)
+})
+
+test('automatic receipt replaces only permitted modules and validates before applying', () => {
+  const text = serializeConfig({ theme: 'light', layout: 'auto', rules: [], watchlist: [stock], speech: { voice: false, speed: 1 } })
+  assert.deepEqual(receivedConfig(text, sharedModules), { watchlist: [stock], rules: [] })
+  assert.deepEqual(receivedConfig(text, ['theme', 'stockIndicators']), { theme: 'light' })
+  assert.deepEqual(receivedConfig(text, []), {})
+  assert.throws(() => receivedConfig('{"version":1,"watchlist":[],"rules":false}', sharedModules))
 })
