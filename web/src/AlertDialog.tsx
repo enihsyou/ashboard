@@ -68,8 +68,8 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
   const stockAlertId = useId()
   const [showTypes, setShowTypes] = useState(false)
   const [showHistory, setShowHistory] = useState(false)
-  const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '指数' : '个股')
-  const [group, setGroup] = useState<Group>('price')
+  const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '大盘' : '个股')
+  const [group, setGroup] = useState<Group>(scope === '大盘' ? 'flow' : 'price')
   const [index, setIndex] = useState(shanghai.symbol)
   const [stock, setStock] = useState(initialSymbol === '*' ? watchlist[0]?.symbol : initialSymbol)
   const symbol = scope === '大盘' ? '*' : scope === '指数' ? index : stock

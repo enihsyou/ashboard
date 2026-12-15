@@ -13,6 +13,7 @@ export function SettingsDialog({ title, controls, children, onClose, onCancel, .
   const titleId = useId()
   useEffect(() => {
     const element = dialog.current!
+    element.querySelector('.alert-scopes button[aria-pressed="true"]')?.setAttribute('autofocus', '')
     element.showModal()
     return () => element.close()
   }, [])

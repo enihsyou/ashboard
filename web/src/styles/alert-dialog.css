@@ -218,6 +218,7 @@
 }
 
 .alert-scopes button { padding: 5px 16px; }
+.alert-dialog .alert-scopes button:focus-visible { outline-offset: -2px; }
 .alert-scopes button[aria-pressed='true'] {
   color: var(--accent);
   background: var(--surface);
