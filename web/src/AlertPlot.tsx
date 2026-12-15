@@ -1,58 +1,73 @@
 import { useState, type PointerEvent } from 'react'
-import { previewRule, type Rule } from './alert-engine'
+import { previewRule } from './alert-engine'
+import { directions, limits, type Group, type Kind, type ThresholdRule } from './alert-rules'
 import { chartDomain, nearestIndex, seriesPath, timePositions, tradingSessions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
 import './styles/alert-plot.css'
 
-type Props = {
-  rules: Rule[]
-  points: { time: string; value: number }[]
+type Data = {
+  group: Group
+  points: Parameters<typeof previewRule>[1]
   previousClose?: number | null
-  onDrag?: (kind: Rule['kind'], threshold: number) => void
-  compact?: boolean
 }
+type Hit = { time: string; index: number; value: number; down: boolean; color: string }
+type Drag = { index: number; domain: [number, number]; offset: number; hits: Hit[] }
 
-const visibleHits = 5
+const mini = { top: 1, bottom: 1, right: 1, stroke: 1, dash: '3 2' }
+const full = { top: 14, bottom: 21, right: 80, stroke: 1.6, dash: '5 3' }
 
-function limits(rule: Rule): { kind: Rule['kind']; down: boolean; value: number }[] {
-  const { kind, threshold } = rule
-  if (kind === 'flow' || kind === 'move') {
-    return [{ kind, down: false, value: threshold }, { kind, down: true, value: -threshold }]
-  }
-  const negative = kind === 'loss' || kind === 'fall'
-  return [{ kind, down: negative || kind === 'below', value: negative ? -threshold : threshold }]
-}
-
-export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Props) {
-  const { ref, width, height } = usePlotSize()
-  const [expanded, setExpanded] = useState(false)
-  const previews = rules.map(rule => previewRule(rule, points, previousClose))
-  const series = previews[0] ?? []
+function layout(series: ReturnType<typeof previewRule>, rules: ThresholdRule[], group: Group,
+  size: { width: number; height: number }, style: typeof full, fixed?: Drag['domain']) {
+  const { top } = style
+  const right = size.width - style.right
+  const bottom = size.height - style.bottom
   const values = series.map(point => point.value)
-  const hits = previews.flatMap((data, side) => data.flatMap(({ time, hit, value }, index) =>
-    hit ? [{ time, index, value, down: value < 0 || rules[side]!.kind === 'below' }] : [])).sort((a, b) => a.index - b.index)
-  const [drag, setDrag] = useState<{ index: number; domain: [number, number]; offset: number; hits: typeof hits }>()
-  const resultHits = drag?.hits ?? hits
-  const kind = rules[0]?.kind
-  const price = kind === 'above' || kind === 'below'
-  const flow = kind === 'flow'
-  const lines = rules.flatMap(limits)
-  const domain = drag?.domain ?? chartDomain([...values, ...lines.map(line => line.value)], price ? undefined : 0)
+  const thresholds = rules.flatMap(limits)
+  const { baseline } = group.axis
+  const domain = fixed ?? chartDomain([...values, ...thresholds.map(line => line.value)], baseline)
   const [min, max] = domain
-  const top = compact ? 1 : 14
-  const bottom = height - (compact ? 1 : 21)
-  const right = width - (compact ? 1 : 80)
   const minutes = timePositions(series, 'mainland')
   const start = minutes[0] ?? 0
   const duration = Math.max(1, (minutes.at(-1) ?? 0) - start)
-  const position = (minute: number) => 2 + ((minute - start) / duration) * (right - 4)
+  const position = (minute: number) => 2 + (minute - start) / duration * (right - 4)
   const x = (index: number) => position(minutes[index]!)
-  const afternoon = series.findIndex(point => point.time >= '13:00')
-  const lunch = position(tradingSessions.mainland.morningMinutes)
   const y = (value: number) => top + (max - value) / (max - min) * (bottom - top)
-  const suffix = price || flow ? '' : '%'
-  const positions = lines.map(line => y(line.value))
-  const labels = [...positions]
+  const lines = thresholds.map(line => {
+    const at = y(line.value)
+    return { ...line, at, start: line.down ? at : top, height: Math.max(0, line.down ? bottom - at : at - top) }
+  })
+  return { top, right, bottom, style, domain, lines, values, baseline, duration, x, y, position, axis: group.axis }
+}
+
+type Plot = ReturnType<typeof layout>
+
+function Trace({ plot }: { plot: Plot }) {
+  const { baseline, lines, values, axis, style, right, x, y, duration } = plot
+  return <>
+    {baseline !== undefined && <line x2={right} y1={y(baseline)} y2={y(baseline)} stroke="var(--muted)" opacity=".45" />}
+    {lines.map(({ color, start, height }, i) =>
+      <rect key={i} width={right} y={start} height={height} fill={color} opacity=".08" />)}
+    {axis.bars ? values.map((value, i) => <line key={i} x1={x(i)} x2={x(i)} y1={y(0)} y2={y(value)}
+      stroke={value < 0 ? 'var(--down)' : 'var(--up)'} strokeWidth={Math.min(12, Math.max(1, right / duration * .72))} />)
+      : <path d={seriesPath(values, x, y).path} fill="none" stroke="var(--accent)"
+          strokeLinejoin="round" strokeWidth={style.stroke} />}
+    {lines.map(({ color, at }, i) => <line key={i} x2={right} y1={at} y2={at} stroke={color} strokeDasharray={style.dash} />)}
+  </>
+}
+
+export function AlertSparkline({ rule, group, points, previousClose }: Data & { rule: ThresholdRule }) {
+  const { ref, ...size } = usePlotSize()
+  const series = previewRule(rule, points, previousClose)
+  return <div className="alert-plot-mini"><div ref={ref} className="alert-plot-area">
+    {series.length < 2 ? <small>—</small> : size.width > 5 &&
+      <svg width={size.width} height={size.height} role="img" aria-label="分时报警预览">
+        <Trace plot={layout(series, [rule], group, size, mini)} />
+      </svg>}
+  </div></div>
+}
+
+function handlePositions({ lines, top, bottom }: Plot) {
+  const labels = lines.map(line => line.at)
   // Keep both handles reachable when two prices coincide.
   if (labels.length === 2 && Math.abs(labels[0]! - labels[1]!) < 26) {
     const mid = Math.min(bottom - 13, Math.max(top + 13, (labels[0]! + labels[1]!) / 2))
@@ -60,87 +75,106 @@ export function AlertPlot({ rules, points, previousClose, onDrag, compact }: Pro
     labels[upper] = mid - 13
     labels[1 - upper] = mid + 13
   }
+  return labels
+}
+
+function Results({ title, hits }: { title: string; hits: Hit[] }) {
+  const [expanded, setExpanded] = useState(false)
+  const visibleHits = 5
+  return <div className="alert-plot-results">
+    <strong>{title} · 触发 {hits.length} 次</strong>
+    {hits.length > visibleHits && <button type="button" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '展开全部'}</button>}
+    {hits.length > 0 && <div className="alert-hit-times">
+      {(expanded ? hits : hits.slice(-visibleHits)).map(hit =>
+        <time key={hit.time} data-down={hit.down}>{hit.time}</time>)}
+    </div>}
+  </div>
+}
+
+export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data & {
+  rules: ThresholdRule[]
+  onDrag: (kind: Kind, threshold: number) => void
+}) {
+  const { ref, ...size } = usePlotSize()
+  const [drag, setDrag] = useState<Drag>()
+  const previews = rules.map(rule => previewRule(rule, points, previousClose))
+  const series = previews[0] ?? []
+  if (series.length < 2) return <div className="alert-plot"><div className="alert-plot-area" ref={ref}>
+    <small>暂无可预览的分时数据</small>
+  </div></div>
+
+  const hits: Hit[] = []
+  previews.forEach((data, side) => {
+    const { limits: sides } = directions[rules[side]!.kind]
+    data.forEach(({ time, hit, value }, index) => {
+      if (!hit) return
+      const side = (value < 0 ? sides.at(-1) : sides[0])!
+      hits.push({ time, index, value, down: side.down, color: side.color })
+    })
+  })
+  hits.sort((a, b) => a.index - b.index)
+  const plot = layout(series, rules, group, size, full, drag?.domain)
+  const { top, bottom, right, x, y, lines, domain } = plot
+  const [min, max] = domain
+  const labels = handlePositions(plot)
+  const { suffix } = group.axis
+  const lunch = plot.position(tradingSessions.mainland.morningMinutes)
+  const title = group.previewTitle(rules[0]!.minutes)
 
   function begin(event: PointerEvent<SVGSVGElement>) {
-    if (!onDrag || compact || event.button !== 0) return
+    if (event.button !== 0) return
     const bounds = event.currentTarget.getBoundingClientRect()
     const at = event.clientY - bounds.top
-    const handles = event.clientX - bounds.left >= right ? labels : positions
+    const handles = event.clientX - bounds.left >= right ? labels : lines.map(line => line.at)
     const index = nearestIndex(handles, at)
     if (Math.abs(at - handles[index]!) > 16) return
     event.currentTarget.setPointerCapture(event.pointerId)
-    // Keep the scale and results panel steady while the chart previews the new threshold.
-    setDrag({ index, domain, offset: at - positions[index]!, hits })
+    setDrag({ index, domain, offset: at - lines[index]!.at, hits })
   }
 
   function move(event: PointerEvent<SVGSVGElement>) {
-    if (!drag || !onDrag) return
+    if (!drag) return
     const line = lines[drag.index]!
     const at = event.clientY - event.currentTarget.getBoundingClientRect().top - drag.offset
     const ratio = Math.max(0, Math.min(1, (bottom - at) / (bottom - top)))
-    const value = (min + ratio * (max - min)) * (line.down && !price ? -1 : 1)
+    const value = (min + ratio * (max - min)) * line.sign
     onDrag(line.kind, Math.max(0.01, Math.round(value * 100) / 100))
   }
 
-  const available = series.length > 1
-  return (
-    <div className={compact ? 'alert-plot-mini' : 'alert-plot'}>
-      <div ref={ref} className="alert-plot-area">
-        {!available ? <small>{compact ? '—' : '暂无可预览的分时数据'}</small> :
-          right > 4 && <svg width={width} height={height} role="img" aria-label="分时报警预览"
-            data-interactive={!!onDrag && !compact} onPointerDown={begin} onPointerMove={move}
-            onLostPointerCapture={() => setDrag(undefined)}>
-            {!compact && [top, (top + bottom) / 2, bottom].map(at =>
-              <line key={at} x2={right} y1={at} y2={at} stroke="var(--rule)" />)}
-            {!compact && [max, (max + min) / 2, min].map(tick =>
-              labels.every(position => Math.abs(position - y(tick)) > 21) &&
-              <text key={tick} x={right + 41} y={y(tick)} dy=".35em" textAnchor="middle" fill="var(--muted)">
-                {tick.toFixed(2)}{suffix}
-              </text>)}
-            {!price && <line x2={right} y1={y(0)} y2={y(0)} stroke="var(--muted)" opacity=".45" />}
-            {lines.map(({ down }, i) => <rect key={i} width={right} y={down ? positions[i] : top}
-              height={Math.max(0, down ? bottom - positions[i]! : positions[i]! - top)}
-              fill={down ? 'var(--down)' : 'var(--up)'} opacity=".08" />)}
-            {!compact && afternoon > 0 && <g fill="var(--muted)">
-              <line x1={lunch} x2={lunch} y1={top} y2={bottom} stroke="currentColor" opacity=".3" strokeDasharray="3 3" />
-              {Math.min(lunch, right - lunch) > 85 &&
-                <text x={lunch} y={height - 3} textAnchor="middle">11:30 / 13:00</text>}
-            </g>}
-            {flow ? values.map((value, i) => <line key={i} x1={x(i)} x2={x(i)} y1={y(0)} y2={y(value)}
-              stroke={value < 0 ? 'var(--down)' : 'var(--up)'} strokeWidth={Math.min(12, Math.max(1, right / duration * .72))} />)
-              : <path d={seriesPath(values, x, y).path} fill="none" stroke="var(--accent)"
-                  strokeLinejoin="round" strokeWidth={compact ? 1 : 1.6} />}
-            {lines.map(({ down, value }, i) =>
-              <g key={i} color={down ? 'var(--down)' : 'var(--up)'}>
-                <line x2={right} y1={positions[i]} y2={positions[i]} stroke="currentColor"
-                  strokeDasharray={compact ? '3 2' : '5 3'} />
-                {!compact && <g transform={`translate(${right + 2} ${labels[i]})`}>
-                  <rect width="78" height="23" y="-11.5" rx="5" fill="currentColor" />
-                  <text x="39" textAnchor="middle" dy=".35em" fill="var(--surface)" fontWeight="600">
-                    ↕ {value.toFixed(2)}{suffix}
-                  </text>
-                </g>}
-              </g>)}
-            {!compact && <>
-              {hits.map(({ index, time, value, down }) =>
-                <circle key={time} cx={x(index)} cy={y(value)} r="3.6" stroke="var(--surface)" strokeWidth="1.3"
-                  fill={down ? 'var(--down)' : 'var(--up)'}>
-                  <title>{time} · {value.toFixed(2)}</title>
-                </circle>)}
-              <text y={height - 3} fill="var(--muted)">{series[0]!.time}</text>
-              <text x={right} y={height - 3} fill="var(--muted)" textAnchor="end">{series.at(-1)!.time}</text>
-            </>}
-          </svg>}
-      </div>
-      {!compact && available && <div className="alert-plot-results">
-        <strong>{kind === 'rise' || kind === 'fall' ? `近 ${rules[0]!.minutes} 分钟涨跌幅` : '分时回放'} · 触发 {resultHits.length} 次</strong>
-        {resultHits.length > visibleHits && <button type="button" aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '展开全部'}</button>}
-        {resultHits.length > 0 && <div className="alert-hit-times">
-          {(expanded ? resultHits : resultHits.slice(-visibleHits)).map(hit =>
-            <time key={hit.time} data-down={hit.down}>{hit.time}</time>)}
-        </div>}
-      </div>}
+  return <div className="alert-plot">
+    <div ref={ref} className="alert-plot-area">
+      {right > 4 && <svg width={size.width} height={size.height} role="img" aria-label="分时报警预览"
+        data-interactive onPointerDown={begin} onPointerMove={move} onLostPointerCapture={() => setDrag(undefined)}>
+        {[max, (max + min) / 2, min].map(tick => <g key={tick}>
+          <line x2={right} y1={y(tick)} y2={y(tick)} stroke="var(--rule)" />
+          {labels.every(at => Math.abs(at - y(tick)) > 21) &&
+            <text x={right + 41} y={y(tick)} dy=".35em" textAnchor="middle" fill="var(--muted)">
+              {tick.toFixed(2)}{suffix}
+            </text>}
+        </g>)}
+        {series.findIndex(point => point.time >= '13:00') > 0 && <g fill="var(--muted)">
+          <line x1={lunch} x2={lunch} y1={top} y2={bottom} stroke="currentColor" opacity=".3" strokeDasharray="3 3" />
+          {Math.min(lunch, right - lunch) > 85 &&
+            <text x={lunch} y={size.height - 3} textAnchor="middle">11:30 / 13:00</text>}
+        </g>}
+        <Trace plot={plot} />
+        {lines.map(({ color, value }, i) =>
+          <g key={i} color={color} transform={`translate(${right + 2} ${labels[i]})`}>
+            <rect width="78" height="23" y="-11.5" rx="5" fill="currentColor" />
+            <text x="39" textAnchor="middle" dy=".35em" fill="var(--surface)" fontWeight="600">
+              ↕ {value.toFixed(2)}{suffix}
+            </text>
+          </g>)}
+        {hits.map(({ index, time, value, color }) =>
+          <circle key={time} cx={x(index)} cy={y(value)} r="3.6" stroke="var(--surface)" strokeWidth="1.3"
+            fill={color}>
+            <title>{time} · {value.toFixed(2)}</title>
+          </circle>)}
+        <text y={size.height - 3} fill="var(--muted)">{series[0]!.time}</text>
+        <text x={right} y={size.height - 3} fill="var(--muted)" textAnchor="end">{series.at(-1)!.time}</text>
+      </svg>}
     </div>
-  )
+    <Results title={title} hits={drag?.hits ?? hits} />
+  </div>
 }
