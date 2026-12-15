@@ -31,12 +31,12 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
 
   return (
     <div className="carousel-slide">
-      <div className="carousel-quote">
+      <div className="index-quote-column">
         <h2 title={headingDetails.join(' · ')}>
           <span>{name}</span>
           {asOf && timeAxis && <DelayClock asOf={asOf} sessions={timeAxis.sessions} />}
         </h2>
-        <IndexQuote quote={quote} fitPrice />
+        <IndexQuote quote={quote} fitRows />
       </div>
       <div className="index-chart carousel-chart" data-ready-on-switch={chartReadyOnSwitch}>
         <QuoteSparkline quote={quote} label={`${name}分时（北京时间）`} timeAxis={timeAxis} />

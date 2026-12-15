@@ -25,7 +25,7 @@ function RankRow({
       <div className="rank-chart">
         <QuoteSparkline quote={quote} label={`${quote.name}分时`} compact session="mainland" />
       </div>
-      <strong className={tone(quote.speed_pct)}>{formatDelta(quote.speed_pct, '%')}</strong>
+      <strong className={`rank-speed ${tone(quote.speed_pct)}`}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(quote.change_pct)}`}>{formatDelta(quote.change_pct, '%')}</span>
       <QuoteDetails id={detailsId} className="rank-detail" quote={quote} />
     </li>
@@ -93,7 +93,7 @@ export const RankingsPanel = memo(function RankingsPanel({ data, watchlist }: { 
       meta={hasRows ? '' : undefined}
       headerEnd={hasRows && (
         <>
-          <span className="rank-column" aria-hidden="true">涨速</span>
+          <span className="rank-column rank-speed" aria-hidden="true">涨速</span>
           <span className="rank-column" aria-hidden="true">涨跌幅</span>
         </>
       )}

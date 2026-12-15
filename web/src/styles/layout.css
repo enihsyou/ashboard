@@ -51,6 +51,7 @@
 
 .index-grid {
   display: grid;
+  isolation: isolate;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1px;
 }
@@ -65,10 +66,22 @@
   background: var(--surface);
 }
 
-.index-tile h2 {
+.index-quote-column {
+  min-width: 0;
+}
+
+.index-quote-column h2 {
+  display: flex;
+  align-items: center;
   margin-bottom: 5px;
   font-size: 14px;
   font-weight: 530;
+}
+
+.index-quote-column h2 > span:first-child {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }
 
 .index-meta {
@@ -83,13 +96,26 @@
 }
 
 .index-tile .index-meta {
-  flex-direction: column;
-  align-items: flex-start;
+  --index-price-size: clamp(17px, 1.22vw, 25px);
+  --index-change-size: 12px;
+  position: relative;
+  z-index: 1;
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: calc(var(--index-price-size) * 1.13) calc(var(--index-change-size) * 1.13);
+  align-items: end;
+  justify-items: start;
   gap: 5px;
 }
 
-.index-tile .index-price {
+.index-tile :is(.index-price, .index-change) {
+  width: max-content;
   white-space: nowrap;
+}
+
+.index-tile .index-price {
+  font-size: var(--index-price-size);
 }
 
 .index-change {
@@ -100,8 +126,8 @@
 }
 
 .index-tile .index-change {
-  flex-wrap: wrap;
-  row-gap: 0;
+  gap: .5em;
+  font-size: var(--index-change-size);
 }
 
 .index-chart {

@@ -27,21 +27,6 @@
   gap: 5px;
 }
 
-.carousel-quote {
-  min-width: 0;
-}
-
-.carousel-quote h2 {
-  display: flex;
-  align-items: center;
-}
-
-.carousel-quote h2 > span:first-child {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
 .delay-clock {
   position: relative;
   display: inline-block;
@@ -102,9 +87,10 @@
   background: var(--accent);
 }
 
-.carousel-segments button:hover::after {
-  background: var(--accent);
-  opacity: 1;
+@media (hover: hover) {
+  .carousel-segments button:hover::after {
+    opacity: 1;
+  }
 }
 
 .carousel-segments button:has(.carousel-pin)::after {
@@ -357,8 +343,10 @@ button.breadth-summary[aria-pressed='true'] {
 }
 
 .rank-row, .rankings-panel .panel-title:has(.rank-column) {
+  --rank-number-spacing: 8px;
   display: grid;
-  grid-template-columns: 1.5ch minmax(32px, 5.25em) minmax(18px, 1fr) 6.8ch 6.8ch;
+  grid-template-columns: 1.5ch minmax(32px, 5.25em) minmax(18px, 1fr)
+    calc(8ch + var(--rank-number-spacing)) 8ch;
   gap: 4px;
   align-items: center;
   font-size: 13px;
@@ -374,12 +362,16 @@ button.breadth-summary[aria-pressed='true'] {
 
 .rank-column {
   color: var(--muted);
-  text-align: end;
+}
+
+.rank-column, .rank-speed, .rank-change {
+  justify-self: end;
+  inline-size: max-content;
   white-space: nowrap;
 }
 
-.rank-change {
-  text-align: end;
+.rank-speed {
+  padding-inline-end: var(--rank-number-spacing);
 }
 
 .rank-row:hover, .rank-row:focus {
@@ -393,9 +385,8 @@ button.breadth-summary[aria-pressed='true'] {
   font-weight: 515;
 }
 
-.rank-row strong {
+.rank-row > .rank-speed {
   font-weight: 570;
-  text-align: end;
 }
 
 .rank-chart {
