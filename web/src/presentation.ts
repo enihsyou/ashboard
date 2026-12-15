@@ -1,5 +1,5 @@
 import type { Feed, Quote } from './contract'
-import { copy } from './copy'
+import { copy } from './copy.ts'
 
 const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
 const price = new Intl.NumberFormat('zh-CN', {

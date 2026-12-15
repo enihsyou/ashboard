@@ -1,0 +1,171 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { pipPages } from '../src/pip-pages.ts'
+import { createPipSession } from '../src/pip-session.ts'
+import { drawPip } from '../src/pip-canvas.ts'
+
+const stocks = Array.from('ABCDEFG', symbol => ({ symbol, name: symbol }))
+
+test('pins stay separate from automatic pages and explicit groups split only at capacity', () => {
+  const { pinned, pages } = pipPages(stocks, { limit: 3, slots: { B: 'pin', C: 1, E: 1, F: 1, G: 'hide' } })
+  assert.deepEqual(pinned, [stocks[1]])
+  assert.deepEqual(pages, [[stocks[0], stocks[3]], [stocks[2], stocks[4]], [stocks[5]]])
+})
+
+test('one pinned row fills a one-row window and hidden stocks never create a blank page', () => {
+  assert.deepEqual(pipPages(stocks, { limit: 1, slots: { C: 'pin' } }), { pinned: [stocks[2]], pages: [[]] })
+  assert.deepEqual(pipPages(stocks.slice(0, 1), { limit: 7, slots: { A: 'hide' } }).pages, [])
+})
+
+function recordingCanvas() {
+  const labels = []
+  const strokes = []
+  const backgrounds = []
+  const baselines = []
+  const context = {
+    setTransform() {}, fillRect(x) { if (!x) backgrounds.push(this.fillStyle) }, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, scale() {},
+    setLineDash(dash) { this.dash = dash },
+    moveTo(x) { baselines.push([x]) },
+    lineTo(x) { if (this.dash.length) baselines.at(-1).push(x) },
+    stroke() { strokes.push([this.dash, this.lineWidth, this.strokeStyle]) },
+    translate(x) { this.x = x },
+    measureText(text) { return { width: text.length * 10 } },
+    fillText(text, x, y) { labels.push([text, this.x + x, y]) },
+  }
+  const canvas = { getContext: () => context }
+  return { canvas, labels, strokes, baselines, backgrounds }
+}
+
+test('short final pages retain the same video height and only rotating rows move during a slide', () => {
+  const layout = pipPages(stocks.slice(0, 5), { limit: 4, slots: { B: 'pin' } })
+  const { canvas, labels } = recordingCanvas()
+  const quotes = new Map([['B', { price: 11, change: 1, change_pct: 10, points: [] }]])
+  drawPip(canvas, layout, quotes, 0, 'dark', .5)
+  assert.equal(canvas.height / canvas.width, 148 / 390)
+  assert.deepEqual(labels.slice(0, 4), [['B', 10, 20], ['11.00', 248, 20], ['+10.00%', 318, 20], ['+1.00', 380, 20]])
+  assert.deepEqual(labels[4], ['A', -185, 56])
+  assert.deepEqual(labels.at(-4), ['E', 205, 56])
+  drawPip(canvas, layout, quotes, 1, 'dark')
+  assert.equal(canvas.height / canvas.width, 148 / 390)
+})
+
+test('video grows once per added row up to the limit and never resizes on page turns', () => {
+  const { canvas } = recordingCanvas()
+  const heights = []
+  Object.defineProperty(canvas, 'height', {
+    get() { return heights.at(-1) },
+    set(value) { heights.push(value) },
+  })
+  for (const count of [2, 3, 4, 5]) {
+    const layout = pipPages(stocks.slice(0, count), { limit: 4, slots: {} })
+    for (const index of layout.pages.keys()) {
+      drawPip(canvas, layout, new Map(), index, 'dark')
+      drawPip(canvas, layout, new Map(), index, 'dark', .5)
+    }
+  }
+  assert.deepEqual(heights.map(height => height / canvas.width), [76 / 390, 112 / 390, 148 / 390])
+})
+
+test('long names and four-digit prices leave the chart and numeric columns aligned', () => {
+  const { canvas, labels, baselines } = recordingCanvas()
+  const layout = pipPages([{ symbol: 'A', name: '平安银行' }, { symbol: 'B', name: '中证新能源产业ETF' }],
+    { limit: 4, slots: {} })
+  const quote = { previous_close: 10, points: [{ price: 10 }] }
+  drawPip(canvas, layout, new Map([
+    ['A', { ...quote, price: 9.99 }],
+    ['B', { ...quote, price: 1234.56 }],
+  ]), 0, 'dark')
+  assert.deepEqual(baselines, [[94, 180], [94, 180]])
+  assert.deepEqual(labels.slice(1, 4).map(label => label[1]), labels.slice(5).map(label => label[1]))
+})
+
+test('each mini chart has a fine dashed close and a heavier red or green price line', () => {
+  const { canvas, strokes } = recordingCanvas()
+  const layout = pipPages(stocks.slice(0, 2), { limit: 4, slots: {} })
+  const quote = { previous_close: 10, points: [{ price: 10 }] }
+  drawPip(canvas, layout, new Map([
+    ['A', { ...quote, price: 11, change: 1 }],
+    ['B', { ...quote, price: 9, change: -1 }],
+  ]), 0, 'dark')
+  assert.deepEqual(strokes, [
+    [[2, 2], 1, '#626975'], [[], 1.5, '#ff777e'],
+    [[2, 2], 1, '#626975'], [[], 1.5, '#56cd98'],
+  ])
+})
+
+test('a late preview preserves the live price and closing cancels queued redraws and refreshes', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  let stream
+  const original = globalThis.EventSource
+  const originalMedia = globalThis.matchMedia
+  globalThis.matchMedia = () => ({ matches: false })
+  globalThis.window = globalThis
+  globalThis.EventSource = class extends EventTarget {
+    constructor() { super(); stream = this }
+    close() { this.closed = true }
+  }
+  t.after(() => {
+    delete globalThis.window
+    globalThis.EventSource = original
+    globalThis.matchMedia = originalMedia
+  })
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ price: 9, points: [] }))
+  const { canvas, labels, backgrounds } = recordingCanvas()
+  const layout = pipPages(stocks.slice(0, 1), { limit: 4, slots: {} })
+  const session = createPipSession(canvas, '2026-12-15', true)
+  session.update(layout, 'dark')
+  stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price: 11 }]) })
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(200)
+  assert.equal(labels.at(-3)[0], '11.00')
+  const firstStream = stream
+  session.update(layout, 'light')
+  assert.equal(backgrounds.at(-1), '#fff')
+  assert.equal(labels.at(-3)[0], '11.00')
+  assert.equal(stream, firstStream)
+  session.update(layout, 'dark')
+  assert.equal(backgrounds.at(-1), '#191b1f')
+  session.update(pipPages(stocks.slice(0, 1), { limit: 1, slots: { A: 'pin' } }), 'dark')
+  assert.equal(stream, firstStream)
+  assert.equal(labels.at(-3)[0], '11.00')
+  stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price: 12 }]) })
+  session.stop()
+  t.mock.timers.tick(120000)
+  assert.equal(stream.closed, true)
+  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(labels.at(-3)[0], '11.00')
+})
+
+test('only changed digits move vertically, in the direction of the price', () => {
+  const layout = pipPages(stocks.slice(0, 1), { limit: 1, slots: {} })
+  for (const direction of [-1, 1]) {
+    const { canvas, labels } = recordingCanvas()
+    const before = { price: 10.12, points: [] }
+    const quotes = new Map([['A', { price: 10.12 + direction * .01, points: [] }]])
+    const rolls = new Map([['A', { before, start: 0 }]])
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 95), true)
+    assert.deepEqual(labels.slice(1, 5).map(([text, , y]) => [text, y]), [['1', 0], ['0', 0], ['.', 0], ['1', 0]])
+    assert.equal(labels[5][0], '2')
+    assert.equal(Math.sign(labels[5][2]), -direction)
+    assert.equal(Math.sign(labels[6][2]), direction)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 190), false)
+    assert.equal(rolls.size, 0)
+  }
+})
+
+test('changing rows after close keeps loaded prices on the very next frame', async t => {
+  globalThis.window = globalThis
+  t.after(() => { delete globalThis.window })
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ price: 9.12, points: [] }))
+  const { canvas, labels } = recordingCanvas()
+  const session = createPipSession(canvas, '2026-12-15', false)
+  t.after(session.stop)
+  const pair = stocks.slice(0, 2)
+  session.update(pipPages(pair, { limit: 2, slots: {} }), 'dark')
+  await new Promise(resolve => setImmediate(resolve))
+  labels.length = 0
+  session.update(pipPages(pair, { limit: 1, slots: { B: 'pin' } }), 'dark')
+  session.update(pipPages(pair, { limit: 2, slots: { A: 1, B: 1 } }), 'dark')
+  assert.deepEqual(labels.filter((_, i) => i % 4 === 1).map(([price]) => price), ['9.12', '9.12', '9.12'])
+  assert.equal(fetch.mock.callCount(), 2)
+})

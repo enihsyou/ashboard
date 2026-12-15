@@ -1,6 +1,7 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Connection } from '../market-stream'
+import { WatchPip, type PipSource } from '../WatchPip'
 import { HelpDialog } from '../HelpDialog'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { copy } from '../copy'
@@ -28,6 +29,7 @@ export function MarketHeader({
   onVoiceChange,
   onSpeedChange,
   onAlerts,
+  pip,
   onTransfer,
   developerMenu,
 }: {
@@ -47,10 +49,12 @@ export function MarketHeader({
   onVoiceChange: (value: boolean) => void
   onSpeedChange: (value: number) => void
   onAlerts: () => void
+  pip?: PipSource
   onTransfer: () => void
   developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [media, setMedia] = useState(false)
   const [help, setHelp] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const reviewTrigger = useRef<HTMLButtonElement>(null)
@@ -122,7 +126,7 @@ export function MarketHeader({
             aria-label="看板设置"
             aria-controls="clock-options"
             aria-expanded={open}
-            onClick={() => setOpen(!open)}
+            onClick={() => { setMedia(false); setOpen(!open) }}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">
@@ -134,43 +138,58 @@ export function MarketHeader({
       </div>
 
       <div id="clock-options" className="clock-options" data-open={open} inert={!open}>
-        <RadioGroup name="dashboard-layout" legend={copy.controls.modeLabel}
-          options={copy.controls.modes} value={layout} onChange={onLayoutChange} />
-        <RadioGroup name="dashboard-theme" legend={copy.controls.themeLabel}
-          options={copy.controls.themes} value={theme} onChange={onThemeChange} />
-        <div className="clock-voice">
-          <strong id="voice-title">语音播报</strong>
-          <input type="checkbox" role="switch" aria-labelledby="voice-title" checked={voice}
-            onChange={(event) => onVoiceChange(event.currentTarget.checked)} />
+        <div hidden={media}>
+          <RadioGroup name="dashboard-layout" legend={copy.controls.modeLabel}
+            options={copy.controls.modes} value={layout} onChange={onLayoutChange} />
+          <RadioGroup name="dashboard-theme" legend={copy.controls.themeLabel}
+            options={copy.controls.themes} value={theme} onChange={onThemeChange} />
         </div>
-        <div className="clock-suboptions" role="group" aria-labelledby="voice-title" aria-disabled={!voice}>
-          <label className="clock-speed">
-            语速
-            <input type="range" min={0.75} max={2.5} step={0.05} value={speed} disabled={!voice}
-              aria-label="播报语速" aria-valuetext={`${speed} 倍`}
-              onChange={(event) => onSpeedChange(event.currentTarget.valueAsNumber)} />
-            <span>{speed.toFixed(2)}×</span>
-          </label>
+        <button className="clock-media" type="button" aria-controls="media-options" aria-expanded={media}
+          aria-label={media ? '返回看板设置' : undefined} onClick={() => setMedia(!media)}>
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
+            strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m6 3 5 5-5 5" />
+          </svg>
+          {pip ? '看盘辅助' : '语音播报'}
+        </button>
+        <div id="media-options" hidden={!media}>
+          <div className="clock-voice">
+            <strong id="voice-title">语音播报</strong>
+            <input type="checkbox" role="switch" aria-labelledby="voice-title" checked={voice}
+              onChange={(event) => onVoiceChange(event.currentTarget.checked)} />
+          </div>
+          <div className="clock-suboptions" role="group" aria-labelledby="voice-title" aria-disabled={!voice}>
+            <label className="clock-speed">
+              语速
+              <input type="range" min={0.75} max={2.5} step={0.05} value={speed} disabled={!voice}
+                aria-label="播报语速" aria-valuetext={`${speed} 倍`}
+                onChange={(event) => onSpeedChange(event.currentTarget.valueAsNumber)} />
+              <span>{speed.toFixed(2)}×</span>
+            </label>
+          </div>
+          {pip && <WatchPip {...pip} theme={theme} open={open && media} />}
         </div>
-        <div className="clock-actions">
-          <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>报警设置</button>
-          <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>配置管理</button>
-          {open && developerMenu}
-        </div>
-        <div className="clock-build">
-          <span>{import.meta.env.ASHBOARD_BUILD_VERSION}</span>
-          <button type="button" aria-label="看板帮助" title="看板帮助" aria-haspopup="dialog"
-            onClick={() => runAction(() => setHelp(true))}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-              <path fillRule="evenodd" d="M12 0a12 12 0 1 0 0 24 12 12 0 1 0 0-24ZM8 9a4 4 0 1 1 6 3.46c-.8.46-1 .8-1 1.54a1 1 0 0 1-2 0c0-1.55.72-2.56 2-3.27A2 2 0 1 0 10 9a1 1 0 0 1-2 0Zm4 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 1 0 0-2.6Z" />
-            </svg>
-          </button>
-          <a href={import.meta.env.ASHBOARD_REPOSITORY_URL} target="_blank" rel="noopener noreferrer"
-            aria-label="在 GitHub 查看源码" title="GitHub">
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-              <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
-            </svg>
-          </a>
+        <div hidden={media}>
+          <div className="clock-actions">
+            <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>报警设置</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>配置管理</button>
+          </div>
+          <div className="clock-build">
+            <span>{import.meta.env.ASHBOARD_BUILD_VERSION}</span>
+            {open && developerMenu}
+            <button type="button" aria-label="看板帮助" title="看板帮助" aria-haspopup="dialog"
+              onClick={() => runAction(() => setHelp(true))}>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path fillRule="evenodd" d="M12 0a12 12 0 1 0 0 24 12 12 0 1 0 0-24ZM8 9a4 4 0 1 1 6 3.46c-.8.46-1 .8-1 1.54a1 1 0 0 1-2 0c0-1.55.72-2.56 2-3.27A2 2 0 1 0 10 9a1 1 0 0 1-2 0Zm4 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 1 0 0-2.6Z" />
+              </svg>
+            </button>
+            <a href={import.meta.env.ASHBOARD_REPOSITORY_URL} target="_blank" rel="noopener noreferrer"
+              aria-label="在 GitHub 查看源码" title="GitHub">
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+              </svg>
+            </a>
+          </div>
         </div>
       </div>
       {help && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={() => setHelp(false)}

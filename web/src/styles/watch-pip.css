@@ -1,0 +1,73 @@
+.pip-video {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.clock-suboptions + .clock-voice { margin-top: 12px; }
+
+.clock-voice .pip-icon,
+.pip-rule .pip-icon {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.pip-icon svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.clock-voice .pip-icon { width: 28px; height: 28px; }
+.clock-voice .pip-help { margin-left: -8px; margin-right: auto; }
+.pip-help svg { width: 16px; height: 16px; }
+.pip-instructions { color: var(--muted); line-height: 1.55; }
+.pip-instructions p { margin: 8px 0; }
+
+.alert-rule.pip-rule { padding: 5px 0; }
+.pip-rule [data-hidden='true'], .pip-rule button:disabled { opacity: .45; }
+.pip-rule button:disabled { cursor: default; }
+.pip-rule [aria-pressed='true'], .pip-rule [data-grouped='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+.pip-icon b {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  padding: 0 4px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--surface);
+  font: 600 11px/15px system-ui;
+}
+
+.pip-icon select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+.pip-icon:has(select:focus-visible) { outline: 2px solid var(--accent); }

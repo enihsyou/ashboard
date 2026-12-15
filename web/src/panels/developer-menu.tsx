@@ -26,7 +26,12 @@ type Props = {
 export function DeveloperMenu({ children, onSimulateMarket, ...props }: Props & { children: ReactNode; onSimulateMarket?: () => void }) {
   const [open, setOpen] = useState(false)
   return <>
-    <button className="developer-trigger" type="button" popoverTarget="developer-menu">开发模式</button>
+    <button type="button" popoverTarget="developer-menu" aria-label="开发模式" title="开发模式">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <path d="m6 7-5 5 5 5m12-10 5 5-5 5M15 3 9 21" />
+      </svg>
+    </button>
     <section id="developer-menu" popover="auto" className="developer-menu" aria-label="开发模式"
       onToggle={event => {
         // React also delivers toggle events from the statistics disclosures here.
