@@ -39,7 +39,7 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
         <IndexQuote quote={quote} fitRows />
       </div>
       <div className="index-chart carousel-chart" data-ready-on-switch={chartReadyOnSwitch}>
-        <QuoteSparkline quote={quote} label={`${name}分时（北京时间）`} timeAxis={timeAxis} />
+        <QuoteSparkline preset="overseas" quote={quote} label={`${name}分时（北京时间）`} timeAxis={timeAxis} />
       </div>
     </div>
   )

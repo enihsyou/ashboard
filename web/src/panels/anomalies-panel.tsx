@@ -80,8 +80,8 @@ const AnomalySparkline = memo(function AnomalySparkline({ previousClose, name, s
   return (
     <div ref={container} className="anomaly-chart">
       {!narrow && (history?.points.length
-        ? <Sparkline points={history.points} previousClose={previousClose ?? history.previous_close}
-            label={`${name}分时`} compact session="mainland" />
+        ? <Sparkline preset="compact" points={history.points} previousClose={previousClose ?? history.previous_close}
+            label={`${name}分时`} session="mainland" />
         : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
     </div>
   )
@@ -266,7 +266,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, phase, watchlist, 
             <time dateTime={item.time}>{item.time}</time>
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {replay ? <div className="anomaly-chart">{!!item.quote?.points.length &&
-              <Sparkline points={item.quote.points} previousClose={item.quote.previous_close} label={name + '分时'} compact session="mainland" />}
+              <Sparkline preset="compact" points={item.quote.points} previousClose={item.quote.previous_close} label={name + '分时'} session="mainland" />}
             </div> : <AnomalySparkline key={data.trade_date + item.symbol} previousClose={item.quote?.previous_close} name={name}
               symbol={item.symbol} tradeDate={data.trade_date} phase={phase} paused={paused} />}
             <span className={`anomaly-change ${tone(percent)}`}>

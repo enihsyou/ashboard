@@ -23,7 +23,7 @@ function RankRow({
       <span className="neutral" aria-hidden="true">{rank}</span>
       <StockName symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
       <div className="rank-chart">
-        <QuoteSparkline quote={quote} label={`${quote.name}分时`} compact session="mainland" />
+        <QuoteSparkline preset="compact" quote={quote} label={`${quote.name}分时`} session="mainland" />
       </div>
       <strong className={`rank-speed ${tone(quote.speed_pct)}`}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(quote.change_pct)}`}>{formatDelta(quote.change_pct, '%')}</span>

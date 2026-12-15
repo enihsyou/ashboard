@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { plotStyle } from "../src/charts/plot-presets.ts"
 import { baselineScale, plotDomain, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
 
 test('an explicit overseas axis takes priority and aligns overnight quotes after midnight', () => {
-  const axis = plotTimeAxis([], 200, false, 'mainland', {
+  const axis = plotTimeAxis([], 200, 'mainland', {
     sessions: [[1380, 1440], [1470, 1530]], minutes: [30, 90],
   })
   assert.deepEqual(axis.positions, [60, 120])
@@ -13,15 +14,14 @@ test('an explicit overseas axis takes priority and aligns overnight quotes after
 
 test('narrow Hong Kong charts keep the lunch gap collapsed even without a lunch label', () => {
   const points = [{ time: '12:00' }, { time: '13:00' }]
-  const axis = plotTimeAxis(points, 100, false, 'hongKong')
+  const axis = plotTimeAxis(points, 100, 'hongKong')
   assert.deepEqual(axis.positions, [150, 150])
   assert.deepEqual(axis.dividers, [150])
   assert.deepEqual(axis.ticks.map(tick => tick.time), ['09:30', '16:00'])
-  assert.deepEqual(plotTimeAxis(points, 200, true, 'hongKong').dividers, [])
 })
 
 test('free time axes use the first and last observation across midnight', () => {
-  const axis = plotTimeAxis([{ time: '23:59' }, { time: '00:01' }], 200, false)
+  const axis = plotTimeAxis([{ time: '23:59' }, { time: '00:01' }], 200)
   assert.deepEqual([axis.from, axis.to], [1439, 1441])
 })
 
@@ -37,4 +37,30 @@ test('volume overlays preserve price height while a separate strip reserves spac
   assert.deepEqual(volumeLayout([null, 0], 100), { stripHeight: 0, scale: 0 })
   assert.deepEqual(volumeLayout([10], 100, 0.4), { stripHeight: 0, scale: 4 })
   assert.deepEqual(volumeLayout([10], 100), { stripHeight: 22, scale: 1.8 })
+})
+
+test('sparklines share zero vertical insets and only compact rows omit the lunch divider', () => {
+  const spark = plotStyle('spark', 200, false)
+  const compact = plotStyle('compact', 100, false)
+  for (const style of [spark, compact]) {
+    assert.deepEqual([style.top, style.bottom, style.timeLabels], [0, 0, false])
+    assert.deepEqual(style.grid([-1, 1], 0), [0])
+    assert.deepEqual(style.grid([-1, 1]), [])
+  }
+  assert.equal(spark.dividers, true)
+  assert.equal(compact.dividers, false)
+})
+
+test('overseas time labels reserve space only with a valid session', () => {
+  const timed = plotStyle('overseas', 200, true)
+  assert.equal(timed.timeLabels, true)
+  assert.equal(timed.bottom, 14)
+  assert.deepEqual(plotStyle('overseas', 200, false), plotStyle('spark', 200, false))
+})
+
+test('index price and percentage axes appear together at 210px with a previous close', () => {
+  const wide = plotStyle('index', 210, false, String)
+  assert.deepEqual([wide.left, wide.right, wide.top, wide.formatChange], [55, 49, 10, String])
+  assert.equal(plotStyle('index', 209, false, String).formatChange, undefined)
+  assert.equal(plotStyle('index', 210, false).formatChange, undefined)
 })

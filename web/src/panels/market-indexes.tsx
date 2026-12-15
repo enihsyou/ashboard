@@ -34,7 +34,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
             <div className="index-chart">
               {reviewing && !quote?.points.length
                 ? <div className="empty-state">{copy.status.historyUnavailable}</div>
-                : <QuoteSparkline quote={quote} label={`${name}分时`} session="mainland" />}
+                : <QuoteSparkline preset="spark" quote={quote} label={`${name}分时`} session="mainland" />}
             </div>
           </article>
         )

@@ -12,6 +12,7 @@ import {
   type TradingSession,
 } from "./geometry";
 import { baselineScale, plotDomain, plotTimeAxis, volumeLayout } from "./plot-layout";
+import { plotStyle, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
 
 type SeriesColor = "up" | "down" | "accent" | "muted" | "amber" | "violet";
@@ -37,9 +38,7 @@ interface SeriesPlotProps<T> {
   onToggle?: () => void;
   session?: TradingSession;
   timeAxis?: MarketTimeAxis;
-  hideTimeLabels?: boolean;
-  compact?: boolean;
-  spark?: boolean;
+  preset: PlotPreset;
   format: (value: number) => string;
   formatChange?: (value: number) => string;
   baselineBars?: (point: T) => number | null;
@@ -87,18 +86,15 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
 
 function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: number, height: number) {
   const {
-    points, series, reference, minAxisRadius, session, timeAxis, hideTimeLabels,
-    compact = false, spark = false, format, formatChange, baselineBars, baselineBarFill, bottomBars, bands,
+    points, series, reference, minAxisRadius, session, timeAxis, preset,
+    format, baselineBars, baselineBarFill, bottomBars, bands,
   } = props;
-  const { positions, from, to, dividers, dimmed, ticks: axisTicks, timed: showTimeAxis } =
-    plotTimeAxis(points, width, compact, session, timeAxis);
-  const showTimeLabels = !hideTimeLabels && (!spark || showTimeAxis);
-  const showPriceAxes = formatChange !== undefined && width >= 210;
-  const left = showPriceAxes ? 55 : 2;
-  const right = Math.max(left, width - (showPriceAxes ? 49 : 3));
-  const top = spark ? 0 : showPriceAxes ? 10 : 6;
-  const bottomInset = showTimeLabels ? (showTimeAxis ? 14 : 20) : (spark ? 0 : 2);
-  const plotEnd = Math.max(top + 1, height - bottomInset);
+  const axis = plotTimeAxis(points, width, session, timeAxis);
+  const { positions, from, to, dimmed } = axis;
+  const style = plotStyle(preset, width, axis.timed, props.formatChange);
+  const { top, left, className, markerRadius, formatChange } = style;
+  const right = Math.max(left, width - style.right);
+  const plotEnd = Math.max(top + 1, height - style.bottom);
   const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
   const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, bottomBars?.overlayRatio);
   const bottom = plotEnd - stripHeight;
@@ -107,8 +103,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   const barValues = baselineBars ? points.map((point) => baselineBars(point) ?? 0) : [];
   const lines = series.map((item) => ({ item, values: points.map(item.value) }));
   const samples = lines.flatMap(({ values }) => values).filter((value) => value !== null);
-  const minRadius = minAxisRadius ?? (formatChange ? 0 : undefined);
-  const domain = plotDomain(samples, reference, minRadius, barValues.some(Boolean));
+  const domain = plotDomain(samples, reference, minAxisRadius, barValues.some(Boolean));
   const marked = lines.find(({ item }) => item.showExtrema);
   const values = marked?.values.filter((value) => value !== null);
   const extrema = marked && values?.length
@@ -121,18 +116,12 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
     extrema.map(point => ({ ...point, level: y(point.value), text: format(point.value) })),
     lines, x, y, left, right, plotEnd,
   );
-  const gridValues = spark
-    ? reference === undefined ? [] : [reference]
-    : [domain[1], reference ?? (domain[0] + domain[1]) / 2, domain[0]];
+  const gridValues = style.grid(domain, reference);
   const barZero = reference === undefined ? undefined : y(reference);
   const barWidth = Math.min(9, ((right - left) / Math.max(1, to - from)) * 0.92);
   const barScale = barZero === undefined ? 0 : baselineScale(barValues, barZero - top, bottom - barZero, baselineBarFill);
   const viewportReady = width > 10 && height > 10;
-  const className = spark
-    ? `charts-plot charts-spark${compact ? " charts-spark-compact" : ""}${showTimeAxis ? " charts-timed-spark" : ""}`
-    : "charts-plot charts-full-plot";
-
-  const visible = viewportReady && (points.length > 0 || showTimeAxis);
+  const visible = viewportReady && (points.length > 0 || axis.timed);
   const content = visible && (
     <>
       {bands?.map(({ start, end, count }) => {
@@ -146,7 +135,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
       {gridValues.map((value) => (
         <g key={value}>
           <line className="charts-grid" x1={left} x2={right} y1={y(value)} y2={y(value)} />
-          {showPriceAxes && <>
+          {formatChange && <>
             <text className="charts-tick charts-price-tick" x={left - 5} y={y(value)} textAnchor="end" dominantBaseline="central">
               {format(value)}
             </text>
@@ -156,7 +145,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           </>}
         </g>
       ))}
-      {dividers.map((minute) => (
+      {style.dividers && axis.dividers.map((minute) => (
         <line key={minute} className="charts-reference" x1={xPosition(minute)} x2={xPosition(minute)}
           y1={top} y2={plotEnd} />
       ))}
@@ -180,12 +169,12 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
             <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
               style={item.width ? { strokeWidth: item.width } : undefined} d={path} />
-            <circle className="charts-marker" {...marker} r={spark ? 1.65 : 2.3} />
+            <circle className="charts-marker" {...marker} r={markerRadius} />
           </g>
         );
       })}
       {bottomBars && volumeScale > 0 && <>
-        {showPriceAxes && stripHeight > 0 && <text className="charts-tick" x={left - 5} y={bottom + stripHeight / 2}
+        {formatChange && stripHeight > 0 && <text className="charts-tick" x={left - 5} y={bottom + stripHeight / 2}
           textAnchor="end" dominantBaseline="central">{bottomBars.label}</text>}
         {bottomValues.map((value, index) => {
           const point = points[index];
@@ -197,9 +186,9 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           );
         })}
       </>}
-      {showTimeLabels && axisTicks.map((tick, index) => (
+      {style.timeLabels && axis.ticks.map((tick, index) => (
         <text key={tick.minute} className="charts-tick" x={xPosition(tick.minute)} y={height - 4}
-          textAnchor={index === 0 ? "start" : index === axisTicks.length - 1 ? "end" : "middle"}>
+          textAnchor={index === 0 ? "start" : index === axis.ticks.length - 1 ? "end" : "middle"}>
           {tick.time?.slice(0, 5)}
         </text>
       ))}

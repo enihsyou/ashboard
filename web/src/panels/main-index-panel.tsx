@@ -73,6 +73,7 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, reviewing, poi
   return reviewing && !points.length
     ? <div className="empty-state">{copy.status.historyUnavailable}</div>
     : <SeriesPlot
+        preset="index"
         label={name + '分时'}
         points={points}
         chartState={chartState ?? 'loading'}
@@ -81,6 +82,7 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, reviewing, poi
         reference={close ?? undefined}
         format={formatPrice}
         formatChange={change}
+        minAxisRadius={change ? 0 : undefined}
         baselineBars={momentum}
         bottomBars={hasBars ? {
           label: '成交额',
