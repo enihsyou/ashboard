@@ -1,0 +1,169 @@
+import { useRef, useState } from 'react'
+import type { Rule, previewRule } from './alert-engine'
+import { AlertPlot, AlertSparkline } from './AlertPlot'
+import {
+  changeThreshold, directions, draftError, initialFields, rulesForTarget, toggleDirection, toggleLink,
+  type Field, type Fields, type Group, type Kind, type ThresholdRule,
+} from './alert-rules'
+
+type Source = {
+  symbol: string
+  rules: Rule[]
+  points: Parameters<typeof previewRule>[1]
+  previousClose?: number | null
+  price?: number
+  loading?: boolean
+}
+
+type PanelProps = Source & {
+  groups: Group[]
+  resetKey?: string
+  heading?: string
+  onChange: (rules: Rule[]) => void
+}
+
+export function RulePanel({ resetKey, ...props }: PanelProps) {
+  // Switching symbols keeps the selected tab, but discards the previous symbol's draft.
+  const [group, setGroup] = useState(props.groups[0]!)
+  return <RuleList key={resetKey} {...props} group={group} setGroup={setGroup} />
+}
+
+function RuleList({ groups, heading, group, setGroup, onChange, ...source }: PanelProps & {
+  group: Group; setGroup: (next: Group) => void
+}) {
+  const { symbol, rules, points, previousClose } = source
+  const [editingId, setEditingId] = useState<string>()
+  const editor = useRef<HTMLDivElement>(null)
+  const rows = rulesForTarget(rules, symbol, groups)
+  const editing = rows.find(row => row.rule.id === editingId)?.rule
+
+  function select(next: Group, rule?: ThresholdRule) {
+    setGroup(next)
+    setEditingId(rule?.id)
+    if (rule) editor.current?.scrollIntoView({ block: 'nearest' })
+  }
+
+  return <section aria-labelledby={heading && 'alert-stock-rules-title'}>
+    {heading && <h3 className="alert-stock-rules-title" id="alert-stock-rules-title">{heading}</h3>}
+    {groups.length > 1 && <div className="alert-types">
+      {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
+        onClick={() => select(tab)}>{tab.title}</button>)}
+    </div>}
+    <div ref={editor} className="alert-editor">
+      <RuleEditor key={editing?.id ?? group.id} {...source} group={group} editing={editing}
+        onCancel={() => setEditingId(undefined)}
+        onSave={next => {
+          onChange([...rules.filter(rule => rule.id !== editing?.id), ...next])
+          setEditingId(undefined)
+        }} />
+    </div>
+    <ul>
+      {rows.map(({ rule, group: tab }) => {
+        const period = tab.windowed ? '近 ' + rule.minutes + ' 分钟' : ''
+        const label = directions[rule.kind].label + ' ' + rule.threshold + ' ' + tab.unit
+        return <li key={rule.id} className="alert-rule" data-enabled={rule.enabled}>
+          <button className="alert-card" aria-label={'编辑 ' + period + label} onClick={() => select(tab, rule)}>
+            <AlertSparkline rule={rule} group={tab} points={points} previousClose={previousClose} />
+            <span>{period && <small>{period}</small>}<strong>{label}</strong></span>
+          </button>
+          <button className="alert-remove" aria-label={'删除 ' + label}
+            onClick={() => onChange(rules.filter(item => item.id !== rule.id))}>删除</button>
+          <input type="checkbox" role="switch" aria-label={period + label} checked={rule.enabled}
+            onChange={() => onChange(rules.map(item => item.id === rule.id ? { ...rule, enabled: !rule.enabled } : item))} />
+        </li>
+      })}
+    </ul>
+  </section>
+}
+
+function Thresholds({ fields, group, value, onChange }: {
+  fields: Fields; group: Group; value: (input: Field) => string; onChange: (next: Fields) => void
+}) {
+  function threshold(input: Field) {
+    return <span className="alert-number">
+      <input type="number" aria-label={directions[input.kind].label} min="0.01" step="0.01" required
+        disabled={!input.active} value={value(input)}
+        onChange={event => onChange(changeThreshold(fields, input.kind, event.target.value))} />
+      {group.unit}
+    </span>
+  }
+
+  if (fields.mode === 'single') {
+    const [input] = fields.inputs
+    return <>
+      {group.kinds.length === 1 ? <span>{group.title}</span> :
+        <div className="alert-direction" role="radiogroup" aria-label="报警方向">
+          {group.kinds.map(kind => <label key={kind}>
+            <input type="radio" name="direction" checked={input.kind === kind}
+              onChange={() => onChange(changeThreshold(fields, kind, value(input)))} />
+            {directions[kind].label}
+          </label>)}
+        </div>}
+      {threshold(input)}
+    </>
+  }
+
+  const { linked, inputs } = fields
+  return <div className="alert-pair" data-group={group.id}>
+    {inputs.map(input => <div key={input.kind} className="alert-threshold">
+      <button type="button" aria-pressed={input.active} title={(input.active ? '停用' : '启用') + directions[input.kind].label}
+        onClick={() => onChange(toggleDirection(fields, input.kind))}>
+        {directions[input.kind].label}
+      </button>
+      {threshold(input)}
+    </div>)}
+    <button type="button" className="alert-link" aria-label="联动涨跌幅" aria-pressed={linked}
+      title={linked ? '取消联动' : '联动涨跌幅'} onClick={() => onChange(toggleLink(fields))}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        {linked ? <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7" />
+          : <path d="M15 7l2-2a4 4 0 0 1 6 6l-2 2M9 17l-2 2a4 4 0 0 1-6-6l2-2M4 4l16 16" transform="translate(1 1) scale(.9)" />}
+      </svg>
+    </button>
+  </div>
+}
+
+function RuleEditor({ symbol, group, editing, rules, points, loading, previousClose, price, onSave, onCancel }: Source & {
+  group: Group
+  editing?: ThresholdRule
+  onSave: (next: ThresholdRule[]) => void
+  onCancel: () => void
+}) {
+  const [minutes, setMinutes] = useState(String(editing?.minutes ?? 5))
+  const [fields, setFields] = useState(() => initialFields(group, editing))
+  const fallback = group.initial(price)
+  const value = (input: Field) => input.text ?? fallback
+  const draft: ThresholdRule[] = fields.inputs.filter(input => input.active).map(input => ({
+    id: editing?.id ?? 'draft-' + input.kind, kind: input.kind, symbol, threshold: Number(value(input)),
+    minutes: Number(minutes), enabled: editing?.enabled ?? true,
+  }))
+  const duplicate = draft.some(next => rules.some(rule => rule.id !== editing?.id &&
+    rule.symbol === symbol && rule.kind === next.kind && rule.threshold === next.threshold &&
+    (!group.windowed || rule.minutes === next.minutes)))
+  const error = draftError(group, draft)
+  const message = loading ? '正在加载分时图…' : error
+  const addLabel = draft.length > 1 ? '＋ 添加两条规则' : '＋ 添加规则'
+  function drag(kind: Kind, threshold: number) {
+    setFields(changeThreshold(fields, kind, threshold.toFixed(2)))
+  }
+
+  return <form onSubmit={event => {
+    event.preventDefault()
+    if (error || duplicate) return
+    onSave(draft.map(rule => ({ ...rule, id: editing?.id ?? Date.now() + '-' + rule.kind })))
+  }}>
+    <div className="alert-fields">
+      {group.windowed && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
+        min="1" max="60" value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
+      <Thresholds fields={fields} group={group} value={value} onChange={setFields} />
+    </div>
+    {message ? <div className="alert-plot"><div className="alert-plot-area"><small>{message}</small></div></div>
+      : <AlertPlot rules={draft} group={group} points={points} previousClose={previousClose} onDrag={drag} />}
+    <div className="alert-actions">
+      {editing && <button type="button" onClick={onCancel}>取消</button>}
+      <button className="alert-save" disabled={!!error || duplicate}>
+        {duplicate ? '已添加' : editing ? '保存修改' : addLabel}
+      </button>
+    </div>
+  </form>
+}
