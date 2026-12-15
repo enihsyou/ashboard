@@ -182,7 +182,7 @@
   cursor: pointer;
 }
 
-.clock-options fieldset input {
+.clock-options fieldset input[type="radio"] {
   position: absolute;
   inset: 0;
   width: 100%;

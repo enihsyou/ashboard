@@ -32,7 +32,10 @@
   color: var(--muted);
   background: transparent;
 }
-.developer-fields {
+.developer-menu fieldset.developer-fields {
+  padding: 0;
+  min-width: 0;
+  border: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 8px;
