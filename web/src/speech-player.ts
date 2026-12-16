@@ -44,6 +44,9 @@ async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<
   }
 }
 
+export type SpeechStatus = '已播报' | '语音已关闭' | '同标的已排队' | '手动取消' | '新异动替换'
+  | '浏览器拦截' | '语音请求失败' | '语音服务异常' | '音频为空' | '音频播放失败' | '页面已关闭'
+
 type Announcement = {
   id: number
   text: string
@@ -51,7 +54,7 @@ type Announcement = {
   anomaly?: boolean
   grouped?: boolean
   retain?: boolean
-  onStarted?: () => void
+  onStatus?: (status: SpeechStatus) => void
   controller: AbortController
   source: Blob | Promise<Response | undefined>
   resolve: (error?: string) => void
@@ -81,22 +84,19 @@ export class SpeechPlayer {
     if (this.audio) this.audio.playbackRate = this.audio.defaultPlaybackRate = value
   }
 
-  stop() {
+  stop(reason: SpeechStatus = '语音已关闭') {
     this.pause()
-    this.clearFrom(0)
+    for (const item of this.queue.splice(0)) {
+      item.onStatus?.(reason)
+      item.controller.abort()
+      item.resolve()
+    }
   }
 
   beginAnomalyBatch() {
     // Finish the current sentence, but discard the backlog of a multi-event stock.
     if (this.queue[0]?.grouped) {
-      for (const item of this.queue.slice(1)) if (!item.retain) this.dismiss(item.id)
-    }
-  }
-
-  private clearFrom(index: number) {
-    for (const item of this.queue.splice(index)) {
-      item.controller.abort()
-      item.resolve()
+      for (const item of this.queue.slice(1)) if (!item.retain) this.dismiss(item.id, '新异动替换')
     }
   }
 
@@ -107,18 +107,19 @@ export class SpeechPlayer {
     audio.pause()
   }
 
-  dismiss(id: number) {
+  dismiss(id: number, reason: SpeechStatus = '手动取消') {
     const index = this.queue.findIndex(item => item.id === id)
     if (index < 0) return
     if (index === 0) this.pause()
     const item = this.queue.splice(index, 1)[0]!
+    item.onStatus?.(reason)
     item.controller.abort()
     item.resolve()
     if (index === 0) this.startNext()
   }
 
   dispose() {
-    this.stop()
+    this.stop('页面已关闭')
     this.cache.clear()
     this.cacheBytes = 0
     setCacheBytes('speech', 0)
@@ -140,8 +141,11 @@ export class SpeechPlayer {
   }
 
   play(id: number, text: string, speed: number, key: string,
-    options: Pick<Announcement, 'anomaly' | 'retain' | 'onStarted'> = {}): Promise<string | undefined> {
-    if (!options.anomaly && this.queue.some(item => !item.anomaly && item.key === key)) return Promise.resolve(undefined)
+    options: Pick<Announcement, 'anomaly' | 'retain' | 'onStatus'> = {}): Promise<string | undefined> {
+    if (!options.anomaly && this.queue.some(item => !item.anomaly && item.key === key)) {
+      options.onStatus?.('同标的已排队')
+      return Promise.resolve(undefined)
+    }
     const controller = new AbortController()
     const cached = this.cache.get(text)
     recordCacheLookup('speech', !!cached)
@@ -177,6 +181,7 @@ export class SpeechPlayer {
     const { text, controller } = item
     const { signal } = controller
     const audio = this.audio!
+    let failure: SpeechStatus = '音频播放失败'
     let url: string | undefined
     try {
       let source: Blob | MediaSource
@@ -186,7 +191,10 @@ export class SpeechPlayer {
       } else {
         const response = await item.source
         signal.throwIfAborted()
-        if (!response?.ok) throw new Error()
+        if (!response?.ok) {
+          failure = response ? '语音服务异常' : '语音请求失败'
+          throw new Error()
+        }
         if (response.headers.get('X-Speech-Stream') === '1' && response.body &&
             globalThis.MediaSource?.isTypeSupported(mp3)) {
           source = new MediaSource()
@@ -194,7 +202,10 @@ export class SpeechPlayer {
         } else {
           source = await response.blob()
           signal.throwIfAborted()
-          if (!source.size) throw new Error()
+          if (!source.size) {
+            failure = '音频为空'
+            throw new Error()
+          }
         }
       }
       if (source instanceof Blob) this.remember(text, source)
@@ -205,9 +216,11 @@ export class SpeechPlayer {
         audio.onerror = () => reject(new Error())
         signal.addEventListener('abort', () => resolve(), { once: true })
         audio.play().then(() => {
+          if (signal.aborted) return
           this.unlocked = true
           recordAnnouncement()
-          item.onStarted?.()
+          item.onStatus?.('已播报')
+          item.onStatus = undefined
         }, reject)
       })
       await Promise.all([playing, streaming])
@@ -218,9 +231,11 @@ export class SpeechPlayer {
       this.forget(text)
       setCacheBytes('speech', this.cacheBytes)
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        item.onStatus?.('浏览器拦截')
         this.unlocked = false
         return '请轻点看板，启用后续语音播报'
       }
+      item.onStatus?.(failure)
       return '语音播报失败'
     } finally {
       if (url) URL.revokeObjectURL(url)

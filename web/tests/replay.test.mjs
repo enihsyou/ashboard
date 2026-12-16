@@ -59,6 +59,7 @@ test('playback shows each ETF once per episode, including simultaneous starts an
   const first = notices('09:33')
   assert.deepEqual(first.map(item => item.name), ['09:33 · 沪深300', '09:33 · 科创50'])
   assert.deepEqual(first.map(item => item.tag), ['回放', '回放'])
+  assert.equal(first[0].speech, '回放，沪深300，明显放量')
   assert.match(first[0].event, /近3分钟成交9.00亿元/)
   assert.deepEqual(notices('09:34'), [])
   assert.equal(notices('09:38').length, 2)

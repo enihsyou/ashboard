@@ -66,7 +66,7 @@ export function replayNotices(etfs: EtfOverlay, time: string) {
   return (etfs.hits.get(time) ?? [])
     .filter(hit => hit.episode.start.time === time)
     .map(({ rule, point }) => ({
-      ...etfNotice(rule, point),
+      ...etfNotice(rule, point, '回放，'),
       tag: '回放' as const,
       name: `${time} · ${rule.name}`,
     }))

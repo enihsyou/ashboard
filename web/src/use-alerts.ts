@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { markAnnounced, readAlertHistory, recordAlerts } from './alert-history'
+import { setSpeechStatus, readAlertHistory, recordAlerts } from './alert-history'
 import { anomalyNotice, type Notice } from './alert-engine'
 import type { Anomaly, MarketSnapshot } from './contract'
 import { useMarketAlerts } from './use-market-alerts'
@@ -33,32 +33,34 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     return () => document.removeEventListener('click', unlock, true)
   }, [player, voice])
 
-  function showToasts(notices: Notice[]) {
-    if (!notices.length) return []
+  function showToasts(notices: Notice[], { record = false, audible = voice } = {}) {
+    if (!notices.length) return
     const incoming = notices.map(notice => ({ ...notice, id: ++sequence.current }))
     setToasts(items => [...items, ...incoming].slice(-toastLimit))
-    return incoming
-  }
-
-  function notify(notices: Notice[], audible = voice) {
-    const incoming = showToasts(notices)
-    if (!incoming.length) return
     const at = Date.now()
-    latestHistory.current = recordAlerts(latestHistory.current, incoming, at)
-    setAlertHistory(latestHistory.current)
+    if (record) {
+      latestHistory.current = recordAlerts(latestHistory.current, incoming, at, audible ? undefined : '语音已关闭')
+      setAlertHistory(latestHistory.current)
+    }
     if (!audible) return
     if (incoming.some(item => item.anomaly)) player.beginAnomalyBatch()
     for (const notice of incoming) {
-      void player.play(notice.id, notice.speech, speed, notice.episode ?? notice.stockSymbol ?? notice.name, {
-        anomaly: notice.anomaly, retain: !!notice.episode,
-        onStarted() {
-          latestHistory.current = markAnnounced(latestHistory.current, at, notice.id)
+      const key = record ? notice.episode ?? notice.stockSymbol ?? notice.name : `toast-${notice.id}`
+      void player.play(notice.id, notice.speech, speed, key, {
+        anomaly: notice.anomaly, retain: !record || !!notice.episode,
+        onStatus(status) {
+          if (!record) return
+          latestHistory.current = setSpeechStatus(latestHistory.current, at, notice.id, status)
           setAlertHistory(latestHistory.current)
         },
       }).then(error => {
         if (error) setToasts(items => items.map(item => item.id === notice.id ? { ...item, error } : item))
       })
     }
+  }
+
+  function notify(notices: Notice[], audible = voice) {
+    showToasts(notices, { record: true, audible })
   }
 
   const etfs = useEtfs(snapshot, connected, rules, notify)

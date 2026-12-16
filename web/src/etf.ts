@@ -113,11 +113,11 @@ export function overlay(rules: EtfRule[], data: EtfData) {
 
 export type EtfOverlay = ReturnType<typeof overlay>
 
-export function etfNotice(rule: EtfRule, point: Window): Notice {
+export function etfNotice(rule: EtfRule, point: Window, prefix = ''): Notice {
   return {
     name: rule.name, direction: 'neutral',
     event: '近' + rule.minutes + '分钟成交' + (point.amount / 1e8).toFixed(2) + '亿元，' + ratioLabel(point),
-    speech: ([...rule.name].length <= 15 ? rule.name : rule.symbol.slice(2)) + '，明显放量',
+    speech: prefix + ([...rule.name].length <= 15 - prefix.length ? rule.name : rule.symbol.slice(2)) + '，明显放量',
   }
 }
 

@@ -120,8 +120,10 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     setTransferring(false)
   }
 
-  function notifyConfig(name: string, event: string) {
-    alerts.showToasts([{ name, event, direction: 'neutral', speech: '' }])
+  function notifyConfig(name: string, event: string, audible = alerts.voice) {
+    const text = name + '，' + event
+    const speech = [...text].length <= 20 ? text : name
+    alerts.showToasts([{ name, event, direction: 'neutral', speech }], { audible })
   }
 
   function receiveConfig(text: string, allowed: Module[]) {
@@ -131,7 +133,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
       const labels = configModules.filter(key => key in config).map(key => configLabels[key])
       if (!labels.length) return notifyConfig('配置未更新', '没有允许覆盖的模块')
       importConfig(config)
-      notifyConfig('已接收配置', labels.join('、') + '已更新')
+      notifyConfig('已接收配置', labels.join('、') + '已更新', config.speech?.voice)
     } catch (error) {
       notifyConfig('接收失败', (error as Error).message)
     }

@@ -10,10 +10,10 @@ const stamp = new Intl.DateTimeFormat('zh-CN', {
 export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onClose: () => void }) {
   return <SettingsDialog title="报警历史" controls={null} onClose={onClose}>
     {entries.length ? <ol className="alert-history">
-      {entries.map(({ id, at, name, stockSymbol, event, announced }) => <li key={id}>
+      {entries.map(({ id, at, name, stockSymbol, event, announced, status }) => <li key={id}>
         <time dateTime={new Date(at).toISOString()}>{stamp.format(at)}</time>
         {stockSymbol ? <StockName symbol={stockSymbol} name={name} /> : <strong className="stock-name-text">{name}</strong>}
-        <span>{event}{announced && <small>已播报</small>}</span>
+        <span>{event}<small>{status ?? (announced ? '已播报' : '未记录结果')}</small></span>
       </li>)}
     </ol> : <p className="alert-history-empty">暂无报警记录</p>}
   </SettingsDialog>

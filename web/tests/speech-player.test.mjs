@@ -19,7 +19,9 @@ test('repeated threshold alerts for one stock are dropped throughout synthesis a
   }))
   const player = new SpeechPlayer()
   const first = player.play(1, '第一条', 1.25, 'sh600519')
-  await player.play(2, '第二条', 1.25, 'sh600519')
+  const statuses = []
+  await player.play(2, '第二条', 1.25, 'sh600519', { onStatus: status => statuses.push(status) })
+  assert.deepEqual(statuses, ['同标的已排队'])
   assert.equal(requests.length, 1)
   assert.equal(requests[0].signal.aborted, false)
   assert.equal(player.current, 1)
@@ -251,7 +253,7 @@ for (const stock of ['sz000001', 'sh600000']) {
     const started = []
     const enqueue = (id, key) => {
       const result = player.play(id, '异动' + id, 1, key, {
-        anomaly: true, onStarted: () => started.push(id),
+        anomaly: true, onStatus: status => { if (status === '已播报') started.push(id) },
       })
       requests.at(-1).enqueue(Uint8Array.of(id))
       requests.at(-1).close()
@@ -280,7 +282,8 @@ test('blocked playback and cancelled waiting items do not report a start', async
   const { audio, requests } = streamingBrowser(t)
   audio.play = async () => { throw new DOMException('blocked', 'NotAllowedError') }
   const player = new SpeechPlayer()
-  const options = { anomaly: true, onStarted: () => assert.fail('unexpected playback') }
+  const statuses = []
+  const options = { anomaly: true, onStatus: status => statuses.push(status) }
   const first = player.play(1, '甲', 1, 'a', options)
   const second = player.play(2, '乙', 1, 'a', options)
   player.dismiss(2)
@@ -288,6 +291,7 @@ test('blocked playback and cancelled waiting items do not report a start', async
   requests[0].close()
   assert.equal(await second, undefined)
   assert.equal(await first, '请轻点看板，启用后续语音播报')
+  assert.deepEqual(statuses, ['手动取消', '浏览器拦截'])
 })
 
 test('separate updates form a same-stock queue before the next anomaly clears it', async t => {
@@ -359,4 +363,34 @@ test('a tap after autoplay rejection primes the same audio element for subsequen
   audio.onended()
   assert.equal(await next, undefined)
   player.dispose()
+})
+
+test('request, service and empty audio failures have distinct history labels', async t => {
+  streamingBrowser(t)
+  const player = new SpeechPlayer()
+  const statuses = []
+  let count = 0
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (++count === 1) throw new Error('offline')
+    return new Response(null, { status: count === 2 ? 503 : 200 })
+  })
+  for (const id of [1, 2, 3]) {
+    await player.play(id, '报警', 1, 'a', { onStatus: status => statuses.push(status) })
+  }
+  assert.deepEqual(statuses, ['语音请求失败', '语音服务异常', '音频为空'])
+})
+
+test('closing a playing toast preserves its start while muting cancels queued speech', async t => {
+  streamingBrowser(t)
+  t.mock.method(globalThis, 'fetch', async () => new Response('mp3'))
+  const player = new SpeechPlayer()
+  const statuses = []
+  const options = { onStatus: status => statuses.push(status) }
+  const first = player.play(1, '甲', 1, 'a', options)
+  const second = player.play(2, '乙', 1, 'b', options)
+  await tick()
+  player.dismiss(1)
+  player.stop()
+  await Promise.all([first, second])
+  assert.deepEqual(statuses, ['已播报', '语音已关闭'])
 })

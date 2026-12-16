@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { anomalyNotice, noticeText } from '../src/alert-engine.ts'
-import { markAnnounced, readAlertHistory, recordAlerts } from '../src/alert-history.ts'
+import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alert-history.ts'
 
 const at = Date.parse('2026-12-14T10:00:00+08:00')
 const stock = { id: 1, ...anomalyNotice({ name: '平安银行', symbol: 'sz000001', label: '快速拉升', direction: 'up' }) }
@@ -37,10 +37,10 @@ test('simulation tags stay out of the toast body but identify tests in history',
 test('marks only the spoken event even after more alerts arrive and history reloads', () => {
   const batch = recordAlerts([], [stock, { ...stock, id: 2 }], at)
   const rows = recordAlerts(batch, [stock], at + 1)
-  const updated = markAnnounced(rows, at, stock.id)
-  assert.deepEqual(updated.map(row => row.announced), [undefined, undefined, true])
+  const updated = setSpeechStatus(rows, at, stock.id, '已播报')
+  assert.deepEqual(updated.map(row => row.status), [undefined, undefined, '已播报'])
   assert.deepEqual(readAlertHistory(), updated)
-  assert.equal(rows[2].announced, undefined)
+  assert.equal(rows[2].status, undefined)
 })
 
 test('retains the latest 100 entries across batches and reloads', () => {
@@ -50,12 +50,19 @@ test('retains the latest 100 entries across batches and reloads', () => {
   assert.equal(restored.length, 100)
   assert.equal(restored[0].at, at + 101)
   assert.equal(restored.at(-1).at, at + 2)
-  assert.equal(markAnnounced(restored, at, stock.id), restored)
+  assert.equal(setSpeechStatus(restored, at, stock.id, '已播报'), restored)
 })
 
 test('blocked storage leaves the in-memory history available', () => {
   localStorage.setItem = () => { throw new Error('quota') }
   const rows = recordAlerts([], [stock], at)
   assert.equal(rows[0].stockSymbol, 'sz000001')
-  assert.equal(markAnnounced(rows, at, stock.id)[0].announced, true)
+  assert.equal(setSpeechStatus(rows, at, stock.id, '已播报')[0].status, '已播报')
+})
+
+test('muted and blocked notices keep distinct reasons after reload', () => {
+  const muted = recordAlerts([], [stock], at, '语音已关闭')
+  const rows = recordAlerts(muted, [index], at + 1)
+  setSpeechStatus(rows, at + 1, index.id, '浏览器拦截')
+  assert.deepEqual(readAlertHistory().map(row => row.status), ['浏览器拦截', '语音已关闭'])
 })
