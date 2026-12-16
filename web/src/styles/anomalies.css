@@ -19,12 +19,8 @@
   align-items: center;
   column-gap: 4px;
   min-height: clamp(23px, 5.4svh, 33px);
-  padding-inline: 2px;
+  padding: 1.5px 2px;
   font-size: 13px;
-}
-
-.anomaly-list li + li {
-  margin-top: 6px;
 }
 
 .anomaly-list .anomaly-page-loader {
