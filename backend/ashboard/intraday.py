@@ -14,6 +14,7 @@ from pydantic_core import to_json
 from ashboard.cache import TurnoverCache
 from ashboard.models import (
     BreadthIntraday,
+    EtfDay,
     MarketSnapshot,
     MarketUpdate,
     PriceIntraday,
@@ -33,30 +34,38 @@ _cursor_key = token_bytes(16)
 def with_cursor[T: PriceIntraday | BreadthIntraday | TurnoverIntraday](
     chart: T, cursor: str | None
 ) -> T:
-    if not chart.points:
+    return _delta(chart, cursor, (chart.kind, chart.symbol, chart.trade_date))
+
+
+def etf_delta(day: EtfDay, cursor: str | None, symbol: str, trade_date: date) -> EtfDay:
+    return _delta(day, cursor, ("etf", symbol, trade_date, day.means))
+
+
+def _delta[T: PriceIntraday | BreadthIntraday | TurnoverIntraday | EtfDay](
+    chart: T, cursor: str | None, identity: tuple[object, ...]
+) -> T:
+    if not chart.points and not isinstance(chart, EtfDay):
         return chart
 
     # The last minute can still change. Only fingerprint points the client keeps.
     def fingerprint(count: int) -> str:
-        prefix = to_json(
-            (chart.kind, chart.symbol, chart.trade_date, chart.points[:count])
-        )
+        prefix = to_json((identity, chart.points[:count]))
         digest = blake2s(prefix, key=_cursor_key, digest_size=12).hexdigest()
         return f"{count}.{digest}"
 
-    last = len(chart.points) - 1
-    chart.cursor = fingerprint(last)
-    if not cursor:
-        return chart
-    size = cursor.partition(".")[0]
-    if len(size) > len(str(last)) or not size.isdecimal():
-        return chart
-    count = int(size)
-    if cursor == chart.cursor or (count < last and cursor == fingerprint(count)):
-        return chart.model_copy(
-            update={"replace_from": count, "points": chart.points[count:]}
-        )
-    return chart
+    last = max(0, len(chart.points) - 1)
+    token = fingerprint(last)
+    # ETF snapshots are shared between clients. Never modify the cached model.
+    update: dict[str, object] = {"cursor": token}
+    if cursor:
+        size = cursor.partition(".")[0]
+        if len(size) <= len(str(last)) and size.isdecimal():
+            count = int(size)
+            if cursor == token or (count < last and cursor == fingerprint(count)):
+                update.update(replace_from=count, points=chart.points[count:])
+                if isinstance(chart, EtfDay):
+                    update["means"] = []
+    return chart.model_copy(update=update)
 
 
 def complete(snapshot: MarketSnapshot) -> bool:

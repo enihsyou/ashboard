@@ -2,7 +2,7 @@ import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { MarketSnapshot } from './contract'
 import type { Notice, Rule } from './alert-engine'
-import { EtfAnnouncements, overlay, type EtfData } from './etf'
+import { EtfAnnouncements, etfUrl, mergeEtfs, overlay, type EtfData } from './etf'
 import { fetchJson } from './fetch-json'
 import { tradingMinute, tradingSessions } from './charts/geometry'
 
@@ -13,6 +13,8 @@ export function useEtfs(snapshot: MarketSnapshot | undefined, connected: boolean
   const configured = useMemo(() => rules.filter(rule => rule.kind === 'etf'), [rules])
   const symbols = useMemo(() => configured.map(rule => rule.symbol).sort().join(','), [configured])
   const announcements = useRef(new EtfAnnouncements())
+  const data = result?.date === date ? result?.data : undefined
+  const currentData = useEffectEvent(() => data ?? {})
   // Wait for closed bars, using the existing market stream as the only clock.
   const tick = snapshot?.phase === 'open'
     ? Math.floor((Date.parse(snapshot.generated_at) - 3000) / 60_000) : snapshot?.phase
@@ -20,14 +22,16 @@ export function useEtfs(snapshot: MarketSnapshot | undefined, connected: boolean
   useEffect(() => {
     if (!symbols || !date) return
     const controller = new AbortController()
-    const urls: string[] = []
+    const groups: string[][] = []
     const codes = symbols.split(',')
-    while (codes.length) urls.push('/api/etfs/' + date + '?symbols=' + codes.splice(0, 64).join(','))
+    while (codes.length) groups.push(codes.splice(0, 64))
     let retry: number | undefined
     async function load() {
-      const batches = await Promise.all(urls.map(url => fetchJson<EtfData>(url, controller.signal)))
+      const base = currentData()
+      const batches = await Promise.all(groups.map(group =>
+        fetchJson<EtfData>(etfUrl(date!, group, base), controller.signal)))
       if (controller.signal.aborted) return
-      const data: EtfData = Object.assign({}, ...batches)
+      const data = mergeEtfs(base, Object.assign({}, ...batches))
       setResult({ date: date!, data })
       // A session close or a slow publisher can trail the first fetch after :00.
       if (!connected || retry !== undefined) return
@@ -46,7 +50,6 @@ export function useEtfs(snapshot: MarketSnapshot | undefined, connected: boolean
       window.clearTimeout(retry)
     }
   }, [date, symbols, tick, connected])
-  const data = result?.date === date ? result?.data : undefined
   const events = useMemo(() => overlay(configured, data ?? {}), [configured, data])
   const announce = useEffectEvent(() => {
     if (connected && date && data) notify(announcements.current.update(configured, data, date, marketNow(), events))

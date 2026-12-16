@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
-import { addPresets, etfRule, etfSuggestions, etfTime, formatEtfLots, EtfAnnouncements, signal, overlay } from '../src/etf.ts'
+import { addPresets, etfUrl, mergeEtfs, etfRule, etfSuggestions, etfTime, formatEtfLots, EtfAnnouncements, signal, overlay } from '../src/etf.ts'
 
 const first = etfRule('sh510300', '沪深300ETF华泰柏瑞')
 const second = etfRule('sz159915', '创业板ETF易方达')
@@ -146,4 +146,21 @@ test('a connected ETF can alert on the first close while an initial snapshot sta
   assert.match(update([2])[0].event, /近1分钟成交2.00亿元/)
   assert.deepEqual(update([2, 2]), [])
   assert.deepEqual(new EtfAnnouncements().update([rule], { [rule.symbol]: day([2]) }, date, now), [])
+})
+
+test('ETF batches preserve cursor positions and merge a revised tail alongside a new symbol', () => {
+  const prior = { ...day([1, 2]), cursor: '1.abc' }
+  const base = { [second.symbol]: prior }
+  const codes = [first.symbol, second.symbol]
+  assert.equal(etfUrl('2026-12-14', codes, base), '/api/etfs/2026-12-14?symbols=' + codes.join(',') + '&cursors=,1.abc')
+  const fresh = day([4])
+  const merged = mergeEtfs(base, {
+    [first.symbol]: fresh,
+    [second.symbol]: { ...day([3, 4], 1), replace_from: 1, cursor: '2.def', means: [] },
+  })
+  assert.equal(merged[first.symbol], fresh)
+  assert.equal(merged[second.symbol].means, prior.means)
+  assert.deepEqual(merged[second.symbol].points, day([1, 3, 4]).points)
+  assert.equal(merged[second.symbol].cursor, '2.def')
+  assert.deepEqual(prior.points, day([1, 2]).points)
 })

@@ -688,6 +688,16 @@ export interface components {
         };
         /** EtfDay */
         EtfDay: {
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor: string | null;
+            /**
+             * Replace From
+             * @default null
+             */
+            replace_from: number | null;
             /** Points */
             points: components["schemas"]["EtfMinute"][];
             /** Means */

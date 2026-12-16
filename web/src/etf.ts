@@ -27,6 +27,25 @@ export function addPresets(rules: Rule[]) {
 }
 
 export type EtfData = Record<string, EtfDay>
+
+export function etfUrl(date: string, codes: string[], base: EtfData) {
+  const cursors = codes.map(code => base[code]?.cursor)
+  return '/api/etfs/' + date + '?symbols=' + codes.join(',') +
+    (cursors.some(Boolean) ? '&cursors=' + cursors.join(',') : '')
+}
+
+export function mergeEtfs(base: EtfData, batch: EtfData): EtfData {
+  for (const [code, day] of Object.entries(batch)) {
+    const offset = day.replace_from
+    if (offset == null) continue
+    const previous = base[code]
+    if (!previous?.cursor || offset !== Math.max(0, previous.points.length - 1)) throw new Error('Missing ETF baseline')
+    batch[code] = { ...day, replace_from: null, means: previous.means,
+      points: previous.points.slice(0, offset).concat(day.points) }
+  }
+  return batch
+}
+
 type Window = { minutes: number; time: string; index: number; amount: number; minimum: number; threshold: number; ratio: number | null; hit: boolean }
 type Episode = { start: Window; end: Window }
 export type EtfHit = { episode: Episode; point: Window; rule: EtfRule; data: EtfDay }

@@ -35,7 +35,12 @@ class EtfMinute(ResponseModel):
     amount: float
 
 
-class EtfDay(ResponseModel):
+class Intraday(ResponseModel):
+    cursor: str | None = None
+    replace_from: int | None = None
+
+
+class EtfDay(Intraday):
     points: list[EtfMinute]
     means: list[float]
 
@@ -77,11 +82,6 @@ class BreadthPoint(ResponseModel):
     time: str
     up: int
     down: int
-
-
-class Intraday(ResponseModel):
-    cursor: str | None = None
-    replace_from: int | None = None
 
 
 class PriceIntraday(Intraday):

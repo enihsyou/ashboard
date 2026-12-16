@@ -9,6 +9,7 @@ from ashboard.api.stocks import stock_chart
 from ashboard.intraday import (
     INDEXES,
     complete,
+    etf_delta,
     review_day,
     summary,
     with_cursor,
@@ -80,13 +81,19 @@ def etf_intraday(
     symbols: Annotated[
         str, Query(max_length=576, pattern=r"^(sh|sz)[0-9]{6}(,(sh|sz)[0-9]{6})*$")
     ],
+    cursors: Annotated[str, Query(max_length=1856)] = "",
 ) -> dict[str, EtfDay]:
+    codes = symbols.split(",")
+    previous = dict(zip(codes, cursors.split(","), strict=False))
+    historical = market.snapshot.trade_date != trade_date.isoformat()
     with upstream():
-        return etf_days(
-            trade_date,
-            symbols.split(","),
-            market.snapshot.trade_date != trade_date.isoformat(),
-        )
+        days = etf_days(trade_date, codes, historical)
+    if historical:
+        return days
+    return {
+        code: etf_delta(day, previous.get(code), code, trade_date)
+        for code, day in days.items()
+    }
 
 
 @router.get("/intraday/{symbol}")
