@@ -25,6 +25,7 @@ export function useDashboardView(stream: Stream, review: MarketSnapshot | undefi
   const simulation = view?.kind === 'simulation' ? view.snapshot : undefined
   const replay = view?.kind === 'replay' ? view : undefined
   const live = stream.snapshot
+  const playable = review ?? (live?.trade_date === beijingDate.format(marketNow()) ? live : undefined)
   const time = replay?.times[frame]
   const playback = useMemo(() => replay && time ? {
     snapshot: replaySnapshot(replay.source, time),
@@ -46,9 +47,10 @@ export function useDashboardView(stream: Stream, review: MarketSnapshot | undefi
     exit: () => setView(undefined),
     togglePause: () => setView(pause ? undefined : { kind: 'paused', at: marketNow(), stream, etfs: funds.events }),
     startSimulation: review || frozen ? undefined : () => simulate(createSimulation(beijingDate.format(marketNow()), live)),
-    startReplay: !frozen && live?.trade_date === beijingDate.format(marketNow()) && canReplay(live) ? () => {
+    startReplay: !frozen && playable && canReplay(playable) ? () => {
       seek(0)
-      setView({ kind: 'replay', source: { ...live, stock_quotes: replayStocks(live) }, times: replayTimes(live), data: funds.data ?? {} })
+      setView({ kind: 'replay', source: review ?? { ...playable, stock_quotes: replayStocks(playable) },
+        times: replayTimes(playable), data: review ? {} : funds.data ?? {} })
     } : undefined,
   }
 }

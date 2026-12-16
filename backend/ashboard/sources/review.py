@@ -8,6 +8,7 @@ from eltdx.models import TradePage
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache import CACHE_DIR, SnapshotCache, TurnoverCache
+from ashboard.history import HISTORY_DIR, Minutes
 from ashboard.models import (
     MARKET_SCOPE,
     Breadth,
@@ -29,6 +30,7 @@ from ashboard.sources.quotes import (
     read_index_ticks,
 )
 from ashboard.sources.totals import (
+    BREADTH_INDEXES,
     MARKET_INDEXES,
     breadth_points,
     sh_sz_bars,
@@ -110,7 +112,8 @@ def enrich_indexes(day: date, quotes: list[Quote]) -> None:
             for point in points:
                 if old := previous.get(point.time):
                     point.leading_value = old.leading_value
-                    point.momentum = old.momentum
+                    if point.momentum is None:
+                        point.momentum = old.momentum
             if all(
                 p.leading_value is not None and p.momentum is not None for p in points
             ):
@@ -136,7 +139,9 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
     with tdx_client() as client:
         daily = cast(
             dict[str, KlineSeries],
-            client.bars.get(symbols, kind="index", period="day", count=DAYS + 2),
+            client.bars.get(
+                [*symbols, *BREADTH_INDEXES], kind="index", period="day", count=DAYS + 2
+            ),
         )
         bars = daily[SHANGHAI_INDEX].bars
         now = datetime.now(SHANGHAI)
@@ -191,7 +196,6 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
                 points=[minute_price_point(b, amount=b.amount) for b in rows],
             )
         )
-    enrich_indexes(day, quotes)
 
     def market_session(target: date | None) -> list[KlineBar]:
         rows = sh_sz_bars(*(session(symbol, target) for symbol in MARKET_INDEXES))
@@ -206,7 +210,20 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
     points = breadth_points(market_bars)
     if len(points) != MINUTES:
         points = []
-    return MarketSnapshot(
+    # TDX encodes unchanged issues in the daily low. High includes nonparticipants.
+    counts = [
+        b
+        for symbol in BREADTH_INDEXES
+        if symbol in daily
+        for b in daily[symbol].bars
+        if b.time.date() == day
+    ]
+    flat = (
+        round(sum(b.low for b in counts))
+        if len(counts) == len(BREADTH_INDEXES)
+        else None
+    )
+    snapshot = MarketSnapshot(
         source="eltdx",
         generated_at=now,
         trade_date=day.isoformat(),
@@ -219,9 +236,13 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
             points_state="ready" if points else "failed",
             up=points[-1].up if points else None,
             down=points[-1].down if points else None,
+            flat=flat if points else None,
         ),
         turnover=Turnover(
             feed=feed if market_bars else unavailable,
             points=daily_turnover,
         ),
     )
+    Minutes.read(HISTORY_DIR / f"{day}.jsonl").restore(snapshot)
+    enrich_indexes(day, [q for q in snapshot.indexes if q.symbol in symbols])
+    return snapshot

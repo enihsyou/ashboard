@@ -161,7 +161,7 @@ def apply_index_ticks(points: list[PricePoint], chart: MacTickChart) -> None:
             continue
         if point.leading_value is None and isfinite(tick.avg) and tick.avg > 0:
             point.leading_value = tick.avg
-        if has_momentum and isfinite(tick.momentum):
+        if point.momentum is None and has_momentum and isfinite(tick.momentum):
             point.momentum = tick.momentum
 
 

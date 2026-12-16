@@ -71,8 +71,7 @@ export function MarketHeader({
 
   function toggleReview() {
     setOpen(false)
-    if (reviewDate) onReview(reviewTrigger.current!)
-    else setChoosing(!choosing)
+    setChoosing(!choosing)
   }
 
   function runAction(action: () => void) {
@@ -105,12 +104,12 @@ export function MarketHeader({
         </h1>}
         <div className="clock-tools">
           {!playback && <button type="button" className="review-trigger" aria-expanded={reviewOpen || choosing} data-active={!!reviewDate}
-            aria-label={reviewDate ? '历史行情复盘' : '行情复盘与回放'} onClick={toggleReview} ref={reviewTrigger}>
+            aria-label="行情复盘与回放" onClick={toggleReview} ref={reviewTrigger}>
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2" />
             </svg>
-            <span role="tooltip">{reviewDate ? '历史行情复盘' : '行情复盘与回放'}</span>
+            <span role="tooltip">行情复盘与回放</span>
           </button>}
           {choosing && <div className="review-choices" ref={choices}>
             <button type="button" aria-haspopup="dialog" onClick={() => {
@@ -121,7 +120,7 @@ export function MarketHeader({
             <button type="button" disabled={!onReplay} onClick={() => {
               setChoosing(false)
               onReplay?.()
-            }}>今日分时回放</button>
+            }}>{reviewDate ? '当日分时回放' : '今日分时回放'}</button>
           </div>}
           <button
             ref={buttonRef}

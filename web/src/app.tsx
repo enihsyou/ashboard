@@ -61,7 +61,7 @@ function unavailableCards(review: MarketSnapshot | undefined, view: ReturnType<t
   if (review || view.replay) cards.rankings = <Unavailable title={copy.rates.title} />
   if (!review) return cards
 
-  cards.funding = <Unavailable title="大盘资金流向" />
+  if (!review.funding.points.length) cards.funding = <Unavailable title="大盘资金流向" />
   cards.anomalies = <Unavailable title={copy.anomalies.title} />
   if (!review.breadth.points.length) cards.breadth = <Unavailable title={copy.breadth.title} />
   if (!review.turnover.points.length) cards.turnover = <Unavailable title={copy.turnoverAndCapital.title} />
@@ -189,7 +189,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
       />
     ),
     breadth: unavailable.breadth ?? <BreadthPanel key={snapshot?.trade_date} data={snapshot?.breadth}
-      showFlat={!review && !replay} live={!review && !replay && !simulation}
+      showFlat={(!review && !replay) || (review ?? replay?.source)?.breadth.flat != null} live={!review && !replay && !simulation}
       polling={snapshot?.phase === 'preopen' || snapshot?.phase === 'open'} />,
     funding: unavailable.funding ?? <FundingPanel data={snapshot?.funding} />,
     rankings: unavailable.rankings ?? <RankingsPanel live={snapshot?.phase === 'open'} day={review || replay || simulation ? undefined : snapshot?.trade_date} data={snapshot?.rankings} watchlist={watchlist} />,

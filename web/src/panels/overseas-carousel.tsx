@@ -1,8 +1,8 @@
-import { memo, use, useEffect, useState, type Touch } from 'react'
+import { memo, use, useEffect, useMemo, useState, type Touch } from 'react'
 import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
 import type { MarketSnapshot, Quote } from '../contract'
-import { overseasIndexes as markets } from '../index-catalog'
+import { overseasIndexes } from '../index-catalog'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
 import { formatMarketTime } from '../presentation'
@@ -12,7 +12,7 @@ import { IndexQuote } from './index-quote'
 const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
 const rotationMs = 10_000
 
-type Market = (typeof markets)[number]
+type Market = (typeof overseasIndexes)[number]
 
 const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
   market: Market
@@ -45,16 +45,19 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
   )
 })
 
-export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
+export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSnapshot; reviewing?: boolean }) {
+  const markets = useMemo(() => reviewing
+    ? overseasIndexes.filter(m => snapshot?.[m.source].some(q => q.symbol === m.symbol))
+    : overseasIndexes, [reviewing, snapshot])
   const paused = use(DashboardPausedAt) !== undefined
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
   const [locked, setLocked] = useState(false)
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
   const [touchStart, setTouchStart] = useState<Touch>()
-  const current = selection?.market ?? markets[0]
+  const current = selection?.market ?? markets[0]!
   const active = markets.indexOf(current)
-  const rotating = !locked && !paused && !hovering && !keyboardFocus && !touchStart
+  const rotating = markets.length > 1 && !locked && !paused && !hovering && !keyboardFocus && !touchStart
   const action = locked ? '恢复轮播' : '锁定当前指数'
 
   useEffect(() => {
@@ -63,7 +66,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketSnapshot }) {
       setSelection({ market: markets[(active + 1) % markets.length]!, direction: 'next' })
     }, rotationMs)
     return () => window.clearTimeout(timer)
-  }, [active, rotating])
+  }, [active, rotating, markets])
 
   return (
     <article

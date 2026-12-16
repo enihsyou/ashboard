@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { mainlandIndexes } from '../index-catalog'
+import { overseasIndexes, type mainlandIndexes } from '../index-catalog'
 import { copy } from '../copy'
 import { QuoteSparkline } from '../charts'
 import type { MarketSnapshot } from '../contract'
@@ -15,6 +15,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
   indexes: typeof mainlandIndexes
   onSelect: (position: number) => void
 }) {
+  const missingOverseas = reviewing && !overseasIndexes.some(m => snapshot?.[m.source].some(q => q.symbol === m.symbol))
   return (
     <section className="index-grid" aria-label="核心指数">
       {indexes.map(({ symbol, name }, position) => {
@@ -39,7 +40,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
           </article>
         )
       })}
-      {controls ?? (reviewing ? (
+      {controls ?? (missingOverseas ? (
         <article className="index-tile">
           <div className="index-quote-column">
             <h2><span>海外指数</span></h2>
@@ -47,7 +48,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
           </div>
           <div className="index-chart empty-state">{copy.status.historyUnavailable}</div>
         </article>
-      ) : <OverseasCarousel snapshot={snapshot} />)}
+      ) : <OverseasCarousel snapshot={snapshot} reviewing={reviewing} />)}
     </section>
   )
 }

@@ -72,3 +72,20 @@ test('replay availability requires distinct trading minutes and stops after the 
   assert.equal(canReplay(one), false)
   assert.equal(canReplay({ ...source, get funding() { return { get points() { throw Error('unneeded') } } } }), true)
 })
+
+test('replay derives unchanged counts from the same session and clips archived overseas quotes', () => {
+  const day = { ...source, breadth: { ...source.breadth, up: 40, down: 40, flat: 3 },
+    apac: [{ symbol: 'N225', previous_close: 100, points }] }
+  const mid = replaySnapshot(day, '11:30')
+  assert.equal(mid.breadth.flat, 8)
+  assert.equal(mid.apac[0].price, 99)
+  assert.equal(replaySnapshot(day, '09:31').breadth.flat, null)
+  assert.equal(replaySnapshot(source, '11:30').breadth.flat, null)
+})
+
+test('the 13:00 breadth bar belongs to the morning close', () => {
+  const day = { ...source, breadth: { up: 45, down: 50, flat: 5,
+    points: [{ time: '13:00', up: 40, down: 45 }] } }
+  assert.equal(replaySnapshot(day, '11:30').breadth.flat, 15)
+  assert.equal(replaySnapshot(day, '11:29').breadth.flat, null)
+})

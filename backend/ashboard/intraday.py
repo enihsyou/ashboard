@@ -1,7 +1,7 @@
 """Separate the public chart transport from the collector's complete snapshots."""
 
 import asyncio
-from datetime import date
+from datetime import date, datetime
 from hashlib import blake2s
 from secrets import token_bytes
 from time import monotonic
@@ -20,6 +20,7 @@ from ashboard.models import (
     Quote,
     TurnoverIntraday,
 )
+from ashboard.schedule import SHANGHAI
 from ashboard.sources.quotes import DOMESTIC_INDEXES
 from ashboard.sources.review import review
 
@@ -59,9 +60,13 @@ def with_cursor[T: PriceIntraday | BreadthIntraday | TurnoverIntraday](
 
 
 def complete(snapshot: MarketSnapshot) -> bool:
+    # Today's archive can still grow after the mainland session closes.
+    if snapshot.trade_date == datetime.now(SHANGHAI).date().isoformat():
+        return False
     return bool(snapshot.indexes) and all(
         quote.points and all(p.leading_value is not None for p in quote.points)
         for quote in snapshot.indexes
+        if quote.symbol in INDEXES
     )
 
 
