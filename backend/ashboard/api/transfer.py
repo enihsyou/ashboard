@@ -8,14 +8,13 @@ from collections import deque
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from time import monotonic
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, Field
 
 router = APIRouter(prefix="/api/config")
-receivers: dict[str, asyncio.Future[str]] = {}
 failures: deque[float] = deque()
 LIFETIME = 120
 
@@ -30,24 +29,6 @@ class Transfer(BaseModel):
     config: ConfigText
 
 
-@router.get("/receive", response_class=EventSourceResponse)
-async def receive() -> AsyncGenerator[ServerSentEvent, None]:
-    while (code := f"{secrets.randbelow(1000000):06d}") in receivers:
-        pass
-    delivery = asyncio.get_running_loop().create_future()
-    receivers[code] = delivery
-    try:
-        yield ServerSentEvent(event="code", raw_data=code)
-        try:
-            config = await asyncio.wait_for(delivery, LIFETIME)
-        except TimeoutError:
-            yield ServerSentEvent(event="expired", raw_data="expired")
-        else:
-            yield ServerSentEvent(event="config", data=config)
-    finally:
-        del receivers[code]
-
-
 def check_limit() -> None:
     # A guess targets every open code, so limit misses across the whole instance.
     now = monotonic()
@@ -60,15 +41,15 @@ def check_limit() -> None:
 @router.post("/send", status_code=204)
 async def send(transfer: Transfer) -> None:
     check_limit()
-    delivery = receivers.get(transfer.code)
-    if delivery is None or delivery.done():
+    delivery = receivers.pop(transfer.code, None)
+    if delivery is None or monotonic() >= delivery.expires:
         failures.append(monotonic())
         raise HTTPException(404, "接收码无效或已过期")
-    delivery.set_result(transfer.config)
+    delivery.emit("config", transfer.config)
 
 
 @dataclass
-class Screen:
+class Receiver:
     events: asyncio.Queue[ServerSentEvent] = field(
         default_factory=lambda: asyncio.Queue(8)
     )
@@ -84,8 +65,9 @@ class Screen:
         self.events.put_nowait(ServerSentEvent(event=event, data=data))
 
 
-pending: dict[str, Screen] = {}
-screens: dict[str, Screen] = {}
+receivers: dict[str, Receiver] = {}
+pending: dict[str, Receiver] = {}
+screens: dict[str, Receiver] = {}
 
 
 class Registration(BaseModel):
@@ -103,12 +85,32 @@ class ScreenTransfer(BaseModel):
     config: ConfigText
 
 
-@router.get("/screens/events", response_class=EventSourceResponse)
-async def screen_events() -> AsyncGenerator[ServerSentEvent, None]:
+@router.get("/events", response_class=EventSourceResponse)
+async def events(
+    mode: Literal["temporary", "trusted"],
+) -> AsyncGenerator[ServerSentEvent, None]:
+    screen = Receiver()
+    if mode == "temporary":
+        while (code := f"{secrets.randbelow(1000000):06d}") in receivers:
+            pass
+        screen.expires = monotonic() + LIFETIME
+        receivers[code] = screen
+        try:
+            yield ServerSentEvent(event="code", raw_data=code)
+            try:
+                yield await asyncio.wait_for(
+                    screen.events.get(), screen.expires - monotonic()
+                )
+            except TimeoutError:
+                yield ServerSentEvent(event="expired", raw_data="expired")
+        finally:
+            if receivers.get(code) is screen:
+                del receivers[code]
+        return
+
     # EventSource cannot send a POST body. Bind this stream once without putting
     # the persistent screen secret in the URL or access log.
     challenge = secrets.token_hex(32)
-    screen = Screen()
     pending[challenge] = screen
     try:
         yield ServerSentEvent(event="challenge", raw_data=challenge)
@@ -140,7 +142,7 @@ async def online() -> dict[str, str]:
     return {key: screen.name for key, screen in screens.items()}
 
 
-def lookup(key: str) -> Screen:
+def lookup(key: str) -> Receiver:
     if key not in screens:
         raise HTTPException(404, "大屏已离线")
     return screens[key]

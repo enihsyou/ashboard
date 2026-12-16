@@ -11,7 +11,7 @@ class ConfigTransferTest(unittest.IsolatedAsyncioTestCase):
         self.addCleanup(transfer.failures.clear)
 
     async def receiver(self):
-        stream = transfer.receive()
+        stream = transfer.events("temporary")
         self.addAsyncCleanup(stream.aclose)
         code = (await anext(stream)).raw_data
         assert code is not None
@@ -38,8 +38,8 @@ class ConfigTransferTest(unittest.IsolatedAsyncioTestCase):
         await first.aclose()
         with self.assertRaises(HTTPException):
             await transfer.send(a)
-        second, b = await self.receiver()
         with patch.object(transfer, "LIFETIME", 0):
+            second, b = await self.receiver()
             self.assertEqual((await anext(second)).event, "expired")
         with self.assertRaises(HTTPException):
             await transfer.send(b)
@@ -55,7 +55,7 @@ class ConfigTransferTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(error.exception.status_code, 429)
 
     async def screen(self, secret="a" * 64):
-        stream = transfer.screen_events()
+        stream = transfer.events("trusted")
         self.addAsyncCleanup(stream.aclose)
         challenge = (await anext(stream)).raw_data
         assert challenge

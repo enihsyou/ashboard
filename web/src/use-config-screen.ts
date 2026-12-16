@@ -26,6 +26,15 @@ function readSettings(): Settings {
   }
 }
 
+export function configEvents(mode: 'temporary' | 'trusted', receive: (text: string) => void) {
+  const stream = openApiStream('/api/config/events?mode=' + mode, 'code', 'expired', 'challenge', 'pairing', 'paired', 'config')
+  stream.addEventListener('config', event => {
+    if (mode === 'temporary') stream.close()
+    receive(JSON.parse(event.data))
+  })
+  return stream
+}
+
 export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => void, onPaired: () => void) {
   const [settings, setSettings] = useState(readSettings)
   const [pairing, setPairing] = useState('')
@@ -37,7 +46,7 @@ export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => 
 
   useEffect(() => {
     if (!enabled || !name.trim()) return
-    const stream = openApiStream('/api/config/screens/events', 'challenge', 'pairing', 'paired', 'config')
+    const stream = configEvents('trusted', text => receive(text))
     let timer: number
     stream.addEventListener('challenge', async event => {
       try {
@@ -62,7 +71,6 @@ export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => 
       setPairing('')
       paired()
     })
-    stream.addEventListener('config', event => receive(JSON.parse(event.data)))
     stream.onerror = () => { setId(''); setPairing('') }
     return () => {
       clearTimeout(timer)

@@ -1,10 +1,9 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
 import { configLabels as labels, configModules as modules, sharedModules, parseConfig, serializeConfig, type Config, type Module } from './config-transfer'
-import { openApiStream } from './diagnostics'
 import { copy } from './copy'
 import { SendConfig } from './SendConfig'
-import type { useConfigScreen } from './use-config-screen'
+import { configEvents, type useConfigScreen } from './use-config-screen'
 import './styles/config-dialog.css'
 
 function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
@@ -41,16 +40,12 @@ function ReceiveConfig({ onReceive }: { onReceive: (text: string) => void }) {
   const [attempt, setAttempt] = useState(0)
   const receive = useEffectEvent(onReceive)
   useEffect(() => {
-    const stream = openApiStream('/api/config/receive', 'code', 'config', 'expired')
+    const stream = configEvents('temporary', text => receive(text))
     function stop(reason: string) {
       stream.close()
       setError(reason)
     }
     stream.addEventListener('code', event => setCode(event.data))
-    stream.addEventListener('config', event => {
-      stream.close()
-      receive(JSON.parse(event.data))
-    })
     stream.addEventListener('expired', () => stop('接收码已过期'))
     stream.onerror = () => stop('接收连接已断开')
     return () => stream.close()
