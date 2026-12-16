@@ -1,10 +1,36 @@
+import { readFileSync } from 'node:fs'
+import { Resvg } from '@resvg/resvg-js'
 import react from '@vitejs/plugin-react'
+import pngToIco from 'png-to-ico'
 import { defineConfig } from 'vite'
 import manifest from './package.json' with { type: 'json' }
 import { buildVersion } from './scripts/build-version.mjs'
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    react(),
+    {
+      name: 'dashboard-icons',
+      apply: 'build',
+      transformIndexHtml: {
+        order: 'post',
+        handler: () => [
+          { tag: 'link', attrs: { rel: 'icon', type: 'image/x-icon', href: '/favicon.ico' }, injectTo: 'head-prepend' },
+          { tag: 'link', attrs: { rel: 'apple-touch-icon', sizes: '180x180', href: '/apple-touch-icon.png' } },
+        ],
+      },
+      async generateBundle() {
+        const svg = readFileSync(new URL('./src/favicon.svg', import.meta.url))
+        const render = (size: number) => new Resvg(svg, {
+          fitTo: { mode: 'width', value: size },
+          font: { loadSystemFonts: false },
+        }).render().asPng()
+        const ico = await pngToIco([16, 32, 48].map(render))
+        this.emitFile({ type: 'asset', fileName: 'favicon.ico', source: ico })
+        this.emitFile({ type: 'asset', fileName: 'apple-touch-icon.png', source: render(180) })
+      },
+    },
+  ],
   define: {
     'import.meta.env.ASHBOARD_BUILD_VERSION': JSON.stringify(buildVersion(manifest.version)),
     'import.meta.env.ASHBOARD_REPOSITORY_URL': JSON.stringify(manifest.repository.url),

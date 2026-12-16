@@ -129,3 +129,13 @@ if dist.is_dir():
     @app.get("/", include_in_schema=False)
     async def dashboard() -> FileResponse:
         return FileResponse(dist / "index.html")
+
+    @app.api_route("/favicon.ico", methods=["GET", "HEAD"], include_in_schema=False)
+    async def favicon() -> FileResponse:
+        return FileResponse(dist / "favicon.ico", media_type="image/x-icon")
+
+    @app.api_route(
+        "/apple-touch-icon.png", methods=["GET", "HEAD"], include_in_schema=False
+    )
+    async def apple_touch_icon() -> FileResponse:
+        return FileResponse(dist / "apple-touch-icon.png", media_type="image/png")
