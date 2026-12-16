@@ -1,24 +1,18 @@
 import type { Connection } from '../market-stream'
 import { useDashboardTime } from '../dashboard-pause'
 import { formatMarketTime } from '../presentation'
-import { marketSession, secondsAt } from '../market-session'
+import { marketSession, marketWarning } from '../market-session'
+import { useCountdownSound } from '../use-countdown-sound'
 
 export function MarketClock({ connection }: { connection: Connection }) {
   const { now: timestamp, paused } = useDashboardTime()
   const now = new Date(timestamp)
   const iso = now.toISOString()
   const clock = formatMarketTime(iso)
-  const { label, seconds } = marketSession(now)
-  const deadlines = [
-    { at: secondsAt(9, 30), color: 'open', active: label === '待开盘' },
-    { at: secondsAt(11, 30), color: 'close', active: label === '交易中' },
-    { at: secondsAt(13, 0), color: 'open', active: label === '午间休市' },
-    { at: secondsAt(14, 57), color: 'close', active: label === '交易中' },
-  ]
-  const warning = !paused ? deadlines.find(({ at, active }) =>
-    active && seconds >= at - 60 && seconds < at,
-  ) : undefined
-  const remaining = warning ? warning.at - seconds : 0
+  const { label } = marketSession(now)
+  const warning = paused ? undefined : marketWarning(now)
+  const remaining = warning?.remaining ?? 0
+  useCountdownSound(warning ? timestamp + remaining * 1000 - timestamp % 1000 : undefined, warning?.color)
   return (
     <>
       <span className="clock-time">

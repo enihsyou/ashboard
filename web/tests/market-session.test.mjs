@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { marketSession } from '../src/market-session.ts'
+import { marketSession, marketWarning } from '../src/market-session.ts'
 
 test('market status follows Shanghai time and trading session boundaries', () => {
   const cases = [
@@ -14,4 +14,23 @@ test('market status follows Shanghai time and trading session boundaries', () =>
     assert.equal(marketSession(new Date(`2026-12-11T${time}+08:00`)).label, label, time)
   }
   assert.equal(marketSession(new Date('2026-12-12T09:15:00+08:00')).label, '休市')
+})
+
+test('clock warnings cover the minute before each market transition', () => {
+  for (const [before, start, end, color] of [
+    ['09:13:59', '09:14:00', '09:15:00', 'open'],
+    ['09:23:59', '09:24:00', '09:25:00', 'open'],
+    ['09:28:59', '09:29:00', '09:30:00', 'open'],
+    ['11:28:59', '11:29:00', '11:30:00', 'close'],
+    ['12:58:59', '12:59:00', '13:00:00', 'open'],
+    ['14:55:59', '14:56:00', '14:57:00', 'close'],
+    ['14:58:59', '14:59:00', '15:00:00', 'close'],
+  ]) {
+    const at = time => new Date(`2026-12-11T${time}+08:00`)
+    assert.equal(marketWarning(at(before)), undefined)
+    assert.equal(marketWarning(at(start))?.remaining, 60)
+    assert.equal(marketWarning(at(start))?.color, color)
+    assert.equal(marketWarning(at(end)), undefined)
+  }
+  assert.equal(marketWarning(new Date('2026-12-12T09:29:59+08:00')), undefined)
 })
