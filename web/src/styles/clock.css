@@ -318,6 +318,8 @@ input[role='switch']:checked {
 }
 
 .clock-build > span { margin-right: auto; }
+.clock-build > span a { color: inherit; text-decoration: none; }
+.clock-build > span a:is(:hover, :focus-visible) { color: var(--ink); text-decoration: underline; }
 
 .clock-build > :is(a, button) {
   padding: 0;

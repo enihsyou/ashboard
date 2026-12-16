@@ -8,8 +8,8 @@ function git(...args) {
   return result.status === 0 ? result.stdout.trim() : undefined
 }
 
-export function buildVersion(version) {
-  const commit = process.env.ASHBOARD_GIT_COMMIT?.trim()
+export function gitCommit() {
+  return process.env.ASHBOARD_GIT_COMMIT?.trim()
     || (git('rev-parse', '--show-prefix') === '' && git('rev-parse', 'HEAD'))
-  return commit ? `v${version} (${commit.slice(0, 10)})` : `v${version}`
+    || ''
 }

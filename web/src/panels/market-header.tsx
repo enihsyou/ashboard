@@ -9,6 +9,10 @@ import favicon from '../favicon.svg?no-inline'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
 
+const repository = import.meta.env.ASHBOARD_REPOSITORY_URL
+const tag = import.meta.env.ASHBOARD_BUILD_VERSION
+const commit = import.meta.env.ASHBOARD_GIT_COMMIT
+
 export type Theme = keyof typeof copy.controls.themes
 export type Layout = keyof typeof copy.controls.modes
 
@@ -158,7 +162,12 @@ export function MarketHeader({
             <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>配置管理</button>
           </div>
           <div className="clock-build">
-            <span>{import.meta.env.ASHBOARD_BUILD_VERSION}</span>
+            <span>
+              <a href={`${repository}/releases/tag/${tag}`} target="_blank" rel="noopener noreferrer">{tag}</a>
+              {commit && <> (<a href={`${repository}/commit/${commit}`} target="_blank" rel="noopener noreferrer">
+                {commit.slice(0, 10)}
+              </a>)</>}
+            </span>
             {open && developerMenu}
             <button type="button" aria-label="看板帮助" title="看板帮助" aria-haspopup="dialog"
               onClick={() => runAction(() => setHelp(true))}>
@@ -166,7 +175,7 @@ export function MarketHeader({
                 <path fillRule="evenodd" d="M12 0a12 12 0 1 0 0 24 12 12 0 1 0 0-24ZM8 9a4 4 0 1 1 6 3.46c-.8.46-1 .8-1 1.54a1 1 0 0 1-2 0c0-1.55.72-2.56 2-3.27A2 2 0 1 0 10 9a1 1 0 0 1-2 0Zm4 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 1 0 0-2.6Z" />
               </svg>
             </button>
-            <a href={import.meta.env.ASHBOARD_REPOSITORY_URL} target="_blank" rel="noopener noreferrer"
+            <a href={repository} target="_blank" rel="noopener noreferrer"
               aria-label="在 GitHub 查看源码" title="GitHub">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
                 <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38v-1.49c-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48v2.19c0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />

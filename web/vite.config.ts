@@ -4,7 +4,7 @@ import react from '@vitejs/plugin-react'
 import pngToIco from 'png-to-ico'
 import { defineConfig } from 'vite'
 import manifest from './package.json' with { type: 'json' }
-import { buildVersion } from './scripts/build-version.mjs'
+import { gitCommit } from './scripts/build-version.mjs'
 
 export default defineConfig({
   plugins: [
@@ -32,7 +32,8 @@ export default defineConfig({
     },
   ],
   define: {
-    'import.meta.env.ASHBOARD_BUILD_VERSION': JSON.stringify(buildVersion(manifest.version)),
+    'import.meta.env.ASHBOARD_BUILD_VERSION': JSON.stringify(`v${manifest.version}`),
+    'import.meta.env.ASHBOARD_GIT_COMMIT': JSON.stringify(gitCommit()),
     'import.meta.env.ASHBOARD_REPOSITORY_URL': JSON.stringify(manifest.repository.url),
   },
   server: {
