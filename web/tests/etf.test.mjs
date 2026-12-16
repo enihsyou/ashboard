@@ -46,6 +46,18 @@ test('ETF backups ignore old per-symbol speech settings', () => {
   assert.deepEqual(parseConfig(serializeConfig({ rules })).rules, [first, second])
 })
 
+test('bulk and individual ETF rules use the same symbol defaults', () => {
+  const rules = addPresets([])
+  assert.equal(rules.length, 11)
+  for (const rule of rules) assert.deepEqual(rule, etfRule(rule.symbol, rule.name))
+  assert.equal(first.threshold, 1.5)
+  assert.equal(second.minutes, 4)
+  assert.equal(second.multiplier, 6)
+  assert.equal(etfRule('sh563360', 'A500').threshold, .5)
+  const other = etfRule('sh588590', '双创')
+  assert.deepEqual([other.minutes, other.multiplier, other.threshold], [3, 5, 1])
+})
+
 test('preset preserves overrides and custom ETFs through backup and restore', () => {
   const custom = { ...first, minutes: 6, multiplier: 1.5, threshold: .7 }
   const rules = addPresets([custom, etfRule('sh588590', '双创华泰')])

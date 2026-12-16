@@ -52,7 +52,7 @@ test('replay triggers on the first qualifying ETF window and hides future bars f
 })
 
 test('playback shows each ETF once per episode, including simultaneous starts and replays', () => {
-  const rules = [etfRule('sh510300', '沪深300'), etfRule('sh588080', '科创50')]
+  const rules = [etfRule('sh510300', '沪深300'), { ...etfRule('sh588080', '科创50'), minutes: 3 }]
   const points = [3, 3, 3, 3, 0, 3, 3, 3].map((amount, index) => ({ index, amount: amount * 1e8 }))
   const day = { means: Array(8).fill(1e6), points }
   const notices = time => replayNotices(replayEtfs({ sh510300: day, sh588080: day }, rules, time), time)

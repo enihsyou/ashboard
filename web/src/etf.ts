@@ -3,15 +3,23 @@ import { stockSuggestions, type WatchStock } from './stock-catalog.ts'
 import type { EtfDay } from './contract'
 import { beijingTime } from './charts/geometry.ts'
 
-export const presets: Record<string, string> = {
-  sh510300: '沪深300ETF华泰柏瑞', sh510310: '沪深300ETF易方达', sh510330: '沪深300ETF华夏',
-  sz159919: '沪深300ETF嘉实', sh588000: '科创50ETF华夏', sh588080: '科创50ETF易方达',
-  sz159915: '创业板ETF易方达', sh510500: '中证500ETF南方', sh512100: '中证1000ETF南方',
-  sh510050: '上证50ETF华夏', sh563360: 'A500ETF华泰柏瑞',
+export const presets: Record<string, Pick<EtfRule, 'name' | 'minutes' | 'multiplier' | 'threshold'>> = {
+  sh510300: { name: '沪深300ETF华泰柏瑞', minutes: 3, multiplier: 5, threshold: 1.5 },
+  sh510310: { name: '沪深300ETF易方达', minutes: 4, multiplier: 5, threshold: 0.8 },
+  sh510330: { name: '沪深300ETF华夏', minutes: 4, multiplier: 5, threshold: 0.5 },
+  sz159919: { name: '沪深300ETF嘉实', minutes: 4, multiplier: 5, threshold: 0.5 },
+  sh588000: { name: '科创50ETF华夏', minutes: 3, multiplier: 5, threshold: 1.5 },
+  sh588080: { name: '科创50ETF易方达', minutes: 4, multiplier: 5, threshold: 1 },
+  sz159915: { name: '创业板ETF易方达', minutes: 4, multiplier: 6, threshold: 1 },
+  sh510500: { name: '中证500ETF南方', minutes: 4, multiplier: 5, threshold: 1 },
+  sh512100: { name: '中证1000ETF南方', minutes: 4, multiplier: 5, threshold: 1 },
+  sh510050: { name: '上证50ETF华夏', minutes: 3, multiplier: 5, threshold: 0.5 },
+  sh563360: { name: 'A500ETF华泰柏瑞', minutes: 3, multiplier: 5, threshold: 0.5 },
 }
 
 export function etfRule(symbol: string, name: string): EtfRule {
-  return { id: 'etf-' + symbol, kind: 'etf', symbol, name, minutes: 3, multiplier: 5, threshold: 1 }
+  const { minutes, multiplier, threshold } = presets[symbol] ?? { minutes: 3, multiplier: 5, threshold: 1 }
+  return { id: 'etf-' + symbol, kind: 'etf', symbol, name, minutes, multiplier, threshold }
 }
 
 export function etfSuggestions(rows: WatchStock[], configured: EtfRule[], query: string) {
@@ -23,7 +31,7 @@ export function etfSuggestions(rows: WatchStock[], configured: EtfRule[], query:
 export function addPresets(rules: Rule[]) {
   const missing = Object.entries(presets).filter(([symbol]) =>
     !rules.some(rule => rule.kind === 'etf' && rule.symbol === symbol))
-  return [...rules, ...missing.map(([symbol, name]) => etfRule(symbol, name))]
+  return [...rules, ...missing.map(([symbol, { name }]) => etfRule(symbol, name))]
 }
 
 export type EtfData = Record<string, EtfDay>

@@ -25,8 +25,8 @@ export function EtfEditor({ rules, onChange, data, date }: Props) {
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
   const saved = configured.find(rule => rule.symbol === selected?.symbol)
-  const rows = useMemo(() => Object.entries({ ...catalog, ...presets }).map(([symbol, name]) =>
-    ({ symbol, name })), [catalog])
+  const rows = useMemo(() => Object.entries({ ...catalog, ...presets }).map(([symbol, item]) =>
+    ({ symbol, name: typeof item === 'string' ? item : item.name })), [catalog])
   const { existing, choices } = etfSuggestions(rows, configured, focused ? query : '')
   const active = existing ? 0 : highlighted
   const open = choices.length > 0
@@ -88,7 +88,7 @@ export function EtfEditor({ rules, onChange, data, date }: Props) {
         </div>}
       </div>
       <button className="alert-save" disabled={missing.length === rules.length}
-        onClick={() => onChange(missing)}>{missing.length === rules.length ? '宽基已添加' : '一键添加 11 只宽基'}</button>
+        onClick={() => onChange(missing)}>{missing.length === rules.length ? '主力宽基已添加' : '一键添加主力宽基'}</button>
     </div>
     {catalog === null && <small>ETF 名录暂不可用</small>}
     {focused && query.trim() && catalog && !open && <small role="status">没有匹配的未添加 ETF</small>}
