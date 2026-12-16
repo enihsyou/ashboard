@@ -65,7 +65,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         response = Response()
         chart = await intraday(symbol, self.stamp.date(), response)
         points = chart.points
-        self.assertEqual(response.headers["Cache-Control"], "private, max-age=30")
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(points, [PricePoint(time="09:31", price=12, opening_price=11)])
         return points
 

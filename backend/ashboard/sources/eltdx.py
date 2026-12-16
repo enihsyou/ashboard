@@ -396,7 +396,7 @@ class EltdxSource:
             and MAINLAND.auction.start <= now.time() < MAINLAND.afternoon.end
         ):
             return None
-        feed = market_feed(now)
+        feed = market_feed(now, now)
         closed = feed.status == "closed"
         mac = self._mac["anomalies"]
         events = self.events.read(mac, trade_date, now, closed=closed)
@@ -443,7 +443,7 @@ class EltdxSource:
             return page
         now = datetime.now(SHANGHAI)
         page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
-        feed = market_feed(now)
+        feed = market_feed(now, now)
         with one_off_client() as client:
             shares = self._shares.cached(trade_date)
             return with_anomaly_quotes(client, page, feed, shares)

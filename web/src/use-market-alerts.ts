@@ -4,7 +4,7 @@ import { alertSubscriptions } from './alert-subscriptions'
 import type { MarketSnapshot, Quote } from './contract'
 import { openApiStream } from './diagnostics'
 import { measureWork } from './performance-sample'
-import { fetchIntraday } from './intraday'
+import { stockSeries } from './stock-series'
 import type { WatchStock } from './stock-catalog'
 
 export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, rules: Rule[],
@@ -44,9 +44,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
       const added = group.filter(rule => !loaded.current.has(rule))
       if (!added.length && history.current.has(symbol)) continue
       // Only new speed rules wait for history. Existing alerts keep receiving quotes.
-      void fetchIntraday(symbol, day, { signal })
-        .then(chart => chart.kind === 'price' ? chart.points : [])
-        .catch(() => [])
+      void stockSeries(day, symbol).read()
         .then(points => {
           if (signal.aborted) return
           history.current.set(symbol, points)
@@ -58,10 +56,11 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   }, [day, plan])
   useEffect(() => {
     prices.current = []
-    if (!symbols) return
+    if (!symbols || !day) return
     const stream = openApiStream('/api/stock-quotes/events?symbols=' + symbols, 'message')
     stream.onmessage = event => {
       prices.current = measureWork('SSE JSON 解析', () => JSON.parse(event.data) as Quote[])
+      for (const quote of prices.current) stockSeries(day, quote.symbol).receive(quote)
       evaluate()
     }
     return () => stream.close()

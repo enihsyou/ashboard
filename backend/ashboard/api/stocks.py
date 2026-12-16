@@ -124,7 +124,7 @@ async def stock_points(
     require_stock(symbol)
     require_session(trade_date)
     points = available(await source.read_anomaly_chart(trade_date, symbol))
-    response.headers["Cache-Control"] = "private, max-age=30"
+    response.headers["Cache-Control"] = "no-store"
     return points
 
 
