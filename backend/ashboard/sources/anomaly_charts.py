@@ -30,7 +30,7 @@ class AnomalyCharts:
         now = datetime.now(SHANGHAI)
         cached = self._cache.get(symbol)
         if cached and (
-            (trade_date < now.date() and cached[1]) or monotonic() - cached[0] < 30
+            (trade_date < now.date() and cached[1]) or monotonic() - cached[0] < 3
         ):
             return cached[1]
 
@@ -64,7 +64,7 @@ class AnomalyCharts:
             result = [points[label] for label in sorted(points)]
             if self._session == trade_date:
                 cache = self._cache
-                if len(cache) >= 300 and symbol not in cache:
+                if len(cache) >= 5000 and symbol not in cache:
                     cache.pop(next(iter(cache)))
                 cache[symbol] = monotonic(), result
             return result

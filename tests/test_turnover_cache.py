@@ -126,7 +126,7 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         source = EltdxSource()
         self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
         with patch(
-            "ashboard.sources.anomaly_charts.monotonic", side_effect=[0, 31, 31, 32]
+            "ashboard.sources.anomaly_charts.monotonic", side_effect=[0, 3, 3, 5.99]
         ):
             first = await source.read_anomaly_chart(stamp.date(), "sh600519")
             assert first is not None
