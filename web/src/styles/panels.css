@@ -457,11 +457,12 @@ button.breadth-summary[aria-pressed='true'] {
 
 @media (prefers-reduced-motion: no-preference) {
   .breadth-hourglass {
-    animation: breadth-flip 1.2s ease-in-out infinite;
+    animation: breadth-flip 2.4s ease-in-out infinite;
   }
 }
 
 @keyframes breadth-flip {
-  0%, 45% { transform: rotate(0); }
-  85%, 100% { transform: rotate(180deg); }
+  0%, 22.5% { transform: rotate(0); }
+  42.5%, 72.5% { transform: rotate(180deg); }
+  92.5%, 100% { transform: rotate(360deg); }
 }
