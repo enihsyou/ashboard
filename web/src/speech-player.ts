@@ -63,6 +63,18 @@ export class SpeechPlayer {
   private audio?: HTMLAudioElement
   private queue: Announcement[] = []
 
+  private unlocked = false
+
+  unlock() {
+    if (this.unlocked || this.audio?.onended) return
+    // Safari needs play() inside the gesture, before synthesis. Reuse this element for speech.
+    const audio = this.audio ??= new Audio()
+    // 10 ms of silence, 8 kHz unsigned PCM.
+    audio.src = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
+    this.unlocked = true
+    void audio.play().catch(() => { this.unlocked = false })
+  }
+
   get current() { return this.queue[0]?.id }
 
   setSpeed(value: number) {
@@ -193,6 +205,7 @@ export class SpeechPlayer {
         audio.onerror = () => reject(new Error())
         signal.addEventListener('abort', () => resolve(), { once: true })
         audio.play().then(() => {
+          this.unlocked = true
           recordAnnouncement()
           item.onStarted?.()
         }, reject)
@@ -204,8 +217,11 @@ export class SpeechPlayer {
       audio.pause()
       this.forget(text)
       setCacheBytes('speech', this.cacheBytes)
-      return error instanceof DOMException && error.name === 'NotAllowedError'
-        ? '请允许此网站自动播放声音' : '语音播报失败'
+      if (error instanceof DOMException && error.name === 'NotAllowedError') {
+        this.unlocked = false
+        return '请轻点看板，启用后续语音播报'
+      }
+      return '语音播报失败'
     } finally {
       if (url) URL.revokeObjectURL(url)
       if (this.queue[0] === item) {

@@ -26,7 +26,12 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   useEffect(() => () => player.dispose(), [player])
   useEffect(() => { preferences.alerts.write(settings) }, [settings])
   useEffect(() => { player.setSpeed(speed) }, [player, speed])
-  useEffect(() => { if (!voice) player.stop() }, [player, voice])
+  useEffect(() => {
+    if (!voice) return player.stop()
+    const unlock = () => player.unlock()
+    document.addEventListener('click', unlock, true)
+    return () => document.removeEventListener('click', unlock, true)
+  }, [player, voice])
 
   function showToasts(notices: Notice[]) {
     if (!notices.length) return []
@@ -60,6 +65,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify)
 
   function simulate(source: Simulation) {
+    player.unlock()
     const item: Anomaly = {
       ...source, id: 'test-' + (sequence.current + 1), kind: 'stock', value: null,
       time: formatMarketTime(new Date().toISOString()),
@@ -85,6 +91,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
       setToasts(items => items.filter(item => item.id !== id))
     },
     configure(change: Partial<typeof settings>) {
+      if (change.voice) player.unlock()
       setSettings(previous => ({ ...previous, ...change }))
     },
   }

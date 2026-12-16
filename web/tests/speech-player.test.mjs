@@ -287,7 +287,7 @@ test('blocked playback and cancelled waiting items do not report a start', async
   requests[0].enqueue(Uint8Array.of(1))
   requests[0].close()
   assert.equal(await second, undefined)
-  assert.equal(await first, '请允许此网站自动播放声音')
+  assert.equal(await first, '请轻点看板，启用后续语音播报')
 })
 
 test('separate updates form a same-stock queue before the next anomaly clears it', async t => {
@@ -329,4 +329,34 @@ test('ETF episodes survive a new anomaly batch and queue independently', async t
     audio.onended()
   }
   await Promise.all(pending)
+})
+
+test('a tap after autoplay rejection primes the same audio element for subsequent speech', async t => {
+  const original = globalThis.Audio
+  t.after(() => { globalThis.Audio = original })
+  const instances = []
+  globalThis.Audio = class {
+    constructor() { instances.push(this) }
+    sources = []
+    async play() {
+      this.sources.push(this.src)
+      if (this.sources.length === 1) throw new DOMException('', 'NotAllowedError')
+    }
+    pause() {}
+  }
+  t.mock.method(globalThis, 'fetch', async () => new Response('mp3'))
+  const player = new SpeechPlayer()
+  assert.match(await player.play(1, '第一条', 1, 'a'), /轻点看板/)
+  player.unlock()
+  player.unlock()
+  const audio = instances[0]
+  assert.match(audio.sources[1], /^data:audio\/wav/)
+  const next = player.play(2, '第二条', 1, 'b')
+  await tick()
+  assert.equal(instances.length, 1)
+  assert.equal(audio.sources.length, 3)
+  assert.match(audio.sources[2], /^blob:/)
+  audio.onended()
+  assert.equal(await next, undefined)
+  player.dispose()
 })
