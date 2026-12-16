@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { measureWork, recordSampleCache, recordStreamTraffic, startTiming } from './performance-sample.ts'
 
 const storageKey = 'ashboard:diagnostics:v1'
 const encoder = new TextEncoder()
@@ -78,7 +79,7 @@ function publish(next: typeof store.snapshot) {
 
 function saveCounts(page: Counts, lifetime: Counts) {
   try {
-    localStorage.setItem(storageKey, JSON.stringify(lifetime))
+    measureWork('运行统计写入', () => localStorage.setItem(storageKey, JSON.stringify(lifetime)))
   } catch {
     // Keep counting in memory when storage is disabled or full.
   }
@@ -107,6 +108,7 @@ export function resetLifetime() {
 }
 
 export function recordCacheLookup(kind: CacheKind, hit: boolean) {
+  recordSampleCache(kind, hit)
   record(counts => {
     const cache = counts.caches[kind]
     const next = { lookups: cache.lookups + 1, hits: cache.hits + Number(hit) }
@@ -151,8 +153,17 @@ function recordRequest(method: string, url: string) {
 }
 
 export function fetchApi(url: string, options?: RequestInit) {
-  recordRequest(options?.method ?? 'GET', url)
-  return fetch(url, options)
+  const route = recordRequest(options?.method ?? 'GET', url)
+  const finish = startTiming('requests', route)
+  const response = fetch(url, options)
+  if (!finish) return response
+  return response.then(value => {
+    finish(value.ok ? 'ok' : 'failed')
+    return value
+  }, error => {
+    finish(options?.signal?.aborted || error?.name === 'AbortError' ? 'aborted' : 'failed')
+    throw error
+  })
 }
 
 export function openApiStream(url: string, ...eventTypes: string[]) {
@@ -160,10 +171,16 @@ export function openApiStream(url: string, ...eventTypes: string[]) {
   const stream = new EventSource(url)
   for (const type of eventTypes) {
     const event = `${route} · ${type}`
-    stream.addEventListener(type, () => increment('streamEvents', event))
+    stream.addEventListener(type, message => {
+      increment('streamEvents', event)
+      recordStreamTraffic(event, (message as MessageEvent<string>).data ?? '')
+    })
   }
   let reconnecting = false
-  stream.addEventListener('error', () => { reconnecting = true })
+  stream.addEventListener('error', () => {
+    reconnecting = true
+    recordStreamTraffic(route)
+  })
   stream.addEventListener('open', () => {
     // Native EventSource only exposes the reconnect once it opens successfully.
     if (reconnecting) recordRequest('GET', url)

@@ -105,7 +105,8 @@ test('each mini chart has a fine dashed close and a heavier red or green price l
 })
 
 test('a late preview preserves the live price and closing cancels queued redraws and refreshes', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] })
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  t.mock.method(performance, 'now', () => Date.now())
   let stream
   const original = globalThis.EventSource
   const originalMedia = globalThis.matchMedia
@@ -140,11 +141,20 @@ test('a late preview preserves the live price and closing cancels queued redraws
   assert.equal(stream, firstStream)
   assert.equal(labels.at(-3)[0], '11.00')
   stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price: 12 }]) })
+  t.mock.timers.tick(240)
+  assert.equal(labels.at(-3)[0], '12.00')
+  const heldFrames = backgrounds.length
+  t.mock.timers.tick(400)
+  assert.equal(backgrounds.length, heldFrames)
+  stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price: 13 }]) })
+  t.mock.timers.tick(40)
+  assert.equal(backgrounds.length, heldFrames + 1)
+  const finalLabels = labels.length
   session.stop()
   t.mock.timers.tick(120000)
   assert.equal(stream.closed, true)
   assert.equal(fetch.mock.callCount(), 1)
-  assert.equal(labels.at(-3)[0], '11.00')
+  assert.equal(labels.length, finalLabels)
 })
 
 test('price changes roll only changed digits and briefly tint the full row in the tick direction', () => {
@@ -154,7 +164,7 @@ test('price changes roll only changed digits and briefly tint the full row in th
     const before = { price: 10.12, points: [] }
     const quotes = new Map([['A', { price: 10.12 + direction * .01, change: -1, points: [] }]])
     const rolls = new Map([['A', { before, start: 0 }]])
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 0), true)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 0), 0)
     assert.deepEqual(labels.slice(1, 5).map(([text, , y]) => [text, y]), [['1', 0], ['0', 0], ['.', 0], ['1', 0]])
     assert.equal(labels[5][0], '2')
     assert.equal(labels[5][2], 0)
@@ -163,14 +173,14 @@ test('price changes roll only changed digits and briefly tint the full row in th
       axis: [0, 0, 390, 0], rect: [0, 3, 390, 35], alpha: .16,
       stops: [[0, 'transparent'], [1, direction > 0 ? '#ff777e' : '#56cd98']],
     })
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 190), true)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 190), 810)
     assert.deepEqual(labels.slice(-3).map(([text, , y]) => [text, y]), [[(10.12 + direction * .01).toFixed(2), 20], ['—', 20], ['-1.00', 20]])
     assert.equal(flashes[1].alpha, .16)
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1000), true)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1000), 0)
     assert.equal(flashes[2].alpha, .16)
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1136), true)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1136), 0)
     assert.equal(flashes[3].alpha, .08)
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1272), false)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1272), undefined)
     assert.equal(flashes.length, 4)
     assert.equal(rolls.size, 0)
   }

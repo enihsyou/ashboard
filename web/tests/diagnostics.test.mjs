@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { fetchApi, getDiagnostics, openApiStream, resetLifetime } from '../src/diagnostics.ts'
+import { fetchApi, getDiagnostics, openApiStream, recordCacheLookup, resetLifetime } from '../src/diagnostics.ts'
+import {
+  getPerformanceSample, measureWork, startPerformanceSample, startTiming, stopPerformanceSample,
+} from '../src/performance-sample.ts'
 import { readPrevious, savePrevious, clearMarketCache } from '../src/market-cache.ts'
 
 test('counts requests, SSE reconnections and incoming events independently', async t => {
@@ -120,4 +123,102 @@ test('groups screen requests by action across devices', async t => {
   assert.equal(requests['POST /api/config/screens/{key}/request'], 1)
   assert.equal(requests['POST /api/config/screens/{key}/pair'], 1)
   assert.equal(requests['POST /api/config/screens/{key}/send'], 2)
+})
+
+test('performance sampling tracks requests, SSE, drawing and cache activity only during the sample', async t => {
+  const entries = mockStorage(t)
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  const OriginalEventSource = globalThis.EventSource
+  globalThis.EventSource = class extends EventTarget {}
+  t.after(() => { globalThis.EventSource = OriginalEventSource })
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    now += 50
+    options?.signal?.throwIfAborted()
+    return new Response(null, { status: url.endsWith('/bad') ? 503 : 200 })
+  })
+
+  await fetchApi('/api/before')
+  const stream = openApiStream('/api/events', 'update')
+  startPerformanceSample()
+  const start = now
+  await fetchApi('/api/intraday/sh600000?date=2026-12-10')
+  await fetchApi('/api/intraday/bad')
+  await assert.rejects(fetchApi('/api/intraday/sh000001', { signal: AbortSignal.abort() }))
+  stream.dispatchEvent(new MessageEvent('update', { data: '行情' }))
+  stream.dispatchEvent(new Event('error'))
+  measureWork('完整分时图', () => { now += 3 })
+  const finishPip = startTiming('work', '画中画 Canvas')
+  now += 5
+  finishPip('ok', { width: 780, height: 296 })
+  recordCacheLookup('snapshot', true)
+
+  const outstanding = startTiming('requests', 'GET /api/late')
+  stopPerformanceSample()
+  const result = getPerformanceSample()
+  now += 1000
+  outstanding()
+  stream.dispatchEvent(new MessageEvent('update', { data: 'later' }))
+  assert.equal(getPerformanceSample().end - start, 158)
+  assert.deepEqual([...result.requests], [['GET /api/intraday/{symbol}', {
+    count: 3, totalMs: 150, maxMs: 50, failed: 1, aborted: 1,
+  }]])
+  assert.deepEqual(result.streams.get('GET /api/events · update'), { messages: 1, bytes: 6, errors: 0 })
+  assert.equal(result.streams.get('GET /api/events').errors, 1)
+  assert.deepEqual(result.work.get('完整分时图'), { count: 1, totalMs: 3, maxMs: 3 })
+  assert.deepEqual(result.work.get('画中画 Canvas'), { count: 1, totalMs: 5, maxMs: 5 })
+  assert.deepEqual(result.canvas, { width: 780, height: 296 })
+  assert.deepEqual(result.caches.get('snapshot'), { reads: 1, hits: 1 })
+  assert.equal(JSON.parse(entries.get('ashboard:diagnostics:v1')).work, undefined)
+
+  startPerformanceSample()
+  assert.equal(getPerformanceSample().work.size, 0)
+  assert.equal(getPerformanceSample().requests.size, 0)
+  stopPerformanceSample()
+})
+
+test('performance sampling measures time spent in the background and drains browser entries on stop', t => {
+  let now = 100
+  t.mock.method(performance, 'now', () => now)
+  const originalDocument = globalThis.document
+  const originalObserver = globalThis.PerformanceObserver
+  const page = new EventTarget()
+  page.hidden = false
+  globalThis.document = page
+  let disconnects = 0
+  globalThis.PerformanceObserver = class {
+    static supportedEntryTypes = ['resource', 'longtask']
+    observe(options) {
+      assert.deepEqual(options.entryTypes, ['resource', 'longtask'])
+    }
+    takeRecords() {
+      return [
+        { entryType: 'resource', startTime: 50, transferSize: 100, decodedBodySize: 200 },
+        { entryType: 'resource', startTime: 115, transferSize: 40, decodedBodySize: 80 },
+        { entryType: 'longtask', startTime: 120, duration: 55 },
+      ]
+    }
+    disconnect() { disconnects++ }
+  }
+  t.after(() => {
+    globalThis.document = originalDocument
+    globalThis.PerformanceObserver = originalObserver
+  })
+
+  startPerformanceSample()
+  now = 200
+  page.hidden = true
+  page.dispatchEvent(new Event('visibilitychange'))
+  now = 700
+  page.hidden = false
+  page.dispatchEvent(new Event('visibilitychange'))
+  now = 1000
+  stopPerformanceSample()
+
+  const result = getPerformanceSample()
+  assert.equal(result.hiddenMs, 500)
+  assert.equal(result.slowEntry, 'longtask')
+  assert.deepEqual(result.resources, { count: 1, transferBytes: 40, bodyBytes: 80 })
+  assert.deepEqual(result.slow, { count: 1, totalMs: 55, maxMs: 55 })
+  assert.equal(disconnects, 1)
 })

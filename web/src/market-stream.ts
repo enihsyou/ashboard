@@ -1,6 +1,7 @@
 import type { MarketSnapshot, MarketUpdate } from './contract'
 import { openApiStream } from './diagnostics.ts'
 import { fetchJson } from './fetch-json.ts'
+import { measureWork } from './performance-sample.ts'
 
 export type Connection = 'connecting' | 'connected' | 'reconnecting'
 
@@ -26,12 +27,12 @@ export function subscribeMarket(
   events.addEventListener('error', () => connection('reconnecting'))
   events.addEventListener('snapshot', (event: MessageEvent<string>) => {
     bootstrap.abort()
-    const data: MarketSnapshot = JSON.parse(event.data)
+    const data: MarketSnapshot = measureWork('SSE JSON 解析', () => JSON.parse(event.data))
     if (data.generated_at !== fallbackTime) snapshot(data)
     fallbackTime = undefined
     connection('connected')
   })
-  events.addEventListener('update', (event: MessageEvent<string>) => update(JSON.parse(event.data)))
+  events.addEventListener('update', (event: MessageEvent<string>) => update(measureWork('SSE JSON 解析', () => JSON.parse(event.data))))
   return () => {
     bootstrap.abort()
     events.close()

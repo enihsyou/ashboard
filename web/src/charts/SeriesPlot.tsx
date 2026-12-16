@@ -14,6 +14,7 @@ import {
 import { plotFrame, plotTimeAxis } from "./plot-layout";
 import { plotPresets, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
+import { measureWork } from "../performance-sample";
 
 type SeriesColor = "up" | "down" | "accent" | "muted" | "amber" | "violet";
 
@@ -58,7 +59,7 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
   useLayoutEffect(() => {
     const number = label.current!;
     const rect = background.current!;
-    const fitBackground = () => {
+    const fitBackground = () => measureWork("图表极值标签布局", () => {
       const bounds = number.getBBox();
       const horizontalPadding = 1.5;
       const verticalPadding = 0.5;
@@ -66,7 +67,7 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
       rect.setAttribute("y", String(bounds.y - verticalPadding));
       rect.setAttribute("width", String(bounds.width + 2 * horizontalPadding));
       rect.setAttribute("height", String(bounds.height + 2 * verticalPadding));
-    };
+    });
     fitBackground();
     document.fonts.addEventListener("loadingdone", fitBackground);
     return () => document.fonts.removeEventListener("loadingdone", fitBackground);
@@ -82,6 +83,7 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
   );
 }
 
+const plotNames = { full: "完整分时图", spark: "分时迷你图", compact: "紧凑分时图" };
 const minViewportSize = 10;
 const sideLabelGap = 5;
 const timeLabelBottomInset = 4;
@@ -200,7 +202,7 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
   const { x, top, left, right, from, to, positions, plotEnd, visible, className, content, labels } = useMemo(
-    () => renderSeries(props, width, height), [props, width, height],
+    () => measureWork(plotNames[props.preset], () => renderSeries(props, width, height)), [props, width, height],
   );
   const lastIndex = points.length - 1;
   const { active: inspection, handlers } = useInspection({

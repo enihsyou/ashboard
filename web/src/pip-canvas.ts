@@ -109,7 +109,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
   rolls?: Map<string, PipRoll>, day?: string, now = performance.now()) {
   const palette = palettes[scheme]
   const { pinned, pages } = layout
-  let animating = false
+  let nextFrameDelay: number | undefined
   const page = pages[index] ?? []
   const next = pages[(index + 1) % pages.length] ?? []
   const height = sizePipCanvas(canvas, layout)
@@ -157,13 +157,16 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
         318, y, 62, direction, elapsed)
       const deltaMoving = drawNumber(ctx, formatDelta(q?.change), formatDelta(before?.change),
         380, y, 54, direction, elapsed)
-      if (flashing || priceMoving || pctMoving || deltaMoving) animating = true
-      else rolls?.delete(symbol)
+      if (priceMoving || pctMoving || deltaMoving) nextFrameDelay = 0
+      else if (flashing) {
+        const untilFade = Math.max(0, flashHold - elapsed)
+        nextFrameDelay = Math.min(nextFrameDelay ?? untilFade, untilFade)
+      } else rolls?.delete(symbol)
     })
     ctx.restore()
   }
   drawRows(pinned, 0, 0)
   drawRows(page, pinned.length, -progress * width)
   if (progress) drawRows(next, pinned.length, (1 - progress) * width)
-  return animating
+  return nextFrameDelay
 }

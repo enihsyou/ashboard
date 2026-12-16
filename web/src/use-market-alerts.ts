@@ -3,6 +3,7 @@ import { AlertEngine, priceSpeed, type Notice, type Rule } from './alert-engine'
 import { alertSubscriptions } from './alert-subscriptions'
 import type { MarketSnapshot, Quote } from './contract'
 import { openApiStream } from './diagnostics'
+import { measureWork } from './performance-sample'
 import { fetchIntraday } from './intraday'
 import type { WatchStock } from './stock-catalog'
 
@@ -16,10 +17,11 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
 
   const evaluate = useEffectEvent(() => {
     if (!connected || !snapshot) return
-    engine.current ??= new AlertEngine()
+    const current = engine.current ??= new AlertEngine()
     const ready = plan.history.size ? plan.rules.filter(rule =>
       !priceSpeed(rule) || !plan.history.has(rule.symbol) || loaded.current.has(rule)) : plan.rules
-    notify(engine.current.evaluate(ready, watchlist, snapshot, prices.current, history.current, hidden))
+    notify(measureWork('报警规则计算', () =>
+      current.evaluate(ready, watchlist, snapshot, prices.current, history.current, hidden)))
   })
 
   const day = connected && snapshot?.phase === 'open' ? snapshot.trade_date : undefined
@@ -59,7 +61,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     if (!symbols) return
     const stream = openApiStream('/api/stock-quotes/events?symbols=' + symbols, 'message')
     stream.onmessage = event => {
-      prices.current = JSON.parse(event.data) as Quote[]
+      prices.current = measureWork('SSE JSON 解析', () => JSON.parse(event.data) as Quote[])
       evaluate()
     }
     return () => stream.close()

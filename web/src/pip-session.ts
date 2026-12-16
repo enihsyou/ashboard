@@ -1,11 +1,13 @@
 import type { Quote } from './contract'
 import { openApiStream } from './diagnostics.ts'
+import { measureWork, startTiming } from './performance-sample.ts'
 import { fetchJson } from './fetch-json.ts'
 import { fetchIntraday } from './intraday.ts'
 import { drawPip, type PipRoll, type PipScheme } from './pip-canvas.ts'
 import type { pipPages } from './pip-pages'
 
 type Layout = ReturnType<typeof pipPages>
+const frameInterval = 16
 
 export function createPipSession(canvas: HTMLCanvasElement, day: string, live: boolean) {
   let layout: Layout
@@ -19,13 +21,14 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
   const { signal } = controller
   let index = 0
   let frame: number | undefined
+  let frameAt = Infinity
   let rotate: number | undefined
   let slideStart: number | undefined
 
   // Safari can suspend requestAnimationFrame in a background tab.
   function draw() {
     clearTimeout(frame)
-    frame = undefined
+    frameAt = Infinity
     const now = performance.now()
     let progress = 0
     if (slideStart != null) {
@@ -37,12 +40,19 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
         prepare()
       }
     }
-    const moving = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, live ? day : undefined, now)
-    if (moving || slideStart != null) frame = window.setTimeout(draw, 16)
+    const finish = startTiming('work', '画中画 Canvas')
+    const nextFrameDelay = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, live ? day : undefined, now)
+    finish?.('ok', canvas)
+    if (slideStart != null) invalidate()
+    else if (nextFrameDelay != null) invalidate(Math.max(frameInterval, nextFrameDelay))
   }
 
-  function invalidate() {
-    frame ??= window.setTimeout(draw, 16)
+  function invalidate(delay = frameInterval) {
+    const at = performance.now() + delay
+    if (at >= frameAt) return
+    clearTimeout(frame)
+    frameAt = at
+    frame = window.setTimeout(draw, delay)
   }
 
   // A preview includes the last quote even when the exchange has stopped pushing.
@@ -77,7 +87,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
   function receive(event: MessageEvent) {
     const { pinned, pages } = layout
     const incoming = slideStart == null ? [] : pages[(index + 1) % pages.length]!
-    for (const quote of JSON.parse(event.data) as Quote[]) {
+    for (const quote of measureWork('SSE JSON 解析', () => JSON.parse(event.data) as Quote[])) {
       const old = quotes.get(quote.symbol)
       quotes.set(quote.symbol, { ...quote, points: old?.points ?? [] })
       if (old?.price === quote.price && old?.change === quote.change && old?.change_pct === quote.change_pct) continue

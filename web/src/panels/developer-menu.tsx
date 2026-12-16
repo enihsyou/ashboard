@@ -5,7 +5,7 @@ import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
 import type { WatchStock } from '../stock-catalog'
 import { ConfirmButton } from '../ConfirmButton'
-import { DeveloperDiagnostics } from './developer-diagnostics'
+import { DeveloperDiagnostics, DeveloperPerformance } from './developer-diagnostics'
 import '../styles/developer-menu.css'
 
 const modes = ['真实异动', '自选股', '自定义'] as const
@@ -49,6 +49,7 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
         <h3 className="clock-voice" id="anomaly-simulator-title">异动模拟</h3>
         <Simulator {...props} />
         <DeveloperDiagnostics />
+        <DeveloperPerformance />
         <div className="clock-voice developer-action">
           <h3>本地行情缓存</h3>
           <ConfirmButton className="developer-clear" question="清理本地行情缓存并刷新？"

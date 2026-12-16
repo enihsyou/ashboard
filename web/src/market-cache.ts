@@ -1,5 +1,6 @@
 import type { MarketSnapshot, TurnoverPoint } from './contract'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
+import { startTiming } from './performance-sample.ts'
 
 const keys = {
   snapshot: 'ashboard:snapshot:v1',
@@ -10,6 +11,7 @@ const day = 86_400_000
 
 // One current snapshot and one previous-session series, both keyed to the active trade date.
 function read<T extends { trade_date: string | null }>(kind: MarketCacheKind): T | undefined {
+  const finish = startTiming('work', '行情缓存读取')
   try {
     const key = keys[kind]
     const saved = localStorage.getItem(key)
@@ -22,16 +24,21 @@ function read<T extends { trade_date: string | null }>(kind: MarketCacheKind): T
     setCacheBytes(kind, 0)
   } catch {
     // Storage can be unavailable or contain an incomplete entry.
+  } finally {
+    finish?.()
   }
 }
 
 function save(kind: MarketCacheKind, value: unknown) {
+  const finish = startTiming('work', '行情缓存写入')
   try {
     const serialized = JSON.stringify(value)
     localStorage.setItem(keys[kind], serialized)
     setCacheBytes(kind, payloadBytes(serialized))
   } catch {
     // A full browser cache must not interrupt the live stream.
+  } finally {
+    finish?.()
   }
 }
 

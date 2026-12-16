@@ -1,7 +1,11 @@
-import { endpointLabels, streamEventLabels } from '../diagnostic-labels.js'
+import { endpointLabels as endpointsByRoute, streamEventLabels as eventsByRoute } from '../diagnostic-labels.js'
 import { useState } from 'react'
 import { ConfirmButton } from '../ConfirmButton'
 import { resetLifetime, screenRoute, useDiagnostics } from '../diagnostics'
+import { getPerformanceSample, startPerformanceSample, stopPerformanceSample } from '../performance-sample'
+
+const endpointLabels: Readonly<Record<string, string>> = endpointsByRoute
+const streamEventLabels: Readonly<Record<string, string>> = eventsByRoute
 
 const paths = {
   request: 'm8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18',
@@ -11,13 +15,13 @@ const paths = {
   reset: 'M4 11a8 8 0 1 1 2 6M4 5v6h6',
 }
 
-const cacheLabels = {
+const cacheLabels: Readonly<Record<string, string>> = {
   snapshot: '行情快照',
   previousTurnover: '上日成交额',
   stockCatalog: '股票目录',
   reviewDays: '复盘日 K',
   speech: '语音音频',
-  pendingCharts: '异动分时复用',
+  pendingCharts: '个股分时复用',
 }
 
 function Icon({ name }: { name: keyof typeof paths }) {
@@ -71,6 +75,98 @@ function ZeroCountsToggle({ target, expanded, onClick }: { target: string; expan
     aria-controls={target} title={label} aria-label={label} onClick={onClick}>
     <span aria-hidden="true">⋯</span>
   </button>
+}
+
+function timingText({ count, totalMs, maxMs }: { count: number; totalMs: number; maxMs: number }) {
+  return count ? `${(totalMs / count).toFixed(2)} / ${maxMs.toFixed(2)}` : '—'
+}
+
+function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof getPerformanceSample>> }) {
+  const seconds = (sample.end! - sample.start) / 1000
+  const { requests, streams, work, caches, canvas, resources, slow, slowEntry } = sample
+  const requestsCompleted = [...requests.values()].reduce((total, row) => total + row.count, 0)
+  const messages = [...streams.values()].reduce((total, row) => total + row.messages, 0)
+  const canvasFrames = work.get('画中画 Canvas')?.count ?? 0
+  const slowLabel = slowEntry === 'long-animation-frame' ? '慢动画帧' : '长任务'
+  return <>
+    <p className="developer-metric-decimal">采样 {seconds.toFixed(1)} 秒 · 后台 {(sample.hiddenMs / 1000).toFixed(1)} 秒</p>
+    <details>
+      <summary className="developer-metric"><span>HTTP 接口</span><strong>{requestsCompleted} 次结束</strong></summary>
+      {requests.size ? <table aria-label="HTTP 接口耗时">
+        <thead><tr><th scope="col">接口</th><th scope="col">结束</th><th scope="col">失败 / 取消</th>
+          <th scope="col" title="成功和 HTTP 错误计至收到响应头，网络错误和取消计至结束">平均 / 最长 ms</th></tr></thead>
+        <tbody>{[...requests].sort(([, a], [, b]) => b.maxMs - a.maxMs).map(([route, row]) =>
+          <tr key={route} title={route}><th scope="row">{endpointLabels[route] ?? route}</th>
+            <td>{row.count}</td><td>{row.failed} / {row.aborted}</td>
+            <td className="developer-metric-decimal">{timingText(row)}</td></tr>)}</tbody>
+      </table> : <p>采样期间没有结束的请求。</p>}
+    </details>
+    <details>
+      <summary className="developer-metric"><span>SSE 推送</span><strong>{messages} 条消息</strong></summary>
+      {streams.size ? <table aria-label="SSE 消息量和连接错误">
+        <thead><tr><th scope="col">订阅或事件</th><th scope="col">消息</th><th scope="col">正文</th>
+          <th scope="col">连接错误</th></tr></thead>
+        <tbody>{[...streams].map(([key, row]) => <tr key={key} title={key}>
+          <th scope="row">{streamEventLabels[key] ?? endpointLabels[key] ?? key}</th>
+          <td>{row.messages}</td><td>{formatBytes(row.bytes)}</td><td>{row.errors}</td></tr>)}</tbody>
+      </table> : <p>采样期间没有 SSE 消息或连接错误。</p>}
+    </details>
+    <details>
+      <summary className="developer-metric"><span>绘图与页面处理</span><strong>{work.size} 项有记录</strong></summary>
+      {work.size ? <table aria-label="绘图与页面处理耗时">
+        <thead><tr><th scope="col">操作</th><th scope="col">次数</th><th scope="col">平均 / 最长 ms</th>
+          <th scope="col">ms/秒</th></tr></thead>
+        <tbody>{[...work].sort(([, a], [, b]) => b.totalMs - a.totalMs).map(([name, row]) =>
+          <tr key={name}><th scope="row">{name}</th><td>{row.count}</td>
+            <td className="developer-metric-decimal">{timingText(row)}</td>
+            <td className="developer-metric-decimal">{seconds > 0 ? (row.totalMs / seconds).toFixed(1) : '—'}</td></tr>)}</tbody>
+      </table> : <p>采样期间没有记录到绘图或数据处理。</p>}
+      {canvas && <p className="developer-metric-decimal">画中画平均 {seconds > 0 ? (canvasFrames / seconds).toFixed(1) : '—'} 次重绘/秒
+        · 最近画布 {canvas.width} × {canvas.height} px</p>}
+    </details>
+    <details>
+      <summary className="developer-metric"><span>缓存命中</span><strong>{caches.size} 项有读取</strong></summary>
+      {caches.size ? <table aria-label="采样期间的缓存命中率">
+        <thead><tr><th scope="col">缓存</th><th scope="col">读取</th><th scope="col">命中率</th></tr></thead>
+        <tbody>{[...caches].map(([key, row]) => <tr key={key}>
+          <th scope="row">{cacheLabels[key] ?? key}</th><td>{row.reads}</td>
+          <td className="developer-metric-decimal">{hitRate(row.hits, row.reads)}</td></tr>)}</tbody>
+      </table> : <p>采样期间没有缓存读取。</p>}
+    </details>
+    <details>
+      <summary className="developer-metric"><span>浏览器</span>
+        <strong>{slowEntry ? `${slow.count} 个${slowLabel}` : `${resources.count} 项资源`}</strong></summary>
+      <table aria-label="浏览器资源与响应性能" className="developer-metric-decimal">
+        <tbody>
+          <tr><th scope="row">资源条目</th><td>{resources.count}</td></tr>
+          <tr title="按浏览器 Resource Timing 公开的数据统计"><th scope="row">资源传输量</th>
+            <td>{formatBytes(resources.transferBytes)}</td></tr>
+          <tr title="按浏览器 Resource Timing 公开的数据统计"><th scope="row">解压后资源体积</th>
+            <td>{formatBytes(resources.bodyBytes)}</td></tr>
+          <tr><th scope="row">{slowEntry ? slowLabel : '慢帧或长任务'}（平均 / 最长 ms）</th>
+            <td>{slowEntry ? timingText(slow) : '浏览器未提供'}</td></tr>
+        </tbody>
+      </table>
+    </details>
+  </>
+}
+
+export function DeveloperPerformance() {
+  const [sample, setSample] = useState(getPerformanceSample)
+  const running = sample != null && sample.end == null
+  function toggle() {
+    if (running) stopPerformanceSample()
+    else startPerformanceSample()
+    setSample(getPerformanceSample())
+  }
+
+  return <section className="developer-metrics" aria-labelledby="developer-performance">
+    <div className="clock-voice developer-metrics-heading">
+      <h3 id="developer-performance">性能采样</h3>
+      <button type="button" onClick={toggle}>{running ? '停止采样' : '开始采样'}</button>
+    </div>
+    {running ? <p role="status">采样中，关闭菜单后继续记录。</p> : sample && <PerformanceResults sample={sample} />}
+  </section>
 }
 
 export function DeveloperDiagnostics() {

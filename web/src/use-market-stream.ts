@@ -4,6 +4,7 @@ import { subscribeMarket, type Connection } from './market-stream'
 import { applyChart, chartSymbols, fetchIntraday, type Intraday } from './intraday'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { mergeMarketUpdate } from './merge-market-update'
+import { measureWork } from './performance-sample'
 
 export function useMarketStream(enabled: boolean) {
   const [initial] = useState(() => enabled ? readSnapshot() : undefined)
@@ -68,7 +69,9 @@ export function useMarketStream(enabled: boolean) {
     window.addEventListener('pagehide', flush)
 
     const disconnect = subscribeMarket(receive, update => {
-      if (streamSnapshot) receive(mergeMarketUpdate(streamSnapshot, update), update)
+      if (!streamSnapshot) return
+      const previous = streamSnapshot
+      receive(measureWork('合并行情增量', () => mergeMarketUpdate(previous, update)), update)
     }, setConnection)
 
     return () => {
