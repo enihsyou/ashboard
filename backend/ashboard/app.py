@@ -66,11 +66,6 @@ app.include_router(stocks.router)
 app.include_router(transfer.router)
 
 
-@app.get("/api/snapshot", response_model=MarketSnapshot)
-async def snapshot() -> MarketSnapshot:
-    return summary(market.snapshot)
-
-
 async def market_subscription() -> AsyncIterator[None]:
     with market.subscribe():
         yield

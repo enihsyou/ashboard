@@ -1,4 +1,4 @@
-/* global document, MouseEvent, HTMLInputElement */
+/* global EventSource, document, MouseEvent, HTMLInputElement */
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
@@ -31,7 +31,17 @@ async function menu(page) {
 // Use the project Node runtime for Vite's native modules, outside Ego's runtime.
 async function showAlert(page, node) {
   const item = await page.evaluate(async () => {
-    const snapshot = await (await fetch('/api/snapshot')).json()
+    const snapshot = await new Promise((resolve, reject) => {
+      const stream = new EventSource('/api/events')
+      stream.addEventListener('snapshot', event => {
+        stream.close()
+        resolve(JSON.parse(event.data))
+      })
+      stream.onerror = () => {
+        stream.close()
+        reject(new Error('无法读取行情快照'))
+      }
+    })
     return snapshot.anomalies.items.find(row => row.kind === 'stock' && row.name && row.quote?.change_pct != null)
   })
   if (!item) throw new Error('没有带报价的真实个股异动，无法生成报警预览')

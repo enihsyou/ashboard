@@ -31,15 +31,15 @@ test('SSE provides the initial summary and reconnects without a second HTTP requ
   assert.deepEqual(states, ['connected', 'reconnecting', 'connected'])
 })
 
-test('an initial stream failure loads one summary and skips its duplicate on recovery', async t => {
+test('initial failures wait for the reconnect snapshot', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ generated_at: 'a' }))
   const { snapshots, close, send } = connect(t)
   send('error')
   send('error')
   await new Promise(resolve => setImmediate(resolve))
-  assert.deepEqual(snapshots, [{ generated_at: 'a' }])
+  assert.deepEqual(snapshots, [])
   send('snapshot', { generated_at: 'a' })
   assert.equal(snapshots.length, 1)
-  assert.equal(fetch.mock.callCount(), 1)
+  assert.equal(fetch.mock.callCount(), 0)
   close()
 })

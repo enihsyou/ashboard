@@ -28,9 +28,9 @@
 
 [api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供分时、复盘、ETF、异动历史和上日成交额。[api/stocks.py](../backend/ashboard/api/stocks.py) 负责股票搜索、日 K、个股报价快照和报价订阅。
 
-正常打开看板只订阅 `/api/events`。首次收到快照前若连接报错，页面会额外读取一次 `/api/snapshot`，同时等待浏览器重连。两条路径返回同一版本时只加载一次分时。
+页面通过 `/api/events` 获取首帧。连接失败时交给浏览器自动重连，预热尚未完成时可能收到初始快照。
 
-`/api/snapshot` 只返回内存快照，预热尚未完成时可能返回初始快照。内地指数、涨跌家数和异动个股共用 `GET /api/intraday/{symbol}?date=YYYY-MM-DD`，日期为目标交易日。个股和指数返回 `kind=price`，指数点保留成交额、领先值和动量等可用字段。涨跌家数使用 `symbol=breadth`，返回 `kind=breadth` 和每分钟的上涨、下跌家数。
+内地指数、涨跌家数和异动个股共用 `GET /api/intraday/{symbol}?date=YYYY-MM-DD`，日期为目标交易日。个股和指数返回 `kind=price`，指数点保留成交额、领先值和动量等可用字段。涨跌家数使用 `symbol=breadth`，返回 `kind=breadth` 和每分钟的上涨、下跌家数。
 
 内地指数和涨跌家数的点列留在服务端内存中，快照和 SSE 只发送摘要。浏览器收到首份摘要时加载已就绪的曲线，随后通过 `index_charts` 和 `breadth_points` 字段识别变化，按需重新取图。同一分钟内的数据修正也会触发刷新。实时报价和涨跌家数的当前值仍由 SSE 推送。
 

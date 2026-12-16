@@ -9,7 +9,7 @@ from pydantic import MISSING
 
 from ashboard import intraday
 from ashboard.api import charts as api
-from ashboard.app import events, snapshot
+from ashboard.app import events
 from ashboard.models import (
     Breadth,
     BreadthIntraday,
@@ -64,7 +64,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(api.market, "snapshot", self.data))
 
     async def test_snapshot_and_stream_leave_series_to_dated_endpoint(self):
-        summary = await snapshot()
+        summary = intraday.summary(self.data)
         self.assertEqual(summary.indexes[0].points, [])
         self.assertEqual(summary.breadth.points, [])
         self.assertTrue(summary.indexes[1].points)

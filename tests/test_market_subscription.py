@@ -133,7 +133,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             assert self.market._worker is not None
             await asyncio.wait_for(asyncio.shield(self.market._worker), 1)
             await self.request("/api/snapshot", receive, send)
-            self.assertEqual(messages[0]["status"], 200)
+            self.assertEqual(messages[0]["status"], 404)
             self.assertEqual(self.market.snapshot.trade_date, "2026-12-11")
             self.assertTrue(self.source.started.empty())
 
