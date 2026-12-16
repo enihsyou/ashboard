@@ -17,5 +17,6 @@
 
 ## 提交前检查
 
+- 提交时按逻辑变更分步提交，每个提交保持独立、完整，便于审查和回滚。
 - 测试统一在 Git 提交前运行，无需每次修改都运行所有测试，测试通过后再提交。
 - 修改后端 Python 代码后，提交前在仓库根目录运行 `uvx --from pyright==1.1.414 pyright --pythonpath .venv/bin/python backend tests`，修复类型错误后再提交。如果尚未创建 `.venv`，先运行 `uv sync --locked`。
