@@ -24,6 +24,19 @@ class MarketScheduleTests(unittest.TestCase):
         self.assertEqual(market_schedule("market history", close), (False, 238500))
         self.assertEqual(market_schedule("index quotes", close), (False, 238500))
 
+    def test_market_history_checks_once_before_the_auction(self):
+        now = datetime(2026, 12, 14, 9, 13, tzinfo=ZoneInfo("Asia/Shanghai"))
+        for minute in (13, 14):
+            self.assertEqual(
+                market_schedule(
+                    "market history", now.replace(minute=minute), prewarm=True
+                ),
+                (False, 60),
+            )
+        self.assertEqual(
+            market_schedule("index quotes", now, prewarm=True), (False, 120)
+        )
+
     def test_opening_feeds_poll_through_the_auction_gap(self):
         now = datetime(2026, 12, 14, 9, 15, tzinfo=ZoneInfo("Asia/Shanghai"))
         for name in MAINLAND_FEEDS:

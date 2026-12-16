@@ -113,6 +113,12 @@ def market_schedule(
     if local >= start:
         return True, (end - local).total_seconds()
 
+    # A single read before the auction lets an open dashboard switch sessions.
+    if prewarm and name == "market history" and session.start == MAINLAND.auction.start:
+        check = start - timedelta(minutes=1)
+        if local < check:
+            return False, (check - local).total_seconds()
+
     if (
         prewarm
         and name in MAINLAND_FEEDS

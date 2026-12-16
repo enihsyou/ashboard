@@ -50,7 +50,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
   }, [paused, previousDate, previous?.date])
 
   const previousPoints = comparisonPoints ?? (previous && previous.date === previousDate ? previous.points : [])
-  const points = turnoverByTime(turnover?.points ?? [], previousPoints)
+  const points = turnoverByTime(turnover?.points ?? [], previousPoints, turnover?.feed.as_of)
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast((point) => point.today != null)
   const forecast = forecastTurnover(phase, latest, points)

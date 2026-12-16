@@ -1,16 +1,13 @@
 from datetime import date, datetime, time
-from math import isfinite
 from threading import Event
 
 from eltdx import TdxClient
-from eltdx.models.auction import AuctionSeries
 
 from ashboard.models import Availability, Feed, MarketUpdate, Turnover
 from ashboard.schedule import MAINLAND, SHANGHAI, trading_phase
 from ashboard.sources.clients import request
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.totals import (
-    MARKET_INDEXES,
     breadth_points,
     latest_session,
     market_feed,
@@ -36,45 +33,23 @@ class MarketHistory:
     ) -> MarketUpdate:
         day = now.date()
         session, prior = self.dates
+        # Once initialized, the opening amount cannot change before the match.
         if (
             session == day
-            and MAINLAND.auction.start <= now.time() < MAINLAND.morning.start
+            and MAINLAND.auction.start <= now.time() < MAINLAND.auction.end
         ):
-            return MarketUpdate(
-                trade_date=day.isoformat(),
-                previous_trade_date=prior.isoformat() if prior else None,
-                phase="preopen",
-            )
+            return MarketUpdate(trade_date=day.isoformat(), phase="preopen")
         bars = request(
             "market minute bars",
             lambda: minute_bars.read(client, count=241),
         )
-        if bars and now.time() < MAINLAND.morning.start:
-            # The server can send today’s 09:31 placeholder before the auction.
-            bars = [bar for bar in bars if bar.time.astimezone(SHANGHAI).date() < day]
-        latest = bars[-1].time.astimezone(SHANGHAI).date() if bars else None
-        if (
-            day not in (latest, session)
-            and now.weekday() < 5
-            and MAINLAND.auction.start <= now.time() < time(9, 31)
-        ):
-            # Without an explicit date TDX can return the last trading day's auction.
-            auction: AuctionSeries | None = request(
-                "opening auction",
-                lambda: client.auctions.series(MARKET_INDEXES[0], day),
-            )
-            if auction and any(
-                isfinite(p.price) and p.price > 0 for p in auction.points
-            ):
-                self.dates = (day, latest)
-                self.last_minute = None
-                session = day
+        if bars and bars[-1].time.date() > day:
+            bars = [bar for bar in bars if bar.time.date() <= day]
+        latest = bars[-1].time.date() if bars else None
         if session is not None and (latest is None or latest < session):
             return MarketUpdate(
                 trade_date=session.isoformat(),
-                previous_trade_date=self.dates[1].isoformat()
-                if self.dates[1]
-                else None,
+                previous_trade_date=prior.isoformat() if prior else None,
                 phase=trading_phase(now, self.last_minute),
             )
         if not bars:
@@ -86,20 +61,32 @@ class MarketHistory:
             update.turnover = Turnover(feed=Feed(status=self.empty_status))
             return update
         today, previous = latest_session(bars)
-        last_minute = today[-1].time.astimezone(SHANGHAI)
-        previous_date = previous[-1].time.date() if previous else None
-        self.last_minute = last_minute
-        self.dates = (
-            last_minute.date(),
-            previous_date or (prior if latest == session else None),
+        stamp = today[-1].time.astimezone(SHANGHAI)
+        previous_date = (
+            previous[-1].time.date()
+            if previous
+            else (prior if latest == session else session)
         )
-        return MarketUpdate(
-            trade_date=last_minute.date().isoformat(),
-            previous_trade_date=self.dates[1].isoformat() if self.dates[1] else None,
-            phase=trading_phase(now, last_minute),
-            breadth_points=breadth_points(today),
-            breadth_points_state="ready",
-            turnover=Turnover(
-                feed=market_feed(now, last_minute), points=turnover_points(today)
-            ),
+        self.dates = stamp.date(), previous_date
+
+        # TDX initializes the 09:31 bar with yesterday’s close before the auction.
+        # Its date is authoritative even while the amount and counts are empty.
+        first = len(today) == 1 and stamp.time() == time(9, 31)
+        bar = today[0]
+        amounts = [] if first and not bar.amount else today
+        counts = [] if first and not (bar.up_count or bar.down_count) else today
+        self.last_minute = stamp if amounts else None
+        update = MarketUpdate(
+            trade_date=stamp.date().isoformat(),
+            previous_trade_date=previous_date.isoformat() if previous_date else None,
+            phase=trading_phase(now, self.last_minute),
         )
+        if counts:
+            update.breadth_points = breadth_points(counts)
+            update.breadth_points_state = "ready"
+        if amounts:
+            observed = min(stamp, now.replace(second=0, microsecond=0))
+            update.turnover = Turnover(
+                feed=market_feed(now, observed), points=turnover_points(amounts)
+            )
+        return update

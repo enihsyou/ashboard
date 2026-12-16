@@ -104,6 +104,8 @@ class EltdxSource:
             if update is None:
                 return None
             session, _ = self._history.session_dates()
+            if session == now.date() and now.time() < MAINLAND.auction.start:
+                return None
             if market_schedule(name, now)[0] and session != now.date():
                 return None
             if session is not None:

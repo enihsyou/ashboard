@@ -62,3 +62,15 @@ test('only matching minutes supply comparisons and previous-only minutes have no
   assert.equal(points.get('09:32').today, null)
   assert.equal(points.get('09:32').minute, null)
 })
+
+test('auction turnover is visible before the first minute is comparable', () => {
+  const current = [{ time: '09:31', total: 50, minute: 50 }]
+  const previous = [{ time: '09:31', total: 100 }, { time: '15:00', total: 1000 }]
+  for (const time of ['09:26', '09:30', '09:31']) {
+    const points = turnoverByTime(current, previous, '2026-12-14T' + time + ':00+08:00')
+    const first = points.get('09:31')
+    assert.equal(first.today, 50)
+    assert.equal(turnoverChangePercent(first), time === '09:31' ? -50 : null)
+    assert.equal(forecastTurnover('open', first, points), time === '09:31' ? 500 : undefined)
+  }
+})
