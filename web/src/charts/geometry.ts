@@ -104,6 +104,7 @@ export function seriesPath(
   values: readonly (number | null)[],
   x: (index: number) => number,
   y: (value: number) => number,
+  positions?: readonly number[],
 ) {
   let path = "";
   let cx = 0;
@@ -112,8 +113,12 @@ export function seriesPath(
     if (value === null) return;
     cx = x(index);
     cy = y(value);
-    const command = values[index - 1] == null ? "M" : "L";
+    const gap = positions && index > 0 && positions[index]! - positions[index - 1]! > 1;
+    const command = gap || values[index - 1] == null ? "M" : "L";
     path += `${command}${cx.toFixed(1)} ${cy.toFixed(1)}`;
+    // A lone SVG move has no stroke. Keep isolated observations visible.
+    if (positions && command === "M" && index + 1 < positions.length
+      && (values[index + 1] == null || positions[index + 1]! - positions[index]! > 1)) path += "h0";
   });
   return { path, marker: path ? { cx, cy } : undefined };
 }

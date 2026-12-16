@@ -130,3 +130,11 @@ test('nearby extrema can share a row on opposite edges without a bend', () => {
   assert.deepEqual(labels.map(label => label.labelY), [86, 90])
   assert.deepEqual(labels.map(label => label.end), [300, 0])
 })
+
+test('partial trading series leave holes but join the two sessions across lunch', () => {
+  const points = ['10:01', '10:02', '11:30', '13:01'].map(time => ({ time }))
+  const positions = timePositions(points, 'mainland')
+  assert.deepEqual(positions, [31, 32, 120, 121])
+  const line = seriesPath([1, 2, 3, 4], i => positions[i], value => value, positions)
+  assert.equal(line.path, 'M31.0 1.0L32.0 2.0M120.0 3.0L121.0 4.0')
+})

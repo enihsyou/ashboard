@@ -158,7 +158,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           points={`${start},${level} ${inner},${level} ${inner},${labelY} ${end},${labelY}`} />
       ))}
       {[...lines].sort((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind)).map(({ item, values }) => {
-        const { path, marker } = seriesPath(values, x, y);
+        const { path, marker } = seriesPath(values, x, y, axis.positions);
         if (!marker) return null;
         return (
           <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
@@ -211,7 +211,9 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
     indexAt(pointerX) {
       if (!points.length || right <= left) return;
       const hovered = from + ((pointerX - left) / (right - left)) * (to - from);
-      return nearestIndex(positions, hovered);
+      const index = nearestIndex(positions, hovered);
+      if (hovered > positions[0]! && hovered < positions[lastIndex]! && Math.abs(positions[index]! - hovered) > 0.5) return;
+      return index;
     },
     keyIndex(key, current = lastIndex) {
       if (!points.length) return;
