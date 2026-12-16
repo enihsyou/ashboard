@@ -60,11 +60,12 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
     const rect = background.current!;
     const fitBackground = () => {
       const bounds = number.getBBox();
-      const padding = 1.5;
-      rect.setAttribute("x", String(bounds.x - padding));
-      rect.setAttribute("y", String(bounds.y - padding));
-      rect.setAttribute("width", String(bounds.width + 2 * padding));
-      rect.setAttribute("height", String(bounds.height + 2 * padding));
+      const horizontalPadding = 1.5;
+      const verticalPadding = 0.5;
+      rect.setAttribute("x", String(bounds.x - horizontalPadding));
+      rect.setAttribute("y", String(bounds.y - verticalPadding));
+      rect.setAttribute("width", String(bounds.width + 2 * horizontalPadding));
+      rect.setAttribute("height", String(bounds.height + 2 * verticalPadding));
     };
     fitBackground();
     document.fonts.addEventListener("loadingdone", fitBackground);
