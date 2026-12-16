@@ -38,6 +38,7 @@ COPY --from=backend-build /app/.venv ./.venv
 COPY --from=frontend /build/web/dist ./web/dist
 ENV ASHBOARD_WEB_DIST=/app/web/dist \
     ASHBOARD_CACHE_DIR=/data/ashboard-cache \
+    ASHBOARD_HISTORY_DIR=/data/ashboard-history \
     TZ=Asia/Shanghai
 VOLUME /data
 EXPOSE 8000

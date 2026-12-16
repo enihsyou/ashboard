@@ -8,6 +8,7 @@ from eltdx.exceptions import EltdxError
 from fastapi import HTTPException
 
 from ashboard.cache import CACHE_DIR
+from ashboard.history import HISTORY_DIR
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
@@ -18,6 +19,7 @@ market = MarketService(
     "eltdx",
     (*[item[0] for item in DOMESTIC_INDEXES], HK_INDEX[1]),
     cache_dir=CACHE_DIR,
+    history_dir=HISTORY_DIR,
     preconnect=source.preconnect,
 )
 

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from ashboard.history import MinuteLog, Minutes, cached_summary, joined
 from ashboard.models import Feed, MarketSnapshot, TurnoverPoint
 from ashboard.schedule import SHANGHAI
 
@@ -89,8 +90,10 @@ class TurnoverCache:
 
 
 class SnapshotCache:
-    def __init__(self, directory: Path) -> None:
+    def __init__(self, directory: Path, history_dir: Path | None = None) -> None:
         self.directory = directory
+        self.history_dir = history_dir
+        self.minutes: MinuteLog | None = None
 
     def _files(self, today: date) -> list[tuple[date, Path]]:
         files = []
@@ -104,6 +107,7 @@ class SnapshotCache:
             else:
                 try:
                     path.unlink()
+                    path.with_suffix(".jsonl").unlink(missing_ok=True)
                 except OSError:
                     pass
         return sorted(files, reverse=True)
@@ -115,6 +119,20 @@ class SnapshotCache:
         except (OSError, ValueError):
             return None
         if snapshot.source == source and snapshot.trade_date == day.isoformat():
+            Minutes.read(path.with_suffix(".jsonl")).restore(snapshot)
+            if self.history_dir:
+                Minutes.read(self.history_dir / f"{day}.jsonl").restore(snapshot)
+                for q in [*snapshot.indexes, *snapshot.apac]:
+                    if (
+                        q.feed.as_of
+                        and q.feed.as_of.date() != day
+                        and not q.symbol.startswith(("sh", "sz"))
+                    ):
+                        other = Minutes.read(
+                            self.history_dir / f"{q.feed.as_of.date()}.jsonl"
+                        ).overseas.get(q.symbol)
+                        if other:
+                            q.points = joined(other.points, q.points)
             return snapshot
         return None
 
@@ -138,6 +156,12 @@ class SnapshotCache:
         if trade_date > today or today - trade_date > timedelta(days=7):
             return
         path = self.directory / f"ashboard-{trade_date.isoformat()}.json"
-        _write_json(path, snapshot.model_dump_json().encode())
+        if self.history_dir:
+            journal = path.with_suffix(".jsonl")
+            if self.minutes is None or self.minutes.path != journal:
+                self.minutes = MinuteLog(journal)
+            snapshot = cached_summary(snapshot, self.minutes)
+        _write_json(path, snapshot.model_dump_json(exclude_defaults=True).encode())
         for _, old in self._files(today)[2:]:
             old.unlink()
+            old.with_suffix(".jsonl").unlink(missing_ok=True)

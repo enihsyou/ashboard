@@ -17,6 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from ashboard.api import charts, speech, stocks, transfer
 from ashboard.api.shared import market, source
 from ashboard.cache import CACHE_DIR
+from ashboard.closing import run_closing
 from ashboard.intraday import notification, summary
 from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import SHANGHAI, market_schedule
@@ -50,9 +51,13 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
         speech.CACHE_SIZE,
     )
     warmup = asyncio.create_task(market.warmup())
+    closing = asyncio.create_task(run_closing(market))
     try:
         yield
     finally:
+        closing.cancel()
+        with suppress(asyncio.CancelledError):
+            await closing
         warmup.cancel()
         with suppress(asyncio.CancelledError):
             await warmup

@@ -11,6 +11,7 @@ from typing import Protocol
 from pydantic import MISSING
 
 from ashboard.cache import SnapshotCache
+from ashboard.history import HistoryArchive
 from ashboard.increments import LatestChanges
 from ashboard.models import MarketSnapshot, MarketUpdate
 from ashboard.schedule import (
@@ -100,12 +101,16 @@ class MarketService:
         index_order: tuple[str, ...] = (),
         cache_dir: Path | None = None,
         *,
+        history_dir: Path | None = None,
         preconnect: Callable[[str], None] | None = None,
     ) -> None:
         self.source = source
         self.index_order = index_order
         self._preconnect = preconnect
-        self._cache = SnapshotCache(cache_dir) if cache_dir is not None else None
+        self.archive = HistoryArchive(history_dir) if history_dir else None
+        self._cache = (
+            SnapshotCache(cache_dir, history_dir) if cache_dir is not None else None
+        )
         self.snapshot = (
             self._cache.load(source_name) if self._cache else None
         ) or MarketSnapshot(source=source_name, generated_at=datetime.now(UTC))
@@ -144,16 +149,16 @@ class MarketService:
         self._warmed.clear()
         with self.subscribe():
             await self._warmed.wait()
-        await self._flush_cache()
+        await self.flush_cache()
 
     async def close(self) -> None:
         self._stop.set()
         if self._worker is not None:
             await self._worker
             self._worker = None
-        await self._flush_cache()
+        await self.flush_cache()
 
-    async def _flush_cache(self) -> None:
+    async def flush_cache(self) -> None:
         if self._cache is None or not self._session_confirmed:
             return
         # Publishing replaces the snapshot. A disk write can safely finish on the
@@ -266,10 +271,18 @@ class MarketService:
             self.revision += 1
             self._changes.record(self.revision, accepted, self.snapshot)
             self.updated.notify_all()
-        if not self._cache_lock.locked() and (
-            self._cache_written_at is None or monotonic() - self._cache_written_at >= 30
+        if self.archive and (
+            update.index_charts
+            or update.model_fields_set.intersection({"funding", "hong_kong", "apac"})
         ):
-            await self._flush_cache()
+            await asyncio.to_thread(
+                self.archive.record_update, accepted, datetime.now(SHANGHAI)
+            )
+        if not self._cache_lock.locked() and (
+            self._cache_written_at is None
+            or monotonic() - self._cache_written_at >= 300
+        ):
+            await self.flush_cache()
 
     async def after(self, revision: int) -> tuple[int, MarketUpdate]:
         async with self.updated:
