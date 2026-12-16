@@ -5,7 +5,7 @@ import type { LoadState, RankedQuote, Rankings } from '../contract'
 import { copy } from '../copy'
 import { feedLabel, formatDelta, tone } from '../presentation'
 import { QuoteDetails } from './quote-details'
-import { Empty, Panel } from './shared'
+import { Empty, OpeningEmpty, Panel } from './shared'
 import type { WatchStock } from './watchlist'
 
 function RankRow({
@@ -85,6 +85,10 @@ function RankGroup({
 
 export const RankingsPanel = memo(function RankingsPanel({ data, watchlist }: { data?: Rankings; watchlist: WatchStock[] }) {
   const hasRows = Boolean(data?.rising.length || data?.falling.length)
+  const groups = <>
+    <RankGroup title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} watchlist={watchlist} />
+    <RankGroup title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
+  </>
   return (
     <Panel
       title={<span title={feedLabel(data?.feed) || undefined}>{copy.rates.title}</span>}
@@ -99,8 +103,7 @@ export const RankingsPanel = memo(function RankingsPanel({ data, watchlist }: { 
       )}
       className="rankings-panel"
     >
-      <RankGroup title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} watchlist={watchlist} />
-      <RankGroup title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
+      {hasRows ? groups : <OpeningEmpty>{groups}</OpeningEmpty>}
     </Panel>
   )
 })

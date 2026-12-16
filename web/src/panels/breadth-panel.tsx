@@ -7,7 +7,7 @@ import type { Breadth, BreadthDistribution as Distribution } from '../contract'
 import { copy } from '../copy'
 import { formatInteger } from '../presentation'
 import { RollingNumber } from '../RollingNumber'
-import { Empty, Panel } from './shared'
+import { Empty, OpeningEmpty, Panel } from './shared'
 
 function BreadthCount({ value, label, tone }: { value?: number | null; label: string; tone: string }) {
   const displayed = formatInteger(value)
@@ -19,10 +19,10 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
   )
 }
 
-export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interactive, polling }: {
+export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, polling }: {
   data?: Breadth
   showFlat: boolean
-  interactive: boolean
+  live: boolean
   polling: boolean
 }) {
   const { points = [], up, down, flat, feed, points_state } = data ?? {}
@@ -41,6 +41,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
   const distributionId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const distributionRef = useRef<HTMLDivElement>(null)
+  const interactive = live && !!data
   const open = interactive && !!distribution
   function close() {
     setDistribution(undefined)
@@ -67,6 +68,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
     ? <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
     : (!open || status === 'loading') && points.length ? <BreadthChart points={points} /> : null
 
+  const empty = <Empty state={open ? status : points_state} />
   return (
     <Panel title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of} meta={open && cached && status === 'failed' ? '加载失败' : undefined} className="breadth-panel">
       <div
@@ -95,7 +97,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
           </button>
         ) : <div className="breadth-summary">{counts}</div>}
         <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!chart}>
-          {chart ?? <Empty state={open ? status : points_state} />}
+          {chart ?? (live && !open ? <OpeningEmpty>{empty}</OpeningEmpty> : empty)}
         </div>
       </div>
     </Panel>

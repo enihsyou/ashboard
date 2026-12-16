@@ -1,6 +1,8 @@
 import { use, type ReactNode } from 'react'
 import type { Feed, LoadState } from '../contract'
+import { useDashboardTime } from '../dashboard-pause'
 import { feedLoadState, loadMessage, StreamFailed } from '../data-status'
+import { marketSession } from '../market-session'
 import { feedLabel } from '../presentation'
 import { DelayClock } from './delay-clock'
 
@@ -41,4 +43,12 @@ export function Empty({ feed, state = feedLoadState(feed), label = '暂无数据
   return <div className="empty-state" role="status" data-loading={state === 'loading' && !failed}>
     {loadMessage(state, label, failed)}
   </div>
+}
+
+export function OpeningEmpty({ children }: { children: ReactNode }) {
+  const { now } = useDashboardTime()
+  const { label } = marketSession(new Date(now))
+  return label === '开盘集合竞价' || label === '待开盘'
+    ? <Empty state="ready" label="待开盘" />
+    : children
 }

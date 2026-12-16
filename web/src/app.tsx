@@ -187,7 +187,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
       />
     ),
     breadth: unavailable.breadth ?? <BreadthPanel key={snapshot?.trade_date} data={snapshot?.breadth}
-      showFlat={!review && !replay} interactive={!!snapshot && !review && !replay && !simulation}
+      showFlat={!review && !replay} live={!review && !replay && !simulation}
       polling={snapshot?.phase === 'preopen' || snapshot?.phase === 'open'} />,
     funding: unavailable.funding ?? <FundingPanel data={snapshot?.funding} />,
     rankings: unavailable.rankings ?? <RankingsPanel data={snapshot?.rankings} watchlist={watchlist} />,
