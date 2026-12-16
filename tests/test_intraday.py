@@ -72,6 +72,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(summary.indexes[1].points)
         stream = events()
         self.addAsyncCleanup(stream.aclose)
+        self.assertEqual((await anext(stream)).event, "clock")
         raw_data = (await anext(stream)).raw_data
         assert raw_data is not None
         self.assertEqual(json.loads(raw_data), summary.model_dump(mode="json"))
@@ -92,6 +93,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.data.previous_trade_date = "2026-12-10"
         stream = events()
         self.addAsyncCleanup(stream.aclose)
+        self.assertEqual((await anext(stream)).event, "clock")
         raw_data = (await anext(stream)).raw_data
         assert raw_data
         frame = json.loads(raw_data)

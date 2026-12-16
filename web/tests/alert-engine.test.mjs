@@ -367,3 +367,14 @@ test('only enabled stock price rules subscribe and each stock shares one history
   assert.equal(market.indexes, true)
   assert.equal(market.funding, true)
 })
+
+test('a future tick cannot advance the price alert baseline', () => {
+  const engine = new AlertEngine()
+  const above = { ...rule, kind: 'above', threshold: 10 }
+  const evaluate = (now, stamp, price) => engine.evaluate([above], [stock], snapshot(now), [
+    { ...stock, price, feed: { status: 'live', as_of: iso(stamp) } },
+  ])
+  assert.deepEqual(evaluate(0, 0, 9), [])
+  assert.deepEqual(evaluate(1, 480, 11), [])
+  assert.equal(evaluate(2, 2, 11).length, 1)
+})

@@ -7,6 +7,7 @@ from datetime import datetime
 from importlib.metadata import version
 from os import environ
 from pathlib import Path
+from time import time_ns
 
 from fastapi import Depends, FastAPI
 from fastapi.responses import FileResponse
@@ -99,6 +100,10 @@ encoder = EventEncoder()
     dependencies=[Depends(market_subscription)],
 )
 async def events() -> AsyncGenerator[ServerSentEvent, None]:
+    loop = asyncio.get_running_loop()
+    # Restored snapshots keep their original generated_at, even during long breaks.
+    deadline = loop.time() + 60
+    yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
     revision = market.revision
     while True:
         previous = market.snapshot
@@ -106,7 +111,14 @@ async def events() -> AsyncGenerator[ServerSentEvent, None]:
             raw_data=summary(previous).model_dump_json(), event="snapshot"
         )
         while True:
-            revision, update = await market.after(revision)
+            if loop.time() >= deadline:
+                deadline = loop.time() + 60
+                yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
+            try:
+                async with asyncio.timeout_at(deadline):
+                    revision, update = await market.after(revision)
+            except TimeoutError:
+                continue
             # A new session clears fields that incremental events cannot reset.
             if market.snapshot.trade_date != previous.trade_date:
                 break

@@ -1,3 +1,4 @@
+import { marketNow } from './market-time.ts'
 import { useEffect, useRef, useState } from 'react'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from './alert-history'
 import { anomalyNotice, type Notice } from './alert-engine'
@@ -37,7 +38,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     if (!notices.length) return
     const incoming = notices.map(notice => ({ ...notice, id: ++sequence.current }))
     setToasts(items => [...items, ...incoming].slice(-toastLimit))
-    const at = Date.now()
+    const at = marketNow()
     if (record) {
       latestHistory.current = recordAlerts(latestHistory.current, incoming, at, audible ? undefined : '语音已关闭')
       setAlertHistory(latestHistory.current)
@@ -70,7 +71,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     player.unlock()
     const item: Anomaly = {
       ...source, id: 'test-' + (sequence.current + 1), kind: 'stock', value: null,
-      time: formatMarketTime(new Date().toISOString()),
+      time: formatMarketTime(new Date(marketNow()).toISOString()),
     }
     setSample(item)
     const notice = anomalyNotice(item, source.changePct)

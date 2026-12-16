@@ -5,7 +5,7 @@ import logging
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing, closing
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from functools import partial
 from math import isfinite
 from pathlib import Path
@@ -397,7 +397,9 @@ class EltdxSource:
         mac = self._mac["anomalies"]
         events = self.events.read(mac, trade_date, now, closed=closed)
         # MAC event rows carry a time but no date and may still end at yesterday's close.
-        if events.feed.as_of and events.feed.as_of > now:
+        if events.feed.as_of and events.feed.as_of > datetime.now(SHANGHAI) + timedelta(
+            minutes=1
+        ):
             return None
         quotes = stock_quotes(
             self._mainland["anomalies"], anomaly_stock_names(events), feed

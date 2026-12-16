@@ -22,7 +22,7 @@ from ashboard.models import (
 from ashboard.service import Collector, MarketService, apply_update
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
-from ashboard.sources.quotes import domestic_charts
+from ashboard.sources.quotes import domestic_charts, hang_seng_tech
 from ashboard.sources.rankings import rank_quotes
 from ashboard.sources.totals import MARKET_INDEXES, market_feed, percent_distribution
 
@@ -172,6 +172,38 @@ class MarketFeedTests(unittest.TestCase):
             self.assertEqual(update.trade_date, "2026-12-14")
             self.assertEqual(update.phase, "open")
             auction.assert_called_once()
+
+    def test_mac_timestamps_allow_small_skew_but_skip_previous_close(self):
+        source = EltdxSource()
+        source._history.loaded.set()
+        source._history.dates = (NOW.date(), None)
+        source._mainland["anomalies"] = Mock()
+        source._mac["anomalies"] = Mock()
+        with (
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch.object(source.events, "read") as events,
+        ):
+            clock.now.return_value = NOW
+            events.return_value = Anomalies(feed=Feed(as_of=NOW + timedelta(seconds=2)))
+            self.assertIsNotNone(source._anomalies())
+            events.return_value = Anomalies(feed=Feed(as_of=NOW.replace(hour=15)))
+            self.assertIsNone(source._anomalies())
+
+    def test_hong_kong_future_bar_never_reaches_an_empty_cache(self):
+        client = Mock()
+        client.get_instrument_quote.return_value = SimpleNamespace(
+            price=100, pre_close=99
+        )
+        client.get_instrument_bars.return_value = [
+            SimpleNamespace(
+                year=2026, month=12, day=14, hour=9, minute=31, close=100, trade=1
+            )
+        ]
+        with patch("ashboard.sources.quotes.datetime", wraps=datetime) as clock:
+            clock.now.return_value = NOW
+            quote = hang_seng_tech(client, {})
+        self.assertEqual(quote.points, [])
+        self.assertIsNone(quote.feed.as_of)
 
     def test_market_feed_uses_observation_timestamp(self):
         fresh = NOW - timedelta(minutes=1)

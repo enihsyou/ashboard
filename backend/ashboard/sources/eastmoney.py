@@ -1,6 +1,6 @@
 import logging
 from dataclasses import dataclass, field
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from http.client import HTTPException
 from math import isfinite
@@ -139,7 +139,7 @@ def _parse_flow(
             stamp = datetime.strptime(raw_time, "%Y-%m-%d %H:%M").replace(
                 tzinfo=SHANGHAI
             )
-            if stamp.date() != trade_date:
+            if stamp.date() != trade_date or stamp > now + timedelta(minutes=1):
                 continue
             main, small, medium, large, super_large = map(Decimal, fields)
             if (

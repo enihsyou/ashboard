@@ -1,3 +1,4 @@
+import { marketNow } from './market-time.ts'
 import { useMemo, useState } from 'react'
 import type { Rule } from './alert-engine'
 import type { MarketSnapshot } from './contract'
@@ -43,9 +44,9 @@ export function useDashboardView(stream: Stream, review: MarketSnapshot | undefi
     pausedAt: frozen ? Date.parse(frozen.generated_at) : pause?.at,
     etfs: playback?.etfs ?? pause?.etfs ?? funds.events,
     exit: () => setView(undefined),
-    togglePause: () => setView(pause ? undefined : { kind: 'paused', at: Date.now(), stream, etfs: funds.events }),
-    startSimulation: review || frozen ? undefined : () => simulate(createSimulation(beijingDate.format(), live)),
-    startReplay: !frozen && live?.trade_date === beijingDate.format() && canReplay(live) ? () => {
+    togglePause: () => setView(pause ? undefined : { kind: 'paused', at: marketNow(), stream, etfs: funds.events }),
+    startSimulation: review || frozen ? undefined : () => simulate(createSimulation(beijingDate.format(marketNow()), live)),
+    startReplay: !frozen && live?.trade_date === beijingDate.format(marketNow()) && canReplay(live) ? () => {
       seek(0)
       setView({ kind: 'replay', source: { ...live, stock_quotes: replayStocks(live) }, times: replayTimes(live), data: funds.data ?? {} })
     } : undefined,

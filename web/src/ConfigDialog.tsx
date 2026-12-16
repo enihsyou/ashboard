@@ -1,3 +1,4 @@
+import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
 import { configLabels as labels, configModules as modules, sharedModules, parseConfig, serializeConfig, type Config, type Module } from './config-transfer'
@@ -24,7 +25,7 @@ function download(text: string) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const version = import.meta.env.ASHBOARD_BUILD_VERSION.replace(/ \((.+)\)$/, '-$1')
-  const time = new Date().toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' })
+  const time = new Date(marketNow()).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' })
     .replace(' ', '_').replaceAll(':', '')
   link.download = `ashboard-${version}-${time}.json`
   link.click()

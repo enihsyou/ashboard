@@ -75,6 +75,8 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         async def send(message):
             if message["type"] == "http.response.body" and not first.done():
+                if message["body"].startswith(b"event: clock"):
+                    return
                 first.set_result(message["body"])
                 if block_send:
                     await asyncio.Future()
@@ -92,6 +94,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         streams = [events() for _ in range(3)]
         for stream in streams:
             self.addAsyncCleanup(stream.aclose)
+            self.assertEqual((await anext(stream)).event, "clock")
             await anext(stream)
         first, second, slow = streams
         await self.market._publish(MarketUpdate(phase="open"))
@@ -109,6 +112,10 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await self.market._publish(MarketUpdate(trade_date="2026-12-11"))
         stream = events()
         self.addAsyncCleanup(stream.aclose)
+        with patch("ashboard.app.time_ns", return_value=1797210840123000000):
+            clock = await anext(stream)
+        self.assertEqual(clock.event, "clock")
+        self.assertEqual(clock.data, 1797210840123)
         self.assertEqual((await anext(stream)).event, "snapshot")
         await self.market._publish(MarketUpdate(phase="closed"))
         self.assertEqual((await anext(stream)).event, "update")

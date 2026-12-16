@@ -235,7 +235,7 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
   // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.
   if (quote && quote === state.quote) return
   const at = feed.as_of ? Date.parse(feed.as_of) : now
-  if (now - at > 2 * minute || (state.at != null && at <= state.at)) return
+  if (at > now + minute || now - at > 2 * minute || (state.at != null && at <= state.at)) return
   const clock = ((at + 8 * 3600_000) % 86_400_000) / minute
   const elapsed = Math.round(tradingMinute(clock) * minute)
   if (elapsed < 0 || onBreak(clock)) return

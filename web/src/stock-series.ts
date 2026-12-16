@@ -1,3 +1,4 @@
+import { clockSample, marketNow } from './market-time.ts'
 import { beijingTime, minuteOfDay } from './charts/geometry.ts'
 import type { AnomalyPage, MarketSnapshot, PriceIntraday, PricePoint, Quote, StockQuote } from './contract'
 import { measureWork } from './performance-sample.ts'
@@ -153,11 +154,11 @@ class StockSeries {
     clearTimeout(this.timer)
     if (this.pending || ![...this.listeners.values()].includes(true)) return
     const due = Math.max(this.next, this.lastAttempt + minimum)
-    this.timer = window.setTimeout(() => void this.read(), Math.max(0, due - Date.now()))
+    this.timer = window.setTimeout(() => void this.read(), Math.max(0, due - performance.now()))
   }
 
   async read() {
-    const now = Date.now()
+    const now = performance.now()
     const reuse = !!this.pending || now < this.next || now < this.lastAttempt + minimum
     recordCacheLookup('pendingCharts', reuse)
     if (!reuse) {
@@ -172,7 +173,7 @@ class StockSeries {
         .finally(() => {
           this.pending = undefined
           // A minute transition during the request may already have queued an earlier read.
-          if (this.next === Infinity) this.next = Date.now() + interval
+          if (this.next === Infinity) this.next = performance.now() + interval
           this.publish(this.view.quote, this.chart ? 'ready' : 'failed')
           this.schedule()
         })
@@ -196,9 +197,11 @@ class StockSeries {
 
   receive(quote: Quote | StockQuote, live = false) {
     if (quote === this.details) return false
-    const updated = 'amount' in quote && this.mergeSnapshot(quote)
     const state = this.chart ? 'ready' : this.view.state
     const stamp = quote.feed?.as_of
+    // Reject bad timestamps before they can become either deduplication baseline.
+    if (stamp && clockSample() && Date.parse(stamp) > marketNow() + 60_000) return false
+    const updated = 'amount' in quote && this.mergeSnapshot(quote)
     // Display snapshots and personalized alert ticks have independent clocks.
     const previousTick = this.liveQuote?.feed?.as_of
     if (live) {
@@ -224,7 +227,7 @@ class StockSeries {
       if (time >= last) {
         if (current?.time === time) this.tail.pop()
         else if (this.chart && time > last) {
-          this.next = Date.now()
+          this.next = performance.now()
           this.schedule()
         }
         this.tail.push({ time, price: quote.price, leading_value: null, momentum: null, amount: null })
@@ -259,7 +262,7 @@ export async function loadQuotes(day: string, symbols: string[]) {
   const missing = symbols.map(symbol => stockSeries(day, symbol)).filter(entry => {
     const quote = entry.view.quote
     return !entry.loadingQuote && (!quote?.previous_close || !quote.feed?.as_of
-      || Date.now() - Date.parse(quote.feed.as_of) > interval)
+      || marketNow() - Date.parse(quote.feed.as_of) > interval)
   })
   if (!missing.length) return
   for (const entry of missing) entry.loadingQuote = true

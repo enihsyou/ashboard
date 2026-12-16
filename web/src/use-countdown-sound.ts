@@ -1,6 +1,8 @@
+import { clockSample, marketNow } from './market-time.ts'
 import { useEffect, useRef } from 'react'
 
 export function useCountdownSound(deadline: number | undefined, color: 'open' | 'close' | undefined) {
+  const clock = clockSample()
   const audio = useRef<AudioContext | null>(null)
 
   useEffect(() => {
@@ -17,13 +19,13 @@ export function useCountdownSound(deadline: number | undefined, color: 'open' | 
   }, [])
 
   useEffect(() => {
-    if (deadline === undefined) return
+    if (deadline === undefined || !clock) return
     const tones: OscillatorNode[] = []
     const timer = window.setTimeout(() => {
       const context = audio.current ??= new AudioContext()
       if (context.state !== 'running') return
       for (let second = 3; second >= 1; second--) {
-        const delay = (deadline - second * 1000 - Date.now()) / 1000
+        const delay = (deadline - second * 1000 - marketNow()) / 1000
         if (delay < -0.1) continue
         const start = context.currentTime + Math.max(0, delay)
         const duration = second === 1 ? (color === 'open' ? 0.3 : 0.45) : 0.12
@@ -39,10 +41,10 @@ export function useCountdownSound(deadline: number | undefined, color: 'open' | 
         oscillator.stop(start + duration)
         tones.push(oscillator)
       }
-    }, Math.max(0, deadline - 3000 - Date.now()))
+    }, Math.max(0, deadline - 3000 - marketNow()))
     return () => {
       clearTimeout(timer)
       for (const tone of tones) tone.stop()
     }
-  }, [deadline, color])
+  }, [deadline, color, clock])
 }

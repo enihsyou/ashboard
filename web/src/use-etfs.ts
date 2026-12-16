@@ -1,3 +1,4 @@
+import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { MarketSnapshot } from './contract'
 import type { Notice, Rule } from './alert-engine'
@@ -30,7 +31,7 @@ export function useEtfs(snapshot: MarketSnapshot | undefined, connected: boolean
       setResult({ date: date!, data })
       // A session close or a slow publisher can trail the first fetch after :00.
       if (!connected || retry !== undefined) return
-      const minutes = (Date.now() / 60_000 + 480) % 1440
+      const minutes = (marketNow() / 60_000 + 480) % 1440
       const expected = Math.min(tradingSessions.mainland.duration, Math.max(0, Math.floor(tradingMinute(minutes))))
       if (expected && Object.values(data).some(day => (day.points.at(-1)?.index ?? -1) + 1 < expected)) {
         retry = window.setTimeout(refresh, 8000)
@@ -48,7 +49,7 @@ export function useEtfs(snapshot: MarketSnapshot | undefined, connected: boolean
   const data = result?.date === date ? result?.data : undefined
   const events = useMemo(() => overlay(configured, data ?? {}), [configured, data])
   const announce = useEffectEvent(() => {
-    if (connected && date && data) notify(announcements.current.update(configured, data, date, Date.now(), events))
+    if (connected && date && data) notify(announcements.current.update(configured, data, date, marketNow(), events))
   })
   // Reuse the chart's computed episodes. Editing thresholds alone must not announce old bars.
   useEffect(() => { announce() }, [data])

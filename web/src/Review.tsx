@@ -16,7 +16,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [candles, setCandles] = useState<Candle[]>(() => {
-    const rows = cachedDays && cachedDays.expires > Date.now() ? cachedDays.rows : []
+    const rows = cachedDays && cachedDays.expires > performance.now() ? cachedDays.rows : []
     recordCacheLookup('reviewDays', rows.length > 0)
     return rows
   })
@@ -57,8 +57,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
           const snapshot = await reviewCharts(result, request.signal)
           if (!request.signal.aborted) onSelect(snapshot)
         } else {
-          const fetched = Date.parse(response.headers.get('Date') ?? '') || Date.now()
-          cachedDays = { rows: result, expires: fetched + 300_000 }
+          cachedDays = { rows: result, expires: performance.now() + 300_000 }
           setCacheBytes('reviewDays', payloadBytes(JSON.stringify(result)))
           setCandles(result)
         }

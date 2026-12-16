@@ -122,3 +122,16 @@ test('simultaneous entry and reentry speak once each, stale, reconnect and backf
   step(1, stale)
   assert.equal(step(2, stale, 60_000).length, 0)
 })
+
+test('a slow device still announces the first fresh ETF hit after synchronization', async t => {
+  const { marketNow, syncMarketTime } = await import('../src/market-time.ts')
+  const date = '2026-12-14'
+  const now = Date.parse(date + 'T09:34:03+08:00')
+  t.mock.method(Date, 'now', () => now - 5000)
+  syncMarketTime(now)
+  const tracker = new EtfAnnouncements()
+  const update = amounts => tracker.update([first], { [first.symbol]: day(amounts) }, date, marketNow())
+  assert.deepEqual(update([0, 6, 6]), [])
+  assert.equal(update([0, 6, 6, 6]).length, 1)
+  assert.deepEqual(update([0, 6, 6, 6]), [])
+})

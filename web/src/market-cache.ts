@@ -1,3 +1,4 @@
+import { marketNow } from './market-time.ts'
 import type { MarketSnapshot, TurnoverPoint } from './contract'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
 import { startTiming } from './performance-sample.ts'
@@ -18,7 +19,7 @@ function read<T extends { trade_date: string | null }>(kind: MarketCacheKind): T
     setCacheBytes(kind, saved ? payloadBytes(saved) : 0)
     if (!saved) return
     const value = JSON.parse(saved) as T
-    const age = Date.now() - Date.parse(value.trade_date + 'T00:00:00+08:00')
+    const age = marketNow() - Date.parse(value.trade_date + 'T00:00:00+08:00')
     if (age >= 0 && age < 8 * day) return value
     localStorage.removeItem(key)
     setCacheBytes(kind, 0)

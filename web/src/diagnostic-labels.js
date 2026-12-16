@@ -29,6 +29,7 @@ export const streamEventLabels = {
   'GET /api/config/events · challenge': '大屏注册验证',
   'GET /api/config/events · pairing': '大屏配对码推送',
   'GET /api/config/events · paired': '大屏配对成功',
+  'GET /api/events · clock': '服务端校时',
   'GET /api/events · snapshot': '行情快照推送',
   'GET /api/events · update': '行情增量推送',
   'GET /api/stock-quotes/events · message': '个股报价推送',

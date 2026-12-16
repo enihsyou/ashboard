@@ -260,16 +260,17 @@ def hang_seng_tech(
     )
     minute = now.replace(second=0, microsecond=0)
     # EX can append an empty bar for the next session before that session opens.
-    dated_bars = [
-        (datetime(bar.year, bar.month, bar.day, bar.hour, bar.minute, tzinfo=zone), bar)
-        for bar in bars or []
-        if isfinite(bar.close) and bar.close > 0 and (bar.trade > 0 or bar.amount > 0)
-    ]
-    cached.update(
-        (stamp, bar)
-        for stamp, bar in dated_bars
-        if stamp <= minute + timedelta(minutes=1)
-    )
+    for bar in bars or []:
+        if not (
+            isfinite(bar.close) and bar.close > 0 and (bar.trade > 0 or bar.amount > 0)
+        ):
+            continue
+        stamp = datetime(
+            bar.year, bar.month, bar.day, bar.hour, bar.minute, tzinfo=zone
+        )
+        if stamp <= minute + timedelta(minutes=1):
+            cached[stamp] = bar
+    dated_bars = []
     if cached:
         session = max(cached).date()
         dated_bars = sorted(

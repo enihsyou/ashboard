@@ -43,3 +43,22 @@ test('initial failures wait for the reconnect snapshot', async t => {
   assert.equal(fetch.mock.callCount(), 0)
   close()
 })
+
+test('server time advances across device clock jumps and stale snapshots until the next clock event', async t => {
+  const { marketNow, clockSample } = await import('../src/market-time.ts')
+  const { send, close } = connect(t)
+  let elapsed = 0
+  const server = Date.parse('2026-12-14T09:34:03+08:00')
+  t.mock.method(performance, 'now', () => elapsed)
+  t.mock.method(Date, 'now', () => server - 5000)
+  send('clock', server)
+  send('snapshot', { generated_at: '2026-12-11T15:00:00+08:00' })
+  assert.equal(clockSample().deviceOffset, -5000)
+  Date.now.mock.mockImplementation(() => server + 3600000)
+  elapsed += 2300
+  assert.equal(marketNow(), server + 2300)
+  send('error')
+  send('clock', server + 60_000)
+  assert.equal(marketNow(), server + 60_000)
+  close()
+})

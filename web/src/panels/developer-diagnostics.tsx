@@ -1,4 +1,6 @@
 import { endpointLabels as endpointsByRoute, streamEventLabels as eventsByRoute } from '../diagnostic-labels.js'
+import { clockSample } from '../market-time'
+import { formatMarketTime } from '../presentation'
 import { useState } from 'react'
 import { ConfirmButton } from '../ConfirmButton'
 import { resetLifetime, screenRoute, useDiagnostics } from '../diagnostics'
@@ -174,6 +176,7 @@ export function DeveloperDiagnostics() {
   const [showZeroCaches, setShowZeroCaches] = useState(false)
   const [scope, setScope] = useState<'page' | 'lifetime'>('page')
   const diagnostics = useDiagnostics()
+  const clock = clockSample()
   const { requests, streamEvents, caches, announcements } = diagnostics[scope]
   const endpoints = countRows(endpointLabels, requests)
   const events = countRows(streamEventLabels, streamEvents)
@@ -203,6 +206,10 @@ export function DeveloperDiagnostics() {
         <Icon name="reset" />生涯清零
       </ConfirmButton>
     </div>
+    {clock && <div className="developer-metric" title="按收到校时消息时的设备时间估算，包含网络延迟">
+      <Icon name="request" /><span>设备时差 · {formatMarketTime(new Date(clock.server).toISOString())} 校时</span>
+      <strong>{clock.deviceOffset > 0 ? '+' : ''}{clock.deviceOffset} ms</strong>
+    </div>}
     <details>
       <summary className="developer-metric">
         <Icon name="request" /><span>接口调用</span><strong>{calls} 次 · {pushes} 条推送</strong>

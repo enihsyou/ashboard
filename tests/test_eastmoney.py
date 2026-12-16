@@ -245,6 +245,19 @@ class MarketFlowTests(TestCase):
                 point.main_net, point.large_net + point.super_large_net
             )
 
+    def test_future_flow_does_not_supersede_the_current_minute(self):
+        rows = [
+            *self.rows,
+            "2026-12-14 10:01,100,-80,-20,30,70",
+            "2026-12-14 10:08,100,-80,-20,30,70",
+        ]
+        with patch.object(
+            eastmoney, "get_json", return_value={"rc": 0, "data": {"klines": rows}}
+        ):
+            flow = self.read()
+        assert flow
+        self.assertEqual([p.time for p in flow.points], ["09:31", "09:55", "10:01"])
+
     def test_flow_fallback_and_empty_session(self):
         with patch.object(
             eastmoney,

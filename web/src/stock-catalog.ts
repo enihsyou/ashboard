@@ -1,3 +1,4 @@
+import { marketNow } from './market-time.ts'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
 import { fetchJson } from './fetch-json.ts'
 
@@ -5,7 +6,7 @@ export type WatchStock = { symbol: string; name: string; addedAt?: string }
 
 export function addWatchStock(stocks: WatchStock[], { symbol, name }: WatchStock) {
   if (stocks.some(stock => stock.symbol === symbol)) return stocks
-  return [...stocks, { symbol, name, addedAt: new Date().toISOString() }]
+  return [...stocks, { symbol, name, addedAt: new Date(marketNow()).toISOString() }]
 }
 
 const maxSuggestions = 8
@@ -18,7 +19,7 @@ export function fetchStocks(signal?: AbortSignal, term = '', selectedCount = 0):
 
 let catalog: { day: number; request: Promise<WatchStock[] | undefined> } | undefined
 
-export function loadCatalog(now = Date.now()) {
+export function loadCatalog(now = marketNow()) {
   const day = Math.floor((now + 8 * 3600_000) / 86_400_000)
   const cached = catalog?.day === day ? catalog.request : undefined
   recordCacheLookup('stockCatalog', !!cached)

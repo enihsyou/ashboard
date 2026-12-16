@@ -12,6 +12,7 @@ function setup(t, responses) {
   globalThis.window = globalThis
   t.after(() => { delete globalThis.window })
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(day + 'T10:00:00+08:00') })
+  t.mock.method(performance, 'now', () => Date.now())
   stockSeries('2026-12-15', symbol)
   const urls = []
   t.mock.method(globalThis, 'fetch', async url => {
