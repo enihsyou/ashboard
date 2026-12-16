@@ -249,9 +249,8 @@ class MarketFeedTests(unittest.TestCase):
             MacQuoteField(2, "920001", "北交所", {"speed_pct": 6.0}),
         ]
         client = SimpleNamespace(minutes=SimpleNamespace(today=lambda _symbol: None))
-        ranked = rank_quotes(
-            cast(TdxClient, client), rows, {}, NOW, market_feed(NOW), rising=True
-        )
+        ranked = rank_quotes(cast(TdxClient, client), rows, {}, NOW, rising=True)
+        self.assertEqual(ranked[0].feed.as_of, NOW)
         self.assertEqual([(q.symbol, q.speed_pct) for q in ranked], [("sh600000", 1.5)])
         self.assertIsNone(ranked[0].actual_turnover_pct)
 

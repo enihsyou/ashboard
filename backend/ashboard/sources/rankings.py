@@ -11,7 +11,7 @@ from eltdx.mac.bitmap import FieldBit, PresetField
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.mac.models import MacQuoteField
 
-from ashboard.models import Feed, RankedQuote, Rankings
+from ashboard.models import RankedQuote, Rankings
 from ashboard.sources.clients import request
 from ashboard.sources.quotes import (
     actual_turnover,
@@ -127,8 +127,8 @@ def ranking(
     )
     return Rankings(
         feed=feed.model_copy(update={"status": status}),
-        rising=rank_quotes(client, top or [], shares, now, feed, rising=True),
-        falling=rank_quotes(client, bottom or [], shares, now, feed, rising=False),
+        rising=rank_quotes(client, top or [], shares, now, rising=True),
+        falling=rank_quotes(client, bottom or [], shares, now, rising=False),
         rising_state="failed" if top is None else "ready",
         falling_state="failed" if bottom is None else "ready",
     )
@@ -139,7 +139,6 @@ def rank_quotes(
     rows: Sequence[MacQuoteField],
     shares: dict[str, float],
     now: datetime,
-    feed: Feed,
     *,
     rising: bool,
 ) -> list[RankedQuote]:
@@ -157,6 +156,7 @@ def rank_quotes(
     # The source can return rows out of order even with a sort order specified.
     direction = -1 if rising else 1
     candidates.sort(key=lambda candidate: (direction * candidate[1], candidate[2]))
+    feed = market_feed(now, now)
     result: list[RankedQuote] = []
     for row, speed, symbol in candidates[:5]:
         minutes = read_minutes(client, symbol)
