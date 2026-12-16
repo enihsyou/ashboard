@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stockSeries } from '../src/stock-series.ts'
+import { stockSeries, loadQuotes } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -76,9 +76,10 @@ test('minute transitions coalesce, keep provisional prices on failure and correc
   stop()
 })
 
-test('lunch quotes do not create trading minutes', async t => {
+test('fresh snapshots are shared and lunch quotes do not create trading minutes', async t => {
   const { series, urls } = setup(t, [])
   series.receive(quote('10:00:00', 10))
+  await loadQuotes(day, [symbol])
   assert.equal(urls.length, 0)
   series.receive(quote('11:29:57', 11))
   series.receive(quote('12:15:00', 11))
@@ -87,4 +88,15 @@ test('lunch quotes do not create trading minutes', async t => {
   assert.deepEqual(series.view.points.map(p => p.time), ['10:01', '11:30', '13:01'])
   assert.equal(series.view.quote.price, 12)
   assert.equal(urls.length, 0)
+})
+
+test('batch snapshots skip fresh symbols and an older response cannot overwrite a push', async t => {
+  const { series, urls } = setup(t, [[quote('09:59:55', 11)]])
+  series.receive(quote('09:58:00', 10))
+  const request = loadQuotes(day, [symbol])
+  await loadQuotes(day, [symbol])
+  series.receive(quote('10:00:01', 12))
+  await request
+  assert.deepEqual(urls, ['/api/stock-quotes?symbols=' + symbol])
+  assert.equal(series.view.quote.price, 12)
 })

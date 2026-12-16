@@ -13,9 +13,8 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ashboard.api.shared import available, market, require_session, source, upstream
-from ashboard.models import PriceIntraday, PricePoint, Quote, StockCandle
+from ashboard.models import PriceIntraday, Quote, StockCandle
 from ashboard.schedule import SHANGHAI, market_schedule
-from ashboard.sources.anomaly_quotes import EXCHANGES
 from ashboard.sources.clients import tdx_client
 
 router = APIRouter(prefix="/api")
@@ -85,12 +84,18 @@ def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
     ]
 
 
+StockSymbols = Annotated[
+    str, Query(max_length=7200, pattern=rf"^{STOCK_SYMBOL}(,{STOCK_SYMBOL})*$")
+]
+
+
+@router.get("/stock-quotes")
+def stock_snapshots(symbols: StockSymbols) -> list[Quote]:
+    return source.read_stock_quotes(list(dict.fromkeys(symbols.split(","))))
+
+
 @router.get("/stock-quotes/events", response_class=EventSourceResponse)
-async def stock_quotes(
-    symbols: Annotated[
-        str, Query(max_length=7200, pattern=rf"^{STOCK_SYMBOL}(,{STOCK_SYMBOL})*$")
-    ],
-) -> AsyncGenerator[ServerSentEvent, None]:
+async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent, None]:
     codes = symbols.split(",")
     loop = asyncio.get_running_loop()
     while True:
@@ -118,20 +123,13 @@ async def stock_quotes(
         await asyncio.sleep(min(15, boundary) if active else boundary)
 
 
-async def stock_points(
-    trade_date: date, symbol: str, response: Response
-) -> list[PricePoint]:
+async def stock_chart(
+    symbol: str, trade_date: date, response: Response
+) -> PriceIntraday:
     require_stock(symbol)
     require_session(trade_date)
     points = available(await source.read_anomaly_chart(trade_date, symbol))
     response.headers["Cache-Control"] = "no-store"
-    return points
-
-
-async def stock_chart(
-    symbol: str, trade_date: date, response: Response
-) -> PriceIntraday:
-    points = await stock_points(trade_date, symbol, response)
     anomalies = market.snapshot.anomalies
     previous_close = None
     if anomalies.trade_date == trade_date.isoformat():
@@ -145,17 +143,3 @@ async def stock_chart(
         points=points,
         previous_close=previous_close,
     )
-
-
-@router.get("/alert-preview/{trade_date}/{symbol}")
-async def alert_preview(trade_date: date, symbol: str, response: Response) -> Quote:
-    points = await stock_points(trade_date, symbol, response)
-    quotes = await asyncio.to_thread(source.read_stock_quotes, [symbol])
-    quote = (
-        quotes[0]
-        if quotes
-        else Quote(
-            symbol=symbol, name=symbol, market=EXCHANGES[symbol[:2]], currency="CNY"
-        )
-    )
-    return quote.model_copy(update={"points": points})

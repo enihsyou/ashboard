@@ -1,6 +1,7 @@
 import { beijingTime, minuteOfDay } from './charts/geometry.ts'
 import type { PriceIntraday, PricePoint, Quote } from './contract'
 import { recordCacheLookup } from './diagnostics.ts'
+import { fetchJson } from './fetch-json.ts'
 import { fetchIntraday } from './intraday.ts'
 
 const interval = 30_000
@@ -37,6 +38,7 @@ class StockSeries {
   readonly symbol: string
   private chart?: PriceIntraday
   view: StockView
+  loadingQuote = false
   private tail: PricePoint[] = []
   private listeners = new Map<Listener, boolean>()
   private timer?: number
@@ -135,5 +137,22 @@ class StockSeries {
       points: this.tail.length ? (replace ? points.slice(0, -1) : points).concat(this.tail) : points,
     }
     for (const listener of this.listeners.keys()) listener(this.view)
+  }
+}
+
+export async function loadQuotes(day: string, symbols: string[]) {
+  const missing = symbols.map(symbol => stockSeries(day, symbol)).filter(entry => {
+    const quote = entry.view.quote
+    return !entry.loadingQuote && (!quote?.previous_close || !quote.feed?.as_of
+      || Date.now() - Date.parse(quote.feed.as_of) > interval)
+  })
+  if (!missing.length) return
+  for (const entry of missing) entry.loadingQuote = true
+  try {
+    const codes = missing.map(entry => entry.symbol).join(',')
+    const quotes = await fetchJson<Quote[]>('/api/stock-quotes?symbols=' + codes)
+    if (session === day) for (const quote of quotes) stockSeries(day, quote.symbol).receive(quote)
+  } finally {
+    for (const entry of missing) entry.loadingQuote = false
   }
 }

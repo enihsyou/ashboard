@@ -60,41 +60,16 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
             read.assert_not_called()
             sleep.assert_awaited_once_with(3600)
 
-    async def test_preview_combines_cached_chart_and_previous_close_when_closed(self):
-        from datetime import date
-
-        from fastapi import Response
-
-        from ashboard.models import PricePoint
-
-        day = date(2026, 12, 11)
-        current = MarketSnapshot(
-            source="test",
-            generated_at=datetime.now(SHANGHAI),
-            phase="closed",
-            trade_date=day.isoformat(),
-        )
+    def test_stock_snapshots_batch_unique_symbols_without_minute_data(self):
         quote = Quote(
-            symbol="sz000001",
-            name="平安银行",
-            market="深",
-            currency="CNY",
-            previous_close=10,
+            symbol="sz000001", name="平安银行", market="深", currency="CNY", price=12
         )
-        points = [PricePoint(time="10:00", price=11)]
-        with (
-            patch.object(dashboard.market, "snapshot", current),
-            patch.object(dashboard.source, "read_anomaly_chart", return_value=points),
-            patch.object(
-                dashboard.source, "read_stock_quotes", side_effect=[[quote], []]
-            ),
-        ):
-            result = await dashboard.alert_preview(day, quote.symbol, Response())
-            self.assertEqual(result.points, points)
-            self.assertEqual(result.previous_close, 10)
-            missing = await dashboard.alert_preview(day, quote.symbol, Response())
-            self.assertEqual((missing.market, missing.currency), ("深", "CNY"))
-            self.assertIsNone(missing.price)
+        with patch.object(
+            dashboard.source, "read_stock_quotes", return_value=[quote]
+        ) as read:
+            result = dashboard.stock_snapshots("sz000001,sh600000,sz000001")
+        read.assert_called_once_with(["sz000001", "sh600000"])
+        self.assertEqual(result, [quote])
 
     async def test_stopping_live_quotes_releases_subscription_and_client(self):
         stop = asyncio.Event()

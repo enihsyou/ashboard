@@ -1,6 +1,6 @@
-import { useId, useState } from 'react'
+import { useId, useLayoutEffect, useState } from 'react'
 import { mainlandIndexes, shanghai } from './index-catalog'
-import { useJson } from './use-json'
+import { loadQuotes, stockSeries, type StockView } from './stock-series'
 import { availableTypes } from './anomaly-types'
 import { AnomalyTypeDialog } from './panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
@@ -121,7 +121,7 @@ function targetOptions(items: { symbol: string; name: string }[], rules: Rule[])
 type Target = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: string }
 
 function QuoteRules({ symbol, snapshot, quote, groups, ...props }: Target & {
-  quote?: Quote | null; groups: Group[]; loading?: boolean; heading?: string
+  quote?: Pick<Quote, 'price' | 'points' | 'previous_close'> | null; groups: Group[]; loading?: boolean; heading?: string
 }) {
   return <RulePanel {...props} symbol={symbol} groups={groups} resetKey={symbol + snapshot?.trade_date}
     price={quote?.price ?? quote?.points.at(-1)?.price} previousClose={quote?.previous_close}
@@ -132,7 +132,16 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden }: Targe
   target?: WatchStock; hidden: string[]
 }) {
   const date = snapshot?.trade_date
-  const { data: quote } = useJson<Quote>(date ? `/api/alert-preview/${date}/${symbol}` : undefined)
+  const [view, setView] = useState<StockView>()
+  const live = snapshot?.phase === 'open'
+  useLayoutEffect(() => {
+    if (!date) return
+    const series = stockSeries(date, symbol)
+    const unsubscribe = series.subscribe(live, setView)
+    void loadQuotes(date, [symbol]).catch(() => {})
+    return unsubscribe
+  }, [date, symbol, live])
+  const quote = view && { price: view.quote?.price ?? null, previous_close: view.previousClose ?? null, points: view.points }
   const stockAlertId = useId()
   const [showTypes, setShowTypes] = useState(false)
   const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === symbol)
@@ -165,6 +174,6 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden }: Targe
         onChange={event => updateAnomaly(event.target.checked, excluded)} />
     </div>
     <QuoteRules {...{ symbol, rules, onChange, snapshot, quote }} groups={stocks}
-      heading="自定义报警规则" loading={!!date && quote === undefined} />
+      heading="自定义报警规则" loading={!!date && view?.state === 'loading' && !quote?.points.length} />
   </>
 }

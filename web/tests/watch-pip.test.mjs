@@ -104,7 +104,7 @@ test('each mini chart has a fine dashed close and a heavier red or green price l
   ])
 })
 
-test('a late preview preserves the live price and closing cancels queued redraws and refreshes', async t => {
+test('a late intraday response preserves the live price and closing cancels queued redraws and refreshes', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   t.mock.method(performance, 'now', () => Date.now())
   let stream
@@ -121,7 +121,7 @@ test('a late preview preserves the live price and closing cancels queued redraws
     globalThis.EventSource = original
     globalThis.matchMedia = originalMedia
   })
-  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ price: 9, points: [] }))
+  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ kind: 'price', symbol: 'A', trade_date: '2026-12-15', points: [] }))
   const { canvas, labels, backgrounds } = recordingCanvas()
   const layout = pipPages(stocks.slice(0, 1), { limit: 4, slots: {} })
   const session = createPipSession(canvas, '2026-12-15', true)
@@ -164,7 +164,7 @@ test('price changes roll only changed digits and briefly tint the full row in th
     const before = { price: 10.12, points: [] }
     const quotes = new Map([['A', { price: 10.12 + direction * .01, change: -1, points: [] }]])
     const rolls = new Map([['A', { before, start: 0 }]])
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 0), 0)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 0), 0)
     assert.deepEqual(labels.slice(1, 5).map(([text, , y]) => [text, y]), [['1', 0], ['0', 0], ['.', 0], ['1', 0]])
     assert.equal(labels[5][0], '2')
     assert.equal(labels[5][2], 0)
@@ -173,14 +173,14 @@ test('price changes roll only changed digits and briefly tint the full row in th
       axis: [0, 0, 390, 0], rect: [0, 3, 390, 35], alpha: .16,
       stops: [[0, 'transparent'], [1, direction > 0 ? '#ff777e' : '#56cd98']],
     })
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 190), 810)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 190), 810)
     assert.deepEqual(labels.slice(-3).map(([text, , y]) => [text, y]), [[(10.12 + direction * .01).toFixed(2), 20], ['—', 20], ['-1.00', 20]])
     assert.equal(flashes[1].alpha, .16)
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1000), 0)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 1000), 0)
     assert.equal(flashes[2].alpha, .16)
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1136), 0)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 1136), 0)
     assert.equal(flashes[3].alpha, .08)
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, undefined, 1272), undefined)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 1272), undefined)
     assert.equal(flashes.length, 4)
     assert.equal(rolls.size, 0)
   }
@@ -189,9 +189,14 @@ test('price changes roll only changed digits and briefly tint the full row in th
 test('changing rows after close keeps loaded prices on the very next frame', async t => {
   globalThis.window = globalThis
   t.after(() => { delete globalThis.window })
-  const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ price: 9.12, points: [] }))
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === '/api/stock-quotes?symbols=A,B') {
+      return Response.json(['A', 'B'].map(symbol => ({ symbol, price: 9.12, previous_close: 9, feed: { as_of: new Date().toISOString() }, points: [] })))
+    }
+    return Response.json({ kind: 'price', symbol: url.split('/')[3].split('?')[0], trade_date: '2026-12-16', points: [] })
+  })
   const { canvas, labels } = recordingCanvas()
-  const session = createPipSession(canvas, '2026-12-15', false)
+  const session = createPipSession(canvas, '2026-12-16', false)
   t.after(session.stop)
   const pair = stocks.slice(0, 2)
   session.update(pipPages(pair, { limit: 2, slots: {} }), 'dark')
@@ -200,5 +205,5 @@ test('changing rows after close keeps loaded prices on the very next frame', asy
   session.update(pipPages(pair, { limit: 1, slots: { B: 'pin' } }), 'dark')
   session.update(pipPages(pair, { limit: 2, slots: { A: 1, B: 1 } }), 'dark')
   assert.deepEqual(labels.filter((_, i) => i % 4 === 1).map(([price]) => price), ['9.12', '9.12', '9.12'])
-  assert.equal(fetch.mock.callCount(), 2)
+  assert.equal(fetch.mock.callCount(), 3)
 })

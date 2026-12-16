@@ -1,9 +1,8 @@
 import type { Quote } from './contract'
 import { openApiStream } from './diagnostics.ts'
 import { measureWork, startTiming } from './performance-sample.ts'
-import { fetchJson } from './fetch-json.ts'
-import { fetchIntraday } from './intraday.ts'
-import { drawPip, type PipRoll, type PipScheme } from './pip-canvas.ts'
+import { loadQuotes, stockSeries, type StockView } from './stock-series.ts'
+import { drawPip, type PipQuote, type PipRoll, type PipScheme } from './pip-canvas.ts'
 import type { pipPages } from './pip-pages'
 
 type Layout = ReturnType<typeof pipPages>
@@ -14,11 +13,11 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
   let scheme: PipScheme
   let symbols = ''
   let stream: EventSource | undefined
-  const quotes = new Map<string, Quote>()
-  const loaded = new Map<string, number>()
+  const quotes = new Map<string, PipQuote>()
+  const checked = new Set<string>()
+  const subscriptions = new Map<string, () => void>()
   const rolls = new Map<string, PipRoll>()
-  const controller = new AbortController()
-  const { signal } = controller
+  let snapshotTimer: number | undefined
   let index = 0
   let frame: number | undefined
   let frameAt = Infinity
@@ -41,7 +40,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
       }
     }
     const finish = startTiming('work', '画中画 Canvas')
-    const nextFrameDelay = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, live ? day : undefined, now)
+    const nextFrameDelay = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, now)
     finish?.('ok', canvas)
     if (slideStart != null) invalidate()
     else if (nextFrameDelay != null) invalidate(Math.max(frameInterval, nextFrameDelay))
@@ -55,49 +54,56 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     frame = window.setTimeout(draw, delay)
   }
 
-  // A preview includes the last quote even when the exchange has stopped pushing.
-  async function load(symbol: string) {
-    const last = loaded.get(symbol)
-    if (last != null && (!live || Date.now() - last < 60_000)) return
-    loaded.set(symbol, Date.now())
-    try {
-      if (quotes.has(symbol)) {
-        const chart = await fetchIntraday(symbol, day, { signal })
-        if (chart.kind !== 'price') return
-        quotes.get(symbol)!.points = chart.points
-      } else {
-        const preview = await fetchJson<Quote>(`/api/alert-preview/${day}/${symbol}`, signal)
-        // A push can arrive before the preview. Keep its newer price.
-        quotes.set(symbol, { ...(quotes.get(symbol) ?? preview), points: preview.points })
-      }
-      invalidate()
-    } catch {
-      loaded.delete(symbol)
+  function display({ symbol, quote, points, previousClose }: StockView) {
+    const price = quote?.price ?? points.at(-1)?.price
+    if (price == null) return
+    const old = quotes.get(symbol)
+    quotes.set(symbol, {
+      price, points, previous_close: previousClose ?? null,
+      change: quote?.change ?? null, change_pct: quote?.change_pct ?? null,
+    })
+    const { pinned, pages } = layout
+    const incoming = slideStart == null ? [] : pages[(index + 1) % pages.length]!
+    if (!pinned.some(s => s.symbol === symbol) && !pages[index]!.some(s => s.symbol === symbol)
+      && !incoming.some(s => s.symbol === symbol)) return
+    if (old?.price != null && old.price !== price
+      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      rolls.set(symbol, { before: old, start: performance.now() })
     }
+    invalidate()
   }
 
   function prepare() {
     const { pinned, pages } = layout
     const next = pages.length > 1 ? pages[(index + 1) % pages.length]! : []
-    for (const stock of [...pinned, ...pages[index]!, ...next]) {
-      void load(stock.symbol)
+    const visible = new Set([...pinned, ...pages[index]!, ...next].map(stock => stock.symbol))
+    for (const [symbol, unsubscribe] of subscriptions) {
+      if (visible.has(symbol)) continue
+      unsubscribe()
+      subscriptions.delete(symbol)
     }
+    for (const symbol of visible) {
+      if (!subscriptions.has(symbol)) {
+        subscriptions.set(symbol, stockSeries(day, symbol).subscribe(live, display))
+      }
+    }
+    // Give the stream's initial batch a chance to arrive before requesting missing quotes.
+    clearTimeout(snapshotTimer)
+    const snapshot = () => {
+      const unchecked = [...visible].filter(symbol => !checked.has(symbol))
+      void loadQuotes(day, unchecked).then(() => {
+        for (const symbol of unchecked) {
+          if (quotes.get(symbol)?.change_pct != null) checked.add(symbol)
+        }
+      }).catch(() => {})
+    }
+    if (live) snapshotTimer = window.setTimeout(snapshot, 3000)
+    else snapshot()
   }
 
   function receive(event: MessageEvent) {
-    const { pinned, pages } = layout
-    const incoming = slideStart == null ? [] : pages[(index + 1) % pages.length]!
     for (const quote of measureWork('SSE JSON 解析', () => JSON.parse(event.data) as Quote[])) {
-      const old = quotes.get(quote.symbol)
-      quotes.set(quote.symbol, { ...quote, points: old?.points ?? [] })
-      if (old?.price === quote.price && old?.change === quote.change && old?.change_pct === quote.change_pct) continue
-      if (!pinned.some(s => s.symbol === quote.symbol) && !pages[index]!.some(s => s.symbol === quote.symbol)
-        && !incoming.some(s => s.symbol === quote.symbol)) continue
-      if (old?.price != null && quote.price != null && old.price !== quote.price
-        && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        rolls.set(quote.symbol, { before: old, start: performance.now() })
-      }
-      invalidate()
+      stockSeries(day, quote.symbol).receive(quote)
     }
   }
 
@@ -117,19 +123,18 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
       stream = openApiStream('/api/stock-quotes/events?symbols=' + symbols, 'message')
       stream.onmessage = receive
     }
-    draw()
     prepare()
+    draw()
     if (pages.length > 1) rotate = window.setInterval(() => {
       slideStart = performance.now()
       draw()
     }, 8000)
   }
 
-  const retry = window.setInterval(prepare, 60_000)
   function stop() {
     stream?.close()
-    controller.abort()
-    clearInterval(retry)
+    for (const unsubscribe of subscriptions.values()) unsubscribe()
+    clearTimeout(snapshotTimer)
     clearInterval(rotate)
     clearTimeout(frame)
   }

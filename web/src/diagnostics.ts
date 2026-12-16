@@ -146,7 +146,6 @@ function recordRequest(method: string, url: string) {
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
     .replace(/\/[^/]+(?=\/candles$)/, '/{symbol}')
     .replace(/^\/api\/intraday\/[^/]+$/, '/api/intraday/{symbol}')
-    .replace(/^(\/api\/alert-preview\/\{trade_date\}\/)[^/]+$/, '$1{symbol}')
   const route = screenRoute(method + ' ' + path)
   increment('requests', route)
   return route

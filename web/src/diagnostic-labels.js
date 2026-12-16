@@ -9,7 +9,7 @@ export const endpointLabels = {
   'GET /api/review': '复盘日 K',
   'GET /api/review/{trade_date}': '复盘行情',
   'GET /api/stock-quotes/events': '个股报价订阅',
-  'GET /api/alert-preview/{trade_date}/{symbol}': '报警预览',
+  'GET /api/stock-quotes': '个股报价快照',
   'GET /api/intraday/{symbol}': '分时走势',
   'GET /api/anomalies/{trade_date}/history': '历史异动',
   'GET /api/turnover/{trade_date}/previous': '上日成交额',

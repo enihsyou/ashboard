@@ -18,20 +18,14 @@ const palettes = {
   dark: { surface: '#191b1f', ink: '#edeff2', rule: '#30343b', baseline: '#626975', up: '#ff777e', down: '#56cd98' },
 }
 
-function sparkline(ctx: CanvasRenderingContext2D, quote: Quote, y: number, baseline: string, day?: string) {
+function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string) {
   const x = 94
   const span = 86
   const verticalPadding = 3
   const halfHeight = rowHeight / 2 - verticalPadding
   const base = quote.previous_close
   if (!base || !quote.points.length) return
-  const points = quote.points.map(({ time, price }) => ({ time, price }))
-  const asOf = quote.feed.as_of
-  const time = asOf?.slice(11, 16)
-  if (day && asOf?.slice(0, 10) === day && time && time >= points.at(-1)!.time && quote.price != null) {
-    if (time === points.at(-1)!.time) points[points.length - 1] = { time, price: quote.price }
-    else points.push({ time, price: quote.price })
-  }
+  const points = quote.points
   const range = Math.max(.01, ...points.map(({ price }) => Math.abs(price - base)))
   const { duration } = tradingSessions.mainland
   ctx.lineWidth = 1
@@ -56,7 +50,8 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: Quote, y: number, basel
   else ctx.stroke()
 }
 
-export type PipRoll = { before: Quote; start: number }
+export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct' | 'points'>
+export type PipRoll = { before: PipQuote; start: number }
 
 function drawNumber(ctx: CanvasRenderingContext2D, text: string, previous: string, x: number, y: number,
   maxWidth: number, direction: number, elapsed: number) {
@@ -105,8 +100,8 @@ export function sizePipCanvas(canvas: HTMLCanvasElement, { pinned, pages }: Retu
 }
 
 export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pipPages>,
-  quotes: Map<string, Quote>, index: number, scheme: PipScheme, progress = 0,
-  rolls?: Map<string, PipRoll>, day?: string, now = performance.now()) {
+  quotes: Map<string, PipQuote>, index: number, scheme: PipScheme, progress = 0,
+  rolls?: Map<string, PipRoll>, now = performance.now()) {
   const palette = palettes[scheme]
   const { pinned, pages } = layout
   let nextFrameDelay: number | undefined
@@ -151,7 +146,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       ctx.fillStyle = color
       const price = formatPrice(q?.price)
       const priceMoving = drawNumber(ctx, price, formatPrice(before?.price), 248, y, 60, direction, elapsed)
-      if (q) sparkline(ctx, q, y, palette.baseline, day)
+      if (q) sparkline(ctx, q, y, palette.baseline)
 
       const pctMoving = drawNumber(ctx, formatDelta(q?.change_pct, '%'), formatDelta(before?.change_pct, '%'),
         318, y, 62, direction, elapsed)
