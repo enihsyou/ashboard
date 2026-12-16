@@ -165,24 +165,28 @@ test('alerts and PiP share one stream and alerts continue after PiP closes witho
   await flush()
 })
 
-test('a ranking supplies minutes without replacing a newer price and snapshots retain turnover', async t => {
-  const { series, urls } = setup(t, [])
+test('a visible ranking without chart metadata shares a dated request and keeps the newer price', async t => {
+  const { series, urls } = setup(t, [chart])
   const views = []
-  const stop = series.subscribe('passive', view => views.push(view))
   series.receive(quote('10:00:03', 12), true)
-  const ranked = { ...quote('09:59:59', 10), amount: 500, actual_turnover_pct: 2,
-    points: chart.points, chart_feed: { as_of: day + 'T10:00:00+08:00' } }
+  const ranked = { ...quote('09:59:59', 10), amount: 500, turnover_pct: 2,
+    points: [], chart_feed: null }
   series.receive(ranked)
+  const stop = series.subscribe('live', view => views.push(view))
+  assert.deepEqual(views.at(-1).points, [])
+  const leave = series.subscribe('once', () => {})
+  await flush()
+  leave()
   assert.equal(views.at(-1).quote.price, 12)
   assert.deepEqual(views.at(-1).points.map(p => p.price), [10, 12])
   assert.deepEqual(await series.read(), chart.points)
-  assert.deepEqual(urls, [])
-  series.receive({ ...quote('10:00:05', 13), points: [], amount: 600, actual_turnover_pct: 3 })
+  assert.deepEqual(urls, [`/api/intraday/${symbol}?date=${day}`])
+  series.receive({ ...quote('10:00:05', 13), points: [], amount: 600, turnover_pct: 3 })
   assert.equal(series.liveQuote, undefined)
   series.receive(quote('10:00:06', 14), true)
   assert.equal(series.liveQuote.price, 14)
   assert.equal(views.at(-1).quote.amount, 600)
-  assert.equal(views.at(-1).quote.actual_turnover_pct, 3)
+  assert.equal(views.at(-1).quote.turnover_pct, 3)
   assert.deepEqual(views.at(-1).points.map(p => p.price), [10, 14])
   stop()
 })

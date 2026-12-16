@@ -168,7 +168,7 @@ class Funding(ResponseModel):
 
 class StockQuote(Quote):
     amount: float | None = None
-    actual_turnover_pct: float | None = None
+    turnover_pct: float | None = None
 
 
 class RankedQuote(StockQuote):

@@ -51,7 +51,7 @@ export function replaySnapshot(source: MarketSnapshot, time: string): MarketSnap
     anomalies: { ...anomalies, history_cursor: null, items: anomalies.items
       .filter(item => item.time <= time + ':00')
       .map(item => ({ ...item, quote: item.quote
-        ? { ...quoteAt(item.quote), amount: null, actual_turnover_pct: null } : null })) },
+        ? { ...quoteAt(item.quote), amount: null, turnover_pct: null } : null })) },
   }
 }
 

@@ -192,7 +192,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
       showFlat={!review && !replay} live={!review && !replay && !simulation}
       polling={snapshot?.phase === 'preopen' || snapshot?.phase === 'open'} />,
     funding: unavailable.funding ?? <FundingPanel data={snapshot?.funding} />,
-    rankings: unavailable.rankings ?? <RankingsPanel day={review || replay || simulation ? undefined : snapshot?.trade_date} data={snapshot?.rankings} watchlist={watchlist} />,
+    rankings: unavailable.rankings ?? <RankingsPanel live={snapshot?.phase === 'open'} day={review || replay || simulation ? undefined : snapshot?.trade_date} data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: unavailable.turnover ?? (
       <TurnoverPanel etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}
         tradeDate={review || simulation ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />

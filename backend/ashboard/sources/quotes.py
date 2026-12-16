@@ -313,7 +313,3 @@ def hang_seng_tech(
         currency=currency,
         feed=feed,
     )
-
-
-def actual_turnover(lots: float, free_float: float | None) -> float | None:
-    return lots * 10_000 / free_float if free_float and isfinite(lots) else None

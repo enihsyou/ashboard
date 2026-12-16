@@ -5,14 +5,12 @@ import { StockName } from '../StockChart'
 import { memo, use, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
-import { usePlotSize } from '../charts/usePlotSize'
+import { StockSparkline } from './stock-sparkline'
 import type { Anomalies, Anomaly, MarketSnapshot } from '../contract'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
 import { fetchJson } from '../fetch-json'
 import { useStockView } from '../use-stock-view'
-import { stockSeries, type StockView } from '../stock-series'
-import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
 import { QuoteDetails } from './quote-details'
@@ -20,43 +18,6 @@ import { Empty, Panel } from './shared'
 import { Watchlist, type WatchStock } from './watchlist'
 
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
-// 窄于这个宽度的分时小图读不出形状，不显示也不请求。
-const minSparklineWidth = 24
-
-const AnomalySparkline = memo(function AnomalySparkline({ name, symbol, tradeDate, phase, paused }: {
-  name: string
-  symbol: string
-  tradeDate: Anomalies['trade_date']
-  phase?: MarketSnapshot['phase']
-  paused: boolean
-}) {
-  const { ref: container, width } = usePlotSize()
-  const [history, setHistory] = useState<StockView>()
-  const state = history?.state ?? 'loading'
-  const narrow = width < minSparklineWidth
-  const [visible, setVisible] = useState(false)
-
-  useLayoutEffect(() => {
-    if (paused || narrow || !container.current || !tradeDate) return
-    const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting))
-    observer.observe(container.current)
-    return () => observer.disconnect()
-  }, [paused, tradeDate, narrow, container])
-
-  const day = visible && !paused && !narrow && tradeDate
-  useLayoutEffect(() => {
-    if (day) return stockSeries(day, symbol).subscribe(phase === 'open' ? 'live' : 'once', setHistory)
-  }, [day, symbol, phase])
-
-  return (
-    <div ref={container} className="anomaly-chart">
-      {!narrow && (history?.points.length
-        ? <Sparkline preset="compact" points={history.points} previousClose={history.previousClose}
-            label={`${name}分时`} session="mainland" />
-        : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
-    </div>
-  )
-})
 
 function AnomalyChange({ item, day, detailsId, detailStyle }: {
   item: Anomaly
@@ -253,8 +214,8 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, phase, watchlist, 
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {replay ? <div className="anomaly-chart">{!!item.quote?.points.length &&
               <Sparkline preset="compact" points={item.quote.points} previousClose={item.quote.previous_close} label={name + '分时'} session="mainland" />}
-            </div> : <AnomalySparkline key={data.trade_date + item.symbol} name={name}
-              symbol={item.symbol} tradeDate={data.trade_date} phase={phase} paused={paused} />}
+            </div> : <StockSparkline className="anomaly-chart" key={data.trade_date + item.symbol} name={name}
+              symbol={item.symbol} tradeDate={data.trade_date} live={phase === 'open'} />}
             <AnomalyChange item={item} day={replay ? undefined : data.trade_date}
               detailsId={detailsId} detailStyle={detailStyle} />
             <span className="anomaly-type">{item.label}</span>

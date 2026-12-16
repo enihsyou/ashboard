@@ -390,6 +390,11 @@ button.breadth-summary[aria-pressed='true'] {
 }
 
 .rank-chart {
+  display: grid;
+  align-items: center;
+  text-align: center;
+  font-size: 11px;
+  color: var(--muted);
   --sparkline-height: 100%;
   align-self: stretch;
   min-width: 0;

@@ -19,7 +19,7 @@ from ashboard.sources.unusual import (
 
 
 class UnusualTests(unittest.TestCase):
-    def test_stock_anomaly_quotes_include_amount_and_actual_turnover(self):
+    def test_stock_anomaly_quotes_include_amount_without_turnover(self):
         event = to_event(
             UnusualItem(1, 1, "600001", "测试", time(9, 30), "拉升", "", 0x1D),
             date(2026, 12, 11),
@@ -36,12 +36,10 @@ class UnusualTests(unittest.TestCase):
                 total_hand=200_000,
             )
         ]
-        for shares, expected in [({event.symbol: 1e9}, 2), (None, None)]:
-            quoted = with_anomaly_quotes(client, page, Feed(), shares)
-            quote = quoted.model_dump()["items"][0]["quote"]
-            self.assertEqual(
-                (quote["amount"], quote["actual_turnover_pct"]), (2e8, expected)
-            )
+        quoted = with_anomaly_quotes(client, page, Feed())
+        quote = quoted.model_dump()["items"][0]["quote"]
+        self.assertEqual(quote["amount"], 2e8)
+        self.assertIsNone(quote["turnover_pct"])
 
     def test_decodes_multiple_event_types_in_one_response(self):
         cases = [

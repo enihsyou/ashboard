@@ -363,10 +363,10 @@ export interface components {
              */
             amount: number | null;
             /**
-             * Actual Turnover Pct
+             * Turnover Pct
              * @default null
              */
-            actual_turnover_pct: number | null;
+            turnover_pct: number | null;
             /** Speed Pct */
             speed_pct: number;
         };
@@ -468,10 +468,10 @@ export interface components {
              */
             amount: number | null;
             /**
-             * Actual Turnover Pct
+             * Turnover Pct
              * @default null
              */
-            actual_turnover_pct: number | null;
+            turnover_pct: number | null;
         };
         /** Turnover */
         Turnover: {

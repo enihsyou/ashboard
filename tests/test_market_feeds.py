@@ -242,17 +242,19 @@ class MarketFeedTests(unittest.TestCase):
         with_open_amount = percent_distribution(quotes, Feed())
         self.assertEqual(sum(bucket.count for bucket in with_open_amount.bins), 5)
 
-    def test_rank_requires_speed_but_not_free_float(self):
+    def test_rank_requires_speed_and_uses_optional_turnover_percentage(self):
         rows = [
             MacQuoteField(1, "600000", "浦发银行", {"speed_pct": 1.5}),
             MacQuoteField(1, "600001", "缺少涨速"),
             MacQuoteField(2, "920001", "北交所", {"speed_pct": 6.0}),
         ]
-        client = SimpleNamespace(minutes=SimpleNamespace(today=lambda _symbol: None))
-        ranked = rank_quotes(cast(TdxClient, client), rows, {}, NOW, rising=True)
+        ranked = rank_quotes(rows, NOW, rising=True)
         self.assertEqual(ranked[0].feed.as_of, NOW)
         self.assertEqual([(q.symbol, q.speed_pct) for q in ranked], [("sh600000", 1.5)])
-        self.assertIsNone(ranked[0].actual_turnover_pct)
+        self.assertIsNone(ranked[0].turnover_pct)
+        self.assertFalse(ranked[0].points)
+        rows[0].fields["turnover"] = 4.388567
+        self.assertEqual(rank_quotes(rows, NOW, rising=True)[0].turnover_pct, 4.388567)
 
     def test_index_funding_matches_symbols_even_for_partial_reordered_quotes(self):
         source = EltdxSource()

@@ -48,7 +48,7 @@
 
 大盘、国内指数和恒生科技备用源的分钟 K 线首次读取完整窗口，同日后续只读取交易分钟缺口，并覆盖可能仍在变化的末尾 K 线。累计成交额的上一交易日数据由浏览器通过 `/api/turnover/{trade_date}/previous` 独立请求，后端按交易日缓存。今日曲线和上一交易日曲线各自在收到数据后渐入。日经 225、韩国 KOSPI 和台湾加权分时使用上游的整段响应，四个 A 股指数通过通达信 MAC 分时接口读取各自的领先黄线和动量，上证领先优先使用通达信当日分时的均价字段。主力净额和主买净额每 5 秒批量查询一次，按指数代码写入 `index_funding`。
 
-[rankings.py](../backend/ashboard/sources/rankings.py) 负责涨跌速排行和流通股缓存。[minute_bars.py](../backend/ashboard/sources/minute_bars.py) 提供实盘与复盘共用的分钟标签。通达信可能把上午最后一根分钟线标为 13:00，指数价格点按 11:30 对齐。
+[rankings.py](../backend/ashboard/sources/rankings.py) 从同一次 MAC 排行请求读取涨跌速、成交额和换手率（百分数），缺失时不补查。[minute_bars.py](../backend/ashboard/sources/minute_bars.py) 提供实盘与复盘共用的分钟标签。通达信可能把上午最后一根分钟线标为 13:00，指数价格点按 11:30 对齐。
 
 指数主图在昨收线两侧显示通达信 MAC 分时动量，柱高使用独立比例。大盘资金流向的单位为元。主力净流入等于超大单与大单净流入之和，零轴上的红绿柱表示主力净流入较上一交易分钟的增减。
 

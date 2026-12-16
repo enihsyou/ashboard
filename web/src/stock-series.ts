@@ -174,15 +174,7 @@ class StockSeries {
   private mergeSnapshot(quote: StockQuote) {
     const previous = this.details?.feed.as_of
     if (!previous || (quote.feed.as_of && quote.feed.as_of > previous)) this.details = quote
-    const last = quote.points.at(-1)
-    if (!last || !quote.chart_feed?.as_of?.startsWith(this.day)
-      || last.time <= (this.chart?.points.at(-1)?.time ?? '')) return this.details === quote
-    // Rankings already include official minutes, but no cursor for incremental requests.
-    this.setChart({ kind: 'price', trade_date: this.day, symbol: this.symbol, points: quote.points,
-      previous_close: quote.previous_close, cursor: null, replace_from: null })
-    this.next = Date.now() + interval
-    this.schedule()
-    return true
+    return this.details === quote
   }
 
   receive(quote: Quote | StockQuote, live = false) {
@@ -223,7 +215,7 @@ class StockSeries {
   private withDetails(quote: Quote): StockQuote {
     return {
       ...quote, points: this.officialPoints,
-      amount: this.details?.amount ?? null, actual_turnover_pct: this.details?.actual_turnover_pct ?? null,
+      amount: this.details?.amount ?? null, turnover_pct: this.details?.turnover_pct ?? null,
     }
   }
 

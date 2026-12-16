@@ -55,7 +55,7 @@ from ashboard.sources.quotes import (
     hang_seng_tech,
     index_code,
 )
-from ashboard.sources.rankings import FreeFloatShares, ranking
+from ashboard.sources.rankings import ranking
 from ashboard.sources.totals import (
     BREADTH_INDEXES,
     MAINLAND_MARKETS,
@@ -91,7 +91,6 @@ class EltdxSource:
         self._hk_bars: dict[datetime, ExInstrumentBar] = {}
         self._apac_quotes: dict[str, Quote] = {}
         self.events = EventWindow()
-        self._shares = FreeFloatShares()
         self._minute_bars = MinuteBars()
         self._anomaly_charts = AnomalyCharts()
 
@@ -369,17 +368,13 @@ class EltdxSource:
         return percent_distribution(quotes, feed)
 
     def _rankings(self) -> MarketUpdate | None:
-        trade_date, prior_date = self._history.session_dates()
+        trade_date, _ = self._history.session_dates()
         now = datetime.now(SHANGHAI)
         if market_schedule("rankings", now)[0] and trade_date != now.date():
             return None
         if trade_date is not None and self._history.last_minute is None:
             return None
-        client = self._mainland["rankings"]
-        shares = self._shares.read(client, trade_date, prior_date)
-        return MarketUpdate(
-            rankings=ranking(self._mac["rankings"], client, shares, now)
-        )
+        return MarketUpdate(rankings=ranking(self._mac["rankings"], now))
 
     def _anomalies(self) -> MarketUpdate | None:
         trade_date, _ = self._history.session_dates()
@@ -403,10 +398,7 @@ class EltdxSource:
         # MAC event rows carry a time but no date and may still end at yesterday's close.
         if events.feed.as_of and events.feed.as_of > now:
             return None
-        shares = self._shares.cached(trade_date)
-        anomalies = with_anomaly_quotes(
-            self._mainland["anomalies"], events, feed, shares
-        )
+        anomalies = with_anomaly_quotes(self._mainland["anomalies"], events, feed)
         return MarketUpdate(anomalies=anomalies)
 
     def read_stock_quotes(self, symbols: list[str]) -> list[Quote]:
@@ -445,8 +437,7 @@ class EltdxSource:
         page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
         feed = market_feed(now, now)
         with one_off_client() as client:
-            shares = self._shares.cached(trade_date)
-            return with_anomaly_quotes(client, page, feed, shares)
+            return with_anomaly_quotes(client, page, feed)
 
     async def read_anomaly_chart(
         self, trade_date: date, symbol: str

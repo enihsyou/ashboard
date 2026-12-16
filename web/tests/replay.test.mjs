@@ -12,7 +12,7 @@ const source = {
   funding: { points: [{ time: '09:32', main_net: 20 }], current: { main_net: 99 } },
   turnover: { points: [{ time: '13:00', today: 30 }, { time: '15:00', today: null, previous: 50 }] },
   anomalies: { items: [
-    { time: '11:30:00', quote: { previous_close: 100, price: 104, points, amount: 2e8, actual_turnover_pct: 4 } },
+    { time: '11:30:00', quote: { previous_close: 100, price: 104, points, amount: 2e8, turnover_pct: 4 } },
     { time: '13:00:10' },
   ], history_cursor: 'next' },
 }
@@ -28,7 +28,7 @@ test('replay joins available minutes, skips lunch and excludes previous-only tur
   assert.equal(noon.anomalies.items.length, 1)
   assert.equal(noon.anomalies.items[0].quote.change_pct, -1)
   assert.equal(noon.anomalies.items[0].quote.amount, null)
-  assert.equal(noon.anomalies.items[0].quote.actual_turnover_pct, null)
+  assert.equal(noon.anomalies.items[0].quote.turnover_pct, null)
   assert.equal(noon.anomalies.history_cursor, null)
   assert.equal(replaySnapshot(source, '13:01').anomalies.items.length, 2)
   const opening = replaySnapshot(source, '09:31')

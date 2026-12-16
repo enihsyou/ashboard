@@ -1,0 +1,45 @@
+import { memo, use, useLayoutEffect, useState } from 'react'
+import { Sparkline } from '../charts'
+import { usePlotSize } from '../charts/usePlotSize'
+import { DashboardPausedAt } from '../dashboard-pause'
+import { loadMessage } from '../data-status'
+import { stockSeries, type StockView } from '../stock-series'
+
+// 窄于这个宽度的分时小图读不出形状，不显示也不请求。
+const minSparklineWidth = 24
+
+export const StockSparkline = memo(function StockSparkline({ name, symbol, tradeDate, live, className }: {
+  name: string
+  symbol: string
+  tradeDate?: string | null
+  live: boolean
+  className: string
+}) {
+  const paused = use(DashboardPausedAt) !== undefined
+  const { ref: container, width } = usePlotSize()
+  const [history, setHistory] = useState<StockView>()
+  const state = history?.state ?? 'loading'
+  const narrow = width < minSparklineWidth
+  const [visible, setVisible] = useState(false)
+
+  useLayoutEffect(() => {
+    if (paused || narrow || !container.current || !tradeDate) return
+    const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting))
+    observer.observe(container.current)
+    return () => observer.disconnect()
+  }, [paused, tradeDate, narrow, container])
+
+  const day = visible && !paused && !narrow && tradeDate
+  useLayoutEffect(() => {
+    if (day) return stockSeries(day, symbol).subscribe(live ? 'live' : 'once', setHistory)
+  }, [day, symbol, live])
+
+  return (
+    <div ref={container} className={className}>
+      {!narrow && (history?.points.length
+        ? <Sparkline preset="compact" points={history.points} previousClose={history.previousClose}
+            label={`${name}分时`} session="mainland" />
+        : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
+    </div>
+  )
+})
