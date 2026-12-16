@@ -66,15 +66,7 @@ def breadth_points(bars: Sequence[KlineBar]) -> list[BreadthPoint]:
     ]
 
 
-def turnover_points(
-    today: Sequence[KlineBar], prior: Sequence[KlineBar]
-) -> list[TurnoverPoint]:
-    previous_slots: dict[str, float] = {}
-    previous_total = 0.0
-    for bar in prior:
-        previous_total += bar.amount
-        previous_slots[bar.time.strftime("%H:%M")] = previous_total
-
+def turnover_points(today: Sequence[KlineBar]) -> list[TurnoverPoint]:
     points: list[TurnoverPoint] = []
     cumulative = 0.0
     for index, bar in enumerate(today):
@@ -89,17 +81,12 @@ def turnover_points(
         points.append(
             TurnoverPoint(
                 time=time,
-                today=cumulative,
-                previous=previous_slots.pop(time, None),
+                total=cumulative,
                 minute=bar.amount,
                 minute_change=minute_change,
             )
         )
-    points.extend(
-        TurnoverPoint(time=time, previous=amount)
-        for time, amount in previous_slots.items()
-    )
-    return sorted(points, key=lambda point: point.time)
+    return points
 
 
 def percent_distribution(

@@ -194,8 +194,9 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     funding: unavailable.funding ?? <FundingPanel data={snapshot?.funding} />,
     rankings: unavailable.rankings ?? <RankingsPanel live={snapshot?.phase === 'open'} day={review || replay || simulation ? undefined : snapshot?.trade_date} data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: unavailable.turnover ?? (
-      <TurnoverPanel etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}
-        tradeDate={review || simulation ? undefined : snapshot?.trade_date} phase={snapshot?.phase} />
+      <TurnoverPanel key={snapshot?.trade_date} etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}
+        tradeDate={snapshot?.trade_date} previousDate={snapshot?.previous_trade_date} comparisonPoints={simulation?.comparisonPoints}
+        phase={snapshot?.phase} />
     ),
     anomalies: unavailable.anomalies ?? (
       <AnomaliesPanel

@@ -10,7 +10,6 @@ from ashboard.models import PricePoint
 from ashboard.schedule import MAINLAND, TradingSession
 from ashboard.sources.totals import (
     MARKET_INDEXES,
-    latest_session,
     sh_sz_bars,
 )
 
@@ -60,7 +59,7 @@ def minute_bar_count(
 
 
 def read_market_bars(
-    client: TdxClient, count: int, *, before: date | None = None
+    client: TdxClient, count: int, *, target: date | None = None
 ) -> list[KlineBar]:
     series = cast(
         dict[str, KlineSeries],
@@ -74,14 +73,11 @@ def read_market_bars(
     if any(symbol not in series for symbol in MARKET_INDEXES):
         return []
     boards = [series[symbol].bars for symbol in MARKET_INDEXES]
-    if before is None:
+    if target is None:
         return sh_sz_bars(*boards)
-    sessions = [
-        latest_session([bar for bar in rows if bar.time.date() < before])[0]
-        for rows in boards
-    ]
+    sessions = [[bar for bar in rows if bar.time.date() == target] for rows in boards]
     result = sh_sz_bars(*sessions)
-    return result if all(len(rows) == len(result) for rows in sessions) else []
+    return result if len(result) == 240 else []
 
 
 class MinuteBars:

@@ -7,8 +7,7 @@ function* replayMinutes(source: MarketSnapshot) {
   const mainland = source.indexes.filter(q => mainlandIndexes.some(index => index.symbol === q.symbol))
   for (const series of [...mainland, source.breadth, source.funding, source.turnover]) {
     for (const point of series.points) {
-      if ('today' in point && point.today == null) continue
-      const time = 'today' in point && point.time === '13:00' ? '11:30' : point.time
+      const time = 'total' in point && point.time === '13:00' ? '11:30' : point.time
       if ((time >= '09:30' && time <= '11:30') || (time > '13:00' && time <= '15:00')) yield time
     }
   }

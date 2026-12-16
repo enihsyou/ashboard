@@ -12,6 +12,7 @@ from ashboard.models import (
     MarketUpdate,
     PriceIntraday,
     StockCandle,
+    TurnoverIntraday,
 )
 
 
@@ -24,6 +25,7 @@ def openapi_schema() -> dict:
         Candle,
         EtfDay,
         StockCandle,
+        TurnoverIntraday,
         PriceIntraday,
         BreadthDistribution,
         BreadthIntraday,

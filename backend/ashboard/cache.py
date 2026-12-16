@@ -46,36 +46,45 @@ def _write_json(path: Path, data: bytes) -> None:
     temporary.replace(path)
 
 
-_previous_series = TypeAdapter(tuple[date, list[TurnoverPoint]])
+_daily_series = TypeAdapter(tuple[date, list[TurnoverPoint]])
 
 
-class PreviousTurnoverCache:
+class TurnoverCache:
+    """Completed sessions only. The live series belongs to the market snapshot."""
+
     def __init__(self, directory: Path | None) -> None:
-        self._path = directory / "previous-turnover.json" if directory else None
-        self._cached: tuple[date, list[TurnoverPoint]] | None = None
+        self._path = directory / "turnover.json" if directory else None
+        self._days: dict[date, list[TurnoverPoint]] = {}
 
     def load(self, trade_date: date) -> list[TurnoverPoint] | None:
-        if self._cached and self._cached[0] == trade_date:
-            return self._cached[1]
+        if trade_date in self._days:
+            return self._days[trade_date]
         if self._path is None:
             return None
         try:
-            day, points = _previous_series.validate_json(self._path.read_bytes())
+            day, points = _daily_series.validate_json(self._path.read_bytes())
         except (OSError, ValueError):
             return None
-        if day != trade_date or not points:
+        if day != trade_date or len(points) != 240:
             return None
-        self._cached = day, points
+        self.remember(day, points)
         return points
 
+    def remember(self, day: date, points: list[TurnoverPoint]) -> None:
+        if len(points) != 240:
+            return
+        if day not in self._days and len(self._days) >= 16:
+            self._days.pop(next(iter(self._days)))
+        self._days[day] = points
+
     def store(self, trade_date: date, points: list[TurnoverPoint]) -> None:
-        self._cached = trade_date, points
+        self.remember(trade_date, points)
         if self._path is not None:
             try:
-                _write_json(self._path, _previous_series.dump_json(self._cached))
+                _write_json(self._path, _daily_series.dump_json((trade_date, points)))
             except OSError:
                 logging.getLogger(__name__).warning(
-                    "Could not cache previous turnover", exc_info=True
+                    "Could not cache daily turnover", exc_info=True
                 )
 
 

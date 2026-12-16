@@ -4,7 +4,7 @@ import type { MarketSnapshot } from './contract'
 import type { EtfData, EtfOverlay } from './etf'
 import { canReplay, replayEtfs, replaySnapshot, replayTimes } from './replay'
 import { replayStocks } from './stock-series'
-import { createSimulation } from './simulated-market'
+import { createSimulation, type SimulatedMarket } from './simulated-market'
 import type { useMarketStream } from './use-market-stream'
 
 const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
@@ -13,7 +13,7 @@ type Stream = ReturnType<typeof useMarketStream>
 type View =
   | { kind: 'paused'; at: number; stream: Stream; etfs: EtfOverlay }
   | { kind: 'replay'; source: MarketSnapshot; times: string[]; data: EtfData }
-  | { kind: 'simulation'; snapshot: MarketSnapshot }
+  | { kind: 'simulation'; snapshot: SimulatedMarket }
 
 // The live stream keeps feeding alerts while the viewer inspects a frozen frame.
 export function useDashboardView(stream: Stream, review: MarketSnapshot | undefined,
@@ -33,7 +33,7 @@ export function useDashboardView(stream: Stream, review: MarketSnapshot | undefi
   const displayed = pause?.stream ?? stream
   const snapshot = frozen ?? review ?? displayed.snapshot
 
-  function simulate(snapshot: MarketSnapshot) {
+  function simulate(snapshot: SimulatedMarket) {
     setView({ kind: 'simulation', snapshot })
   }
 

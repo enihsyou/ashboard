@@ -462,6 +462,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(market.snapshot.trade_date, "2026-12-14")
             self.assertEqual(market.snapshot.phase, "preopen")
+            self.assertEqual(market.snapshot.previous_trade_date, "2026-12-11")
             self.assertEqual(market.snapshot.turnover.points, [])
             self.assertEqual(market.snapshot.breadth.points, [])
             self.assertIsNone(market.snapshot.index_funding)
@@ -491,7 +492,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             await market._publish(source._market_history())
             auction.assert_not_called()
             self.assertEqual(market.snapshot.phase, "open")
-            self.assertEqual([p.today for p in market.snapshot.turnover.points], [7])
+            self.assertEqual([p.total for p in market.snapshot.turnover.points], [7])
             self.assertEqual([p.up for p in market.snapshot.breadth.points], [3])
             current = chart.model_copy(
                 update={

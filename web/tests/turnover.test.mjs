@@ -37,28 +37,28 @@ test('compares cumulative turnover at the same minute and skips missing bases', 
 
 test('aligns the two turnover series at the morning close before plotting', () => {
   const current = [
-    { time: '11:29', today: 108 },
-    { time: '13:00', today: 115, minute: 7 },
-    { time: '13:01', today: 126 },
+    { time: '11:29', total: 108 },
+    { time: '13:00', total: 115, minute: 7, minute_change: 2 },
+    { time: '13:01', total: 126 },
   ]
   const previous = [
-    { time: '11:29', previous: 100 },
-    { time: '11:30', previous: 104 },
-    { time: '13:01', previous: 113 },
+    { time: '11:29', total: 100 },
+    { time: '11:30', total: 104 },
+    { time: '13:01', total: 113 },
   ]
   const points = [...turnoverByTime(current, previous).values()]
   assert.deepEqual(points.map(({ time }) => time), ['11:29', '11:30', '13:01'])
-  assert.deepEqual(points[1], { time: '11:30', today: 115, previous: 104, minute: 7 })
+  assert.deepEqual(points[1], { time: '11:30', today: 115, previous: 104, minute: 7, minute_change: 2 })
   const positions = timePositions(points, 'mainland')
   for (const values of [points.map(p => p.today), points.map(p => p.previous), points.map(turnoverChangePercent)]) {
     assert.match(seriesPath(values, i => positions[i], value => value).path, /^M[^ML]+L[^ML]+L[^ML]+$/)
   }
 })
 
-test('keeps current minute details when a review carries the previous total in a separate row', () => {
-  const current = [
-    { time: '11:30', today: 115, previous: null, minute: 7, minute_change: 2 },
-    { time: '13:00', today: null, previous: 104, minute: null, minute_change: null },
-  ]
-  assert.deepEqual([...turnoverByTime(current, []).values()], [{ ...current[0], previous: 104 }])
+test('only matching minutes supply comparisons and previous-only minutes have no current amount', () => {
+  const points = turnoverByTime([{ time: '09:31', total: 50, minute: 50 }],
+    [{ time: '09:32', total: 120 }])
+  assert.equal(points.get('09:31').previous, null)
+  assert.equal(points.get('09:32').today, null)
+  assert.equal(points.get('09:32').minute, null)
 })

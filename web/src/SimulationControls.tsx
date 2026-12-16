@@ -1,9 +1,8 @@
-import type { MarketSnapshot } from './contract'
-import { advanceSimulation, createSimulation } from './simulated-market'
+import { advanceSimulation, createSimulation, type SimulatedMarket } from './simulated-market'
 
 export function SimulationControls({ snapshot, onChange }: {
-  snapshot: MarketSnapshot
-  onChange: (next: MarketSnapshot) => void
+  snapshot: SimulatedMarket
+  onChange: (next: SimulatedMarket) => void
 }) {
   const closed = snapshot.phase === 'closed'
   function randomize() {

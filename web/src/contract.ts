@@ -463,21 +463,10 @@ export interface components {
         TurnoverPoint: {
             /** Time */
             time: string;
-            /**
-             * Today
-             * @default null
-             */
-            today: number | null;
-            /**
-             * Previous
-             * @default null
-             */
-            previous: number | null;
-            /**
-             * Minute
-             * @default null
-             */
-            minute: number | null;
+            /** Total */
+            total: number;
+            /** Minute */
+            minute: number;
             /**
              * Minute Change
              * @default null
@@ -498,6 +487,11 @@ export interface components {
              * @default null
              */
             trade_date: string | null;
+            /**
+             * Previous Trade Date
+             * @default null
+             */
+            previous_trade_date: string | null;
             /**
              * Phase
              * @default unknown
@@ -630,6 +624,8 @@ export interface components {
             generated_at: string;
             /** Trade Date */
             trade_date?: string;
+            /** Previous Trade Date */
+            previous_trade_date?: string | null;
             /**
              * Phase
              * @enum {string}
@@ -716,6 +712,38 @@ export interface components {
             volume_lots: number;
             /** Amount */
             amount: number;
+        };
+        /** TurnoverIntraday */
+        TurnoverIntraday: {
+            /**
+             * Cursor
+             * @default null
+             */
+            cursor: string | null;
+            /**
+             * Replace From
+             * @default null
+             */
+            replace_from: number | null;
+            /**
+             * Kind
+             * @default turnover
+             * @constant
+             */
+            kind: "turnover";
+            /**
+             * Symbol
+             * @default turnover
+             * @constant
+             */
+            symbol: "turnover";
+            /**
+             * Trade Date
+             * Format: date
+             */
+            trade_date: string;
+            /** Points */
+            points: components["schemas"]["TurnoverPoint"][];
         };
         /** PriceIntraday */
         PriceIntraday: {
@@ -871,6 +899,7 @@ export type Candle = components["schemas"]["Candle"];
 export type EtfMinute = components["schemas"]["EtfMinute"];
 export type EtfDay = components["schemas"]["EtfDay"];
 export type StockCandle = components["schemas"]["StockCandle"];
+export type TurnoverIntraday = components["schemas"]["TurnoverIntraday"];
 export type PriceIntraday = components["schemas"]["PriceIntraday"];
 export type BreadthBin = components["schemas"]["BreadthBin"];
 export type BreadthDistributionStats = components["schemas"]["BreadthDistributionStats"];

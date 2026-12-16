@@ -11,7 +11,7 @@ export const endpointLabels = {
   'GET /api/stock-quotes': '个股报价快照',
   'GET /api/intraday/{symbol}': '分时走势',
   'GET /api/anomalies/{trade_date}/history': '历史异动',
-  'GET /api/turnover/{trade_date}/previous': '上日成交额',
+  'GET /api/turnover': '按日成交额',
   'GET /api/config/events': '配置接收订阅',
   'POST /api/config/send': '通过接收码发送配置',
   'GET /api/config/screens': '获取大屏列表',

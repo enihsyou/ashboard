@@ -65,26 +65,37 @@ class TurnoverCacheTests(unittest.TestCase):
         client = BarsClient(
             [
                 bar(old, 31, 9),
-                bar(earlier, 31, 10),
-                bar(earlier, 32, 20),
+                *(
+                    bar(earlier, 31 + i + (90 if i >= 120 else 0), 10)
+                    for i in range(240)
+                ),
                 bar(today, 31, 40),
             ]
         )
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         source = EltdxSource(cache_dir=directory)
         with patch.object(TdxClient, "from_hosts", return_value=client):
-            points = source.read_previous_turnover(today)
+            points = source.read_turnover(earlier)
         assert points is not None
         self.assertTrue(client.closed)
-        self.assertNotIn("previous turnover", source._mainland)
+        self.assertEqual(points[-1].total, 2880)
         self.assertEqual(
-            [(p.time, p.previous) for p in points], [("09:31", 12), ("09:32", 34)]
+            [(p.time, p.total) for p in points[:2]], [("09:31", 12), ("09:32", 24)]
         )
-        self.assertIs(source.read_previous_turnover(today), points)
+        self.assertIs(source.read_turnover(earlier), points)
         self.assertEqual(client.calls, [(list(MARKET_INDEXES), 500)])
         restarted = EltdxSource(cache_dir=directory)
         with patch.object(TdxClient, "from_hosts", side_effect=AssertionError):
-            self.assertEqual(restarted.read_previous_turnover(today), points)
+            self.assertEqual(restarted.read_turnover(earlier), points)
+
+    def test_daily_turnover_rejects_a_truncated_or_missing_day(self):
+        stamp = datetime(2026, 12, 11, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
+        client = BarsClient([Minute(stamp, 10)])
+        source = EltdxSource()
+        with patch.object(TdxClient, "from_hosts", return_value=client):
+            self.assertIsNone(source.read_turnover(stamp.date()))
+            self.assertIsNone(source.read_turnover(stamp.date() - timedelta(days=1)))
+        self.assertIsNone(source.turnovers.load(stamp.date()))
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
         now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)

@@ -16,7 +16,7 @@ from eltdx.ex.models import ExInstrumentBar
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.enums import Category, SortOrder, SortType
 
-from ashboard.cache import PreviousTurnoverCache
+from ashboard.cache import TurnoverCache
 from ashboard.models import (
     Anomalies,
     AnomalyPage,
@@ -87,7 +87,7 @@ class EltdxSource:
         )
         self._history = MarketHistory()
         self._logged_open: dict[str, datetime] = {}
-        self._previous_turnover = PreviousTurnoverCache(cache_dir)
+        self.turnovers = TurnoverCache(cache_dir)
         self._last_funding = Funding()
         self._hk_bars: dict[datetime, ExInstrumentBar] = {}
         self._apac_quotes: dict[str, Quote] = {}
@@ -305,19 +305,19 @@ class EltdxSource:
             if row.market_id in MAINLAND_MARKETS
         ]
 
-    def read_previous_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
-        cached = self._previous_turnover.load(trade_date)
+    def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
+        cached = self.turnovers.load(trade_date)
         if cached is not None:
             return cached
         with one_off_client() as client:
             prior = request(
-                "previous turnover",
-                lambda: read_market_bars(client, 500, before=trade_date),
+                "daily turnover",
+                lambda: read_market_bars(client, 500, target=trade_date),
             )
         if not prior:
             return None
-        points = turnover_points([], prior)
-        self._previous_turnover.store(trade_date, points)
+        points = turnover_points(prior)
+        self.turnovers.store(trade_date, points)
         return points
 
     def _index_charts(self) -> MarketUpdate | None:

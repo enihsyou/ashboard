@@ -1,15 +1,16 @@
-import type { BreadthIntraday, MarketSnapshot, MarketUpdate, PriceIntraday } from './contract'
+import type { BreadthIntraday, MarketSnapshot, MarketUpdate, PriceIntraday, TurnoverIntraday } from './contract'
 import { fetchJson } from './fetch-json.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 
-export type Intraday = PriceIntraday | BreadthIntraday
+export type Intraday = PriceIntraday | BreadthIntraday | TurnoverIntraday
 
 export async function fetchIntraday(symbol: string, day: string, {
   signal, review, previous,
 }: { signal?: AbortSignal, review?: boolean, previous?: Intraday } = {}): Promise<Intraday> {
   const base = !review && previous?.symbol === symbol && previous.trade_date === day ? previous : undefined
   const query = review ? '&review=true' : base?.cursor ? `&cursor=${encodeURIComponent(base.cursor)}` : ''
-  const chart = await fetchJson<Intraday>(`/api/intraday/${symbol}?date=${day}${query}`, signal)
+  const endpoint = symbol === 'turnover' ? '/api/turnover' : '/api/intraday/' + symbol
+  const chart = await fetchJson<Intraday>(`${endpoint}?date=${day}${query}`, signal)
   if (chart.symbol !== symbol || chart.trade_date !== day) throw new Error('Unexpected intraday series')
   const offset = chart.replace_from
   if (offset == null) return chart
@@ -20,6 +21,9 @@ export async function fetchIntraday(symbol: string, day: string, {
   if (chart.kind === 'breadth' && base.kind === 'breadth') {
     return { ...chart, replace_from: null, points: base.points.slice(0, offset).concat(chart.points) }
   }
+  if (chart.kind === 'turnover' && base.kind === 'turnover') {
+    return { ...chart, replace_from: null, points: base.points.slice(0, offset).concat(chart.points) }
+  }
   throw new Error('Unexpected intraday kind')
 }
 
@@ -28,11 +32,16 @@ export function chartSymbols(snapshot: MarketSnapshot, update?: MarketUpdate) {
   const symbols = indexes.filter(q => q.chart_state === 'ready'
     && mainlandIndexes.some(index => index.symbol === q.symbol)).map(q => q.symbol)
   if (update ? update.breadth_points != null : snapshot.breadth.points_state === 'ready') symbols.push('breadth')
+  const turnover = update ? update.turnover : snapshot.turnover
+  if (turnover && !['loading', 'unavailable'].includes(turnover.feed.status)) symbols.push('turnover')
   return symbols
 }
 
 export function applyChart(snapshot: MarketSnapshot, chart: Intraday): MarketSnapshot {
   if (chart.trade_date !== snapshot.trade_date) return snapshot
+  if (chart.kind === 'turnover') {
+    return { ...snapshot, turnover: { ...snapshot.turnover, points: chart.points } }
+  }
   if (chart.kind === 'breadth') {
     return { ...snapshot, breadth: { ...snapshot.breadth, points: chart.points } }
   }

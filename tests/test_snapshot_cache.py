@@ -290,7 +290,7 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 (path / f"ashboard-{trade_date}.json").write_text(
                     snapshot.model_dump_json(), encoding="utf-8"
                 )
-            unrelated = path / "previous-turnover.json"
+            unrelated = path / "turnover.json"
             unrelated.write_text("{}")
             loaded = cache.load("test")
             assert loaded is not None

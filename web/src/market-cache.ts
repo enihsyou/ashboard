@@ -3,13 +3,13 @@ import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts
 import { startTiming } from './performance-sample.ts'
 
 const keys = {
-  snapshot: 'ashboard:snapshot:v2',
-  previousTurnover: 'ashboard:previous:v1',
+  snapshot: 'ashboard:snapshot:v3',
+  previousTurnover: 'ashboard:turnover:v1',
 }
 type MarketCacheKind = keyof typeof keys
 const day = 86_400_000
 
-// One current snapshot and one previous-session series, both keyed to the active trade date.
+// Each series is keyed to its own trading date.
 function read<T extends { trade_date: string | null }>(kind: MarketCacheKind): T | undefined {
   const finish = startTiming('work', '行情缓存读取')
   try {
@@ -60,7 +60,7 @@ export function saveSnapshot(snapshot: MarketSnapshot) {
   if (snapshot.trade_date) save('snapshot', snapshot)
 }
 
-export function readPrevious(tradeDate?: string | null) {
+export function readTurnover(tradeDate?: string | null) {
   const cached = read<{ trade_date: string; points: TurnoverPoint[] }>('previousTurnover')
   const valid = !!(cached && cached.trade_date === tradeDate && Array.isArray(cached.points))
   recordCacheLookup('previousTurnover', valid)
@@ -69,6 +69,6 @@ export function readPrevious(tradeDate?: string | null) {
   }
 }
 
-export function savePrevious(tradeDate: string, points: TurnoverPoint[]) {
+export function saveTurnover(tradeDate: string, points: TurnoverPoint[]) {
   if (points.length) save('previousTurnover', { trade_date: tradeDate, points })
 }

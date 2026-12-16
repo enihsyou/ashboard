@@ -4,8 +4,8 @@ import { TurnoverChart } from '../charts'
 import type { MarketSnapshot, Turnover, TurnoverPoint } from '../contract'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
-import { fetchJson } from '../fetch-json'
-import { readPrevious, savePrevious } from '../market-cache'
+import { fetchIntraday } from '../intraday'
+import { readTurnover, saveTurnover } from '../market-cache'
 import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
 import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../turnover'
 import { RollingNumber } from '../RollingNumber'
@@ -14,27 +14,29 @@ import { Empty, Panel } from './shared'
 
 const labels = copy.turnoverAndCapital
 
-export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, phase, etfs }: {
+export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, previousDate, comparisonPoints, phase, etfs }: {
   etfs?: EtfOverlay
   turnover?: Turnover
   tradeDate?: string | null
+  previousDate?: string | null
+  comparisonPoints?: TurnoverPoint[]
   phase?: MarketSnapshot['phase']
 }) {
-  const [previous, setPrevious] = useState(() => readPrevious(tradeDate))
+  const [previous, setPrevious] = useState(() => readTurnover(previousDate))
   const paused = use(DashboardPausedAt) !== undefined
 
   useEffect(() => {
-    if (paused || !tradeDate || previous?.date === tradeDate) return
+    if (paused || !previousDate || previous?.date === previousDate) return
     const request = new AbortController()
     let retry: number | undefined
     let attempts = 0
     const load = () => {
       attempts += 1
-      void fetchJson<TurnoverPoint[]>(`/api/turnover/${tradeDate}/previous`, request.signal)
-        .then(points => {
-          if (request.signal.aborted) return
-          savePrevious(tradeDate, points)
-          setPrevious({ date: tradeDate, points })
+      void fetchIntraday('turnover', previousDate, { signal: request.signal })
+        .then(chart => {
+          if (request.signal.aborted || chart.kind !== 'turnover') return
+          saveTurnover(previousDate, chart.points)
+          setPrevious({ date: previousDate, points: chart.points })
         })
         .catch(() => {
           if (!request.signal.aborted && attempts < 3) retry = window.setTimeout(load, 15_000)
@@ -45,9 +47,9 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
       request.abort()
       window.clearTimeout(retry)
     }
-  }, [paused, tradeDate, previous?.date])
+  }, [paused, previousDate, previous?.date])
 
-  const previousPoints = previous && previous.date === tradeDate ? previous.points : []
+  const previousPoints = comparisonPoints ?? (previous && previous.date === previousDate ? previous.points : [])
   const points = turnoverByTime(turnover?.points ?? [], previousPoints)
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast((point) => point.today != null)

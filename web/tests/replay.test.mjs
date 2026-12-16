@@ -10,7 +10,7 @@ const source = {
   apac: [],
   breadth: { points: [{ time: '11:30', up: 25, down: 50 }], up: 100 },
   funding: { points: [{ time: '09:32', main_net: 20 }], current: { main_net: 99 } },
-  turnover: { points: [{ time: '13:00', today: 30 }, { time: '15:00', today: null, previous: 50 }] },
+  turnover: { points: [{ time: '13:00', total: 30 }] },
   stock_quotes: { stock: { previous_close: 100, price: 104, points, amount: 2e8, turnover_pct: 4 } },
   anomalies: { items: [
     { time: '11:30:00', symbol: 'stock' },
@@ -18,7 +18,7 @@ const source = {
   ], history_cursor: 'next' },
 }
 
-test('replay joins available minutes, skips lunch and excludes previous-only turnover', () => {
+test('replay joins available minutes, skips lunch and clips the daily turnover series', () => {
   assert.deepEqual(replayTimes(source), ['09:31', '09:32', '11:30', '13:01'])
   const noon = replaySnapshot(source, '11:30')
   assert.equal(noon.indexes[0].price, 99)

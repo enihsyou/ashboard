@@ -77,3 +77,31 @@ test('breadth refresh uses the requesting baseline and ignores cancelled respons
   assert.deepEqual(result.points, [{ up: 1 }, { up: 3 }])
   assert.equal(previous.points[1].up, 2)
 })
+
+test('daily turnover uses its own endpoint, updates the last minute and scopes the cursor to its date', async t => {
+  const turnover = { feed: { status: 'live' }, points: [] }
+  const initial = { ...snapshot, turnover }
+  assert.deepEqual(chartSymbols(initial), ['sh000001', 'breadth', 'turnover'])
+  assert.deepEqual(chartSymbols(initial, { turnover }), ['turnover'])
+  assert.deepEqual(chartSymbols(initial, { breadth_counts: { up: 2011 } }), [])
+  const calls = []
+  const prior = '2026-12-10'
+  const rows = [
+    [day, null, [100, 120]], [day, 1, [125, 150]], [prior, null, [90, 100]], [day, null, [101]],
+  ]
+  t.mock.method(globalThis, 'fetch', async url => {
+    calls.push(url)
+    const [trade_date, replace_from, totals] = rows.shift()
+    return Response.json({ kind: 'turnover', symbol: 'turnover', trade_date, replace_from,
+      cursor: 'daily', points: totals.map(total => ({ total })) })
+  })
+  const first = await fetchIntraday('turnover', day)
+  const newer = await fetchIntraday('turnover', day, { previous: first })
+  const previous = await fetchIntraday('turnover', prior, { previous: newer })
+  const updated = applyChart(initial, newer)
+  assert.deepEqual(updated.turnover.points.map(point => point.total), [100, 125, 150])
+  assert.equal(applyChart(updated, previous), updated)
+  await assert.rejects(fetchIntraday('turnover', prior), /Unexpected intraday series/)
+  assert.deepEqual(calls, [`/api/turnover?date=${day}`, `/api/turnover?date=${day}&cursor=daily`,
+    `/api/turnover?date=${prior}`, `/api/turnover?date=${prior}`])
+})

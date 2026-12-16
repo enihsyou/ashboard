@@ -40,7 +40,11 @@ class MarketHistory:
             session == day
             and MAINLAND.auction.start <= now.time() < MAINLAND.morning.start
         ):
-            return MarketUpdate(trade_date=day.isoformat(), phase="preopen")
+            return MarketUpdate(
+                trade_date=day.isoformat(),
+                previous_trade_date=prior.isoformat() if prior else None,
+                phase="preopen",
+            )
         bars = request(
             "market minute bars",
             lambda: minute_bars.read(client, count=241),
@@ -62,12 +66,15 @@ class MarketHistory:
             if auction and any(
                 isfinite(p.price) and p.price > 0 for p in auction.points
             ):
-                self.dates = (day, latest or session)
+                self.dates = (day, latest)
                 self.last_minute = None
                 session = day
         if session is not None and (latest is None or latest < session):
             return MarketUpdate(
                 trade_date=session.isoformat(),
+                previous_trade_date=self.dates[1].isoformat()
+                if self.dates[1]
+                else None,
                 phase=trading_phase(now, self.last_minute),
             )
         if not bars:
@@ -84,14 +91,15 @@ class MarketHistory:
         self.last_minute = last_minute
         self.dates = (
             last_minute.date(),
-            previous_date or (prior if latest == session else session),
+            previous_date or (prior if latest == session else None),
         )
         return MarketUpdate(
             trade_date=last_minute.date().isoformat(),
+            previous_trade_date=self.dates[1].isoformat() if self.dates[1] else None,
             phase=trading_phase(now, last_minute),
             breadth_points=breadth_points(today),
             breadth_points_state="ready",
             turnover=Turnover(
-                feed=market_feed(now, last_minute), points=turnover_points(today, [])
+                feed=market_feed(now, last_minute), points=turnover_points(today)
             ),
         )

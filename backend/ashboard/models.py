@@ -131,10 +131,16 @@ class Breadth(BreadthCounts):
 
 class TurnoverPoint(ResponseModel):
     time: str
-    today: float | None = None
-    previous: float | None = None
-    minute: float | None = None
+    total: float
+    minute: float
     minute_change: float | None = None
+
+
+class TurnoverIntraday(Intraday):
+    kind: Literal["turnover"] = "turnover"
+    symbol: Literal["turnover"] = "turnover"
+    trade_date: date
+    points: list[TurnoverPoint]
 
 
 class Turnover(ResponseModel):
@@ -214,6 +220,7 @@ class MarketSnapshot(ResponseModel):
     source: str
     generated_at: datetime
     trade_date: str | None = None
+    previous_trade_date: str | None = None
     phase: MarketPhase = "unknown"
     indexes: list[Quote] = []
     apac: list[Quote] = []
@@ -229,9 +236,10 @@ class MarketSnapshot(ResponseModel):
 class MarketUpdate(BaseModel):
     _read_failed: bool = PrivateAttr(default=False)
 
-    # Omitted sections stay unchanged. Only index funding can be cleared.
+    # Omitted sections stay unchanged. Nullable fields can be explicitly cleared.
     generated_at: datetime | MISSING = MISSING
     trade_date: str | MISSING = MISSING
+    previous_trade_date: str | None | MISSING = MISSING
     phase: MarketPhase | MISSING = MISSING
     index_quotes: list[Quote] = Field(default_factory=list)
     index_charts: list[Quote] = Field(default_factory=list)

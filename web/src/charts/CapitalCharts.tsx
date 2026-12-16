@@ -1,21 +1,21 @@
 import { useState } from "react";
 import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from "../etf";
-import { turnoverChangePercent } from "../turnover";
-import type { FlowPoint, TurnoverPoint } from "../contract";
+import { turnoverChangePercent, type TurnoverComparison } from "../turnover";
+import type { FlowPoint } from "../contract";
 import { formatAmount as formatSignedAmount, formatDelta } from "../presentation";
 import { formatAmount, minuteOfDay } from "./geometry";
 import { SeriesPlot, type Series } from "./SeriesPlot";
 
-const turnoverSeries: readonly Series<TurnoverPoint>[] = [
+const turnoverSeries: readonly Series<TurnoverComparison>[] = [
   { label: "当日", color: "accent", value: (point) => point.today },
   { label: "上一交易日", color: "muted", dashed: true, value: (point) => point.previous },
 ];
 
-const changeSeries: readonly Series<TurnoverPoint>[] = [
+const changeSeries: readonly Series<TurnoverComparison>[] = [
   { label: "较上日同刻增减幅", color: "accent", showExtrema: true, value: turnoverChangePercent },
 ];
 
-function turnoverChangeAmount({ today, previous }: TurnoverPoint) {
+function turnoverChangeAmount({ today, previous }: TurnoverComparison) {
   return today === null || previous === null ? null : today - previous;
 }
 
@@ -47,7 +47,7 @@ function EtfDetail({ hits }: { hits: EtfHit[] }) {
   </div>;
 }
 
-export function TurnoverChart({ points, etfs }: { points: readonly TurnoverPoint[]; etfs?: EtfOverlay }) {
+export function TurnoverChart({ points, etfs }: { points: readonly TurnoverComparison[]; etfs?: EtfOverlay }) {
   const [showAmounts, setShowAmounts] = useState(false);
   const comparable = points.some((point) => turnoverChangePercent(point) !== null);
   const percent = comparable && !showAmounts;

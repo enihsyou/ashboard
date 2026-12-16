@@ -16,14 +16,15 @@ from ashboard.sources.eltdx import EltdxSource
 
 
 class IncrementTests(unittest.IsolatedAsyncioTestCase):
-    def test_only_index_funding_accepts_an_explicit_null(self):
+    def test_nullable_sections_accept_explicit_null(self):
         for field in MarketUpdate.model_fields:
-            if field != "index_funding":
+            if field not in {"index_funding", "previous_trade_date"}:
                 with self.subTest(field=field), self.assertRaises(ValidationError):
                     MarketUpdate.model_validate({field: None})
-        clear = MarketUpdate(index_funding=None)
+        clear = MarketUpdate(index_funding=None, previous_trade_date=None)
         self.assertEqual(
-            clear.model_dump(include=clear.model_fields_set), {"index_funding": None}
+            clear.model_dump(include=clear.model_fields_set),
+            {"index_funding": None, "previous_trade_date": None},
         )
 
     async def test_replay_filters_failures_per_symbol_and_revision(self):

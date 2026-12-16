@@ -22,17 +22,19 @@
 
 行情订阅每次连接先收到 `snapshot`。同一交易日内，起止快照相同的订阅者共享最近一次 `update` 的 JSON 编码结果。落后的订阅者按自己的起点补齐变化。交易日切换时重新发送 `snapshot`，让客户端清除旧日行情。
 
-[SnapshotCache](../backend/ashboard/cache.py) 常规采集时每 30 秒至多写一次，预热结束和正常关闭时另行保存。写入只锁定磁盘操作，其他采集器可以继续发布。写完只记录本次落盘的版本，后续更新仍待保存。快照按交易日保留最近两份，超过 7 个自然日过期。重启时恢复原始时间，行情标记为延迟。上日成交额另存并按当前交易日匹配。
+[SnapshotCache](../backend/ashboard/cache.py) 常规采集时每 30 秒至多写一次，预热结束和正常关闭时另行保存。写入只锁定磁盘操作，其他采集器可以继续发布。写完只记录本次落盘的版本，后续更新仍待保存。快照按交易日保留最近两份，超过 7 个自然日过期。重启时恢复原始时间，行情标记为延迟。成交额历史缓存按数据所属交易日匹配，只收录完整的 240 分钟。服务端在内存中最多保留 16 天，上日单独读取的结果另行落盘。
 
 ## 分时与按需查询
 
-[api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供分时、复盘、ETF、异动历史和上日成交额。[api/stocks.py](../backend/ashboard/api/stocks.py) 负责股票搜索、日 K、个股报价快照和报价订阅。
+[api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供分时、复盘、ETF、异动历史和按日成交额。[api/stocks.py](../backend/ashboard/api/stocks.py) 负责股票搜索、日 K、个股报价快照和报价订阅。
 
 页面通过 `/api/events` 获取首帧。连接失败时交给浏览器自动重连，预热尚未完成时可能收到初始快照。
 
 内地指数、涨跌家数和异动个股共用 `GET /api/intraday/{symbol}?date=YYYY-MM-DD`，日期为目标交易日。个股和指数返回 `kind=price`，指数点保留成交额、领先值和动量等可用字段。涨跌家数使用 `symbol=breadth`，返回 `kind=breadth` 和每分钟的上涨、下跌家数。
 
-内地指数和涨跌家数的点列留在服务端内存中，快照和 SSE 只发送摘要。浏览器收到首份摘要时加载已就绪的曲线，随后通过 `index_charts` 和 `breadth_points` 字段识别变化，按需重新取图。同一分钟内的数据修正也会触发刷新。实时报价和涨跌家数的当前值仍由 SSE 推送。
+内地指数、涨跌家数和累计成交额的点列留在服务端内存中，快照和 SSE 只发送摘要。浏览器收到首份摘要时加载已就绪的曲线，随后通过 `index_charts`、`breadth_points` 和 `turnover` 字段识别变化，按需重新取图。同一分钟内的数据修正也会触发刷新。实时报价和涨跌家数的当前值仍由 SSE 推送。
+
+成交额通过 `GET /api/turnover?date=YYYY-MM-DD` 按目标交易日读取。首帧给出 `trade_date` 和 `previous_trade_date`，后者为空时只展示当日。两日使用相同点列结构，`total` 为当日截至该分钟的累计金额，`minute` 和 `minute_change` 分别为单分钟金额和较前一分钟的变化。浏览器按时间标签对齐两日，上午末点的 13:00 与 11:30 视为同一时刻。复盘从同一批分钟 K 线缓存两日的完整序列。
 
 盘中刷新时，浏览器可把同一交易日、同一标的的上次响应 `cursor` 作为查询参数传回。响应中的 `replace_from` 为从 0 开始的替换位置，浏览器保留此前的点，后面全部换成返回的 `points`。服务端用带进程随机密钥的 BLAKE2s 校验保留部分及标的、日期和曲线类型，始终重发上一条曲线的最后一分钟。首次请求、复盘、前段修正、点列缩短或游标失效时，`replace_from` 为 `null`，返回整条曲线。服务端无需保存各浏览器的历史版本。
 

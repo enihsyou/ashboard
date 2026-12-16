@@ -7,7 +7,7 @@ from eltdx import MacClient, TdxClient
 from eltdx.models import TradePage
 from eltdx.models.kline import KlineBar, KlineSeries
 
-from ashboard.cache import CACHE_DIR, SnapshotCache
+from ashboard.cache import CACHE_DIR, SnapshotCache, TurnoverCache
 from ashboard.models import (
     MARKET_SCOPE,
     Breadth,
@@ -131,7 +131,7 @@ def enrich_indexes(day: date, quotes: list[Quote]) -> None:
                 )
 
 
-def review(day: date) -> MarketSnapshot | None:
+def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
     symbols = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
     with tdx_client() as client:
         daily = cast(
@@ -198,6 +198,10 @@ def review(day: date) -> MarketSnapshot | None:
         return rows if len(rows) == MINUTES else []
 
     market_bars = market_session(day)
+    daily_turnover = turnover_points(market_bars)
+    turnovers.remember(day, daily_turnover)
+    if previous:
+        turnovers.remember(previous, turnover_points(market_session(previous)))
     feed = Feed(status="closed", scope=MARKET_SCOPE)
     points = breadth_points(market_bars)
     if len(points) != MINUTES:
@@ -206,6 +210,7 @@ def review(day: date) -> MarketSnapshot | None:
         source="eltdx",
         generated_at=now,
         trade_date=day.isoformat(),
+        previous_trade_date=previous.isoformat() if previous else None,
         phase="closed",
         indexes=quotes,
         breadth=Breadth(
@@ -217,8 +222,6 @@ def review(day: date) -> MarketSnapshot | None:
         ),
         turnover=Turnover(
             feed=feed if market_bars else unavailable,
-            points=turnover_points(market_bars, market_session(previous))
-            if market_bars
-            else [],
+            points=daily_turnover,
         ),
     )

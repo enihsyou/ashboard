@@ -1,14 +1,17 @@
 import { beijingTime, tradingSessions } from './charts/geometry.ts'
-import type { Feed, IndexFunding, MarketSnapshot } from './contract'
+import type { Feed, IndexFunding, MarketSnapshot, TurnoverPoint } from './contract'
 import { mainlandIndexes } from './index-catalog.ts'
 
 const baseline: Record<string, number> = {
   sh000001: 4000, sz399001: 13000, sz399006: 3000, sh000688: 1400,
 }
 
-export function createSimulation(date: string, source?: MarketSnapshot): MarketSnapshot {
+export type SimulatedMarket = MarketSnapshot & { comparisonPoints: TurnoverPoint[] }
+
+export function createSimulation(date: string, source?: MarketSnapshot): SimulatedMarket {
   const feed: Feed = { status: 'live', scope: null, as_of: null }
   return {
+    previous_trade_date: null, comparisonPoints: [],
     source: 'simulation', trade_date: date, generated_at: date + 'T09:30:00+08:00', phase: 'preopen',
     indexes: mainlandIndexes.map(({ symbol, name }) => {
       const close = source?.indexes.find(quote => quote.symbol === symbol)?.previous_close ?? baseline[symbol]!
@@ -35,7 +38,7 @@ const random = (min: number, max: number) => min + (max - min) * Math.random()
 const roundPrice = (value: number) => Math.round(value * 100) / 100
 const flow = (previous?: number | null) => (previous ?? 0) + Math.round(random(-5e8, 5e8))
 
-export function advanceSimulation(current: MarketSnapshot, direction: 'up' | 'down' | 'random'): MarketSnapshot {
+export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'down' | 'random'): SimulatedMarket {
   if (current.phase === 'closed') return current
 
   const index = current.turnover.points.length
@@ -48,9 +51,12 @@ export function advanceSimulation(current: MarketSnapshot, direction: 'up' | 'do
   const last = current.turnover.points.at(-1)
   const minute = Math.round(random(3e9, 14e9))
   const turnover = {
-    time, minute, today: (last?.today ?? 0) + minute, previous: (last?.previous ?? 0) + Math.round(random(3e9, 14e9)),
+    time, minute, total: (last?.total ?? 0) + minute,
     minute_change: last?.minute == null || time === '13:01' ? null : minute - last.minute,
   }
+  const comparisonMinute = Math.round(random(3e9, 14e9))
+  const comparison = { time, minute: comparisonMinute, minute_change: null,
+    total: (current.comparisonPoints.at(-1)?.total ?? 0) + comparisonMinute }
   const shanghai = Math.round(minute * random(.32, .48))
   const amounts: Record<string, number> = {
     sh000001: shanghai, sz399001: minute - shanghai,
@@ -87,6 +93,7 @@ export function advanceSimulation(current: MarketSnapshot, direction: 'up' | 'do
   return {
     ...current, generated_at, phase, indexes, index_funding: indexFunding,
     turnover: { feed, points: [...current.turnover.points, turnover] },
+    comparisonPoints: [...current.comparisonPoints, comparison],
     breadth: { ...current.breadth, feed, up, down, flat, points: [...current.breadth.points, { time, up, down }] },
     funding: { ...current.funding, feed, current: funding, points: [...current.funding.points, { time, ...funding }] },
   }

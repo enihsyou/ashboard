@@ -20,6 +20,8 @@ from ashboard.models import (
     PriceIntraday,
     PricePoint,
     Quote,
+    Turnover,
+    TurnoverPoint,
 )
 from ashboard.schedule import SHANGHAI
 
@@ -80,6 +82,53 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(price.points, self.quote.points)
         assert counts.kind == "breadth"
         self.assertEqual(counts.points[0].up, 10)
+
+    async def test_daily_turnover_is_not_embedded_and_corrects_the_open_minute(self):
+        points = [
+            TurnoverPoint(time="09:31", total=100, minute=100),
+            TurnoverPoint(time="09:32", total=120, minute=20),
+        ]
+        self.data.turnover = Turnover(feed=Feed(status="live"), points=points)
+        self.data.previous_trade_date = "2026-12-10"
+        stream = events()
+        self.addAsyncCleanup(stream.aclose)
+        raw_data = (await anext(stream)).raw_data
+        assert raw_data
+        frame = json.loads(raw_data)
+        self.assertEqual(frame["previous_trade_date"], "2026-12-10")
+        self.assertEqual(frame["turnover"]["points"], [])
+        update = MarketUpdate(turnover=self.data.turnover.model_copy(deep=True))
+        same = intraday.notification(update, self.data)
+        self.assertNotIn("turnover", same.model_fields_set)
+        chart = await api.turnover(self.day, Response())
+        self.assertEqual(chart.points, points)
+        assert chart.cursor
+        points[-1].total = 125
+        points[-1].minute = 25
+        changed = intraday.notification(update, self.data)
+        assert changed.turnover is not MISSING
+        self.assertEqual(changed.turnover.points, [])
+        delta = await api.turnover(self.day, Response(), chart.cursor)
+        self.assertEqual(delta.replace_from, 1)
+        self.assertEqual(delta.points, points[1:])
+        points[0].total = 99
+        self.assertIsNone(
+            (await api.turnover(self.day, Response(), chart.cursor)).replace_from
+        )
+        self.assertEqual(len(self.data.turnover.points), 2)
+        self.data.turnover.feed.as_of = self.data.generated_at.replace(day=10)
+        with self.assertRaises(HTTPException) as error:
+            await api.turnover(self.day, Response())
+        self.assertEqual(error.exception.status_code, 404)
+
+    async def test_turnover_does_not_substitute_another_day_for_missing_data(self):
+        with (
+            patch.object(intraday, "_reviews", {}),
+            patch.object(intraday, "review", return_value=None),
+        ):
+            with self.assertRaises(HTTPException) as error:
+                await api.turnover(self.day.replace(day=6), Response())
+        self.assertEqual(error.exception.status_code, 404)
 
     async def test_cursor_replaces_open_minute_and_rechecks_retained_prefix(self):
         async def read(cursor: str | None = None) -> PriceIntraday | BreadthIntraday:
@@ -152,7 +201,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
                 api.intraday("sh000001", self.day, Response(), review=True),
                 api.intraday("breadth", self.day, Response(), review=True),
             )
-        read.assert_called_once_with(self.day)
+        read.assert_called_once_with(self.day, api.source.turnovers)
         self.assertEqual(summary.indexes[0].points, [])
         assert price.kind == "price"
         self.assertEqual(price.points[0].leading_value, 3020)

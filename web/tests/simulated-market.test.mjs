@@ -41,11 +41,11 @@ test('direction moves all four quotes from the last tick and leaves the previous
 test('a random trading day advances in sync across lunch and stops at close', () => {
   let snapshot = createSimulation(date)
   for (let i = 0; i <= 240; i++) {
-    const before = snapshot.turnover.points.at(-1)?.today ?? 0
+    const before = snapshot.turnover.points.at(-1)?.total ?? 0
     snapshot = advanceSimulation(snapshot, 'random')
     const bar = snapshot.turnover.points.at(-1)
-    assert.equal(bar.today, before + bar.minute)
-    assert.ok(bar.today > before)
+    assert.equal(bar.total, before + bar.minute)
+    assert.ok(bar.total > before)
     assert.equal(snapshot.breadth.points.at(-1).time, bar.time)
     assert.equal(snapshot.funding.points.at(-1).time, bar.time)
     assert.equal(snapshot.breadth.up + snapshot.breadth.down + snapshot.breadth.flat, 5200)

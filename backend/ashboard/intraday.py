@@ -11,12 +11,14 @@ from fastapi import HTTPException
 from pydantic import MISSING
 from pydantic_core import to_json
 
+from ashboard.cache import TurnoverCache
 from ashboard.models import (
     BreadthIntraday,
     MarketSnapshot,
     MarketUpdate,
     PriceIntraday,
     Quote,
+    TurnoverIntraday,
 )
 from ashboard.sources.quotes import DOMESTIC_INDEXES
 from ashboard.sources.review import review
@@ -27,9 +29,9 @@ _review_lock = asyncio.Lock()
 _cursor_key = token_bytes(16)
 
 
-def with_cursor(
-    chart: PriceIntraday | BreadthIntraday, cursor: str | None
-) -> PriceIntraday | BreadthIntraday:
+def with_cursor[T: PriceIntraday | BreadthIntraday | TurnoverIntraday](
+    chart: T, cursor: str | None
+) -> T:
     if not chart.points:
         return chart
 
@@ -50,12 +52,9 @@ def with_cursor(
         return chart
     count = int(size)
     if cursor == chart.cursor or (count < last and cursor == fingerprint(count)):
-        chart.replace_from = count
-        # Narrow the chart so the slice and the assigned field share an element type.
-        if isinstance(chart, PriceIntraday):
-            chart.points = chart.points[count:]
-        else:
-            chart.points = chart.points[count:]
+        return chart.model_copy(
+            update={"replace_from": count, "points": chart.points[count:]}
+        )
     return chart
 
 
@@ -66,14 +65,14 @@ def complete(snapshot: MarketSnapshot) -> bool:
     )
 
 
-async def review_day(day: date) -> MarketSnapshot:
-    # A review and its five chart requests share one batch of dated bars.
+async def review_day(day: date, turnovers: TurnoverCache) -> MarketSnapshot:
+    # A review and its chart requests share one batch of dated bars.
     async with _review_lock:
         cached = _reviews.get(day)
         if cached and monotonic() < cached[0]:
             return cached[1]
         try:
-            result = await asyncio.to_thread(review, day)
+            result = await asyncio.to_thread(review, day, turnovers)
         except (EltdxError, OSError, ValueError, KeyError, IndexError) as error:
             raise HTTPException(status_code=503) from error
         if result is None:
@@ -93,6 +92,7 @@ def summary(snapshot: MarketSnapshot) -> MarketSnapshot:
         update={
             "indexes": [without_points(q) for q in snapshot.indexes],
             "breadth": snapshot.breadth.model_copy(update={"points": []}),
+            "turnover": snapshot.turnover.model_copy(update={"points": []}),
         }
     )
 
@@ -100,7 +100,11 @@ def summary(snapshot: MarketSnapshot) -> MarketSnapshot:
 def notification(update: MarketUpdate, previous: MarketSnapshot) -> MarketUpdate:
     # A new observation can revise an existing minute, including its leading line.
     # Compare the actual series, not just the final timestamp.
-    if not update.index_charts and update.breadth_points is MISSING:
+    if (
+        not update.index_charts
+        and update.breadth_points is MISSING
+        and update.turnover is MISSING
+    ):
         return update
     changed = update.model_copy()
     if update.index_charts:
@@ -118,4 +122,9 @@ def notification(update: MarketUpdate, previous: MarketSnapshot) -> MarketUpdate
             changed.model_fields_set.discard("breadth_points")
         else:
             changed.breadth_points = []
+    if update.turnover is not MISSING:
+        if update.turnover == previous.turnover:
+            changed.model_fields_set.discard("turnover")
+        else:
+            changed.turnover = update.turnover.model_copy(update={"points": []})
     return changed

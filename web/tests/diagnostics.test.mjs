@@ -4,7 +4,7 @@ import { fetchApi, getDiagnostics, openApiStream, recordCacheLookup, resetLifeti
 import {
   getPerformanceSample, measureWork, startPerformanceSample, startTiming, stopPerformanceSample,
 } from '../src/performance-sample.ts'
-import { readPrevious, savePrevious, clearMarketCache } from '../src/market-cache.ts'
+import { readTurnover, saveTurnover, clearMarketCache } from '../src/market-cache.ts'
 
 test('counts requests, SSE reconnections and incoming events independently', async t => {
   resetLifetime()
@@ -99,17 +99,17 @@ test('clearing lifetime preserves current cache reads and occupied bytes', t => 
   resetLifetime()
   const date = '2026-12-11'
   t.mock.method(Date, 'now', () => Date.parse(date + 'T14:30:00+08:00'))
-  savePrevious(date, [{ time: '09:30', previous: 500 }])
-  assert.equal(readPrevious('2026-12-12'), undefined)
-  assert.equal(readPrevious(date).date, date)
-  const bytes = Buffer.byteLength(entries.get('ashboard:previous:v1'))
+  saveTurnover(date, [{ time: '09:30', total: 500 }])
+  assert.equal(readTurnover('2026-12-12'), undefined)
+  assert.equal(readTurnover(date).date, date)
+  const bytes = Buffer.byteLength(entries.get('ashboard:turnover:v1'))
   assert.deepEqual(getDiagnostics().page.caches.previousTurnover, { lookups: 2, hits: 1 })
 
   resetLifetime()
   assert.deepEqual(getDiagnostics().lifetime.caches.previousTurnover, { lookups: 0, hits: 0 })
   assert.equal(getDiagnostics().bytes.previousTurnover, bytes)
   assert.deepEqual(getDiagnostics().page.caches.previousTurnover, { lookups: 2, hits: 1 })
-  assert.equal(readPrevious(date).date, date)
+  assert.equal(readTurnover(date).date, date)
   clearMarketCache()
   assert.equal(getDiagnostics().bytes.previousTurnover, 0)
 })

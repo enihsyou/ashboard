@@ -21,7 +21,7 @@ from ashboard.models import (
     EtfDay,
     MarketSnapshot,
     PriceIntraday,
-    TurnoverPoint,
+    TurnoverIntraday,
 )
 from ashboard.sources.etf import catalog, etf_days
 from ashboard.sources.review import candles
@@ -29,7 +29,7 @@ from ashboard.sources.unusual import MAX_OFFSET
 
 router = APIRouter(prefix="/api")
 anomaly_history_lock = asyncio.Lock()
-previous_turnover_lock = asyncio.Lock()
+turnover_lock = asyncio.Lock()
 distribution_lock = asyncio.Lock()
 distribution_cache: BreadthDistribution | None = None
 distribution_until = 0.0
@@ -61,7 +61,7 @@ def review_candles(response: Response) -> list[Candle]:
 
 @router.get("/review/{trade_date}")
 async def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
-    result = await review_day(trade_date)
+    result = await review_day(trade_date, source.turnovers)
     response.headers["Cache-Control"] = (
         "private, max-age=3600" if complete(result) else "no-store"
     )
@@ -113,7 +113,7 @@ async def market_chart(
     data = market.snapshot
     # A closed-day review can have a more complete leading line than the live snapshot.
     if review or data.trade_date != trade_date.isoformat():
-        data = await review_day(trade_date)
+        data = await review_day(trade_date, source.turnovers)
     if symbol == "breadth":
         return BreadthIntraday(trade_date=trade_date, points=data.breadth.points)
     quote = next((q for q in data.indexes if q.symbol == symbol), None)
@@ -148,9 +148,31 @@ async def anomaly_history(
     return available(page)
 
 
-@router.get("/turnover/{trade_date}/previous")
-async def previous_turnover(trade_date: date) -> list[TurnoverPoint]:
-    async with previous_turnover_lock:
-        require_session(trade_date)
-        points = await asyncio.to_thread(source.read_previous_turnover, trade_date)
-    return available(points)
+@router.get("/turnover")
+async def turnover(
+    trade_date: Annotated[date, Query(alias="date")],
+    response: Response,
+    cursor: str | None = None,
+    review: bool = False,
+) -> TurnoverIntraday:
+    response.headers["Cache-Control"] = "no-store"
+    snapshot = market.snapshot
+    day = trade_date.isoformat()
+    if not review and day == snapshot.trade_date:
+        observed = snapshot.turnover.feed.as_of
+        if observed and observed.date() != trade_date:
+            raise HTTPException(status_code=404)
+        points = snapshot.turnover.points
+    elif not review and day == snapshot.previous_trade_date:
+        async with turnover_lock:
+            points = available(
+                await asyncio.to_thread(source.read_turnover, trade_date)
+            )
+    else:
+        points = await asyncio.to_thread(source.turnovers.load, trade_date)
+        if points is None:
+            archived = await review_day(trade_date, source.turnovers)
+            points = archived.turnover.points
+    if not points:
+        raise HTTPException(status_code=404)
+    return with_cursor(TurnoverIntraday(trade_date=trade_date, points=points), cursor)

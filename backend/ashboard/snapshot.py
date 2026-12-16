@@ -133,6 +133,7 @@ def merge_update(
             "indexes": indexes,
             "index_funding": None,
             "stock_quotes": {},
+            "previous_trade_date": None,
         }
         for field in ("breadth", "turnover", "funding", "rankings"):
             section = getattr(snapshot, field)

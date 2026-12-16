@@ -50,6 +50,7 @@ export function useMarketStream(enabled: boolean) {
           ...next,
           indexes: next.indexes.map(q => symbols.includes(q.symbol)
             ? { ...q, points: previous.indexes.find(old => old.symbol === q.symbol)?.points ?? [] } : q),
+          turnover: symbols.includes('turnover') ? { ...next.turnover, points: previous.turnover.points } : next.turnover,
           breadth: symbols.includes('breadth') ? { ...next.breadth, points: previous.breadth.points } : next.breadth,
         }
       }
