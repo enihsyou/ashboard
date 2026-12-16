@@ -137,39 +137,22 @@ export function MarketHeader({
         </div>
       </div>
 
-      <div id="clock-options" className="clock-options" data-open={open} inert={!open}>
-        <div hidden={media}>
+      <div id="clock-options" className="clock-options" data-open={open} data-media={media} inert={!open}>
+        <div>
           <RadioGroup name="dashboard-layout" legend={copy.controls.modeLabel}
             options={copy.controls.modes} value={layout} onChange={onLayoutChange} />
           <RadioGroup name="dashboard-theme" legend={copy.controls.themeLabel}
             options={copy.controls.themes} value={theme} onChange={onThemeChange} />
         </div>
         <button className="clock-media" type="button" aria-controls="media-options" aria-expanded={media}
-          aria-label={media ? '返回看板设置' : undefined} onClick={() => setMedia(!media)}>
+          onClick={() => setMedia(!media)}>
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
             strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m6 3 5 5-5 5" />
           </svg>
           {pip ? '看盘辅助' : '语音播报'}
         </button>
-        <div id="media-options" hidden={!media}>
-          <div className="clock-voice">
-            <strong id="voice-title">语音播报</strong>
-            <input type="checkbox" role="switch" aria-labelledby="voice-title" checked={voice}
-              onChange={(event) => onVoiceChange(event.currentTarget.checked)} />
-          </div>
-          <div className="clock-suboptions" role="group" aria-labelledby="voice-title" aria-disabled={!voice}>
-            <label className="clock-speed">
-              语速
-              <input type="range" min={0.75} max={2.5} step={0.05} value={speed} disabled={!voice}
-                aria-label="播报语速" aria-valuetext={`${speed} 倍`}
-                onChange={(event) => onSpeedChange(event.currentTarget.valueAsNumber)} />
-              <span>{speed.toFixed(2)}×</span>
-            </label>
-          </div>
-          {pip && <WatchPip {...pip} theme={theme} open={open && media} />}
-        </div>
-        <div hidden={media}>
+        <div>
           <div className="clock-actions">
             <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>报警设置</button>
             <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>配置管理</button>
@@ -191,6 +174,24 @@ export function MarketHeader({
             </a>
           </div>
         </div>
+      </div>
+      <div id="media-options" className="clock-media-panel" hidden={!open || !media}>
+        <button type="button" className="clock-media-back" onClick={() => setMedia(false)}>‹ 返回看板设置</button>
+        <div className="clock-voice">
+          <strong id="voice-title">语音播报</strong>
+          <input type="checkbox" role="switch" aria-labelledby="voice-title" checked={voice}
+            onChange={(event) => onVoiceChange(event.currentTarget.checked)} />
+        </div>
+        <div className="clock-suboptions" role="group" aria-labelledby="voice-title" aria-disabled={!voice}>
+          <label className="clock-speed">
+            语速
+            <input type="range" min={0.75} max={2.5} step={0.05} value={speed} disabled={!voice}
+              aria-label="播报语速" aria-valuetext={`${speed} 倍`}
+              onChange={(event) => onSpeedChange(event.currentTarget.valueAsNumber)} />
+            <span>{speed.toFixed(2)}×</span>
+          </label>
+        </div>
+        {pip && <WatchPip {...pip} theme={theme} open={open && media} onStart={() => setOpen(false)} />}
       </div>
       {help && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={() => setHelp(false)}
         onAlerts={onAlerts} onTransfer={onTransfer}

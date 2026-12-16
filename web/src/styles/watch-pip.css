@@ -40,6 +40,19 @@
 .pip-help svg { width: 16px; height: 16px; }
 .pip-instructions { color: var(--muted); line-height: 1.55; }
 .pip-instructions p { margin: 8px 0; }
+.pip-notice {
+  margin: 8px 0 0 19px;
+  color: var(--ink);
+  line-height: 1.5;
+}
+.pip-notice[data-flash='true'] { color: var(--up); }
+@media (prefers-reduced-motion: no-preference) {
+  .pip-notice[data-flash='true'] { animation: pip-notice-flash 1.2s ease-out forwards; }
+  @keyframes pip-notice-flash {
+    0%, 45% { color: var(--up); }
+    100% { color: var(--ink); }
+  }
+}
 
 .alert-rule.pip-rule { padding: 5px 0; }
 .pip-rule [data-hidden='true'], .pip-rule button:disabled { opacity: .45; }

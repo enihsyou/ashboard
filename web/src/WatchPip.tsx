@@ -34,12 +34,15 @@ export type PipSource = {
   live: boolean
 }
 
-export function WatchPip({ open, stocks, day, live, theme }: PipSource & { open: boolean; theme: Theme }) {
+export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource & {
+  open: boolean; theme: Theme; onStart: () => void
+}) {
   const [grouping, setGrouping] = useState(false)
   const [settings, setSettings] = useState(readSettings)
   const [active, setActive] = useState(false)
   const [error, setError] = useState('')
   const [help, setHelp] = useState(false)
+  const [missingStocksAttempt, setMissingStocksAttempt] = useState(0)
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const { limit, slots } = settings
@@ -103,6 +106,10 @@ export function WatchPip({ open, stocks, day, live, theme }: PipSource & { open:
   }, [prepare, active, day, live, layout, theme])
 
   async function toggle() {
+    if (!stocks.length) {
+      setMissingStocksAttempt(attempt => attempt + 1)
+      return
+    }
     const player = video.current!
     setError('')
     setHelp(false)
@@ -115,6 +122,7 @@ export function WatchPip({ open, stocks, day, live, theme }: PipSource & { open:
         drawPip(canvas.current!, layout, new Map(), 0, pipScheme(theme))
         await Promise.all([playing, player.requestPictureInPicture()])
         setActive(true)
+        onStart()
       }
     } catch (reason) {
       if (active) setError('未能关闭画中画，请轻点小窗上的关闭按钮。')
@@ -167,7 +175,8 @@ export function WatchPip({ open, stocks, day, live, theme }: PipSource & { open:
         </svg>
       </button>}
       <input type="checkbox" role="switch" aria-labelledby="pip-title" checked={active}
-        disabled={!ready} onChange={toggle} />
+        aria-describedby={supported && !stocks.length ? 'pip-missing-stocks' : undefined}
+        aria-disabled={!ready} disabled={!ready && (!supported || stocks.length > 0)} onChange={toggle} />
     </div>
     <div className="clock-suboptions" role="group" aria-labelledby="pip-title" aria-disabled={!active}>
       <label className="clock-speed">
@@ -178,7 +187,9 @@ export function WatchPip({ open, stocks, day, live, theme }: PipSource & { open:
         <span>{displayLimit} 只</span>
       </label>
     </div>
-    {!supported ? <p>当前浏览器不支持视频画中画。</p> : !stocks.length ? <p>请先在异动面板添加自选股。</p>
+    {!supported ? <p>当前浏览器不支持视频画中画。</p> : !stocks.length ?
+      <p key={missingStocksAttempt} id="pip-missing-stocks" className="pip-notice"
+        data-flash={missingStocksAttempt > 0}>请先在个股异动添加自选股。</p>
       : !day ? <p>等待行情加载…</p> : null}
     {error && <p role="alert">{error}</p>}
     {help && <div className="pip-instructions">

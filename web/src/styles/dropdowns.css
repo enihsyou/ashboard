@@ -1,5 +1,6 @@
 /* Shared menu surfaces, including the stock search suggestions. */
 .clock-options,
+.clock-media-panel,
 .developer-menu,
 .watchlist-popover {
   border: 1px solid var(--rule);
