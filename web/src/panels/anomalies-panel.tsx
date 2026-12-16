@@ -10,6 +10,7 @@ import type { Anomalies, Anomaly, MarketSnapshot } from '../contract'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
 import { fetchJson } from '../fetch-json'
+import { useStockView } from '../use-stock-view'
 import { stockSeries, type StockView } from '../stock-series'
 import { loadMessage } from '../data-status'
 import { formatDelta, tone } from '../presentation'
@@ -22,8 +23,7 @@ const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutr
 // 窄于这个宽度的分时小图读不出形状，不显示也不请求。
 const minSparklineWidth = 24
 
-const AnomalySparkline = memo(function AnomalySparkline({ quote, name, symbol, tradeDate, phase, paused }: {
-  quote: Anomaly['quote']
+const AnomalySparkline = memo(function AnomalySparkline({ name, symbol, tradeDate, phase, paused }: {
   name: string
   symbol: string
   tradeDate: Anomalies['trade_date']
@@ -45,21 +45,34 @@ const AnomalySparkline = memo(function AnomalySparkline({ quote, name, symbol, t
 
   const day = visible && !paused && !narrow && tradeDate
   useLayoutEffect(() => {
-    if (day && quote) stockSeries(day, symbol).receive(quote)
-  }, [day, symbol, quote])
-  useLayoutEffect(() => {
-    if (day) return stockSeries(day, symbol).subscribe(phase === 'open', setHistory)
+    if (day) return stockSeries(day, symbol).subscribe(phase === 'open' ? 'live' : 'once', setHistory)
   }, [day, symbol, phase])
 
   return (
     <div ref={container} className="anomaly-chart">
       {!narrow && (history?.points.length
-        ? <Sparkline preset="compact" points={history.points} previousClose={history.previousClose ?? quote?.previous_close}
+        ? <Sparkline preset="compact" points={history.points} previousClose={history.previousClose}
             label={`${name}分时`} session="mainland" />
         : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
     </div>
   )
 })
+
+function AnomalyChange({ item, day, detailsId, detailStyle }: {
+  item: Anomaly
+  day?: string | null
+  detailsId: string
+  detailStyle?: CSSProperties
+}) {
+  const view = useStockView(day, item.symbol, item.quote)
+  const quote = view?.quote ?? item.quote
+  const percent = quote?.change_pct
+  return <>
+    <span className={`anomaly-change ${tone(percent)}`}>{formatDelta(percent, '%')}</span>
+    {detailStyle && createPortal(<QuoteDetails id={detailsId} className="anomaly-detail"
+      quote={quote} style={detailStyle} />, document.body)}
+  </>
+}
 
 export function AnomaliesPanel({ filter, data, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
   filter: AnomalyFilterProps
@@ -218,7 +231,6 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, phase, watchlist, 
       {!stocks.length && <li className="anomaly-page-loader">{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
       {stocks.map((item) => {
         const watched = watchlist.some((stock) => stock.symbol === item.symbol)
-        const percent = item.quote?.change_pct
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
         const detailStyle = details?.id === item.id ? details.style : undefined
         return (
@@ -241,16 +253,11 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, phase, watchlist, 
             <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {replay ? <div className="anomaly-chart">{!!item.quote?.points.length &&
               <Sparkline preset="compact" points={item.quote.points} previousClose={item.quote.previous_close} label={name + '分时'} session="mainland" />}
-            </div> : <AnomalySparkline key={data.trade_date + item.symbol} quote={item.quote} name={name}
+            </div> : <AnomalySparkline key={data.trade_date + item.symbol} name={name}
               symbol={item.symbol} tradeDate={data.trade_date} phase={phase} paused={paused} />}
-            <span className={`anomaly-change ${tone(percent)}`}>
-              {formatDelta(percent, '%')}
-            </span>
-            <span className="anomaly-type">
-              {item.label}
-            </span>
-            {detailStyle && createPortal(<QuoteDetails id={detailsId} className="anomaly-detail"
-              quote={item.quote} style={detailStyle} />, document.body)}
+            <AnomalyChange item={item} day={replay ? undefined : data.trade_date}
+              detailsId={detailsId} detailStyle={detailStyle} />
+            <span className="anomaly-type">{item.label}</span>
           </li>
         )
       })}

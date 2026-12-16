@@ -137,7 +137,7 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden }: Targe
   useLayoutEffect(() => {
     if (!date) return
     const series = stockSeries(date, symbol)
-    const unsubscribe = series.subscribe(live, setView)
+    const unsubscribe = series.subscribe(live ? 'live' : 'once', setView)
     void loadQuotes(date, [symbol]).catch(() => {})
     return unsubscribe
   }, [date, symbol, live])

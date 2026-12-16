@@ -1,6 +1,7 @@
 import { beijingTime, minuteOfDay } from './charts/geometry.ts'
-import type { PriceIntraday, PricePoint, Quote } from './contract'
-import { recordCacheLookup } from './diagnostics.ts'
+import type { PriceIntraday, PricePoint, Quote, StockQuote } from './contract'
+import { measureWork } from './performance-sample.ts'
+import { openApiStream, recordCacheLookup } from './diagnostics.ts'
 import { fetchJson } from './fetch-json.ts'
 import { fetchIntraday } from './intraday.ts'
 
@@ -9,12 +10,25 @@ const minimum = 5_000
 const pool = new Map<string, StockSeries>()
 let session = ''
 
-export function stockSeries(day: string, symbol: string) {
+const requests = new Set<{ symbols: Set<string>; notify?: () => void }>()
+let stream: EventSource | undefined
+let streamVersion = 0
+let codes = ''
+
+function selectDay(day: string) {
   if (day !== session) {
     for (const entry of pool.values()) entry.stop()
     pool.clear()
+    requests.clear()
+    stream?.close()
+    stream = undefined
+    codes = ''
     session = day
   }
+}
+
+export function stockSeries(day: string, symbol: string) {
+  selectDay(day)
   let entry = pool.get(symbol)
   if (!entry) {
     entry = new StockSeries(day, symbol)
@@ -23,10 +37,49 @@ export function stockSeries(day: string, symbol: string) {
   return entry
 }
 
+function syncStream() {
+  const union = new Set<string>()
+  for (const request of requests) for (const symbol of request.symbols) union.add(symbol)
+  const next = [...union].sort().join(',')
+  if (next === codes) return
+  codes = next
+  streamVersion++
+  stream?.close()
+  stream = undefined
+  if (!codes) return
+  const source = openApiStream('/api/stock-quotes/events?symbols=' + codes, 'message')
+  stream = source
+  source.onmessage = event => {
+    if (stream !== source) return
+    const quotes = measureWork('SSE JSON 解析', () => JSON.parse(event.data) as Quote[])
+    const changed: string[] = []
+    for (const quote of quotes) {
+      const entry = stockSeries(session, quote.symbol)
+      if (entry.receive(quote, true)) changed.push(quote.symbol)
+    }
+    // Evaluate alerts once per batch, including ticks with an unchanged price.
+    for (const request of requests) {
+      if (request.notify && changed.some(symbol => request.symbols.has(symbol))) request.notify()
+    }
+  }
+}
+
+export function subscribeQuotes(day: string, symbols: string[], notify?: () => void) {
+  selectDay(day)
+  const request = { symbols: new Set(symbols), notify }
+  requests.add(request)
+  // Coalesce teardown and registration when React replaces a subscription.
+  queueMicrotask(syncStream)
+  return () => {
+    requests.delete(request)
+    queueMicrotask(syncStream)
+  }
+}
+
 export interface StockView {
   symbol: string
   points: PricePoint[]
-  quote?: Quote
+  quote?: StockQuote
   previousClose?: number | null
   state: 'loading' | 'ready' | 'failed'
 }
@@ -37,6 +90,8 @@ class StockSeries {
   readonly day: string
   readonly symbol: string
   private chart?: PriceIntraday
+  private details?: StockQuote
+  private quoteVersion?: number
   view: StockView
   loadingQuote = false
   private tail: PricePoint[] = []
@@ -52,14 +107,23 @@ class StockSeries {
     this.view = { symbol, points: [], state: 'loading' }
   }
 
-  subscribe(live: boolean, listener: Listener) {
-    this.listeners.set(listener, live)
+  get officialPoints() {
+    return this.chart?.points ?? []
+  }
+
+  // Snapshot prices are display-only. Only stream ticks may advance an alert baseline.
+  get liveQuote() {
+    return this.quoteVersion === streamVersion ? this.view.quote : undefined
+  }
+
+  subscribe(mode: 'live' | 'once' | 'passive', listener: Listener) {
+    this.listeners.set(listener, mode === 'live')
     listener(this.view)
-    void this.read()
-    this.schedule()
+    if (mode !== 'passive') void this.read()
+    if (mode === 'live') this.schedule()
     return () => {
       this.listeners.delete(listener)
-      this.schedule()
+      if (mode === 'live') this.schedule()
     }
   }
 
@@ -85,9 +149,7 @@ class StockSeries {
       this.pending = fetchIntraday(this.symbol, this.day, { previous: this.chart })
         .then(chart => {
           if (chart.kind !== 'price') return
-          this.chart = chart
-          const last = chart.points.at(-1)?.time ?? ''
-          this.tail = this.tail.filter(point => point.time > last)
+          this.setChart(chart)
         })
         .catch(() => { /* Keep the last successful chart until the next refresh. */ })
         .finally(() => {
@@ -99,13 +161,41 @@ class StockSeries {
         })
     }
     await this.pending
-    return this.chart?.points ?? []
+    return this.officialPoints
   }
 
-  receive(quote: Quote) {
+  private setChart(chart: PriceIntraday) {
+    const last = chart.points.at(-1)?.time ?? ''
+    if (last < (this.chart?.points.at(-1)?.time ?? '')) return
+    this.chart = chart
+    this.tail = this.tail.filter(point => point.time > last)
+  }
+
+  private mergeSnapshot(quote: StockQuote) {
+    const previous = this.details?.feed.as_of
+    if (!previous || (quote.feed.as_of && quote.feed.as_of > previous)) this.details = quote
+    const last = quote.points.at(-1)
+    if (!last || !quote.chart_feed?.as_of?.startsWith(this.day)
+      || last.time <= (this.chart?.points.at(-1)?.time ?? '')) return this.details === quote
+    // Rankings already include official minutes, but no cursor for incremental requests.
+    this.setChart({ kind: 'price', trade_date: this.day, symbol: this.symbol, points: quote.points,
+      previous_close: quote.previous_close, cursor: null, replace_from: null })
+    this.next = Date.now() + interval
+    this.schedule()
+    return true
+  }
+
+  receive(quote: Quote | StockQuote, live = false) {
+    if (quote === this.details) return false
+    const updated = 'amount' in quote && this.mergeSnapshot(quote)
+    const state = this.chart ? 'ready' : this.view.state
     const stamp = quote.feed?.as_of
     const prior = this.view.quote?.feed?.as_of
-    if (prior && (!stamp || stamp <= prior)) return
+    if (prior && (!stamp || stamp <= prior)) {
+      if (updated) this.publish(this.view.quote, state)
+      return false
+    }
+    this.quoteVersion = live ? streamVersion : undefined
     const clock = stamp?.slice(11, 16)
     const trading = clock && ((clock >= '09:30' && clock < '11:30') || (clock >= '13:00' && clock < '15:00'))
     if (stamp?.startsWith(this.day) && clock && trading && quote.price != null) {
@@ -113,9 +203,9 @@ class StockSeries {
       const time = beijingTime(minuteOfDay(clock) + 1)
       const last = this.chart?.points.at(-1)?.time ?? ''
       const current = this.tail.at(-1)
-      if (current?.time === time && current.price === quote.price && quote.previous_close === this.view.previousClose) {
-        this.view = { ...this.view, quote }
-        return
+      if (!updated && current?.time === time && current.price === quote.price && quote.previous_close === this.view.previousClose) {
+        this.view = { ...this.view, quote: this.withDetails(quote) }
+        return true
       }
       if (time >= last) {
         if (current?.time === time) this.tail.pop()
@@ -126,15 +216,26 @@ class StockSeries {
         this.tail.push({ time, price: quote.price, leading_value: null, momentum: null, amount: null })
       }
     }
-    this.publish(quote, this.view.state)
+    this.publish(quote, state)
+    return true
+  }
+
+  private withDetails(quote: Quote): StockQuote {
+    return {
+      ...quote, points: this.officialPoints,
+      amount: this.details?.amount ?? null, actual_turnover_pct: this.details?.actual_turnover_pct ?? null,
+    }
   }
 
   private publish(quote: Quote | undefined, state: StockView['state']) {
     const points = this.chart?.points ?? []
-    const replace = this.tail.length && points.at(-1)?.time === this.tail[0]?.time
+    // A quote can update the price immediately, but a lone provisional point would rescale the first frame.
+    const tail = points.length ? this.tail : []
+    const replace = tail.length && points.at(-1)?.time === tail[0]?.time
     this.view = {
-      symbol: this.symbol, quote, state, previousClose: quote?.previous_close ?? this.chart?.previous_close,
-      points: this.tail.length ? (replace ? points.slice(0, -1) : points).concat(this.tail) : points,
+      symbol: this.symbol, quote: quote && this.withDetails(quote), state,
+      previousClose: quote?.previous_close ?? this.chart?.previous_close,
+      points: tail.length ? (replace ? points.slice(0, -1) : points).concat(tail) : points,
     }
     for (const listener of this.listeners.keys()) listener(this.view)
   }
@@ -149,8 +250,8 @@ export async function loadQuotes(day: string, symbols: string[]) {
   if (!missing.length) return
   for (const entry of missing) entry.loadingQuote = true
   try {
-    const codes = missing.map(entry => entry.symbol).join(',')
-    const quotes = await fetchJson<Quote[]>('/api/stock-quotes?symbols=' + codes)
+    const symbolsQuery = missing.map(entry => entry.symbol).join(',')
+    const quotes = await fetchJson<Quote[]>('/api/stock-quotes?symbols=' + symbolsQuery)
     if (session === day) for (const quote of quotes) stockSeries(day, quote.symbol).receive(quote)
   } finally {
     for (const entry of missing) entry.loadingQuote = false

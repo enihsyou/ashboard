@@ -1,7 +1,5 @@
-import type { Quote } from './contract'
-import { openApiStream } from './diagnostics.ts'
-import { measureWork, startTiming } from './performance-sample.ts'
-import { loadQuotes, stockSeries, type StockView } from './stock-series.ts'
+import { startTiming } from './performance-sample.ts'
+import { loadQuotes, stockSeries, subscribeQuotes, type StockView } from './stock-series.ts'
 import { drawPip, type PipQuote, type PipRoll, type PipScheme } from './pip-canvas.ts'
 import type { pipPages } from './pip-pages'
 
@@ -11,8 +9,7 @@ const frameInterval = 16
 export function createPipSession(canvas: HTMLCanvasElement, day: string, live: boolean) {
   let layout: Layout
   let scheme: PipScheme
-  let symbols = ''
-  let stream: EventSource | undefined
+  let stopQuotes: (() => void) | undefined
   const quotes = new Map<string, PipQuote>()
   const checked = new Set<string>()
   const subscriptions = new Map<string, () => void>()
@@ -84,7 +81,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     }
     for (const symbol of visible) {
       if (!subscriptions.has(symbol)) {
-        subscriptions.set(symbol, stockSeries(day, symbol).subscribe(live, display))
+        subscriptions.set(symbol, stockSeries(day, symbol).subscribe(live ? 'live' : 'once', display))
       }
     }
     // Give the stream's initial batch a chance to arrive before requesting missing quotes.
@@ -101,12 +98,6 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     else snapshot()
   }
 
-  function receive(event: MessageEvent) {
-    for (const quote of measureWork('SSE JSON 解析', () => JSON.parse(event.data) as Quote[])) {
-      stockSeries(day, quote.symbol).receive(quote)
-    }
-  }
-
   function update(next: Layout, nextScheme: PipScheme) {
     scheme = nextScheme
     if (layout === next) return draw()
@@ -115,13 +106,9 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     index = Math.min(index, pages.length - 1)
     slideStart = undefined
     clearInterval(rotate)
-    // Reordering or regrouping the same symbols must not reset their quote stream.
-    const codes = [...pinned, ...pages.flat()].map(stock => stock.symbol).sort().join(',')
-    if (live && codes !== symbols) {
-      symbols = codes
-      stream?.close()
-      stream = openApiStream('/api/stock-quotes/events?symbols=' + symbols, 'message')
-      stream.onmessage = receive
+    if (live) {
+      stopQuotes?.()
+      stopQuotes = subscribeQuotes(day, [...pinned, ...pages.flat()].map(stock => stock.symbol))
     }
     prepare()
     draw()
@@ -132,7 +119,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
   }
 
   function stop() {
-    stream?.close()
+    stopQuotes?.()
     for (const unsubscribe of subscriptions.values()) unsubscribe()
     clearTimeout(snapshotTimer)
     clearInterval(rotate)

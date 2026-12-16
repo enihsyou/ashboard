@@ -2,39 +2,44 @@ import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { AlertEngine, priceSpeed, type Notice, type Rule } from './alert-engine'
 import { alertSubscriptions } from './alert-subscriptions'
 import type { MarketSnapshot, Quote } from './contract'
-import { openApiStream } from './diagnostics'
 import { measureWork } from './performance-sample'
-import { stockSeries } from './stock-series'
+import { stockSeries, subscribeQuotes } from './stock-series'
 import type { WatchStock } from './stock-catalog'
 
 export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, rules: Rule[],
   watchlist: WatchStock[], hidden: string[], notify: (notices: Notice[]) => void) {
   const plan = useMemo(() => alertSubscriptions(rules, watchlist), [rules, watchlist])
   const engine = useRef<AlertEngine | null>(null)
-  const prices = useRef<Quote[]>([])
-  const history = useRef(new Map<string, Quote['points']>())
+  const initialized = useRef(new Set<string>())
   const loaded = useRef(new Set<Rule>())
 
+  const day = connected && snapshot?.phase === 'open' ? snapshot.trade_date : undefined
+  const { symbols } = plan
   const evaluate = useEffectEvent(() => {
     if (!connected || !snapshot) return
     const current = engine.current ??= new AlertEngine()
     const ready = plan.history.size ? plan.rules.filter(rule =>
       !priceSpeed(rule) || !plan.history.has(rule.symbol) || loaded.current.has(rule)) : plan.rules
+    const prices: Quote[] = []
+    const history = new Map<string, Quote['points']>()
+    if (day) for (const symbol of symbols) {
+      const entry = stockSeries(day, symbol)
+      if (entry.liveQuote) prices.push(entry.liveQuote)
+      if (plan.history.has(symbol)) history.set(symbol, entry.officialPoints)
+    }
     notify(measureWork('报警规则计算', () =>
-      current.evaluate(ready, watchlist, snapshot, prices.current, history.current, hidden)))
+      current.evaluate(ready, watchlist, snapshot, prices, history, hidden)))
   })
 
-  const day = connected && snapshot?.phase === 'open' ? snapshot.trade_date : undefined
-  const symbols = day ? plan.symbols : ''
   useEffect(() => {
-    history.current.clear()
+    initialized.current.clear()
     loaded.current.clear()
   }, [connected, snapshot?.trade_date])
 
   useEffect(() => {
     if (!day) {
       // Retain active rules over lunch while their minute history refreshes at reopen.
-      history.current.clear()
+      initialized.current.clear()
       return
     }
     const controller = new AbortController()
@@ -42,12 +47,12 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     loaded.current = new Set(plan.rules.filter(rule => loaded.current.has(rule)))
     for (const [symbol, group] of plan.history) {
       const added = group.filter(rule => !loaded.current.has(rule))
-      if (!added.length && history.current.has(symbol)) continue
+      if (!added.length && initialized.current.has(symbol)) continue
       // Only new speed rules wait for history. Existing alerts keep receiving quotes.
       void stockSeries(day, symbol).read()
-        .then(points => {
+        .then(() => {
           if (signal.aborted) return
-          history.current.set(symbol, points)
+          initialized.current.add(symbol)
           for (const rule of added) loaded.current.add(rule)
           evaluate()
         })
@@ -55,15 +60,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     return () => controller.abort()
   }, [day, plan])
   useEffect(() => {
-    prices.current = []
-    if (!symbols || !day) return
-    const stream = openApiStream('/api/stock-quotes/events?symbols=' + symbols, 'message')
-    stream.onmessage = event => {
-      prices.current = measureWork('SSE JSON 解析', () => JSON.parse(event.data) as Quote[])
-      for (const quote of prices.current) stockSeries(day, quote.symbol).receive(quote)
-      evaluate()
-    }
-    return () => stream.close()
+    if (day && symbols.length) return subscribeQuotes(day, symbols, () => evaluate())
   }, [symbols, day])
   // Only the feeds used by active rules should wake the engine.
   const indexes = plan.indexes ? snapshot?.indexes : undefined

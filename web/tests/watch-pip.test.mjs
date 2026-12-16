@@ -126,6 +126,7 @@ test('a late intraday response preserves the live price and closing cancels queu
   const layout = pipPages(stocks.slice(0, 1), { limit: 4, slots: {} })
   const session = createPipSession(canvas, '2026-12-15', true)
   session.update(layout, 'dark')
+  await Promise.resolve()
   stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price: 11 }]) })
   await new Promise(resolve => setImmediate(resolve))
   t.mock.timers.tick(200)
@@ -151,6 +152,7 @@ test('a late intraday response preserves the live price and closing cancels queu
   assert.equal(backgrounds.length, heldFrames + 1)
   const finalLabels = labels.length
   session.stop()
+  await Promise.resolve()
   t.mock.timers.tick(120000)
   assert.equal(stream.closed, true)
   assert.equal(fetch.mock.callCount(), 1)

@@ -21,5 +21,5 @@ export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
       history.set(rule.symbol, group)
     }
   }
-  return { rules: active, symbols: [...symbols].sort().join(','), history, indexes, funding }
+  return { rules: active, symbols: [...symbols].sort(), history, indexes, funding }
 }

@@ -353,14 +353,14 @@ test('only enabled stock price rules subscribe and each stock shares one history
   const muted = { ...rule, enabled: false }
   const disabled = { ...move, enabled: false, symbol: other.symbol }
   const plan = alertSubscriptions([muted, move, above, fall, disabled, { kind: 'etf', symbol: 'sh510300' }], [stock, other])
-  assert.equal(plan.symbols, 'sh600000,sz000001')
+  assert.deepEqual(plan.symbols, ['sh600000', 'sz000001'])
   assert.deepEqual(plan.history, new Map([[stock.symbol, [move, fall]]]))
   assert.deepEqual(plan.rules, [muted, move, above, fall])
   assert.equal(plan.indexes, false)
   assert.equal(plan.funding, false)
 
   const market = alertSubscriptions([flow, { ...rise, symbol: index.symbol }], [stock])
-  assert.equal(market.symbols, '')
+  assert.deepEqual(market.symbols, [])
   assert.equal(market.history.size, 0)
   assert.equal(market.indexes, true)
   assert.equal(market.funding, true)

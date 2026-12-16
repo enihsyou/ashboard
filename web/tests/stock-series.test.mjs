@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stockSeries, loadQuotes } from '../src/stock-series.ts'
+import { stockSeries, loadQuotes, subscribeQuotes } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -25,11 +25,11 @@ function setup(t, responses) {
 test('subscribers share pending and completed data, refresh once and stop when hidden', async t => {
   const { series, urls } = setup(t, [chart, { ...chart, points: [{ time: '10:01', price: 12 }] }])
   const rows = []
-  const leave = series.subscribe(true, view => rows.push(view))
+  const leave = series.subscribe('live', view => rows.push(view))
   assert.deepEqual(await stockSeries(day, symbol).read(), chart.points)
   t.mock.timers.tick(20000)
   const pip = []
-  const stop = series.subscribe(true, view => pip.push(view))
+  const stop = series.subscribe('live', view => pip.push(view))
   assert.equal(pip[0], rows.at(-1))
   assert.equal(urls.length, 1)
   t.mock.timers.tick(10000)
@@ -49,7 +49,7 @@ test('minute transitions coalesce, keep provisional prices on failure and correc
   const { series, urls } = setup(t, [chart, null, {
     ...chart, replace_from: 0, cursor: 'next', points: [{ time: '10:00', price: 10.1 }, { time: '10:01', price: 10.3 }],
   }])
-  const stop = series.subscribe(true, () => {})
+  const stop = series.subscribe('live', () => {})
   await flush()
   series.receive(quote('09:59:58', 10.05))
   assert.deepEqual(series.view.points.map(p => p.price), [10.05])
@@ -76,8 +76,21 @@ test('minute transitions coalesce, keep provisional prices on failure and correc
   stop()
 })
 
+test('quotes update the price immediately but the first chart frame includes history', async t => {
+  const { series } = setup(t, [chart])
+  series.receive(quote('10:00:00', 11))
+  const frames = []
+  const stop = series.subscribe('live', view => frames.push(view.points.map(p => p.price)))
+  series.receive(quote('10:00:03', 12))
+  assert.equal(series.view.quote.price, 12)
+  assert.deepEqual(frames, [[], []])
+  await flush()
+  assert.deepEqual(frames.at(-1), [10, 12])
+  stop()
+})
+
 test('fresh snapshots are shared and lunch quotes do not create trading minutes', async t => {
-  const { series, urls } = setup(t, [])
+  const { series, urls } = setup(t, [chart])
   series.receive(quote('10:00:00', 10))
   await loadQuotes(day, [symbol])
   assert.equal(urls.length, 0)
@@ -85,9 +98,10 @@ test('fresh snapshots are shared and lunch quotes do not create trading minutes'
   series.receive(quote('12:15:00', 11))
   series.receive(quote('13:00:01', 12))
   series.receive(quote('11:29:58', 8))
-  assert.deepEqual(series.view.points.map(p => p.time), ['10:01', '11:30', '13:01'])
   assert.equal(series.view.quote.price, 12)
   assert.equal(urls.length, 0)
+  await series.read()
+  assert.deepEqual(series.view.points.map(p => p.time), ['10:00', '10:01', '11:30', '13:01'])
 })
 
 test('batch snapshots skip fresh symbols and an older response cannot overwrite a push', async t => {
@@ -99,4 +113,76 @@ test('batch snapshots skip fresh symbols and an older response cannot overwrite 
   await request
   assert.deepEqual(urls, ['/api/stock-quotes?symbols=' + symbol])
   assert.equal(series.view.quote.price, 12)
+})
+
+test('alerts and PiP share one stream and alerts continue after PiP closes without loading charts', async t => {
+  const { series, urls } = setup(t, [])
+  const streams = []
+  const original = globalThis.EventSource
+  globalThis.EventSource = class extends EventTarget {
+    constructor(url) { super(); this.url = url; streams.push(this) }
+    close() { this.closed = true }
+    send(...quotes) { this.onmessage({ data: JSON.stringify(quotes) }) }
+  }
+  t.after(() => { globalThis.EventSource = original })
+  const prices = []
+  const stopAlerts = subscribeQuotes(day, [symbol], () => prices.push(series.liveQuote.price))
+  const stopPip = subscribeQuotes(day, ['sz000001', symbol])
+  await flush()
+  assert.equal(streams.length, 1)
+  const [both] = streams
+  assert.equal(both.url, '/api/stock-quotes/events?symbols=sh600000,sz000001')
+  both.send({ ...quote('10:00:00', 6), symbol: 'sz000001' })
+  assert.deepEqual(prices, [])
+  both.send(quote('10:00:01', 11), { ...quote('10:00:01', 7), symbol: 'sz000001' })
+  assert.equal(series.view.quote.price, 11)
+  const stopExtra = subscribeQuotes(day, [symbol])
+  await flush()
+  assert.equal(streams.length, 1)
+  stopExtra()
+  stopPip()
+  await flush()
+  assert.equal(both.closed, true)
+  assert.equal(streams.length, 2)
+  const alerts = streams[1]
+  assert.equal(alerts.url, '/api/stock-quotes/events?symbols=' + symbol)
+  both.send(quote('10:00:04', 88))
+  alerts.send(quote('10:00:04', 11))
+  alerts.send(quote('10:00:07', 12))
+  assert.deepEqual(prices, [11, 11, 12])
+  assert.deepEqual(urls, [])
+  stopAlerts()
+  await flush()
+  assert.equal(alerts.closed, true)
+  assert.equal(series.view.quote.price, 12)
+  assert.equal(series.liveQuote, undefined)
+  const resume = subscribeQuotes(day, [symbol])
+  await flush()
+  assert.equal(series.liveQuote, undefined)
+  streams.at(-1).send(quote('10:00:10', 13))
+  assert.equal(series.liveQuote.price, 13)
+  resume()
+  await flush()
+})
+
+test('a ranking supplies minutes without replacing a newer price and snapshots retain turnover', async t => {
+  const { series, urls } = setup(t, [])
+  const views = []
+  const stop = series.subscribe('passive', view => views.push(view))
+  series.receive(quote('10:00:03', 12), true)
+  const ranked = { ...quote('09:59:59', 10), amount: 500, actual_turnover_pct: 2,
+    points: chart.points, chart_feed: { as_of: day + 'T10:00:00+08:00' } }
+  series.receive(ranked)
+  assert.equal(views.at(-1).quote.price, 12)
+  assert.deepEqual(views.at(-1).points.map(p => p.price), [10, 12])
+  assert.deepEqual(await series.read(), chart.points)
+  assert.deepEqual(urls, [])
+  series.receive({ ...quote('10:00:05', 13), points: [], amount: 600, actual_turnover_pct: 3 })
+  assert.equal(series.liveQuote, undefined)
+  series.receive(quote('10:00:06', 14), true)
+  assert.equal(series.liveQuote.price, 14)
+  assert.equal(views.at(-1).quote.amount, 600)
+  assert.equal(views.at(-1).quote.actual_turnover_pct, 3)
+  assert.deepEqual(views.at(-1).points.map(p => p.price), [10, 14])
+  stop()
 })
