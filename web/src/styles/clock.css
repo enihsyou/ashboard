@@ -142,6 +142,7 @@
 }
 
 .clock-options {
+  anchor-name: --clock-menu;
   --clock-row-inset: 9px;
   position: absolute;
   inset: calc(100% + 4px) auto auto 4px;
@@ -317,8 +318,16 @@ input[role='switch']:checked {
   font-size: 12px;
 }
 
-.clock-build > span { margin-right: auto; }
-.clock-build > span a { color: inherit; text-decoration: none; }
+.clock-build > span {
+  margin-right: auto;
+  font-feature-settings: 'case';
+}
+
+.clock-build > span a {
+  color: inherit;
+  text-decoration: none;
+}
+
 .clock-build > span a:is(:hover, :focus-visible) { color: var(--ink); text-decoration: underline; }
 
 .clock-build > :is(a, button) {
@@ -340,6 +349,7 @@ input[role='switch']:checked {
 }
 
 .clock-media {
+  anchor-name: --media-trigger;
   position: relative;
   margin-top: 4px;
 }
@@ -362,6 +372,28 @@ input[role='switch']:checked {
   padding: 12px 12px 6px;
   font-size: 13px;
 }
+@position-try --media-above-bottom {
+  top: auto;
+  bottom: 12px;
+}
+
+@media (width > 560px) {
+  #media-options .clock-media-back + .clock-voice {
+    border-top: 0;
+    padding-top: 0;
+  }
+
+  @supports (top: anchor(--media-trigger top)) {
+    .clock-media-panel {
+      position: fixed;
+      position-anchor: --media-trigger;
+      top: anchor(top);
+      left: calc(anchor(--clock-menu right) + 8px);
+      position-try-fallbacks: --media-above-bottom;
+    }
+  }
+}
+
 .clock-media-back { display: none; }
 @media (max-width: 560px) {
   .clock-options[data-media='true'] { visibility: hidden; }

@@ -1,5 +1,6 @@
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
+import { HelpIcon } from '../HelpIcon'
 import type { Connection } from '../market-stream'
 import { WatchPip, type PipSource } from '../WatchPip'
 import { HelpDialog } from '../HelpDialog'
@@ -170,9 +171,7 @@ export function MarketHeader({
             {open && developerMenu}
             <button type="button" aria-label="看板帮助" title="看板帮助" aria-haspopup="dialog"
               onClick={() => runAction(() => setHelp(true))}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path fillRule="evenodd" d="M12 0a12 12 0 1 0 0 24 12 12 0 1 0 0-24ZM8 9a4 4 0 1 1 6 3.46c-.8.46-1 .8-1 1.54a1 1 0 0 1-2 0c0-1.55.72-2.56 2-3.27A2 2 0 1 0 10 9a1 1 0 0 1-2 0Zm4 7a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 1 0 0-2.6Z" />
-              </svg>
+              <HelpIcon />
             </button>
             <a href={repository} target="_blank" rel="noopener noreferrer"
               aria-label="在 GitHub 查看源码" title="GitHub">

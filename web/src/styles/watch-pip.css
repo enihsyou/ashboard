@@ -25,7 +25,7 @@
   cursor: pointer;
 }
 
-.pip-icon svg {
+.pip-icon:not(.pip-help) svg {
   width: 20px;
   height: 20px;
   fill: none;
@@ -37,7 +37,6 @@
 
 .clock-voice .pip-icon { width: 28px; height: 28px; }
 .clock-voice .pip-help { margin-left: -8px; margin-right: auto; }
-.pip-help svg { width: 16px; height: 16px; }
 .pip-instructions { color: var(--muted); line-height: 1.55; }
 .pip-instructions p { margin: 8px 0; }
 .pip-notice {

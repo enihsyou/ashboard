@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
+import { HelpIcon } from './HelpIcon'
 import type { Theme } from './panels/market-header'
 import { SettingsDialog } from './SettingsDialog'
 import { drawPip, sizePipCanvas } from './pip-canvas'
@@ -163,10 +164,7 @@ export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource 
       <strong id="pip-title">画中画</strong>
       <button type="button" className="pip-icon pip-help" aria-label="Safari 视频播放说明"
         title="Safari 视频播放说明" aria-expanded={help} onClick={() => setHelp(!help)}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="9" />
-          <path d="M9 9a3 3 0 1 1 4.5 2.6Q12 12.4 12 14m0 3v.1" />
-        </svg>
+        <HelpIcon />
       </button>
       {supported && stocks.length > 0 && <button type="button" className="pip-icon" aria-haspopup="dialog"
         aria-label="置顶与分组" title="置顶与分组" onClick={() => setGrouping(true)}>

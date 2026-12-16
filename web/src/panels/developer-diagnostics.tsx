@@ -10,6 +10,7 @@ const endpointLabels: Readonly<Record<string, string>> = endpointsByRoute
 const streamEventLabels: Readonly<Record<string, string>> = eventsByRoute
 
 const paths = {
+  clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0ZM12 6v6l4 2',
   request: 'm8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18',
   cache: 'm12 3 9 5-9 5-9-5 9-5Zm-9 9 9 5 9-5M3 16l9 5 9-5',
   space: 'M4 13h16M4 13l2-8h12l2 8v6H4v-6Zm3 3h.01m3 0h.01',
@@ -163,7 +164,7 @@ export function DeveloperPerformance() {
   }
 
   return <section className="developer-metrics" aria-labelledby="developer-performance">
-    <div className="clock-voice developer-metrics-heading">
+    <div className="developer-action developer-metrics-heading">
       <h3 id="developer-performance">性能采样</h3>
       <button type="button" onClick={toggle}>{running ? '停止采样' : '开始采样'}</button>
     </div>
@@ -197,57 +198,73 @@ export function DeveloperDiagnostics() {
   return <section className="developer-metrics" aria-labelledby="developer-metrics-title">
     <div className="developer-metrics-heading">
       <h3 id="developer-metrics-title">运行统计</h3>
-      <div className="developer-scope" role="group" aria-label="统计范围">
-        <button type="button" aria-pressed={scope === 'page'} onClick={() => setScope('page')}>本页</button>
-        <button type="button" aria-pressed={scope === 'lifetime'} onClick={() => setScope('lifetime')}>生涯</button>
+      <div className="developer-scope" role="tablist" aria-label="统计范围">
+        {(['page', 'lifetime'] as const).map(key =>
+          <button key={key} type="button" role="tab" id={`stats-${key}`} aria-controls="stats-panel"
+            aria-selected={scope === key} tabIndex={scope === key ? 0 : -1}
+            onClick={() => setScope(key)}
+            onKeyDown={event => {
+              const other = key === 'page' ? 'lifetime' : 'page'
+              const next = { Home: 'page', End: 'lifetime', ArrowLeft: other, ArrowRight: other } as const
+              if (!(event.key in next)) return
+              event.preventDefault()
+              const target = next[event.key as keyof typeof next]
+              setScope(target)
+              document.getElementById(`stats-${target}`)?.focus()
+            }}>
+            {key === 'page' ? '本页' : '生涯'}
+          </button>
+        )}
       </div>
       <ConfirmButton className="developer-reset" question="清零本浏览器的生涯统计？"
         note="本页统计和缓存将保留。" confirm="确认清零" onConfirm={resetLifetime}>
         <Icon name="reset" />生涯清零
       </ConfirmButton>
     </div>
-    {clock && <div className="developer-metric" title="按收到校时消息时的设备时间估算，包含网络延迟">
-      <Icon name="request" /><span>设备时差 · {formatMarketTime(new Date(clock.server).toISOString())} 校时</span>
-      <strong>{clock.deviceOffset > 0 ? '+' : ''}{clock.deviceOffset} ms</strong>
-    </div>}
-    <details>
-      <summary className="developer-metric">
-        <Icon name="request" /><span>接口调用</span><strong>{calls} 次 · {pushes} 条推送</strong>
-      </summary>
-      <div id="developer-api-counts">
-        <CountTable rows={endpoints.filter(isVisible)} heading="请求与连接" unit="次数" />
-        <CountTable rows={events.filter(isVisible)} heading="SSE 推送" unit="条数" />
+    <div id="stats-panel" role="tabpanel" aria-labelledby={`stats-${scope}`} tabIndex={0}>
+      {clock && <div className="developer-metric" title="按收到校时消息时的设备时间估算，包含网络延迟">
+        <Icon name="clock" /><span>设备时差 · {formatMarketTime(new Date(clock.server).toISOString())} 校时</span>
+        <strong>{clock.deviceOffset > 0 ? '+' : ''}{clock.deviceOffset} ms</strong>
+      </div>}
+      <details>
+        <summary className="developer-metric">
+          <Icon name="request" /><span>接口调用</span><strong>{calls} 次 · {pushes} 条推送</strong>
+        </summary>
+        <div id="developer-api-counts">
+          <CountTable rows={endpoints.filter(isVisible)} heading="请求与连接" unit="次数" />
+          <CountTable rows={events.filter(isVisible)} heading="SSE 推送" unit="条数" />
+        </div>
+        {hasZeroCounts && <ZeroCountsToggle target="developer-api-counts" expanded={showZeroCounts}
+          onClick={() => setShowZeroCounts(show => !show)} />}
+      </details>
+      <details>
+        <summary className="developer-metric">
+          <Icon name="cache" /><span>缓存读取</span>
+          <strong className="developer-metric-decimal">{totals.lookups} 次 · 命中 {hitRate(totals.hits, totals.lookups)}</strong>
+        </summary>
+        <div id="developer-cache-counts">
+          {visibleCaches.length > 0 && <table aria-label="缓存明细">
+            <thead><tr><th scope="col">数据</th><th scope="col">读取</th><th scope="col">命中</th>
+              <th scope="col">命中率</th><th scope="col">占用</th></tr></thead>
+            <tbody>
+              {visibleCaches.map(([key, cache]) => <tr key={key}>
+                <th scope="row">{cacheLabels[key]}</th><td>{cache.lookups}</td><td>{cache.hits}</td>
+                <td className="developer-metric-decimal">{hitRate(cache.hits, cache.lookups)}</td>
+                <td className="developer-metric-decimal" title={`估算 ${cache.bytes} B`}>{formatBytes(cache.bytes)}</td>
+              </tr>)}
+            </tbody>
+          </table>}
+        </div>
+        {usedCaches.length < categories.length && <ZeroCountsToggle target="developer-cache-counts" expanded={showZeroCaches}
+          onClick={() => setShowZeroCaches(show => !show)} />}
+      </details>
+      <div className="developer-metric">
+        <Icon name="space" /><span>缓存占用</span>
+        <strong className="developer-metric-decimal" title={`估算 ${totals.bytes} B`}>{formatBytes(totals.bytes)}</strong>
       </div>
-      {hasZeroCounts && <ZeroCountsToggle target="developer-api-counts" expanded={showZeroCounts}
-        onClick={() => setShowZeroCounts(show => !show)} />}
-    </details>
-    <details>
-      <summary className="developer-metric">
-        <Icon name="cache" /><span>缓存读取</span>
-        <strong className="developer-metric-decimal">{totals.lookups} 次 · 命中 {hitRate(totals.hits, totals.lookups)}</strong>
-      </summary>
-      <div id="developer-cache-counts">
-        {visibleCaches.length > 0 && <table aria-label="缓存明细">
-          <thead><tr><th scope="col">数据</th><th scope="col">读取</th><th scope="col">命中</th>
-            <th scope="col">命中率</th><th scope="col">占用</th></tr></thead>
-          <tbody>
-            {visibleCaches.map(([key, cache]) => <tr key={key}>
-              <th scope="row">{cacheLabels[key]}</th><td>{cache.lookups}</td><td>{cache.hits}</td>
-              <td className="developer-metric-decimal">{hitRate(cache.hits, cache.lookups)}</td>
-              <td className="developer-metric-decimal" title={`估算 ${cache.bytes} B`}>{formatBytes(cache.bytes)}</td>
-            </tr>)}
-          </tbody>
-        </table>}
+      <div className="developer-metric">
+        <Icon name="speech" /><span>语音播报</span><strong>{announcements} 次</strong>
       </div>
-      {usedCaches.length < categories.length && <ZeroCountsToggle target="developer-cache-counts" expanded={showZeroCaches}
-        onClick={() => setShowZeroCaches(show => !show)} />}
-    </details>
-    <div className="developer-metric">
-      <Icon name="space" /><span>缓存占用</span>
-      <strong className="developer-metric-decimal" title={`估算 ${totals.bytes} B`}>{formatBytes(totals.bytes)}</strong>
-    </div>
-    <div className="developer-metric">
-      <Icon name="speech" /><span>语音播报</span><strong>{announcements} 次</strong>
     </div>
   </section>
 }

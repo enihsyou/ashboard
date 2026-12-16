@@ -29,8 +29,9 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
   return <>
     <button type="button" popoverTarget="developer-menu" aria-label="开发模式" title="开发模式">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="m6 7-5 5 5 5m12-10 5 5-5 5M15 3 9 21" />
+        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+        <rect x="2" y="4" width="20" height="16" rx="3" />
+        <path d="m6 9 3 3-3 3m6 0h5" />
       </svg>
     </button>
     <section id="developer-menu" popover="auto" className="developer-menu" aria-label="开发模式"
@@ -45,7 +46,7 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
       {open && <>
         {onSimulateMarket && <div className="clock-voice developer-action">
           <h3>分时模拟</h3>
-          <button type="button" className="simulate-market" onClick={onSimulateMarket}>开始模拟</button>
+          <button type="button" onClick={onSimulateMarket}>开始模拟</button>
         </div>}
         <h3 className="clock-voice" id="anomaly-simulator-title">异动模拟</h3>
         <Simulator {...props} />
