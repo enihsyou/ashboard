@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import openapiTS, { astToString } from "openapi-typescript";
 
+import { endpointLabels, streamEventLabels } from "../src/diagnostic-labels.js";
+
 const repo = new URL("../../", import.meta.url);
 const target = new URL("../src/contract.ts", import.meta.url);
 const schema = JSON.parse(
@@ -17,6 +19,27 @@ const generated = [
 ].join("\n");
 
 if (process.argv.includes("--check")) {
+  const paths = JSON.parse(execFileSync("uv", [
+    "run", "python", "-c",
+    'import json; from ashboard.app import app; print(json.dumps(app.openapi()["paths"]))',
+  ], { cwd: repo, encoding: "utf8" }));
+  const routes = new Set();
+  for (const [path, operations] of Object.entries(paths)) {
+    for (const method of Object.keys(operations)) {
+      if (/^(get|put|post|delete|options|head|patch|trace)$/.test(method)) {
+        routes.add(method.toUpperCase() + " " + path);
+      }
+    }
+  }
+  const errors = [];
+  for (const route of routes) {
+    if (!/\p{Script=Han}/u.test(endpointLabels[route] ?? "")) errors.push("缺少中文名称 " + route);
+  }
+  for (const key of [...Object.keys(endpointLabels), ...Object.keys(streamEventLabels)]) {
+    if (!routes.has(key.split(" · ")[0])) errors.push("接口已移除，请删除名称 " + key);
+  }
+  if (errors.length) throw new Error(errors.join("\n"));
+
   if (readFileSync(target, "utf8") !== generated) {
     throw new Error("The dashboard contract is out of date. Run pnpm contract in web/.");
   }

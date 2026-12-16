@@ -135,13 +135,17 @@ function increment(group: 'requests' | 'streamEvents', key: string) {
   }))
 }
 
+export function screenRoute(route: string) {
+  return route.replace(/^(POST \/api\/config\/screens\/)[^/]+\/(request|pair|send)$/, '$1{key}/$2')
+}
+
 function recordRequest(method: string, url: string) {
   const path = url.split('?')[0]!
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
     .replace(/\/[^/]+(?=\/candles$)/, '/{symbol}')
     .replace(/^\/api\/intraday\/[^/]+$/, '/api/intraday/{symbol}')
     .replace(/^(\/api\/alert-preview\/\{trade_date\}\/)[^/]+$/, '$1{symbol}')
-  const route = method + ' ' + path
+  const route = screenRoute(method + ' ' + path)
   increment('requests', route)
   return route
 }

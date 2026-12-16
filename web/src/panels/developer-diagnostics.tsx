@@ -1,6 +1,7 @@
+import { endpointLabels, streamEventLabels } from '../diagnostic-labels.js'
 import { useState } from 'react'
 import { ConfirmButton } from '../ConfirmButton'
-import { resetLifetime, useDiagnostics } from '../diagnostics'
+import { resetLifetime, screenRoute, useDiagnostics } from '../diagnostics'
 
 const paths = {
   request: 'm8 6-6 6 6 6m8-12 6 6-6 6m-2-15-4 18',
@@ -8,30 +9,6 @@ const paths = {
   space: 'M4 13h16M4 13l2-8h12l2 8v6H4v-6Zm3 3h.01m3 0h.01',
   speech: 'M3 9v6h4l5 4V5L7 9H3Zm13 0a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12',
   reset: 'M4 11a8 8 0 1 1 2 6M4 5v6h6',
-}
-
-const endpointLabels: Record<string, string> = {
-  'GET /api/snapshot': '行情快照',
-  'GET /api/breadth/distribution': '涨跌幅分布',
-  'GET /api/events': '行情订阅',
-  'GET /api/stocks': '股票目录与搜索',
-  'GET /api/stocks/{symbol}/candles': '个股日 K',
-  'GET /api/etfs': 'ETF 名录',
-  'GET /api/etfs/{trade_date}': 'ETF 分时行情',
-  'GET /api/review': '复盘日 K',
-  'GET /api/review/{trade_date}': '复盘行情',
-  'GET /api/stock-quotes/events': '个股报价订阅',
-  'GET /api/alert-preview/{trade_date}/{symbol}': '报警预览',
-  'GET /api/intraday/{symbol}': '分时走势',
-  'GET /api/anomalies/{trade_date}/history': '历史异动',
-  'GET /api/turnover/{trade_date}/previous': '上日成交额',
-  'POST /api/speech': '语音合成',
-}
-
-const streamEventLabels = {
-  'GET /api/events · snapshot': '行情快照推送',
-  'GET /api/events · update': '行情增量推送',
-  'GET /api/stock-quotes/events · message': '个股报价推送',
 }
 
 const cacheLabels = {
@@ -62,6 +39,20 @@ function formatBytes(bytes: number) {
 
 type CountRow = { key: string; label: string; count: number }
 
+function countRows(labels: Record<string, string>, counts: Record<string, number>): CountRow[] {
+  const totals = new Map(Object.keys(labels).map(key => [key, 0]))
+  for (const [route, count] of Object.entries(counts)) {
+    // 旧版生涯统计按大屏标识分别计数。
+    const key = screenRoute(route)
+    totals.set(key, (totals.get(key) ?? 0) + count)
+  }
+  return Array.from(totals, ([key, count]) => {
+    const route = key.split(' · ', 1)[0]!
+    const label = labels[key] ?? (Object.hasOwn(endpointLabels, route) ? key : key + '（已移除）')
+    return { key, label, count }
+  })
+}
+
 function CountTable({ rows, heading, unit }: { rows: CountRow[]; heading: string; unit: string }) {
   if (!rows.length) return null
   return <table aria-label={heading}>
@@ -88,10 +79,8 @@ export function DeveloperDiagnostics() {
   const [scope, setScope] = useState<'page' | 'lifetime'>('page')
   const diagnostics = useDiagnostics()
   const { requests, streamEvents, caches, announcements } = diagnostics[scope]
-  const endpoints = [...new Set([...Object.keys(endpointLabels), ...Object.keys(requests)])]
-    .map(key => ({ key, label: endpointLabels[key] ?? key, count: requests[key] ?? 0 }))
-  const events = Object.entries(streamEventLabels)
-    .map(([key, label]) => ({ key, label, count: streamEvents[key] ?? 0 }))
+  const endpoints = countRows(endpointLabels, requests)
+  const events = countRows(streamEventLabels, streamEvents)
   const hasZeroCounts = [...endpoints, ...events].some(row => row.count === 0)
   const isVisible = (row: CountRow) => showZeroCounts || row.count > 0
   const categories = (Object.keys(caches) as (keyof typeof caches)[]).map(key =>

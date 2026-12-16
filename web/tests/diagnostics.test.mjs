@@ -110,3 +110,14 @@ test('clearing lifetime preserves current cache reads and occupied bytes', t => 
   clearMarketCache()
   assert.equal(getDiagnostics().bytes.previousTurnover, 0)
 })
+
+test('groups screen requests by action across devices', async t => {
+  t.mock.method(globalThis, 'fetch', async () => new Response())
+  for (const path of ['tv/request', 'tv/pair', 'tv/send', 'office/send']) {
+    await fetchApi('/api/config/screens/' + path, { method: 'POST' })
+  }
+  const { requests } = getDiagnostics().page
+  assert.equal(requests['POST /api/config/screens/{key}/request'], 1)
+  assert.equal(requests['POST /api/config/screens/{key}/pair'], 1)
+  assert.equal(requests['POST /api/config/screens/{key}/send'], 2)
+})
