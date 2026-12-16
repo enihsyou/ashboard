@@ -3,34 +3,6 @@ export type paths = Record<string, never>;
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
-        /** Anomalies */
-        Anomalies: {
-            /**
-             * @default {
-             *       "status": "loading",
-             *       "scope": null,
-             *       "as_of": null
-             *     }
-             */
-            feed: components["schemas"]["Feed"];
-            /**
-             * Trade Date
-             * @default null
-             */
-            trade_date: string | null;
-            /**
-             * Items
-             * @default []
-             */
-            items: components["schemas"]["Anomaly"][];
-            /** Alert Overflow */
-            alert_overflow?: components["schemas"]["Anomaly"][];
-            /**
-             * History Cursor
-             * @default null
-             */
-            history_cursor: string | null;
-        };
         /** Anomaly */
         Anomaly: {
             /** Id */
@@ -58,8 +30,182 @@ export interface components {
              * @default null
              */
             value: string | null;
+        };
+        /** Feed */
+        Feed: {
+            /**
+             * Status
+             * @default loading
+             * @enum {string}
+             */
+            status: "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
+            /**
+             * Scope
+             * @default null
+             */
+            scope: string | null;
+            /**
+             * As Of
+             * @default null
+             */
+            as_of: string | null;
+        };
+        /** PricePoint */
+        PricePoint: {
+            /** Time */
+            time: string;
+            /** Price */
+            price: number;
+            /** Opening Price */
+            opening_price?: number | null;
+            /**
+             * Leading Value
+             * @default null
+             */
+            leading_value: number | null;
+            /**
+             * Momentum
+             * @default null
+             */
+            momentum: number | null;
+            /**
+             * Amount
+             * @default null
+             */
+            amount: number | null;
+        };
+        /** StockQuote */
+        StockQuote: {
+            /** Symbol */
+            symbol: string;
+            /** Name */
+            name: string;
+            /** Market */
+            market: string;
+            /** Currency */
+            currency: string;
+            /**
+             * Price
+             * @default null
+             */
+            price: number | null;
+            /**
+             * Previous Close
+             * @default null
+             */
+            previous_close: number | null;
+            /**
+             * Change
+             * @default null
+             */
+            change: number | null;
+            /**
+             * Change Pct
+             * @default null
+             */
+            change_pct: number | null;
+            /**
+             * @default {
+             *       "status": "loading",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Points
+             * @default []
+             */
+            points: components["schemas"]["PricePoint"][];
+            /**
+             * Chart State
+             * @default loading
+             * @enum {string}
+             */
+            chart_state: "loading" | "failed" | "ready";
             /** @default null */
-            quote: components["schemas"]["StockQuote"] | null;
+            chart_feed: components["schemas"]["Feed"] | null;
+            /**
+             * Sessions
+             * @default []
+             */
+            sessions: [
+                number,
+                number
+            ][];
+            /**
+             * Amount
+             * @default null
+             */
+            amount: number | null;
+            /**
+             * Turnover Pct
+             * @default null
+             */
+            turnover_pct: number | null;
+        };
+        /** AnomalyPage */
+        AnomalyPage: {
+            /**
+             * @default {
+             *       "status": "loading",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Trade Date
+             * @default null
+             */
+            trade_date: string | null;
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["Anomaly"][];
+            /** Alert Overflow */
+            alert_overflow?: components["schemas"]["Anomaly"][];
+            /**
+             * History Cursor
+             * @default null
+             */
+            history_cursor: string | null;
+            /**
+             * Stock Quotes
+             * @default {}
+             */
+            stock_quotes: {
+                [key: string]: components["schemas"]["StockQuote"];
+            };
+        };
+        /** Anomalies */
+        Anomalies: {
+            /**
+             * @default {
+             *       "status": "loading",
+             *       "scope": null,
+             *       "as_of": null
+             *     }
+             */
+            feed: components["schemas"]["Feed"];
+            /**
+             * Trade Date
+             * @default null
+             */
+            trade_date: string | null;
+            /**
+             * Items
+             * @default []
+             */
+            items: components["schemas"]["Anomaly"][];
+            /** Alert Overflow */
+            alert_overflow?: components["schemas"]["Anomaly"][];
+            /**
+             * History Cursor
+             * @default null
+             */
+            history_cursor: string | null;
         };
         /** Breadth */
         Breadth: {
@@ -106,25 +252,6 @@ export interface components {
             up: number;
             /** Down */
             down: number;
-        };
-        /** Feed */
-        Feed: {
-            /**
-             * Status
-             * @default loading
-             * @enum {string}
-             */
-            status: "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
-            /**
-             * Scope
-             * @default null
-             */
-            scope: string | null;
-            /**
-             * As Of
-             * @default null
-             */
-            as_of: string | null;
         };
         /** FlowPoint */
         FlowPoint: {
@@ -214,30 +341,6 @@ export interface components {
              */
             main_buy_net: number | null;
         };
-        /** PricePoint */
-        PricePoint: {
-            /** Time */
-            time: string;
-            /** Price */
-            price: number;
-            /** Opening Price */
-            opening_price?: number | null;
-            /**
-             * Leading Value
-             * @default null
-             */
-            leading_value: number | null;
-            /**
-             * Momentum
-             * @default null
-             */
-            momentum: number | null;
-            /**
-             * Amount
-             * @default null
-             */
-            amount: number | null;
-        };
         /** Quote */
         Quote: {
             /** Symbol */
@@ -298,75 +401,12 @@ export interface components {
                 number
             ][];
         };
-        /** RankedQuote */
-        RankedQuote: {
+        /** Rank */
+        Rank: {
             /** Symbol */
             symbol: string;
             /** Name */
             name: string;
-            /** Market */
-            market: string;
-            /** Currency */
-            currency: string;
-            /**
-             * Price
-             * @default null
-             */
-            price: number | null;
-            /**
-             * Previous Close
-             * @default null
-             */
-            previous_close: number | null;
-            /**
-             * Change
-             * @default null
-             */
-            change: number | null;
-            /**
-             * Change Pct
-             * @default null
-             */
-            change_pct: number | null;
-            /**
-             * @default {
-             *       "status": "loading",
-             *       "scope": null,
-             *       "as_of": null
-             *     }
-             */
-            feed: components["schemas"]["Feed"];
-            /**
-             * Points
-             * @default []
-             */
-            points: components["schemas"]["PricePoint"][];
-            /**
-             * Chart State
-             * @default loading
-             * @enum {string}
-             */
-            chart_state: "loading" | "failed" | "ready";
-            /** @default null */
-            chart_feed: components["schemas"]["Feed"] | null;
-            /**
-             * Sessions
-             * @default []
-             */
-            sessions: [
-                number,
-                number
-            ][];
-            /**
-             * Amount
-             * @default null
-             */
-            amount: number | null;
-            /**
-             * Turnover Pct
-             * @default null
-             */
-            turnover_pct: number | null;
             /** Speed Pct */
             speed_pct: number;
         };
@@ -384,12 +424,12 @@ export interface components {
              * Rising
              * @default []
              */
-            rising: components["schemas"]["RankedQuote"][];
+            rising: components["schemas"]["Rank"][];
             /**
              * Falling
              * @default []
              */
-            falling: components["schemas"]["RankedQuote"][];
+            falling: components["schemas"]["Rank"][];
             /**
              * Rising State
              * @default loading
@@ -402,76 +442,6 @@ export interface components {
              * @enum {string}
              */
             falling_state: "loading" | "failed" | "ready";
-        };
-        /** StockQuote */
-        StockQuote: {
-            /** Symbol */
-            symbol: string;
-            /** Name */
-            name: string;
-            /** Market */
-            market: string;
-            /** Currency */
-            currency: string;
-            /**
-             * Price
-             * @default null
-             */
-            price: number | null;
-            /**
-             * Previous Close
-             * @default null
-             */
-            previous_close: number | null;
-            /**
-             * Change
-             * @default null
-             */
-            change: number | null;
-            /**
-             * Change Pct
-             * @default null
-             */
-            change_pct: number | null;
-            /**
-             * @default {
-             *       "status": "loading",
-             *       "scope": null,
-             *       "as_of": null
-             *     }
-             */
-            feed: components["schemas"]["Feed"];
-            /**
-             * Points
-             * @default []
-             */
-            points: components["schemas"]["PricePoint"][];
-            /**
-             * Chart State
-             * @default loading
-             * @enum {string}
-             */
-            chart_state: "loading" | "failed" | "ready";
-            /** @default null */
-            chart_feed: components["schemas"]["Feed"] | null;
-            /**
-             * Sessions
-             * @default []
-             */
-            sessions: [
-                number,
-                number
-            ][];
-            /**
-             * Amount
-             * @default null
-             */
-            amount: number | null;
-            /**
-             * Turnover Pct
-             * @default null
-             */
-            turnover_pct: number | null;
         };
         /** Turnover */
         Turnover: {
@@ -591,6 +561,13 @@ export interface components {
                 [key: string]: components["schemas"]["IndexFunding"];
             } | null;
             /**
+             * Stock Quotes
+             * @default {}
+             */
+            stock_quotes: {
+                [key: string]: components["schemas"]["StockQuote"];
+            };
+            /**
              * @default {
              *       "feed": {
              *         "as_of": null,
@@ -679,6 +656,10 @@ export interface components {
             index_funding?: {
                 [key: string]: components["schemas"]["IndexFunding"];
             } | null;
+            /** Stock Quotes */
+            stock_quotes?: {
+                [key: string]: components["schemas"]["StockQuote"];
+            };
             rankings?: components["schemas"]["Rankings"];
             anomalies?: components["schemas"]["Anomalies"];
         };
@@ -866,20 +847,21 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export type operations = Record<string, never>;
-export type Anomalies = components["schemas"]["Anomalies"];
 export type Anomaly = components["schemas"]["Anomaly"];
+export type Feed = components["schemas"]["Feed"];
+export type PricePoint = components["schemas"]["PricePoint"];
+export type StockQuote = components["schemas"]["StockQuote"];
+export type AnomalyPage = components["schemas"]["AnomalyPage"];
+export type Anomalies = components["schemas"]["Anomalies"];
 export type Breadth = components["schemas"]["Breadth"];
 export type BreadthPoint = components["schemas"]["BreadthPoint"];
-export type Feed = components["schemas"]["Feed"];
 export type FlowPoint = components["schemas"]["FlowPoint"];
 export type FlowValues = components["schemas"]["FlowValues"];
 export type Funding = components["schemas"]["Funding"];
 export type IndexFunding = components["schemas"]["IndexFunding"];
-export type PricePoint = components["schemas"]["PricePoint"];
 export type Quote = components["schemas"]["Quote"];
-export type RankedQuote = components["schemas"]["RankedQuote"];
+export type Rank = components["schemas"]["Rank"];
 export type Rankings = components["schemas"]["Rankings"];
-export type StockQuote = components["schemas"]["StockQuote"];
 export type Turnover = components["schemas"]["Turnover"];
 export type TurnoverPoint = components["schemas"]["TurnoverPoint"];
 export type MarketSnapshot = components["schemas"]["MarketSnapshot"];

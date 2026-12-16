@@ -25,6 +25,7 @@ export function createSimulation(date: string, source?: MarketSnapshot): MarketS
     },
     turnover: { feed, points: [] },
     funding: { feed, current: null, points: [], source: null },
+    stock_quotes: {},
     rankings: { feed, rising: [], falling: [], rising_state: 'ready', falling_state: 'ready' },
     anomalies: { feed, trade_date: date, items: [], history_cursor: null },
   }

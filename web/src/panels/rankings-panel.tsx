@@ -2,7 +2,7 @@ import { StockName } from '../StockChart'
 import { memo, useId, useLayoutEffect, useMemo, useRef } from 'react'
 import { useStockView } from '../use-stock-view'
 import { StockSparkline } from './stock-sparkline'
-import type { LoadState, RankedQuote, Rankings } from '../contract'
+import type { LoadState, Rank, Rankings } from '../contract'
 import { copy } from '../copy'
 import { feedLabel, formatDelta, tone } from '../presentation'
 import { QuoteDetails } from './quote-details'
@@ -16,20 +16,20 @@ function RankRow({
 }: {
   live: boolean
   day?: string | null
-  quote: RankedQuote
+  quote: Rank
   rank: number
   watched: boolean
 }) {
   const detailsId = useId()
-  const view = useStockView(day, quote.symbol, quote)
-  const current = view?.quote ?? quote
+  const view = useStockView(day, quote.symbol)
+  const current = view?.quote
   return (
     <li className="rank-row" tabIndex={0} aria-describedby={detailsId}>
       <span className="neutral" aria-hidden="true">{rank}</span>
       <StockName symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
       <StockSparkline key={day} className="rank-chart" tradeDate={day} live={live} symbol={quote.symbol} name={quote.name} />
       <strong className={`rank-speed ${tone(quote.speed_pct)}`}>{formatDelta(quote.speed_pct, '%')}</strong>
-      <span className={`rank-change ${tone(current.change_pct)}`}>{formatDelta(current.change_pct, '%')}</span>
+      <span className={`rank-change ${tone(current?.change_pct)}`}>{formatDelta(current?.change_pct, '%')}</span>
       <QuoteDetails id={detailsId} className="rank-detail" quote={current} />
     </li>
   )
@@ -46,7 +46,7 @@ function RankGroup({
   day?: string | null
   title: string
   direction: 'positive' | 'negative'
-  rows?: RankedQuote[]
+  rows?: Rank[]
   state?: LoadState
   watchlist: WatchStock[]
 }) {

@@ -19,6 +19,7 @@ from eltdx.mac.enums import Category, SortOrder, SortType
 from ashboard.cache import PreviousTurnoverCache
 from ashboard.models import (
     Anomalies,
+    AnomalyPage,
     BreadthCounts,
     BreadthDistribution,
     Feed,
@@ -39,8 +40,8 @@ from ashboard.service import Collector
 from ashboard.sources.anomaly_charts import AnomalyCharts
 from ashboard.sources.anomaly_quotes import (
     EXCHANGES,
+    anomaly_stock_names,
     stock_quotes,
-    with_anomaly_quotes,
 )
 from ashboard.sources.clients import one_off_client, request, tdx_client
 from ashboard.sources.eastmoney import read_market_flow
@@ -374,7 +375,7 @@ class EltdxSource:
             return None
         if trade_date is not None and self._history.last_minute is None:
             return None
-        return MarketUpdate(rankings=ranking(self._mac["rankings"], now))
+        return ranking(self._mac["rankings"], now)
 
     def _anomalies(self) -> MarketUpdate | None:
         trade_date, _ = self._history.session_dates()
@@ -398,8 +399,10 @@ class EltdxSource:
         # MAC event rows carry a time but no date and may still end at yesterday's close.
         if events.feed.as_of and events.feed.as_of > now:
             return None
-        anomalies = with_anomaly_quotes(self._mainland["anomalies"], events, feed)
-        return MarketUpdate(anomalies=anomalies)
+        quotes = stock_quotes(
+            self._mainland["anomalies"], anomaly_stock_names(events), feed
+        )
+        return MarketUpdate(anomalies=events, stock_quotes=quotes)
 
     def read_stock_quotes(self, symbols: list[str]) -> list[Quote]:
         with tdx_client() as client:
@@ -425,19 +428,22 @@ class EltdxSource:
 
     def read_anomaly_history(
         self, trade_date: date, offsets: tuple[int, ...]
-    ) -> Anomalies | None:
+    ) -> AnomalyPage | None:
         with closing(MacClient(timeout=3)) as mac:
             page = request(
                 "anomaly history",
                 lambda: read_stock_history(mac, trade_date, offsets),
             )
-        if page is None or not page.items:
-            return page
+        if page is None:
+            return None
+        if not page.items:
+            return AnomalyPage(**dict(page))
         now = datetime.now(SHANGHAI)
         page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
         feed = market_feed(now, now)
         with one_off_client() as client:
-            return with_anomaly_quotes(client, page, feed)
+            quotes = stock_quotes(client, anomaly_stock_names(page), feed)
+        return AnomalyPage(**dict(page), stock_quotes=quotes)
 
     async def read_anomaly_chart(
         self, trade_date: date, symbol: str

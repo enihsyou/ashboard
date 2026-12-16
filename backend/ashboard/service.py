@@ -264,7 +264,7 @@ class MarketService:
             # Later collectors also belong to this session, including on weekends.
             self._session_confirmed |= update.trade_date is not MISSING
             self.revision += 1
-            self._changes.record(self.revision, accepted)
+            self._changes.record(self.revision, accepted, self.snapshot)
             self.updated.notify_all()
         if not self._cache_lock.locked() and (
             self._cache_written_at is None or monotonic() - self._cache_written_at >= 30
@@ -274,4 +274,4 @@ class MarketService:
     async def after(self, revision: int) -> tuple[int, MarketUpdate]:
         async with self.updated:
             await self.updated.wait_for(lambda: self.revision > revision)
-            return self.revision, self._changes.since(revision)
+            return self.revision, self._changes.since(revision, self.snapshot)

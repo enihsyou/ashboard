@@ -248,13 +248,15 @@ class MarketFeedTests(unittest.TestCase):
             MacQuoteField(1, "600001", "缺少涨速"),
             MacQuoteField(2, "920001", "北交所", {"speed_pct": 6.0}),
         ]
-        ranked = rank_quotes(rows, NOW, rising=True)
-        self.assertEqual(ranked[0].feed.as_of, NOW)
+        ranked, quotes = rank_quotes(rows, NOW, rising=True)
+        self.assertEqual(quotes["sh600000"].feed.as_of, NOW)
         self.assertEqual([(q.symbol, q.speed_pct) for q in ranked], [("sh600000", 1.5)])
-        self.assertIsNone(ranked[0].turnover_pct)
-        self.assertFalse(ranked[0].points)
+        self.assertIsNone(quotes["sh600000"].turnover_pct)
+        self.assertFalse(quotes["sh600000"].points)
         rows[0].fields["turnover"] = 4.388567
-        self.assertEqual(rank_quotes(rows, NOW, rising=True)[0].turnover_pct, 4.388567)
+        self.assertEqual(
+            rank_quotes(rows, NOW, rising=True)[1]["sh600000"].turnover_pct, 4.388567
+        )
 
     def test_index_funding_matches_symbols_even_for_partial_reordered_quotes(self):
         source = EltdxSource()

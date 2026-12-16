@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { speechLimit } from '../alert-engine'
-import type { Anomaly } from '../contract'
+import type { Anomaly, MarketSnapshot } from '../contract'
 import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
 import type { WatchStock } from '../stock-catalog'
@@ -19,6 +19,7 @@ const presets = [
 
 type Props = {
   events?: Anomaly[]
+  quotes?: MarketSnapshot['stock_quotes']
   stocks: WatchStock[]
   onSend: (item: Simulation) => void
 }
@@ -66,7 +67,7 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
 
 type Source = { fields: ReactNode; item?: Simulation; error?: string; onSelect?: () => void }
 
-function useRecentEvent(events: Anomaly[] = []) {
+function useRecentEvent(events: Anomaly[] = [], quotes?: Props['quotes']) {
   const [chosen, setChosen] = useState<Anomaly>()
   return (): Source => {
     const recent = events.filter(item => item.kind === 'stock').sort((a, b) => b.time.localeCompare(a.time))
@@ -79,7 +80,7 @@ function useRecentEvent(events: Anomaly[] = []) {
         {!real && <option value="">暂无个股异动</option>}
         {recent.map(row => <option key={row.id} value={row.id}>{row.time} · {row.name} · {row.label}</option>)}
       </select>,
-      item: real,
+      item: real && { ...real, changePct: quotes?.[real.symbol]?.change_pct },
       onSelect: () => setChosen(real),
     }
   }
@@ -101,7 +102,7 @@ function useWatchEvent(stocks: WatchStock[]) {
           {presets.map((row, index) => <option key={row.label} value={index}>{row.label}</option>)}
         </select>
       </>,
-      item: stock && { ...stock, ...presets[preset]!, quote: null },
+      item: stock && { ...stock, ...presets[preset]! },
     }
   }
 }
@@ -111,7 +112,7 @@ function useCustomEvent() {
   const [label, setLabel] = useState('快速拉升')
   const [direction, setDirection] = useState<Anomaly['direction']>('up')
   return (): Source => {
-    const item = { symbol: 'test', name: name.trim(), label: label.trim(), direction, quote: null }
+    const item = { symbol: 'test', name: name.trim(), label: label.trim(), direction }
     const tooLong = [...(item.name + '，' + item.label)].length > speechLimit
     return {
       fields: <>
@@ -130,11 +131,11 @@ function useCustomEvent() {
   }
 }
 
-function Simulator({ events, stocks, onSend }: Props) {
+function Simulator({ events, quotes, stocks, onSend }: Props) {
   const [mode, setMode] = useState<typeof modes[number]>(stocks.length ? '自选股' : '自定义')
   // Preserve each draft across switches, but build only the active source's options.
   const sources = {
-    真实异动: useRecentEvent(events),
+    真实异动: useRecentEvent(events, quotes),
     自选股: useWatchEvent(stocks),
     自定义: useCustomEvent(),
   }

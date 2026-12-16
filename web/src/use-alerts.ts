@@ -11,7 +11,7 @@ import type { WatchStock } from './stock-catalog'
 
 const toastLimit = 3
 
-export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction' | 'quote'>
+export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'> & { changePct?: number | null }
 export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[]) {
@@ -73,7 +73,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
       time: formatMarketTime(new Date().toISOString()),
     }
     setSample(item)
-    const notice = anomalyNotice(item)
+    const notice = anomalyNotice(item, source.changePct)
     notify([{ ...notice, tag: '测试' }], true)
   }
 

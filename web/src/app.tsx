@@ -166,7 +166,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onAlerts={() => setScope('*')}
           pip={review ? undefined : { stocks: watchlist, day: live?.trade_date, live: live?.phase === 'open' }}
           onTransfer={() => setTransferring(true)}
-          developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items}
+          developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items} quotes={events?.stock_quotes}
             onSimulateMarket={view.startSimulation} />}
           theme={theme}
           onThemeChange={setTheme}
@@ -200,7 +200,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     anomalies: unavailable.anomalies ?? (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
-        data={anomalies}
+        data={anomalies} quotes={events?.stock_quotes}
         key={replay ? 'replay' : 'live'}
         phase={events?.phase}
         onTogglePause={replay ? undefined : view.togglePause}

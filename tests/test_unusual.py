@@ -9,7 +9,7 @@ from eltdx.mac.models import UnusualItem
 
 from ashboard.models import Anomalies, Feed
 from ashboard.schedule import SHANGHAI
-from ashboard.sources.anomaly_quotes import with_anomaly_quotes
+from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
 from ashboard.sources.unusual import (
     EventWindow,
     MarketUnusualCmd,
@@ -36,10 +36,11 @@ class UnusualTests(unittest.TestCase):
                 total_hand=200_000,
             )
         ]
-        quoted = with_anomaly_quotes(client, page, Feed())
-        quote = quoted.model_dump()["items"][0]["quote"]
-        self.assertEqual(quote["amount"], 2e8)
-        self.assertIsNone(quote["turnover_pct"])
+        page.items.append(event)
+        quotes = stock_quotes(client, anomaly_stock_names(page), Feed())
+        self.assertEqual(list(quotes), [event.symbol])
+        self.assertEqual(quotes[event.symbol].amount, 2e8)
+        self.assertIsNone(quotes[event.symbol].turnover_pct)
 
     def test_decodes_multiple_event_types_in_one_response(self):
         cases = [

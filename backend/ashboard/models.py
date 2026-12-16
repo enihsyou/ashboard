@@ -171,14 +171,16 @@ class StockQuote(Quote):
     turnover_pct: float | None = None
 
 
-class RankedQuote(StockQuote):
+class Rank(ResponseModel):
+    symbol: str
+    name: str
     speed_pct: float
 
 
 class Rankings(ResponseModel):
     feed: Feed = Feed()
-    rising: list[RankedQuote] = []
-    falling: list[RankedQuote] = []
+    rising: list[Rank] = []
+    falling: list[Rank] = []
     rising_state: LoadState = "loading"
     falling_state: LoadState = "loading"
 
@@ -192,7 +194,6 @@ class Anomaly(ResponseModel):
     direction: Direction
     label: str
     value: str | None = None
-    quote: StockQuote | None = None
 
 
 class Anomalies(ResponseModel):
@@ -203,6 +204,10 @@ class Anomalies(ResponseModel):
         default_factory=list, exclude_if=lambda rows: not rows
     )
     history_cursor: str | None = None
+
+
+class AnomalyPage(Anomalies):
+    stock_quotes: dict[str, StockQuote] = {}
 
 
 class MarketSnapshot(ResponseModel):
@@ -216,6 +221,7 @@ class MarketSnapshot(ResponseModel):
     turnover: Turnover = Turnover()
     funding: Funding = Funding()
     index_funding: dict[str, IndexFunding] | None = None
+    stock_quotes: dict[str, StockQuote] = {}
     rankings: Rankings = Rankings()
     anomalies: Anomalies = Anomalies()
 
@@ -237,5 +243,6 @@ class MarketUpdate(BaseModel):
     turnover: Turnover | MISSING = MISSING
     funding: Funding | MISSING = MISSING
     index_funding: dict[str, IndexFunding] | None | MISSING = MISSING
+    stock_quotes: dict[str, StockQuote] = Field(default_factory=dict)
     rankings: Rankings | MISSING = MISSING
     anomalies: Anomalies | MISSING = MISSING

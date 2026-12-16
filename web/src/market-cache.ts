@@ -3,7 +3,7 @@ import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts
 import { startTiming } from './performance-sample.ts'
 
 const keys = {
-  snapshot: 'ashboard:snapshot:v1',
+  snapshot: 'ashboard:snapshot:v2',
   previousTurnover: 'ashboard:previous:v1',
 }
 type MarketCacheKind = keyof typeof keys

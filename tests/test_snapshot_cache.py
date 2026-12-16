@@ -9,6 +9,8 @@ from zoneinfo import ZoneInfo
 
 from ashboard.cache import SnapshotCache
 from ashboard.models import (
+    Anomalies,
+    Anomaly,
     BreadthCounts,
     BreadthPoint,
     Feed,
@@ -16,8 +18,9 @@ from ashboard.models import (
     MarketUpdate,
     PricePoint,
     Quote,
-    RankedQuote,
+    Rank,
     Rankings,
+    StockQuote,
 )
 from ashboard.service import MarketService
 
@@ -33,14 +36,72 @@ class EmptySource:
 
 
 class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def test_coalesced_stock_quotes_preserve_newer_price_and_ranking_turnover(
+        self,
+    ):
+        service = MarketService(EmptySource(), "test")
+        now = datetime.now(SHANGHAI)
+        symbol = "sh600000"
+        event = Anomaly(
+            id="a",
+            symbol=symbol,
+            name="测试",
+            time="10:00:00",
+            kind="stock",
+            direction="up",
+            label="急速拉升",
+        )
+        quote = StockQuote(
+            symbol=symbol,
+            name="测试",
+            market="沪",
+            currency="CNY",
+            feed=Feed(as_of=now),
+            price=12,
+        )
+        await service._publish(
+            MarketUpdate(
+                trade_date=now.date().isoformat(),
+                anomalies=Anomalies(
+                    items=[event, event.model_copy(update={"id": "b"})]
+                ),
+                stock_quotes={symbol: quote},
+            )
+        )
+        older = quote.model_copy(
+            update={
+                "price": 11,
+                "turnover_pct": 4.2,
+                "feed": Feed(as_of=now - timedelta(seconds=1)),
+            }
+        )
+        rank = Rank(symbol=symbol, name="测试", speed_pct=1)
+        await service._publish(
+            MarketUpdate(rankings=Rankings(rising=[rank]), stock_quotes={symbol: older})
+        )
+        revision, update = await service.after(0)
+        self.assertEqual(list(update.stock_quotes), [symbol])
+        self.assertEqual(update.stock_quotes[symbol].price, 12)
+        self.assertEqual(update.stock_quotes[symbol].turnover_pct, 4.2)
+        self.assertEqual(update.stock_quotes, service.snapshot.stock_quotes)
+        data = update.model_dump()
+        self.assertNotIn("quote", data["anomalies"]["items"][0])
+        self.assertNotIn("price", data["rankings"]["rising"][0])
+        await service._publish(MarketUpdate(anomalies=Anomalies()))
+        self.assertEqual((await service.after(revision))[1].stock_quotes, {})
+        self.assertIn(symbol, service.snapshot.stock_quotes)
+        await service._publish(
+            MarketUpdate(trade_date=(now.date() + timedelta(days=1)).isoformat())
+        )
+        self.assertEqual(service.snapshot.stock_quotes, {})
+        await service.close()
+
     async def test_rankings_keep_full_sides_on_restart_until_replaced_or_next_day(self):
         day = datetime.now(SHANGHAI).date()
         rows = [
-            RankedQuote(
+            Rank(
                 symbol=f"sh{i:06}",
                 name=str(i),
-                market="沪",
-                currency="CNY",
                 speed_pct=5 - i,
             )
             for i in range(10)

@@ -16,6 +16,15 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate
   } = update
   const next = { ...snapshot, ...fields }
 
+  if (update.stock_quotes) {
+    const symbols = new Set([...next.rankings.rising, ...next.rankings.falling, ...next.anomalies.items].map(row => row.symbol))
+    next.stock_quotes = {}
+    for (const symbol of symbols) {
+      const quote = update.stock_quotes[symbol] ?? snapshot.stock_quotes[symbol]
+      if (quote) next.stock_quotes[symbol] = quote
+    }
+  }
+
   if (index_charts?.length || index_quotes?.length || hong_kong) {
     const indexes = new Map(snapshot.indexes.map((quote) => [quote.symbol, quote]))
     // The server already filtered failures. A coalesced update can skip a chart reset.

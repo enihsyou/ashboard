@@ -38,25 +38,3 @@ def stock_quotes(
                 amount=row.amount if isfinite(row.amount) else None,
             )
     return quotes
-
-
-def with_anomaly_quotes(
-    client: TdxClient,
-    anomalies: Anomalies,
-    feed: Feed,
-) -> Anomalies:
-    names = anomaly_stock_names(anomalies)
-    if not names:
-        return anomalies
-
-    quotes = stock_quotes(client, names, feed)
-    return anomalies.model_copy(
-        update={
-            "items": [
-                item.model_copy(update={"quote": quotes[item.symbol]})
-                if item.kind == "stock" and item.symbol in quotes
-                else item
-                for item in anomalies.items
-            ]
-        }
-    )

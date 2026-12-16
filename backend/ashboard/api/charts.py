@@ -14,7 +14,7 @@ from ashboard.intraday import (
     with_cursor,
 )
 from ashboard.models import (
-    Anomalies,
+    AnomalyPage,
     BreadthDistribution,
     BreadthIntraday,
     Candle,
@@ -136,7 +136,7 @@ async def market_chart(
 @router.get("/anomalies/{trade_date}/history")
 async def anomaly_history(
     trade_date: date, before: str = Query(pattern=r"^[0-9]{1,5},[0-9]{1,5}$")
-) -> Anomalies:
+) -> AnomalyPage:
     offsets = tuple(map(int, before.split(",")))
     if any(offset > MAX_OFFSET + 1 for offset in offsets):
         raise HTTPException(status_code=422)

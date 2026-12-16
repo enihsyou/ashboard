@@ -2,7 +2,14 @@ from datetime import date
 
 from pydantic import MISSING
 
-from ashboard.models import Breadth, Feed, MarketSnapshot, MarketUpdate, Quote
+from ashboard.models import (
+    Breadth,
+    Feed,
+    MarketSnapshot,
+    MarketUpdate,
+    Quote,
+    StockQuote,
+)
 
 
 def _from_session(feed: Feed | None, session: date) -> bool:
@@ -70,6 +77,37 @@ def _merge_breadth(current: Breadth, update: MarketUpdate) -> Breadth:
     return current.model_copy(update=changed) if changed else current
 
 
+def _merge_stocks(
+    snapshot: MarketSnapshot, update: MarketUpdate
+) -> dict[str, StockQuote]:
+    rankings = snapshot.rankings if update.rankings is MISSING else update.rankings
+    anomalies = snapshot.anomalies if update.anomalies is MISSING else update.anomalies
+    symbols = {row.symbol for row in (*rankings.rising, *rankings.falling)}
+    symbols.update(item.symbol for item in anomalies.items if item.kind == "stock")
+    quotes = {}
+    for symbol in symbols:
+        old = snapshot.stock_quotes.get(symbol)
+        new = update.stock_quotes.get(symbol)
+        if not old or not new:
+            if quote := new or old:
+                quotes[symbol] = quote
+            continue
+        # The two collectors finish independently. Only the MAC ranking has turnover.
+        latest = (
+            old
+            if old.feed.as_of
+            and (not new.feed.as_of or old.feed.as_of > new.feed.as_of)
+            else new
+        )
+        turnover = old.turnover_pct if update.rankings is MISSING else new.turnover_pct
+        quotes[symbol] = (
+            latest
+            if latest.turnover_pct == turnover
+            else latest.model_copy(update={"turnover_pct": turnover})
+        )
+    return quotes
+
+
 def merge_update(
     snapshot: MarketSnapshot, update: MarketUpdate, index_order: tuple[str, ...]
 ) -> tuple[MarketSnapshot, MarketUpdate]:
@@ -94,6 +132,7 @@ def merge_update(
         changed_session: dict[str, object] = {
             "indexes": indexes,
             "index_funding": None,
+            "stock_quotes": {},
         }
         for field in ("breadth", "turnover", "funding", "rankings"):
             section = getattr(snapshot, field)
@@ -123,6 +162,22 @@ def merge_update(
             )
     fields = update.model_fields_set & MarketSnapshot.model_fields.keys()
     changed = {field: getattr(update, field) for field in fields}
+    if (
+        update.rankings is not MISSING
+        or update.anomalies is not MISSING
+        or update.stock_quotes
+    ):
+        quotes = _merge_stocks(snapshot, update)
+        changed["stock_quotes"] = quotes
+        update = update.model_copy(
+            update={
+                "stock_quotes": {
+                    key: quote
+                    for key, quote in quotes.items()
+                    if snapshot.stock_quotes.get(key) is not quote
+                }
+            }
+        )
     if update.index_quotes or update.index_charts or update.hong_kong is not MISSING:
         changed["indexes"], update = _merge_indexes(snapshot, update, index_order)
     breadth = _merge_breadth(snapshot.breadth, update)

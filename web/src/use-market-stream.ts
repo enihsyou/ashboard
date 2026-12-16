@@ -4,6 +4,7 @@ import { subscribeMarket, type Connection } from './market-stream'
 import { applyChart, chartSymbols, fetchIntraday, type Intraday } from './intraday'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { mergeMarketUpdate } from './merge-market-update'
+import { receiveStockQuotes } from './stock-series'
 import { measureWork } from './performance-sample'
 
 export function useMarketStream(enabled: boolean) {
@@ -13,6 +14,7 @@ export function useMarketStream(enabled: boolean) {
 
   useEffect(() => {
     if (!enabled) return
+    if (initial?.trade_date) receiveStockQuotes(initial.trade_date, initial.stock_quotes)
     let streamSnapshot = initial
     const charts = new Map<string, AbortController>()
     const baselines = new Map<string, Intraday>()
@@ -39,6 +41,8 @@ export function useMarketStream(enabled: boolean) {
         for (const controller of charts.values()) controller.abort()
         baselines.clear()
       }
+      const quotes = update ? update.stock_quotes : next.stock_quotes
+      if (day && quotes) receiveStockQuotes(day, quotes)
       const symbols = chartSymbols(next, update)
       // Keep same-day lines visible while their replacement is in flight.
       if (day && previous?.trade_date === day && symbols.length) {

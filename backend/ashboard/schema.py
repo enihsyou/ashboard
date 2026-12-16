@@ -3,6 +3,7 @@
 import json
 
 from ashboard.models import (
+    AnomalyPage,
     BreadthDistribution,
     BreadthIntraday,
     Candle,
@@ -17,6 +18,7 @@ from ashboard.models import (
 def openapi_schema() -> dict:
     schemas = {}
     for model in (
+        AnomalyPage,
         MarketSnapshot,
         MarketUpdate,
         Candle,

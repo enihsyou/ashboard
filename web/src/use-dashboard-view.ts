@@ -3,6 +3,7 @@ import type { Rule } from './alert-engine'
 import type { MarketSnapshot } from './contract'
 import type { EtfData, EtfOverlay } from './etf'
 import { canReplay, replayEtfs, replaySnapshot, replayTimes } from './replay'
+import { replayStocks } from './stock-series'
 import { createSimulation } from './simulated-market'
 import type { useMarketStream } from './use-market-stream'
 
@@ -46,7 +47,7 @@ export function useDashboardView(stream: Stream, review: MarketSnapshot | undefi
     startSimulation: review || frozen ? undefined : () => simulate(createSimulation(beijingDate.format(), live)),
     startReplay: !frozen && live?.trade_date === beijingDate.format() && canReplay(live) ? () => {
       seek(0)
-      setView({ kind: 'replay', source: live, times: replayTimes(live), data: funds.data ?? {} })
+      setView({ kind: 'replay', source: { ...live, stock_quotes: replayStocks(live) }, times: replayTimes(live), data: funds.data ?? {} })
     } : undefined,
   }
 }

@@ -56,8 +56,7 @@ function shortSpeech(name: string, symbol: string, event: string) {
   return [...(code + event)].length <= speechLimit ? code + event : code + '，出现异动'
 }
 
-export function anomalyNotice(item: Anomaly): Notice {
-  const pct = item.quote?.change_pct
+export function anomalyNotice(item: Anomaly, pct?: number | null): Notice {
   const name = item.name || item.symbol.slice(2)
   return {
     anomaly: true, name, stockSymbol: item.symbol === 'test' ? undefined : item.symbol,
@@ -262,7 +261,7 @@ export class AlertEngine {
 
   evaluate(rules: Rule[], watchlist: WatchStock[], snapshot: MarketSnapshot, quotes: Quote[],
     history?: ReadonlyMap<string, Quote['points']>, hidden: readonly string[] = []): Notice[] {
-    const { trade_date: date, anomalies } = snapshot
+    const { trade_date: date } = snapshot
     if (!date || snapshot.phase !== 'open' || date !== this.date) {
       this.resetSession(snapshot, rules)
     }
@@ -271,7 +270,7 @@ export class AlertEngine {
     const now = Date.parse(snapshot.generated_at)
     const names = new Map(watchlist.map(stock => [stock.symbol, stock.name]))
     const notices: TimedNotice[] = []
-    this.collectAnomalies(anomalies, date, now, rules, names, hidden, notices)
+    this.collectAnomalies(snapshot, date, now, rules, names, hidden, notices)
 
     const prices = new Map(snapshot.indexes.map(quote => [quote.symbol, quote]))
     for (const quote of quotes) if (names.has(quote.symbol)) prices.set(quote.symbol, quote)
@@ -306,7 +305,7 @@ export class AlertEngine {
     this.previous = undefined
   }
 
-  private collectAnomalies(anomalies: MarketSnapshot['anomalies'], date: string, now: number,
+  private collectAnomalies({ anomalies, stock_quotes }: MarketSnapshot, date: string, now: number,
     rules: Rule[], names: Map<string, string>, hidden: readonly string[], notices: TimedNotice[]) {
     if (anomalies === this.previous || anomalies.trade_date !== date ||
         (anomalies.feed.status !== 'live' && anomalies.feed.status !== 'partial')) return
@@ -328,7 +327,7 @@ export class AlertEngine {
           rule?.enabled === false || hidden.includes(type) || rule?.excludedTypes?.includes(type)) continue
       const at = Date.parse(`${date}T${item.time}+08:00`)
       if (now - at > minute) continue
-      notices.push({ at, notice: anomalyNotice({ ...item, name }) })
+      notices.push({ at, notice: anomalyNotice({ ...item, name }, stock_quotes[item.symbol]?.change_pct) })
     }
     this.previous = anomalies
   }

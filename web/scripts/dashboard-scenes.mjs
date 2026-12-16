@@ -42,7 +42,8 @@ async function showAlert(page, node) {
         reject(new Error('无法读取行情快照'))
       }
     })
-    return snapshot.anomalies.items.find(row => row.kind === 'stock' && row.name && row.quote?.change_pct != null)
+    const event = snapshot.anomalies.items.find(row => row.kind === 'stock' && row.name && snapshot.stock_quotes[row.symbol]?.change_pct != null)
+    return event && { event, changePct: snapshot.stock_quotes[event.symbol].change_pct }
   })
   if (!item) throw new Error('没有带报价的真实个股异动，无法生成报警预览')
   const renderer = fileURLToPath(new URL('./render-alert.mjs', import.meta.url))

@@ -55,3 +55,12 @@ test('out-of-order updates preserve dashboard order and keep unlisted indexes la
   const next = mergeMarketUpdate(first, { index_quotes: [rows[2], rows[0], rows[1]] })
   assert.deepEqual(next.indexes, rows)
 })
+
+test('public stock deltas retain other ranked symbols and drop departed anomalies', () => {
+  const previous = { ...snapshot, rankings: { rising: [{ symbol: 'a' }], falling: [] },
+    stock_quotes: { a: { price: 10 }, b: { price: 20 } } }
+  const next = mergeMarketUpdate(previous, { anomalies: { items: [{ symbol: 'c' }, { symbol: 'c' }] },
+    stock_quotes: { c: { price: 30 } } })
+  assert.deepEqual(next.stock_quotes, { a: { price: 10 }, c: { price: 30 } })
+  assert.equal(previous.stock_quotes.b.price, 20)
+})

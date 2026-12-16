@@ -32,9 +32,7 @@ def _restore(snapshot: MarketSnapshot) -> MarketSnapshot:
     for quote in (
         *snapshot.indexes,
         *snapshot.apac,
-        *snapshot.rankings.rising,
-        *snapshot.rankings.falling,
-        *(item.quote for item in snapshot.anomalies.items if item.quote),
+        *snapshot.stock_quotes.values(),
     ):
         _mark_delayed(quote.feed)
         _mark_delayed(quote.chart_feed)

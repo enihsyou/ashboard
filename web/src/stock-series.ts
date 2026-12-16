@@ -1,5 +1,5 @@
 import { beijingTime, minuteOfDay } from './charts/geometry.ts'
-import type { PriceIntraday, PricePoint, Quote, StockQuote } from './contract'
+import type { AnomalyPage, MarketSnapshot, PriceIntraday, PricePoint, Quote, StockQuote } from './contract'
 import { measureWork } from './performance-sample.ts'
 import { openApiStream, recordCacheLookup } from './diagnostics.ts'
 import { fetchJson } from './fetch-json.ts'
@@ -35,6 +35,23 @@ export function stockSeries(day: string, symbol: string) {
     pool.set(symbol, entry)
   }
   return entry
+}
+
+export function receiveStockQuotes(day: string, quotes: MarketSnapshot['stock_quotes']) {
+  selectDay(day)
+  for (const quote of Object.values(quotes)) stockSeries(day, quote.symbol).receive(quote)
+}
+
+export async function fetchAnomalyPage(day: string, cursor: string) {
+  const page = await fetchJson<AnomalyPage>(`/api/anomalies/${day}/history?before=${encodeURIComponent(cursor)}`)
+  if (page.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
+  receiveStockQuotes(day, page.stock_quotes)
+  return page
+}
+
+export function replayStocks(snapshot: MarketSnapshot) {
+  return Object.fromEntries(Object.entries(snapshot.stock_quotes).map(([symbol, quote]) =>
+    [symbol, { ...quote, points: session === snapshot.trade_date ? pool.get(symbol)?.officialPoints ?? [] : [] }]))
 }
 
 function syncStream() {
@@ -91,7 +108,7 @@ class StockSeries {
   readonly symbol: string
   private chart?: PriceIntraday
   private details?: StockQuote
-  private quoteVersion?: number
+  private tick?: { version: number; quote: Quote }
   view: StockView
   loadingQuote = false
   private tail: PricePoint[] = []
@@ -113,7 +130,7 @@ class StockSeries {
 
   // Snapshot prices are display-only. Only stream ticks may advance an alert baseline.
   get liveQuote() {
-    return this.quoteVersion === streamVersion ? this.view.quote : undefined
+    return this.tick?.version === streamVersion ? this.tick.quote : undefined
   }
 
   subscribe(mode: 'live' | 'once' | 'passive', listener: Listener) {
@@ -173,7 +190,7 @@ class StockSeries {
 
   private mergeSnapshot(quote: StockQuote) {
     const previous = this.details?.feed.as_of
-    if (!previous || (quote.feed.as_of && quote.feed.as_of > previous)) this.details = quote
+    if (!previous || (quote.feed.as_of && quote.feed.as_of >= previous)) this.details = quote
     return this.details === quote
   }
 
@@ -182,12 +199,17 @@ class StockSeries {
     const updated = 'amount' in quote && this.mergeSnapshot(quote)
     const state = this.chart ? 'ready' : this.view.state
     const stamp = quote.feed?.as_of
+    // Display snapshots and personalized alert ticks have independent clocks.
+    const previousTick = this.liveQuote?.feed?.as_of
+    if (live) {
+      if (previousTick && (!stamp || stamp <= previousTick)) return false
+      this.tick = { version: streamVersion, quote }
+    }
     const prior = this.view.quote?.feed?.as_of
     if (prior && (!stamp || stamp <= prior)) {
       if (updated) this.publish(this.view.quote, state)
-      return false
+      return live
     }
-    this.quoteVersion = live ? streamVersion : undefined
     const clock = stamp?.slice(11, 16)
     const trading = clock && ((clock >= '09:30' && clock < '11:30') || (clock >= '13:00' && clock < '15:00'))
     if (stamp?.startsWith(this.day) && clock && trading && quote.price != null) {

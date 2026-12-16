@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stockSeries, loadQuotes, subscribeQuotes } from '../src/stock-series.ts'
+import { stockSeries, loadQuotes, subscribeQuotes, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -182,11 +182,32 @@ test('a visible ranking without chart metadata shares a dated request and keeps 
   assert.deepEqual(await series.read(), chart.points)
   assert.deepEqual(urls, [`/api/intraday/${symbol}?date=${day}`])
   series.receive({ ...quote('10:00:05', 13), points: [], amount: 600, turnover_pct: 3 })
-  assert.equal(series.liveQuote, undefined)
+  assert.equal(series.liveQuote.price, 12)
+  assert.equal(series.receive(quote('10:00:04', 12.5), true), true)
+  assert.equal(series.liveQuote.price, 12.5)
+  assert.equal(series.view.quote.price, 13)
   series.receive(quote('10:00:06', 14), true)
   assert.equal(series.liveQuote.price, 14)
   assert.equal(views.at(-1).quote.amount, 600)
   assert.equal(views.at(-1).quote.turnover_pct, 3)
   assert.deepEqual(views.at(-1).points.map(p => p.price), [10, 14])
   stop()
+})
+
+test('public and paged quotes share display data without creating alert ticks or changing the session', async t => {
+  const snapshot = { trade_date: day, stock_quotes: { [symbol]: quote('10:00:01', 10) } }
+  const page = { trade_date: day, stock_quotes: { [symbol]: quote('10:00:02', 11) } }
+  const { series } = setup(t, [page, chart, page])
+  receiveStockQuotes(day, snapshot.stock_quotes)
+  assert.equal(series.view.quote.price, 10)
+  await fetchAnomalyPage(day, '1,2')
+  assert.equal(series.view.quote.price, 11)
+  assert.equal(series.liveQuote, undefined)
+  await series.read()
+  assert.deepEqual(replayStocks(snapshot)[symbol].points, chart.points)
+  const pending = fetchAnomalyPage(day, '2,3')
+  const next = stockSeries('2026-12-17', symbol)
+  await assert.rejects(pending, /session/)
+  assert.equal(stockSeries('2026-12-17', symbol), next)
+  assert.equal(next.view.quote, undefined)
 })

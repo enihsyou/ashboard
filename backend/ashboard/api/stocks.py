@@ -130,16 +130,10 @@ async def stock_chart(
     require_session(trade_date)
     points = available(await source.read_anomaly_chart(trade_date, symbol))
     response.headers["Cache-Control"] = "no-store"
-    anomalies = market.snapshot.anomalies
-    previous_close = None
-    if anomalies.trade_date == trade_date.isoformat():
-        for item in anomalies.items:
-            if item.symbol == symbol and item.quote:
-                previous_close = item.quote.previous_close
-                break
+    quote = market.snapshot.stock_quotes.get(symbol)
     return PriceIntraday(
         symbol=symbol,
         trade_date=trade_date,
         points=points,
-        previous_close=previous_close,
+        previous_close=quote.previous_close if quote else None,
     )
