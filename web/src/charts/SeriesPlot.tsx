@@ -62,11 +62,10 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
     const fitBackground = () => measureWork("图表极值标签布局", () => {
       const bounds = number.getBBox();
       const horizontalPadding = 1.5;
-      const verticalPadding = 0.5;
       rect.setAttribute("x", String(bounds.x - horizontalPadding));
-      rect.setAttribute("y", String(bounds.y - verticalPadding));
+      rect.setAttribute("y", String(bounds.y));
       rect.setAttribute("width", String(bounds.width + 2 * horizontalPadding));
-      rect.setAttribute("height", String(bounds.height + 2 * verticalPadding));
+      rect.setAttribute("height", String(bounds.height));
     });
     fitBackground();
     document.fonts.addEventListener("loadingdone", fitBackground);
@@ -94,24 +93,24 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   const style = plotPresets[props.preset];
   const lines = series.map((item) => ({ item, values: points.map(item.value) }));
   const samples = lines.flatMap(({ values }) => values).filter((value) => value !== null);
+  const marked = lines.find(({ item }) => item.showExtrema);
+  const values = marked?.values.filter((value) => value !== null);
+  const extrema = marked && values?.length
+    ? [...new Set([Math.max(...values), Math.min(...values)])]
+    : [];
   const barValues = baselineBars ? points.map((point) => baselineBars(point) ?? 0) : [];
   const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
   const {
     top, left, className, formatChange, right, bottom, plotEnd, xPosition, x, y, ticks, dividers, gridValues,
     barZero, barWidth, barScale, stripHeight, volumeScale,
   } = plotFrame({
-    axis, style, width, height, samples, reference, barValues, bottomValues,
+    axis, style, width, height, samples, extrema, reference, barValues, bottomValues,
     formatChange: props.formatChange,
   });
-  const marked = lines.find(({ item }) => item.showExtrema);
-  const values = marked?.values.filter((value) => value !== null);
-  const extrema = marked && values?.length
-    ? [...new Set([Math.max(...values), Math.min(...values)])].map((value) => ({
-        value, start: x(marked.values.indexOf(value)),
-      }))
-    : [];
   const extremeLabels = placeExtrema(
-    extrema.map(point => ({ ...point, level: y(point.value), text: format(point.value) })),
+    extrema.map(value => ({
+      value, start: x(marked!.values.indexOf(value)), level: y(value), text: format(value),
+    })),
     lines, x, y, left, right, plotEnd,
   );
   const viewportReady = width > minViewportSize && height > minViewportSize;
@@ -152,7 +151,9 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
             width={barWidth} height={barHeight} />
         );
       })}
-      {extremeLabels.map(({ value, start, level, inner, end, labelY }) => (
+      {extremeLabels.map(({ value, start, level, inner, end, labelY }) => level === labelY ? (
+        <line key={value} className="charts-reference charts-baseline" x1={start} x2={end} y1={level} y2={level} />
+      ) : (
         <polyline key={value} className="charts-reference charts-baseline"
           points={`${start},${level} ${inner},${level} ${inner},${labelY} ${end},${labelY}`} />
       ))}

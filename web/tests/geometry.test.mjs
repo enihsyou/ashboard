@@ -121,3 +121,12 @@ test('crowded extrema keep their labels separate even when both prefer the same 
   assert.deepEqual(labels.map(label => label.level), [50, 54])
   assert.ok(labels[1].labelY - labels[0].labelY >= 18)
 })
+
+test('nearby extrema can share a row on opposite edges without a bend', () => {
+  const labels = placeExtrema([
+    { value: 2, text: '2', start: 130, level: 86 },
+    { value: 1, text: '1', start: 140, level: 90 },
+  ], [{ values: [86, 90] }], i => 130 + i * 10, v => v, 0, 300, 100)
+  assert.deepEqual(labels.map(label => label.labelY), [86, 90])
+  assert.deepEqual(labels.map(label => label.end), [300, 0])
+})

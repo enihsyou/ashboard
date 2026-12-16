@@ -167,3 +167,24 @@ test('mixed turnover percentages use both extremes without forcing symmetry', ()
   const plot = frame('full', { samples: [-5, 2], barValues: [-500, 200] })
   assert.deepEqual(plot.gridValues, [2.16, 0, -5.4])
 })
+
+test('turnover labels fit at both edges without adding padding to tall charts', () => {
+  const samples = [-7.51, 9.96]
+  for (const height of [100, 160, 200, 260, 320]) {
+    const options = { height, samples, barValues: [-100, 120] }
+    const plot = frame('full', { ...options, extrema: samples })
+    assert.ok(plot.y(9.96) >= 9 - 1e-9)
+    assert.ok(plot.bottom - plot.y(-7.51) >= 9 - 1e-9)
+    if (height === 320) assert.deepEqual(plot.gridValues, frame('full', options).gridValues)
+  }
+})
+
+test('extra label space keeps one-sided bars inside the frame', () => {
+  for (const sign of [-1, 1]) {
+    const samples = [sign * 800, sign * 100]
+    const plot = frame('full', { samples, extrema: samples, barValues: [-sign * 100] })
+    const end = plot.barZero + sign * 100 * plot.barScale
+    assert.ok(end >= plot.top && end <= plot.bottom)
+    assert.equal(plot.barScale * 100, 0.33 * plot.bottom)
+  }
+})

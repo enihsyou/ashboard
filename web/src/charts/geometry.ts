@@ -126,10 +126,10 @@ interface Extremum {
 }
 
 const labelRowHeight = 18;
-const labelEdgeInset = labelRowHeight / 2;
+export const labelEdgeInset = labelRowHeight / 2;
 const labelWidthPadding = 10;
 const estimatedCharWidth = 8;
-const labelCurveClearance = 12;
+const labelCurveClearance = labelEdgeInset + 3;
 
 export function placeExtrema(
   extrema: Extremum[],
@@ -138,34 +138,21 @@ export function placeExtrema(
   y: (value: number) => number,
   left: number, right: number, height: number,
 ) {
-  const labels: (Extremum & { end: number; inner: number; toRight: boolean; labelY: number })[] = [];
-  for (const [index, point] of extrema.entries()) {
-    // Include padding for the 12px label and the series marker.
+  if (!extrema.length) return [];
+  const candidates = extrema.map((point, index) => {
     const width = labelWidthPadding + point.text.replace(/[^\x20-\x7e]/g, "00").length * estimatedCharWidth;
     const preferred = point.start < (left + right) / 2;
-    // Reserve a row below the high so the low never has to sit above it at the bottom edge.
-    const high = index === 0;
-    const limit = height - labelEdgeInset - (high && extrema.length > 1 ? labelRowHeight : 0);
-    const level = Math.max(labelEdgeInset, Math.min(limit, point.level));
-    const step = high ? -labelRowHeight : labelRowHeight;
-    const edge = (toRight: boolean) => {
-      const end = toRight ? right : left;
-      return { end, inner: end + (toRight ? -width : width), toRight };
-    };
-    const sides = [edge(preferred), edge(!preferred)] as const;
-    const other = labels[0];
-    let chosen: typeof labels[number] | undefined;
-    search: for (const offset of [0, step, -step, 2 * step, -2 * step]) {
-      const labelY = Math.min(limit, level + offset);
-      if (labelY < labelEdgeInset) continue;
-      for (const side of sides) {
-        const { inner, toRight } = side;
-        if (inner < left || inner > right) continue;
-        if (other && labelY < other.labelY + labelRowHeight &&
-          (toRight === other.toRight || width + Math.abs(other.end - other.inner) > right - left)) continue;
-        // A label may cover the curve as a last resort, but never another label.
+    const step = index === 0 ? -labelRowHeight : labelRowHeight;
+    const options = [];
+    for (const offset of [0, step, -step, 2 * step, -2 * step]) {
+      const labelY = point.level + offset;
+      if (labelY < labelEdgeInset - 1e-6 || labelY > height - labelEdgeInset + 1e-6) continue;
+      for (const toRight of [preferred, !preferred]) {
+        const end = toRight ? right : left;
+        const inner = end + (toRight ? -width : width);
         // Include segments that cross the label even when both endpoints lie outside it.
-        const blocked = lines.some(({ values }) => values.some((value, i) => {
+        let collision: boolean | undefined;
+        const blocked = () => collision ??= lines.some(({ values }) => values.some((value, i) => {
           if (value === null) return false;
           const previous = values[i - 1];
           const from = previous == null ? i : i - 1;
@@ -174,13 +161,35 @@ export function placeExtrema(
           const b = y(value);
           return Math.min(a, b) <= labelY + labelCurveClearance && Math.max(a, b) >= labelY - labelCurveClearance;
         }));
-        if (!chosen || !blocked) chosen = { ...point, ...side, labelY };
-        if (!blocked) break search;
+        options.push({ ...point, end, inner, toRight, labelY, width, blocked });
       }
     }
-    labels.push(chosen ?? { ...point, ...sides[0], labelY: other ? Math.max(level, other.labelY + labelRowHeight) : level });
+    return options;
+  });
+
+  // Try both horizontal edges together before moving either label off its line.
+  const [high, low] = candidates;
+  if (!high?.length) return [];
+  if (!low?.length) return [high.find(option => !option.blocked()) ?? high[0]!];
+  let fallback;
+  let fewestOverlaps = Infinity;
+  for (const bends of [0, 1, 2]) {
+    for (const a of high) {
+      for (const b of low) {
+        if (Number(a.labelY !== a.level) + Number(b.labelY !== b.level) !== bends) continue;
+        if (b.labelY < a.labelY) continue;
+        if (b.labelY < a.labelY + labelRowHeight &&
+          (a.toRight === b.toRight || a.width + b.width > right - left)) continue;
+        const overlaps = Number(a.blocked()) + Number(b.blocked());
+        if (!overlaps) return [a, b];
+        if (overlaps < fewestOverlaps) {
+          fallback = [a, b];
+          fewestOverlaps = overlaps;
+        }
+      }
+    }
   }
-  return labels;
+  return fallback ?? [high[0]!, low[0]!];
 }
 
 const defaultDomainPadding = 0.08;

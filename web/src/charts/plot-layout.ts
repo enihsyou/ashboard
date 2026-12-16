@@ -1,6 +1,6 @@
 import type { PlotStyle } from "./plot-presets.ts";
 import {
-  beijingTime, chartDomain, marketTimeLayout, timePositions, tradingSessions,
+  beijingTime, chartDomain, labelEdgeInset, marketTimeLayout, timePositions, tradingSessions,
   type MarketTimeAxis, type TimedPoint, type TradingSession,
 } from "./geometry.ts";
 
@@ -89,6 +89,7 @@ interface FrameInput {
   width: number;
   height: number;
   samples: number[];
+  extrema?: number[];
   reference?: number;
   barValues: number[];
   bottomValues: (number | null)[];
@@ -97,7 +98,7 @@ interface FrameInput {
 const defaultInsets = { top: 0, left: 2, right: 3 };
 
 export function plotFrame({
-  axis, style, width, height, samples, reference, barValues, bottomValues, formatChange,
+  axis, style, width, height, samples, extrema = [], reference, barValues, bottomValues, formatChange,
 }: FrameInput) {
   let { timeAxis, className } = style;
   if (timeAxis?.marketOnly && !axis.timed) timeAxis = undefined;
@@ -124,9 +125,21 @@ export function plotFrame({
   const negative = -Math.min(0, ...barValues);
   const peak = Math.max(positive, negative);
   const barRatio = peak ? maxBarHeightRatio / peak : 0;
-  const [low, high] = plotDomain(samples, reference, peak ? {
+  let [low, high] = plotDomain(samples, reference, peak ? {
     above: positive * barRatio, below: negative * barRatio,
   } : undefined);
+  // Expand around the midpoint so the baseline can only move toward the center.
+  // This preserves the space already reserved for bars on either side.
+  const dataHeight = bottom - top - 2 * labelEdgeInset;
+  if (extrema.length && dataHeight > 0) {
+    const center = (high + low) / 2;
+    const radius = Math.max(...extrema.map(value => Math.abs(value - center)));
+    const extra = radius * (bottom - top) / dataHeight - (high - low) / 2;
+    if (extra > 0) {
+      low -= extra;
+      high += extra;
+    }
+  }
   const y = (value: number) => top + (high - value) / (high - low) * (bottom - top);
 
   const barZero = reference !== undefined && peak > 0 ? y(reference) : undefined;
