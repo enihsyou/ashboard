@@ -39,49 +39,6 @@
   box-sizing: border-box;
 }
 
-@property --scroll-color {
-  syntax: '<color>';
-  inherits: true;
-  initial-value: transparent;
-}
-
-@media (forced-colors: none) {
-  /* Only the thumb should inherit the animated color of its scroll container. */
-  * { --scroll-color: transparent; }
-
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  ::-webkit-scrollbar-track,
-  ::-webkit-scrollbar-corner {
-    background: transparent;
-  }
-
-  ::-webkit-scrollbar-thumb {
-    border: 2px solid transparent;
-    border-radius: 10px;
-    background: var(--scroll-color) padding-box;
-  }
-
-  ::-webkit-scrollbar-thumb:hover {
-    background-color: var(--muted);
-  }
-
-  ::-webkit-scrollbar-thumb:active {
-    background-color: var(--accent);
-  }
-
-  /* Non-auto standard properties override the custom thumb in Chromium. */
-  @supports not selector(::-webkit-scrollbar) {
-    * {
-      scrollbar-width: thin;
-      scrollbar-color: var(--scroll-color) transparent;
-    }
-  }
-}
-
 .clock-time,
 .shanghai-funding,
 .breadth-summary,

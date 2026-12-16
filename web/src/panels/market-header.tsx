@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { HelpIcon } from '../HelpIcon'
@@ -181,6 +182,7 @@ export function MarketHeader({
             </a>
           </div>
         </div>
+        <OverlayScrollbar />
       </div>
       <div id="media-options" className="clock-media-panel" hidden={!open || !media}>
         <button type="button" className="clock-media-back" onClick={() => setMedia(false)}>‹ 返回看板设置</button>
@@ -199,6 +201,7 @@ export function MarketHeader({
           </label>
         </div>
         {pip && <WatchPip {...pip} theme={theme} open={open && media} onStart={() => setOpen(false)} />}
+        <OverlayScrollbar />
       </div>
       {help && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={() => setHelp(false)}
         onAlerts={onAlerts} onTransfer={onTransfer}

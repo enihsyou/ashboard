@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { speechLimit } from '../alert-engine'
 import type { Anomaly, MarketSnapshot } from '../contract'
@@ -62,6 +63,7 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
             }}>清理并刷新</ConfirmButton>
         </div>
       </>}
+      <OverlayScrollbar />
     </section>
   </>
 }

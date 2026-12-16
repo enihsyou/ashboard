@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from './OverlayScrollbar'
 import { useEffect, useId, useRef, useState } from 'react'
 import { usePopoverDismiss } from './use-popover-dismiss'
 import './styles/alert-stock-picker.css'
@@ -63,6 +64,7 @@ export function AlertStockPicker({ value, options, onChange }: {
         onPointerMove={() => setActive(index)} onClick={() => choose(index)}>
         <StockLabel option={option} />
       </div>)}
+      <OverlayScrollbar />
     </div>}
   </div>
 }

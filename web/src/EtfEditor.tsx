@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from './OverlayScrollbar'
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
 import type { EtfRule, Rule } from './alert-engine'
 import { addPresets, etfRule, etfSuggestions, overlay, presets, signal, type EtfData } from './etf'
@@ -83,6 +84,7 @@ export function EtfEditor({ rules, onChange, data, date }: Props) {
             <span>{stock.name}</span><span className="alert-stock-picker-code">{stock.symbol.slice(2)}</span>
             {existing && <small>已添加</small>}
           </div>)}
+          <OverlayScrollbar />
         </div>}
       </div>
       <button className="alert-save" disabled={missing.length === rules.length}

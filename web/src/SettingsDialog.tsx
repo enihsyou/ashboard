@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from './OverlayScrollbar'
 import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import './styles/alert-dialog.css'
 
@@ -31,5 +32,6 @@ export function SettingsDialog({ title, controls, children, onClose, onCancel, .
       </header>
       <div className="alert-body">{children}</div>
     </div>
+    <OverlayScrollbar />
   </dialog>
 }

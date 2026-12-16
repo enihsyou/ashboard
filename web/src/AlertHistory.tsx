@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from './OverlayScrollbar'
 import type { AlertEntry } from './alert-history'
 import { SettingsDialog } from './SettingsDialog'
 import { StockName } from './StockChart'
@@ -15,6 +16,7 @@ export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onCl
         {stockSymbol ? <StockName symbol={stockSymbol} name={name} /> : <strong className="stock-name-text">{name}</strong>}
         <span>{event}<small>{status ?? (announced ? '已播报' : '未记录结果')}</small></span>
       </li>)}
+      <OverlayScrollbar list />
     </ol> : <p className="alert-history-empty">暂无报警记录</p>}
   </SettingsDialog>
 }

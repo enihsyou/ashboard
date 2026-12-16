@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from '../OverlayScrollbar'
 import type { Rule } from '../alert-engine'
 import { followsAnomaly, anomalyLabels } from '../anomaly-types'
 import type { AnomalyFilterProps } from './anomaly-filter'
@@ -235,6 +236,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
               {pageStatus === 'failed' ? '加载失败，重试' : '加载更多'}
             </button>}
       </li>}
+      <OverlayScrollbar list />
     </ol>
   )
 })

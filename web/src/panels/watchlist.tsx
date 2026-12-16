@@ -1,3 +1,4 @@
+import { OverlayScrollbar } from '../OverlayScrollbar'
 import { availableTypes } from '../anomaly-types'
 import type { Rule } from '../alert-engine'
 import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
@@ -139,6 +140,7 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
           <RemoveWatchButton target={stock}>×</RemoveWatchButton>
         </li>
       })}</ul>
+      <OverlayScrollbar />
     </div>
   </div>
 }
