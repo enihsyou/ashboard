@@ -27,7 +27,7 @@ export function addPresets(rules: Rule[]) {
 }
 
 export type EtfData = Record<string, EtfDay>
-type Window = { time: string; index: number; amount: number; minimum: number; threshold: number; ratio: number | null; hit: boolean }
+type Window = { minutes: number; time: string; index: number; amount: number; minimum: number; threshold: number; ratio: number | null; hit: boolean }
 type Episode = { start: Window; end: Window }
 export type EtfHit = { episode: Episode; point: Window; rule: EtfRule; data: EtfDay }
 export type EtfBand = { start: number; end: number; count: number }
@@ -53,21 +53,21 @@ export function signal(rule: EtfRule, data: EtfDay) {
   let amount = 0, mean = 0, length = 0
   for (const [i, bar] of data.points.entries()) {
     const { index } = bar
-    if (index === 120 || data.points[i - 1]?.index !== index - 1) {
+    if (data.points[i - 1]?.index !== index - 1) {
       amount = mean = length = 0
       active = undefined
     }
     amount += bar.amount
     mean += data.means[index]!
-    if (++length < minutes) continue
-    if (length > minutes) {
+    if (length < minutes) length++
+    else {
       amount -= data.points[i - minutes]!.amount
       mean -= data.means[index - minutes]!
     }
     const threshold = rule.multiplier * mean
     let minimum = bar.amount
-    for (let j = i + 1 - minutes; j < i; j++) minimum = Math.min(minimum, data.points[j]!.amount)
-    const point = { time: etfTime(index), index, amount, minimum, threshold, ratio: mean > 0 ? amount / mean : null,
+    for (let j = i + 1 - length; j < i; j++) minimum = Math.min(minimum, data.points[j]!.amount)
+    const point = { minutes: length, time: etfTime(index), index, amount, minimum, threshold, ratio: mean > 0 ? amount / mean : null,
       hit: minimum > rule.threshold * 1e8 && amount >= threshold - 1e-4 }
     windows.push(point)
     if (!point.hit) active = undefined
@@ -116,7 +116,7 @@ export type EtfOverlay = ReturnType<typeof overlay>
 export function etfNotice(rule: EtfRule, point: Window, prefix = ''): Notice {
   return {
     name: rule.name, direction: 'neutral',
-    event: '近' + rule.minutes + '分钟成交' + (point.amount / 1e8).toFixed(2) + '亿元，' + ratioLabel(point),
+    event: '近' + point.minutes + '分钟成交' + (point.amount / 1e8).toFixed(2) + '亿元，' + ratioLabel(point),
     speech: prefix + ([...rule.name].length <= 15 - prefix.length ? rule.name : rule.symbol.slice(2)) + '，明显放量',
   }
 }
@@ -130,12 +130,12 @@ export class EtfAnnouncements {
     for (const rule of rules) {
       const day = data[rule.symbol]
       const bar = day?.points.at(-1)
-      if (!day?.means.length || !bar) continue
+      if (!day?.means.length) continue
       const key = [date, rule.symbol, rule.minutes, rule.threshold, rule.multiplier].join('/')
       const last = this.seen.get(key)
-      next.set(key, Math.max(last ?? -1, bar.index))
+      next.set(key, Math.max(last ?? -1, bar?.index ?? -1))
       // Initial, revised and gap-filled snapshots only establish the baseline.
-      if (last !== bar.index - 1) continue
+      if (!bar || last !== bar.index - 1) continue
       const hit = events.hits.get(etfTime(bar.index))?.find(hit => hit.rule === rule)
       if (!hit || hit.episode.start.index !== bar.index) continue
       const { episode } = hit

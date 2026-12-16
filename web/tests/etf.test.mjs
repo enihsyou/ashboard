@@ -56,15 +56,15 @@ test('preset preserves overrides and custom ETFs through backup and restore', ()
   assert.throws(() => parseConfig(serializeConfig({ rules: [custom, { ...first, id: 'other' }] })))
 })
 
-test('same-window average, absolute floor, gaps and separate sessions', () => {
+test('same-window average, absolute floor, gaps and continuous trading across lunch', () => {
   const data = day([2, 2, 2, 2, 2, 2, 2, 2], 116)
   data.means[116] = 2e8
   const { windows, episodes } = signal(first, data)
-  assert.deepEqual(windows.map(p => p.time), ['11:29', '11:30', '13:03', '13:04'])
-  assert.deepEqual(windows.map(p => p.threshold), [11e8, 1.5e8, 1.5e8, 1.5e8])
-  assert.deepEqual(episodes.map(e => e.start.time), ['11:30', '13:03'])
+  assert.deepEqual(windows.map(p => p.time), ['11:27', '11:28', '11:29', '11:30', '13:01', '13:02', '13:03', '13:04'])
+  assert.deepEqual(windows.map(p => p.threshold), [10e8, 10.5e8, 11e8, 1.5e8, 1.5e8, 1.5e8, 1.5e8, 1.5e8])
+  assert.deepEqual(episodes.map(e => e.start.time), ['11:30'])
   data.points.splice(3, 3)
-  assert.equal(signal(first, data).episodes.length, 0)
+  assert.deepEqual(signal(first, data).windows.slice(-2).map(p => p.amount), [2e8, 4e8])
   assert.equal(signal(first, { ...data, means: [] }).windows.length, 0)
 })
 
@@ -72,11 +72,11 @@ test('each minute must exceed the floor, including when the rolling sum remains 
   const rule = { ...first, threshold: 5 }
   const data = day([6, 6, 6, 5, 9, 9, 9, 4, 8, 8])
   const { windows, episodes } = signal(rule, data)
-  assert.equal(windows[1].amount, 17e8)
-  assert.equal(windows[1].minimum, 5e8)
-  assert.deepEqual(windows.map(point => point.hit), [true, false, false, false, true, false, false, false])
-  assert.deepEqual(episodes.map(e => [e.start.index, e.end.index]), [[2, 2], [6, 6]])
-  assert.deepEqual([...overlay([rule], { [rule.symbol]: data }).hits.keys()], ['09:33', '09:37'])
+  assert.equal(windows[3].amount, 17e8)
+  assert.equal(windows[3].minimum, 5e8)
+  assert.deepEqual(windows.map(point => point.hit), [true, true, true, false, false, false, true, false, false, false])
+  assert.deepEqual(episodes.map(e => [e.start.index, e.end.index]), [[0, 2], [6, 6]])
+  assert.deepEqual([...overlay([rule], { [rule.symbol]: data }).hits.keys()], ['09:31', '09:32', '09:33', '09:37'])
 })
 
 test('a single miss splits episodes and overlapping ETF counts immediately', () => {
@@ -134,4 +134,16 @@ test('a slow device still announces the first fresh ETF hit after synchronizatio
   assert.deepEqual(update([0, 6, 6]), [])
   assert.equal(update([0, 6, 6, 6]).length, 1)
   assert.deepEqual(update([0, 6, 6, 6]), [])
+})
+
+test('a connected ETF can alert on the first close while an initial snapshot stays silent', () => {
+  const date = '2026-12-14'
+  const now = Date.parse(date + 'T09:31:03+08:00')
+  const rule = { ...first, minutes: 15 }
+  const tracker = new EtfAnnouncements()
+  const update = amounts => tracker.update([rule], { [rule.symbol]: day(amounts) }, date, now)
+  assert.deepEqual(update([]), [])
+  assert.match(update([2])[0].event, /近1分钟成交2.00亿元/)
+  assert.deepEqual(update([2, 2]), [])
+  assert.deepEqual(new EtfAnnouncements().update([rule], { [rule.symbol]: day([2]) }, date, now), [])
 })

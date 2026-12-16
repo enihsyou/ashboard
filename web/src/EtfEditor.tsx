@@ -144,7 +144,7 @@ function EtfForm({ ref, date, data, saved, rule, onSave }: Pick<Props, 'date' | 
         series={[{ label: '滚动成交额', color: 'accent', value: point => point.amount, showExtrema: true },
           { label: '同期倍数线', color: 'amber', value: point => point.threshold, dashed: true }]} />
         : <small>{!valid ? '请填写有效条件' : !day ? preview === undefined && date ? '正在加载分时…' : '暂无分时数据'
-          : !day.means.length ? '不足 20 个完整交易日，暂不报警' : '等待完整时间窗口'}</small>}
+          : !day.means.length ? '不足 20 个完整交易日，暂不报警' : '等待首分钟成交数据'}</small>}
     </div>
     <div className="alert-actions">
       <small className="etf-legend">滚动成交额&emsp;<span>┄ 同期倍数线</span>&emsp;{plot?.episodes.length ?? 0} 段放量</small>

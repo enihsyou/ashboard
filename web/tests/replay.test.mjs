@@ -44,7 +44,7 @@ test('replay triggers on the first qualifying ETF window and hides future bars f
   const rule = etfRule('sh510300', '沪深300')
   const data = { sh510300: { means: Array(5).fill(1e6),
     points: Array.from({ length: 5 }, (_, index) => ({ index, amount: 3e8 })) } }
-  assert.equal(replayEtfs(data, [rule], '09:32').bands.length, 0)
+  assert.equal(replayEtfs(data, [rule], '09:32').bands.length, 1)
   const confirmed = replayEtfs(data, [rule], '09:33')
   assert.equal(confirmed.bands.length, 1)
   assert.equal(confirmed.hits.get('09:33')[0].data.points.length, 3)
@@ -57,14 +57,14 @@ test('playback shows each ETF once per episode, including simultaneous starts an
   const day = { means: Array(8).fill(1e6), points }
   const notices = time => replayNotices(replayEtfs({ sh510300: day, sh588080: day }, rules, time), time)
   assert.deepEqual(notices('09:32'), [])
-  const first = notices('09:33')
-  assert.deepEqual(first.map(item => item.name), ['09:33 · 沪深300', '09:33 · 科创50'])
+  const first = notices('09:31')
+  assert.deepEqual(first.map(item => item.name), ['09:31 · 沪深300', '09:31 · 科创50'])
   assert.deepEqual(first.map(item => item.tag), ['回放', '回放'])
   assert.equal(first[0].speech, '回放，沪深300，明显放量')
-  assert.match(first[0].event, /近3分钟成交9.00亿元/)
+  assert.match(first[0].event, /近1分钟成交3.00亿元/)
   assert.deepEqual(notices('09:34'), [])
   assert.equal(notices('09:38').length, 2)
-  assert.deepEqual(notices('09:33'), first)
+  assert.deepEqual(notices('09:31'), first)
 })
 
 test('replay availability requires distinct trading minutes and stops after the second', () => {
