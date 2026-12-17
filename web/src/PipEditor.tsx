@@ -60,6 +60,7 @@ function touchTarget(event: React.PointerEvent) {
 export function PipEditor({ watchlist, stocks, settings, save, onClose, day, scheme }: Preview & {
   watchlist: WatchStock[]; stocks: WatchStock[]; settings: PipSettings; save: (next: PipSettings) => void; onClose: () => void
 }) {
+  const ghost = useRef<{ row: HTMLElement; x: number; y: number } | null>(null)
   const [query, search] = useState('')
   const [drag, setDrag] = useState('')
   const [over, setOver] = useState<string>()
@@ -72,6 +73,14 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
   useEffect(() => {
     if (day) void loadQuotes(day, stocks.map(stock => stock.symbol)).catch(() => {})
   }, [day, stocks])
+
+  function endTouch(event: React.PointerEvent) {
+    if (!event.isPrimary) return
+    ghost.current?.row.remove()
+    ghost.current = null
+    event.currentTarget.parentElement?.classList.remove('pip-dragging')
+    setOver(undefined)
+  }
 
   function heading(zone: PipZone, count: number): [keyof typeof icons, string] {
     if (zone === 'pin') return ['pin', '每屏置顶']
@@ -128,21 +137,40 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
               onDragStart={event => { event.dataTransfer.setData('text/plain', symbol); setDrag(symbol) }}
               onDragEnd={() => { setDrag(''); setOver(undefined) }}>
               <span className="pip-grip" onPointerDown={event => {
-                if (event.pointerType !== 'mouse') event.currentTarget.setPointerCapture(event.pointerId)
+                if (event.pointerType === 'mouse' || !event.isPrimary) return
+                event.preventDefault()
+                const grip = event.currentTarget
+                grip.setPointerCapture(event.pointerId)
+                const source = grip.parentElement!
+                const bounds = source.getBoundingClientRect()
+                const row = source.cloneNode(true) as HTMLElement
+                // Cloning a canvas copies its dimensions but leaves its bitmap blank.
+                row.querySelector('canvas')!.getContext('2d')!.drawImage(source.querySelector('canvas')!, 0, 0)
+                row.inert = true
+                row.classList.add('pip-ghost')
+                row.style.width = bounds.width + 'px'
+                row.style.left = bounds.left + 'px'
+                row.style.top = bounds.top + 'px'
+                source.closest('.pip-board')!.append(row)
+                ghost.current = { row, x: event.clientX, y: event.clientY }
+                source.classList.add('pip-dragging')
               }} onPointerMove={event => {
                 if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+                const preview = ghost.current
+                if (!preview || !event.isPrimary) return
+                preview.row.style.transform = `translate(${event.clientX - preview.x}px, ${event.clientY - preview.y}px)`
                 const dialog = event.currentTarget.closest('dialog')!
                 const bounds = dialog.getBoundingClientRect()
                 if (event.clientY < bounds.top + 80) dialog.scrollTop -= 12
                 else if (event.clientY > bounds.bottom - 40) dialog.scrollTop += 12
                 const hit = touchTarget(event)
                 setOver(hit?.symbol ?? hit?.zone)
-              }} onPointerCancel={() => setOver(undefined)} onPointerUp={event => {
-                if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+              }} onPointerCancel={endTouch} onLostPointerCapture={endTouch} onPointerUp={event => {
+                if (!event.isPrimary || !ghost.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+                endTouch(event)
                 const hit = touchTarget(event)
                 const to = hit?.zone
                 if (to) save(movePip(stocks, settings, symbol, to === 'hide' || to === 'pin' ? to : Number(to), hit?.symbol))
-                setOver(undefined)
               }}><Icon name="grip" /></span>
               <PipRow {...{ stock, day, scheme }} />
               <small>{symbol.slice(2)}</small>

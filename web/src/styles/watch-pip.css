@@ -103,3 +103,13 @@
   .pip-row { padding-inline: 0; }
   .pip-row button, .pip-spacer { flex-basis: 28px; }
 }
+
+.pip-dragging { opacity: .35; }
+.pip-row.pip-ghost {
+  position: fixed;
+  z-index: 2;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-radius: 6px;
+  box-shadow: 0 5px 18px #0003;
+}
