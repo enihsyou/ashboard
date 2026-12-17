@@ -1,3 +1,4 @@
+import type { Quote } from './contract'
 import { useRef, useState } from 'react'
 import type { Rule, previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
@@ -7,6 +8,7 @@ import {
 } from './alert-rules'
 
 type Source = {
+  etfName?: string
   symbol: string
   rules: Rule[]
   points: Parameters<typeof previewRule>[1]
@@ -20,6 +22,15 @@ type PanelProps = Source & {
   resetKey?: string
   heading?: string
   onChange: (rules: Rule[]) => void
+}
+
+export function QuoteRules({ date, quote, ...props }: Omit<PanelProps, 'points'> & {
+  date?: string | null
+  quote?: Pick<Quote, 'price' | 'points' | 'previous_close'> | null
+}) {
+  return <RulePanel {...props} resetKey={props.symbol + date}
+    price={quote?.price ?? quote?.points.at(-1)?.price} previousClose={quote?.previous_close}
+    points={quote?.points.map(({ time, price, high, low, opening_price }) => ({ time, value: price, high, low, opening_price })) ?? []} />
 }
 
 export function RulePanel({ resetKey, ...props }: PanelProps) {
@@ -81,7 +92,7 @@ function Thresholds({ fields, group, value, onChange }: {
 }) {
   function threshold(input: Field) {
     return <span className="alert-number">
-      <input type="number" aria-label={directions[input.kind].label} min="0.01" step="0.01" required
+      <input type="number" aria-label={directions[input.kind].label} min={group.decimals === 3 ? 0.001 : 0.01} step={group.decimals === 3 ? 0.001 : 0.01} required
         disabled={!input.active} value={value(input)}
         onChange={event => onChange(changeThreshold(fields, input.kind, event.target.value))} />
       {group.unit}
@@ -123,7 +134,7 @@ function Thresholds({ fields, group, value, onChange }: {
   </div>
 }
 
-function RuleEditor({ symbol, group, editing, rules, points, loading, previousClose, price, onSave, onCancel }: Source & {
+function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, previousClose, price, onSave, onCancel }: Source & {
   group: Group
   editing?: ThresholdRule
   onSave: (next: ThresholdRule[]) => void
@@ -134,6 +145,7 @@ function RuleEditor({ symbol, group, editing, rules, points, loading, previousCl
   const fallback = group.initial(price)
   const value = (input: Field) => input.text ?? fallback
   const draft: ThresholdRule[] = fields.inputs.filter(input => input.active).map(input => ({
+    ...(etfName && { etfName }),
     id: editing?.id ?? 'draft-' + input.kind, kind: input.kind, symbol, threshold: Number(value(input)),
     minutes: Number(minutes), enabled: editing?.enabled ?? true,
   }))
@@ -144,7 +156,7 @@ function RuleEditor({ symbol, group, editing, rules, points, loading, previousCl
   const message = loading ? '正在加载分时图…' : error
   const addLabel = draft.length > 1 ? '＋ 添加两条规则' : '＋ 添加规则'
   function drag(kind: Kind, threshold: number) {
-    setFields(changeThreshold(fields, kind, threshold.toFixed(2)))
+    setFields(changeThreshold(fields, kind, threshold.toFixed(group.decimals ?? 2)))
   }
 
   return <form onSubmit={event => {

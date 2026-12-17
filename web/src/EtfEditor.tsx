@@ -1,33 +1,44 @@
 import { OverlayScrollbar } from './OverlayScrollbar'
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
 import type { EtfRule, Rule } from './alert-engine'
-import { addPresets, etfRule, etfSuggestions, overlay, presets, signal, type EtfData } from './etf'
+import { addPresets, etfRule, etfSuggestions, overlay, etfCatalog, signal, type EtfData } from './etf'
 import type { WatchStock } from './stock-catalog'
 import { useJson } from './use-json'
 import { SeriesPlot } from './charts/SeriesPlot'
 import { formatAmount } from './charts/geometry'
+import { quoteGroups, type Group } from './alert-rules'
+import { QuoteRules } from './RulePanel'
+import { useQuoteView } from './use-quote-view'
+
+const groups = quoteGroups('价格穿越', '元', 3)
 
 type Props = {
+  live: boolean
   rules: Rule[]
   date?: string | null
   data?: EtfData
   onChange: (rules: Rule[]) => void
 }
 
-export function EtfEditor({ rules, onChange, data, date }: Props) {
+export function EtfEditor({ live, rules, onChange, data, date }: Props) {
   const editor = useRef<HTMLFormElement>(null)
   const configured = rules.filter(rule => rule.kind === 'etf')
   const { data: catalog } = useJson<Record<string, string>>('/api/etfs')
-  const [selected, select] = useState<WatchStock | undefined>(configured[0])
+  const [group, setGroup] = useState<Group>()
+  const targets = new Map<string, WatchStock>()
+  for (const rule of rules) {
+    if (rule.kind === 'etf') targets.set(rule.symbol, rule)
+    else if (rule.etfName) targets.set(rule.symbol, { symbol: rule.symbol, name: rule.etfName })
+  }
+  const [selected, select] = useState<WatchStock | undefined>(configured[0] ?? targets.values().next().value)
   const [query, search] = useState('')
   const [focused, setFocused] = useState(false)
   const [highlighted, setHighlighted] = useState(-1)
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
   const saved = configured.find(rule => rule.symbol === selected?.symbol)
-  const rows = useMemo(() => Object.entries({ ...catalog, ...presets }).map(([symbol, item]) =>
-    ({ symbol, name: typeof item === 'string' ? item : item.name })), [catalog])
-  const { existing, choices } = etfSuggestions(rows, configured, focused ? query : '')
+  const rows = useMemo(() => etfCatalog(catalog), [catalog])
+  const { existing, choices } = etfSuggestions(rows, group ? [] : configured, focused ? query : '')
   const active = existing ? 0 : highlighted
   const open = choices.length > 0
   const missing = addPresets(rules)
@@ -51,6 +62,11 @@ export function EtfEditor({ rules, onChange, data, date }: Props) {
   }
 
   return <>
+    <div className="alert-types">
+      <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
+      {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
+        onClick={() => setGroup(tab)}>{tab.title}</button>)}
+    </div>
     <div className="alert-target etf-picker">
       <div className="alert-stock-picker">
         <input role="combobox" autoComplete="off" value={query} placeholder="代码或名称" aria-label="搜索 ETF"
@@ -87,26 +103,47 @@ export function EtfEditor({ rules, onChange, data, date }: Props) {
           <OverlayScrollbar />
         </div>}
       </div>
-      <button className="alert-save" disabled={missing.length === rules.length}
-        onClick={() => onChange(missing)}>{missing.length === rules.length ? '主力宽基已添加' : '一键添加主力宽基'}</button>
+      {!group && <button className="alert-save" disabled={missing.length === rules.length}
+        onClick={() => onChange(missing)}>{missing.length === rules.length ? '主力宽基已添加' : '一键添加主力宽基'}</button>}
     </div>
     {catalog === null && <small>ETF 名录暂不可用</small>}
     {focused && query.trim() && catalog && !open && <small role="status">没有匹配的未添加 ETF</small>}
-    {selected && <EtfForm ref={editor} key={selected.symbol + saved?.id} date={date} data={data} saved={saved}
-      rule={saved ?? etfRule(selected.symbol, selected.name)}
-      onSave={next => onChange(saved ? rules.map(rule => rule === saved ? next : rule) : [...rules, next])} />}
-    <ul className="etf-rules">{configured.map(rule => <li className="alert-rule" key={rule.id}>
-      <button className="alert-card" aria-pressed={selected?.symbol === rule.symbol} onClick={() => choose(rule)}>
-        <strong title={rule.name}>{rule.name}</strong>
-        <span className="alert-stock-picker-code">{rule.symbol.slice(2)}</span>
-        <small>{rule.minutes} 分钟 · {rule.multiplier} 倍 · 每分钟 &gt; {rule.threshold} 亿</small>
-      </button>
-      <button className="alert-remove" aria-label={'删除 ' + rule.name + ' ' + rule.symbol.slice(2)} onClick={() => {
-        if (saved === rule) select(undefined)
-        onChange(rules.filter(item => item !== rule))
-      }}>删除</button>
-    </li>)}</ul>
+    {group ? <>
+      <div className="alert-target">
+        <select aria-label="监控 ETF" value={selected?.symbol ?? ''} onChange={event => select(targets.get(event.target.value))}>
+          {!selected && <option value="">请搜索并选择 ETF</option>}
+          {selected && !targets.has(selected.symbol) && <option value={selected.symbol}>{selected.name} {selected.symbol.slice(2)}</option>}
+          {[...targets.values()].map(({ symbol, name }) => <option key={symbol} value={symbol}>
+            {name} {symbol.slice(2)} ({rules.filter(r => r.symbol === symbol && group.kinds.some(k => k === r.kind)).length})
+          </option>)}
+        </select>
+      </div>
+      {selected && <EtfQuoteRules key={selected.symbol} target={selected} group={group} date={date}
+        live={live} rules={rules} onChange={onChange} />}
+    </> : <>
+      {selected && <EtfForm ref={editor} key={selected.symbol + saved?.id} date={date} data={data} saved={saved}
+        rule={saved ?? etfRule(selected.symbol, selected.name)}
+        onSave={next => onChange(saved ? rules.map(rule => rule === saved ? next : rule) : [...rules, next])} />}
+      <ul className="etf-rules">{configured.map(rule => <li className="alert-rule" key={rule.id}>
+        <button className="alert-card" aria-pressed={selected?.symbol === rule.symbol} onClick={() => choose(rule)}>
+          <strong title={rule.name}>{rule.name}</strong>
+          <span className="alert-stock-picker-code">{rule.symbol.slice(2)}</span>
+          <small>{rule.minutes} 分钟 · {rule.multiplier} 倍 · 每分钟 &gt; {rule.threshold} 亿</small>
+        </button>
+        <button className="alert-remove" aria-label={'删除 ' + rule.name + ' ' + rule.symbol.slice(2)} onClick={() => {
+          if (saved === rule) select(undefined)
+          onChange(rules.filter(item => item !== rule))
+        }}>删除</button>
+      </li>)}</ul>
+    </>}
   </>
+}
+
+function EtfQuoteRules({ target, group, date, live, rules, onChange }: Props & { target: WatchStock; group: Group }) {
+  const { symbol, name } = target
+  const { quote, loading } = useQuoteView(date, symbol, live)
+  return <QuoteRules key={group.id} symbol={symbol} etfName={name} groups={[group]}
+    {...{ rules, date, loading, quote, onChange }} />
 }
 
 function EtfForm({ ref, date, data, saved, rule, onSave }: Pick<Props, 'date' | 'data'> & {

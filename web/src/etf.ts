@@ -22,6 +22,11 @@ export function etfRule(symbol: string, name: string): EtfRule {
   return { id: 'etf-' + symbol, kind: 'etf', symbol, name, minutes, multiplier, threshold }
 }
 
+export function etfCatalog(catalog?: Record<string, string> | null) {
+  return Object.entries({ ...catalog, ...presets }).map(([symbol, item]) =>
+    ({ symbol, name: typeof item === 'string' ? item : item.name }))
+}
+
 export function etfSuggestions(rows: WatchStock[], configured: EtfRule[], query: string) {
   const term = query.trim().toLowerCase()
   const existing = configured.find(rule => rule.symbol === term || rule.symbol.slice(2) === term)

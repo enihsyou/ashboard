@@ -405,3 +405,19 @@ test('a candle low expires at the left boundary while its close remains', () => 
   assert.equal(series[1].hit, true)
   assert.equal(series[2].value, 0)
 })
+
+test('ETF quote rules subscribe independently of stocks and volume alerts and ignore anomalies', () => {
+  const symbol = 'sh510300'
+  const fund = { ...rule, symbol, etfName: '沪深300ETF', kind: 'above', threshold: 4.071 }
+  const daily = { ...fund, id: 'daily', kind: 'gain', threshold: 1 }
+  const speed = { ...fund, id: 'speed', kind: 'rise' }
+  const plan = alertSubscriptions([fund, daily, speed, { kind: 'etf', symbol }], [])
+  assert.deepEqual(plan.symbols, [symbol])
+  assert.deepEqual(plan.history.get(symbol), [speed])
+  assert.equal(plan.indexes, false)
+  const engine = new AlertEngine()
+  const evaluate = (at, price, change_pct) => engine.evaluate([fund, daily], [],
+    snapshot(at, [event(at, { symbol })]), [{ symbol, price, change_pct, feed: { status: 'live', as_of: iso(at) } }])
+  assert.deepEqual(evaluate(0, 4.07, 0.99), [])
+  assert.deepEqual(evaluate(2, 4.072, 1.01).map(n => n.event), ['价格上穿4.071元，现价4.072元', '今日上涨1.01%'])
+})

@@ -64,7 +64,9 @@ function isRule(value: unknown): value is Rule {
   }
   if (kind === 'flow') return symbol === '*'
   return typeof kind === 'string' && ['rise', 'fall', 'gain', 'loss', 'above', 'below'].includes(kind) &&
-    (isStockSymbol(symbol) || mainlandIndexes.some(index => index.symbol === symbol))
+    (value.etfName !== undefined
+      ? nonEmpty(value.etfName) && typeof symbol === 'string' && /^(?:sh5[12368]\d{4}|sz15[89]\d{3})$/.test(symbol)
+      : isStockSymbol(symbol) || mainlandIndexes.some(index => index.symbol === symbol))
 }
 
 function uniqueList<T>(value: unknown, valid: (item: unknown) => item is T, key: (item: T) => string, error: string): T[] {

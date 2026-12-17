@@ -121,6 +121,7 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
   const { top, bottom, right, x, y, lines, domain } = plot
   const [min, max] = domain
   const labels = handlePositions(plot)
+  const decimals = group.decimals ?? 2
   const { suffix } = group.axis
   const lunch = plot.position(tradingSessions.mainland.morningMinutes)
   const title = group.previewTitle(rules[0]!.minutes)
@@ -142,7 +143,7 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
     const at = event.clientY - event.currentTarget.getBoundingClientRect().top - drag.offset
     const ratio = Math.max(0, Math.min(1, (bottom - at) / (bottom - top)))
     const value = (min + ratio * (max - min)) * line.sign
-    onDrag(line.kind, Math.max(0.01, Math.round(value * 100) / 100))
+    onDrag(line.kind, Math.max(10 ** -decimals, Number(value.toFixed(decimals))))
   }
 
   return <div className="alert-plot">
@@ -153,7 +154,7 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
           <line x2={right} y1={y(tick)} y2={y(tick)} stroke="var(--rule)" />
           {labels.every(at => Math.abs(at - y(tick)) > 21) &&
             <text x={right + 41} y={y(tick)} dy=".35em" textAnchor="middle" fill="var(--muted)">
-              {tick.toFixed(2)}{suffix}
+              {tick.toFixed(decimals)}{suffix}
             </text>}
         </g>)}
         {series.findIndex(point => point.time >= '13:00') > 0 && <g fill="var(--muted)">
@@ -166,13 +167,13 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
           <g key={i} color={color} transform={`translate(${right + 2} ${labels[i]})`}>
             <rect width="78" height="23" y="-11.5" rx="5" fill="currentColor" />
             <text x="39" textAnchor="middle" dy=".35em" fill="var(--surface)" fontWeight="600">
-              ↕ {value.toFixed(2)}{suffix}
+              ↕ {value.toFixed(decimals)}{suffix}
             </text>
           </g>)}
         {hits.map(({ index, time, value, color }) =>
           <circle key={time + color} cx={x(index)} cy={y(value)} r="3.6" stroke="var(--surface)" strokeWidth="1.3"
             fill={color}>
-            <title>{time} · {value.toFixed(2)}</title>
+            <title>{time} · {value.toFixed(decimals)}</title>
           </circle>)}
         <text y={size.height - 3} fill="var(--muted)">{series[0]!.time}</text>
         <text x={right} y={size.height - 3} fill="var(--muted)" textAnchor="end">{series.at(-1)!.time}</text>

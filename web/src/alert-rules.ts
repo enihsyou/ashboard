@@ -4,6 +4,7 @@ export type Kind = Exclude<Rule['kind'], 'move' | 'anomaly' | 'etf'>
 export type ThresholdRule = Rule & { kind: Kind }
 export type Group = {
   id: 'price' | 'daily' | 'speed' | 'flow'
+  decimals?: number
   title: string
   kinds: readonly [Kind, ...Kind[]]
   unit: string
@@ -39,11 +40,11 @@ export const flow: Group = {
   id: 'flow', title: '净流入速度', kinds: ['flow'], unit: '亿/分钟',
   windowed: true, paired: false, axis: { baseline: 0, suffix: '', bars: true },
 }
-export function quoteGroups(title: string, unit: string): Group[] {
+export function quoteGroups(title: string, unit: string, decimals = 2): Group[] {
   return [
     {
-      id: 'price', title, kinds: ['above', 'below'], unit, windowed: false, paired: false,
-      axis: { suffix: '' }, initial: price => price?.toFixed(2) ?? '',
+      id: 'price', title, decimals, kinds: ['above', 'below'], unit, windowed: false, paired: false,
+      axis: { suffix: '' }, initial: price => price?.toFixed(decimals) ?? '',
       invalid: '请输入穿越阈值', previewTitle: replayTitle,
     },
     daily, speed,

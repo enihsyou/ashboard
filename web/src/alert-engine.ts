@@ -9,6 +9,7 @@ type BaseRule = {
   threshold: number
   minutes: number
   excludedTypes?: string[]
+  etfName?: string
 }
 export type EtfRule = BaseRule & { kind: 'etf'; enabled?: never; name: string; multiplier: number }
 export type Rule = EtfRule | BaseRule & {
@@ -180,6 +181,7 @@ function noticeEvent(rule: Rule, value: number, stock: boolean) {
   }
   if (kind === 'above' || kind === 'below') {
     const crossing = kind === 'above' ? '上穿' : '下穿'
+    if (rule.etfName) return `价格${crossing}${threshold}元，现价${value.toFixed(3)}元`
     return stock
       ? `股价${crossing}${threshold}元，现价${value.toFixed(2)}元`
       : `点位${crossing}${threshold}点，当前${value.toFixed(2)}点`
@@ -282,6 +284,7 @@ export class AlertEngine {
     const notices: TimedNotice[] = []
     this.collectAnomalies(snapshot, date, now, rules, names, hidden, notices)
 
+    for (const rule of rules) if (rule.etfName) names.set(rule.symbol, rule.etfName)
     const prices = new Map(snapshot.indexes.map(quote => [quote.symbol, quote]))
     for (const quote of quotes) if (names.has(quote.symbol)) prices.set(quote.symbol, quote)
     const next = new Map<string, State>()

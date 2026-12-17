@@ -12,7 +12,7 @@ export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
   for (const rule of active) {
     if (rule.kind === 'anomaly') continue
     if (rule.kind === 'flow') funding = true
-    else if (!watched.has(rule.symbol)) indexes = true
+    else if (!rule.etfName && !watched.has(rule.symbol)) indexes = true
     else {
       symbols.add(rule.symbol)
       if (!priceSpeed(rule)) continue
