@@ -43,6 +43,10 @@ export function receiveStockQuotes(day: string, quotes: MarketSnapshot['stock_qu
   for (const quote of Object.values(quotes)) stockSeries(day, quote.symbol).receive(quote)
 }
 
+export function finishStockSession(day: string) {
+  if (day === session) for (const entry of pool.values()) entry.finish()
+}
+
 export async function fetchAnomalyPage(day: string, cursor: string) {
   const page = await fetchJson<AnomalyPage>(`/api/anomalies/${day}/history?before=${encodeURIComponent(cursor)}`)
   if (page.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
@@ -118,6 +122,7 @@ class StockSeries {
   private pending?: Promise<void>
   private lastAttempt = -Infinity
   private next = -Infinity
+  private queued?: 'refresh' | 'finish' | 'retry'
 
   constructor(day: string, symbol: string) {
     this.day = day
@@ -135,9 +140,10 @@ class StockSeries {
   }
 
   subscribe(mode: 'live' | 'once' | 'passive', listener: Listener) {
+    const active = this.active
     this.listeners.set(listener, mode === 'live')
     listener(this.view)
-    if (mode !== 'passive') void this.read()
+    if (mode !== 'passive' && !active) void this.read()
     if (mode === 'live') this.schedule()
     return () => {
       this.listeners.delete(listener)
@@ -150,9 +156,25 @@ class StockSeries {
     clearTimeout(this.timer)
   }
 
+  private get active() {
+    return [...this.listeners.values()].includes(true)
+  }
+
+  finish() {
+    if (!this.active) return
+    // The open-session listeners detach as soon as the phase changes.
+    this.refresh('finish')
+  }
+
+  private refresh(reason: 'refresh' | 'finish' = 'refresh') {
+    if (this.queued !== 'finish') this.queued = reason
+    this.next = performance.now()
+    this.schedule()
+  }
+
   private schedule() {
     clearTimeout(this.timer)
-    if (this.pending || ![...this.listeners.values()].includes(true)) return
+    if (this.pending || !this.queued || (this.queued !== 'finish' && !this.active)) return
     const due = Math.max(this.next, this.lastAttempt + minimum)
     this.timer = window.setTimeout(() => void this.read(), Math.max(0, due - performance.now()))
   }
@@ -162,6 +184,7 @@ class StockSeries {
     const reuse = !!this.pending || now < this.next || now < this.lastAttempt + minimum
     recordCacheLookup('pendingCharts', reuse)
     if (!reuse) {
+      this.queued = undefined
       this.lastAttempt = now
       this.next = Infinity
       this.pending = fetchIntraday(this.symbol, this.day, { previous: this.chart })
@@ -172,8 +195,11 @@ class StockSeries {
         .catch(() => { /* Keep the last successful chart until the next refresh. */ })
         .finally(() => {
           this.pending = undefined
-          // A minute transition during the request may already have queued an earlier read.
-          if (this.next === Infinity) this.next = performance.now() + interval
+          // Expiry only matters on re-entry. A loaded chart waits for the next quote minute.
+          if (!this.queued) {
+            this.next = performance.now() + interval
+            if (!this.chart) this.queued = 'retry'
+          }
           this.publish(this.view.quote, this.chart ? 'ready' : 'failed')
           this.schedule()
         })
@@ -221,16 +247,15 @@ class StockSeries {
       const official = this.chart?.points.at(-1)
       const last = official?.time ?? ''
       const current = this.tail.at(-1)
+      // Official bars may already include this minute. Use quote time, not the tail, to detect a rollover.
+      const rollover = prior ? prior.slice(0, 16) !== stamp.slice(0, 16) : this.chart && clock > last
+      if (rollover && this.active) this.refresh()
       if (!updated && current?.time === time && current.price === quote.price && quote.previous_close === this.view.previousClose) {
         this.view = { ...this.view, quote: this.withDetails(quote) }
         return true
       }
       if (time >= last) {
         if (current?.time === time) this.tail.pop()
-        else if (this.chart && time > last) {
-          this.next = performance.now()
-          this.schedule()
-        }
         const bar = current?.time === time ? current : official?.time === time ? official : undefined
         this.tail.push({
           time, price: quote.price, leading_value: null, momentum: null, amount: null,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { stockSeries, loadQuotes, subscribeQuotes, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
+import { finishStockSession, stockSeries, loadQuotes, subscribeQuotes, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -33,7 +33,12 @@ test('subscribers share pending and completed data, refresh once and stop when h
   const stop = series.subscribe('live', view => pip.push(view))
   assert.equal(pip[0], rows.at(-1))
   assert.equal(urls.length, 1)
-  t.mock.timers.tick(10000)
+  t.mock.timers.tick(90000)
+  await flush()
+  assert.equal(urls.length, 1)
+  series.receive(quote('10:00:55', 12))
+  series.receive(quote('10:01:01', 12))
+  t.mock.timers.tick(0)
   await flush()
   assert.equal(urls.length, 2)
   assert.equal(pip.at(-1), rows.at(-1))
@@ -214,4 +219,66 @@ test('public and paged quotes share display data without creating alert ticks or
   await assert.rejects(pending, /session/)
   assert.equal(stockSeries('2026-12-17', symbol), next)
   assert.equal(next.view.quote, undefined)
+})
+
+test('idle rows only refresh on stale re-entry and cancel pending minute work when hidden', async t => {
+  const { series, urls } = setup(t, [chart, chart])
+  const leave = series.subscribe('live', () => {})
+  await flush()
+  series.receive(quote('10:00:01', 10))
+  series.receive(quote('10:01:02', 10))
+  leave()
+  t.mock.timers.tick(120000)
+  assert.equal(urls.length, 1)
+  const stop = series.subscribe('live', () => {})
+  await flush()
+  assert.equal(urls.length, 2)
+  t.mock.timers.tick(120000)
+  assert.equal(urls.length, 2)
+  stop()
+})
+
+test('first load retries until successful and then stops polling', async t => {
+  const { series, urls } = setup(t, [null, chart])
+  const stop = series.subscribe('live', () => {})
+  await flush()
+  assert.equal(series.view.state, 'failed')
+  t.mock.timers.tick(30000)
+  await flush()
+  assert.equal(series.view.state, 'ready')
+  t.mock.timers.tick(90000)
+  assert.equal(urls.length, 2)
+  stop()
+})
+
+test('session end corrects the last bar once after live subscriptions detach', async t => {
+  const { series, urls } = setup(t, [chart, chart, chart])
+  const passive = stockSeries(day, 'sz000001').subscribe('passive', () => {})
+  for (const time of ['11:29:59', '14:59:59']) {
+    const stop = series.subscribe('live', () => {})
+    await flush()
+    series.receive(quote(time, 12))
+    finishStockSession(day)
+    stop()
+    const leave = series.subscribe('once', () => {})
+    t.mock.timers.tick(5000)
+    await flush()
+    leave()
+  }
+  passive()
+  assert.equal(urls.length, 3)
+  assert.ok(urls.slice(1).every(url => url.endsWith('cursor=first')))
+})
+
+test('a first quote after a gap backfills missing bars without waiting for another tick', async t => {
+  const { series, urls } = setup(t, [chart, chart])
+  const stop = series.subscribe('live', () => {})
+  await flush()
+  t.mock.timers.tick(180000)
+  assert.equal(urls.length, 1)
+  series.receive(quote('10:03:01', 11))
+  t.mock.timers.tick(0)
+  await flush()
+  assert.equal(urls.length, 2)
+  stop()
 })

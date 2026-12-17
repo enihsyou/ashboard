@@ -4,7 +4,7 @@ import { subscribeMarket, type Connection } from './market-stream'
 import { applyChart, chartSymbols, createChartLoader } from './intraday'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { mergeMarketUpdate } from './merge-market-update'
-import { receiveStockQuotes } from './stock-series'
+import { finishStockSession, receiveStockQuotes } from './stock-series'
 import { measureWork } from './performance-sample'
 
 export function useMarketStream(enabled: boolean) {
@@ -45,6 +45,8 @@ export function useMarketStream(enabled: boolean) {
       if (previous?.trade_date !== day) charts.reset()
       const quotes = update ? update.stock_quotes : next.stock_quotes
       if (day && quotes) receiveStockQuotes(day, quotes)
+      if (day && previous?.trade_date === day && previous.phase === 'open' &&
+        (next.phase === 'break' || next.phase === 'closed')) finishStockSession(day)
       const symbols = chartSymbols(next, update)
       // Keep same-day lines visible while their replacement is in flight.
       if (day && previous?.trade_date === day && symbols.length) {
