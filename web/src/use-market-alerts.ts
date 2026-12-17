@@ -43,13 +43,16 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
       return
     }
     const controller = new AbortController()
+    const subscriptions: (() => void)[] = []
     const { signal } = controller
     loaded.current = new Set(plan.rules.filter(rule => loaded.current.has(rule)))
     for (const [symbol, group] of plan.history) {
+      const series = stockSeries(day, symbol)
+      subscriptions.push(series.subscribe('live', () => {}))
       const added = group.filter(rule => !loaded.current.has(rule))
       if (!added.length && initialized.current.has(symbol)) continue
       // Only new speed rules wait for history. Existing alerts keep receiving quotes.
-      void stockSeries(day, symbol).read()
+      void series.read()
         .then(() => {
           if (signal.aborted) return
           initialized.current.add(symbol)
@@ -57,7 +60,10 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
           evaluate()
         })
     }
-    return () => controller.abort()
+    return () => {
+      controller.abort()
+      for (const unsubscribe of subscriptions) unsubscribe()
+    }
   }, [day, plan])
   useEffect(() => {
     if (day && symbols.length) return subscribeQuotes(day, symbols, () => evaluate())
