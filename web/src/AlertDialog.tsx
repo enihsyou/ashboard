@@ -1,3 +1,4 @@
+import { AlertBatch } from './AlertBatch'
 import { Switch } from './Switch'
 import { useId, useState } from 'react'
 import { mainlandIndexes, shanghai } from './index-catalog'
@@ -54,7 +55,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
   }
   const funds = watchlist.filter(item => isEtfSymbol(item.symbol))
   const initialFund = funds.find(item => item.symbol === initialSymbol)
-  const [showHistory, setShowHistory] = useState(false)
+  const [panel, setPanel] = useState<'batch' | 'history'>()
   const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '大盘' : initialFund ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
   const [selection, setStock] = useState(initialSymbol)
@@ -108,15 +109,24 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
         <div className="alert-scopes" role="group" aria-label="报警范围">
           {scopes.map(next => <button key={next} aria-pressed={scope === next} onClick={() => setScope(next)}>{next}</button>)}
         </div>
+        <button type="button" className="alert-batch-trigger" title="批量管理" aria-label="批量管理"
+          aria-haspopup="dialog" onClick={() => setPanel('batch')}>
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="m3 6 1.5 1.5L8 4M12 6h9M3 12l1.5 1.5L8 10M12 12h9M3 18l1.5 1.5L8 16M12 18h9" />
+          </svg>
+        </button>
         <button type="button" className="alert-history-trigger" title="报警历史" aria-label="报警历史"
-          aria-haspopup="dialog" onClick={() => setShowHistory(true)}>
+          aria-haspopup="dialog" onClick={() => setPanel('history')}>
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2" />
           </svg>
         </button>
       </>}>
-      {showHistory && <AlertHistory entries={history} onClose={() => setShowHistory(false)} />}
+      {panel === 'batch' && <AlertBatch rules={rules} watchlist={watchlist} anomalies={availableTypes(hidden).total > 0}
+        onChange={onChange} onClose={() => setPanel(undefined)} />}
+      {panel === 'history' && <AlertHistory entries={history} onClose={() => setPanel(undefined)} />}
       {content()}
     </SettingsDialog>
   )

@@ -311,7 +311,7 @@
   .alert-target select { flex-basis: 100%; }
 }
 
-.alert-dialog .alert-history-trigger {
+.alert-dialog :is(.alert-batch-trigger, .alert-history-trigger) {
   display: grid;
   place-items: center;
   width: 32px;
@@ -378,16 +378,41 @@
 .alert-dialog .alert-card[aria-pressed=true] { color: var(--accent); }
 @media (max-width: 500px) {
   .alert-dialog:has(.config-modules) header { gap: 2px; padding-inline: 5px; }
+}
+@media (max-width: 560px) {
   .alert-dialog header:has(.alert-history-trigger) { flex-wrap: wrap; }
   .alert-editor { scroll-margin-top: 116px; }
-  .alert-scopes:has(+ .alert-history-trigger) {
+  .alert-scopes:has(~ .alert-history-trigger) {
     order: 1;
     flex-basis: 100%;
   }
-  .alert-scopes:has(+ .alert-history-trigger) button {
+  .alert-scopes:has(~ .alert-history-trigger) button {
     flex: 1;
     min-height: 40px;
     padding-inline: 0;
     font-size: 14px;
   }
+}
+
+.alert-batch {
+  width: 100%;
+  border-spacing: 0;
+  text-align: center;
+}
+.alert-batch :is(th, td) { padding: 0; vertical-align: middle; text-align: center; }
+.alert-batch th:not(:first-child) { width: 15%; min-width: 44px; }
+.alert-batch thead { background: var(--surface); position: sticky; top: 57px; }
+.alert-batch label { display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.alert-batch thead label { flex-direction: column; gap: 6px; padding-block: 6px 10px; }
+.alert-batch .batch-group > * { border-top: 1px solid var(--rule); background: var(--surface-alt); }
+.alert-batch .batch-group label { min-height: 40px; }
+.alert-batch .batch-group input { display: block; margin: auto; }
+.alert-batch .batch-group label input { margin: 0; }
+.alert-batch th[scope='row'] { font-weight: 400; text-align: left; overflow-wrap: anywhere; padding-inline: 8px; }
+.alert-batch tbody tr:not(.batch-group) label { min-height: 36px; }
+.alert-batch td input:not(.app-switch) { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
+@media (max-width: 440px) {
+  .alert-batch thead { top: 53px; }
+  .alert-batch .batch-group label { gap: 4px; }
+  .alert-batch tbody tr:not(.batch-group) label { min-height: 42px; }
 }
