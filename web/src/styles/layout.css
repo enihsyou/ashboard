@@ -29,6 +29,18 @@
   background: var(--surface);
 }
 
+.power-saving-status {
+  position: fixed;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
+  z-index: 3;
+  padding: 12px 20px;
+  white-space: nowrap;
+  background: var(--surface);
+  color: var(--muted);
+  pointer-events: none;
+}
+
 .header-dock {
   display: flex;
   flex-direction: column;

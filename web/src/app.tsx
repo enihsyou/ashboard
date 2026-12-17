@@ -30,7 +30,7 @@ import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
 import { preferences } from './preferences'
-import { observePageActivity } from './page-activity'
+import { observePageActivity, pageActivity } from './page-activity'
 import { recordPageActivity } from './performance-sample'
 import { priceSpeed } from './alert-engine'
 import { useMarketStream } from './use-market-stream'
@@ -100,10 +100,10 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const stream = useMarketStream(!review)
   const live = stream.snapshot
   const alerts = useAlerts(review ?? live, stream.connection === 'connected', watchlist, hidden)
-  const [suspended, setSuspended] = useState(document.hidden)
+  const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity((state, event) => {
     recordPageActivity(state, event)
-    setSuspended(state.suspended)
+    setActivity(state)
   }), [])
   const { selectCharts } = stream
   useEffect(() => {
@@ -255,6 +255,9 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
             </div>
           </StreamFailed>
         </main>
+        {suspended && <div className="power-saving-status" role="status">
+          {pip ? '画中画节能模式中' : '节能模式中'}
+        </div>}
         <DisplayOnly suspended={suspended}>
           {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
           {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot}
