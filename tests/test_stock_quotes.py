@@ -16,7 +16,7 @@ from ashboard.sources.live_quotes import live_quotes
 
 
 class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
-    def test_quote_and_intraday_symbols_include_etfs_without_expanding_stock_candles(
+    def test_quote_symbols_include_etfs(
         self,
     ):
         symbols = "sh600000,sh510300,sz159915,sz158001"

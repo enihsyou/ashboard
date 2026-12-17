@@ -1,13 +1,13 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultStockIndicators, preferences } from '../preferences'
-import { formatAmount, formatDelta, formatInteger, formatPrice, tone } from '../presentation'
+import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
 import { seriesPath, stockChartData, zoomCandles } from './geometry'
 import { measureWork } from '../performance-sample'
 import './review-candles.css'
 
 import type { Candle, StockCandle } from '../contract'
 
-type Props = {
+type Props = { etf?: boolean } & ({
   expanded?: never
   candles: Candle[]
   selected: string
@@ -17,9 +17,10 @@ type Props = {
   candles: StockCandle[]
   selected: string
   onSelect: (date: string) => void
-}
+})
 
-export function ReviewCandles({ candles: history, selected, onSelect, expanded }: Props) {
+export function ReviewCandles({ etf, candles: history, selected, onSelect, expanded }: Props) {
+  const formatPrice = etf ? (value: number | null | undefined) => value?.toFixed(3) ?? '—' : defaultPrice
   const stock = expanded !== undefined
   const [{ ma, bbi }, setIndicators] = useState(() =>
     stock ? preferences.stockIndicators.read() : defaultStockIndicators,

@@ -1,5 +1,5 @@
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { addWatchStock, type WatchStock } from './stock-catalog'
+import { isEtfSymbol, addWatchStock, type WatchStock } from './stock-catalog'
 import { ConfirmButton } from './ConfirmButton'
 import { useJson } from './use-json'
 import { ReviewCandles } from './charts/ReviewCandles'
@@ -152,7 +152,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
         </button>
         <button aria-label="关闭日 K 线" onClick={() => close()}>×</button>
       </header>
-      {rows?.length ? <ReviewCandles candles={rows} expanded={expanded}
+      {rows?.length ? <ReviewCandles etf={isEtfSymbol(target.symbol)} candles={rows} expanded={expanded}
         selected={selected ?? rows.at(-1)!.date} onSelect={select} />
         : <div role="status">{rows !== undefined ? <>日 K 暂不可用
           <button onClick={retry}>重试</button>

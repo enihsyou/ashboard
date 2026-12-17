@@ -32,6 +32,14 @@ class StockCandleTests(unittest.TestCase):
         self.assertEqual(rows[0].amount, 123456)
         self.assertEqual(rows[0].volume_lots, 112.23)
 
+    def test_etf_daily_prices(self):
+        with patch.object(TdxClient, "from_hosts") as connect:
+            client = connect.return_value.__enter__.return_value
+            client.bars.get.return_value.bars = ()
+            with self.assertRaises(HTTPException):
+                stock_candles("sh510300", Response())
+            client.bars.get.assert_called_once_with("sh510300", period="day", count=143)
+
     def test_invalid_symbol_never_reaches_market(self):
         with patch.object(TdxClient, "from_hosts") as connect:
             with self.assertRaises(HTTPException) as error:

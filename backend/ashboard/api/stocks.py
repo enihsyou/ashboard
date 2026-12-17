@@ -62,7 +62,7 @@ def require_symbol(symbol: str, pattern: str) -> None:
 
 @router.get("/stocks/{symbol}/candles")
 def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
-    require_symbol(symbol, STOCK_SYMBOL)
+    require_symbol(symbol, QUOTE_SYMBOL)
     with upstream(), tdx_client() as client:
         # The first of 120 displayed sessions needs 23 earlier closes for BBI.
         series = cast(
