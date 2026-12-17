@@ -1,6 +1,6 @@
 """One market service shared by the stream and all on-demand routes."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date
 
@@ -37,7 +37,7 @@ def available[T](value: T | None) -> T:
 
 
 @contextmanager
-def upstream() -> Iterator[None]:
+def upstream() -> Generator[None, None, None]:
     try:
         yield
     except (EltdxError, OSError) as error:
