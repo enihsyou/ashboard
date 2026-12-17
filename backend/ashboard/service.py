@@ -13,7 +13,8 @@ from pydantic import MISSING
 from ashboard.cache import SnapshotCache
 from ashboard.history import HistoryArchive
 from ashboard.increments import LatestChanges
-from ashboard.models import MarketSnapshot, MarketUpdate
+from ashboard.limits import LimitHistory
+from ashboard.models import BreadthPoint, MarketSnapshot, MarketUpdate
 from ashboard.schedule import (
     MAINLAND_FEEDS,
     PREWARM,
@@ -103,6 +104,7 @@ class MarketService:
         *,
         history_dir: Path | None = None,
         preconnect: Callable[[str], None] | None = None,
+        read_limits: Callable[[], list[BreadthPoint]] | None = None,
     ) -> None:
         self.source = source
         self.index_order = index_order
@@ -114,6 +116,12 @@ class MarketService:
         self.snapshot = (
             self._cache.load(source_name) if self._cache else None
         ) or MarketSnapshot(source=source_name, generated_at=datetime.now(UTC))
+        self._read_limits = read_limits
+        self._limits = LimitHistory(
+            self.snapshot.trade_date, self.snapshot.breadth.points
+        )
+        self._limit_task: asyncio.Task[None] | None = None
+        self._retry_limits_at = 0.0
         self.updated = asyncio.Condition()
         self.revision = 0
         self._subscribers = 0
@@ -156,6 +164,8 @@ class MarketService:
         if self._worker is not None:
             await self._worker
             self._worker = None
+        if self._limit_task:
+            await self._limit_task
         await self.flush_cache()
 
     async def flush_cache(self) -> None:
@@ -252,6 +262,21 @@ class MarketService:
             if not self._warming:
                 self._warmed.set()
 
+    async def _fill_limits(self, history: LimitHistory) -> None:
+        assert self._read_limits is not None
+        try:
+            rows = await asyncio.to_thread(self._read_limits)
+        except Exception:
+            log.exception("Limit history unavailable")
+            return
+        if history is not self._limits or not rows:
+            return
+        # Live samples may have arrived while the upstream request was in flight.
+        for row in rows:
+            history.values.setdefault(row.time, (row.up, row.down))
+        points = [p.model_copy() for p in self.snapshot.breadth.points]
+        await self._publish(MarketUpdate(breadth_points=points))
+
     async def _publish(self, update: MarketUpdate) -> None:
         async with self.updated:
             # A restored auction snapshot can be newer than the latest minute bars.
@@ -262,6 +287,29 @@ class MarketService:
             ):
                 return
             update.generated_at = datetime.now(UTC)
+            if self._read_limits:
+                if (
+                    update.trade_date is not MISSING
+                    and update.trade_date != self._limits.day
+                ):
+                    self._limits = LimitHistory(update.trade_date, [])
+                    self._retry_limits_at = 0
+                missing = self._limits.apply(
+                    update,
+                    self.snapshot.breadth.points
+                    if self.snapshot.trade_date == self._limits.day
+                    else [],
+                    update.generated_at.astimezone(SHANGHAI),
+                )
+                if (
+                    missing
+                    and monotonic() >= self._retry_limits_at
+                    and (self._limit_task is None or self._limit_task.done())
+                ):
+                    self._retry_limits_at = monotonic() + 30
+                    self._limit_task = asyncio.create_task(
+                        self._fill_limits(self._limits)
+                    )
             self.snapshot, accepted = merge_update(
                 self.snapshot, update, self.index_order
             )

@@ -49,7 +49,7 @@ export function replaySnapshot(source: MarketSnapshot, time: string): MarketSnap
     generated_at: source.trade_date + 'T' + time + ':00+08:00',
     phase: time === '15:00' ? 'closed' : time === '11:30' ? 'break' : 'open',
     indexes: source.indexes.map(quoteAt), apac: source.apac.map(quoteAt), index_funding: null,
-    breadth: { ...source.breadth, points: breadth, up: last?.up ?? null,
+    breadth: { ...source.breadth, limit_up: null, limit_down: null, points: breadth, up: last?.up ?? null,
       down: last?.down ?? null, flat: unchanged != null && unchanged >= 0 ? unchanged : null },
     funding: { ...source.funding, points: funding, current: funding.at(-1) ?? null },
     turnover: { ...source.turnover, points: source.turnover.points.filter(visibleBar) },

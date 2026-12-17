@@ -9,6 +9,7 @@ from statistics import fmean, median
 
 from eltdx.mac.models import MacQuoteField
 from eltdx.models.kline import KlineBar
+from eltdx.models.minute import MinuteSeries
 
 from ashboard.models import (
     MARKET_SCOPE,
@@ -24,6 +25,7 @@ from ashboard.schedule import MAINLAND, quote_status
 # Main boards (Shanghai and Shenzhen), ChiNext and STAR Market.
 MARKET_INDEXES = ("sh880011", "sh880031", "sh880041")
 BREADTH_INDEXES = ("sh880015", "sh880035", "sh880045")
+LIMIT_INDEXES = ("sh880016", "sh880036", "sh880046")
 MAINLAND_MARKETS = {0: "深", 1: "沪"}
 MARKET_PREFIXES = {0: "sz", 1: "sh"}
 
@@ -53,6 +55,25 @@ def sh_sz_bars(
                 down_count=sum(down) if len(down) == 3 else None,
             )
         )
+    return result
+
+
+def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
+    # TDX encodes sealed stocks in the price and average fields, with 0.01 for zero.
+    boards = [series[symbol].points for symbol in LIMIT_INDEXES if symbol in series]
+    if len(boards) != len(LIMIT_INDEXES):
+        return []
+    result = []
+    for rows in zip(*boards):
+        if len({row.time_label for row in rows}) != 1:
+            break
+        declines = [row.avg_price for row in rows if row.avg_price is not None]
+        if len(declines) == len(rows):
+            result.append(BreadthPoint(
+                time=rows[0].time_label,
+                up=sum(round(row.price) for row in rows),
+                down=sum(round(value) for value in declines),
+            ))
     return result
 
 

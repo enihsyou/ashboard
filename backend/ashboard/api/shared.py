@@ -21,6 +21,7 @@ market = MarketService(
     cache_dir=CACHE_DIR,
     history_dir=HISTORY_DIR,
     preconnect=source.preconnect,
+    read_limits=source.read_limits,
 )
 
 

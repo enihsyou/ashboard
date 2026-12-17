@@ -237,6 +237,16 @@ export interface components {
              */
             flat: number | null;
             /**
+             * Limit Up
+             * @default null
+             */
+            limit_up: number | null;
+            /**
+             * Limit Down
+             * @default null
+             */
+            limit_down: number | null;
+            /**
              * Points
              * @default []
              */
@@ -256,6 +266,16 @@ export interface components {
             up: number;
             /** Down */
             down: number;
+            /**
+             * Limit Up
+             * @default null
+             */
+            limit_up: number | null;
+            /**
+             * Limit Down
+             * @default null
+             */
+            limit_down: number | null;
         };
         /** FlowPoint */
         FlowPoint: {
@@ -522,6 +542,8 @@ export interface components {
              *       "up": null,
              *       "down": null,
              *       "flat": null,
+             *       "limit_up": null,
+             *       "limit_down": null,
              *       "points": [],
              *       "points_state": "loading"
              *     }
@@ -618,6 +640,16 @@ export interface components {
              * @default null
              */
             flat: number | null;
+            /**
+             * Limit Up
+             * @default null
+             */
+            limit_up: number | null;
+            /**
+             * Limit Down
+             * @default null
+             */
+            limit_down: number | null;
         };
         /** MarketUpdate */
         MarketUpdate: {

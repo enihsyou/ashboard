@@ -42,6 +42,11 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   const triggerRef = useRef<HTMLButtonElement>(null)
   const distributionRef = useRef<HTMLDivElement>(null)
   const interactive = live && !!data
+  const [showLimits, setShowLimits] = useState(false)
+  function toggleLimits() {
+    if (distribution) close()
+    setShowLimits(value => distribution ? true : !value)
+  }
   const open = interactive && !!distribution
   function close() {
     setDistribution(undefined)
@@ -66,11 +71,16 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   )}</> : copy.breadth.title
   const chart = open && cached
     ? <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
-    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} /> : null
+    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} showLimits={interactive && showLimits}
+        onToggle={interactive ? toggleLimits : undefined} /> : null
 
   const empty = <Empty state={open ? status : points_state} />
   return (
-    <Panel title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of} meta={open && cached && status === 'failed' ? '加载失败' : undefined} className="breadth-panel">
+    <Panel title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of} meta={open && cached && status === 'failed' ? '加载失败' : undefined} className="breadth-panel"
+      headerEnd={interactive && <span className="breadth-limits">
+        <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label="涨停" tone="positive" />
+        <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label="跌停" tone="negative" />
+      </span>}>
       <div
         className="primary-chart"
         onPointerLeave={() => {
@@ -96,7 +106,8 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
             {counts}
           </button>
         ) : <div className="breadth-summary">{counts}</div>}
-        <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!chart}>
+        <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!chart}
+          onDoubleClick={open && cached ? toggleLimits : undefined}>
           {chart ?? (live && !open ? <OpeningEmpty>{empty}</OpeningEmpty> : empty)}
         </div>
       </div>

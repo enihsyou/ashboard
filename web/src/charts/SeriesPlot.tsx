@@ -4,6 +4,7 @@ import type { LoadState } from "../contract";
 import { loadMessage, StreamFailed } from "../data-status";
 import { ChartTip, type TipRow } from "./ChartTip";
 import {
+  chartDomain,
   nearestIndex,
   placeExtrema,
   seriesPath,
@@ -16,12 +17,13 @@ import { plotPresets, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
 import { measureWork } from "../performance-sample";
 
-type SeriesColor = "up" | "down" | "accent" | "muted" | "amber" | "violet";
+type SeriesColor = "limit-up" | "limit-down" | "up" | "down" | "accent" | "muted" | "amber" | "violet";
 
 export interface Series<T> {
   label: string;
   color: SeriesColor;
   value: (point: T) => number | null;
+  overlayScale?: boolean;
   dashed?: boolean;
   behind?: boolean;
   width?: number;
@@ -92,7 +94,12 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   const axis = plotTimeAxis(points, width, props.session, props.timeAxis);
   const style = plotPresets[props.preset];
   const lines = series.map((item) => ({ item, values: points.map(item.value) }));
-  const samples = lines.flatMap(({ values }) => values).filter((value) => value !== null);
+  const samples: number[] = [];
+  const overlay: number[] = [];
+  for (const { item, values } of lines) {
+    const target = item.overlayScale ? overlay : samples;
+    for (const value of values) if (value !== null) target.push(value);
+  }
   const marked = lines.find(({ item }) => item.showExtrema);
   const values = marked?.values.filter((value) => value !== null);
   const extrema = marked && values?.length
@@ -107,6 +114,9 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
     axis, style, width, height, samples, extrema, reference, barValues, bottomValues,
     formatChange: props.formatChange,
   });
+  // Overlay lines share the plot rectangle without contributing to its layout or domain.
+  const [low, high] = chartDomain(overlay);
+  const overlayY = (value: number) => top + (high - value) / (high - low) * (bottom - top);
   const extremeLabels = placeExtrema(
     extrema.map(value => ({
       value, start: x(marked!.values.indexOf(value)), level: y(value), text: format(value),
@@ -158,7 +168,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           points={`${start},${level} ${inner},${level} ${inner},${labelY} ${end},${labelY}`} />
       ))}
       {[...lines].sort((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind)).map(({ item, values }) => {
-        const { path, marker } = seriesPath(values, x, y, axis.positions);
+        const { path, marker } = seriesPath(values, x, item.overlayScale ? overlayY : y, axis.positions);
         if (!marker) return null;
         return (
           <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>

@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from eltdx import MacClient, TdxClient
 from eltdx.mac.models import MacQuoteField
+from eltdx.models.minute import MinuteSeries
 from pydantic import MISSING
 
 from ashboard.api import charts
@@ -24,7 +25,12 @@ from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.quotes import domestic_charts, hang_seng_tech
 from ashboard.sources.rankings import rank_quotes
-from ashboard.sources.totals import market_feed, percent_distribution
+from ashboard.sources.totals import (
+    LIMIT_INDEXES,
+    limit_points,
+    market_feed,
+    percent_distribution,
+)
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
@@ -128,7 +134,8 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_failed_history_refresh_preserves_session_for_dependent_feeds(self):
         source = EltdxSource()
-        source._mainland["market history"] = cast(TdxClient, object())
+        client = Mock()
+        source._mainland["market history"] = client
         source._mainland["anomalies"] = cast(TdxClient, object())
         source._mac["anomalies"] = cast(MacClient, object())
         bar = SimpleNamespace(time=NOW, up_count=1, down_count=2, amount=100.0)
@@ -141,7 +148,11 @@ class MarketFeedTests(unittest.TestCase):
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
         ):
             clock.now.return_value = NOW
-            source._market_history()
+            result = source._market_history()
+            assert result.breadth_points is not MISSING
+            point, = result.breadth_points
+            self.assertEqual((point.up, point.down), (1, 2))
+            client.minutes.today.assert_not_called()
             source._market_history()
             source._anomalies()
             source._funding()
@@ -217,6 +228,21 @@ class MarketFeedTests(unittest.TestCase):
                 self.assertEqual(feed.status, status)
                 self.assertEqual(feed.as_of, observed)
 
+    def test_limit_points_require_three_aligned_boards(self):
+        series = {
+            symbol: cast(MinuteSeries, SimpleNamespace(points=[
+                SimpleNamespace(time_label="09:31", price=up, avg_price=down),
+                SimpleNamespace(time_label=stamp, price=3, avg_price=1),
+            ]))
+            for symbol, up, down, stamp in zip(
+                LIMIT_INDEXES, [7, 1, 0.01], [9, 0.01, 1], ["09:32", "09:32", "09:33"]
+            )
+        }
+        point, = limit_points(series)
+        self.assertEqual((point.time, point.up, point.down), ("09:31", 8, 10))
+        series.pop(LIMIT_INDEXES[0])
+        self.assertEqual(limit_points(series), [])
+
     def test_breadth_sums_all_three_boards_and_requires_each(self):
         source = EltdxSource()
         rows = [
@@ -234,12 +260,17 @@ class MarketFeedTests(unittest.TestCase):
                 code="880045", last_price=10, open_price=8, low_price=2, high_price=20
             ),
         ]
+        rows.extend(
+            SimpleNamespace(code=key[2:], last_price=up, open_price=down)
+            for key, up, down in zip(LIMIT_INDEXES, [41, 5, 1], [20, 1, 1])
+        )
         client = SimpleNamespace(quotes=SimpleNamespace(legacy=lambda codes: rows))
         source._mainland["breadth counts"] = cast(TdxClient, client)
         result = source._breadth_counts()
         assert result is not None and result.breadth_counts is not MISSING
         counts = result.breadth_counts
         self.assertEqual((counts.up, counts.down, counts.flat), (140, 90, 16))
+        self.assertEqual((counts.limit_up, counts.limit_down), (47, 22))
         self.assertEqual(counts.feed.scope, "沪深")
         rows.pop(0)
         self.assertIsNone(source._breadth_counts())
@@ -454,7 +485,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         monday = (NOW + timedelta(days=3)).replace(hour=9, minute=15)
         friday = SimpleNamespace(time=NOW, amount=100, up_count=1, down_count=2)
         bars = [friday]
-        source._mainland["market history"] = cast(TdxClient, object())
+        client = Mock()
+        client.minutes.today.return_value = {}
+        source._mainland["market history"] = client
         chart = Quote(
             symbol="sh000001",
             name="上证",

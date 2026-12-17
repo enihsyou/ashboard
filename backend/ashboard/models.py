@@ -88,6 +88,8 @@ class BreadthPoint(ResponseModel):
     time: str
     up: int
     down: int
+    limit_up: int | None = None
+    limit_down: int | None = None
 
 
 class PriceIntraday(Intraday):
@@ -117,6 +119,8 @@ class BreadthCounts(ResponseModel):
     up: int | None = None
     down: int | None = None
     flat: int | None = None
+    limit_up: int | None = None
+    limit_down: int | None = None
 
 
 class BreadthDistributionStats(ResponseModel):

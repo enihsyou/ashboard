@@ -120,17 +120,27 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
   );
 }
 
-export const BreadthChart = memo(function BreadthChart({ points }: { points: readonly BreadthPoint[] }) {
+export const BreadthChart = memo(function BreadthChart({ points, showLimits, onToggle }: {
+  points: readonly BreadthPoint[];
+  showLimits: boolean;
+  onToggle?: () => void;
+}) {
+  const extra = showLimits ? [
+    { label: "涨停", color: "limit-up", value: (point: BreadthPoint) => point.limit_up ?? null, overlayScale: true, width: 1 },
+    { label: "跌停", color: "limit-down", value: (point: BreadthPoint) => point.limit_down ?? null, overlayScale: true, width: 1 },
+  ] as const : [];
   return (
     <SeriesPlot
       preset="full"
-      label="涨跌家数分时"
+      label={showLimits ? "涨跌及涨跌停家数分时" : "涨跌家数分时"}
+      onToggle={onToggle}
       points={points}
       session="mainland"
       format={(value) => `${formatInteger(value)} 家`}
       series={[
         { label: "上涨", color: "up", value: (point) => point.up },
         { label: "下跌", color: "down", value: (point) => point.down },
+        ...extra,
       ]}
     />
   );

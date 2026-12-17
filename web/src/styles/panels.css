@@ -231,6 +231,27 @@
   pointer-events: none;
 }
 
+.breadth-panel .panel-title {
+  position: relative;
+}
+
+.breadth-limits {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-end: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.breadth-limits strong {
+  margin-inline-end: 3px;
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
 .breadth-summary {
   margin-block: 1px 6px;
   display: grid;

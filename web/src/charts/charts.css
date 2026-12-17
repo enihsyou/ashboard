@@ -12,6 +12,8 @@
   --charts-text: var(--chart-text, light-dark(#243646, #e9f2f8));
 }
 
+.charts-limit-up { color: light-dark(#c45316, #ff5141); }
+.charts-limit-down { color: light-dark(#008080, #10bfa7); }
 .charts-up { color: var(--charts-up); }
 .charts-down { color: var(--charts-down); }
 .charts-accent { color: var(--charts-accent); }

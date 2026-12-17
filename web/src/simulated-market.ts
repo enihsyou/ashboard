@@ -23,7 +23,7 @@ export function createSimulation(date: string, source?: MarketSnapshot): Simulat
     }),
     apac: [], index_funding: null,
     breadth: {
-      feed, up: null, down: null, flat: null,
+      feed, up: null, down: null, flat: null, limit_up: null, limit_down: null,
       points: [], points_state: 'ready',
     },
     turnover: { feed, points: [] },
@@ -94,7 +94,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
     ...current, generated_at, phase, indexes, index_funding: indexFunding,
     turnover: { feed, points: [...current.turnover.points, turnover] },
     comparisonPoints: [...current.comparisonPoints, comparison],
-    breadth: { ...current.breadth, feed, up, down, flat, points: [...current.breadth.points, { time, up, down }] },
+    breadth: { ...current.breadth, feed, up, down, flat, points: [...current.breadth.points, { time, up, down, limit_up: null, limit_down: null }] },
     funding: { ...current.funding, feed, current: funding, points: [...current.funding.points, { time, ...funding }] },
   }
 }

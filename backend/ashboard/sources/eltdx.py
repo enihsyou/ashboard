@@ -22,6 +22,7 @@ from ashboard.models import (
     AnomalyPage,
     BreadthCounts,
     BreadthDistribution,
+    BreadthPoint,
     Feed,
     Funding,
     IndexFunding,
@@ -59,8 +60,10 @@ from ashboard.sources.quotes import (
 from ashboard.sources.rankings import ranking
 from ashboard.sources.totals import (
     BREADTH_INDEXES,
+    LIMIT_INDEXES,
     MAINLAND_MARKETS,
     MARKET_PREFIXES,
+    limit_points,
     market_feed,
     percent_distribution,
     turnover_points,
@@ -243,26 +246,36 @@ class EltdxSource:
             }
         )
 
+    def read_limits(self) -> list[BreadthPoint]:
+        with one_off_client() as client:
+            series = request(
+                "limit counts", lambda: client.minutes.today(list(LIMIT_INDEXES))
+            )
+        return limit_points(series) if series else []
+
     def _breadth_counts(self) -> MarketUpdate | None:
         client = self._mainland["breadth counts"]
         # TDX encodes advances, declines and unchanged counts in last/open/low.
         rows = request(
-            "market statistics", lambda: client.quotes.legacy(list(BREADTH_INDEXES))
+            "market statistics", lambda: client.quotes.legacy([*BREADTH_INDEXES, *LIMIT_INDEXES])
         )
-        if not rows or len(rows) != len(BREADTH_INDEXES):
+        quotes = {"sh" + row.code: row for row in rows or []}
+        if not all(key in quotes and quotes[key].high_price for key in BREADTH_INDEXES):
             return None
-        if {row.code for row in rows if row.high_price} != {
-            symbol[2:] for symbol in BREADTH_INDEXES
-        }:
-            return None
-        up = round(sum(row.last_price for row in rows))
-        down = round(sum(row.open_price for row in rows))
-        flat = round(sum(row.low_price for row in rows))
+        boards = [quotes[key] for key in BREADTH_INDEXES]
+        up = round(sum(row.last_price for row in boards))
+        down = round(sum(row.open_price for row in boards))
+        flat = round(sum(row.low_price for row in boards))
+        limit_up = limit_down = None
+        if all(key in quotes for key in LIMIT_INDEXES):
+            limit_up = sum(round(quotes[key].last_price) for key in LIMIT_INDEXES)
+            limit_down = sum(round(quotes[key].open_price) for key in LIMIT_INDEXES)
         if min(up, down, flat) < 0 or not (up or down or flat):
             return None
         return MarketUpdate(
             breadth_counts=BreadthCounts(
-                feed=market_feed(datetime.now(SHANGHAI)), up=up, down=down, flat=flat
+                feed=market_feed(datetime.now(SHANGHAI)), up=up, down=down, flat=flat,
+                limit_up=limit_up, limit_down=limit_down,
             )
         )
 
