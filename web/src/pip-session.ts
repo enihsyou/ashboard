@@ -38,7 +38,8 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     }
     const finish = startTiming('work', '画中画 Canvas')
     const nextFrameDelay = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, now)
-    finish?.('ok', canvas)
+    // Count overlapping animations once, with the page transition taking priority.
+    finish?.('ok', canvas, slideStart != null ? 'slide' : nextFrameDelay === 0 ? 'priceAnimation' : 'other')
     if (slideStart != null) invalidate()
     else if (nextFrameDelay != null) invalidate(Math.max(frameInterval, nextFrameDelay))
   }

@@ -1,10 +1,11 @@
 import { endpointLabels as endpointsByRoute, streamEventLabels as eventsByRoute } from '../diagnostic-labels.js'
+import { diagnosticReport } from '../diagnostic-report'
 import { clockSample } from '../market-time'
 import { formatMarketTime } from '../presentation'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ConfirmButton } from '../ConfirmButton'
 import { resetLifetime, screenRoute, useDiagnostics } from '../diagnostics'
-import { getPerformanceSample, startPerformanceSample, stopPerformanceSample } from '../performance-sample'
+import { getPerformanceSample, performanceSummary, startPerformanceSample, stopPerformanceSample } from '../performance-sample'
 
 const endpointLabels: Readonly<Record<string, string>> = endpointsByRoute
 const streamEventLabels: Readonly<Record<string, string>> = eventsByRoute
@@ -89,10 +90,10 @@ function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof 
   const { requests, streams, work, caches, canvas, resources, slow, slowEntry } = sample
   const requestsCompleted = [...requests.values()].reduce((total, row) => total + row.count, 0)
   const messages = [...streams.values()].reduce((total, row) => total + row.messages, 0)
-  const canvasFrames = work.get('画中画 Canvas')?.count ?? 0
   const slowLabel = slowEntry === 'long-animation-frame' ? '慢动画帧' : '长任务'
   return <>
-    <p className="developer-metric-decimal">采样 {seconds.toFixed(1)} 秒 · 后台 {(sample.hiddenMs / 1000).toFixed(1)} 秒</p>
+    <p className="developer-metric-decimal">采样 {seconds.toFixed(1)} 秒 · 后台 {(sample.hiddenMs / 1000).toFixed(1)} 秒
+      · 节能 {(sample.suspendedMs / 1000).toFixed(1)} 秒</p>
     <details>
       <summary className="developer-metric"><span>HTTP 接口</span><strong>{requestsCompleted} 次结束</strong></summary>
       {requests.size ? <table aria-label="HTTP 接口耗时">
@@ -124,8 +125,7 @@ function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof 
             <td className="developer-metric-decimal">{timingText(row)}</td>
             <td className="developer-metric-decimal">{seconds > 0 ? (row.totalMs / seconds).toFixed(1) : '—'}</td></tr>)}</tbody>
       </table> : <p>采样期间没有记录到绘图或数据处理。</p>}
-      {canvas && <p className="developer-metric-decimal">画中画平均 {seconds > 0 ? (canvasFrames / seconds).toFixed(1) : '—'} 次重绘/秒
-        · 最近画布 {canvas.width} × {canvas.height} px</p>}
+      {canvas && <p className="developer-metric-decimal">最近画布 {canvas.width} × {canvas.height} px</p>}
     </details>
     <details>
       <summary className="developer-metric"><span>缓存命中</span><strong>{caches.size} 项有读取</strong></summary>
@@ -157,7 +157,45 @@ function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof 
 export function DeveloperPerformance() {
   const [sample, setSample] = useState(getPerformanceSample)
   const running = sample != null && sample.end == null
+  const fallback = useRef<HTMLTextAreaElement>(null)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    if (!running) return
+    const timer = window.setInterval(() => setSample(getPerformanceSample()), 1000)
+    return () => window.clearInterval(timer)
+  }, [running])
+
+  async function copyReport() {
+    const report = diagnosticReport({
+      browser: navigator.userAgent, viewport: [innerWidth, innerHeight], pixelRatio: devicePixelRatio,
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      pictureInPicture: !!document.pictureInPictureElement,
+    })
+    const area = fallback.current!
+    area.hidden = true
+    try {
+      if (navigator.clipboard) await navigator.clipboard.writeText(report)
+      else {
+        // Local HTTP dashboards may only have synchronous clipboard access.
+        area.value = report
+        area.hidden = false
+        area.select()
+        if (!document.execCommand('copy')) throw new Error()
+        area.hidden = true
+      }
+      setMessage('诊断报告已复制')
+    } catch {
+      area.value = report
+      area.hidden = false
+      area.select()
+      setMessage('请复制已选中的报告')
+    }
+  }
+
   function toggle() {
+    setMessage('')
+    fallback.current!.hidden = true
     if (running) stopPerformanceSample()
     else startPerformanceSample()
     setSample(getPerformanceSample())
@@ -166,8 +204,13 @@ export function DeveloperPerformance() {
   return <section className="developer-metrics" aria-labelledby="developer-performance">
     <div className="developer-action developer-metrics-heading">
       <h3 id="developer-performance">性能采样</h3>
+      <button type="button" onClick={copyReport}>复制诊断</button>
       <button type="button" onClick={toggle}>{running ? '停止采样' : '开始采样'}</button>
     </div>
+    {message && <p role="status">{message}</p>}
+    <textarea ref={fallback} hidden readOnly aria-label="诊断报告" />
+    {sample && performanceSummary(sample).map((line, index) =>
+      <p className="developer-metric-decimal" key={index}>{line}</p>)}
     {running ? <p role="status">采样中，关闭菜单后继续记录。</p> : sample && <PerformanceResults sample={sample} />}
   </section>
 }

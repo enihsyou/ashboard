@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { observePageActivity } from '../src/page-activity.ts'
+import { diagnosticReport } from '../src/diagnostic-report.ts'
 import { fetchApi, getDiagnostics, openApiStream, recordCacheLookup, resetLifetime } from '../src/diagnostics.ts'
 import {
-  getPerformanceSample, measureWork, startPerformanceSample, startTiming, stopPerformanceSample,
+  getPerformanceSample, measureWork, recordPageActivity, recordStreamTraffic, startPerformanceSample, startTiming, stopPerformanceSample,
 } from '../src/performance-sample.ts'
 import { readTurnover, saveTurnover, clearMarketCache } from '../src/market-cache.ts'
 
@@ -150,13 +152,27 @@ test('performance sampling tracks requests, SSE, drawing and cache activity only
   measureWork('完整分时图', () => { now += 3 })
   const finishPip = startTiming('work', '画中画 Canvas')
   now += 5
-  finishPip('ok', { width: 780, height: 296 })
+  finishPip('ok', { width: 780, height: 296 }, 'slide')
   recordCacheLookup('snapshot', true)
+
+  const report = diagnosticReport({ pixelRatio: 3 })
+  assert.match(report, /采样中.*\nHTTP 结束 3 次 · SSE 1 条/)
+  assert.match(report, /已测处理耗时 50\.63 ms\/秒/)
+  assert.match(report, /画中画绘制 5\.000 ms\/帧 · 6\.3 次重绘\/秒/)
+  assert.doesNotMatch(report, /sh600000|sh000001|date=|observer/)
+  const data = JSON.parse(report.slice(report.indexOf('{')))
+  assert.equal(data.sample.requests['GET /api/intraday/{symbol}'].failed, 1)
+  assert.equal(data.sample.pipFrames.slide, 1)
+  assert.equal(data.sample.caches.snapshot.hits, 1)
+  assert.deepEqual(data.page, getDiagnostics().page)
+  assert.deepEqual(data.lifetime, getDiagnostics().lifetime)
+  assert.equal(getPerformanceSample().end, undefined)
 
   const outstanding = startTiming('requests', 'GET /api/late')
   stopPerformanceSample()
   const result = getPerformanceSample()
   now += 1000
+  assert.match(diagnosticReport({}), /采样结束 0.2 秒/)
   outstanding()
   stream.dispatchEvent(new MessageEvent('update', { data: 'later' }))
   assert.equal(getPerformanceSample().end - start, 158)
@@ -181,10 +197,16 @@ test('performance sampling measures time spent in the background and drains brow
   let now = 100
   t.mock.method(performance, 'now', () => now)
   const originalDocument = globalThis.document
+  const originalWindow = globalThis.window
+  const cancel = globalThis.cancelAnimationFrame
+  globalThis.window = new EventTarget()
+  globalThis.cancelAnimationFrame = () => {}
   const originalObserver = globalThis.PerformanceObserver
   const page = new EventTarget()
   page.hidden = false
+  page.hasFocus = () => !page.hidden
   globalThis.document = page
+  const stop = observePageActivity(recordPageActivity)
   let disconnects = 0
   globalThis.PerformanceObserver = class {
     static supportedEntryTypes = ['resource', 'longtask']
@@ -201,6 +223,9 @@ test('performance sampling measures time spent in the background and drains brow
     disconnect() { disconnects++ }
   }
   t.after(() => {
+    stop()
+    globalThis.window = originalWindow
+    globalThis.cancelAnimationFrame = cancel
     globalThis.document = originalDocument
     globalThis.PerformanceObserver = originalObserver
   })
@@ -209,6 +234,10 @@ test('performance sampling measures time spent in the background and drains brow
   now = 200
   page.hidden = true
   page.dispatchEvent(new Event('visibilitychange'))
+  now = 300
+  startTiming('requests', 'GET /api/turnover')()
+  recordStreamTraffic('update', '{}')
+  assert.equal(getPerformanceSample().suspendedMs, 100)
   now = 700
   page.hidden = false
   page.dispatchEvent(new Event('visibilitychange'))
@@ -217,6 +246,10 @@ test('performance sampling measures time spent in the background and drains brow
 
   const result = getPerformanceSample()
   assert.equal(result.hiddenMs, 500)
+  assert.equal(result.suspendedMs, 500)
+  assert.equal(result.unfocusedMs, 500)
+  assert.equal(result.suspendedRequests['GET /api/turnover'], 1)
+  assert.equal(result.suspendedMessages.update, 1)
   assert.equal(result.slowEntry, 'longtask')
   assert.deepEqual(result.resources, { count: 1, transferBytes: 40, bodyBytes: 80 })
   assert.deepEqual(result.slow, { count: 1, totalMs: 55, maxMs: 55 })

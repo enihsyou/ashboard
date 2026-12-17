@@ -30,6 +30,7 @@ import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
 import { preferences } from './preferences'
 import { observePageActivity } from './page-activity'
+import { recordPageActivity } from './performance-sample'
 import { priceSpeed } from './alert-engine'
 import { useMarketStream } from './use-market-stream'
 
@@ -99,7 +100,8 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const live = stream.snapshot
   const alerts = useAlerts(review ?? live, stream.connection === 'connected', watchlist, hidden)
   const [suspended, setSuspended] = useState(document.hidden)
-  useEffect(() => observePageActivity(state => {
+  useEffect(() => observePageActivity((state, event) => {
+    recordPageActivity(state, event)
     setSuspended(state.suspended)
   }), [])
   const { selectCharts } = stream
