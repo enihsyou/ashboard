@@ -1,3 +1,4 @@
+import { AlertHistory } from './AlertHistory'
 import { StockCharts } from './StockChart'
 import { Activity, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
@@ -114,6 +115,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const anomalyRules = useMemo(() => new Map(alerts.rules
     .filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule])), [alerts.rules])
   const [transferring, setTransferring] = useState(false)
+  const [historyOpen, setHistoryOpen] = useState(false)
   const [scope, setScope] = useState<string>()
 
   useLayoutEffect(() => {
@@ -166,6 +168,8 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     overview: (
       <div className="header-dock">
         <MarketHeader
+          unavailable={unavailable}
+          onHistory={() => setHistoryOpen(true)}
           connection={view.connection}
           reviewDate={review?.trade_date}
           reviewOpen={reviewOpen}
@@ -252,6 +256,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           </StreamFailed>
         </main>
         <DisplayOnly suspended={suspended}>
+          {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
           {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot}
             initialSymbol={scope} rules={alerts.rules} watchlist={watchlist} history={alerts.alertHistory}
             onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}

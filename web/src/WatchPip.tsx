@@ -38,10 +38,10 @@ export type PipSource = {
   live: boolean
 }
 
-export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart }: PipSource & {
+export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, grouping, setGrouping, supported }: PipSource & {
+  grouping: boolean; setGrouping: (open: boolean) => void; supported: boolean
   open: boolean; theme: Theme; onStart: () => void
 }) {
-  const [grouping, setGrouping] = useState(false)
   const [settings, setSettings] = useState(readSettings)
   const [active, setActive] = useState(false)
   const [error, setError] = useState('')
@@ -55,7 +55,6 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart }:
   const slider = useRef<HTMLInputElement>(null)
   const session = useRef<ReturnType<typeof createPipSession> | null>(null)
   const layout = useMemo(() => pipPages(stocks, settings), [stocks, settings])
-  const supported = document.pictureInPictureEnabled && !!HTMLCanvasElement.prototype.captureStream
   const ready = supported && !!day && !!layout.pages.length
   const prepare = ready && (open || active)
   if (active && !ready) setActive(false)

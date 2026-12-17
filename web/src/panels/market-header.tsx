@@ -1,3 +1,4 @@
+import type { Card } from '../app'
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -19,6 +20,8 @@ export type Theme = keyof typeof copy.controls.themes
 export type Layout = keyof typeof copy.controls.modes
 
 export function MarketHeader({
+  unavailable,
+  onHistory,
   connection,
   reviewDate,
   reviewOpen,
@@ -45,6 +48,8 @@ export function MarketHeader({
   playback?: ReactNode
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
+  unavailable: Partial<Record<Card, ReactNode>>
+  onHistory: () => void
   connection: Connection
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -60,6 +65,8 @@ export function MarketHeader({
   developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const supported = document.pictureInPictureEnabled && !!HTMLCanvasElement.prototype.captureStream
+  const [grouping, setGrouping] = useState(false)
   const [media, setMedia] = useState(false)
   const [help, setHelp] = useState(false)
   const [choosing, setChoosing] = useState(false)
@@ -200,11 +207,18 @@ export function MarketHeader({
             <span>{speed.toFixed(2)}×</span>
           </label>
         </div>
-        {pip && <WatchPip {...pip} theme={theme} open={open && media} onStart={() => setOpen(false)} />}
+        {pip && <WatchPip {...pip} supported={supported} grouping={grouping} setGrouping={setGrouping} theme={theme} open={open && media} onStart={() => setOpen(false)} />}
         <OverlayScrollbar />
       </div>
       {help && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={() => setHelp(false)}
         onAlerts={onAlerts} onTransfer={onTransfer}
+        unavailable={unavailable} onHistory={onHistory} tv={layout === 'tv'}
+        onLayout={pip && supported ? () => setGrouping(true) : undefined}
+        onMedia={() => {
+          buttonRef.current!.focus()
+          setMedia(true)
+          setOpen(true)
+        }}
         onReview={playback ? undefined : () => {
           reviewTrigger.current!.focus()
           toggleReview()
