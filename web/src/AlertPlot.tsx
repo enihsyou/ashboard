@@ -17,14 +17,14 @@ const mini = { top: 1, bottom: 1, right: 1, stroke: 1, dash: '3 2' }
 const full = { top: 14, bottom: 21, right: 80, stroke: 1.6, dash: '5 3' }
 
 function layout(series: ReturnType<typeof previewRule>, rules: ThresholdRule[], group: Group,
-  size: { width: number; height: number }, style: typeof full, fixed?: Drag['domain']) {
+  size: { width: number; height: number }, style: typeof full, fixed?: Drag['domain'], second?: number[]) {
   const { top } = style
   const right = size.width - style.right
   const bottom = size.height - style.bottom
   const values = series.map(point => point.value)
   const thresholds = rules.flatMap(limits)
   const { baseline } = group.axis
-  const domain = fixed ?? chartDomain([...values, ...thresholds.map(line => line.value)], baseline)
+  const domain = fixed ?? chartDomain([...values, ...(second ?? []), ...thresholds.map(line => line.value)], baseline)
   const [min, max] = domain
   const minutes = timePositions(series, 'mainland')
   const start = minutes[0] ?? 0
@@ -36,7 +36,7 @@ function layout(series: ReturnType<typeof previewRule>, rules: ThresholdRule[], 
     const at = y(line.value)
     return { ...line, at, start: line.down ? at : top, height: Math.max(0, line.down ? bottom - at : at - top) }
   })
-  return { top, right, bottom, style, domain, lines, values, baseline, duration, x, y, position, axis: group.axis }
+  return { top, right, bottom, style, domain, lines, values, second, baseline, duration, x, y, position, axis: group.axis }
 }
 
 type Plot = ReturnType<typeof layout>
@@ -49,8 +49,10 @@ function Trace({ plot }: { plot: Plot }) {
       <rect key={i} width={right} y={start} height={height} fill={color} opacity=".08" />)}
     {axis.bars ? values.map((value, i) => <line key={i} x1={x(i)} x2={x(i)} y1={y(0)} y2={y(value)}
       stroke={value < 0 ? 'var(--down)' : 'var(--up)'} strokeWidth={Math.min(12, Math.max(1, right / duration * .72))} />)
-      : <path d={seriesPath(values, x, y).path} fill="none" stroke="var(--accent)"
+      : <path d={seriesPath(values, x, y).path} fill="none" stroke={plot.second ? lines[0]!.color : "var(--accent)"}
           strokeLinejoin="round" strokeWidth={style.stroke} />}
+    {plot.second && <path d={seriesPath(plot.second, x, y).path} fill="none" stroke={lines[1]!.color}
+      strokeLinejoin="round" strokeWidth={style.stroke} />}
     {lines.map(({ color, at }, i) => <line key={i} x2={right} y1={at} y2={at} stroke={color} strokeDasharray={style.dash} />)}
   </>
 }
@@ -87,7 +89,7 @@ function Results({ title, hits }: { title: string; hits: Hit[] }) {
       onClick={() => setExpanded(!expanded)}>{expanded ? '收起' : '展开全部'}</button>}
     {hits.length > 0 && <div className="alert-hit-times">
       {(expanded ? hits : hits.slice(-visibleHits)).map(hit =>
-        <time key={hit.time} data-down={hit.down}>{hit.time}</time>)}
+        <time key={hit.time + hit.down} data-down={hit.down}>{hit.time}</time>)}
     </div>}
   </div>
 }
@@ -114,7 +116,8 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
     })
   })
   hits.sort((a, b) => a.index - b.index)
-  const plot = layout(series, rules, group, size, full, drag?.domain)
+  const plot = layout(series, rules, group, size, full, drag?.domain,
+    group.id === 'speed' ? previews[1]?.map(point => point.value) : undefined)
   const { top, bottom, right, x, y, lines, domain } = plot
   const [min, max] = domain
   const labels = handlePositions(plot)
@@ -167,7 +170,7 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
             </text>
           </g>)}
         {hits.map(({ index, time, value, color }) =>
-          <circle key={time} cx={x(index)} cy={y(value)} r="3.6" stroke="var(--surface)" strokeWidth="1.3"
+          <circle key={time + color} cx={x(index)} cy={y(value)} r="3.6" stroke="var(--surface)" strokeWidth="1.3"
             fill={color}>
             <title>{time} · {value.toFixed(2)}</title>
           </circle>)}

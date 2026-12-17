@@ -125,7 +125,7 @@ function QuoteRules({ symbol, snapshot, quote, groups, ...props }: Target & {
 }) {
   return <RulePanel {...props} symbol={symbol} groups={groups} resetKey={symbol + snapshot?.trade_date}
     price={quote?.price ?? quote?.points.at(-1)?.price} previousClose={quote?.previous_close}
-    points={quote?.points.map(({ time, price, opening_price }) => ({ time, value: price, opening_price })) ?? []} />
+    points={quote?.points.map(({ time, price, high, low, opening_price }) => ({ time, value: price, high, low, opening_price })) ?? []} />
 }
 
 function StockRules({ symbol, rules, onChange, snapshot, target, hidden }: Target & {

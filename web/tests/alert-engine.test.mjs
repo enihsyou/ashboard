@@ -77,8 +77,7 @@ test('index and stock rolling windows use distinct samples and reject stale and 
     { ...snapshot(at), indexes: [{ ...index, price }] },
     [{ ...stock, price, feed: { status: 'live', as_of: iso(stamp) } }])
   assert.deepEqual(evaluate(0, 100), [])
-  assert.deepEqual(evaluate(45, 102), [])
-  const notices = evaluate(60, 102)
+  const notices = evaluate(45, 102)
   assert.deepEqual(notices.map(n => n.stockSymbol), [stock.symbol, undefined])
   assert.deepEqual(notices.map(noticeText), ['平安银行，近1分钟上涨2.00%', '上证指数，近1分钟上涨2.00%'])
   assert.deepEqual(evaluate(61, 103), [])
@@ -160,9 +159,9 @@ test('preview skips lunch prints and resets price crossings at the afternoon ope
 })
 
 test('speed preview uses the selected lookback for both the line and the alert', () => {
-  const points = [100, 101, 102, 103, 104, 104].map((value, i) => ({ time: '10:0' + i, value }))
+  const points = [100, 101, 102, 102, 102, 104].map((value, i) => ({ time: '10:0' + i, value }))
   const latest = minutes => previewRule({ ...rule, kind: 'rise', minutes, threshold: 3 }, points).at(-1)
-  assert.deepEqual(latest(1), { time: '10:05', value: 0, hit: false })
+  assert.deepEqual(latest(1), { time: '10:05', value: 2 / 102 * 100, hit: false })
   assert.deepEqual(latest(5), { time: '10:05', value: 4, hit: true })
 })
 
@@ -194,13 +193,13 @@ test('the window counts trading minutes across lunch, including the first aftern
   ]
   const series = previewRule({ ...rise, kind: 'fall' }, points)
   assert.deepEqual(series.slice(-5), [
-    { time: '11:30', value: 0, hit: false },
-    { time: '13:00', value: 2, hit: false },
-    { time: '13:01', value: 3, hit: false },
-    { time: '13:15', value: -1, hit: true },
-    { time: '13:30', value: 0, hit: false },
+    { time: '11:30', value: -50, hit: true },
+    { time: '13:00', value: -49, hit: false },
+    { time: '13:01', value: -48.5, hit: false },
+    { time: '13:15', value: -1, hit: false },
+    { time: '13:30', value: -96 / 198 * 100, hit: false },
   ])
-  assert.deepEqual(previewRule(rise, points).filter(p => p.hit).map(p => p.time), ['13:00'])
+  assert.deepEqual(previewRule(rise, points).filter(p => p.hit).map(p => p.time), ['11:15', '13:00'])
 })
 
 test('live speed alerts can fire before the window fills and restart each morning', () => {
@@ -377,4 +376,32 @@ test('a future tick cannot advance the price alert baseline', () => {
   assert.deepEqual(evaluate(0, 0, 9), [])
   assert.deepEqual(evaluate(1, 480, 11), [])
   assert.equal(evaluate(2, 2, 11).length, 1)
+})
+
+test('a pullback from a minute high triggers both four and five minute alerts', () => {
+  const points = [8.43, 8.43, 8.44, 8.43, 8.41, 8.4, 8.37].map((value, i) =>
+    ({ time: '10:' + (29 + i), value, high: i === 3 ? 8.47 : value }))
+  for (const minutes of [4, 5]) {
+    const fall = { ...rule, kind: 'fall', minutes }
+    const hits = previewRule(fall, points).filter(p => p.hit)
+    assert.deepEqual(hits.map(p => p.time), ['10:35'])
+    assert.equal(hits[0].value.toFixed(2), '-1.18')
+    const engine = new AlertEngine()
+    const history = new Map([[stock.symbol, points.map(({ time, value, high }) => ({ time, price: value, high }))]])
+    const evaluate = (time, price) => {
+      const snap = atTime(time)
+      return engine.evaluate([fall], [stock], snap,
+        [{ ...stock, price, feed: { status: 'live', as_of: snap.generated_at } }], history)
+    }
+    assert.deepEqual(evaluate('10:34', 8.4), [])
+    assert.equal(evaluate('10:35', 8.37)[0].event, '近' + minutes + '分钟下跌1.18%')
+  }
+})
+
+test('a candle low expires at the left boundary while its close remains', () => {
+  const points = [{ time: '10:00', value: 100 }, { time: '10:01', value: 100, low: 98 },
+    { time: '10:02', value: 100 }]
+  const series = previewRule({ ...rule, kind: 'rise' }, points)
+  assert.equal(series[1].hit, true)
+  assert.equal(series[2].value, 0)
 })

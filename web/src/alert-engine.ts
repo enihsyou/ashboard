@@ -65,7 +65,8 @@ export function anomalyNotice(item: Anomaly, pct?: number | null): Notice {
   }
 }
 
-type Sample = { at: number; value: number }
+type RangePrices = { high?: number | null; low?: number | null }
+type Sample = RangePrices & { at: number; value: number }
 type State = {
   at?: number
   quote?: Quote
@@ -84,11 +85,11 @@ function rolling(rule: Rule) {
 
 type History = Quote['points'] | MarketSnapshot['funding']['points']
 
-function measure(rule: Rule, state: State, elapsed: number, value: number, pct?: number | null, history?: History) {
+function measure(rule: Rule, state: State, elapsed: number, value: number, pct?: number | null, history?: History, bar?: RangePrices) {
   if (rule.kind === 'above' || rule.kind === 'below') return value
   if (rule.kind === 'gain' || rule.kind === 'loss') return pct
   const { samples } = state
-  samples.push({ at: elapsed, value })
+  samples.push({ at: elapsed, value, high: bar?.high, low: bar?.low })
   const start = Math.max(0, elapsed - rule.minutes * minute)
   while (samples[1] && samples[1].at <= start) samples.shift()
   const base = samples[0]!
@@ -99,8 +100,29 @@ function measure(rule: Rule, state: State, elapsed: number, value: number, pct?:
     if (before != null) return (value - before) / 1e8 / rule.minutes
     return
   }
-  const before = priceBaseline(history, start, base)
-  if (before != null) return (value - before) / before * 100
+  let high = value
+  let low = value
+  // Bars end at their label. At the left boundary only the closing trade is in range.
+  function include(at: number, price: number, range: RangePrices) {
+    if (at < start) return
+    high = Math.max(high, at === start ? price : range.high ?? price)
+    low = Math.min(low, at === start ? price : range.low ?? price)
+  }
+  for (const sample of samples) include(sample.at, sample.value, sample)
+  for (let i = (history?.length ?? 0) - 1; i >= 0; i--) {
+    const point = history![i]!
+    const clock = minuteOfDay(point.time)
+    if (!('price' in point) || onBreak(clock)) continue
+    const at = tradingMinute(clock) * minute
+    if (at < start) break
+    if (at <= elapsed) include(at, point.price, point)
+    if (!start && point.opening_price != null) include(0, point.opening_price, point)
+  }
+  const rise = (value - low) / low * 100
+  const fall = (value - high) / high * 100
+  if (rule.kind === 'rise') return rise
+  if (rule.kind === 'fall') return fall
+  return rise >= -fall ? rise : fall
 }
 
 function historicalValue(history: History | undefined, start: number) {
@@ -110,18 +132,6 @@ function historicalValue(history: History | undefined, start: number) {
     return !onBreak(clock) && tradingMinute(clock) === target
   })
   if (point) return 'price' in point ? point.price : point.main_net
-}
-
-function priceBaseline(history: History | undefined, start: number, base: Sample) {
-  // Use the opening trade, then prefer sub-minute live samples to minute closes.
-  const first = history?.[0]
-  if (!start && first && 'price' in first) {
-    if (first.opening_price != null) return first.opening_price
-    if (first.time === '09:30' && first.price != null) return first.price
-  }
-  if (!start && base.at <= minute) return base.value
-  if (base.at <= start && start - base.at < minute) return base.value
-  return historicalValue(history, start)
 }
 
 function thresholdDirection({ kind, threshold }: Rule, value: number): Direction | undefined {
@@ -139,7 +149,7 @@ function thresholdDirection({ kind, threshold }: Rule, value: number): Direction
 
 function trigger(rule: Rule, state: State, at: number, value: number | null | undefined) {
   const direction = value == null ? undefined : thresholdDirection(rule, value)
-  const hasBaseline = state.at != null || (state.samples.length > 1 && state.samples[0]!.at <= state.samples.at(-1)!.at - rule.minutes * minute)
+  const hasBaseline = state.at != null || (priceSpeed(rule) && state.samples.length > 1 && state.samples[0]!.at < state.samples.at(-1)!.at)
   const hit = direction && hasBaseline && direction !== state.active &&
     at - (state.last[direction] ?? 0) >= minute
   state.active = direction
@@ -178,7 +188,7 @@ function noticeEvent(rule: Rule, value: number, stock: boolean) {
   return `${period}${change(value)}`
 }
 
-export function previewRule(rule: Rule, points: { time: string; value: number; opening_price?: number | null }[], previousClose?: number | null) {
+export function previewRule(rule: Rule, points: (RangePrices & { time: string; value: number; opening_price?: number | null })[], previousClose?: number | null) {
   if (rule.kind === 'anomaly') return []
   const result: { time: string; value: number; hit: boolean }[] = []
   let state: State = { samples: [], last: {} }
@@ -197,7 +207,7 @@ export function previewRule(rule: Rule, points: { time: string; value: number; o
       state = { samples: [], last: {} }
     }
     const pct = previousClose ? (point.value - previousClose) / previousClose * 100 : undefined
-    const value = measure(rule, state, tradingMinute(clock) * minute, point.value, pct)
+    const value = measure(rule, state, tradingMinute(clock) * minute, point.value, pct, undefined, point)
     const hit = trigger(rule, state, at, value) != null
     if (value != null) result.push({ time: point.time, value, hit })
   }
@@ -244,7 +254,7 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
   const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
   // An index chart can arrive after the quote with the same timestamp.
   const stock = stockSymbol != null
-  if (value == null && state.at == null && quote && !stock && !points?.length) return
+  if (priceSpeed(rule) && !stock && !points?.length && state.at == null && state.samples.length === 1) return
   const direction = trigger(rule, state, at, value)
   if (!direction || value == null) return
   return { at, notice: {
