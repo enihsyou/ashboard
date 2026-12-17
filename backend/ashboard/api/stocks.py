@@ -52,16 +52,17 @@ async def stocks(
 
 
 STOCK_SYMBOL = r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4})"
+QUOTE_SYMBOL = rf"(?:{STOCK_SYMBOL}|sh5[12368][0-9]{{4}}|sz15[89][0-9]{{3}})"
 
 
-def require_stock(symbol: str) -> None:
-    if not fullmatch(STOCK_SYMBOL, symbol):
+def require_symbol(symbol: str, pattern: str) -> None:
+    if not fullmatch(pattern, symbol):
         raise HTTPException(status_code=404)
 
 
 @router.get("/stocks/{symbol}/candles")
 def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
-    require_stock(symbol)
+    require_symbol(symbol, STOCK_SYMBOL)
     with upstream(), tdx_client() as client:
         # The first of 120 displayed sessions needs 23 earlier closes for BBI.
         series = cast(
@@ -85,7 +86,7 @@ def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
 
 
 StockSymbols = Annotated[
-    str, Query(max_length=7200, pattern=rf"^{STOCK_SYMBOL}(,{STOCK_SYMBOL})*$")
+    str, Query(max_length=7200, pattern=rf"^{QUOTE_SYMBOL}(,{QUOTE_SYMBOL})*$")
 ]
 
 
@@ -126,7 +127,7 @@ async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent,
 async def stock_chart(
     symbol: str, trade_date: date, response: Response
 ) -> PriceIntraday:
-    require_stock(symbol)
+    require_symbol(symbol, QUOTE_SYMBOL)
     require_session(trade_date)
     points = available(await source.read_anomaly_chart(trade_date, symbol))
     response.headers["Cache-Control"] = "no-store"

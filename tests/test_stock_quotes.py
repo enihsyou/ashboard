@@ -5,6 +5,8 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from eltdx import TdxClient
+from fastapi import HTTPException
+from pydantic import TypeAdapter, ValidationError
 
 from ashboard.api import stocks as dashboard
 from ashboard.models import MarketSnapshot, Quote
@@ -14,6 +16,19 @@ from ashboard.sources.live_quotes import live_quotes
 
 
 class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
+    def test_quote_and_intraday_symbols_include_etfs_without_expanding_stock_candles(
+        self,
+    ):
+        symbols = "sh600000,sh510300,sz159915,sz158001"
+        adapter = TypeAdapter(dashboard.StockSymbols)
+        self.assertEqual(adapter.validate_python(symbols), symbols)
+        with self.assertRaises(ValidationError):
+            adapter.validate_python("sh600000,sh000001")
+        for symbol in symbols.split(",")[1:]:
+            dashboard.require_symbol(symbol, dashboard.QUOTE_SYMBOL)
+            with self.assertRaises(HTTPException):
+                dashboard.require_symbol(symbol, dashboard.STOCK_SYMBOL)
+
     async def test_stock_stream_forwards_quotes_and_closes_subscription(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
         current = MarketSnapshot(
