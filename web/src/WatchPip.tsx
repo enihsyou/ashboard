@@ -194,7 +194,7 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
       <p><strong>iPhone</strong> 在 Safari 中打开看板，轻点「画中画」开关，等小窗出现后再切换 App。iPhone 无需为网站单独授权自动播放。</p>
       <p><strong>Mac</strong> 若 Safari 阻止播放，前往「Safari 浏览器 → 设置 → 网站 → 自动播放」，将本站设为「允许所有自动播放」，再重试。</p>
     </div>}
-    {grouping && createPortal(<PipEditor day={day} scheme={pipScheme(theme)} stocks={stocks} settings={settings} save={save}
+    {grouping && createPortal(<PipEditor watchlist={watchlist} day={day} scheme={pipScheme(theme)} stocks={stocks} settings={settings} save={save}
       onClose={() => setGrouping(false)} />, document.body)}
   </>
 }

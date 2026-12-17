@@ -57,8 +57,8 @@ function touchTarget(event: React.PointerEvent) {
   return document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.pip-board [data-zone]')?.dataset
 }
 
-export function PipEditor({ stocks, settings, save, onClose, day, scheme }: Preview & {
-  stocks: WatchStock[]; settings: PipSettings; save: (next: PipSettings) => void; onClose: () => void
+export function PipEditor({ watchlist, stocks, settings, save, onClose, day, scheme }: Preview & {
+  watchlist: WatchStock[]; stocks: WatchStock[]; settings: PipSettings; save: (next: PipSettings) => void; onClose: () => void
 }) {
   const [query, search] = useState('')
   const [drag, setDrag] = useState('')
@@ -152,7 +152,7 @@ export function PipEditor({ stocks, settings, save, onClose, day, scheme }: Prev
               <button title={hide} aria-label={hide + name} onClick={() => toggle('hide')}>
                 <Icon name={zone === 'hide' ? 'show' : 'hide'} />
               </button>
-              {extras.some(item => item.symbol === symbol) ? <button className="alert-remove"
+              {!watchlist.some(item => item.symbol === symbol) ? <button className="alert-remove"
                 title="移除" aria-label={'移除' + name} onClick={() => {
                   const next = { ...slots }
                   delete next[symbol]
