@@ -1,4 +1,4 @@
-import type { PlotStyle } from "./plot-presets.ts";
+import { plotPresets, type PlotStyle } from "./plot-presets.ts";
 import {
   beijingTime, chartDomain, labelEdgeInset, marketTimeLayout, timePositions, tradingSessions,
   type MarketTimeAxis, type TimedPoint, type TradingSession,
@@ -130,10 +130,13 @@ export function plotFrame({
   } : undefined);
   // Expand around the midpoint so the baseline can only move toward the center.
   // This preserves the space already reserved for bars on either side.
-  const dataHeight = bottom - top - 2 * labelEdgeInset;
-  if (extrema.length && dataHeight > 0) {
+  // Near the previous close, proportional padding can be thinner than the stroke.
+  const edgeValues = style === plotPresets.compact && !extrema.length ? samples : extrema;
+  const edgeInset = extrema.length ? labelEdgeInset : style.markerRadius;
+  const dataHeight = bottom - top - 2 * edgeInset;
+  if (edgeValues.length && dataHeight > 0) {
     const center = (high + low) / 2;
-    const radius = Math.max(...extrema.map(value => Math.abs(value - center)));
+    const radius = Math.max(...edgeValues.map(value => Math.abs(value - center)));
     const extra = radius * (bottom - top) / dataHeight - (high - low) / 2;
     if (extra > 0) {
       low -= extra;

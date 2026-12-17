@@ -188,3 +188,15 @@ test('extra label space keeps one-sided bars inside the frame', () => {
     assert.equal(plot.barScale * 100, 0.33 * plot.bottom)
   }
 })
+
+test('compact charts keep strokes and markers inside both edges near the previous close', () => {
+  const height = 25
+  const { markerRadius } = plotPresets.compact
+  for (const samples of [[9, 10.01], [11, 9.99]]) {
+    const plot = frame('compact', { height, samples, reference: 10 })
+    for (const price of samples) {
+      assert.ok(plot.y(price) >= markerRadius - 1e-9)
+      assert.ok(plot.y(price) <= height - markerRadius + 1e-9)
+    }
+  }
+})
