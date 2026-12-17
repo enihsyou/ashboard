@@ -142,6 +142,10 @@
   }
 }
 
+.dashboard-frame[data-layout='tv'] .anomaly-list li {
+  min-height: 24px;
+}
+
 .anomalies-panel { container-type: size; }
 .anomaly-tools {
   display: flex;
