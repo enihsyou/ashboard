@@ -1,3 +1,4 @@
+import { Switch } from './Switch'
 import type { Quote } from './contract'
 import { useRef, useState } from 'react'
 import type { Rule, previewRule } from './alert-engine'
@@ -79,7 +80,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
           </button>
           <button className="alert-remove" aria-label={'删除 ' + label}
             onClick={() => onChange(rules.filter(item => item.id !== rule.id))}>删除</button>
-          <input type="checkbox" role="switch" aria-label={period + label} checked={rule.enabled}
+          <Switch aria-label={period + label} checked={rule.enabled}
             onChange={() => onChange(rules.map(item => item.id === rule.id ? { ...rule, enabled: !rule.enabled } : item))} />
         </li>
       })}

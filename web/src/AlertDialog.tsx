@@ -1,3 +1,4 @@
+import { Switch } from './Switch'
 import { useId, useState } from 'react'
 import { mainlandIndexes, shanghai } from './index-catalog'
 import { useQuoteView } from './use-quote-view'
@@ -162,9 +163,9 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched
         aria-haspopup="dialog" onClick={() => setShowTypes(true)}>
         {!total ? '全局已关闭' : count === total ? '全部类型' : `${count} / ${total} 种`} ›
       </button>
-      <input id={stockAlertId} type="checkbox" role="switch" aria-describedby={stockAlertId + '-help'}
+      <Switch id={stockAlertId} aria-describedby={stockAlertId + '-help'}
         checked={enabled} disabled={!total}
-        onChange={event => updateAnomaly(event.target.checked, excluded)} />
+        onChange={checked => updateAnomaly(checked, excluded)} />
     </div>
     <QuoteRules {...{ symbol, rules, onChange, quote }} date={snapshot?.trade_date} groups={stocks}
       heading="自定义报警规则" loading={loading} />

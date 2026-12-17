@@ -1,3 +1,4 @@
+import { Switch } from './Switch'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HelpIcon } from './HelpIcon'
@@ -172,7 +173,7 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
           <path d="M3 6h10M3 12h7M3 18h6M13 15l6-6 2 2-6 6-3 1z" />
         </svg>
       </button>}
-      <input type="checkbox" role="switch" aria-labelledby="pip-title" checked={active}
+      <Switch aria-labelledby="pip-title" checked={active}
         aria-describedby={supported && !stocks.length ? 'pip-missing-stocks' : undefined}
         aria-disabled={!ready} disabled={!ready && (!supported || stocks.length > 0)} onChange={toggle} />
     </div>

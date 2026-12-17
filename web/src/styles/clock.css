@@ -232,31 +232,6 @@
   padding-block: 12px 8px;
 }
 
-input[role='switch'] {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: none;
-  width: 34px;
-  height: 20px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 10px;
-  /* Keep the thumb independent of WebKit's checkbox content box. */
-  background: radial-gradient(circle, var(--surface) 6.5px, transparent 7.5px)
-    left center / 20px 20px no-repeat var(--muted);
-  cursor: pointer;
-}
-
-input[role='switch']:checked {
-  background-color: var(--accent);
-  background-position: right center;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  input[role='switch'] { transition: background-position 120ms ease-out; }
-}
-
 .clock-suboptions {
   margin-inline-start: 5px;
   padding-inline-start: 12px;

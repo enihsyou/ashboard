@@ -1,3 +1,4 @@
+import { Switch } from '../Switch'
 import type { Card } from '../app'
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useRef, useState, type ReactNode } from 'react'
@@ -195,8 +196,8 @@ export function MarketHeader({
         <button type="button" className="clock-media-back" onClick={() => setMedia(false)}>‹ 返回看板设置</button>
         <div className="clock-voice">
           <strong id="voice-title">语音播报</strong>
-          <input type="checkbox" role="switch" aria-labelledby="voice-title" checked={voice}
-            onChange={(event) => onVoiceChange(event.currentTarget.checked)} />
+          <Switch aria-labelledby="voice-title" checked={voice}
+            onChange={onVoiceChange} />
         </div>
         <div className="clock-suboptions" role="group" aria-labelledby="voice-title" aria-disabled={!voice}>
           <label className="clock-speed">
