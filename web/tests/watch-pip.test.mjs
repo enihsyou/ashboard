@@ -4,6 +4,15 @@ import { pipPages } from '../src/pip-pages.ts'
 import { createPipSession } from '../src/pip-session.ts'
 import { drawPip } from '../src/pip-canvas.ts'
 
+import { startPerformanceSample, stopPerformanceSample, getPerformanceSample } from '../src/performance-sample.ts'
+
+globalThis.Path2D = class {
+  constructor(path) { this.points = path ? [...path.points] : [] }
+  moveTo(...point) { this.points.push(point) }
+  lineTo(...point) { this.points.push(point) }
+  arc(...point) { this.points.push(point) }
+}
+
 const stocks = Array.from('ABCDEFG', symbol => ({ symbol, name: symbol }))
 
 test('pins stay separate from automatic pages and explicit groups split only at capacity', () => {
@@ -20,6 +29,7 @@ test('one pinned row fills a one-row window and hidden stocks never create a bla
 function recordingCanvas() {
   const labels = []
   const strokes = []
+  const paths = []
   const backgrounds = []
   const baselines = []
   const flashes = []
@@ -38,13 +48,13 @@ function recordingCanvas() {
     setLineDash(dash) { this.dash = dash },
     moveTo(x) { baselines.push([x]) },
     lineTo(x) { if (this.dash.length) baselines.at(-1).push(x) },
-    stroke() { strokes.push([this.dash, this.lineWidth, this.strokeStyle]) },
+    stroke(path) { if (path) paths.push(path); strokes.push([this.dash, this.lineWidth, this.strokeStyle]) },
     translate(x) { this.x = x },
     measureText(text) { return { width: text.length * 10 } },
     fillText(text, x, y) { labels.push([text, this.x + x, y]) },
   }
   const canvas = { getContext: () => context }
-  return { canvas, labels, strokes, baselines, backgrounds, flashes }
+  return { canvas, labels, strokes, paths, baselines, backgrounds, flashes }
 }
 
 test('short final pages retain the same video height and only rotating rows move during a slide', () => {
@@ -208,4 +218,67 @@ test('changing rows after close keeps loaded prices on the very next frame', asy
   session.update(pipPages(pair, { limit: 2, slots: { A: 1, B: 1 } }), 'dark')
   assert.deepEqual(labels.filter((_, i) => i % 4 === 1).map(([price]) => price), ['9.12', '9.12', '9.12'])
   assert.equal(fetch.mock.callCount(), 3)
+})
+
+test('a tick repaints one row, then just its digits until the background fades', () => {
+  const { canvas, labels, flashes } = recordingCanvas()
+  const layout = pipPages(stocks, { limit: 7, slots: {} })
+  const before = { price: 10, points: [] }
+  const quotes = new Map([['A', before]])
+  const rolls = new Map()
+  const draw = now => drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, now)
+  startPerformanceSample()
+  draw(0)
+  labels.length = 0
+  quotes.set('A', { price: 10.01, points: [] })
+  rolls.set('A', { before, start: 10 })
+  draw(10)
+  draw(26)
+  assert.deepEqual(labels.filter(([text]) => /^[A-G]$/.test(text)).map(([text]) => text), ['A'])
+  assert.deepEqual(flashes.map(f => f.rect[0]), [0, 184])
+  assert.equal(draw(210), 800)
+  assert.equal(draw(610), 400)
+  draw(1100)
+  assert.equal(flashes.at(-1).rect[0], 0)
+  stopPerformanceSample()
+  const stats = getPerformanceSample().pipDrawing
+  assert.equal(stats.fullFrames, 1)
+  assert.equal(stats.rows, 2)
+  assert.equal(stats.numberStrips, 2)
+  assert.ok(stats.pixels > canvas.width * canvas.height)
+})
+
+test('sparkline reuses the fixed prefix and rescales when the latest extreme retreats or history changes', () => {
+  const { canvas, paths } = recordingCanvas()
+  const layout = pipPages(stocks.slice(0, 1), { limit: 1, slots: {} })
+  const rolls = new Map()
+  function draw(prices, base = 10) {
+    const points = prices.map((price, i) => ({ price, time: '09:3' + i }))
+    drawPip(canvas, layout, new Map([['A', { previous_close: base, points }]]), 0, 'dark', 0, rolls)
+    return paths.at(-1).points.map(point => point[1])
+  }
+  startPerformanceSample()
+  assert.deepEqual(draw([11, 10.5, 10.25]), [-15, -7.5, -3.75])
+  assert.deepEqual(draw([11, 10.5, 10.75]), [-15, -7.5, -11.25])
+  assert.deepEqual(draw([11, 10.5, 12]), [-7.5, -3.75, -15])
+  assert.deepEqual(draw([11, 10.5, 10.25]), [-15, -7.5, -3.75])
+  assert.deepEqual(draw([11, 9.5, 10.25]), [-15, 7.5, -3.75])
+  assert.equal(draw([11, 9.5, 10.25, 10.5]).length, 4)
+  assert.equal(draw([11, 9.5, 10.25, 10.5], 11)[1], 15)
+  stopPerformanceSample()
+  assert.equal(getPerformanceSample().pipDrawing.tailUpdates, 1)
+  assert.equal(getPerformanceSample().pipDrawing.pathBuilds, 6)
+})
+
+test('desktop uses display density while iPhone keeps its 3x canvas', t => {
+  const { canvas } = recordingCanvas()
+  const layout = pipPages(stocks.slice(0, 4), { limit: 4, slots: {} })
+  const draw = () => drawPip(canvas, layout, new Map(), 0, 'dark')
+  globalThis.devicePixelRatio = 1.5
+  t.after(() => { delete globalThis.devicePixelRatio })
+  draw()
+  assert.deepEqual([canvas.width, canvas.height], [585, 222])
+  t.mock.getter(navigator, 'userAgent', () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7)')
+  draw()
+  assert.deepEqual([canvas.width, canvas.height], [1170, 444])
 })

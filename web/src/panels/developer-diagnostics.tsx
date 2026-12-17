@@ -5,7 +5,7 @@ import { formatMarketTime } from '../presentation'
 import { useEffect, useRef, useState } from 'react'
 import { ConfirmButton } from '../ConfirmButton'
 import { resetLifetime, screenRoute, useDiagnostics } from '../diagnostics'
-import { getPerformanceSample, performanceSummary, startPerformanceSample, stopPerformanceSample } from '../performance-sample'
+import { getPerformanceSample, performanceSummary, pipDrawingSummary, startPerformanceSample, stopPerformanceSample } from '../performance-sample'
 
 const endpointLabels: Readonly<Record<string, string>> = endpointsByRoute
 const streamEventLabels: Readonly<Record<string, string>> = eventsByRoute
@@ -90,6 +90,7 @@ function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof 
   const { requests, streams, work, caches, canvas, resources, slow, slowEntry } = sample
   const requestsCompleted = [...requests.values()].reduce((total, row) => total + row.count, 0)
   const messages = [...streams.values()].reduce((total, row) => total + row.messages, 0)
+  const drawing = pipDrawingSummary(sample.pipDrawing)
   const slowLabel = slowEntry === 'long-animation-frame' ? '慢动画帧' : '长任务'
   return <>
     <p className="developer-metric-decimal">采样 {seconds.toFixed(1)} 秒 · 后台 {(sample.hiddenMs / 1000).toFixed(1)} 秒
@@ -126,6 +127,7 @@ function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof 
             <td className="developer-metric-decimal">{seconds > 0 ? (row.totalMs / seconds).toFixed(1) : '—'}</td></tr>)}</tbody>
       </table> : <p>采样期间没有记录到绘图或数据处理。</p>}
       {canvas && <p className="developer-metric-decimal">最近画布 {canvas.width} × {canvas.height} px</p>}
+      {drawing && <p className="developer-metric-decimal">{drawing}</p>}
     </details>
     <details>
       <summary className="developer-metric"><span>缓存命中</span><strong>{caches.size} 项有读取</strong></summary>

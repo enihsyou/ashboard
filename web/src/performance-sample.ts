@@ -4,6 +4,22 @@ type Timing = { count: number; totalMs: number; maxMs: number }
 type RequestTiming = Timing & { failed: number; aborted: number }
 type StreamTraffic = { messages: number; bytes: number; errors: number }
 
+function emptyPipDrawing() {
+  return {
+    fullFrames: 0, rows: 0, numberStrips: 0, pixels: 0,
+    pathBuilds: 0, pathReuses: 0, tailUpdates: 0,
+  }
+}
+
+export function pipDrawingSummary(stats: ReturnType<typeof emptyPipDrawing>) {
+  if (!stats.pixels) return
+  return `整帧 ${stats.fullFrames} 次 · 单行 ${stats.rows} 次 · 数字区 ${stats.numberStrips} 次`
+}
+
+export function pipDrawingStats() {
+  return sample?.end == null ? sample?.pipDrawing : undefined
+}
+
 type Sample = {
   start: number
   end?: number
@@ -18,6 +34,7 @@ type Sample = {
   streams: Map<string, StreamTraffic>
   work: Map<string, Timing>
   caches: Map<string, { reads: number; hits: number }>
+  pipDrawing: ReturnType<typeof emptyPipDrawing>
   pipFrames: { slide: number; priceAnimation: number; other: number }
   canvas?: { width: number; height: number }
   resources: { count: number; transferBytes: number; bodyBytes: number }
@@ -88,6 +105,7 @@ export function startPerformanceSample() {
     activity: page ? [{ ...page, event: 'start', atMs: 0 }] : [],
     suspendedRequests: {}, suspendedMessages: {},
     requests: new Map(), streams: new Map(), work: new Map(), caches: new Map(),
+    pipDrawing: emptyPipDrawing(),
     pipFrames: { slide: 0, priceAnimation: 0, other: 0 },
     resources: { count: 0, transferBytes: 0, bodyBytes: 0 }, slow: emptyTiming(),
   }

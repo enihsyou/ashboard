@@ -1,6 +1,6 @@
 import { getDiagnostics, screenRoute } from './diagnostics.ts'
 import { clockSample } from './market-time.ts'
-import { getPerformanceSample, performanceSummary } from './performance-sample.ts'
+import { getPerformanceSample, performanceSummary, pipDrawingSummary } from './performance-sample.ts'
 
 export function diagnosticReport(environment: Record<string, unknown>) {
   const sample = getPerformanceSample()
@@ -15,6 +15,8 @@ export function diagnosticReport(environment: Record<string, unknown>) {
       `HTTP 结束 ${requests} 次 · SSE ${messages} 条`)
     lines.push(`节能 ${(sample.suspendedMs / 1000).toFixed(1)} 秒 · 画中画 ${(sample.pipMs / 1000).toFixed(1)} 秒 · 失焦 ${(sample.unfocusedMs / 1000).toFixed(1)} 秒`)
     lines.push(...performanceSummary(sample, end))
+    const drawing = pipDrawingSummary(sample.pipDrawing)
+    if (drawing) lines.push(drawing)
     sample.end = end
     delete sample.observer
   } else lines.push('尚未采样')

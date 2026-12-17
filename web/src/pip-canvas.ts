@@ -1,3 +1,4 @@
+import { pipDrawingStats } from './performance-sample.ts'
 import { digitChanges, rollDuration } from './number-roll.ts'
 import type { Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
@@ -7,7 +8,7 @@ import { minuteOfDay, tradingMinute, tradingSessions } from './charts/geometry.t
 
 const width = 390
 const rowHeight = 36
-const scale = 3
+const numberLeft = 184
 const flashHold = 1000
 const flashFadeOut = 272
 const flashDuration = flashHold + flashFadeOut
@@ -18,16 +19,63 @@ const palettes = {
   dark: { surface: '#191b1f', ink: '#edeff2', rule: '#30343b', baseline: '#626975', up: '#ff777e', down: '#56cd98' },
 }
 
-function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string) {
-  const x = 94
-  const span = 86
-  const verticalPadding = 3
-  const halfHeight = rowHeight / 2 - verticalPadding
+type Line = {
+  points: PipQuote['points']
+  base: number
+  range: number
+  historyRange: number
+  history: Path2D
+  path: Path2D
+}
+
+type DrawingStats = ReturnType<typeof pipDrawingStats>
+
+function pricePath(points: PipQuote['points'], base: number, old: Line | undefined, stats: DrawingStats): Line {
+  if (old?.base === base && old.points === points) {
+    if (stats) stats.pathReuses++
+    return old
+  }
+
+  // A minute refresh can correct earlier closes. Animation frames never scan the points.
+  const last = points.length - 1
+  const sameHistory = old?.base === base && old.points.length === points.length &&
+    points.every((point, i) => i === last || point === old.points[i] ||
+      (point.time === old.points[i]!.time && point.price === old.points[i]!.price))
+  const historyRange = sameHistory ? old.historyRange : points.reduce((range, point, i) =>
+    i === last ? range : Math.max(range, Math.abs(point.price - base)), .01)
+  const range = Math.max(historyRange, Math.abs(points[last]!.price - base))
+  const { duration } = tradingSessions.mainland
+  function append(path: Path2D, i: number) {
+    const { time, price } = points[i]!
+    const position = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
+    const x = 94 + 86 * position / duration
+    const y = -(rowHeight / 2 - 3) * (price - base) / range
+    if (!last) path.arc(x, y, 1, 0, 2 * Math.PI)
+    else if (!i) path.moveTo(x, y)
+    else path.lineTo(x, y)
+  }
+  let history: Path2D
+  if (sameHistory && old.range === range) {
+    history = old.history
+    if (stats) stats.tailUpdates++
+  } else {
+    history = new Path2D()
+    for (let i = 0; i < last; i++) append(history, i)
+    if (stats) stats.pathBuilds++
+  }
+  const path = new Path2D(history)
+  append(path, last)
+  return { points, base, range, historyRange, history, path }
+}
+
+function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string,
+  lines: Map<string, Line>, symbol: string, stats: DrawingStats) {
   const base = quote.previous_close
   if (!base || !quote.points.length) return
-  const points = quote.points
-  const range = Math.max(.01, ...points.map(({ price }) => Math.abs(price - base)))
-  const { duration } = tradingSessions.mainland
+  const line = pricePath(quote.points, base, lines.get(symbol), stats)
+  lines.set(symbol, line)
+  const x = 94
+  const span = 86
   ctx.lineWidth = 1
   ctx.strokeStyle = baseline
   ctx.setLineDash([2, 2])
@@ -38,16 +86,11 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, ba
   ctx.setLineDash([])
   ctx.lineWidth = 1.5
   ctx.strokeStyle = ctx.fillStyle
-  ctx.beginPath()
-  for (const { time, price } of points) {
-    const position = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
-    const px = x + span * position / duration
-    const py = y - halfHeight * (price - base) / range
-    if (points.length === 1) ctx.arc(px, py, 1, 0, 2 * Math.PI)
-    else ctx.lineTo(px, py)
-  }
-  if (points.length === 1) ctx.fill()
-  else ctx.stroke()
+  ctx.save()
+  ctx.translate(0, y)
+  if (quote.points.length === 1) ctx.fill(line.path)
+  else ctx.stroke(line.path)
+  ctx.restore()
 }
 
 export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct' | 'points'>
@@ -94,10 +137,23 @@ export function sizePipCanvas(canvas: HTMLCanvasElement, { pinned, pages }: Retu
   // Keep a single height across all pages, including a partial final page.
   const rows = pinned.length + Math.max(0, ...pages.map(items => items.length))
   const height = rows * rowHeight + 4
-  if (canvas.width !== width * scale) canvas.width = width * scale
-  if (canvas.height !== height * scale) canvas.height = height * scale
+  const scale = /iPhone/.test(navigator.userAgent) ? 3 : Math.min(3, globalThis.devicePixelRatio ?? 1)
+  const w = Math.round(width * scale)
+  const h = Math.round(height * scale)
+  if (canvas.width !== w) canvas.width = w
+  if (canvas.height !== h) canvas.height = h
   return height
 }
+
+type Frame = {
+  layout: ReturnType<typeof pipPages>
+  scheme: PipScheme
+  index: number
+  width: number
+  lines: Map<string, Line>
+  rows: Map<string, { quote?: PipQuote; roll?: PipRoll; moving: boolean }>
+}
+const frames = new WeakMap<HTMLCanvasElement, Frame>()
 
 export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pipPages>,
   quotes: Map<string, PipQuote>, index: number, scheme: PipScheme, progress = 0,
@@ -109,13 +165,30 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
   const next = pages[(index + 1) % pages.length] ?? []
   const height = sizePipCanvas(canvas, layout)
   const ctx = canvas.getContext('2d', { alpha: false })!
-  ctx.setTransform(scale, 0, 0, scale, 0, 0)
-  ctx.fillStyle = palette.surface
-  ctx.fillRect(0, 0, width, height)
+  const scale = canvas.width / width
+  const sy = canvas.height / height
+  ctx.setTransform(scale, 0, 0, sy, 0, 0)
+  const previous = frames.get(canvas)
+  const full = !rolls || !!progress || previous?.layout !== layout || previous.index !== index ||
+    previous.scheme !== scheme || previous.width !== canvas.width
+  const frame: Frame = !full ? previous : {
+    layout, scheme, index: progress ? -1 : index, width: canvas.width, rows: new Map(),
+    lines: previous?.layout === layout ? previous.lines : new Map(),
+  }
+  frames.set(canvas, frame)
+  const stats = rolls ? pipDrawingStats() : undefined
+  if (full) {
+    if (stats) {
+      stats.fullFrames++
+      stats.pixels += canvas.width * canvas.height
+    }
+    ctx.fillStyle = palette.surface
+    ctx.fillRect(0, 0, width, height)
+    ctx.fillStyle = palette.rule
+    const visibleRows = pinned.length + (progress ? Math.max(page.length, next.length) : page.length)
+    for (let row = 1; row < visibleRows; row++) ctx.fillRect(10, 2 + row * rowHeight, width - 20, .7)
+  }
   ctx.textBaseline = 'middle'
-  ctx.fillStyle = palette.rule
-  const visibleRows = pinned.length + (progress ? Math.max(page.length, next.length) : page.length)
-  for (let row = 1; row < visibleRows; row++) ctx.fillRect(10, 2 + row * rowHeight, width - 20, .7)
   ctx.font = '400 15px "MiSans VF", "PingFang SC", system-ui, sans-serif'
   function drawRows(stocks: WatchStock[], start: number, offset: number) {
     ctx.save()
@@ -125,34 +198,59 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       const q = quotes.get(symbol)
       const color = !q?.change ? palette.ink : q.change > 0 ? palette.up : palette.down
       const roll = rolls?.get(symbol)
+      const old = frame.rows.get(symbol)
+      const unchanged = !full && old && old.quote === q && old.roll === roll
+      if (unchanged && !roll) return
       const before = roll?.before
       const elapsed = roll ? now - roll.start : 0
       const direction = q?.price != null && before?.price != null ? Math.sign(q.price - before.price) : 0
       const flashing = direction !== 0 && elapsed < flashDuration
+      // During the hold only the digits move. Keep the original fade deadline.
+      const numbersOnly = unchanged && flashing && elapsed < flashHold
+      if (numbersOnly && !old.moving) {
+        nextFrameDelay = Math.min(nextFrameDelay ?? Infinity, flashHold - elapsed)
+        return
+      }
+      const left = numbersOnly ? numberLeft : 0
+      const top = Math.round((y - rowHeight / 2 + 1) * sy) / sy
+      const bottom = Math.round((y + rowHeight / 2) * sy) / sy
+      if (!full) {
+        ctx.fillStyle = palette.surface
+        ctx.fillRect(left, top, width - left, bottom - top)
+        if (stats) {
+          stats.pixels += Math.round((width - left) * scale * (bottom - top) * sy)
+          if (numbersOnly) stats.numberStrips++
+          else stats.rows++
+        }
+      }
       if (flashing) {
         const gradient = ctx.createLinearGradient(0, 0, width, 0)
         gradient.addColorStop(0, 'transparent')
         gradient.addColorStop(1, direction > 0 ? palette.up : palette.down)
         ctx.fillStyle = gradient
         ctx.globalAlpha = .16 * Math.min(1, (flashDuration - elapsed) / flashFadeOut)
-        ctx.fillRect(0, y - rowHeight / 2 + 1, width, rowHeight - 1)
+        ctx.fillRect(left, top, width - left, bottom - top)
         ctx.globalAlpha = 1
       }
-      ctx.textAlign = 'left'
-      ctx.fillStyle = palette.ink
-      ctx.fillText(name, 10, y, 78)
+      if (!numbersOnly) {
+        ctx.textAlign = 'left'
+        ctx.fillStyle = palette.ink
+        ctx.fillText(name, 10, y, 78)
+      }
 
       ctx.textAlign = 'right'
       ctx.fillStyle = color
       const price = formatPrice(q?.price)
       const priceMoving = drawNumber(ctx, price, formatPrice(before?.price), 248, y, 60, direction, elapsed)
-      if (q) sparkline(ctx, q, y, palette.baseline)
+      if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol, stats)
 
       const pctMoving = drawNumber(ctx, formatDelta(q?.change_pct, '%'), formatDelta(before?.change_pct, '%'),
         318, y, 62, direction, elapsed)
       const deltaMoving = drawNumber(ctx, formatDelta(q?.change), formatDelta(before?.change),
         380, y, 54, direction, elapsed)
-      if (priceMoving || pctMoving || deltaMoving) nextFrameDelay = 0
+      const moving = priceMoving || pctMoving || deltaMoving
+      frame.rows.set(symbol, { quote: q, roll: flashing ? roll : undefined, moving })
+      if (moving) nextFrameDelay = 0
       else if (flashing) {
         const untilFade = Math.max(0, flashHold - elapsed)
         nextFrameDelay = Math.min(nextFrameDelay ?? untilFade, untilFade)
