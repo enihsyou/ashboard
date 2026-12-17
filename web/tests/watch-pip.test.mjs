@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pipPages, pipStocks, movePip } from '../src/pip-pages.ts'
+import { pipPages, pipStocks, movePip, restorePip } from '../src/pip-pages.ts'
 import { createPipSession } from '../src/pip-session.ts'
 import { drawPip } from '../src/pip-canvas.ts'
 
@@ -299,4 +299,19 @@ test('PiP-only funds can rotate alone, swap onto full pages, reorder and move to
   settings = movePip(current(), settings, fund.symbol, 'hide')
   assert.deepEqual(pages(), [['A'], ['B'], ['C']])
   assert.deepEqual(shares, stocks.slice(0, 3))
+})
+
+test('restoring fills the last available page before creating another', () => {
+  let settings = { limit: 3, slots: { A: 'pin', B: 1, C: 2, D: 3, E: 3, F: 'hide', G: 'hide' } }
+  const restore = symbol => {
+    settings = restorePip(pipStocks(stocks, settings), settings, symbol)
+    return pipPages(pipStocks(stocks, settings), settings).pages.map(page => page.map(s => s.symbol))
+  }
+  assert.deepEqual(restore('F'), [['B'], ['C', 'F'], ['D', 'E']])
+  assert.deepEqual(restore('G'), [['B', 'G'], ['C', 'F'], ['D', 'E']])
+  settings = { limit: 2, slots: { A: 'hide' } }
+  assert.deepEqual(restore('A'), [['B', 'C'], ['D', 'E'], ['F', 'G'], ['A']])
+  settings = { limit: 1, slots: { A: 'pin', B: 'hide' } }
+  assert.deepEqual(restore('B'), [[]])
+  assert.equal(settings.slots.B, 0)
 })

@@ -70,3 +70,11 @@ export function movePip(stocks: WatchStock[], settings: PipSettings, symbol: str
   for (const [zone, items] of zones) for (const stock of items) slots[stock.symbol] = zone
   return { ...settings, slots, order: Object.keys(slots) }
 }
+
+export function restorePip(stocks: WatchStock[], settings: PipSettings, symbol: string) {
+  const { pinned, pages } = pipPages(stocks, settings)
+  const capacity = settings.limit - pinned.length
+  if (!capacity) return movePip(stocks, settings, symbol, 0)
+  const last = pages.findLastIndex(page => page.length < capacity)
+  return movePip(stocks, settings, symbol, last < 0 ? pages.length + 1 : last + 1)
+}

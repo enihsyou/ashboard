@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { drawPip, type PipQuote, type PipScheme } from './pip-canvas'
 import { loadQuotes, stockSeries } from './stock-series'
 import { SettingsDialog } from './SettingsDialog'
-import { movePip, pipZones, type PipSettings, type PipZone } from './pip-pages'
+import { movePip, pipZones, restorePip, type PipSettings, type PipZone } from './pip-pages'
 import { stockSuggestions, type WatchStock } from './stock-catalog'
 import { useJson } from './use-json'
 import { etfCatalog } from './etf'
@@ -121,6 +121,7 @@ export function PipEditor({ stocks, settings, save, onClose, day, scheme }: Prev
             const pin = zone === 'pin' ? '取消置顶' : '置顶'
             const hide = zone === 'hide' ? '恢复显示' : '隐藏'
             function toggle(target: 'pin' | 'hide') {
+              if (zone === 'hide' && target === 'hide') return save(restorePip(stocks, settings, symbol))
               save({ ...settings, slots: { ...slots, [symbol]: zone === target ? 0 : target } })
             }
             return <div key={symbol} className="pip-row" draggable {...drop(zone, symbol)}
