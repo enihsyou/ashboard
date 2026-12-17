@@ -27,7 +27,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
   const editor = useRef<HTMLFormElement>(null)
   const configured = rules.filter(rule => rule.kind === 'etf')
   const { data: catalog } = useJson<Record<string, string>>('/api/etfs')
-  const [group, setGroup] = useState<Group>()
+  const [group, setGroup] = useState<Group | undefined>(groups[0])
   const targets = new Map(funds.map(item => [item.symbol, item]))
   for (const rule of rules) {
     if (rule.kind === 'etf') targets.set(rule.symbol, rule)
@@ -66,9 +66,9 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
 
   return <>
     <div className="alert-types">
-      <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => setGroup(tab)}>{tab.title}</button>)}
+      <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
     </div>
     <div className="alert-target etf-picker">
       <div className="alert-stock-picker">
