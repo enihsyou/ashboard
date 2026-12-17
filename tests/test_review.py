@@ -45,6 +45,8 @@ class Minute:
     down_count: int
     amount: float
     open: float = 0
+    high: float = 0
+    low: float = 0
 
 
 class ReviewTests(unittest.TestCase):

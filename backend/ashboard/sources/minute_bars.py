@@ -30,6 +30,10 @@ def minute_price_point(bar: KlineBar, *, amount: float | None = None) -> PricePo
     if label == "13:00":
         label = "11:30"
     point = PricePoint(time=label, price=bar.close, amount=amount)
+    if isfinite(bar.high) and bar.high >= bar.close:
+        point.high = bar.high
+    if isfinite(bar.low) and 0 < bar.low <= bar.close:
+        point.low = bar.low
     # TDX labels each minute by its end. Only the 09:31 bar contains the day's open.
     if label == "09:31" and isfinite(bar.open) and bar.open > 0:
         point.opening_price = bar.open

@@ -56,6 +56,10 @@ export interface components {
             time: string;
             /** Price */
             price: number;
+            /** High */
+            high?: number | null;
+            /** Low */
+            low?: number | null;
             /** Opening Price */
             opening_price?: number | null;
             /**

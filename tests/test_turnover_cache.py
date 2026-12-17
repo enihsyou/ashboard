@@ -129,9 +129,13 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         stamp = now.replace(hour=9, minute=31)
         client = BarsClient(
             [
-                SimpleNamespace(time=stamp - timedelta(days=1), open=89, close=90),
-                SimpleNamespace(time=stamp, open=0.9, close=1),
-                SimpleNamespace(time=stamp + timedelta(minutes=1), close=2),
+                SimpleNamespace(
+                    time=stamp - timedelta(days=1), open=89, high=90, low=89, close=90
+                ),
+                SimpleNamespace(time=stamp, open=0.9, high=1, low=0.9, close=1),
+                SimpleNamespace(
+                    time=stamp + timedelta(minutes=1), high=3, low=2, close=2
+                ),
             ]
         )
         source = EltdxSource()
@@ -144,7 +148,7 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(client.calls, [("sh600519", 240)])
             client.rows[-1] = SimpleNamespace(
-                time=stamp + timedelta(minutes=1), close=3
+                time=stamp + timedelta(minutes=1), high=3, low=2, close=3
             )
             refreshed = await source.read_anomaly_chart(stamp.date(), "sh600519")
             assert refreshed is not None

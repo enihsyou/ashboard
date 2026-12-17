@@ -54,6 +54,12 @@ class Feed(ResponseModel):
 class PricePoint(ResponseModel):
     time: str
     price: float
+    high: float | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
+    low: float | None = Field(
+        default_factory=lambda: None, exclude_if=lambda value: value is None
+    )
     opening_price: float | None = Field(
         default_factory=lambda: None, exclude_if=lambda value: value is None
     )

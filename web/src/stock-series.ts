@@ -218,7 +218,8 @@ class StockSeries {
     if (stamp?.startsWith(this.day) && clock && trading && quote.price != null) {
       // TDX labels a minute by its end. Synthetic points never enter the cursor baseline.
       const time = beijingTime(minuteOfDay(clock) + 1)
-      const last = this.chart?.points.at(-1)?.time ?? ''
+      const official = this.chart?.points.at(-1)
+      const last = official?.time ?? ''
       const current = this.tail.at(-1)
       if (!updated && current?.time === time && current.price === quote.price && quote.previous_close === this.view.previousClose) {
         this.view = { ...this.view, quote: this.withDetails(quote) }
@@ -230,7 +231,13 @@ class StockSeries {
           this.next = performance.now()
           this.schedule()
         }
-        this.tail.push({ time, price: quote.price, leading_value: null, momentum: null, amount: null })
+        const bar = current?.time === time ? current : official?.time === time ? official : undefined
+        this.tail.push({
+          time, price: quote.price, leading_value: null, momentum: null, amount: null,
+          opening_price: bar?.opening_price,
+          high: Math.max(quote.price, bar?.high ?? bar?.price ?? quote.price),
+          low: Math.min(quote.price, bar?.low ?? bar?.price ?? quote.price),
+        })
       }
     }
     this.publish(quote, state)

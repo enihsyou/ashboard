@@ -324,9 +324,16 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_quote_and_chart_clocks_are_independent(self):
         stale = NOW - timedelta(minutes=5)
-        bar = SimpleNamespace(time=stale, close=3000.0, amount=100.0)
+        bar = SimpleNamespace(
+            time=stale, high=3010, low=2990, close=3000.0, amount=100.0
+        )
         first = SimpleNamespace(
-            time=NOW.replace(hour=9, minute=31), open=2990.0, close=2995.0, amount=10.0
+            time=NOW.replace(hour=9, minute=31),
+            open=2990.0,
+            high=3000,
+            low=2980,
+            close=2995.0,
+            amount=10.0,
         )
         minute_bars = SimpleNamespace(read=lambda *_args, **_kwargs: [first, bar])
         row = SimpleNamespace(
@@ -412,7 +419,12 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 clock.now.return_value = NOW.replace(hour=9, minute=minute)
                 bars[:] = [
                     SimpleNamespace(
-                        time=first_minute, open=price, close=price, amount=amount
+                        time=first_minute,
+                        open=price,
+                        high=price,
+                        low=price,
+                        close=price,
+                        amount=amount,
                     )
                 ]
                 revision = market.revision
@@ -425,6 +437,8 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                             time="09:31",
                             price=price,
                             opening_price=price,
+                            high=price,
+                            low=price,
                             amount=amount,
                         )
                     ],
