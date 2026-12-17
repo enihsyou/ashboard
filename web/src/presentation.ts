@@ -1,3 +1,4 @@
+import type { MarketTimeAxis } from './charts/geometry'
 import type { Feed, Quote } from './contract'
 import { copy } from './copy.ts'
 
@@ -54,6 +55,35 @@ export function formatAmount(value: number | null | undefined, signed = false) {
 
 export function formatMarketTime(value: string) {
   return marketTime.format(new Date(value))
+}
+
+const mainlandSessions = [[570, 690], [780, 900]] as const
+
+export function isMarketDelayed(now: number, asOf: number, sessions: MarketTimeAxis['sessions'] = mainlandSessions) {
+  const minute = 60_000
+  const day = 1440 * minute
+  if (now - asOf <= minute) return false
+
+  // 按北京时间回溯，只累计行情时间到现在与交易时段重叠的部分。
+  const today = now - (now + 8 * 60 * minute) % day
+  const current = (now - today) / minute
+  if (!sessions.some(([start, end]) => current >= start && current < end)) return false
+
+  let elapsed = 0
+  for (let date = today; date + day > asOf; date -= day) {
+    const weekday = new Date(date + 8 * 60 * minute).getUTCDay()
+    if (weekday === 0 || weekday === 6) {
+      if (date === today) return false
+      continue
+    }
+    for (const [start, end] of sessions) {
+      const from = Math.max(asOf, date + start * minute)
+      const to = Math.min(now, date + end * minute)
+      elapsed += Math.max(0, to - from)
+      if (elapsed > minute) return true
+    }
+  }
+  return false
 }
 
 export function oldestQuoteTimestamp(quote: Quote | undefined) {
