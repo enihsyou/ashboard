@@ -1,5 +1,5 @@
 import { StockCharts } from './StockChart'
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Activity, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
 import { useDashboardView } from './use-dashboard-view'
 import { SimulationControls } from './SimulationControls'
@@ -29,6 +29,8 @@ import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
 import { preferences } from './preferences'
+import { observePageActivity } from './page-activity'
+import { priceSpeed } from './alert-engine'
 import { useMarketStream } from './use-market-stream'
 
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
@@ -74,6 +76,13 @@ function usePreference<T>(preference: { read: () => T; write: (value: T) => void
   return [value, setValue] as const
 }
 
+// Hidden Activity cleans up subscriptions but still renders new props. Freeze the cards too.
+const DisplayOnly = memo(function DisplayOnly({ suspended, children }: {
+  suspended: boolean; children: React.ReactNode
+}) {
+  return <Activity mode={suspended ? 'hidden' : 'visible'}>{children}</Activity>
+}, (previous, next) => previous.suspended && next.suspended)
+
 function Dashboard({ review, reviewOpen, onReview, onExit }: {
   review?: MarketSnapshot
   reviewOpen: boolean
@@ -89,6 +98,15 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const stream = useMarketStream(!review)
   const live = stream.snapshot
   const alerts = useAlerts(review ?? live, stream.connection === 'connected', watchlist, hidden)
+  const [suspended, setSuspended] = useState(document.hidden)
+  useEffect(() => observePageActivity(state => {
+    setSuspended(state.suspended)
+  }), [])
+  const { selectCharts } = stream
+  useEffect(() => {
+    selectCharts.current?.(suspended ? new Set(alerts.rules
+      .filter(rule => rule.enabled && priceSpeed(rule)).map(rule => rule.symbol)) : undefined)
+  }, [selectCharts, suspended, alerts.rules])
   const view = useDashboardView(stream, review, alerts.rules, alerts.etfs)
   const { snapshot, simulation, replay, etfs, frame, seek } = view
   const anomalyRules = useMemo(() => new Map(alerts.rules
@@ -173,9 +191,11 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           layout={layout}
           onLayoutChange={setLayout}
         />
-        <MarketIndexes snapshot={snapshot} reviewing={!!review} indexes={indexes.slice(1)}
-          controls={simulation && <SimulationControls snapshot={simulation} onChange={view.simulate} />}
-          onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))} />
+        <DisplayOnly suspended={suspended}>
+          <MarketIndexes snapshot={snapshot} reviewing={!!review} indexes={indexes.slice(1)}
+            controls={simulation && <SimulationControls snapshot={simulation} onChange={view.simulate} />}
+            onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))} />
+        </DisplayOnly>
       </div>
     ),
     mainIndex: (
@@ -223,14 +243,17 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
             <div className="dashboard-grid" key={simulation ? 'simulation' : 'market'}>
               {Object.entries(cards).map(([card, content]) => (
                 <div className="dashboard-card" id={card} key={card} style={{ gridArea: card }}>
-                  {content}
+                  {card === 'overview' ? content : <DisplayOnly suspended={suspended}>{content}</DisplayOnly>}
                 </div>
               ))}
             </div>
           </StreamFailed>
         </main>
-        {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot} initialSymbol={scope} rules={alerts.rules} watchlist={watchlist}
-          history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
+        <DisplayOnly suspended={suspended}>
+          {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot}
+            initialSymbol={scope} rules={alerts.rules} watchlist={watchlist} history={alerts.alertHistory}
+            onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
+        </DisplayOnly>
       </StockCharts>
       {transferring && <ConfigDialog screen={screen} onReceive={receiveConfig} current={{
         theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },

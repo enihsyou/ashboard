@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyChart, chartSymbols, fetchIntraday, reviewCharts } from '../src/intraday.ts'
+import { applyChart, chartSymbols, createChartLoader, fetchIntraday, reviewCharts } from '../src/intraday.ts'
 
 const day = '2026-12-11'
 const index = { symbol: 'sh000001', price: 3002, chart_state: 'ready', points: [] }
@@ -104,4 +104,24 @@ test('daily turnover uses its own endpoint, updates the last minute and scopes t
   await assert.rejects(fetchIntraday('turnover', prior), /Unexpected intraday series/)
   assert.deepEqual(calls, [`/api/turnover?date=${day}`, `/api/turnover?date=${day}&cursor=daily`,
     `/api/turnover?date=${prior}`, `/api/turnover?date=${prior}`])
+})
+
+test('background keeps alert index history and resumes only the paused charts', t => {
+  const requests = []
+  t.mock.method(globalThis, 'fetch', async (url, { signal }) => {
+    requests.push({ url: url.split('?')[0], signal })
+    return new Response(null, { status: 503 })
+  })
+  const charts = createChartLoader(() => {})
+  const market = { ...snapshot, turnover: { feed: { status: 'live' } } }
+  charts.refresh(day, chartSymbols(market))
+  charts.select(new Set([index.symbol]), market)
+  assert.deepEqual(requests.map(r => r.signal.aborted), [false, true, true])
+  requests.length = 0
+  charts.refresh(day, chartSymbols(market))
+  assert.deepEqual(requests.map(r => r.url), ['/api/intraday/sh000001'])
+  charts.select(undefined, market)
+  assert.deepEqual(requests.map(r => r.url), ['/api/intraday/sh000001', '/api/intraday/breadth', '/api/turnover'])
+  charts.reset()
+  assert.ok(requests.every(r => r.signal.aborted))
 })

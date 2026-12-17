@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { MarketSnapshot, MarketUpdate } from './contract'
 import { subscribeMarket, type Connection } from './market-stream'
-import { applyChart, chartSymbols, fetchIntraday, type Intraday } from './intraday'
+import { applyChart, chartSymbols, createChartLoader } from './intraday'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { mergeMarketUpdate } from './merge-market-update'
 import { receiveStockQuotes } from './stock-series'
@@ -12,12 +12,17 @@ export function useMarketStream(enabled: boolean) {
   const [snapshot, setSnapshot] = useState(initial)
   const [connection, setConnection] = useState<Connection>('connecting')
 
+  const selectCharts = useRef<((symbols?: Set<string>) => void) | undefined>(undefined)
+
   useEffect(() => {
     if (!enabled) return
     if (initial?.trade_date) receiveStockQuotes(initial.trade_date, initial.stock_quotes)
     let streamSnapshot = initial
-    const charts = new Map<string, AbortController>()
-    const baselines = new Map<string, Intraday>()
+    const charts = createChartLoader(chart => {
+      if (!streamSnapshot || streamSnapshot.trade_date !== chart.trade_date) return
+      streamSnapshot = applyChart(streamSnapshot, chart)
+      display(streamSnapshot)
+    })
     let pending: MarketSnapshot | undefined
     let timer: number | undefined
     function flush() {
@@ -37,10 +42,7 @@ export function useMarketStream(enabled: boolean) {
     function receive(next: MarketSnapshot, update?: MarketUpdate) {
       const day = next.trade_date
       const previous = streamSnapshot
-      if (previous?.trade_date !== day) {
-        for (const controller of charts.values()) controller.abort()
-        baselines.clear()
-      }
+      if (previous?.trade_date !== day) charts.reset()
       const quotes = update ? update.stock_quotes : next.stock_quotes
       if (day && quotes) receiveStockQuotes(day, quotes)
       const symbols = chartSymbols(next, update)
@@ -56,21 +58,9 @@ export function useMarketStream(enabled: boolean) {
       }
       streamSnapshot = next
       display(next)
-      if (!day) return
-      for (const symbol of symbols) {
-        charts.get(symbol)?.abort()
-        const controller = new AbortController()
-        charts.set(symbol, controller)
-        void fetchIntraday(symbol, day, { signal: controller.signal, previous: baselines.get(symbol) }).then(chart => {
-          if (!streamSnapshot || controller.signal.aborted || streamSnapshot.trade_date !== day) return
-          baselines.set(symbol, chart)
-          streamSnapshot = applyChart(streamSnapshot, chart)
-          display(streamSnapshot)
-        }).catch(() => {
-          // A failed chart read must not interrupt quote updates or erase a previous line.
-        })
-      }
+      if (day) charts.refresh(day, symbols)
     }
+    selectCharts.current = symbols => charts.select(symbols, streamSnapshot)
     window.addEventListener('pagehide', flush)
 
     const disconnect = subscribeMarket(receive, update => {
@@ -80,12 +70,13 @@ export function useMarketStream(enabled: boolean) {
     }, setConnection)
 
     return () => {
+      selectCharts.current = undefined
       disconnect()
-      for (const chart of charts.values()) chart.abort()
+      charts.reset()
       window.removeEventListener('pagehide', flush)
       flush()
     }
   }, [enabled, initial])
 
-  return { snapshot, connection }
+  return { snapshot, connection, selectCharts }
 }

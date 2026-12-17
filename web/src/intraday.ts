@@ -37,6 +37,48 @@ export function chartSymbols(snapshot: MarketSnapshot, update?: MarketUpdate) {
   return symbols
 }
 
+// Change chart demand without reconnecting the feed or resetting alert baselines.
+export function createChartLoader(display: (chart: Intraday) => void) {
+  const requests = new Map<string, AbortController>()
+  const baselines = new Map<string, Intraday>()
+  let allowed: Set<string> | undefined
+
+  function refresh(day: string, symbols: string[]) {
+    for (const symbol of symbols) {
+      if (allowed && !allowed.has(symbol)) continue
+      requests.get(symbol)?.abort()
+      const controller = new AbortController()
+      requests.set(symbol, controller)
+      void fetchIntraday(symbol, day, { signal: controller.signal, previous: baselines.get(symbol) }).then(chart => {
+        if (controller.signal.aborted) return
+        baselines.set(symbol, chart)
+        display(chart)
+      }).catch(() => {
+        // Keep the last successful line until the next update.
+      })
+    }
+  }
+
+  return {
+    refresh,
+    select(symbols?: Set<string>, snapshot?: MarketSnapshot) {
+      const previous = allowed
+      allowed = symbols
+      for (const [symbol, controller] of requests) {
+        if (allowed && !allowed.has(symbol)) controller.abort()
+      }
+      if (previous && snapshot?.trade_date) {
+        refresh(snapshot.trade_date, chartSymbols(snapshot).filter(symbol => !previous.has(symbol)))
+      }
+    },
+    reset() {
+      for (const controller of requests.values()) controller.abort()
+      requests.clear()
+      baselines.clear()
+    },
+  }
+}
+
 export function applyChart(snapshot: MarketSnapshot, chart: Intraday): MarketSnapshot {
   if (chart.trade_date !== snapshot.trade_date) return snapshot
   if (chart.kind === 'turnover') {
