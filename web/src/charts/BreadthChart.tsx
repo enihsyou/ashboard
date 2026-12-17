@@ -3,7 +3,7 @@ import { useInspection } from "./useInspection";
 import type { BreadthBin, BreadthDistributionStats, BreadthPoint } from "../contract";
 import { ChartTip } from "./ChartTip";
 import { formatDelta, formatInteger } from "../presentation";
-import { SeriesPlot } from "./SeriesPlot";
+import { SeriesPlot, type Series } from "./SeriesPlot";
 import { usePlotSize } from "./usePlotSize";
 
 interface DistributionProps {
@@ -120,11 +120,16 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
   );
 }
 
-export const BreadthChart = memo(function BreadthChart({ points, showLimits, onToggle }: {
+export const BreadthChart = memo(function BreadthChart({ points, areaTotal = 0, showLimits, onToggle }: {
+  areaTotal?: number;
   points: readonly BreadthPoint[];
   showLimits: boolean;
   onToggle?: () => void;
 }) {
+  const gradientId = useId();
+  const area = areaTotal > 0 && points.every(point => point.up + point.down <= areaTotal);
+  const up: Series<BreadthPoint> = { label: "上涨", color: "up", value: point => point.up };
+  const down: Series<BreadthPoint> = { label: "下跌", color: "down", value: point => point.down };
   const extra = showLimits ? [
     { label: "涨停", color: "limit-up", value: (point: BreadthPoint) => point.limit_up ?? null, overlayScale: true, width: 1 },
     { label: "跌停", color: "limit-down", value: (point: BreadthPoint) => point.limit_down ?? null, overlayScale: true, width: 1 },
@@ -132,16 +137,65 @@ export const BreadthChart = memo(function BreadthChart({ points, showLimits, onT
   return (
     <SeriesPlot
       preset="full"
-      label={showLimits ? "涨跌及涨跌停家数分时" : "涨跌家数分时"}
+      label={area ? "涨跌平家数占比" : showLimits ? "涨跌及涨跌停家数分时" : "涨跌家数分时"}
       onToggle={onToggle}
       points={points}
       session="mainland"
       format={(value) => `${formatInteger(value)} 家`}
-      series={[
-        { label: "上涨", color: "up", value: (point) => point.up },
-        { label: "下跌", color: "down", value: (point) => point.down },
+      series={area ? extra : [up, down, ...extra]}
+      tipSeries={area ? [
+        up,
+        { label: "平盘", color: "muted", value: point => areaTotal - point.up - point.down },
+        down,
         ...extra,
-      ]}
+      ] : undefined}
+      underlay={area ? ({ top, bottom, positions, xPosition }) => {
+        const scale = (bottom - top) / areaTotal;
+        const segments = [];
+        // Minute labels mark the end of a bar. Leave gaps and future minutes empty.
+        for (let start = 0; start < points.length;) {
+          let end = start;
+          while (end + 1 < points.length && positions[end + 1]! - positions[end]! <= 1) end++;
+          const left = xPosition(Math.max(0, positions[start]! - 1));
+          const right = xPosition(positions[end]!);
+          const rising: number[] = [], falling: number[] = [];
+          for (let i = start; i <= end; i++) {
+            const point = points[i]!;
+            const x = xPosition(positions[i]!);
+            const upper = top + point.up * scale;
+            const lower = bottom - point.down * scale;
+            if (i === start) {
+              rising.push(left, upper);
+              falling.push(left, lower);
+            }
+            rising.push(x, upper);
+            falling.push(x, lower);
+          }
+          const upperEdge = rising.join(" "), lowerEdge = falling.join(" ");
+          segments.push(
+            <g key={start}>
+              <polygon points={`${left} ${top} ${upperEdge} ${right} ${top}`} fill={`url(#${gradientId}-up)`} />
+              <polygon points={`${left} ${bottom} ${lowerEdge} ${right} ${bottom}`} fill={`url(#${gradientId}-down)`} />
+              <polyline points={upperEdge} className="charts-series charts-up" />
+              <polyline points={lowerEdge} className="charts-series charts-down" />
+            </g>
+          );
+          start = end + 1;
+        }
+        return <>
+          <defs>
+            {(["up", "down"] as const).map(direction => (
+              <linearGradient key={direction} id={`${gradientId}-${direction}`} x1="0" x2="0"
+                y1={direction === "up" ? "0%" : "100%"} y2={direction === "up" ? "100%" : "0%"}
+                className={`charts-${direction}`}>
+                <stop offset="0%" stopColor="color-mix(in srgb, currentColor 82%, gray)" stopOpacity={0.05} />
+                <stop offset="100%" stopColor="color-mix(in srgb, currentColor 82%, gray)" stopOpacity={0.25} />
+              </linearGradient>
+            ))}
+          </defs>
+          {segments}
+        </>;
+      } : undefined}
     />
   );
 })

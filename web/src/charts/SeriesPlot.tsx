@@ -50,6 +50,9 @@ interface SeriesPlotProps<T> {
     color: (point: T, index: number) => SeriesColor;
   };
   bands?: readonly { start: number; end: number; count: number }[];
+  underlay?: (frame: {
+    top: number; bottom: number; positions: readonly number[]; xPosition: (minute: number) => number;
+  }) => ReactNode;
   tipContent?: (point: T) => ReactNode;
   detail?: (point: T) => readonly TipRow[];
 }
@@ -148,6 +151,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
           </>}
         </g>
       ))}
+      {props.underlay?.({ top, bottom, positions: axis.positions, xPosition })}
       {dividers.map((minute) => (
         <line key={minute} className="charts-reference" x1={xPosition(minute)} x2={xPosition(minute)}
           y1={top} y2={plotEnd} />

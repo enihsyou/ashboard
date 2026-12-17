@@ -26,6 +26,8 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   polling: boolean
 }) {
   const { points = [], up, down, flat, feed, points_state } = data ?? {}
+  const [area, setArea] = useState(false)
+  const total = up != null && down != null && flat != null ? up + down + flat : 0
   const lastPoint = points.at(-1)
   const counts = (
     <>
@@ -36,6 +38,10 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   )
 
   const [distribution, setDistribution] = useState<'hover' | 'pinned'>()
+  const hoverTimer = useRef<number | undefined>(undefined)
+  function cancelHover() {
+    window.clearTimeout(hoverTimer.current)
+  }
   const [cached, setCached] = useState<Distribution>()
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading')
   const distributionId = useId()
@@ -43,15 +49,20 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   const distributionRef = useRef<HTMLDivElement>(null)
   const interactive = live && !!data
   const [showLimits, setShowLimits] = useState(false)
-  function toggleLimits() {
+  function previewLimits() {
+    if (open) close()
+    setShowLimits(true)
+  }
+  function toggleArea() {
     if (distribution) close()
-    setShowLimits(value => distribution ? true : !value)
+    setArea(value => distribution ? true : !value)
   }
   const open = interactive && !!distribution
   function close() {
     setDistribution(undefined)
     setStatus('loading')
   }
+  useEffect(() => cancelHover, [interactive])
   usePopoverDismiss(open, distributionRef, close, triggerRef)
   useEffect(() => {
     if (!open) return
@@ -71,13 +82,33 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   )}</> : copy.breadth.title
   const chart = open && cached
     ? <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
-    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} showLimits={interactive && showLimits}
-        onToggle={interactive ? toggleLimits : undefined} /> : null
+    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} areaTotal={area ? total : 0} showLimits={interactive && showLimits}
+        onToggle={total ? toggleArea : undefined} /> : null
 
   const empty = <Empty state={open ? status : points_state} />
   return (
     <Panel title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of} meta={open && cached && status === 'failed' ? '加载失败' : undefined} className="breadth-panel"
-      headerEnd={interactive && <span className="breadth-limits">
+      headerEnd={interactive && <span className="breadth-limits"
+        tabIndex={0}
+        aria-description="悬停或按住查看涨跌停曲线"
+        onPointerEnter={event => {
+          if (event.pointerType === 'touch') return
+          previewLimits()
+        }}
+        onPointerDown={event => {
+          if (event.pointerType !== 'touch') return
+          // Let a finger sliding off the counts trigger pointerleave immediately.
+          event.currentTarget.releasePointerCapture(event.pointerId)
+          previewLimits()
+        }}
+        onPointerUp={event => { if (event.pointerType === 'touch') setShowLimits(false) }}
+        onPointerCancel={() => setShowLimits(false)}
+        onPointerLeave={() => setShowLimits(false)}
+        onFocus={event => {
+          if (event.currentTarget.matches(':focus-visible')) previewLimits()
+        }}
+        onBlur={() => setShowLimits(false)}
+      >
         <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label="涨停" tone="positive" />
         <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label="跌停" tone="negative" />
       </span>}>
@@ -98,16 +129,24 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
             aria-description="查看涨跌幅分布"
             aria-pressed={distribution === 'pinned'}
             onPointerEnter={(event) => {
-              if (event.pointerType === 'mouse') setDistribution((open) => open ?? 'hover')
+              if (event.pointerType !== 'mouse' || open) return
+              // Crossing the summary on the way to the chart should not replace it.
+              hoverTimer.current = window.setTimeout(() => setDistribution('hover'), 300)
             }}
+            onPointerLeave={cancelHover}
+            onPointerCancel={cancelHover}
             aria-controls={distributionId}
-            onClick={() => distribution === 'pinned' ? close() : setDistribution('pinned')}
+            onClick={() => {
+              cancelHover()
+              if (distribution === 'pinned') close()
+              else setDistribution('pinned')
+            }}
           >
             {counts}
           </button>
         ) : <div className="breadth-summary">{counts}</div>}
         <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!chart}
-          onDoubleClick={open && cached ? toggleLimits : undefined}>
+          onDoubleClick={open && cached && total ? toggleArea : undefined}>
           {chart ?? (live && !open ? <OpeningEmpty>{empty}</OpeningEmpty> : empty)}
         </div>
       </div>
