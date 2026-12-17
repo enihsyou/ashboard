@@ -58,13 +58,15 @@ function isRule(value: unknown): value is Rule {
     return isStockSymbol(symbol) && threshold >= 0 &&
       (excludedTypes === undefined || isAnomalyList(excludedTypes))
   }
-  if (threshold <= 0) return false
+  const extreme = kind === 'newHigh' || kind === 'newLow'
+  if (extreme && (symbol === '*' || symbol === 'up' || symbol === 'down')) return true
+  if (!extreme && threshold <= 0) return false
   if (kind === 'etf') {
     return typeof symbol === 'string' && /^(sh|sz)\d{6}$/.test(symbol) &&
       nonEmpty(value.name) && finite(multiplier) && multiplier > 0
   }
   if (kind === 'flow') return symbol === '*'
-  return typeof kind === 'string' && ['rise', 'fall', 'gain', 'loss', 'above', 'below'].includes(kind) &&
+  return typeof kind === 'string' && ['newHigh', 'newLow', 'rise', 'fall', 'gain', 'loss', 'above', 'below'].includes(kind) &&
     (value.etfName !== undefined
       ? nonEmpty(value.etfName) && typeof symbol === 'string' && isEtfSymbol(symbol)
       : isStockSymbol(symbol) || mainlandIndexes.some(index => index.symbol === symbol))

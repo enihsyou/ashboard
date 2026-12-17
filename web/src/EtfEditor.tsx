@@ -7,7 +7,7 @@ import { useJson } from './use-json'
 import { SeriesPlot } from './charts/SeriesPlot'
 import { formatAmount } from './charts/geometry'
 import { quoteGroups, type Group } from './alert-rules'
-import { QuoteRules } from './RulePanel'
+import { BreakoutRules, QuoteRules } from './RulePanel'
 import { useQuoteView } from './use-quote-view'
 
 const groups = quoteGroups('价格穿越', '元', 3)
@@ -27,7 +27,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
   const editor = useRef<HTMLFormElement>(null)
   const configured = rules.filter(rule => rule.kind === 'etf')
   const { data: catalog } = useJson<Record<string, string>>('/api/etfs')
-  const [group, setGroup] = useState<Group | undefined>(groups[0])
+  const [group, setGroup] = useState<Group | 'breakout' | undefined>(groups[0])
   const targets = new Map(funds.map(item => [item.symbol, item]))
   for (const rule of rules) {
     if (rule.kind === 'etf') targets.set(rule.symbol, rule)
@@ -68,6 +68,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
     <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => setGroup(tab)}>{tab.title}</button>)}
+      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>日内突破</button>
       <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
     </div>
     <div className="alert-target etf-picker">
@@ -117,11 +118,12 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
           {!selected && <option value="">请搜索并选择 ETF</option>}
           {selected && !targets.has(selected.symbol) && <option value={selected.symbol}>{selected.name} {selected.symbol.slice(2)}</option>}
           {[...targets.values()].map(({ symbol, name }) => <option key={symbol} value={symbol}>
-            {name} {symbol.slice(2)} ({rules.filter(r => r.symbol === symbol && group.kinds.some(k => k === r.kind)).length})
+            {name} {symbol.slice(2)} ({rules.filter(r => r.symbol === symbol && (group === 'breakout' ? r.kind === 'newHigh' || r.kind === 'newLow' : group.kinds.some(k => k === r.kind))).length})
           </option>)}
         </select>
       </div>
-      {selected && <EtfQuoteRules key={selected.symbol} target={selected} group={group} date={date}
+      {selected && group === 'breakout' && <BreakoutRules symbol={selected.symbol} etfName={selected.name} rules={rules} onChange={onChange} />}
+      {selected && group !== 'breakout' && <EtfQuoteRules key={selected.symbol} target={selected} group={group} date={date}
         live={live} rules={rules} onChange={onChange} />}
     </> : <>
       {selected && <EtfForm ref={editor} key={selected.symbol + saved?.id} date={date} data={data} saved={saved}

@@ -1,3 +1,4 @@
+import { breakoutColumns, marketTargets, setAlerts } from './alert-batch'
 import { Switch } from './Switch'
 import type { Quote } from './contract'
 import { useRef, useState } from 'react'
@@ -36,12 +37,12 @@ export function QuoteRules({ date, quote, ...props }: Omit<PanelProps, 'points'>
 
 export function RulePanel({ resetKey, ...props }: PanelProps) {
   // Switching symbols keeps the selected tab, but discards the previous symbol's draft.
-  const [group, setGroup] = useState(props.groups[0]!)
+  const [group, setGroup] = useState<Group | 'breakout'>(props.groups[0]!)
   return <RuleList key={resetKey} {...props} group={group} setGroup={setGroup} />
 }
 
 function RuleList({ groups, heading, group, setGroup, onChange, ...source }: PanelProps & {
-  group: Group; setGroup: (next: Group) => void
+  group: Group | 'breakout'; setGroup: (next: Group | 'breakout') => void
 }) {
   const { symbol, rules, points, previousClose } = source
   const [editingId, setEditingId] = useState<string>()
@@ -49,7 +50,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
   const rows = rulesForTarget(rules, symbol, groups)
   const editing = rows.find(row => row.rule.id === editingId)?.rule
 
-  function select(next: Group, rule?: ThresholdRule) {
+  function select(next: Group | 'breakout', rule?: ThresholdRule) {
     setGroup(next)
     setEditingId(rule?.id)
     if (rule) editor.current?.scrollIntoView({ block: 'nearest' })
@@ -57,10 +58,12 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
 
   return <section aria-labelledby={heading && 'alert-stock-rules-title'}>
     {heading && <h3 className="alert-stock-rules-title" id="alert-stock-rules-title">{heading}</h3>}
-    {groups.length > 1 && <div className="alert-types">
+    {!source.etfName && <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => select(tab)}>{tab.title}</button>)}
+      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>日内突破</button>
     </div>}
+    {group === 'breakout' ? <BreakoutRules symbol={symbol} rules={rules} onChange={onChange} /> :
     <div ref={editor} className="alert-editor">
       <RuleEditor key={editing?.id ?? group.id} {...source} group={group} editing={editing}
         onCancel={() => setEditingId(undefined)}
@@ -68,7 +71,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
           onChange([...rules.filter(rule => rule.id !== editing?.id), ...next])
           setEditingId(undefined)
         }} />
-    </div>
+    </div>}
     <ul>
       {rows.map(({ rule, group: tab }) => {
         const period = tab.windowed ? '近 ' + rule.minutes + ' 分钟' : ''
@@ -179,4 +182,20 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
       </button>
     </div>
   </form>
+}
+
+export function BreakoutRules({ symbol, etfName, rules, onChange }: Pick<PanelProps, 'symbol' | 'etfName' | 'rules' | 'onChange'>) {
+  const targets = symbol === '*' ? marketTargets : [{ symbol, name: '' }]
+  return <>
+    <small>同一方向至少间隔 3 个交易分钟。</small>
+    {targets.map(({ symbol: target, name }) => <div className="alert-rule breakout-rule" key={target}>
+      {name && <strong>{name}</strong>}
+      {breakoutColumns.map(({ kind, label }) => {
+        const saved = rules.find(rule => rule.symbol === target && rule.kind === kind)
+        return <Switch key={kind} label={label} checked={!!saved?.enabled}
+          aria-label={name + '日内' + label}
+          onChange={checked => onChange(setAlerts(rules, [{ symbol: target, etfName, kind }], checked))} />
+      })}
+    </div>)}
+  </>
 }

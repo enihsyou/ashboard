@@ -443,3 +443,100 @@ test('removing a watch can keep live alerts or delete only that symbol’s rules
   assert.deepEqual(evaluate(1, 11).map(noticeText), [noticeText(anomalyNotice(event(1))), '平安银行，股价上穿10元，现价11.00元'])
   assert.deepEqual(engine.evaluate([saved[0]], [], snapshot(2, [event(2)]), []), [])
 })
+
+const highRule = { ...rule, kind: 'newHigh', minutes: 3, threshold: 0 }
+
+test('continuous funding highs update the record without postponing the next alert', () => {
+  const engine = new AlertEngine()
+  const evaluate = (at, value) => engine.evaluate([{ ...highRule, symbol: '*' }], [], {
+    ...snapshot(at), funding: {
+      feed: { status: 'live', as_of: iso(at) }, current: { main_net: value * 1e8 },
+      points: [{ time: '09:59', main_net: -5e8 }],
+    },
+  }, [])
+  assert.deepEqual(evaluate(0, -4), [])
+  assert.deepEqual(evaluate(60, -3.5), [])
+  assert.deepEqual(evaluate(179, -3.1), [])
+  assert.equal(evaluate(180, -3)[0].speech, '大盘主力净流入，创日内新高！')
+  assert.deepEqual(evaluate(240, -2), [])
+  assert.deepEqual(evaluate(359, -1), [])
+  assert.deepEqual(evaluate(360, -1), []) // matching the high is not a breakout
+  assert.deepEqual(evaluate(361, -1.5), [])
+  assert.equal(evaluate(362, 0).length, 1)
+  assert.deepEqual(evaluate(363, 1), [])
+})
+
+test('continuous index lows can alert every three trading minutes without a rebound', () => {
+  const engine = new AlertEngine()
+  const rules = [{ ...highRule, kind: 'newLow', symbol: 'sh000001' }]
+  const evaluate = at => engine.evaluate(rules, [], {
+    ...snapshot(at), indexes: [{ symbol: 'sh000001', name: '上证指数', price: 4000 - at,
+      points: [{ time: '10:00', price: 4000 }], feed: { status: 'live' } }],
+  }, [])
+  for (const at of [0, 60, 120, 180, 240, 300, 360]) {
+    assert.equal(evaluate(at).length, at === 180 || at === 360 ? 1 : 0)
+  }
+})
+
+test('breadth sides track independent records and do not replay earlier breaks', () => {
+  const engine = new AlertEngine()
+  const rules = [{ ...highRule, symbol: 'up' }, { ...highRule, id: 'low', kind: 'newLow', symbol: 'down' }]
+  const evaluate = (at, up, down) => engine.evaluate(rules, [], {
+    ...snapshot(at), breadth: { up, down, feed: { status: 'live', as_of: iso(at) },
+      points: [{ time: '09:45', up: 3000, down: 2000 }, { time: '09:50', up: 2800, down: 2200 }] },
+  }, [])
+  assert.deepEqual(evaluate(0, 2900, 2100), [])
+  assert.equal(evaluate(1, 3001, 2000)[0].name, '上涨家数')
+  assert.equal(evaluate(2, 3002, 1999)[0].speech, '下跌家数，创日内新低！')
+  assert.deepEqual(evaluate(3, 3003, 1998), [])
+})
+
+test('stock and ETF highs use minute highs, survive lunch and exclude the recess', () => {
+  for (const target of [stock, { symbol: 'sh510300', name: '沪深300ETF' }]) {
+    const engine = new AlertEngine()
+    const rules = [{ ...highRule, symbol: target.symbol, etfName: target === stock ? undefined : target.name }]
+    const watch = target === stock ? [stock] : []
+    assert.deepEqual(alertSubscriptions(rules, watch).history.get(target.symbol), rules)
+    const history = new Map([[target.symbol, [{ time: '11:29', price: 10, high: 11 }]]])
+    const evaluate = (at, price) => engine.evaluate(rules, watch, snapshot(at), [
+      { ...target, price, feed: { status: 'live', as_of: iso(at) } },
+    ], history)
+    assert.deepEqual(evaluate(5400, 10.5), [])
+    engine.evaluate(rules, watch, { ...snapshot(5500), phase: 'break' }, [])
+    assert.deepEqual(evaluate(10800, 10.8), [])
+    assert.equal(evaluate(10920, 11.1)[0].stockSymbol, target.symbol)
+  }
+})
+
+test('index waits for the chart and uses the earlier intraday low', () => {
+  const engine = new AlertEngine()
+  const rules = [{ ...highRule, kind: 'newLow', symbol: 'sh000001' }]
+  const evaluate = (at, price, points) => engine.evaluate(rules, [], {
+    ...snapshot(at), indexes: [{ symbol: 'sh000001', name: '上证指数', price, points, feed: { status: 'live' } }],
+  }, [])
+  const history = [{ time: '09:35', price: 3900 }, { time: '09:40', price: 3950 }]
+  assert.deepEqual(evaluate(0, 3950, []), [])
+  assert.deepEqual(evaluate(1, 3940, history), [])
+  assert.deepEqual(evaluate(2, 3920, history), [])
+  assert.equal(evaluate(3, 3899, history)[0].direction, 'down')
+})
+
+test('a live funding point already on the chart still announces once, and the next day starts fresh', () => {
+  const engine = new AlertEngine()
+  const rules = [{ ...highRule, symbol: '*' }]
+  const evaluate = (at, value, day = date) => {
+    const stamp = iso(at).replace(date, day)
+    return engine.evaluate(rules, [], {
+      ...snapshot(at), generated_at: stamp, trade_date: day, funding: {
+        feed: { status: 'live', as_of: stamp }, current: { main_net: value },
+        points: [{ time: time(at).slice(0, 5), main_net: value }],
+      },
+    }, [])
+  }
+  assert.deepEqual(evaluate(0, 100), [])
+  assert.deepEqual(evaluate(60, 90), [])
+  assert.equal(evaluate(185, 101).length, 1)
+  assert.deepEqual(evaluate(186, 101), [])
+  assert.deepEqual(evaluate(240, 95), [])
+  assert.deepEqual(evaluate(400, 110, '2026-12-14'), [])
+})

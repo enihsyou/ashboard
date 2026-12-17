@@ -63,6 +63,8 @@
 .alert-rule { padding: 12px 0; }
 .alert-rule + .alert-rule { border-top: 1px solid var(--rule); }
 .alert-rule > :first-child { flex: 1; }
+.alert-rule.breakout-rule { gap: 20px; padding-block: 6px; }
+.breakout-rule > .switch-label:first-child { flex: none; }
 .alert-rule strong { font-weight: 580; }
 .alert-rule[data-enabled='false'] .alert-card { opacity: .55; }
 .alert-dialog small { color: var(--muted); font-size: 12px; }

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
-import { AlertEngine, priceSpeed, type Notice, type Rule } from './alert-engine'
+import { AlertEngine, needsHistory, type Notice, type Rule } from './alert-engine'
 import { alertSubscriptions } from './alert-subscriptions'
 import type { MarketSnapshot, Quote } from './contract'
 import { measureWork } from './performance-sample'
@@ -19,7 +19,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     if (!connected || !snapshot) return
     const current = engine.current ??= new AlertEngine()
     const ready = plan.history.size ? plan.rules.filter(rule =>
-      !priceSpeed(rule) || !plan.history.has(rule.symbol) || loaded.current.has(rule)) : plan.rules
+      !needsHistory(rule) || !plan.history.has(rule.symbol) || loaded.current.has(rule)) : plan.rules
     const prices: Quote[] = []
     const history = new Map<string, Quote['points']>()
     if (day) for (const symbol of symbols) {
@@ -51,7 +51,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
       subscriptions.push(series.subscribe('live', () => {}))
       const added = group.filter(rule => !loaded.current.has(rule))
       if (!added.length && initialized.current.has(symbol)) continue
-      // Only new speed rules wait for history. Existing alerts keep receiving quotes.
+      // Only new rules using minute data wait for history. Existing alerts keep receiving quotes.
       void series.read()
         .then(() => {
           if (signal.aborted) return
@@ -70,11 +70,12 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   }, [symbols, day])
   // Only the feeds used by active rules should wake the engine.
   const indexes = plan.indexes ? snapshot?.indexes : undefined
+  const breadth = plan.rules.some(rule => rule.symbol === 'up' || rule.symbol === 'down') ? snapshot?.breadth : undefined
   const funding = plan.funding ? snapshot?.funding : undefined
   // Keep the latest anomaly page as a baseline even before the first stock is added.
   const anomalies = snapshot?.anomalies
   useEffect(() => {
     if (!connected) engine.current = null
     else evaluate()
-  }, [connected, plan, snapshot?.trade_date, snapshot?.phase, indexes, funding, anomalies])
+  }, [connected, plan, snapshot?.trade_date, snapshot?.phase, indexes, funding, breadth, anomalies])
 }

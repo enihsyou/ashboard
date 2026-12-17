@@ -11,6 +11,8 @@ test('configuration round-trips in readable JSON, including stock order and aler
     watchlist: [stock, { symbol: 'sz000001', name: '平安银行' }, { symbol: 'sh510300', name: '沪深300ETF' }],
     hiddenAnomalies: ['主力买入', '其他异动'],
     rules: [
+      { ...rule, id: 'breadth', symbol: 'down', kind: 'newLow', threshold: 0, minutes: 3 },
+      { ...rule, id: 'fundHigh', symbol: 'sh510300', kind: 'newHigh', threshold: 0, minutes: 3, etfName: '沪深300ETF' },
       { ...rule, id: 'fund', symbol: 'sh510300', kind: 'above', threshold: 4.071, etfName: '沪深300ETF' },
       rule, { ...rule, id: '2', symbol: 'sh000001', kind: 'above', threshold: 3800 },
       { ...rule, id: '3', symbol: '*', kind: 'flow' },

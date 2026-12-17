@@ -15,7 +15,7 @@ type BaseRule = {
 export type EtfRule = BaseRule & { kind: 'etf'; enabled?: never; name: string; multiplier: number }
 export type Rule = EtfRule | BaseRule & {
   enabled: boolean
-  kind: 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
+  kind: 'newHigh' | 'newLow' | 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
 }
 // Both local settings and imported backups may contain the old per-ETF speech flag.
 export function normalizeRules(rules: Rule[]) {
@@ -71,6 +71,8 @@ type RangePrices = { high?: number | null; low?: number | null }
 type Sample = RangePrices & { at: number; value: number }
 type State = {
   at?: number
+  lastBar?: number
+  extreme?: { value: number; anchor: number }
   quote?: Quote
   samples: Sample[]
   active?: Direction
@@ -81,11 +83,20 @@ export function priceSpeed(rule: Rule) {
   return rule.kind === 'rise' || rule.kind === 'fall' || rule.kind === 'move'
 }
 
+export function breakout(rule: Rule) {
+  return rule.kind === 'newHigh' || rule.kind === 'newLow'
+}
+
+export function needsHistory(rule: Rule) {
+  return priceSpeed(rule) || breakout(rule)
+}
+
 function rolling(rule: Rule) {
   return priceSpeed(rule) || rule.kind === 'flow'
 }
 
-type History = Quote['points'] | MarketSnapshot['funding']['points']
+type BreadthPoint = MarketSnapshot['breadth']['points'][number]
+type History = Quote['points'] | MarketSnapshot['funding']['points'] | BreadthPoint[]
 
 function measure(rule: Rule, state: State, elapsed: number, value: number, pct?: number | null, history?: History, bar?: RangePrices) {
   if (rule.kind === 'above' || rule.kind === 'below') return value
@@ -133,7 +144,8 @@ function historicalValue(history: History | undefined, start: number) {
     const clock = minuteOfDay(p.time)
     return !onBreak(clock) && tradingMinute(clock) === target
   })
-  if (point) return 'price' in point ? point.price : point.main_net
+  if (point && 'price' in point) return point.price
+  if (point && 'main_net' in point) return point.main_net
 }
 
 function thresholdDirection({ kind, threshold }: Rule, value: number): Direction | undefined {
@@ -242,6 +254,55 @@ function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Q
   }
 }
 
+function breadthObservation(symbol: 'up' | 'down', breadth: MarketSnapshot['breadth']): Observation | undefined {
+  const { feed, points } = breadth
+  const current = breadth[symbol]
+  if (current != null) return { feed, points, current, name: symbol === 'up' ? '上涨家数' : '下跌家数' }
+}
+
+function evaluateBreakout(rule: Rule, state: State, observation: Observation, at: number, elapsed: number): TimedNotice | undefined {
+  const { points, current, name, stockSymbol } = observation
+  const high = rule.kind === 'newHigh'
+  const sign = high ? 1 : -1
+  const initial = state.at == null
+  function record(value: number, time: number) {
+    const previous = state.extreme
+    if (previous && sign * value <= sign * previous.value) return false
+    // Seed from the latest record. Only an alert restarts the interval after that.
+    state.extreme = { value, anchor: initial || !previous ? time : previous.anchor }
+    return true
+  }
+
+  if (initial && !points.length && elapsed >= minute) return
+  // A forming bar can already contain this tick. Let the live value trigger first.
+  const boundary = Math.floor(elapsed / minute) * minute
+  const since = state.lastBar ?? -1
+  const start = initial ? 0 : points.findLastIndex(point =>
+    tradingMinute(minuteOfDay(point.time)) * minute <= since) + 1
+  for (let i = start; i < points.length; i++) {
+    const point = points[i]!
+    const time = tradingMinute(minuteOfDay(point.time)) * minute
+    if (time < 0 || time > elapsed || (!initial && time >= boundary)) continue
+    state.lastBar = time
+    if ('price' in point && time === 0 && point.opening_price != null) record(point.opening_price, time)
+    if ('price' in point) {
+      record((high ? point.high : point.low) ?? point.price, time)
+      record(point.price, time)
+    } else if ('main_net' in point) record(point.main_net, time)
+    else record(rule.symbol === 'up' ? point.up : point.down, time)
+  }
+  state.at = at
+  if (!record(current, elapsed) || initial) return
+  const extreme = state.extreme!
+  if (elapsed - extreme.anchor < rule.minutes * minute) return
+  extreme.anchor = elapsed
+  const event = high ? '创日内新高' : '创日内新低'
+  const value = rule.symbol === '*' ? (current / 1e8).toFixed(2) + ' 亿'
+    : rule.symbol === 'up' || rule.symbol === 'down' ? current + ' 家' : String(current)
+  return { at, notice: { name, stockSymbol, direction: high ? 'up' : 'down',
+    event: event + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + event) } }
+}
+
 function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number): TimedNotice | undefined {
   const { feed, quote, current, points, stockSymbol, name } = observation
   if (feed.status !== 'live' && feed.status !== 'partial') return
@@ -253,6 +314,11 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
   const elapsed = Math.round(tradingMinute(clock) * minute)
   if (elapsed < 0 || onBreak(clock)) return
 
+  if (breakout(rule)) {
+    const event = evaluateBreakout(rule, state, observation, at, elapsed)
+    if (state.at != null) state.quote = quote
+    return event
+  }
   state.quote = quote
   const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
   // An index chart can arrive after the quote with the same timestamp.
@@ -301,8 +367,10 @@ export class AlertEngine {
       const key = JSON.stringify(rule)
       const state: State = this.states.get(key) ?? { samples: [], last: {} }
       next.set(key, state)
-      const observation = rule.kind === 'flow'
+      const observation = rule.kind === 'flow' || rule.symbol === '*'
         ? fundingObservation(snapshot.funding)
+        : rule.symbol === 'up' || rule.symbol === 'down'
+        ? breadthObservation(rule.symbol, snapshot.breadth)
         : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol))
       if (!observation) continue
       const event = evaluateObservation(rule, state, observation, now)
@@ -313,9 +381,9 @@ export class AlertEngine {
   }
 
   private resetSession({ trade_date: date, phase }: MarketSnapshot, rules: Rule[]) {
-    // Only rolling windows span the lunch break.
+    // Rolling windows and daily extremes span the lunch break.
     if (date && date === this.date && phase === 'break') {
-      const keep = new Set(rules.filter(rolling).map(rule => JSON.stringify(rule)))
+      const keep = new Set(rules.filter(rule => rolling(rule) || breakout(rule)).map(rule => JSON.stringify(rule)))
       for (const key of this.states.keys()) if (!keep.has(key)) this.states.delete(key)
     } else {
       this.states.clear()

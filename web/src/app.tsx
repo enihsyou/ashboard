@@ -33,7 +33,7 @@ import { rulesAfterRemoval } from './alert-subscriptions'
 import { preferences } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
 import { recordPageActivity } from './performance-sample'
-import { priceSpeed } from './alert-engine'
+import { needsHistory } from './alert-engine'
 import { useMarketStream } from './use-market-stream'
 
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
@@ -109,7 +109,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const { selectCharts } = stream
   useEffect(() => {
     selectCharts.current?.(suspended ? new Set(alerts.rules
-      .filter(rule => rule.enabled && priceSpeed(rule)).map(rule => rule.symbol)) : undefined)
+      .filter(rule => rule.enabled && needsHistory(rule)).map(rule => rule.symbol === 'up' || rule.symbol === 'down' ? 'breadth' : rule.symbol)) : undefined)
   }, [selectCharts, suspended, alerts.rules])
   const view = useDashboardView(stream, review, alerts.rules, alerts.etfs)
   const { snapshot, simulation, replay, etfs, frame, seek } = view
