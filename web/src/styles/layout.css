@@ -248,6 +248,10 @@
     grid-template-rows: 50fr 20fr 30fr;
   }
 
+  .dashboard-frame[data-layout='tv'] .dashboard-grid {
+    grid-template-rows: 50fr 16fr 34fr;
+  }
+
   .dashboard-grid .rank-detail {
     right: 100%;
   }
