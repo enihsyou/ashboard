@@ -4,7 +4,7 @@ import { HelpIcon } from './HelpIcon'
 import type { Theme } from './panels/market-header'
 import { PipEditor } from './PipEditor'
 import { drawPip, sizePipCanvas } from './pip-canvas'
-import { pipPages, pipStocks, type PipSettings } from './pip-pages'
+import { pipLimit, pipPages, pipStocks, type PipSettings } from './pip-pages'
 import { createPipSession } from './pip-session'
 import type { WatchStock } from './stock-catalog'
 import './styles/watch-pip.css'
@@ -20,7 +20,7 @@ function pipScheme(theme: Theme) {
 function readSettings(): PipSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (Number.isInteger(saved?.limit) && saved.limit >= 1 && saved.limit <= 7 && saved.slots &&
+    if (Number.isInteger(saved?.limit) && saved.limit >= pipLimit.min && saved.limit <= pipLimit.max && saved.slots &&
       (saved.order == null || Array.isArray(saved.order) && saved.order.every((s: unknown) => typeof s === 'string')) &&
       (saved.extras == null || Array.isArray(saved.extras) && saved.extras.every((s: WatchStock) =>
         typeof s.name === 'string' && /^(sh|sz)\d{6}$/.test(s.symbol))) &&
@@ -179,7 +179,7 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
     <div className="clock-suboptions" role="group" aria-labelledby="pip-title" aria-disabled={!supported}>
       <label className="clock-speed">
         同屏上限
-        <input ref={slider} type="range" min={1} max={7} step={1} value={displayLimit} disabled={!supported}
+        <input ref={slider} type="range" min={pipLimit.min} max={pipLimit.max} step={1} value={displayLimit} disabled={!supported}
           aria-label="同屏上限" aria-valuetext={`${displayLimit} 只`}
           onChange={event => setDisplayLimit(event.currentTarget.valueAsNumber)} />
         <span>{displayLimit} 只</span>

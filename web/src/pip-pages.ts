@@ -1,5 +1,7 @@
 import type { WatchStock } from './stock-catalog'
 
+export const pipLimit = { min: 1, max: 10 }
+
 export type PipSettings = {
   limit: number
   extras?: WatchStock[]
