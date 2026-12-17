@@ -2,9 +2,9 @@ import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HelpIcon } from './HelpIcon'
 import type { Theme } from './panels/market-header'
-import { SettingsDialog } from './SettingsDialog'
+import { PipEditor } from './PipEditor'
 import { drawPip, sizePipCanvas } from './pip-canvas'
-import { pipPages, type PipSettings } from './pip-pages'
+import { pipPages, pipStocks, type PipSettings } from './pip-pages'
 import { createPipSession } from './pip-session'
 import type { WatchStock } from './stock-catalog'
 import './styles/watch-pip.css'
@@ -21,6 +21,9 @@ function readSettings(): PipSettings {
   try {
     const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
     if (Number.isInteger(saved?.limit) && saved.limit >= 1 && saved.limit <= 7 && saved.slots &&
+      (saved.order == null || Array.isArray(saved.order) && saved.order.every((s: unknown) => typeof s === 'string')) &&
+      (saved.extras == null || Array.isArray(saved.extras) && saved.extras.every((s: WatchStock) =>
+        typeof s.name === 'string' && /^(sh|sz)\d{6}$/.test(s.symbol))) &&
       Object.values(saved.slots).every(slot => slot === 'pin' || slot === 'hide' ||
         (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0))) return saved
   } catch {
@@ -35,7 +38,7 @@ export type PipSource = {
   live: boolean
 }
 
-export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource & {
+export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart }: PipSource & {
   open: boolean; theme: Theme; onStart: () => void
 }) {
   const [grouping, setGrouping] = useState(false)
@@ -46,7 +49,8 @@ export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource 
   const [missingStocksAttempt, setMissingStocksAttempt] = useState(0)
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
-  const { limit, slots } = settings
+  const { limit } = settings
+  const stocks = useMemo(() => pipStocks(watchlist, settings), [watchlist, settings])
   const [displayLimit, setDisplayLimit] = useState(limit)
   const slider = useRef<HTMLInputElement>(null)
   const session = useRef<ReturnType<typeof createPipSession> | null>(null)
@@ -152,9 +156,6 @@ export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource 
     return () => input.removeEventListener('change', commit)
   }, [limit, settings])
 
-  const groups = [...new Set(stocks.map(s => slots[s.symbol]).filter((id): id is number =>
-    typeof id === 'number' && id > 0))].sort((a, b) => a - b)
-  const full = stocks.filter(stock => slots[stock.symbol] === 'pin').length >= limit
   return <>
     {createPortal(<>
       <canvas ref={canvas} hidden />
@@ -166,8 +167,8 @@ export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource 
         title="Safari 视频播放说明" aria-expanded={help} onClick={() => setHelp(!help)}>
         <HelpIcon />
       </button>
-      {supported && stocks.length > 0 && <button type="button" className="pip-icon" aria-haspopup="dialog"
-        aria-label="置顶与分组" title="置顶与分组" onClick={() => setGrouping(true)}>
+      {supported && <button type="button" className="pip-icon" aria-haspopup="dialog"
+        aria-label="画中画布局" title="画中画布局" onClick={() => setGrouping(true)}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h10M3 12h7M3 18h6M13 15l6-6 2 2-6 6-3 1z" />
         </svg>
@@ -176,10 +177,10 @@ export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource 
         aria-describedby={supported && !stocks.length ? 'pip-missing-stocks' : undefined}
         aria-disabled={!ready} disabled={!ready && (!supported || stocks.length > 0)} onChange={toggle} />
     </div>
-    <div className="clock-suboptions" role="group" aria-labelledby="pip-title" aria-disabled={!active}>
+    <div className="clock-suboptions" role="group" aria-labelledby="pip-title" aria-disabled={!supported}>
       <label className="clock-speed">
         同屏上限
-        <input ref={slider} type="range" min={1} max={7} step={1} value={displayLimit} disabled={!active}
+        <input ref={slider} type="range" min={1} max={7} step={1} value={displayLimit} disabled={!supported}
           aria-label="同屏上限" aria-valuetext={`${displayLimit} 只`}
           onChange={event => setDisplayLimit(event.currentTarget.valueAsNumber)} />
         <span>{displayLimit} 只</span>
@@ -187,54 +188,14 @@ export function WatchPip({ open, stocks, day, live, theme, onStart }: PipSource 
     </div>
     {!supported ? <p>当前浏览器不支持视频画中画。</p> : !stocks.length ?
       <p key={missingStocksAttempt} id="pip-missing-stocks" className="pip-notice"
-        data-flash={missingStocksAttempt > 0}>请先在个股异动添加自选股。</p>
+        data-flash={missingStocksAttempt > 0}>请在画中画布局中添加股票或 ETF。</p>
       : !day ? <p>等待行情加载…</p> : null}
     {error && <p role="alert">{error}</p>}
     {help && <div className="pip-instructions">
       <p><strong>iPhone</strong> 在 Safari 中打开看板，轻点「画中画」开关，等小窗出现后再切换 App。iPhone 无需为网站单独授权自动播放。</p>
       <p><strong>Mac</strong> 若 Safari 阻止播放，前往「Safari 浏览器 → 设置 → 网站 → 自动播放」，将本站设为「允许所有自动播放」，再重试。</p>
     </div>}
-    {grouping && createPortal(<SettingsDialog title="画中画" onClose={() => setGrouping(false)} controls={null}>
-      {full && <p>置顶已占满，其他股票暂停轮播。</p>}
-      {stocks.map(({ symbol, name }) => {
-        const slot = slots[symbol] ?? 0
-        const pinned = slot === 'pin'
-        const hidden = slot === 'hide'
-        const group = typeof slot === 'number' ? slot : 0
-        const pinLabel = (pinned ? '取消置顶' : '置顶') + name
-        const showLabel = (hidden ? '显示' : '隐藏') + name
-        function assign(value: PipSettings['slots'][string]) {
-          save({ limit, slots: { ...slots, [symbol]: value } })
-        }
-        return <div key={symbol} className="alert-rule pip-rule">
-          <span data-hidden={hidden}>{name} <small>{symbol.slice(2)}</small></span>
-          <button className="pip-icon" title={pinLabel} aria-label={pinLabel} aria-pressed={pinned}
-            disabled={full && !pinned} onClick={() => assign(pinned ? 0 : 'pin')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M14 3l7 7-2 1-4 4-1 5L4 10l5-1 4-4zM9 15l-6 6" />
-            </svg>
-          </button>
-          <label className="pip-icon" data-grouped={!!group} title={group ? '第 ' + group + ' 组' : '分组'}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M3 4h7v7H3zM14 4h7v7h-7zM3 15h7v6H3zM14 15h7v6h-7z" />
-            </svg>
-            {group > 0 && <b aria-hidden="true">{group}</b>}
-            <select aria-label={name + ' 画中画分组'} value={slot}
-              onChange={event => assign(Number(event.currentTarget.value))}>
-              {(pinned || hidden) && <option disabled value={slot}>{pinned ? '已置顶' : '已隐藏'}</option>}
-              <option value="0">自动轮播</option>
-              {groups.map(id => <option key={id} value={id}>第 {id} 组</option>)}
-              <option value={(groups.at(-1) ?? 0) + 1}>新建分组</option>
-            </select>
-          </label>
-          <button className="pip-icon" title={showLabel} aria-label={showLabel} onClick={() => assign(hidden ? 0 : 'hide')}>
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              {hidden ? <path d="M3 3l18 18M9 5.5Q16 3 22 12l-3 4M5 8l-3 4q5 9 14 6M10 10a3 3 0 0 0 4 4" />
-                : <><path d="M2 12Q12-2 22 12Q12 26 2 12Z" /><circle cx="12" cy="12" r="3" /></>}
-            </svg>
-          </button>
-        </div>
-      })}
-    </SettingsDialog>, document.body)}
+    {grouping && createPortal(<PipEditor day={day} scheme={pipScheme(theme)} stocks={stocks} settings={settings} save={save}
+      onClose={() => setGrouping(false)} />, document.body)}
   </>
 }

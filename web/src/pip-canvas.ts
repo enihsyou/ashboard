@@ -240,13 +240,17 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
 
       ctx.textAlign = 'right'
       ctx.fillStyle = color
-      const price = formatPrice(q?.price)
-      const priceMoving = drawNumber(ctx, price, formatPrice(before?.price), 248, y, 60, direction, elapsed)
+      const fund = /^(sh5|sz15)/.test(symbol)
+      const priceText = (value?: number | null) => fund && value != null ? value.toFixed(3) : formatPrice(value)
+      const changeText = (value?: number | null) => fund && value != null
+        ? (value > 0 ? '+' : '') + value.toFixed(3) : formatDelta(value)
+      const price = priceText(q?.price)
+      const priceMoving = drawNumber(ctx, price, priceText(before?.price), 248, y, 60, direction, elapsed)
       if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol, stats)
 
       const pctMoving = drawNumber(ctx, formatDelta(q?.change_pct, '%'), formatDelta(before?.change_pct, '%'),
         318, y, 62, direction, elapsed)
-      const deltaMoving = drawNumber(ctx, formatDelta(q?.change), formatDelta(before?.change),
+      const deltaMoving = drawNumber(ctx, changeText(q?.change), changeText(before?.change),
         380, y, 54, direction, elapsed)
       const moving = priceMoving || pctMoving || deltaMoving
       frame.rows.set(symbol, { quote: q, roll: flashing ? roll : undefined, moving })

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pipPages } from '../src/pip-pages.ts'
+import { pipPages, pipStocks, movePip } from '../src/pip-pages.ts'
 import { createPipSession } from '../src/pip-session.ts'
 import { drawPip } from '../src/pip-canvas.ts'
 
@@ -281,4 +281,22 @@ test('desktop uses display density while iPhone keeps its 3x canvas', t => {
   t.mock.getter(navigator, 'userAgent', () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7)')
   draw()
   assert.deepEqual([canvas.width, canvas.height], [1170, 444])
+})
+
+test('PiP-only funds can rotate alone, swap onto full pages, reorder and move to a new page', () => {
+  const fund = { symbol: 'sh510300', name: '沪深300ETF' }
+  let settings = { limit: 2, slots: {}, extras: [fund] }
+  assert.deepEqual(pipPages(pipStocks([], settings), settings).pages, [[fund]])
+  const shares = stocks.slice(0, 3)
+  const current = () => pipStocks(shares, settings)
+  const pages = () => pipPages(current(), settings).pages.map(page => page.map(s => s.symbol))
+  settings = movePip(current(), settings, fund.symbol, 1, 'B')
+  assert.deepEqual(pages(), [['A', fund.symbol], ['C', 'B']])
+  settings = movePip(current(), settings, 'A', 1, fund.symbol)
+  assert.deepEqual(pages(), [[fund.symbol, 'A'], ['C', 'B']])
+  settings = movePip(current(), settings, 'C', 3)
+  assert.deepEqual(pages(), [[fund.symbol, 'A'], ['B'], ['C']])
+  settings = movePip(current(), settings, fund.symbol, 'hide')
+  assert.deepEqual(pages(), [['A'], ['B'], ['C']])
+  assert.deepEqual(shares, stocks.slice(0, 3))
 })

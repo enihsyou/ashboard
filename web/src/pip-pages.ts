@@ -2,8 +2,16 @@ import type { WatchStock } from './stock-catalog'
 
 export type PipSettings = {
   limit: number
+  extras?: WatchStock[]
+  order?: string[]
   // Positive numbers keep a group together. Zero fills automatic pages.
   slots: Record<string, 'pin' | 'hide' | number>
+}
+
+export function pipStocks(watchlist: WatchStock[], { extras = [], order = [] }: PipSettings) {
+  const items = new Map([...extras, ...watchlist].map(stock => [stock.symbol, stock]))
+  const symbols = new Set([...order, ...watchlist.map(s => s.symbol), ...items.keys()])
+  return [...symbols].flatMap(symbol => items.get(symbol) ?? [])
 }
 
 export function pipPages(stocks: WatchStock[], { limit, slots }: PipSettings) {
@@ -24,4 +32,39 @@ export function pipPages(stocks: WatchStock[], { limit, slots }: PipSettings) {
   }
   if (!pages.length && pinned.length) pages.push([])
   return { pinned, pages }
+}
+
+export type PipZone = 'pin' | 'hide' | number
+
+export function pipZones(stocks: WatchStock[], settings: PipSettings) {
+  const { pinned, pages } = pipPages(stocks, settings)
+  const zones = new Map<PipZone, WatchStock[]>([['pin', pinned]])
+  const hidden = stocks.filter(s => settings.slots[s.symbol] === 'hide')
+  if (pinned.length === settings.limit) {
+    zones.set(0, stocks.filter(s => !pinned.includes(s) && !hidden.includes(s)))
+  } else {
+    pages.forEach((page, i) => { if (page.length) zones.set(i + 1, page) })
+    zones.set(zones.size, [])
+  }
+  zones.set('hide', hidden)
+  return zones
+}
+
+export function movePip(stocks: WatchStock[], settings: PipSettings, symbol: string, to: PipZone, before?: string) {
+  const zones = pipZones(stocks, settings)
+  const source = [...zones.values()].find(items => items.some(s => s.symbol === symbol))
+  const target = zones.get(to)
+  if (!source || !target || before === symbol) return settings
+  const index = source.findIndex(s => s.symbol === symbol)
+  const at = before ? target.findIndex(s => s.symbol === before) : target.length
+  const [item] = source.splice(index, 1)
+  const capacity = to === 'pin' ? settings.limit : settings.limit - zones.get('pin')!.length
+  // Swap with the destination row when the page has no spare position.
+  if (to !== 'hide' && to !== 0 && target.length >= capacity) {
+    const [other] = target.splice(Math.min(at, target.length - 1), 1, item!)
+    source.splice(index, 0, other!)
+  } else target.splice(at, 0, item!)
+  const slots: PipSettings['slots'] = {}
+  for (const [zone, items] of zones) for (const stock of items) slots[stock.symbol] = zone
+  return { ...settings, slots, order: Object.keys(slots) }
 }
