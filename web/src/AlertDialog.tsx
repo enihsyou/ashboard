@@ -46,12 +46,18 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
 
 export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
   const shares = watchlist.filter(item => !isEtfSymbol(item.symbol))
+  const watched = new Set(shares.map(item => item.symbol))
+  const targets = new Map(shares.map(item => [item.symbol, item]))
+  for (const { symbol, stockName } of rules) {
+    if (stockName && !targets.has(symbol)) targets.set(symbol, { symbol, name: stockName })
+  }
   const funds = watchlist.filter(item => isEtfSymbol(item.symbol))
   const initialFund = funds.find(item => item.symbol === initialSymbol)
   const [showHistory, setShowHistory] = useState(false)
   const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '大盘' : initialFund ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
-  const [stock, setStock] = useState(initialSymbol === '*' || initialFund ? shares[0]?.symbol : initialSymbol)
+  const [selection, setStock] = useState(initialSymbol)
+  const stock = targets.get(selection) ?? targets.values().next().value
   const common = { rules, onChange, date: snapshot?.trade_date }
 
   function content() {
@@ -76,9 +82,11 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
         if (!stock) return <p>请先在自选关注中添加股票</p>
         return <>
           <div className="alert-target">
-            <AlertStockPicker value={stock} options={targetOptions(shares, rules)} onChange={setStock} />
+            <AlertStockPicker value={stock.symbol} options={targetOptions([...targets.values()], rules)} onChange={setStock} />
           </div>
-          <StockRules {...{ rules, onChange, snapshot }} symbol={stock} hidden={hidden} target={shares.find(item => item.symbol === stock)} />
+          <StockRules rules={rules} snapshot={snapshot} symbol={stock.symbol} hidden={hidden} target={stock}
+            watched={watched.has(stock.symbol)} onChange={next => onChange(watched.has(stock.symbol) ? next :
+              next.map(rule => rule.symbol === stock.symbol ? { ...rule, stockName: stock.name } : rule))} />
         </>
     }
   }
@@ -123,19 +131,19 @@ function targetOptions(items: { symbol: string; name: string }[], rules: Rule[])
 
 type Target = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: string }
 
-function StockRules({ symbol, rules, onChange, snapshot, target, hidden }: Target & {
-  target?: WatchStock; hidden: string[]
+function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched }: Target & {
+  target: WatchStock; hidden: string[]; watched: boolean
 }) {
   const { quote, loading } = useQuoteView(snapshot?.trade_date, symbol, snapshot?.phase === 'open')
   const stockAlertId = useId()
   const [showTypes, setShowTypes] = useState(false)
   const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === symbol)
-  const enabled = anomaly?.enabled ?? true
+  const enabled = anomaly?.enabled ?? watched
   const excluded = anomaly?.excludedTypes ?? []
   const { count, total } = availableTypes(hidden, excluded)
   function updateAnomaly(enabled: boolean, excludedTypes: string[]) {
     const remaining = rules.filter(rule => rule !== anomaly)
-    if (!enabled || excludedTypes.length) {
+    if (watched ? !enabled || excludedTypes.length : enabled) {
       remaining.push({
         id: anomaly?.id ?? 'anomaly-' + symbol, symbol, kind: 'anomaly', enabled, excludedTypes, threshold: 0, minutes: 1,
       })
@@ -143,7 +151,7 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden }: Targe
     onChange(remaining)
   }
   return <>
-    {showTypes && target && <AnomalyTypeDialog stock={target} disabled={hidden} hidden={excluded}
+    {showTypes && <AnomalyTypeDialog stock={target} disabled={hidden} hidden={excluded}
       onChange={types => updateAnomaly(enabled, types)} onClose={() => setShowTypes(false)} />}
     <div className="alert-anomaly">
       <label htmlFor={stockAlertId}>接受异动提醒</label>

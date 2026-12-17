@@ -25,6 +25,7 @@ export function StockName({ symbol, name, className = '', children }: Stock & { 
 type WatchActions = {
   watchlist: WatchStock[]
   onChange: (stocks: WatchStock[]) => void
+  onRemove: (target: Stock, deleteRules: boolean) => void
   hasRules: (symbol: string) => boolean
 }
 
@@ -55,10 +56,11 @@ function WatchButton({ target }: { target: Stock }) {
 }
 
 export function RemoveWatchButton({ target, children }: { target: Stock; children: ReactNode }) {
-  const { watchlist, onChange, hasRules } = use(WatchContext)!
+  const { onRemove, hasRules } = use(WatchContext)!
+  const configured = hasRules(target.symbol)
   return <ConfirmButton className="stock-watch" label={`将${target.name}移出自选`} question={`将「${target.name}」移出自选？`}
-    note={hasRules(target.symbol) ? '该股的报警规则也会删除。' : undefined}
-    confirm="确认移出" onConfirm={() => onChange(watchlist.filter(stock => stock.symbol !== target.symbol))}>
+    alternative={configured ? { label: '删除自选', action: () => onRemove(target, false) } : undefined}
+    confirm={configured ? '删除自选与报警规则' : '删除自选'} onConfirm={() => onRemove(target, configured)}>
     {children}
   </ConfirmButton>
 }

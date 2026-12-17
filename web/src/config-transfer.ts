@@ -50,6 +50,7 @@ function finite(value: unknown): value is number {
 function isRule(value: unknown): value is Rule {
   if (!isObject(value)) return false
   const { id, kind, symbol, threshold, minutes, enabled, multiplier, excludedTypes } = value
+  if (value.stockName !== undefined && (!isStockSymbol(symbol) || !nonEmpty(value.stockName))) return false
   if (!nonEmpty(id) || !finite(threshold)) return false
   if (!finite(minutes) || !Number.isInteger(minutes) || minutes < 1 || minutes > 60) return false
   if (kind !== 'etf' && typeof enabled !== 'boolean') return false

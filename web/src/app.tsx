@@ -29,6 +29,7 @@ import { RankingsPanel } from './panels/rankings-panel'
 import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
+import { rulesAfterRemoval } from './alert-subscriptions'
 import { preferences } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
 import { recordPageActivity } from './performance-sample'
@@ -126,10 +127,9 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const events = replay ? snapshot : live
   const anomalies = events?.anomalies.trade_date && events.anomalies.trade_date !== events.trade_date
     ? undefined : events?.anomalies
-  function changeWatchlist(stocks: WatchStock[]) {
-    const removed = watchlist.find(stock => !stocks.some(item => item.symbol === stock.symbol))
-    if (removed) alerts.configure({ rules: alerts.rules.filter(rule => rule.symbol !== removed.symbol) })
-    setWatchlist(stocks)
+  function removeWatch(target: WatchStock, deleteRules: boolean) {
+    alerts.configure({ rules: rulesAfterRemoval(alerts.rules, target, deleteRules) })
+    setWatchlist(watchlist.filter(stock => stock.symbol !== target.symbol))
   }
 
   function importConfig({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
@@ -235,14 +235,14 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         anomalyRules={anomalyRules}
         sample={alerts.sample}
         onAlerts={setScope}
-        onWatchlistChange={changeWatchlist}
+        onWatchlistChange={setWatchlist}
       />
     ),
   }
 
   return (
     <DashboardPausedAt value={view.pausedAt}>
-      <StockCharts watchlist={watchlist} onChange={changeWatchlist}
+      <StockCharts watchlist={watchlist} onChange={setWatchlist} onRemove={removeWatch}
         hasRules={symbol => alerts.rules.some(rule => rule.symbol === symbol)}>
         <main className="dashboard-frame" data-layout={layout}>
           <StreamFailed value={!simulation && view.connection === 'reconnecting'}>

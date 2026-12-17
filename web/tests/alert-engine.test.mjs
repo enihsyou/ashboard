@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alertSubscriptions } from '../src/alert-subscriptions.ts'
+import { alertSubscriptions, rulesAfterRemoval } from '../src/alert-subscriptions.ts'
 import { AlertEngine, anomalyNotice, noticeText, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
@@ -420,4 +420,26 @@ test('ETF quote rules subscribe independently of stocks and volume alerts and ig
     snapshot(at, [event(at, { symbol })]), [{ symbol, price, change_pct, feed: { status: 'live', as_of: iso(at) } }])
   assert.deepEqual(evaluate(0, 4.07, 0.99), [])
   assert.deepEqual(evaluate(2, 4.072, 1.01).map(n => n.event), ['价格上穿4.071元，现价4.072元', '今日上涨1.01%'])
+})
+
+test('removing a watch can keep live alerts or delete only that symbol’s rules', () => {
+  const above = { ...rule, id: 'above', kind: 'above', threshold: 10 }
+  const fund = { symbol: 'sh510300', name: '沪深300ETF' }
+  const volume = { ...fund, kind: 'etf', id: 'volume' }
+  const price = { ...above, id: 'fund', symbol: fund.symbol, etfName: fund.name }
+  const rules = [above, rule, volume, price]
+  assert.deepEqual(rulesAfterRemoval(rules, stock, true), [volume, price])
+  assert.deepEqual(rulesAfterRemoval(rules, fund, true), [above, rule])
+  assert.deepEqual(rulesAfterRemoval(rules, fund, false), rules)
+  const saved = rulesAfterRemoval([above, rule], stock, false)
+  const plan = alertSubscriptions(saved, [])
+  assert.deepEqual(plan.symbols, [stock.symbol])
+  assert.equal(plan.indexes, false)
+  const engine = new AlertEngine()
+  const evaluate = (at, value) => engine.evaluate(plan.rules, [], snapshot(at, [event(at)]), [
+    { ...stock, price: value, feed: { status: 'live', as_of: iso(at) } },
+  ])
+  assert.deepEqual(evaluate(0, 9), [])
+  assert.deepEqual(evaluate(1, 11).map(noticeText), [noticeText(anomalyNotice(event(1))), '平安银行，股价上穿10元，现价11.00元'])
+  assert.deepEqual(engine.evaluate([saved[0]], [], snapshot(2, [event(2)]), []), [])
 })

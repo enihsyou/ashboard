@@ -1,5 +1,12 @@
 import { priceSpeed, type Rule } from './alert-engine.ts'
-import type { WatchStock } from './stock-catalog'
+import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
+
+export function rulesAfterRemoval(rules: Rule[], target: WatchStock, deleteRules: boolean) {
+  if (deleteRules) return rules.filter(rule => rule.symbol !== target.symbol)
+  if (isEtfSymbol(target.symbol)) return rules
+  // Keep the name with detached rules so alerts and their editor survive a reload.
+  return rules.map(rule => rule.symbol === target.symbol ? { ...rule, stockName: target.name } : rule)
+}
 
 export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
   const watched = new Set(watchlist.map(stock => stock.symbol))
@@ -12,7 +19,7 @@ export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
   for (const rule of active) {
     if (rule.kind === 'anomaly') continue
     if (rule.kind === 'flow') funding = true
-    else if (!rule.etfName && !watched.has(rule.symbol)) indexes = true
+    else if (!rule.stockName && !rule.etfName && !watched.has(rule.symbol)) indexes = true
     else {
       symbols.add(rule.symbol)
       if (!priceSpeed(rule)) continue

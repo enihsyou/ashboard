@@ -9,6 +9,7 @@ type BaseRule = {
   threshold: number
   minutes: number
   excludedTypes?: string[]
+  stockName?: string
   etfName?: string
 }
 export type EtfRule = BaseRule & { kind: 'etf'; enabled?: never; name: string; multiplier: number }
@@ -282,9 +283,15 @@ export class AlertEngine {
     const now = Date.parse(snapshot.generated_at)
     const names = new Map(watchlist.map(stock => [stock.symbol, stock.name]))
     const notices: TimedNotice[] = []
+    for (const rule of rules) {
+      if (rule.kind === 'anomaly' && rule.stockName && !names.has(rule.symbol)) names.set(rule.symbol, rule.stockName)
+    }
     this.collectAnomalies(snapshot, date, now, rules, names, hidden, notices)
 
-    for (const rule of rules) if (rule.etfName) names.set(rule.symbol, rule.etfName)
+    for (const rule of rules) {
+      const name = rule.etfName ?? rule.stockName
+      if (name && !names.has(rule.symbol)) names.set(rule.symbol, name)
+    }
     const prices = new Map(snapshot.indexes.map(quote => [quote.symbol, quote]))
     for (const quote of quotes) if (names.has(quote.symbol)) prices.set(quote.symbol, quote)
     const next = new Map<string, State>()

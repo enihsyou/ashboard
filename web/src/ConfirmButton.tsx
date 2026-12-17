@@ -8,11 +8,12 @@ type Props = {
   label?: string
   question: string
   note?: string
+  alternative?: { label: string; action: () => void }
   confirm: string
   onConfirm: () => void
 }
 
-export function ConfirmButton({ children, className, label, question, note, confirm, onConfirm }: Props) {
+export function ConfirmButton({ children, className, label, question, note, alternative, confirm, onConfirm }: Props) {
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
@@ -40,8 +41,12 @@ export function ConfirmButton({ children, className, label, question, note, conf
       onFocus={event => event.currentTarget.scrollIntoView({ block: 'nearest' })}>
       <p>{question}</p>
       {note && <small>{note}</small>}
-      <div>
+      <div className={alternative && 'confirm-options'}>
         <button type="button" autoFocus onClick={cancel}>取消</button>
+        {alternative && <button type="button" onClick={() => {
+          cancel()
+          alternative.action()
+        }}>{alternative.label}</button>}
         <button type="button" onClick={() => {
           cancel()
           onConfirm()
