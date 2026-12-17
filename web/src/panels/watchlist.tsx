@@ -5,9 +5,38 @@ import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
 import { RemoveWatchButton, StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
-import { addWatchStock, fetchStocks, loadCatalog, stockSuggestions, type WatchStock } from '../stock-catalog'
+import { etfCatalog } from '../etf'
+import { useJson } from '../use-json'
+import { isEtfSymbol, watchCategory, addWatchStock, fetchStocks, loadCatalog, watchResults, type WatchStock } from '../stock-catalog'
 
 export type { WatchStock } from '../stock-catalog'
+
+const categories = ['全部', '证券', 'ETF'] as const
+
+function fitWatchName(box: HTMLSpanElement | null) {
+  if (!box) return
+  const text = box.firstElementChild as HTMLElement
+  // Observe both widths so a font swap also updates the horizontal scale.
+  const observer = new ResizeObserver(() => {
+    text.style.transform = `scaleX(${Math.min(1, box.clientWidth / text.offsetWidth)})`
+  })
+  observer.observe(box)
+  observer.observe(text)
+  return () => observer.disconnect()
+}
+
+function WatchName({ name }: { name: string }) {
+  return <span className="watch-name stock-name-text" title={name} ref={fitWatchName}><span>{name}</span></span>
+}
+
+function WatchCode({ symbol }: { symbol: string }) {
+  return <span className="watch-code">{isEtfSymbol(symbol) &&
+    <svg role="img" aria-label="ETF" width="18" height="18" viewBox="0 0 20 20">
+      <rect width="20" height="20" rx="4" fill="currentColor" opacity=".14" />
+      <path d="M6 4H3v12h3M3 10h3M8 4h4m-2 0v12M17 4h-3v12m0-6h3"
+        stroke="currentColor" strokeWidth="1.6" strokeLinecap="square" fill="none" />
+    </svg>}{symbol.slice(2)}</span>
+}
 
 export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: {
   filter: AnomalyFilterProps
@@ -18,6 +47,11 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [filterTab, setFilterTab] = useState<typeof categories[number]>('全部')
+  const [inferred, setInferred] = useState<ReturnType<typeof watchCategory>>()
+  const category = inferred ?? filterTab
+  const { data: funds, retry: retryFunds } = useJson<Record<string, string>>(open ? '/api/etfs' : undefined)
+  const etfs = useMemo(() => etfCatalog(funds), [funds])
   const [catalog, setCatalog] = useState<WatchStock[]>()
   const [remote, setRemote] = useState<{ term: string; rows: WatchStock[] | null }>()
   const [retry, setRetry] = useState(0)
@@ -39,7 +73,7 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
 
   const term = query.trim().toLowerCase()
   useEffect(() => {
-    if (!open || !term || catalog) return
+    if (!open || !term || catalog || category === 'ETF') return
     const controller = new AbortController()
     const timer = window.setTimeout(() => {
       void fetchStocks(controller.signal, term, stocks.length)
@@ -52,14 +86,18 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
       window.clearTimeout(timer)
       controller.abort()
     }
-  }, [open, term, catalog, stocks.length, retry])
+  }, [open, category, term, catalog, stocks.length, retry])
 
   const rows = catalog ?? (remote?.term === term ? remote.rows : undefined)
-  const suggestions = useMemo(() => term && rows ? stockSuggestions(rows, stocks, term) : [], [rows, stocks, term])
+  const { selected, suggestions } = watchResults(stocks, rows ?? [], etfs, category, term)
+  const failed = (category !== 'ETF' && rows === null) || (category !== '证券' && funds === null)
+  const ready = (category === 'ETF' || rows !== undefined) && (category === '证券' || funds !== undefined)
 
   function add(stock: WatchStock) {
     onChange(addWatchStock(stocks, stock))
     setQuery('')
+    setInferred(undefined)
+    if (filterTab !== '全部') setFilterTab(category)
   }
 
   return <div className="watchlist" ref={container} onKeyDown={(event) => {
@@ -68,7 +106,7 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
       toggle.current?.focus()
     }
   }}>
-    <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置异动类型和自选股" aria-expanded={open}
+    <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置异动类型和自选关注" aria-expanded={open}
       onClick={() => {
         if (!open) {
           setCatalog(undefined)
@@ -87,18 +125,26 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
         setOpen(false)
         toggle.current?.focus()
       }} />
-      <div className="watchlist-title">自选股</div>
-      <input ref={input} aria-label="自选股搜索" autoComplete="off" onKeyDown={(event) => {
+      <div className="watchlist-title">自选关注
+        <div role="group" aria-label="自选分类">{categories.map(item =>
+          <button type="button" key={item} aria-pressed={category === item}
+            onClick={() => { setFilterTab(item); setInferred(undefined); input.current?.focus() }}>{item}</button>)}</div>
+      </div>
+      <input ref={input} aria-label="自选关注搜索" autoComplete="off" onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'ArrowDown') container.current?.querySelector<HTMLButtonElement>('.watchlist-results button')?.focus()
         if (event.key === 'Enter' && suggestions[0]) add(suggestions[0])
       }} placeholder="输入代码或名称" value={query}
-        onChange={(event) => setQuery(event.target.value)} />
-      {rows === null ? <button className="watchlist-retry" type="button" onClick={() => {
+        onChange={({ target }) => {
+          setQuery(target.value)
+          setInferred(watchCategory(target.value))
+        }} />
+      {term && failed ? <button className="watchlist-retry" type="button" onClick={() => {
         setRemote(undefined)
+        if (funds === null) retryFunds()
         setRetry(retry + 1)
-      }}>查询失败，点击重试</button>
-        : rows && term && !suggestions.length ? <span className="watchlist-hint">没有匹配的股票</span> : null}
+      }}>部分名录查询失败，点击重试</button>
+        : ready && term && !suggestions.length && !selected.length ? <span className="watchlist-hint">没有匹配项</span> : null}
       {suggestions.length > 0 && (
         <ul className="watchlist-results" onKeyDown={(event) => {
           if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
@@ -111,21 +157,23 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
           {suggestions.map((stock) => (
             <li key={stock.symbol}>
               <button type="button" onClick={() => add(stock)}>
-                <span className="stock-name-text">{stock.name}</span><span>{stock.symbol.slice(2)}</span>
+                <WatchName name={stock.name} /><WatchCode symbol={stock.symbol} />
               </button>
             </li>
           ))}
         </ul>
       )}
-      <ul className="watchlist-selected">{stocks.map(stock => {
+      {term && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}
+      <ul className="watchlist-selected">{selected.map(stock => {
+        const etf = isEtfSymbol(stock.symbol)
         const rule = anomalyRules.get(stock.symbol)
         const { count, total } = availableTypes(filter.hidden, rule?.excludedTypes)
-        const muted = rule?.enabled === false || !count
+        const muted = !etf && (rule?.enabled === false || !count)
         const mode = muted ? '已关闭' : count < total ? `已选 ${count} 种` : '全部开启'
-        const alertLabel = `配置 ${stock.name} 报警（异动提醒${mode}）`
+        const alertLabel = etf ? `配置 ${stock.name} ETF 报警` : `配置 ${stock.name} 报警（异动提醒${mode}）`
         return <li key={stock.symbol}>
-          <StockName symbol={stock.symbol} name={stock.name} className="watched-name" />
-          <small>{stock.symbol.slice(2)}</small>
+          <StockName symbol={stock.symbol} name={stock.name} className="watched-name"><WatchName name={stock.name} /></StockName>
+          <WatchCode symbol={stock.symbol} />
           <button type="button" data-custom={!muted && count < total} aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog" onClick={() => {
             setOpen(false)
             toggle.current?.focus()

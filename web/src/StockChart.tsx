@@ -10,7 +10,7 @@ type Stock = { symbol: string; name: string }
 type Target = Stock & { anchor: HTMLButtonElement; x: number; y: number }
 const OpenChart = createContext<(target: Target) => void>(() => {})
 
-export function StockName({ symbol, name, className = '' }: Stock & { className?: string }) {
+export function StockName({ symbol, name, className = '', children }: Stock & { className?: string; children?: ReactNode }) {
   const open = use(OpenChart)
   return <button type="button" className={`stock-name ${className}`} aria-haspopup="dialog"
     aria-label={`${name} 日 K 线`} onClick={event => {
@@ -19,7 +19,7 @@ export function StockName({ symbol, name, className = '' }: Stock & { className?
       anchor.focus({ preventScroll: true })
       open({ symbol, name, anchor, x: event.detail ? event.clientX : rect.left,
         y: event.detail ? event.clientY : rect.bottom })
-    }}>{name}</button>
+    }}>{children ?? name}</button>
 }
 
 type WatchActions = {

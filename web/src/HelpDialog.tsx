@@ -79,13 +79,13 @@ export function HelpDialog({
           {!unavailable.rankings && <Guide onClose={onClose} title="涨跌速榜与日 K" target="rankings" icon="M4 5h16M4 12h12M4 19h8">
             <kbd>点击</kbd>股票名查看日 K。<span className="help-pointer">悬停看报价明细。<br /><kbd>滚轮</kbd>缩放，</span><kbd>拖动</kbd>左右平移
           </Guide>}
-          {!unavailable.anomalies && <Guide onClose={onClose} title="自选股与异动" icon="M3 7h18M3 17h18M9 4v6m6 4v6"
+          {!unavailable.anomalies && <Guide onClose={onClose} title="自选关注与异动" icon="M3 7h18M3 17h18M9 4v6m6 4v6"
             target={() => {
               const toggle = document.querySelector<HTMLButtonElement>('#anomalies .watchlist-toggle')!
               toggle.scrollIntoView({ block: 'center' })
               toggle.click()
             }}>
-            搜索代码或名称添加自选股。<span className="help-watched">自选股异动</span>闪亮后保留浅蓝底色。点击股票名查看日 K。
+            按代码或名称关注股票和 ETF。<span className="help-watched">自选关注异动</span>闪亮后保留浅蓝底色。点击名称查看日 K。
           </Guide>}
           {onLayout && <Guide onClose={onClose} title="画中画布局" target={onLayout} icon="M3 4h18v16H3zM11 11h7v6h-7z">
             可单独添加股票或 ETF。<br /><kbd>拖动</kbd>行首手柄换屏，满屏时交换位置。用行尾按钮置顶或隐藏。
@@ -107,13 +107,13 @@ export function HelpDialog({
           开启语音播报并调整语速。{onLayout && '开启画中画后，等小窗出现再切换应用。'}
         </Guide>
         <Guide onClose={onClose} title="配置管理" target={onTransfer} icon="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5">
-          备份、恢复配置，或向已配对的大屏发送自选股和报警规则。
+          备份、恢复配置，或向已配对的大屏发送自选关注和报警规则。
         </Guide>
       </div>
       <h3>常见问题</h3>
       <details><summary>为什么没听到报警？</summary>先查「报警历史」。有记录时查看播报结果，检查语音开关和浏览器播放权限。没有记录时，检查规则是否启用、行情是否达到阈值。</details>
       <details><summary>涨跌速和当日涨跌幅有什么区别？</summary>涨跌速看最近一段交易时间内，现价从低点涨了多少、从高点跌了多少。午休不占用窗口。当日涨跌幅以昨收价为基准。</details>
-      <details><summary>删除自选股会影响报警吗？</summary>会，同时删除这只股票的报警规则。只想让它从小窗消失，可在画中画布局中隐藏。</details>
+      <details><summary>删除自选关注会影响报警吗？</summary>会，同时删除这只股票的报警规则。只想让它从小窗消失，可在画中画布局中隐藏。</details>
       <details><summary>画中画为什么不轮播？</summary>置顶标的每屏都显示。若已占满小窗，可取消部分置顶或提高「同屏上限」。再检查其他标的是否已隐藏。</details>
       <details><summary>切换应用后，报警还在运行吗？</summary>看板暂停主页面图表刷新，保留报警、语音和画中画。手机系统挂起网页时，监控和播报可能中断。关闭页面会停止监控。</details>
       <details><summary>复盘时为什么看不到涨跌速榜和异动？</summary>历史行情不含这两项数据。点击日期旁的「返回实时」即可恢复。</details>

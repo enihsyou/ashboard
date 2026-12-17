@@ -8,6 +8,12 @@ export function isEtfSymbol(symbol: string) {
   return /^(?:sh5[12368]\d{4}|sz15[89]\d{3})$/.test(symbol)
 }
 
+export function watchCategory(query: string) {
+  const code = query.trim().toLowerCase()
+  if (/^(?:(?:sh)?5|(?:sz)?15)\d*$/.test(code)) return 'ETF'
+  if (/^(?:(?:sh)?6|(?:sz)?[03])\d*$/.test(code)) return '证券'
+}
+
 export function addWatchStock(stocks: WatchStock[], { symbol, name }: WatchStock) {
   if (stocks.some(stock => stock.symbol === symbol)) return stocks
   return [...stocks, { symbol, name, addedAt: new Date(marketNow()).toISOString() }]
@@ -43,6 +49,24 @@ export function loadCatalog(now = marketNow()) {
   return request
 }
 
+function matchesStock(stock: WatchStock, term: string) {
+  return stock.symbol.includes(term) || stock.name.toLowerCase().includes(term)
+}
+
+export function watchResults(stocks: WatchStock[], shares: WatchStock[], funds: WatchStock[],
+  category: '全部' | '证券' | 'ETF', term: string) {
+  const selected = stocks.filter(stock =>
+    (category === '全部' || isEtfSymbol(stock.symbol) === (category === 'ETF')) && matchesStock(stock, term))
+  // Enter must not add a different security when the exact match is already watched.
+  const exact = selected.some(({ symbol, name }) =>
+    symbol === term || symbol.slice(2) === term || name.toLowerCase() === term)
+  const suggestions = exact ? [] : [
+    ...(category === 'ETF' ? [] : stockSuggestions(shares, stocks, term)),
+    ...(category === '证券' ? [] : stockSuggestions(funds, stocks, term)),
+  ]
+  return { selected, suggestions }
+}
+
 export function stockSuggestions(rows: WatchStock[], stocks: WatchStock[], term: string) {
   term = term.trim().toLowerCase()
   if (!term) return []
@@ -50,7 +74,7 @@ export function stockSuggestions(rows: WatchStock[], stocks: WatchStock[], term:
   const matches: WatchStock[] = []
   for (const stock of rows) {
     if (selected.has(stock.symbol)) continue
-    if (stock.symbol.includes(term) || stock.name.toLowerCase().includes(term)) matches.push(stock)
+    if (matchesStock(stock, term)) matches.push(stock)
     if (matches.length === maxSuggestions) break
   }
   return matches

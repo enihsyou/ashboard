@@ -39,7 +39,7 @@ export function AnomalyTypeDialog({ hidden, onChange, stock, disabled = [], onCl
       <button type="button" onClick={() => selectAll(true)}>全选</button>
       <button type="button" onClick={() => selectAll(false)}>全不选</button>
     </>}>
-    {stock ? <strong className="stock-name-text">{stock.name} · {stock.symbol.slice(2)}</strong> : <small>取消勾选后，列表和自选股提醒都会忽略该类型</small>}
+    {stock ? <strong className="stock-name-text">{stock.name} · {stock.symbol.slice(2)}</strong> : <small>取消勾选后，列表和自选关注提醒都会忽略该类型</small>}
     {disabled.length > 0 && <p><small>灰色类型已在「关注的异动类型」中关闭</small></p>}
     {anomalyGroups.map(({ name, options }) => <fieldset className="anomaly-options" key={name}>
       <legend>{name}</legend>

@@ -20,17 +20,20 @@ type Props = {
   onChange: (rules: Rule[]) => void
 }
 
-export function EtfEditor({ live, rules, onChange, data, date }: Props) {
+export function EtfEditor({ funds, initialFund, live, rules, onChange, data, date }: Props & {
+  funds: WatchStock[]
+  initialFund?: WatchStock
+}) {
   const editor = useRef<HTMLFormElement>(null)
   const configured = rules.filter(rule => rule.kind === 'etf')
   const { data: catalog } = useJson<Record<string, string>>('/api/etfs')
   const [group, setGroup] = useState<Group>()
-  const targets = new Map<string, WatchStock>()
+  const targets = new Map(funds.map(item => [item.symbol, item]))
   for (const rule of rules) {
     if (rule.kind === 'etf') targets.set(rule.symbol, rule)
     else if (rule.etfName) targets.set(rule.symbol, { symbol: rule.symbol, name: rule.etfName })
   }
-  const [selected, select] = useState<WatchStock | undefined>(configured[0] ?? targets.values().next().value)
+  const [selected, select] = useState<WatchStock | undefined>(initialFund ?? configured[0] ?? targets.values().next().value)
   const [query, search] = useState('')
   const [focused, setFocused] = useState(false)
   const [highlighted, setHighlighted] = useState(-1)

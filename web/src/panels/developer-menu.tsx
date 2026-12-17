@@ -9,7 +9,7 @@ import { ConfirmButton } from '../ConfirmButton'
 import { DeveloperDiagnostics, DeveloperPerformance } from './developer-diagnostics'
 import '../styles/developer-menu.css'
 
-const modes = ['真实异动', '自选股', '自定义'] as const
+const modes = ['真实异动', '自选关注', '自定义'] as const
 const presets = [
   { label: '快速拉升', direction: 'up' },
   { label: '急速下跌', direction: 'down' },
@@ -96,9 +96,9 @@ function useWatchEvent(stocks: WatchStock[]) {
     const stock = stocks.find(item => item.symbol === symbol) ?? stocks[0]
     return {
       fields: <>
-        <select aria-label="选择自选股" disabled={!stock} value={stock?.symbol ?? ''}
+        <select aria-label="选择自选关注" disabled={!stock} value={stock?.symbol ?? ''}
           onChange={event => setSymbol(event.target.value)}>
-          {!stock && <option value="">暂无自选股</option>}
+          {!stock && <option value="">暂无自选关注</option>}
           {stocks.map(row => <option key={row.symbol} value={row.symbol}>{row.name} · {row.symbol.slice(2)}</option>)}
         </select>
         <select aria-label="异动类型" value={preset} onChange={event => setPreset(Number(event.target.value))}>
@@ -135,11 +135,11 @@ function useCustomEvent() {
 }
 
 function Simulator({ events, quotes, stocks, onSend }: Props) {
-  const [mode, setMode] = useState<typeof modes[number]>(stocks.length ? '自选股' : '自定义')
+  const [mode, setMode] = useState<typeof modes[number]>(stocks.length ? '自选关注' : '自定义')
   // Preserve each draft across switches, but build only the active source's options.
   const sources = {
     真实异动: useRecentEvent(events, quotes),
-    自选股: useWatchEvent(stocks),
+    自选关注: useWatchEvent(stocks),
     自定义: useCustomEvent(),
   }
   const { fields, item, error, onSelect } = sources[mode]()

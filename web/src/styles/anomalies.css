@@ -185,7 +185,9 @@
 @media (prefers-reduced-motion: no-preference) {
   .watchlist-popover { transition: opacity 100ms ease-out, visibility 100ms; }
 }
-.watchlist-title { margin-bottom: 8px; font-weight: 600; }
+.watchlist-title { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-weight: 600; }
+.watchlist-title button { border: 0; border-radius: 5px; padding: 4px 7px; background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.watchlist-title button[aria-pressed='true'] { color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); }
 .watchlist-popover input { width: 100%; }
 .watchlist-hint, .watchlist-retry { display: block; padding: 8px 0; color: var(--muted); font-size: 12px; }
 .watchlist-retry { border: 0; background: transparent; cursor: pointer; }
@@ -210,7 +212,10 @@
   background: transparent;
   cursor: pointer;
 }
-.watchlist-results button span:last-child, .watchlist-selected small { color: var(--muted); }
+.watch-name { display: block; min-width: 0; overflow: hidden; text-align: left; }
+.watch-name > span { display: block; width: max-content; white-space: nowrap; transform-origin: left center; }
+.watch-code { display: inline-flex; align-items: center; gap: 4px; flex: none; color: var(--muted); font-size: 12px; }
+.watch-code svg { color: var(--accent); }
 .watchlist-selected { margin-top: 6px; }
 .watchlist-selected li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 6px; }
 .watchlist-selected li > button[data-custom='true'],

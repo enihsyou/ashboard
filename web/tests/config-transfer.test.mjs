@@ -8,7 +8,7 @@ const rule = { id: '1', kind: 'rise', symbol: stock.symbol, threshold: 2, minute
 test('configuration round-trips in readable JSON, including stock order and alert targets', () => {
   const config = {
     theme: 'system', layout: 'tv',
-    watchlist: [stock, { symbol: 'sz000001', name: '平安银行' }],
+    watchlist: [stock, { symbol: 'sz000001', name: '平安银行' }, { symbol: 'sh510300', name: '沪深300ETF' }],
     hiddenAnomalies: ['主力买入', '其他异动'],
     rules: [
       { ...rule, id: 'fund', symbol: 'sh510300', kind: 'above', threshold: 4.071, etfName: '沪深300ETF' },

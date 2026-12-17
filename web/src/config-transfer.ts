@@ -3,7 +3,7 @@ import { anomalyLabels } from './anomaly-types.ts'
 import { copy } from './copy.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 import type { Layout, Theme } from './panels/market-header'
-import type { WatchStock } from './stock-catalog'
+import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
 
 export type Config = {
   theme: Theme
@@ -29,7 +29,7 @@ function isStockSymbol(value: unknown): value is string {
 }
 
 function isStock(value: unknown): value is WatchStock {
-  return isObject(value) && isStockSymbol(value.symbol) &&
+  return isObject(value) && (isStockSymbol(value.symbol) || (typeof value.symbol === 'string' && isEtfSymbol(value.symbol))) &&
     nonEmpty(value.name) &&
     (value.addedAt === undefined || (typeof value.addedAt === 'string' && Number.isFinite(Date.parse(value.addedAt))))
 }
@@ -65,7 +65,7 @@ function isRule(value: unknown): value is Rule {
   if (kind === 'flow') return symbol === '*'
   return typeof kind === 'string' && ['rise', 'fall', 'gain', 'loss', 'above', 'below'].includes(kind) &&
     (value.etfName !== undefined
-      ? nonEmpty(value.etfName) && typeof symbol === 'string' && /^(?:sh5[12368]\d{4}|sz15[89]\d{3})$/.test(symbol)
+      ? nonEmpty(value.etfName) && typeof symbol === 'string' && isEtfSymbol(symbol)
       : isStockSymbol(symbol) || mainlandIndexes.some(index => index.symbol === symbol))
 }
 
@@ -109,7 +109,7 @@ export function parseConfig(text: string): Partial<Config> {
     config.layout = layout as Layout
   }
   if (watchlist !== undefined) {
-    config.watchlist = uniqueList(watchlist, isStock, stock => stock.symbol, '自选股格式有误或代码重复')
+    config.watchlist = uniqueList(watchlist, isStock, stock => stock.symbol, '自选关注格式有误或代码重复')
   }
   if (hiddenAnomalies !== undefined) {
     if (!isAnomalyList(hiddenAnomalies)) throw new Error('异动类型无效或重复')
@@ -131,7 +131,7 @@ export function parseConfig(text: string): Partial<Config> {
 }
 
 export const configLabels = {
-  theme: '主题', layout: '布局', watchlist: '自选股', hiddenAnomalies: '异动类型', rules: '报警规则',
+  theme: '主题', layout: '布局', watchlist: '自选关注', hiddenAnomalies: '异动类型', rules: '报警规则',
   speech: '语音播报', stockIndicators: '个股指标',
 }
 export type Module = keyof Config

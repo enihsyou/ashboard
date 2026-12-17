@@ -12,7 +12,7 @@ import { flow, quoteGroups } from './alert-rules'
 import { AlertStockPicker } from './AlertStockPicker'
 import type { Rule } from './alert-engine'
 import type { MarketSnapshot } from './contract'
-import type { WatchStock } from './stock-catalog'
+import { isEtfSymbol, type WatchStock } from './stock-catalog'
 import { SettingsDialog } from './SettingsDialog'
 
 const scopes = ['大盘', '指数', '个股', 'ETF'] as const
@@ -45,16 +45,19 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
 }
 
 export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
+  const shares = watchlist.filter(item => !isEtfSymbol(item.symbol))
+  const funds = watchlist.filter(item => isEtfSymbol(item.symbol))
+  const initialFund = funds.find(item => item.symbol === initialSymbol)
   const [showHistory, setShowHistory] = useState(false)
-  const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '大盘' : '个股')
+  const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '大盘' : initialFund ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
-  const [stock, setStock] = useState(initialSymbol === '*' ? watchlist[0]?.symbol : initialSymbol)
+  const [stock, setStock] = useState(initialSymbol === '*' || initialFund ? shares[0]?.symbol : initialSymbol)
   const common = { rules, onChange, date: snapshot?.trade_date }
 
   function content() {
     switch (scope) {
       case 'ETF':
-        return <EtfEditor live={snapshot?.phase === 'open'} data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
+        return <EtfEditor funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
         return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} symbol="*" groups={funding}
           points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
@@ -70,12 +73,12 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
           <QuoteRules {...common} symbol={index} groups={indexes} quote={snapshot?.indexes.find(item => item.symbol === index)} />
         </>
       case '个股':
-        if (!stock) return <p>请先添加自选股</p>
+        if (!stock) return <p>请先在自选关注中添加股票</p>
         return <>
           <div className="alert-target">
-            <AlertStockPicker value={stock} options={targetOptions(watchlist, rules)} onChange={setStock} />
+            <AlertStockPicker value={stock} options={targetOptions(shares, rules)} onChange={setStock} />
           </div>
-          <StockRules {...{ rules, onChange, snapshot }} symbol={stock} hidden={hidden} target={watchlist.find(item => item.symbol === stock)} />
+          <StockRules {...{ rules, onChange, snapshot }} symbol={stock} hidden={hidden} target={shares.find(item => item.symbol === stock)} />
         </>
     }
   }
