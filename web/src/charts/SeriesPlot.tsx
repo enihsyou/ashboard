@@ -1,5 +1,5 @@
 import { useInspection } from "./useInspection";
-import { use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { LoadState } from "../contract";
 import { loadMessage, StreamFailed } from "../data-status";
 import { ChartTip, type TipRow } from "./ChartTip";
@@ -7,11 +7,11 @@ import {
   chartDomain,
   nearestIndex,
   placeExtrema,
-  seriesPath,
   type MarketTimeAxis,
   type TimedPoint,
   type TradingSession,
 } from "./geometry";
+import { createSeriesHistory, sameValues } from "./series-history";
 import { plotFrame, plotTimeAxis } from "./plot-layout";
 import { plotPresets, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
@@ -57,6 +57,38 @@ interface SeriesPlotProps<T> {
   detail?: (point: T) => readonly TipRow[];
 }
 
+interface BarProps {
+  values: readonly (number | null)[];
+  colors?: readonly SeriesColor[];
+  positions: readonly number[];
+  origin: number;
+  pixels: number;
+  zero: number;
+  scale: number;
+  width: number;
+}
+
+function bar({ values, colors, positions, origin, pixels, zero, scale, width }: BarProps, index: number) {
+  const value = values[index];
+  if (!value) return null;
+  const height = Math.abs(value) * scale;
+  const color = colors ? colors[index] : value > 0 ? "up" : "down";
+  return <rect key={index} className={`charts-${colors ? "minute" : "baseline"}-bar charts-${color}`}
+    x={origin + positions[index]! * pixels - width / 2} y={value > 0 ? zero - height : zero}
+    width={width} height={height} />;
+}
+
+const HistoryBars = memo(function HistoryBars(props: BarProps) {
+  return props.values.slice(0, -1).map((_, index) => bar(props, index));
+}, (a, b) => a.origin === b.origin && a.pixels === b.pixels && a.width === b.width &&
+  a.zero === b.zero && a.scale === b.scale && sameValues(a.positions, b.positions) &&
+  a.values.length === b.values.length && a.values.every((value, i) =>
+    i === a.values.length - 1 || (value === b.values[i] && a.colors?.[i] === b.colors?.[i])));
+
+function Bars(props: BarProps) {
+  return <><HistoryBars {...props} />{bar(props, props.values.length - 1)}</>;
+}
+
 function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: number; toRight: boolean }) {
   const label = useRef<SVGTextElement>(null);
   const background = useRef<SVGRectElement>(null);
@@ -92,19 +124,20 @@ const minViewportSize = 10;
 const sideLabelGap = 5;
 const timeLabelBottomInset = 4;
 
-function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: number, height: number) {
+function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: number, height: number, histories: ReturnType<typeof createSeriesHistory>[]) {
   const { points, series, reference, format, baselineBars, bottomBars, bands } = props;
   const axis = plotTimeAxis(points, width, props.session, props.timeAxis);
   const style = plotPresets[props.preset];
-  const lines = series.map((item) => ({ item, values: points.map(item.value) }));
+  const lines = series.map((item, index) => {
+    const values = points.map(item.value);
+    const history = histories[index] ??= createSeriesHistory();
+    return { item, values, ...history(values) };
+  });
   const samples: number[] = [];
   const overlay: number[] = [];
-  for (const { item, values } of lines) {
-    const target = item.overlayScale ? overlay : samples;
-    for (const value of values) if (value !== null) target.push(value);
-  }
+  for (const line of lines) (line.item.overlayScale ? overlay : samples).push(...line.samples);
   const marked = lines.find(({ item }) => item.showExtrema);
-  const values = marked?.values.filter((value) => value !== null);
+  const values = marked?.samples;
   const extrema = marked && values?.length
     ? [...new Set([Math.max(...values), Math.min(...values)])]
     : [];
@@ -112,7 +145,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   const bottomValues = bottomBars ? points.map(bottomBars.value) : [];
   const {
     top, left, className, formatChange, right, bottom, plotEnd, xPosition, x, y, ticks, dividers, gridValues,
-    barZero, barWidth, barScale, stripHeight, volumeScale,
+    pixelsPerMinute, barZero, barWidth, barScale, stripHeight, volumeScale, low: priceLow, high: priceHigh,
   } = plotFrame({
     axis, style, width, height, samples, extrema, reference, barValues, bottomValues,
     formatChange: props.formatChange,
@@ -120,6 +153,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   // Overlay lines share the plot rectangle without contributing to its layout or domain.
   const [low, high] = chartDomain(overlay);
   const overlayY = (value: number) => top + (high - value) / (high - low) * (bottom - top);
+  const projection = [left, right, top, bottom, axis.from, axis.to];
   const extremeLabels = placeExtrema(
     extrema.map(value => ({
       value, start: x(marked!.values.indexOf(value)), level: y(value), text: format(value),
@@ -128,6 +162,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   );
   const viewportReady = width > minViewportSize && height > minViewportSize;
   const visible = viewportReady && (points.length > 0 || axis.timed);
+  const bars = { positions: axis.positions, origin: xPosition(0), pixels: pixelsPerMinute, width: barWidth };
   const content = visible && (
     <>
       {bands?.map(({ start, end, count }) => {
@@ -156,28 +191,25 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
         <line key={minute} className="charts-reference" x1={xPosition(minute)} x2={xPosition(minute)}
           y1={top} y2={plotEnd} />
       ))}
-      {barZero !== undefined && barScale > 0 && barValues.map((value, index) => {
-        if (!value) return null;
-        const barHeight = Math.abs(value) * barScale;
-        return (
-          <rect key={index} className={`charts-baseline-bar charts-${value > 0 ? "up" : "down"}`}
-            x={x(index) - barWidth / 2} y={value > 0 ? barZero - barHeight : barZero}
-            width={barWidth} height={barHeight} />
-        );
-      })}
+      {barZero !== undefined && barScale > 0 &&
+        <Bars {...bars} values={barValues} zero={barZero} scale={barScale} />}
       {extremeLabels.map(({ value, start, level, inner, end, labelY }) => level === labelY ? (
         <line key={value} className="charts-reference charts-baseline" x1={start} x2={end} y1={level} y2={level} />
       ) : (
         <polyline key={value} className="charts-reference charts-baseline"
           points={`${start},${level} ${inner},${level} ${inner},${labelY} ${end},${labelY}`} />
       ))}
-      {[...lines].sort((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind)).map(({ item, values }) => {
-        const { path, marker } = seriesPath(values, x, item.overlayScale ? overlayY : y, axis.positions);
+      {[...lines].sort((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind)).map(({ item, path: project }) => {
+        const domain = item.overlayScale ? [low, high] : [priceLow, priceHigh];
+        const { path, marker, tail } = project(x, item.overlayScale ? overlayY : y, axis.positions,
+          [...projection, ...domain], item.dashed);
+        const stroke = item.width ? { strokeWidth: item.width } : undefined;
         if (!marker) return null;
         return (
           <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
             <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
-              style={item.width ? { strokeWidth: item.width } : undefined} d={path} />
+              style={stroke} d={path} />
+            {tail && <path className="charts-series" style={stroke} d={tail} />}
             <circle className="charts-marker" {...marker} r={style.markerRadius} />
           </g>
         );
@@ -185,15 +217,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
       {bottomBars && volumeScale > 0 && <>
         {formatChange && stripHeight > 0 && <text className="charts-tick" x={left - sideLabelGap} y={bottom + stripHeight / 2}
           textAnchor="end" dominantBaseline="central">{bottomBars.label}</text>}
-        {bottomValues.map((value, index) => {
-          const point = points[index];
-          if (!point || !value) return null;
-          const barHeight = value * volumeScale;
-          return (
-            <rect key={index} className={`charts-minute-bar charts-${bottomBars.color(point, index)}`}
-              x={x(index) - barWidth / 2} y={plotEnd - barHeight} width={barWidth} height={barHeight} />
-          );
-        })}
+        <Bars {...bars} values={bottomValues} colors={points.map(bottomBars.color)} zero={plotEnd} scale={volumeScale} />
       </>}
       {ticks.map((tick, index) => (
         <text key={tick.minute} className="charts-tick" x={xPosition(tick.minute)} y={height - timeLabelBottomInset}
@@ -215,9 +239,10 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { ref, width, height } = usePlotSize();
   const streamFailed = use(StreamFailed);
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
+  const histories = useMemo(() => new Array<ReturnType<typeof createSeriesHistory>>(), []);
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
   const { x, top, left, right, from, to, positions, plotEnd, visible, className, content, labels } = useMemo(
-    () => measureWork(plotNames[props.preset], () => renderSeries(props, width, height)), [props, width, height],
+    () => measureWork(plotNames[props.preset], () => renderSeries(props, width, height, histories)), [props, width, height, histories],
   );
   const lastIndex = points.length - 1;
   const { active: inspection, handlers } = useInspection({

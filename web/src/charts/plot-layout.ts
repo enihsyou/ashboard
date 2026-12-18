@@ -149,7 +149,7 @@ export function plotFrame({
   const barScale = (bottom - top) * barRatio;
 
   return {
-    className, left, top, right, bottom, plotEnd, xPosition, x, y,
+    className, left, top, right, bottom, plotEnd, xPosition, x, y, low, high, pixelsPerMinute,
     formatChange: changeLabel,
     ticks: timeAxis ? axis.ticks : [],
     dividers: style.dividers ? axis.dividers : [],
