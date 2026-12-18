@@ -1,4 +1,4 @@
-import { hongKong, mainlandIndexes } from './index-catalog.ts'
+import { hongKong, mainlandIndexes, overseasIndexes } from './index-catalog.ts'
 import type { MarketSnapshot, MarketUpdate, Quote } from './contract'
 
 function withChart(quote: Quote, chart: Quote): Quote {
@@ -15,6 +15,12 @@ export function mergeMarketUpdate(snapshot: MarketSnapshot, update: MarketUpdate
     ...fields
   } = update
   const next = { ...snapshot, ...fields }
+
+  if (update.apac) {
+    const quotes = new Map(snapshot.apac.map(q => [q.symbol, q]))
+    for (const quote of update.apac) quotes.set(quote.symbol, quote)
+    next.apac = overseasIndexes.flatMap(({ symbol }) => quotes.get(symbol) ?? [])
+  }
 
   if (update.stock_quotes) {
     const symbols = new Set([...next.rankings.rising, ...next.rankings.falling, ...next.anomalies.items].map(row => row.symbol))

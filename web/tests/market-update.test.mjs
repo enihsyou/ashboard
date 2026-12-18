@@ -64,3 +64,16 @@ test('public stock deltas retain other ranked symbols and drop departed anomalie
   assert.deepEqual(next.stock_quotes, { a: { price: 10 }, c: { price: 30 } })
   assert.equal(previous.stock_quotes.b.price, 20)
 })
+
+test('APAC deltas replace only the polled symbols and retain carousel order', () => {
+  const japan = { ...quote, symbol: 'N225' }
+  const korea = { ...quote, symbol: 'KS11' }
+  const taiwan = { ...quote, symbol: 'TWII' }
+  const old = { ...snapshot, apac: [korea, taiwan] }
+  const revised = { ...taiwan, price: 13 }
+  const next = mergeMarketUpdate(old, { apac: [revised, japan] })
+  assert.deepEqual(next.apac, [japan, korea, revised])
+  assert.equal(next.apac[1], korea)
+  assert.equal(old.apac[1], taiwan)
+  assert.equal(mergeMarketUpdate(next, { phase: 'break' }).apac, next.apac)
+})
