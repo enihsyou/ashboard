@@ -1,10 +1,11 @@
 import type { StockCandle } from './contract'
 
-export const periods = [1, 5, 10] as const
+const multiDayPeriods = [5, 10, 20] as const
+export const periods = [1, ...multiDayPeriods] as const
 export type Period = typeof periods[number]
 export type BreakoutKind = 'newHigh' | 'newLow'
 type Range = Pick<StockCandle, 'high' | 'low'>
-export type DailyRanges = Partial<Record<5 | 10, Range>>
+export type DailyRanges = Partial<Record<typeof multiDayPeriods[number], Range>>
 
 export function periodLabel(period: Period) {
   return period === 1 ? '日内' : period + '日'
@@ -17,7 +18,7 @@ export function breakoutLabel(period: Period, high: boolean) {
 // Today contributes the live record. Only completed sessions go into the fixed part.
 export function dailyRanges(closed: Range[]): DailyRanges {
   const result: DailyRanges = {}
-  for (const days of [5, 10] as const) {
+  for (const days of multiDayPeriods) {
     if (closed.length < days - 1) continue
     const rows = closed.slice(1 - days)
     result[days] = { high: Math.max(...rows.map(row => row.high)), low: Math.min(...rows.map(row => row.low)) }

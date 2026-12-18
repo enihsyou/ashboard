@@ -34,13 +34,17 @@ export function stockSeries(day: string, symbol: string) {
 }
 
 // Opening a daily chart must not switch the live quote session to a replay date.
-export function currentStockSeries(symbol: string) {
+function currentStockSeries(symbol: string) {
   let entry = pool.get(symbol)
   if (!entry) {
     entry = new StockSeries(session, symbol)
     pool.set(symbol, entry)
   }
   return entry
+}
+
+export function readCandles(symbol: string) {
+  return currentStockSeries(symbol).readCandles()
 }
 
 export function receiveStockQuotes(day: string, quotes: MarketSnapshot['stock_quotes']) {

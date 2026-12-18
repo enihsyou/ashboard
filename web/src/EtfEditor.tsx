@@ -7,7 +7,8 @@ import { useJson } from './use-json'
 import { SeriesPlot } from './charts/SeriesPlot'
 import { formatAmount } from './charts/geometry'
 import { quoteGroups, type Group } from './alert-rules'
-import { BreakoutRules, QuoteRules } from './RulePanel'
+import { BreakoutEditor } from './BreakoutEditor'
+import { QuoteRules } from './RulePanel'
 import { useQuoteView } from './use-quote-view'
 
 const groups = quoteGroups('价格穿越', '元', 3)
@@ -68,7 +69,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
     <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => setGroup(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>日内突破</button>
+      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>新高新低</button>
       <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
     </div>
     <div className="alert-target etf-picker">
@@ -122,8 +123,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
           </option>)}
         </select>
       </div>
-      {selected && group === 'breakout' && <BreakoutRules symbol={selected.symbol} etfName={selected.name} rules={rules} onChange={onChange} />}
-      {selected && group !== 'breakout' && <EtfQuoteRules key={selected.symbol} target={selected} group={group} date={date}
+      {selected && <EtfQuoteRules key={selected.symbol + date} target={selected} group={group} date={date}
         live={live} rules={rules} onChange={onChange} />}
     </> : <>
       {selected && <EtfForm ref={editor} key={selected.symbol + saved?.id} date={date} data={data} saved={saved}
@@ -144,9 +144,11 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
   </>
 }
 
-function EtfQuoteRules({ target, group, date, live, rules, onChange }: Props & { target: WatchStock; group: Group }) {
+function EtfQuoteRules({ target, group, date, live, rules, onChange }: Props & { target: WatchStock; group: Group | 'breakout' }) {
   const { symbol, name } = target
   const { quote, loading } = useQuoteView(date, symbol, live)
+  if (group === 'breakout') return <BreakoutEditor symbol={symbol} name={name} etfName={name}
+    price={quote?.price ?? undefined} previousClose={quote?.previous_close} points={quote?.points} {...{ date, rules, onChange }} />
   return <QuoteRules key={group.id} symbol={symbol} etfName={name} groups={[group]}
     {...{ rules, date, loading, quote, onChange }} />
 }

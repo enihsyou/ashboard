@@ -23,6 +23,15 @@ test('window includes today, strict breaks use only the longest enabled period w
   assert.equal(winningPeriod([5, 10], true, 8.54, 8.27, dailyRanges(rows.slice(-4))), 5)
 })
 
+test('20-day records use exactly 19 completed sessions and today', () => {
+  const history = [{ high: 15, low: 4 }, { high: 13, low: 5 }, ...rows.slice(1), ...rows.slice(1)]
+  const ranges = dailyRanges(history)
+  assert.deepEqual(ranges[20], { high: 13, low: 5 })
+  assert.equal(dailyRanges(history.slice(-18))[20], undefined)
+  assert.equal(winningPeriod([1, 5, 10, 20], false, 5, 7.95, ranges), 10)
+  assert.equal(winningPeriod([1, 5, 10, 20], false, 4.99, 7.95, ranges), 20)
+})
+
 test('pointer and manual prices use the same scale and tick size', () => {
   for (const [decimals, value] of [[2, '7.94'], [3, '7.941']]) {
     const scale = priceScale(7.8, 8.3, decimals, 182)
@@ -35,17 +44,17 @@ test('pointer and manual prices use the same scale and tick size', () => {
 
 test('period buttons preserve the opposite side, batch suspension and config transfer preserve selections', () => {
   const target = { symbol: 'sh510300', etfName: '沪深300ETF' }
-  let rules = togglePeriod([], target, 'newLow', 10)
+  let rules = togglePeriod([], target, 'newLow', 20)
   rules = togglePeriod(rules, target, 'newLow', 5)
   rules = togglePeriod(rules, target, 'newHigh', 1)
   assert.equal(rules.length, 2)
-  assert.deepEqual(rules[0].periods, [5, 10])
+  assert.deepEqual(rules[0].periods, [5, 20])
   const cells = [{ ...target, kind: 'newLow' }]
   const paused = setAlerts(rules, cells, false)
   assert.equal(paused[0].enabled, false)
   assert.deepEqual(setAlerts(paused, cells, true), rules)
-  assert.deepEqual(parseConfig(serializeConfig({ rules })).rules[0].periods, [5, 10])
-  rules = togglePeriod(togglePeriod(rules, target, 'newLow', 10), target, 'newLow', 5)
+  assert.deepEqual(parseConfig(serializeConfig({ rules })).rules[0].periods, [5, 20])
+  rules = togglePeriod(togglePeriod(rules, target, 'newLow', 20), target, 'newLow', 5)
   assert.deepEqual(rules.map(r => r.kind), ['newHigh'])
   const text = serializeConfig({ rules })
   for (const periods of [[2], [], [5, 5]]) {

@@ -570,11 +570,11 @@ test('a multi-day low supersedes shorter alerts immediately, then respects the s
 test('one ETF tick clearing every high emits only the longest enabled notice', () => {
   const engine = new AlertEngine()
   const symbol = 'sh510300'
-  const rules = [{ ...highRule, symbol, etfName: '沪深300ETF', periods: [1, 5, 10] }]
-  const daily = new Map([[symbol, { 5: { high: 4.025 }, 10: { high: 4.031 } }]])
+  const rules = [{ ...highRule, symbol, etfName: '沪深300ETF', periods: [1, 5, 10, 20] }]
+  const daily = new Map([[symbol, { 5: { high: 4.025 }, 10: { high: 4.031 }, 20: { high: 4.031 } }]])
   const evaluate = (at, price) => engine.evaluate(rules, [], snapshot(at), [
     { symbol, price, points: [{ time: '09:59', price: 4 }], feed: { status: 'live', as_of: iso(at) } },
   ], undefined, [], daily)
   assert.deepEqual(evaluate(0, 4), [])
-  assert.deepEqual(evaluate(1, 4.032).map(n => n.event), ['创10日新高，4.032'])
+  assert.deepEqual(evaluate(1, 4.032).map(n => n.event), ['创20日新高，4.032'])
 })

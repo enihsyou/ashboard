@@ -1,7 +1,7 @@
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isEtfSymbol, addWatchStock, type WatchStock } from './stock-catalog'
 import { ConfirmButton } from './ConfirmButton'
-import { currentStockSeries } from './stock-series'
+import { readCandles } from './stock-series'
 import { ReviewCandles } from './charts/ReviewCandles'
 import { useResource } from './use-json'
 import './styles/stock-chart.css'
@@ -63,10 +63,6 @@ export function RemoveWatchButton({ target, children }: { target: Stock; childre
     confirm={configured ? '删除自选与报警规则' : '删除自选'} onConfirm={() => onRemove(target, configured)}>
     {children}
   </ConfirmButton>
-}
-
-function readCandles(symbol: string) {
-  return currentStockSeries(symbol).readCandles()
 }
 
 function StockChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {

@@ -178,6 +178,6 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched
         onChange={checked => updateAnomaly(checked, excluded)} />
     </div>
     <QuoteRules {...{ symbol, rules, onChange, quote }} date={snapshot?.trade_date} groups={stocks}
-      heading="自定义报警规则" loading={loading} />
+      stockName={target.name} heading="自定义报警规则" loading={loading} />
   </>
 }
