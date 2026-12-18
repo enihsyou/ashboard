@@ -1,6 +1,6 @@
 import { clockSample, marketNow } from './market-time.ts'
 import { beijingTime, minuteOfDay } from './charts/geometry.ts'
-import type { AnomalyPage, MarketSnapshot, PriceIntraday, PricePoint, Quote, StockQuote } from './contract'
+import type { AnomalyPage, MarketSnapshot, PriceIntraday, PricePoint, Quote, StockCandle, StockQuote } from './contract'
 import { measureWork } from './performance-sample.ts'
 import { openApiStream, recordCacheLookup } from './diagnostics.ts'
 import { fetchJson } from './fetch-json.ts'
@@ -30,9 +30,14 @@ function selectDay(day: string) {
 
 export function stockSeries(day: string, symbol: string) {
   selectDay(day)
+  return currentStockSeries(symbol)
+}
+
+// Opening a daily chart must not switch the live quote session to a replay date.
+export function currentStockSeries(symbol: string) {
   let entry = pool.get(symbol)
   if (!entry) {
-    entry = new StockSeries(day, symbol)
+    entry = new StockSeries(session, symbol)
     pool.set(symbol, entry)
   }
   return entry
@@ -111,6 +116,8 @@ type Listener = (view: StockView) => void
 class StockSeries {
   readonly day: string
   readonly symbol: string
+  private daily?: { bucket: number; rows: StockCandle[] }
+  private dailyRequest?: Promise<StockCandle[]>
   private chart?: PriceIntraday
   private details?: StockQuote
   private tick?: { version: number; quote: Quote }
@@ -128,6 +135,24 @@ class StockSeries {
     this.day = day
     this.symbol = symbol
     this.view = { symbol, points: [], state: 'loading' }
+  }
+
+  readCandles() {
+    // Use the same 30-second boundary as the server so cache lifetimes don't stack.
+    const bucket = Math.floor(marketNow() / interval)
+    if (this.daily?.bucket === bucket) return Promise.resolve(this.daily.rows)
+    return this.dailyRequest ??= fetchJson<StockCandle[]>(`/api/stocks/${this.symbol}/candles`)
+      .then(rows => {
+        this.daily = { bucket, rows }
+        return rows
+      })
+      .finally(() => { this.dailyRequest = undefined })
+  }
+
+  async closedCandles() {
+    // The session's completed history stays valid while the chart refreshes today's bar.
+    const rows = this.daily?.rows ?? await this.readCandles()
+    return rows.filter(row => row.date < this.day)
   }
 
   get officialPoints() {

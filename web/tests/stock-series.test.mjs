@@ -282,3 +282,28 @@ test('a first quote after a gap backfills missing bars without waiting for anoth
   assert.equal(urls.length, 2)
   stop()
 })
+
+test('daily chart and closed history share a request, only the chart refreshes the forming bar', async t => {
+  const previous = { date: '2026-12-15', high: 12, low: 9 }
+  const today = { date: day, high: 13, low: 10 }
+  const { series, urls } = setup(t, [[previous, today], [previous, { ...today, high: 14 }]])
+  const [rows, history] = await Promise.all([series.readCandles(), series.closedCandles()])
+  assert.deepEqual(history, [previous])
+  assert.equal(await stockSeries(day, symbol).readCandles(), rows)
+  assert.deepEqual(urls, ['/api/stocks/sh600000/candles'])
+  t.mock.timers.tick(30000)
+  assert.deepEqual(await series.closedCandles(), [previous])
+  assert.equal(urls.length, 1)
+  assert.equal((await series.readCandles()).at(-1).high, 14)
+  assert.equal(urls.length, 2)
+})
+
+test('daily reads retry after failure and keep ETF and trading sessions separate', async t => {
+  const { series, urls } = setup(t, [null, [{ date: day }], [{ date: day }], [{ date: day }]])
+  await assert.rejects(series.readCandles())
+  assert.deepEqual(await series.closedCandles(), [])
+  await stockSeries(day, 'sh510300').readCandles()
+  assert.deepEqual(await stockSeries('2026-12-17', symbol).closedCandles(), [{ date: day }])
+  assert.equal(urls.length, 4)
+  assert.equal(urls[2], '/api/stocks/sh510300/candles')
+})

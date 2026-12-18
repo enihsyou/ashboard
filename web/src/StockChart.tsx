@@ -1,9 +1,9 @@
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { isEtfSymbol, addWatchStock, type WatchStock } from './stock-catalog'
 import { ConfirmButton } from './ConfirmButton'
-import { useJson } from './use-json'
+import { currentStockSeries } from './stock-series'
 import { ReviewCandles } from './charts/ReviewCandles'
-import type { StockCandle } from './contract'
+import { useResource } from './use-json'
 import './styles/stock-chart.css'
 
 type Stock = { symbol: string; name: string }
@@ -65,10 +65,14 @@ export function RemoveWatchButton({ target, children }: { target: Stock; childre
   </ConfirmButton>
 }
 
+function readCandles(symbol: string) {
+  return currentStockSeries(symbol).readCandles()
+}
+
 function StockChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [expanded, setExpanded] = useState(false)
-  const { data: rows, retry } = useJson<StockCandle[]>(`/api/stocks/${target.symbol}/candles`)
+  const { data: rows, retry } = useResource(target.symbol, readCandles)
   const [selected, select] = useState<string>()
 
   useLayoutEffect(() => {

@@ -3,21 +3,25 @@ import { fetchJson } from './fetch-json'
 
 // A missing URL pauses the request. Undefined means loading, null means failure.
 export function useJson<T>(url?: string) {
-  const [result, setResult] = useState<{ url: string; data: T | null }>()
+  return useResource<T>(url, fetchJson)
+}
+
+export function useResource<T>(key: string | undefined, load: (key: string, signal: AbortSignal) => Promise<T>) {
+  const [result, setResult] = useState<{ key: string; data: T | null }>()
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
-    if (!url) return
+    if (!key) return
     const controller = new AbortController()
-    void fetchJson<T>(url, controller.signal)
-      .then(data => setResult({ url, data }))
-      .catch(() => { if (!controller.signal.aborted) setResult({ url, data: null }) })
+    void load(key, controller.signal)
+      .then(data => { if (!controller.signal.aborted) setResult({ key, data }) })
+      .catch(() => { if (!controller.signal.aborted) setResult({ key, data: null }) })
     return () => controller.abort()
-  }, [url, attempt])
+  }, [key, load, attempt])
 
   function retry() {
     setResult(undefined)
     setAttempt(value => value + 1)
   }
-  return { data: result && result.url === url ? result.data : undefined, retry }
+  return { data: result && result.key === key ? result.data : undefined, retry }
 }
