@@ -330,7 +330,10 @@
 }
 .alert-history li + li { border-top: 1px solid var(--rule); }
 .alert-history time { font-size: 12px; color: var(--muted); white-space: nowrap; }
-.alert-history small { margin-left: 8px; font-size: 12px; color: var(--accent); white-space: nowrap; }
+.alert-history small { margin-left: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.alert-history small[data-status='error'] { color: var(--up); }
+.alert-history small[data-status='warning'] { color: light-dark(#a65d00, #ffca61); }
+.alert-history small[data-status='success'] { color: var(--accent); }
 .alert-history strong, .alert-history .stock-name { font-weight: 580; }
 .alert-history .stock-name { padding: 0; color: var(--accent); justify-self: start; }
 .alert-history .stock-name:hover { background: transparent; color: var(--accent); }
