@@ -31,6 +31,7 @@ DOMESTIC_INDEXES = (
     ("sz399006", "创业板指", "深"),
     ("sh000688", "科创50", "沪"),
 )
+INDEXES = {symbol for symbol, _, _ in DOMESTIC_INDEXES}
 HK_INDEX = (27, "HZ5017", "恒生科技", "港", "HKD")
 
 

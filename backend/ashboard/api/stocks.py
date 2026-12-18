@@ -14,6 +14,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from ashboard.api.shared import available, market, require_session, source
 from ashboard.models import PriceIntraday, Quote, StockCandle
 from ashboard.schedule import SHANGHAI, market_schedule
+from ashboard.sources.quotes import INDEXES
 
 router = APIRouter(prefix="/api")
 stock_list_lock = asyncio.Lock()
@@ -60,7 +61,8 @@ def require_symbol(symbol: str, pattern: str) -> None:
 
 @router.get("/stocks/{symbol}/candles")
 async def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
-    require_symbol(symbol, QUOTE_SYMBOL)
+    if symbol not in INDEXES:
+        require_symbol(symbol, QUOTE_SYMBOL)
     rows = available(await source.stocks.get(symbol).candles())
     if not rows:
         raise HTTPException(status_code=404)

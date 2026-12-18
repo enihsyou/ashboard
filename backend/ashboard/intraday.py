@@ -22,10 +22,9 @@ from ashboard.models import (
     TurnoverIntraday,
 )
 from ashboard.schedule import SHANGHAI
-from ashboard.sources.quotes import DOMESTIC_INDEXES
+from ashboard.sources.quotes import INDEXES
 from ashboard.sources.review import review
 
-INDEXES = {symbol for symbol, _, _ in DOMESTIC_INDEXES}
 _reviews: dict[date, tuple[float, MarketSnapshot]] = {}
 _review_lock = asyncio.Lock()
 _cursor_key = token_bytes(16)

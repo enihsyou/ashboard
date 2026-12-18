@@ -13,6 +13,7 @@ from ashboard.sources.minute_bars import (
     minute_price_point,
     session_price_bars,
 )
+from ashboard.sources.quotes import INDEXES
 
 # The first of 120 displayed sessions needs 23 earlier closes for BBI.
 DAILY_COUNT = 120 + 23
@@ -108,7 +109,11 @@ class StockSeries:
                 f"stock {period} bars",
                 lambda: cast(
                     KlineSeries,
-                    client.bars.get(self.symbol, period=period, count=count),
+                    client.bars.get(
+                        self.symbol, period=period, count=count, kind="index"
+                    )
+                    if self.symbol in INDEXES
+                    else client.bars.get(self.symbol, period=period, count=count),
                 ),
             )
 
