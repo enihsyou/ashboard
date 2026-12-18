@@ -32,7 +32,7 @@ test('20-day records use exactly 19 completed sessions and today', () => {
   assert.equal(winningPeriod([1, 5, 10, 20], false, 4.99, 7.95, ranges), 20)
 })
 
-test('pointer and manual prices use the same scale and tick size', () => {
+test('chart pointer prices round-trip at stock and ETF precision', () => {
   for (const [decimals, value] of [[2, '7.94'], [3, '7.941']]) {
     const scale = priceScale(7.8, 8.3, decimals, 182)
     assert.equal(scale.price(scale.y(Number(value))), value)

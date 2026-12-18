@@ -1,10 +1,10 @@
 .breakout-editor { font-variant-numeric: tabular-nums; }
-.breakout-caption, .breakout-input, .breakout-notice {
+.breakout-caption {
   display: flex;
   align-items: center;
   gap: 9px;
 }
-.breakout-caption small:last-child, .breakout-notice b { margin-left: auto; }
+.breakout-caption small:last-child { margin-left: auto; }
 .breakout-chart { height: 238px; margin: 8px 0; color: var(--muted); }
 .breakout-chart svg { overflow: visible; cursor: crosshair; touch-action: pan-x; user-select: none; }
 .breakout-chart text { font-size: 11px; fill: currentColor; }
@@ -43,23 +43,15 @@
 }
 .breakout-options [aria-pressed=true] i { background: currentColor; }
 .breakout-options [aria-pressed=true] i::after { content: '✓'; color: var(--surface); }
-.breakout-input { gap: 0; margin: 14px 0 8px; border-top: 1px solid var(--rule); padding-top: 10px; }
-.breakout-input small { margin-right: auto; }
-.alert-dialog .breakout-input button, .alert-dialog .breakout-input input[type=number] {
-  height: 34px;
-  border: 1px solid var(--rule);
-  background: var(--surface);
-  text-align: center;
+.alert-plot-results.breakout-notice {
+  grid-template-columns: auto minmax(0, max-content) 1fr auto;
+  grid-template-rows: minmax(2em, auto);
+  column-gap: 6px;
+  white-space: nowrap;
 }
-.alert-dialog .breakout-input button { width: 34px; font-size: 17px; padding: 0; border-radius: 7px 0 0 7px; }
-.alert-dialog .breakout-input button:last-child { border-radius: 0 7px 7px 0; }
-.alert-dialog .breakout-input input[type=number] { width: 80px; border-inline: 0; cursor: text; appearance: textfield; }
-.alert-dialog .breakout-input input[type=number]:focus-visible { outline: 2px solid var(--accent); }
-.breakout-notice { padding: 10px; border-radius: 9px; background: var(--surface-alt); font-size: 13px; white-space: nowrap; }
-.breakout-notice strong { overflow: hidden; text-overflow: ellipsis; }
-.breakout-notice b { font-weight: 550; }
+.breakout-notice strong[title] { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 420px) {
   .breakout-options { gap: 4px; grid-template-columns: 30px repeat(4, minmax(0, 1fr)); }
   .alert-dialog .breakout-options button { flex-direction: column; gap: 3px; font-size: 12px; padding: 4px; }
-  .breakout-notice { font-size: 12px; padding: 9px 6px; gap: 5px; }
+  .alert-plot-results.breakout-notice { column-gap: 4px; }
 }
