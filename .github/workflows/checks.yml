@@ -10,8 +10,28 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: checks-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
 jobs:
-  checks:
+  backend:
+    timeout-minutes: 15
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: astral-sh/setup-uv@v10.4.2
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '22'
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          package_json_file: web/package.json
+      - run: uv sync --locked
+      - run: pnpm --dir web check:backend
+
+  web:
+    timeout-minutes: 15
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7.0.1
@@ -24,9 +44,4 @@ jobs:
           package_json_file: web/package.json
       - run: uv sync --locked
       - run: pnpm --dir web install --frozen-lockfile
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
-      - run: uv run --locked python -m unittest discover -s tests
-      - run: pnpm --dir web lint
-      - run: pnpm --dir web contract:check
-      - run: pnpm --dir web build
+      - run: pnpm --dir web check:web

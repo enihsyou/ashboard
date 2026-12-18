@@ -26,7 +26,7 @@ test('PiP detects stalled page frames even when visibility stays visible, and re
   const { page, states, draw } = setup(t)
   page.pictureInPictureElement = {}
   page.dispatchEvent(new Event('enterpictureinpicture'))
-  window.dispatchEvent(new Event('blur'))
+  globalThis.window.dispatchEvent(new Event('blur'))
   assert.deepEqual(states.at(-1), ['blur', false])
   t.mock.timers.tick(1500)
   assert.deepEqual(states.at(-1), ['frame-stalled', true])
@@ -52,18 +52,18 @@ test('iPhone PiP suspends on prolonged blur while visible and resumes immediatel
   }
   t.mock.timers.tick(603)
   focused = false
-  window.dispatchEvent(new Event('blur'))
+  globalThis.window.dispatchEvent(new Event('blur'))
   t.mock.timers.tick(1000)
   focused = true
-  window.dispatchEvent(new Event('focus'))
+  globalThis.window.dispatchEvent(new Event('focus'))
   focused = false
-  window.dispatchEvent(new Event('blur'))
+  globalThis.window.dispatchEvent(new Event('blur'))
   t.mock.timers.tick(1499)
   assert.ok(states.every(([, suspended]) => !suspended))
   t.mock.timers.tick(1)
   assert.deepEqual(states.at(-1), ['pip-unfocused', true])
   t.mock.timers.tick(358761 - 1500)
   focused = true
-  window.dispatchEvent(new Event('focus'))
+  globalThis.window.dispatchEvent(new Event('focus'))
   assert.deepEqual(states.at(-1), ['focus', false])
 })

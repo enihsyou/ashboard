@@ -8,8 +8,13 @@ export default tseslint.config(
   { ignores: ['dist'] },
   {
     ...js.configs.recommended,
-    files: ['scripts/*.mjs'],
+    files: ['scripts/*.mjs', 'tests/*.mjs', 'eslint.config.js'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    ...js.configs.recommended,
+    files: ['src/**/*.js'],
+    languageOptions: { globals: globals.browser },
   },
   {
     extends: [js.configs.recommended, ...tseslint.configs.recommended],
