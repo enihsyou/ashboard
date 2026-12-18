@@ -579,14 +579,14 @@ test('one ETF tick clearing every high emits only the longest enabled notice', (
   assert.deepEqual(evaluate(1, 4.032).map(n => n.event), ['创20日新高，4.032'])
 })
 
-test('index, funding and breadth use daily records without subscribing to individual stock feeds', () => {
+test('only the index uses daily records while funding and breadth stay intraday', () => {
   const engine = new AlertEngine()
   const levels = [['sh000001', 4000], ['*', -2e8], ['up', 3200], ['down', 2200]]
   const rules = levels.map(([symbol]) => ({ ...highRule, symbol, periods: [1, 5, 20] }))
   const plan = alertSubscriptions(rules, [])
   assert.deepEqual(plan.symbols, [])
   assert.equal(plan.history.size, 0)
-  assert.deepEqual([...plan.daily], rules.map(rule => rule.symbol))
+  assert.deepEqual([...plan.daily], ['sh000001'])
   const daily = new Map(levels.map(([symbol, high]) => [symbol, { 5: { high }, 20: { high } }]))
   function evaluate(at) {
     const feed = { status: 'live', as_of: iso(at) }
@@ -600,7 +600,7 @@ test('index, funding and breadth use daily records without subscribing to indivi
   }
   assert.deepEqual(evaluate(0), [])
   assert.deepEqual(evaluate(1).map(n => [n.event, n.direction]), [
-    ['创20日新高，4001', 'up'], ['创20日新高，-1.00 亿', 'up'],
-    ['创20日新高，3201 家', 'up'], ['创20日新高，2201 家', 'down'],
+    ['创20日新高，4001', 'up'], ['创日内新高，-1.00 亿', 'up'],
+    ['创日内新高，3201 家', 'up'], ['创日内新高，2201 家', 'down'],
   ])
 })

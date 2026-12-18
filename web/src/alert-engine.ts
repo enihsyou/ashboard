@@ -1,4 +1,4 @@
-import { breakoutLabel, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
+import { breakoutLabel, isMarketIndicator, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
 import { anomalyType } from './anomaly-types.ts'
 import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
@@ -24,7 +24,10 @@ export const breakoutMinutes = 1
 export function normalizeRules(rules: Rule[]) {
   for (const rule of rules) {
     if (rule.kind === 'etf') delete rule.enabled
-    if (breakout(rule)) rule.minutes = breakoutMinutes
+    if (breakout(rule)) {
+      rule.minutes = breakoutMinutes
+      if (isMarketIndicator(rule.symbol)) delete rule.periods
+    }
   }
   return rules
 }
@@ -301,7 +304,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   state.at = at
   const previous = state.extreme?.value
   if (!record(current, elapsed) || initial || previous == null) return
-  const period = winningPeriod(rule.periods ?? [1], high, current, previous, observation.ranges)
+  const period = winningPeriod(observation.quote && rule.periods ? rule.periods : [1], high, current, previous, observation.ranges)
   if (!period) return
   const extreme = state.extreme!
   // A first crossing of a longer window can supersede a recent shorter alert.

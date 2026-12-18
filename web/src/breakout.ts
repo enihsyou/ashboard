@@ -7,6 +7,10 @@ export type BreakoutKind = 'newHigh' | 'newLow'
 type Range = Pick<StockCandle, 'high' | 'low'>
 export type DailyRanges = Partial<Record<typeof multiDayPeriods[number], Range>>
 
+export function isMarketIndicator(symbol: string) {
+  return symbol === '*' || symbol === 'up' || symbol === 'down'
+}
+
 export function periodLabel(period: Period) {
   return period === 1 ? '日内' : period + '日'
 }

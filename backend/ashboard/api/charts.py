@@ -1,7 +1,7 @@
 import asyncio
 from datetime import date
 from time import monotonic
-from typing import Annotated, Literal
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
 
@@ -22,12 +22,10 @@ from ashboard.models import (
     EtfDay,
     MarketSnapshot,
     PriceIntraday,
-    StockCandle,
     TurnoverIntraday,
 )
 from ashboard.sources.etf import catalog, etf_days
-from ashboard.sources.market_candles import breadth_candles, funding_candles
-from ashboard.sources.quotes import INDEXES, SHANGHAI_INDEX
+from ashboard.sources.quotes import INDEXES
 from ashboard.sources.review import candles
 from ashboard.sources.unusual import MAX_OFFSET
 
@@ -36,37 +34,6 @@ anomaly_history_lock = asyncio.Lock()
 turnover_lock = asyncio.Lock()
 distribution_lock = asyncio.Lock()
 distribution_cache: tuple[str, float, BreadthDistribution] | None = None
-market_candle_lock = asyncio.Lock()
-market_candle_cache: dict[str, list[StockCandle]] = {}
-market_candle_day: str | None = None
-
-
-@router.get("/market-candles/{symbol}")
-async def market_candles(symbol: Literal["funding", "up", "down"]) -> list[StockCandle]:
-    global market_candle_day
-    async with market_candle_lock:
-        day = market.snapshot.trade_date
-        if not day:
-            raise HTTPException(status_code=503)
-        if day != market_candle_day:
-            market_candle_cache.clear()
-            market_candle_day = day
-        if symbol not in market_candle_cache:
-            calendar = available(await source.stocks.get(SHANGHAI_INDEX).candles())
-            days = [row.date for row in calendar if row.date.isoformat() < day][-19:]
-            if not days:
-                raise HTTPException(status_code=503)
-            if symbol == "funding":
-                market_candle_cache[symbol] = await asyncio.to_thread(
-                    funding_candles, days
-                )
-            else:
-                with upstream():
-                    history = await asyncio.to_thread(breadth_candles, days)
-                if not history["up"]:
-                    raise HTTPException(status_code=503)
-                market_candle_cache.update(history)
-        return market_candle_cache[symbol]
 
 
 @router.get("/breadth/distribution")

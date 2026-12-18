@@ -2,9 +2,10 @@ import { useMemo, useState, type PointerEvent } from 'react'
 import { breakoutColumns, togglePeriod } from './alert-batch'
 import type { Rule } from './alert-engine'
 import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
+import { timePositions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
 import type { StockCandle } from './contract'
-import { formatDelta } from './presentation'
+import { formatDelta, formatMarketTime } from './presentation'
 import { readCandles } from './stock-series'
 import { useResource } from './use-json'
 import './styles/breakout.css'
@@ -16,20 +17,28 @@ type Props = {
   date?: string | null
   price?: number
   previousClose?: number | null
+  asOf?: string | null
+  intraday?: { time: string; value: number }[]
   points?: { high?: number | null; low?: number | null; value?: number; price?: number; opening_price?: number | null }[]
   rules: Rule[]
   onChange: (rules: Rule[]) => void
 }
 
-export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, previousClose, points, rules, onChange }: Props) {
-  const { data, retry } = useResource(symbol, readCandles)
+export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
+  const { data, retry } = useResource(intraday ? undefined : symbol, readCandles)
   const [cursorPrice, setCursorPrice] = useState<number>()
-  const market = unit === '亿' || unit === '家'
+  const market = !!intraday
   const factor = unit === '亿' ? 1e8 : 1
   const decimals = unit === '家' ? 0 : etfName ? 3 : 2
   const format = (value: number) => (value / factor).toFixed(decimals)
-  const current = price ?? data?.at(-1)?.close
+  const current = price ?? intraday?.at(-1)?.value ?? data?.at(-1)?.close
+  const minutes = useMemo(() => {
+    if (!intraday || current == null) return
+    const time = asOf ? formatMarketTime(asOf) : intraday.at(-1)?.time ?? '09:30'
+    return [...intraday, { time, value: current }]
+  }, [intraday, current, asOf])
   const candles = useMemo(() => {
+    if (market) return []
     const candles = data?.slice(-20) ?? []
     const last = candles.at(-1)
     // Quotes and minute extremes can advance between two reads of the forming candle.
@@ -52,8 +61,9 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
       candles[candles.length - 1] = today
     }
     return candles
-  }, [data, date, price, points, current])
-  const today = candles.at(-1)
+  }, [data, date, price, points, current, market])
+  const values = minutes?.map(point => point.value)
+  const today = values ? { high: Math.max(...values), low: Math.min(...values), date } : candles.at(-1)
   const ranges = dailyRanges(candles.slice(0, -1))
   const tracks = breakoutColumns.map(({ kind, label }) => {
     const saved = rules.find(rule => rule.symbol === symbol && rule.kind === kind)
@@ -71,35 +81,38 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
     winningPeriod(direction.selected, direction.high, preview, direction.record, ranges)
   const event = hit && direction ? breakoutLabel(hit, direction.high) : '暂无提醒'
   const color = hit && direction ? direction.color : 'var(--muted)'
+  const choices = market ? [1] as const : periods
   const controls = tracks.map(track => {
     const { kind, label, high, record, selected } = track
     return <div className="breakout-options" key={kind} style={{ color: track.color }}>
-      <strong>{label}</strong>
-      {periods.map(period => {
+      {!market && <strong>{label}</strong>}
+      {choices.map(period => {
         const level = record == null ? undefined : breakoutLevel(high, period, record, ranges)
         const checked = selected.includes(period)
         // Longer periods replace coincident lines, just as they replace shorter alerts.
         if (checked && level != null) lines.set(level, {
           label: periodLabel(period) + (high ? '高' : '低'), color: track.color,
-          origin: breakoutOrigin(candles, period, high, level),
+          origin: values ? values.indexOf(level) : breakoutOrigin(candles, period, high, level),
         })
         return <button key={period} aria-pressed={checked} aria-label={periodLabel(period) + label}
           onClick={() => onChange(togglePeriod(rules, { symbol, etfName }, kind, period))}>
-          <i aria-hidden="true" />{level == null ? '—' : format(level)}
+          <i aria-hidden="true" />{market && <span>{label}</span>}{level == null ? '—' : format(level)}
         </button>
       })}
     </div>
   })
   return <div className="alert-editor breakout-editor">
     {today && current != null && preview != null ? <div className="alert-plot breakout-plot">
-      <div className="breakout-caption"><strong>日 K</strong><small>{today.date}</small>
-        <small>近 {candles.length} 个交易日 · {unit}</small></div>
-      <BreakoutChart {...{ candles, lines, decimals, preview, current, setCursorPrice, factor, market }} />
+      <div className="breakout-caption"><strong>{market ? '今日分时' : '日 K'}</strong><small>{today.date}</small>
+        <small>{market ? unit : `近 ${candles.length} 个交易日 · ${unit}`}</small></div>
+      <BreakoutChart {...{ candles, lines, decimals, preview, current, setCursorPrice, factor, minutes }} />
     </div> : <div role="status">
-      {data === undefined ? '加载中…' : <>日 K 暂不可用 <button onClick={retry}>重试</button></>}
+      {market ? '暂无分时数据' : data === undefined ? '加载中…' : <>日 K 暂不可用 <button onClick={retry}>重试</button></>}
     </div>}
-    <div className="breakout-options"><span />{periods.map(period => <small key={period}>{periodLabel(period)}</small>)}</div>
-    {controls}
+    {market ? <div className="breakout-intraday">{controls}</div> : <>
+      <div className="breakout-options"><span />{periods.map(period => <small key={period}>{periodLabel(period)}</small>)}</div>
+      {controls}
+    </>}
     {preview != null && <div className="alert-plot-results breakout-notice">
       <strong>提醒预览 ·</strong>
       <span style={{ color }}>{event}</span>
@@ -110,26 +123,29 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
 
 type BreakoutLines = Map<number, { label: string; color: string; origin: number }>
 
-function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPrice, factor, market }: {
+function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPrice, factor, minutes }: {
   candles: StockCandle[]
   lines: BreakoutLines
   decimals: number
   preview: number
   current: number
   factor: number
-  market: boolean
+  minutes?: Props['intraday']
   setCursorPrice: (price: number) => void
 }) {
   const { ref, width } = usePlotSize()
-  const priceHeight = market ? 212 : 182
+  const priceHeight = minutes ? 212 : 182
   const format = (price: number) => (price / factor).toFixed(decimals)
-  const left = 9 + 7 * Math.max(...candles.flatMap(row => [format(row.high).length, format(row.low).length]))
+  const values = minutes ? minutes.map(point => point.value) : candles.flatMap(row => [row.high, row.low])
+  const low = Math.min(current, ...values)
+  const high = Math.max(current, ...values)
+  const left = 9 + 7 * Math.max(format(high).length, format(low).length)
   const right = width - left - 50
-  const dx = (right - left) / candles.length
-  const x = (i: number) => left + (i + 0.5) * dx
-  const scale = priceScale(Math.min(current, ...candles.map(row => row.low)) / factor,
-    Math.max(current, ...candles.map(row => row.high)) / factor, decimals, priceHeight,
-    factor !== 1 ? -Infinity : market ? 0 : undefined)
+  const positions = minutes && timePositions(minutes, 'mainland')
+  const dx = (right - left) / (positions ? 240 : candles.length)
+  const x = (i: number) => left + (positions ? Math.min(240, Math.max(0, positions[i]!)) : i + 0.5) * dx
+  const scale = priceScale(low / factor, high / factor, decimals, priceHeight,
+    factor !== 1 ? -Infinity : minutes ? 0 : undefined)
   const y = (value: number) => scale.y(value / factor)
   const volume = Math.max(1, ...candles.map(row => row.volume_lots))
   function move(event: PointerEvent<SVGSVGElement>) {
@@ -146,7 +162,7 @@ function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPr
   for (let i = marks.length - 1; i >= 0; i--) edge = marks[i]!.cy = Math.min(edge - 17, marks[i]!.cy)
   const cursor = y(preview)
   return <div ref={ref} className="breakout-chart">
-    {width > 0 && <svg width="100%" height="238" role="img" aria-label="日 K 与突破价" onPointerMove={move} onPointerDown={move}>
+    {width > 0 && <svg width="100%" height="238" role="img" aria-label={minutes ? '今日分时与日内高低点' : '日 K 与突破价'} onPointerMove={move} onPointerDown={move}>
       {[0.08, 0.36, 0.64, 0.92].map(fraction => {
         const cy = priceHeight * fraction
         return <g key={fraction}>
@@ -154,6 +170,14 @@ function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPr
           <line x1={left} x2={right} y1={cy} y2={cy} stroke="var(--rule)" strokeDasharray="3 4" />
         </g>
       })}
+      {minutes && <>
+        <polyline points={minutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
+          stroke="var(--accent)" strokeWidth="1.5" fill="none" />
+        <circle cx={x(minutes.length - 1)} cy={y(current)} r="2.4" fill="var(--accent)" />
+        <text x={left} y="232">09:30</text>
+        <text x={(left + right) / 2} y="232" textAnchor="middle">11:30</text>
+        <text x={right} y="232" textAnchor="end">15:00</text>
+      </>}
       {candles.map(({ date, open, close, low, high, volume_lots }, i) => {
         const color = close >= open ? 'var(--up)' : 'var(--down)'
         const h = volume_lots / volume * 27
@@ -161,7 +185,7 @@ function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPr
         return <g key={date} transform={`translate(${x(i)},0)`}>
           <line y1={y(high)} y2={y(low)} stroke={color} />
           <rect x={-bar / 2} y={y(Math.max(open, close))} width={bar} height={Math.max(1, Math.abs(y(open) - y(close)))} fill={color} />
-          {!market && <rect x={-bar / 2} y={216 - h} width={bar} height={h} fill={color} opacity=".55" />}
+          <rect x={-bar / 2} y={216 - h} width={bar} height={h} fill={color} opacity=".55" />
           {(i === 0 || i === candles.length - 1 || (i === Math.floor(candles.length / 2) && dx * i > 45)) &&
             <text y="232" textAnchor="middle">{date.slice(5).replace('-', '/')}</text>}
         </g>

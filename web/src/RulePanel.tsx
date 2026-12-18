@@ -11,6 +11,7 @@ import {
 } from './alert-rules'
 
 type Source = {
+  fundingTime?: string | null
   breadth?: MarketSnapshot['breadth']
   date?: string | null
   etfName?: string
@@ -188,7 +189,7 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
   </form>
 }
 
-function MarketBreakout({ breadth, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
+function MarketBreakout({ breadth, fundingTime, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
   const [target, setTarget] = useState<'*' | 'up' | 'down'>('*')
   const funding = target === '*'
   return <>
@@ -198,6 +199,7 @@ function MarketBreakout({ breadth, points, price, ...props }: Source & Pick<Pane
     </div>
     <BreakoutEditor {...props} key={target} symbol={target} unit={funding ? '亿' : '家'}
       price={funding ? price : breadth?.[target] ?? undefined}
-      points={funding ? points : breadth?.points.map(point => ({ value: point[target] }))} />
+      asOf={funding ? fundingTime : breadth?.feed.as_of}
+      intraday={funding ? points : breadth?.points.map(point => ({ time: point.time, value: point[target] })) ?? []} />
   </>
 }

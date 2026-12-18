@@ -145,9 +145,7 @@ class StockSeries {
     // Use the same 30-second boundary as the server so cache lifetimes don't stack.
     const bucket = Math.floor(marketNow() / interval)
     if (this.daily?.bucket === bucket) return Promise.resolve(this.daily.rows)
-    const url = this.symbol === '*' ? '/api/market-candles/funding'
-      : this.symbol === 'up' || this.symbol === 'down' ? '/api/market-candles/' + this.symbol
-      : `/api/stocks/${this.symbol}/candles`
+    const url = `/api/stocks/${this.symbol}/candles`
     return this.dailyRequest ??= fetchJson<StockCandle[]>(url)
       .then(rows => {
         this.daily = { bucket, rows }

@@ -3,7 +3,6 @@ export const endpointLabels = {
   'GET /api/events': '行情订阅',
   'GET /api/stocks': '股票目录与搜索',
   'GET /api/stocks/{symbol}/candles': '个股、ETF 与指数日 K',
-  'GET /api/market-candles/{symbol}': '大盘指标日 K',
   'GET /api/etfs': 'ETF 名录',
   'GET /api/etfs/{trade_date}': 'ETF 分时行情',
   'GET /api/review': '复盘日 K',

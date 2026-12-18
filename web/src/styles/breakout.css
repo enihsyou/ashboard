@@ -55,3 +55,6 @@
   .alert-dialog .breakout-options button { flex-direction: column; gap: 3px; font-size: 12px; padding: 4px 0; }
   .alert-plot-results.breakout-notice { column-gap: 4px; }
 }
+.breakout-intraday { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.breakout-intraday .breakout-options { grid-template-columns: 1fr; margin: 0; }
+.alert-dialog .breakout-intraday button { flex-direction: row; gap: 6px; }

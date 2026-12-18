@@ -1,4 +1,4 @@
-import { periods, type Period } from './breakout.ts'
+import { isMarketIndicator, periods, type Period } from './breakout.ts'
 import { breakoutMinutes, type Rule } from './alert-engine.ts'
 import { anomalyLabels } from './anomaly-types.ts'
 import { copy } from './copy.ts'
@@ -97,9 +97,9 @@ function parseRule(value: unknown): SavedRule {
   }
   const target = isSecurity(symbol) || mainlandIndexes.some(index => index.symbol === symbol)
   if ((kind === 'newHigh' || kind === 'newLow') && typeof symbol === 'string' &&
-      (target || symbol === '*' || symbol === 'up' || symbol === 'down')) {
+      (target || isMarketIndicator(symbol))) {
     const days = value.periods
-    if (days === undefined) return { kind, symbol, ...state }
+    if (!target || days === undefined) return { kind, symbol, ...state }
     if (!Array.isArray(days) || !days.length ||
         !days.every(day => periods.includes(day)) || new Set(days).size !== days.length) throw error
     return { kind, symbol, ...state, periods: days }

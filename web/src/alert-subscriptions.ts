@@ -1,3 +1,4 @@
+import { isMarketIndicator } from './breakout.ts'
 import { needsHistory, type Rule } from './alert-engine.ts'
 import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
 
@@ -9,7 +10,7 @@ export function rulesAfterRemoval(rules: Rule[], target: WatchStock, deleteRules
 }
 
 export function needsDaily(rule: Rule) {
-  return rule.periods?.some(period => period > 1)
+  return !isMarketIndicator(rule.symbol) && rule.periods?.some(period => period > 1)
 }
 
 export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {

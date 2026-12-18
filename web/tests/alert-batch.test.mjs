@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { batchGroups, setAlerts } from '../src/alert-batch.ts'
+import { normalizeRules } from '../src/alert-engine.ts'
 import { alertSubscriptions } from '../src/alert-subscriptions.ts'
 import { parseConfig, resolveConfig, serializeConfig } from '../src/config-transfer.ts'
 
@@ -60,20 +61,27 @@ test('anomalies retain type filters and respect the watchlist default and global
     row.cells.some(cell => cell.kind === 'anomaly')), false)
 })
 
-test('market and index batch switches keep separate high and low periods across transfer', async () => {
+test('market rules return to intraday and index periods survive batch toggles and transfer', async () => {
   const rules = ['*', 'up', 'down', 'sh000001'].flatMap(symbol => [
     { ...threshold, symbol, kind: 'newHigh', periods: [1, 20] },
     { ...threshold, symbol, kind: 'newLow', periods: [5, 10] },
   ])
+  const imported = parseConfig(serializeConfig({ rules })).rules
+  normalizeRules(rules)
+  assert.deepEqual(rules.map(rule => rule.periods), imported.map(rule => rule.periods))
   const high = cells(rules).filter(cell => cell.kind === 'newHigh' && cell.checked)
   assert.equal(high.length, 4)
   const paused = setAlerts(rules, high, false)
   const restored = await resolveConfig(parseConfig(serializeConfig({ rules: paused })))
   const saved = cells(restored.rules).filter(cell => cell.periods)
-  assert.equal(saved.length, 8)
+  assert.equal(saved.length, 2)
   for (const cell of saved) {
+    assert.equal(cell.symbol, 'sh000001')
     assert.equal(cell.checked, cell.kind === 'newLow')
     assert.deepEqual(cell.periods, cell.checked ? [5, 10] : [1, 20])
   }
-  assert.equal(serializeConfig({ rules: setAlerts(restored.rules, high, true) }), serializeConfig({ rules }))
+  const resumed = setAlerts(restored.rules, high, true)
+  assert.equal(resumed.length, 8)
+  assert.ok(resumed.every(rule => rule.enabled))
+  assert.ok(resumed.filter(rule => rule.symbol !== 'sh000001').every(rule => !rule.periods))
 })
