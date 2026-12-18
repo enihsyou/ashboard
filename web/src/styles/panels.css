@@ -85,6 +85,7 @@
 
 .carousel-segments button[aria-pressed='true']::after {
   background: var(--accent);
+  opacity: 1;
 }
 
 @media (hover: hover) {
@@ -93,30 +94,12 @@
   }
 }
 
-.carousel-segments button:has(.carousel-pin)::after {
-  opacity: 1;
-}
-
 .carousel-pin {
   position: absolute;
   justify-self: center;
   bottom: 0;
   color: var(--accent);
   pointer-events: none;
-}
-
-.carousel-progress {
-  position: absolute;
-  inset: auto 0 0;
-  height: 2px;
-  background: var(--accent);
-  transform-origin: left;
-  animation: carousel-progress linear forwards;
-}
-
-@keyframes carousel-progress {
-  from { transform: scaleX(0); }
-  to { transform: scaleX(1); }
 }
 
 @media (prefers-reduced-motion: no-preference) {

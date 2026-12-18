@@ -120,8 +120,6 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSna
                 <path d="M3 1h6v1H8v3l2 2H6.75L6 11l-.75-4H2l2-2V2H3Z" />
               </svg>
             )}
-            {item === current && rotating &&
-              <span className="carousel-progress" style={{ animationDuration: `${rotationMs}ms` }} />}
           </button>
         ))}
       </div>
