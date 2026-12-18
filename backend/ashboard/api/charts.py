@@ -1,5 +1,6 @@
 import asyncio
 from datetime import date
+from time import monotonic
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -32,22 +33,23 @@ router = APIRouter(prefix="/api")
 anomaly_history_lock = asyncio.Lock()
 turnover_lock = asyncio.Lock()
 distribution_lock = asyncio.Lock()
-distribution_cache: BreadthDistribution | None = None
-distribution_until = 0.0
+distribution_cache: tuple[str, float, BreadthDistribution] | None = None
 
 
 @router.get("/breadth/distribution")
 async def breadth_distribution() -> BreadthDistribution:
-    global distribution_cache, distribution_until
+    global distribution_cache
     async with distribution_lock:
-        loop = asyncio.get_running_loop()
-        if distribution_cache is not None and loop.time() < distribution_until:
-            return distribution_cache
+        now = monotonic()
+        phase = market.snapshot.phase
+        if distribution_cache is not None:
+            cached_phase, until, result = distribution_cache
+            if phase == cached_phase and now < until:
+                return result
         with upstream():
-            distribution_cache = await asyncio.to_thread(source.read_distribution)
-        # Share a burst of requests without skipping the next five-second poll.
-        distribution_until = loop.time() + 2
-        return distribution_cache
+            result = await asyncio.to_thread(source.read_distribution)
+        distribution_cache = phase, now + 60, result
+        return result
 
 
 @router.get("/review")

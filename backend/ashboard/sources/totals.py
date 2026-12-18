@@ -7,9 +7,9 @@ from datetime import date, datetime, timedelta
 from math import ceil, floor, isfinite
 from statistics import fmean, median
 
-from eltdx.mac.models import MacQuoteField
 from eltdx.models.kline import KlineBar
 from eltdx.models.minute import MinuteSeries
+from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.models import (
     MARKET_SCOPE,
@@ -111,18 +111,18 @@ def turnover_points(today: Sequence[KlineBar]) -> list[TurnoverPoint]:
 
 
 def percent_distribution(
-    quotes: Sequence[MacQuoteField], feed: Feed
+    quotes: Sequence[CategoryQuoteRecord], feed: Feed
 ) -> BreadthDistribution:
     counts: Counter[int] = Counter()
     changes: list[float] = []
     for quote in quotes:
-        if quote.market not in MAINLAND_MARKETS:
+        if quote.market_id not in MAINLAND_MARKETS:
             continue
-        previous = float(quote.fields.get("pre_close", 0))
-        last = float(quote.fields.get("close", 0))
-        traded = int(quote.fields.get("vol", 0)) > 0
+        previous = quote.pre_close_price
+        last = quote.last_price
+        traded = quote.total_hand > 0
         # TDX can report an indicative opening amount before the auction creates any trades.
-        has_open_amount = float(quote.fields.get("open_amount", 0)) > 0
+        has_open_amount = quote.open_amount > 0
         if previous <= 0 or last <= 0 or not (traded or has_open_amount):
             continue
         pct = round((last / previous - 1) * 100, 5)

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from eltdx import MacClient, TdxClient
 from eltdx.mac.models import MacQuoteField
 from eltdx.models.minute import MinuteSeries
+from eltdx.models.quote import CategoryQuoteRecord
 from pydantic import MISSING
 
 from ashboard.api import charts
@@ -276,29 +277,24 @@ class MarketFeedTests(unittest.TestCase):
         self.assertIsNone(source._breadth_counts())
 
     def test_distribution_statistics_include_flat_and_overflow_quotes(self):
-        quotes = [
-            MacQuoteField(
-                1,
-                f"{600000 + index}",
-                "",
-                {"pre_close": 100, "close": close, "vol": vol},
+        rows = [
+            SimpleNamespace(
+                market_id=market, pre_close_price=100, last_price=close,
+                total_hand=vol, open_amount=0,
             )
-            for index, (close, vol) in enumerate(
-                [(85, 1), (100, 1), (100.5, 1), (125.5, 1), (150, 0)]
-            )
+            for market, close, vol in [
+                (1, 85, 1), (1, 100, 1), (1, 100.5, 1), (1, 125.5, 1),
+                (1, 150, 0), (2, 130, 2),
+            ]
         ]
-        quotes.append(
-            MacQuoteField(
-                2, "920001", "北交所", {"pre_close": 100, "close": 130, "vol": 2}
-            )
-        )
+        quotes = cast(list[CategoryQuoteRecord], rows)
         result = percent_distribution(quotes, Feed())
         self.assertEqual(sum(bucket.count for bucket in result.bins), 4)
         assert result.stats is not None
         self.assertEqual(result.stats.mean_pct, 2.75)
         self.assertEqual(result.stats.median_pct, 0.25)
         self.assertIsNone(percent_distribution(quotes[-1:], Feed()).stats)
-        quotes[-2].fields["open_amount"] = 100
+        rows[-2].open_amount = 100
         with_open_amount = percent_distribution(quotes, Feed())
         self.assertEqual(sum(bucket.count for bucket in with_open_amount.bins), 5)
 
@@ -403,30 +399,51 @@ class MarketFeedTests(unittest.TestCase):
 
 
 class DistributionTests(unittest.IsolatedAsyncioTestCase):
+    def test_distribution_stops_at_repeated_placeholder_page(self):
+        rows = [
+            SimpleNamespace(
+                full_code=str(i), market_id=i % 2, pre_close_price=100,
+                last_price=101, total_hand=1, open_amount=0,
+            )
+            for i in range(80)
+        ]
+        with (
+            patch("ashboard.sources.eltdx.one_off_client"),
+            patch("ashboard.sources.eltdx.QuoteApi") as api,
+        ):
+            api.return_value.list_by_category.side_effect = (
+                lambda *args, start, **kwargs: SimpleNamespace(
+                    records=rows if start == 0 else [rows[0]] * 80
+                )
+            )
+            result = EltdxSource().read_distribution()
+        self.assertEqual(len(result.bins), 23)
+        self.assertEqual(sum(b.count for b in result.bins), 80)
+        self.assertEqual(result.bins[10].count, 80)
+
     async def test_distribution_is_on_demand_and_shared_until_expiry(self):
         self.assertNotIn("distribution", charts.source.collectors())
         with (
             patch.object(charts, "distribution_cache", None),
-            patch.object(charts, "distribution_until", 0),
+            patch.object(charts, "monotonic", return_value=121) as clock,
+            patch.object(charts, "market") as market,
             patch.object(charts, "distribution_lock", asyncio.Lock()),
-            patch("ashboard.sources.eltdx.MacClient") as client,
+            patch.object(charts.source, "read_distribution") as read,
         ):
-            read = client.return_value.__enter__.return_value.get_stock_quotes_list
-            read.return_value = [
-                SimpleNamespace(
-                    market=m, fields={"pre_close": 10, "close": 11, "vol": 1}
-                )
-                for m in (0, 1)
-            ]
+            market.snapshot.phase = "open"
             first, second = await asyncio.gather(
                 charts.breadth_distribution(), charts.breadth_distribution()
             )
             self.assertIs(first, second)
-            self.assertEqual(sum(b.count for b in first.bins), 2)
             read.assert_called_once()
-            charts.distribution_until = 0
+            clock.return_value = 180
+            self.assertIs(await charts.breadth_distribution(), first)
+            clock.return_value = 181
             await charts.breadth_distribution()
             self.assertEqual(read.call_count, 2)
+            market.snapshot.phase = "break"
+            await charts.breadth_distribution()
+            self.assertEqual(read.call_count, 3)
 
 
 class ChartReplayTests(unittest.IsolatedAsyncioTestCase):

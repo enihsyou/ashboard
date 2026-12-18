@@ -4,6 +4,7 @@ import asyncio
 import logging
 from collections import defaultdict
 from collections.abc import AsyncGenerator, Callable
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing, closing
 from datetime import date, datetime, timedelta
 from functools import partial
@@ -12,9 +13,10 @@ from pathlib import Path
 from time import monotonic
 
 from eltdx import ExTdxClient, MacClient, TdxClient
+from eltdx.api.quotes import QuoteApi
 from eltdx.ex.models import ExInstrumentBar
 from eltdx.mac.bitmap import FieldBit
-from eltdx.mac.enums import Category, SortOrder, SortType
+from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.cache import TurnoverCache
 from ashboard.models import (
@@ -73,6 +75,8 @@ from ashboard.sources.unusual import EventWindow, latest_event_time, read_stock_
 log = logging.getLogger("uvicorn.error")
 
 DISTRIBUTION_LIMIT = 6_400
+DISTRIBUTION_PAGE = 80
+DISTRIBUTION_WORKERS = 4
 
 
 def _finite(value: float | None) -> float | None:
@@ -360,22 +364,32 @@ class EltdxSource:
         return update
 
     def read_distribution(self) -> BreadthDistribution:
-        with MacClient(timeout=3) as mac:
-            quotes = mac.get_stock_quotes_list(
-                Category.A,
-                count=DISTRIBUTION_LIMIT,
-                sort_type=SortType.CODE,
-                sort_order=SortOrder.ASC,
-                fields=[
-                    FieldBit.PRE_CLOSE,
-                    FieldBit.CLOSE,
-                    FieldBit.VOL,
-                    FieldBit.OPEN_AMOUNT,
-                ],
-            )
+        quotes: list[CategoryQuoteRecord] = []
+        with (
+            one_off_client(pool_size=DISTRIBUTION_WORKERS) as client,
+            ThreadPoolExecutor(DISTRIBUTION_WORKERS) as pool,
+        ):
+            # Last and previous close share a scale, so skip loading price decimals.
+            assert client.transport is not None
+            api = QuoteApi(client.transport)
+
+            def page(start: int) -> tuple[CategoryQuoteRecord, ...]:
+                return api.list_by_category(
+                    "沪深A股", sort_by="代码", ascending=True,
+                    start=start, count=DISTRIBUTION_PAGE,
+                ).records
+
+            starts = range(0, DISTRIBUTION_LIMIT, DISTRIBUTION_PAGE)
+            for rows in pool.map(page, starts):
+                # Beyond the last page TDX can repeat one placeholder 80 times.
+                if len(rows) > 1 and rows[0].full_code == rows[-1].full_code:
+                    break
+                quotes.extend(rows)
+                if len(rows) < DISTRIBUTION_PAGE:
+                    break
         now = datetime.now(SHANGHAI)
         feed = market_feed(now, now)
-        markets = {row.market for row in quotes}
+        markets = {row.market_id for row in quotes}
         if (
             not markets.issuperset(MAINLAND_MARKETS)
             or len(quotes) >= DISTRIBUTION_LIMIT
