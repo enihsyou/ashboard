@@ -1,16 +1,20 @@
+import asyncio
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import call, patch
 
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
 
 from ashboard.api.stocks import stock_candles
+from ashboard.schedule import SHANGHAI
+from ashboard.sources.clients import MarketPools
+from ashboard.sources.stock_series import StockSeriesPool
 
 
-class StockCandleTests(unittest.TestCase):
-    def test_daily_prices_and_volume(self):
+class StockCandleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_daily_prices_and_volume(self):
         bar = SimpleNamespace(
             time=datetime(2026, 12, 11, 11, 30),
             open=10,
@@ -24,7 +28,7 @@ class StockCandleTests(unittest.TestCase):
             client = connect.return_value
             client.bars.get.return_value.bars = (bar,)
             response = Response()
-            rows = stock_candles("sh600000", response)
+            rows = await stock_candles("sh600000", response)
             client.bars.get.assert_called_once_with("sh600000", period="day", count=143)
             client.close.assert_called_once()
         self.assertEqual(rows[0].date, bar.time.date())
@@ -32,17 +36,64 @@ class StockCandleTests(unittest.TestCase):
         self.assertEqual(rows[0].amount, 123456)
         self.assertEqual(rows[0].volume_lots, 112.23)
 
-    def test_etf_daily_prices(self):
+    async def test_shared_reads_refresh_tail_then_reload_next_day(self):
+        pool = StockSeriesPool(MarketPools())
+        now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+
+        def bar(days: int, price: float):
+            return SimpleNamespace(
+                time=now + timedelta(days=days),
+                open=10,
+                high=price,
+                low=9,
+                close=price,
+                amount=100,
+                volume_lots=10,
+            )
+
+        with (
+            patch.object(TdxClient, "from_hosts") as connect,
+            patch("ashboard.sources.stock_series.datetime") as clock,
+        ):
+            clock.now.return_value = now
+            entry = pool.get("sh510300")
+            get = connect.return_value.bars.get
+            get.return_value.bars = [bar(-2, 10), bar(-1, 11), bar(0, 12)]
+            first, second = await asyncio.gather(
+                entry.candles(), pool.get("sh510300").candles()
+            )
+            self.assertIs(first, second)
+            self.assertIs(first, await entry.candles())
+            clock.now.return_value = now + timedelta(seconds=30)
+            get.return_value.bars = [bar(-1, 11), bar(0, 13)]
+            refreshed = await entry.candles()
+            assert refreshed and first
+            self.assertEqual([row.close for row in refreshed], [10, 11, 13])
+            self.assertEqual(first[-1].close, 12)
+            clock.now.return_value = now + timedelta(days=3)
+            get.return_value.bars = [bar(3, 14)]
+            latest = await pool.get("sh510300").candles()
+            assert latest
+            self.assertEqual([row.close for row in latest], [14])
+            self.assertEqual(
+                get.call_args_list,
+                [
+                    call("sh510300", period="day", count=count)
+                    for count in (143, 2, 143)
+                ],
+            )
+
+    async def test_etf_daily_prices(self):
         with patch.object(TdxClient, "from_hosts") as connect:
             client = connect.return_value
             client.bars.get.return_value.bars = ()
             with self.assertRaises(HTTPException):
-                stock_candles("sh510300", Response())
+                await stock_candles("sh510300", Response())
             client.bars.get.assert_called_once_with("sh510300", period="day", count=143)
 
-    def test_invalid_symbol_never_reaches_market(self):
+    async def test_invalid_symbol_never_reaches_market(self):
         with patch.object(TdxClient, "from_hosts") as connect:
             with self.assertRaises(HTTPException) as error:
-                stock_candles("bj920802", Response())
+                await stock_candles("bj920802", Response())
             self.assertEqual(error.exception.status_code, 404)
             connect.assert_not_called()

@@ -5,17 +5,15 @@ from contextlib import aclosing
 from datetime import date, datetime
 from itertools import islice
 from re import fullmatch
-from typing import Annotated, cast
+from typing import Annotated
 
 from eltdx.exceptions import EltdxError
-from eltdx.models.kline import KlineSeries
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from ashboard.api.shared import available, market, require_session, source, upstream
+from ashboard.api.shared import available, market, require_session, source
 from ashboard.models import PriceIntraday, Quote, StockCandle
 from ashboard.schedule import SHANGHAI, market_schedule
-from ashboard.sources.clients import market_pools
 
 router = APIRouter(prefix="/api")
 stock_list_lock = asyncio.Lock()
@@ -61,28 +59,13 @@ def require_symbol(symbol: str, pattern: str) -> None:
 
 
 @router.get("/stocks/{symbol}/candles")
-def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
+async def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
     require_symbol(symbol, QUOTE_SYMBOL)
-    with upstream(), market_pools.tdx.borrow() as client:
-        # The first of 120 displayed sessions needs 23 earlier closes for BBI.
-        series = cast(
-            KlineSeries, client.bars.get(symbol, period="day", count=120 + 23)
-        )
-    if not series.bars:
+    rows = available(await source.stocks.get(symbol).candles())
+    if not rows:
         raise HTTPException(status_code=404)
-    response.headers["Cache-Control"] = "private, max-age=30"
-    return [
-        StockCandle(
-            date=bar.time.date(),
-            open=bar.open,
-            high=bar.high,
-            low=bar.low,
-            close=bar.close,
-            volume_lots=bar.volume_lots,
-            amount=bar.amount,
-        )
-        for bar in series.bars
-    ]
+    response.headers["Cache-Control"] = "no-store"
+    return rows
 
 
 StockSymbols = Annotated[
@@ -129,7 +112,7 @@ async def stock_chart(
 ) -> PriceIntraday:
     require_symbol(symbol, QUOTE_SYMBOL)
     require_session(trade_date)
-    points = available(await source.read_anomaly_chart(trade_date, symbol))
+    points = available(await source.stocks.get(symbol).minutes(trade_date))
     response.headers["Cache-Control"] = "no-store"
     quote = market.snapshot.stock_quotes.get(symbol)
     return PriceIntraday(

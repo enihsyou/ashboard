@@ -27,7 +27,6 @@ from ashboard.models import (
     Funding,
     IndexFunding,
     MarketUpdate,
-    PricePoint,
     Quote,
     TurnoverPoint,
 )
@@ -38,7 +37,6 @@ from ashboard.schedule import (
     market_schedule,
 )
 from ashboard.service import Collector
-from ashboard.sources.anomaly_charts import AnomalyCharts
 from ashboard.sources.anomaly_quotes import (
     EXCHANGES,
     anomaly_stock_names,
@@ -58,6 +56,7 @@ from ashboard.sources.quotes import (
     index_code,
 )
 from ashboard.sources.rankings import ranking
+from ashboard.sources.stock_series import StockSeriesPool
 from ashboard.sources.totals import (
     BREADTH_INDEXES,
     LIMIT_INDEXES,
@@ -94,7 +93,7 @@ class EltdxSource:
         self._apac_quotes: dict[str, Quote] = {}
         self.events = EventWindow()
         self._minute_bars = MinuteBars()
-        self._anomaly_charts = AnomalyCharts()
+        self.stocks = StockSeriesPool(self.pools)
 
     def collectors(self) -> dict[str, Collector]:
         def session_update(
@@ -474,11 +473,6 @@ class EltdxSource:
         with self.pools.tdx.borrow() as client:
             quotes = stock_quotes(client, anomaly_stock_names(page), feed)
         return AnomalyPage(**dict(page), stock_quotes=quotes)
-
-    async def read_anomaly_chart(
-        self, trade_date: date, symbol: str
-    ) -> list[PricePoint] | None:
-        return await self._anomaly_charts.read(trade_date, symbol)
 
     def _funding(self) -> MarketUpdate | None:
         trade_date, _ = self._history.session_dates()

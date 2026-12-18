@@ -141,26 +141,26 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         source = EltdxSource()
         self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
         with patch(
-            "ashboard.sources.anomaly_charts.monotonic", side_effect=[0, 3, 3, 5.99]
+            "ashboard.sources.stock_series.monotonic", side_effect=[0, 3, 3, 5.99]
         ):
-            first = await source.read_anomaly_chart(stamp.date(), "sh600519")
+            first = await source.stocks.get("sh600519").minutes(stamp.date())
             assert first is not None
             self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(client.calls, [("sh600519", 240)])
             client.rows[-1] = SimpleNamespace(
                 time=stamp + timedelta(minutes=1), high=3, low=2, close=3
             )
-            refreshed = await source.read_anomaly_chart(stamp.date(), "sh600519")
+            refreshed = await source.stocks.get("sh600519").minutes(stamp.date())
             assert refreshed is not None
             self.assertEqual([point.price for point in refreshed], [1, 3])
             self.assertEqual(refreshed[0].opening_price, 0.9)
             self.assertIs(
-                await source.read_anomaly_chart(stamp.date(), "sh600519"), refreshed
+                await source.stocks.get("sh600519").minutes(stamp.date()), refreshed
             )
             self.assertEqual(len(client.calls), 2)
 
-        prior = await source.read_anomaly_chart(
-            stamp.date() - timedelta(days=1), "sh600519"
+        prior = await source.stocks.get("sh600519").minutes(
+            stamp.date() - timedelta(days=1)
         )
         assert prior is not None
         self.assertEqual([point.price for point in prior], [90])
