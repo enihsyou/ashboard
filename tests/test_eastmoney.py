@@ -75,7 +75,10 @@ class EastmoneyTests(TestCase):
             code="HSTECH", trends=["2026-12-14 09:31,101,102,103,100,5,18234.00,0"]
         )
         source = EltdxSource()
-        with patch.object(eastmoney, "get_json", return_value=data) as fetch:
+        with (
+            patch.object(eastmoney, "get_json", return_value=data) as fetch,
+            patch.object(source.pools.external, "borrow") as borrow,
+        ):
             quote = source._hong_kong().hong_kong
         assert quote is not MISSING
         self.assertIn("secid=124.HSTECH", fetch.call_args.args[0])
@@ -84,7 +87,7 @@ class EastmoneyTests(TestCase):
         )
         self.assertEqual(quote.points[0].amount, 18234)
         self.assertEqual(quote.feed.scope, "东方财富")
-        self.assertFalse(source._external)
+        borrow.assert_not_called()
 
     def test_second_route_succeeds_after_connection_error(self):
         with patch.object(

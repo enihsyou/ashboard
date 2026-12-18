@@ -97,7 +97,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
                 self.release.set()
 
         self.assertTrue(self.started.empty())
-        self.assertEqual(len(self.clients), 5)
+        self.assertEqual(len(self.clients), 2)
         self.assertTrue(all(client.closed for client in self.clients))
 
     async def test_cancelling_one_request_keeps_shared_stock_fetch(self):

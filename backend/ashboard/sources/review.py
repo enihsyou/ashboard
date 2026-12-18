@@ -1,9 +1,8 @@
 from collections.abc import Sequence
-from contextlib import closing
 from datetime import date, datetime
 from typing import cast
 
-from eltdx import MacClient, TdxClient
+from eltdx import TdxClient
 from eltdx.models import TradePage
 from eltdx.models.kline import KlineBar, KlineSeries
 
@@ -20,7 +19,7 @@ from ashboard.models import (
     Turnover,
 )
 from ashboard.schedule import MAINLAND, SHANGHAI
-from ashboard.sources.clients import one_off_client, request, tdx_client
+from ashboard.sources.clients import market_pools, request
 from ashboard.sources.minute_bars import minute_label, minute_price_point
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
@@ -51,7 +50,7 @@ def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
 
 
 def candles() -> list[Candle]:
-    with tdx_client() as client:
+    with market_pools.tdx.borrow() as client:
         series = cast(
             KlineSeries,
             client.bars.get(SHANGHAI_INDEX, kind="index", period="day", count=DAYS + 1),
@@ -105,7 +104,7 @@ def enrich_indexes(day: date, quotes: list[Quote]) -> None:
         else {}
     )
     # Connect lazily so a cached session needs no extra network requests.
-    with closing(MacClient(timeout=3)) as mac, one_off_client() as client:
+    with market_pools.mac.borrow() as mac, market_pools.tdx.borrow() as client:
         for quote in quotes:
             symbol, points = quote.symbol, quote.points
             previous = saved.get(symbol, {})
@@ -136,7 +135,7 @@ def enrich_indexes(day: date, quotes: list[Quote]) -> None:
 
 def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
     symbols = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
-    with tdx_client() as client:
+    with market_pools.tdx.borrow() as client:
         daily = cast(
             dict[str, KlineSeries],
             client.bars.get(

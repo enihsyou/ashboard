@@ -7,7 +7,7 @@ from eltdx.models.kline import KlineSeries
 
 from ashboard.models import PricePoint
 from ashboard.schedule import SHANGHAI
-from ashboard.sources.clients import one_off_client, request
+from ashboard.sources.clients import market_pools, request
 from ashboard.sources.minute_bars import (
     minute_bar_count,
     minute_price_point,
@@ -73,7 +73,7 @@ class AnomalyCharts:
 
     @staticmethod
     def _read_bars(symbol: str, count: int) -> KlineSeries | None:
-        with one_off_client(pool_size=1) as client:
+        with market_pools.tdx.borrow() as client:
             return request(
                 "anomaly minute bars",
                 lambda: cast(

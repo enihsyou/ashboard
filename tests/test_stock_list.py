@@ -52,7 +52,6 @@ class StockListTests(unittest.TestCase):
             source.read_stock_list(), [{"symbol": "sz000001", "name": "平安银行"}]
         )
         self.assertTrue(client.closed)
-        self.assertNotIn("stock list", source._mainland)
 
     def test_endpoint_loads_once_and_retries_failure(self):
         saved = dashboard.stock_list

@@ -98,7 +98,6 @@ class ReviewTests(unittest.TestCase):
 
         connect = self.enterContext(patch("eltdx.TdxClient.from_hosts"))
         client = connect.return_value
-        client.__enter__.return_value = client
         client.bars.get.side_effect = get
         self.trades = client.trades.all_history
         self.trades.return_value = SimpleNamespace(trading_date=monday, ticks=[])

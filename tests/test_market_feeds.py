@@ -22,6 +22,7 @@ from ashboard.models import (
     Quote,
 )
 from ashboard.service import Collector, MarketService, apply_update
+from ashboard.sources.clients import ClientPool
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.quotes import domestic_charts, hang_seng_tech
@@ -38,21 +39,33 @@ NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
 
 
 class MarketFeedTests(unittest.TestCase):
-    def test_release_closes_only_the_named_feed_across_transports(self):
+    def test_shared_transport_survives_until_the_last_borrower_returns(self):
         source = EltdxSource()
-        mainland, mac, external = Mock(), Mock(), Mock()
-        source._mainland["index charts"] = mainland
-        source._mac["index charts"] = mac
-        source._external["Hong Kong"] = external
-        source.release_client("index charts")
-        mainland.close.assert_called_once()
-        mac.close.assert_called_once()
-        external.close.assert_not_called()
-        self.assertFalse(source._mainland)
-        self.assertFalse(source._mac)
-        source.release_client("Hong Kong")
-        external.close.assert_called_once()
-        self.assertFalse(source._external)
+        with patch.object(TdxClient, "from_hosts") as factory:
+            with source.pools.tdx.borrow("index charts") as first:
+                with source.pools.tdx.borrow("breadth counts") as second:
+                    self.assertIs(first, second)
+            factory.assert_called_once_with(timeout=3, pool_size=6, probe_hosts=False)
+            source.release_client("index charts")
+            with source.pools.tdx.borrow() as distribution:
+                self.assertIs(distribution, first)
+                source.release_client("breadth counts")
+                factory.return_value.close.assert_not_called()
+            factory.return_value.close.assert_called_once()
+
+    def test_mac_borrowers_are_exclusive_and_reuse_idle_clients(self):
+        source = EltdxSource()
+        first, second = Mock(), Mock()
+        with patch("ashboard.sources.clients.MacClient", side_effect=[first, second]):
+            with source.pools.mac.borrow("rankings") as ranking:
+                with source.pools.mac.borrow("index charts") as chart:
+                    self.assertIsNot(ranking, chart)
+                with source.pools.mac.borrow() as history:
+                    self.assertIs(history, chart)
+                source.close()
+                second.close.assert_called_once()
+                first.close.assert_not_called()
+            first.close.assert_called_once()
 
     def test_undated_feeds_publish_only_for_the_current_session(self):
         source = EltdxSource()
@@ -95,7 +108,7 @@ class MarketFeedTests(unittest.TestCase):
         client = SimpleNamespace(
             quotes=SimpleNamespace(get_snapshots=lambda *_a, **_kw: rows)
         )
-        source._mainland["index quotes"] = cast(TdxClient, client)
+        source.pools.tdx = ClientPool(lambda: cast(TdxClient, client))
         with patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock:
             clock.now.return_value = NOW.replace(hour=9, minute=15)
             collectors = source.collectors()
@@ -119,7 +132,7 @@ class MarketFeedTests(unittest.TestCase):
         for bars, status in ((None, "unavailable"), ([], "closed")):
             with self.subTest(bars=bars):
                 source = EltdxSource()
-                source._mainland["market history"] = cast(TdxClient, object())
+                source.pools.tdx = ClientPool(lambda: cast(TdxClient, object()))
                 with (
                     patch.object(source._minute_bars, "read", return_value=bars),
                     patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
@@ -136,9 +149,8 @@ class MarketFeedTests(unittest.TestCase):
     def test_failed_history_refresh_preserves_session_for_dependent_feeds(self):
         source = EltdxSource()
         client = Mock()
-        source._mainland["market history"] = client
-        source._mainland["anomalies"] = cast(TdxClient, object())
-        source._mac["anomalies"] = cast(MacClient, object())
+        source.pools.tdx = ClientPool(lambda: client)
+        source.pools.mac = ClientPool(lambda: cast(MacClient, object()))
         bar = SimpleNamespace(time=NOW, up_count=1, down_count=2, amount=100.0)
         with (
             patch.object(source._minute_bars, "read", side_effect=[[bar], None]),
@@ -186,8 +198,8 @@ class MarketFeedTests(unittest.TestCase):
         source = EltdxSource()
         source._history.loaded.set()
         source._history.dates = (NOW.date(), None)
-        source._mainland["anomalies"] = Mock()
-        source._mac["anomalies"] = Mock()
+        source.pools.tdx = ClientPool(lambda: Mock())
+        source.pools.mac = ClientPool[MacClient](lambda: Mock(), limit=4)
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
             patch.object(source.events, "read") as events,
@@ -266,7 +278,7 @@ class MarketFeedTests(unittest.TestCase):
             for key, up, down in zip(LIMIT_INDEXES, [41, 5, 1], [20, 1, 1])
         )
         client = SimpleNamespace(quotes=SimpleNamespace(legacy=lambda codes: rows))
-        source._mainland["breadth counts"] = cast(TdxClient, client)
+        source.pools.tdx = ClientPool(lambda: cast(TdxClient, client))
         result = source._breadth_counts()
         assert result is not None and result.breadth_counts is not MISSING
         counts = result.breadth_counts
@@ -372,7 +384,7 @@ class MarketFeedTests(unittest.TestCase):
         )
         mac = SimpleNamespace(get_tick_chart=lambda *_args, **_kwargs: None)
         source = EltdxSource()
-        source._mainland["index quotes"] = cast(TdxClient, client)
+        source.pools.tdx = ClientPool(lambda: cast(TdxClient, client))
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
         ):
@@ -408,7 +420,7 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
             for i in range(80)
         ]
         with (
-            patch("ashboard.sources.eltdx.one_off_client"),
+            patch.object(TdxClient, "from_hosts"),
             patch("ashboard.sources.eltdx.QuoteApi") as api,
         ):
             api.return_value.list_by_category.side_effect = (
@@ -457,8 +469,8 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             minutes=SimpleNamespace(today=lambda _symbol: None),
         )
         mac = SimpleNamespace(get_tick_chart=lambda *_a, **_kw: None)
-        source._mainland["index charts"] = cast(TdxClient, mainland)
-        source._mac["index charts"] = cast(MacClient, mac)
+        source.pools.tdx = ClientPool(lambda: cast(TdxClient, mainland))
+        source.pools.mac = ClientPool(lambda: cast(MacClient, mac))
         await market._publish(
             MarketUpdate(trade_date=NOW.date().isoformat(), phase="preopen")
         )
@@ -504,7 +516,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         bars = [friday]
         client = Mock()
         client.minutes.today.return_value = {}
-        source._mainland["market history"] = client
+        source.pools.tdx = ClientPool(lambda: client)
         chart = Quote(
             symbol="sh000001",
             name="上证",
@@ -688,7 +700,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             stop = asyncio.Event()
             with (
                 patch("ashboard.service.datetime", wraps=datetime) as clock,
-                patch("ashboard.sources.eltdx.MacClient") as mac,
+                patch("ashboard.sources.clients.MacClient") as mac,
                 patch("eltdx.TdxClient.from_hosts") as factory,
             ):
                 clock.now.return_value = opening - timedelta(seconds=30)
@@ -697,11 +709,10 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     wait.close()
                     self.assertEqual(timeout, 30)
                     self.assertEqual(service.revision, 0)
-                    for client, used in ((factory, use_tdx), (mac, use_mac)):
-                        self.assertEqual(
-                            client.return_value.connect.call_count, int(used)
-                        )
-                        client.return_value.close.assert_not_called()
+                    self.assertEqual(factory.return_value.connect.call_count, int(use_tdx))
+                    self.assertEqual(mac.return_value.ensure_connected.call_count, int(use_mac))
+                    factory.return_value.close.assert_not_called()
+                    mac.return_value.close.assert_not_called()
                     clock.now.return_value = opening
 
                 def read():

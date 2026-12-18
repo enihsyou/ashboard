@@ -12,7 +12,7 @@ class HongKongRetryTests(unittest.TestCase):
         source = EltdxSource()
         client = Mock()
         client.get_instrument_quote.side_effect = TimeoutError("timed out")
-        source._external["Hong Kong"] = client
+        self.enterContext(patch("ashboard.sources.clients.ExTdxClient", return_value=client))
         collector = source.collectors()["Hong Kong"]
         self.enterContext(
             patch("ashboard.sources.eastmoney.read_trends", return_value=None)
@@ -24,7 +24,6 @@ class HongKongRetryTests(unittest.TestCase):
         assert update.hong_kong is not MISSING
         self.assertEqual(update.hong_kong.symbol, "HZ5017")
         client.close.assert_called_once()
-        self.assertNotIn("Hong Kong", source._external)
         schedule = _CollectionSchedule("Hong Kong", collector.interval)
         with patch("ashboard.service.market_schedule", return_value=(False, 3600)):
             self.assertEqual(

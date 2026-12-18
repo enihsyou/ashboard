@@ -120,7 +120,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
             patch.object(TdxClient, "from_hosts") as factory,
             self.assertLogs("ashboard.sources.clients"),
         ):
-            snapshots = factory.return_value.__enter__.return_value.quotes.get_snapshots
+            snapshots = factory.return_value.quotes.get_snapshots
             snapshots.side_effect = [TimeoutError(), [row]]
             quotes = EltdxSource().read_stock_quotes(symbols)
         self.assertEqual(

@@ -10,7 +10,7 @@ from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.models import EtfDay, EtfMinute
 from ashboard.schedule import SHANGHAI
-from ashboard.sources.clients import one_off_client
+from ashboard.sources.clients import market_pools
 from ashboard.sources.review import DAYS, MINUTES
 
 HISTORY = 20
@@ -26,7 +26,7 @@ def catalog() -> dict[str, str]:
     today = datetime.now(SHANGHAI).date()
     with _lock:
         if _catalog_date != today:
-            with one_off_client() as client:
+            with market_pools.tdx.borrow() as client:
                 names = {
                     row.full_code: row.name
                     for market in ("sh", "sz")
@@ -148,7 +148,7 @@ def load(
     if not cold and not warm:
         return result
 
-    with one_off_client() as client:
+    with market_pools.tdx.borrow() as client:
         offset = _historical_offset(client, day) if historical else 0
         if offset is None:
             return {}

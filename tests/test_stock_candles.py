@@ -21,12 +21,12 @@ class StockCandleTests(unittest.TestCase):
             volume_lots=112.23,
         )
         with patch.object(TdxClient, "from_hosts") as connect:
-            client = connect.return_value.__enter__.return_value
+            client = connect.return_value
             client.bars.get.return_value.bars = (bar,)
             response = Response()
             rows = stock_candles("sh600000", response)
             client.bars.get.assert_called_once_with("sh600000", period="day", count=143)
-            connect.return_value.__exit__.assert_called_once()
+            client.close.assert_called_once()
         self.assertEqual(rows[0].date, bar.time.date())
         self.assertEqual(rows[0].close, 11)
         self.assertEqual(rows[0].amount, 123456)
@@ -34,7 +34,7 @@ class StockCandleTests(unittest.TestCase):
 
     def test_etf_daily_prices(self):
         with patch.object(TdxClient, "from_hosts") as connect:
-            client = connect.return_value.__enter__.return_value
+            client = connect.return_value
             client.bars.get.return_value.bars = ()
             with self.assertRaises(HTTPException):
                 stock_candles("sh510300", Response())

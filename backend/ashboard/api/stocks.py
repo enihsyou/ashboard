@@ -15,7 +15,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from ashboard.api.shared import available, market, require_session, source, upstream
 from ashboard.models import PriceIntraday, Quote, StockCandle
 from ashboard.schedule import SHANGHAI, market_schedule
-from ashboard.sources.clients import tdx_client
+from ashboard.sources.clients import market_pools
 
 router = APIRouter(prefix="/api")
 stock_list_lock = asyncio.Lock()
@@ -63,7 +63,7 @@ def require_symbol(symbol: str, pattern: str) -> None:
 @router.get("/stocks/{symbol}/candles")
 def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
     require_symbol(symbol, QUOTE_SYMBOL)
-    with upstream(), tdx_client() as client:
+    with upstream(), market_pools.tdx.borrow() as client:
         # The first of 120 displayed sessions needs 23 earlier closes for BBI.
         series = cast(
             KlineSeries, client.bars.get(symbol, period="day", count=120 + 23)
