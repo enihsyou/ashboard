@@ -37,6 +37,7 @@ jobs:
             echo "::error::Expected a stable SemVer tag, got $RELEASE_TAG"
             exit 1
           fi
+          python3 scripts/check_version.py "$RELEASE_TAG"
           awk -v heading="## ${RELEASE_TAG#v}" '
             $0 == heading { section = 1; next }
             section && /^## / { exit }
