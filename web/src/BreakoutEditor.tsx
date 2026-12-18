@@ -105,7 +105,7 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
     {today && current != null && preview != null ? <div className="alert-plot breakout-plot">
       <div className="breakout-caption"><strong>{market ? '今日分时' : '日 K'}</strong><small>{today.date}</small>
         <small>{market ? unit : `近 ${candles.length} 个交易日 · ${unit}`}</small></div>
-      <BreakoutChart {...{ candles, lines, decimals, preview, current, setCursorPrice, factor, minutes }} />
+      <BreakoutChart {...{ candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes }} />
     </div> : <div role="status">
       {market ? '暂无分时数据' : data === undefined ? '加载中…' : <>日 K 暂不可用 <button onClick={retry}>重试</button></>}
     </div>}
@@ -123,11 +123,11 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
 
 type BreakoutLines = Map<number, { label: string; color: string; origin: number }>
 
-function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPrice, factor, minutes }: {
+function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes }: {
   candles: StockCandle[]
   lines: BreakoutLines
   decimals: number
-  preview: number
+  cursorPrice?: number
   current: number
   factor: number
   minutes?: Props['intraday']
@@ -153,14 +153,13 @@ function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPr
     if (offset >= 0 && offset <= priceHeight) setCursorPrice(Number(scale.price(offset)) * factor)
   }
   const marks = [...lines].map(([price, line]) => ({ ...line, price, cy: y(price) }))
-  marks.push({ price: current, label: '现', color: 'var(--accent)', origin: -1, cy: y(current) })
   marks.sort((a, b) => b.price - a.price)
   // Fan out labels near equal prices without moving their actual trigger lines.
   let edge = -10
   for (const mark of marks) edge = mark.cy = Math.max(edge + 17, mark.cy)
   edge = priceHeight + 10
   for (let i = marks.length - 1; i >= 0; i--) edge = marks[i]!.cy = Math.min(edge - 17, marks[i]!.cy)
-  const cursor = y(preview)
+  const cursor = cursorPrice == null ? undefined : y(cursorPrice)
   return <div ref={ref} className="breakout-chart">
     {width > 0 && <svg width="100%" height="238" role="img" aria-label={minutes ? '今日分时与日内高低点' : '日 K 与突破价'} onPointerMove={move} onPointerDown={move}>
       {[0.08, 0.36, 0.64, 0.92].map(fraction => {
@@ -173,7 +172,6 @@ function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPr
       {minutes && <>
         <polyline points={minutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
           stroke="var(--accent)" strokeWidth="1.5" fill="none" />
-        <circle cx={x(minutes.length - 1)} cy={y(current)} r="2.4" fill="var(--accent)" />
         <text x={left} y="232">09:30</text>
         <text x={(left + right) / 2} y="232" textAnchor="middle">11:30</text>
         <text x={right} y="232" textAnchor="end">15:00</text>
@@ -190,21 +188,22 @@ function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPr
             <text y="232" textAnchor="middle">{date.slice(5).replace('-', '/')}</text>}
         </g>
       })}
+      {!minutes && <line x1={left} x2={right} y1={y(current)} y2={y(current)} stroke="var(--accent)" strokeDasharray="4 3" />}
       {marks.map(({ price, label, origin, color, cy }) => {
         const py = y(price)
-        const start = origin < 0 ? left : x(origin)
+        const start = x(origin)
         return <g key={label} color={color}>
-          {origin >= 0 && <circle cx={start} cy={py} r="2.4" fill={color} />}
+          <circle cx={start} cy={py} r="2.4" fill={color} />
           <line x1={start} x2={right + 3} y1={py} y2={py} stroke={color} strokeDasharray="4 3" />
           <line x1={right + 3} x2={right + 10} y1={py} y2={cy} stroke={color} />
           <text x={right + 12} y={cy + 4}>{label}</text>
           <text x={width} y={cy + 4} textAnchor="end">{format(price)}</text>
         </g>
       })}
-      {cursor >= 0 && cursor <= priceHeight && <g>
+      {cursorPrice != null && cursor != null && cursor >= 0 && cursor <= priceHeight && <g>
         <line x1={left} x2={right} y1={cursor} y2={cursor} stroke="var(--ink)" strokeDasharray="2 2" />
         <rect width={left + 2} y={cursor - 8} height="16" rx="3" fill="var(--ink)" />
-        <text x={left - 3} y={cursor + 4} textAnchor="end" color="var(--surface)">{format(preview)}</text>
+        <text x={left - 3} y={cursor + 4} textAnchor="end" color="var(--surface)">{format(cursorPrice)}</text>
       </g>}
     </svg>}
   </div>
