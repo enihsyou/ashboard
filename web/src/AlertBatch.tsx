@@ -29,16 +29,11 @@ export function AlertBatch({ rules, watchlist, anomalies, onChange, onClose }: P
     <table className="alert-batch">
       <thead><tr>
         <th scope="col">{toggle('全部报警', all, '全部')}</th>
-        {visible.map(({ kind, label }) => <th scope="col" key={kind}>
-          {toggle('全部' + label, all.filter(cell => cell.kind === kind), label)}
-        </th>)}
+        {visible.map(({ kind, label }) => <th scope="col" key={kind}>{label}</th>)}
       </tr></thead>
       {groups.map(({ title, rows }) => <tbody key={title}>
         <tr className="batch-group">
-          <th scope="rowgroup">{toggle(title + '全部报警', rows.flatMap(row => row.cells), title)}</th>
-          {visible.map(({ kind, label }) => <td key={kind}>
-            {toggle(title + '全部' + label, rows.flatMap(row => row.cells.filter(cell => cell.kind === kind)))}
-          </td>)}
+          <th scope="rowgroup" colSpan={visible.length + 1}>{title}</th>
         </tr>
         {rows.map(({ symbol, name, cells }) => <tr key={symbol}>
           <th scope="row">{name}</th>

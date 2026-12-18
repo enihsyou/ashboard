@@ -408,14 +408,11 @@
 .alert-batch label { display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .alert-batch thead label { flex-direction: column; gap: 6px; padding-block: 6px 10px; }
 .alert-batch .batch-group > * { border-top: 1px solid var(--rule); background: var(--surface-alt); }
-.alert-batch .batch-group label { min-height: 40px; }
-.alert-batch .batch-group input { display: block; margin: auto; }
-.alert-batch .batch-group label input { margin: 0; }
+.alert-batch .batch-group th { height: 40px; text-align: left; padding-inline: 8px; }
 .alert-batch th[scope='row'] { font-weight: 400; text-align: left; overflow-wrap: anywhere; padding-inline: 8px; }
 .alert-batch tbody tr:not(.batch-group) label { min-height: 36px; }
 .alert-batch td input:not(.app-switch) { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 440px) {
   .alert-batch thead { top: 53px; }
-  .alert-batch .batch-group label { gap: 4px; }
   .alert-batch tbody tr:not(.batch-group) label { min-height: 42px; }
 }
