@@ -480,15 +480,25 @@ test('continuous index lows can alert every trading minute without a rebound', (
 
 test('breadth sides track independent records and do not replay earlier breaks', () => {
   const engine = new AlertEngine()
-  const rules = [{ ...highRule, symbol: 'up' }, { ...highRule, id: 'low', kind: 'newLow', symbol: 'down' }]
+  const rules = [
+    { ...highRule, id: 'up-high', symbol: 'up' },
+    { ...highRule, id: 'up-low', kind: 'newLow', symbol: 'up' },
+    { ...highRule, id: 'down-high', symbol: 'down' },
+    { ...highRule, id: 'down-low', kind: 'newLow', symbol: 'down' },
+  ]
   const evaluate = (at, up, down) => engine.evaluate(rules, [], {
     ...snapshot(at), breadth: { up, down, feed: { status: 'live', as_of: iso(at) },
       points: [{ time: '09:45', up: 3000, down: 2000 }, { time: '09:50', up: 2800, down: 2200 }] },
   }, [])
   assert.deepEqual(evaluate(0, 2900, 2100), [])
-  assert.equal(evaluate(1, 3001, 2000)[0].name, '上涨家数')
-  assert.equal(evaluate(2, 3002, 1999)[0].speech, '下跌家数，创日内新低！')
+  const alerts = (at, up, down) => evaluate(at, up, down).map(({ speech, direction }) => [speech, direction])
+  assert.deepEqual(alerts(1, 3001, 2000), [['上涨家数，创日内新高！', 'up']])
+  assert.deepEqual(alerts(2, 3002, 1999), [['下跌家数，创日内新低！', 'up']])
   assert.deepEqual(evaluate(3, 3003, 1998), [])
+  assert.deepEqual(alerts(4, 2799, 2201), [
+    ['上涨家数，创日内新低！', 'down'],
+    ['下跌家数，创日内新高！', 'down'],
+  ])
 })
 
 test('stock and ETF highs use minute highs, survive lunch and exclude the recess', () => {

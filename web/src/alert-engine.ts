@@ -303,7 +303,9 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   const event = high ? '创日内新高' : '创日内新低'
   const value = rule.symbol === '*' ? (current / 1e8).toFixed(2) + ' 亿'
     : rule.symbol === 'up' || rule.symbol === 'down' ? current + ' 家' : String(current)
-  return { at, notice: { name, stockSymbol, direction: high ? 'up' : 'down',
+  // More declining stocks means weaker breadth.
+  const direction = high !== (rule.symbol === 'down') ? 'up' : 'down'
+  return { at, notice: { name, stockSymbol, direction,
     event: event + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + event) } }
 }
 
