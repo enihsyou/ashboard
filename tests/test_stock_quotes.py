@@ -19,7 +19,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
     def test_quote_symbols_include_etfs(
         self,
     ):
-        symbols = "sh600000,sh510300,sz159915,sz158001"
+        symbols = "sh600000,sh510300,sh551580,sz159915,sz158001"
         adapter = TypeAdapter(dashboard.StockSymbols)
         self.assertEqual(adapter.validate_python(symbols), symbols)
         with self.assertRaises(ValidationError):

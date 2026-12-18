@@ -52,7 +52,7 @@ async def stocks(
 
 
 STOCK_SYMBOL = r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4})"
-QUOTE_SYMBOL = rf"(?:{STOCK_SYMBOL}|sh5[12368][0-9]{{4}}|sz15[89][0-9]{{3}})"
+QUOTE_SYMBOL = rf"(?:{STOCK_SYMBOL}|sh5[123568][0-9]{{4}}|sz15[89][0-9]{{3}})"
 
 
 def require_symbol(symbol: str, pattern: str) -> None:

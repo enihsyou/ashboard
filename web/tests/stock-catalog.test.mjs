@@ -55,7 +55,7 @@ test('watch categories follow numeric prefixes and ETF codes survive selection',
   for (const term of ['5', '51', 'SH588000', '15', 'sz159915']) assert.equal(watchCategory(term), 'ETF')
   for (const term of ['00', '30', '68', 'sh600000']) assert.equal(watchCategory(term), '证券')
   for (const term of ['', '1', '沪深300', '50ETF']) assert.equal(watchCategory(term), undefined)
-  for (const symbol of ['sh510300', 'sh588000', 'sz158001', 'sz159915']) {
+  for (const symbol of ['sh510300', 'sh551580', 'sh588000', 'sz158001', 'sz159915']) {
     const fund = { symbol, name: '示例ETF' }
     assert.ok(isEtfSymbol(symbol))
     assert.deepEqual(stockSuggestions([fund], [], symbol.slice(2)), [fund])

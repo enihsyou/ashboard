@@ -6,16 +6,19 @@ from threading import Lock
 from typing import cast
 
 from eltdx import TdxClient
+from eltdx.mac import Category, PresetField, SortOrder, SortType
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.models import EtfDay, EtfMinute
 from ashboard.schedule import SHANGHAI
 from ashboard.sources.clients import market_pools
 from ashboard.sources.review import DAYS, MINUTES
+from ashboard.sources.totals import MARKET_PREFIXES
 
 HISTORY = 20
 PAGE = 800
 _lock = Lock()
+_catalog_lock = Lock()
 _catalog: dict[str, str] = {}
 _catalog_date: date | None = None
 _cache: dict[tuple[date, str], tuple[datetime, EtfDay]] = {}
@@ -24,14 +27,21 @@ _cache: dict[tuple[date, str], tuple[datetime, EtfDay]] = {}
 def catalog() -> dict[str, str]:
     global _catalog, _catalog_date
     today = datetime.now(SHANGHAI).date()
-    with _lock:
+    with _catalog_lock:
         if _catalog_date != today:
-            with market_pools.tdx.borrow() as client:
-                names = {
-                    row.full_code: row.name
-                    for market in ("sh", "sz")
-                    for row in client.codes.etfs(market)
-                }
+            with market_pools.mac.borrow() as client:
+                rows = client.get_stock_quotes_list(
+                    Category.ETF,
+                    count=3000,
+                    sort_type=SortType.CODE,
+                    sort_order=SortOrder.ASC,
+                    fields=PresetField.NONE,
+                )
+            names = {
+                MARKET_PREFIXES[row.market] + row.code: row.name
+                for row in rows
+                if row.market in MARKET_PREFIXES
+            }
             if names:
                 _catalog, _catalog_date = names, today
         return _catalog

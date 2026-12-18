@@ -5,7 +5,7 @@ import { fetchJson } from './fetch-json.ts'
 export type WatchStock = { symbol: string; name: string; addedAt?: string }
 
 export function isEtfSymbol(symbol: string) {
-  return /^(?:sh5[12368]\d{4}|sz15[89]\d{3})$/.test(symbol)
+  return /^(?:sh5[123568]\d{4}|sz15[89]\d{3})$/.test(symbol)
 }
 
 export function watchCategory(query: string) {
