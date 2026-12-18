@@ -8,9 +8,14 @@ export function rulesAfterRemoval(rules: Rule[], target: WatchStock, deleteRules
   return rules.map(rule => rule.symbol === target.symbol ? { ...rule, stockName: target.name } : rule)
 }
 
+export function needsDaily(rule: Rule) {
+  return rule.periods?.some(period => period > 1)
+}
+
 export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
   const watched = new Set(watchlist.map(stock => stock.symbol))
   const symbols = new Set<string>()
+  const daily = new Set<string>()
   const history = new Map<string, Rule[]>()
   let indexes = false
   let funding = false
@@ -18,6 +23,7 @@ export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
   const active = rules.filter(rule => rule.kind === 'anomaly' || rule.enabled)
   for (const rule of active) {
     if (rule.kind === 'anomaly') continue
+    if (needsDaily(rule)) daily.add(rule.symbol)
     if (rule.symbol === 'up' || rule.symbol === 'down') continue
     if (rule.symbol === '*') funding = true
     else if (!rule.stockName && !rule.etfName && !watched.has(rule.symbol)) indexes = true
@@ -29,5 +35,5 @@ export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
       history.set(rule.symbol, group)
     }
   }
-  return { rules: active, symbols: [...symbols].sort(), history, indexes, funding }
+  return { rules: active, symbols: [...symbols].sort(), history, daily, indexes, funding }
 }

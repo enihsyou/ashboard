@@ -1,15 +1,11 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { AlertEngine, needsHistory, type Notice, type Rule } from './alert-engine'
 import { dailyRanges, type DailyRanges } from './breakout'
-import { alertSubscriptions } from './alert-subscriptions'
+import { alertSubscriptions, needsDaily } from './alert-subscriptions'
 import type { MarketSnapshot, Quote } from './contract'
 import { measureWork } from './performance-sample'
 import { stockSeries, subscribeQuotes } from './stock-series'
 import type { WatchStock } from './stock-catalog'
-
-function needsDaily(rule: Rule) {
-  return rule.periods?.some(period => period > 1)
-}
 
 export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, rules: Rule[],
   watchlist: WatchStock[], hidden: string[], notify: (notices: Notice[]) => void) {
@@ -24,9 +20,8 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   const evaluate = useEffectEvent(() => {
     if (!connected || !snapshot) return
     const current = engine.current ??= new AlertEngine()
-    const ready = plan.history.size ? plan.rules.filter(rule => {
-      if (!needsHistory(rule) || !plan.history.has(rule.symbol)) return true
-      if (!loaded.current.has(rule)) return false
+    const ready = plan.history.size || plan.daily.size ? plan.rules.filter(rule => {
+      if (needsHistory(rule) && plan.history.has(rule.symbol) && !loaded.current.has(rule)) return false
       // Wait for the initial daily read before deciding which period wins.
       return !needsDaily(rule) || ranges.current.has(rule.symbol)
     }) : plan.rules
@@ -57,22 +52,25 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     const subscriptions: (() => void)[] = []
     const { signal } = controller
     loaded.current = new Set(plan.rules.filter(rule => loaded.current.has(rule)))
+    // Indexes and market indicators already receive their minute data in the snapshot.
+    for (const symbol of plan.daily) {
+      if (ranges.current.get(symbol)) continue
+      const series = stockSeries(day, symbol)
+      let retry: number
+      async function load() {
+        const rows = await series.closedCandles().catch(() => undefined)
+        if (signal.aborted) return
+        // A failed read releases intraday alerts while the missing daily data retries.
+        ranges.current.set(symbol, rows && dailyRanges(rows))
+        if (!rows) retry = window.setTimeout(load, 30_000)
+        evaluate()
+      }
+      subscriptions.push(() => clearTimeout(retry))
+      void load()
+    }
     for (const [symbol, group] of plan.history) {
       const series = stockSeries(day, symbol)
       subscriptions.push(series.subscribe('live', () => {}))
-      if (group.some(needsDaily) && !ranges.current.get(symbol)) {
-        let retry: number
-        async function load() {
-          const rows = await series.closedCandles().catch(() => undefined)
-          if (signal.aborted) return
-          // A failed read releases intraday alerts while the missing daily data retries.
-          ranges.current.set(symbol, rows && dailyRanges(rows))
-          if (!rows) retry = window.setTimeout(load, 30_000)
-          evaluate()
-        }
-        subscriptions.push(() => clearTimeout(retry))
-        void load()
-      }
       const added = group.filter(rule => !loaded.current.has(rule))
       if (!added.length && initialized.current.has(symbol)) continue
       // Only new rules using minute data wait for history. Existing alerts keep receiving quotes.

@@ -63,8 +63,6 @@
 .alert-rule { padding: 12px 0; }
 .alert-rule + .alert-rule { border-top: 1px solid var(--rule); }
 .alert-rule > :first-child { flex: 1; }
-.alert-rule.breakout-rule { gap: 20px; padding-block: 6px; }
-.breakout-rule > .switch-label:first-child { flex: none; }
 .alert-rule strong { font-weight: 580; }
 .alert-rule[data-enabled='false'] .alert-card { opacity: .55; }
 .alert-dialog small { color: var(--muted); font-size: 12px; }
@@ -410,7 +408,8 @@
 .alert-batch .batch-group > * { border-top: 1px solid var(--rule); background: var(--surface-alt); }
 .alert-batch .batch-group th { height: 40px; text-align: left; padding-inline: 8px; }
 .alert-batch th[scope='row'] { font-weight: 400; text-align: left; overflow-wrap: anywhere; padding-inline: 8px; }
-.alert-batch tbody tr:not(.batch-group) label { min-height: 36px; }
+.alert-batch tbody tr:not(.batch-group) label { min-height: 36px; flex-direction: column; gap: 3px; }
+.alert-batch td small { font-size: 11px; word-break: keep-all; text-wrap: balance; }
 .alert-batch td input:not(.app-switch) { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 440px) {
   .alert-batch thead { top: 53px; }

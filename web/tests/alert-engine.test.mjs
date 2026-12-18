@@ -578,3 +578,29 @@ test('one ETF tick clearing every high emits only the longest enabled notice', (
   assert.deepEqual(evaluate(0, 4), [])
   assert.deepEqual(evaluate(1, 4.032).map(n => n.event), ['创20日新高，4.032'])
 })
+
+test('index, funding and breadth use daily records without subscribing to individual stock feeds', () => {
+  const engine = new AlertEngine()
+  const levels = [['sh000001', 4000], ['*', -2e8], ['up', 3200], ['down', 2200]]
+  const rules = levels.map(([symbol]) => ({ ...highRule, symbol, periods: [1, 5, 20] }))
+  const plan = alertSubscriptions(rules, [])
+  assert.deepEqual(plan.symbols, [])
+  assert.equal(plan.history.size, 0)
+  assert.deepEqual([...plan.daily], rules.map(rule => rule.symbol))
+  const daily = new Map(levels.map(([symbol, high]) => [symbol, { 5: { high }, 20: { high } }]))
+  function evaluate(at) {
+    const feed = { status: 'live', as_of: iso(at) }
+    const time = '09:59'
+    return engine.evaluate(rules, [], {
+      ...snapshot(at),
+      indexes: [{ symbol: 'sh000001', name: '上证指数', price: 4000 + at, points: [{ time, price: 4000 }], feed }],
+      funding: { current: { main_net: (-2 + at) * 1e8 }, points: [{ time, main_net: -2e8 }], feed },
+      breadth: { up: 3200 + at, down: 2200 + at, points: [{ time, up: 3200, down: 2200 }], feed },
+    }, [], undefined, [], daily)
+  }
+  assert.deepEqual(evaluate(0), [])
+  assert.deepEqual(evaluate(1).map(n => [n.event, n.direction]), [
+    ['创20日新高，4001', 'up'], ['创20日新高，-1.00 亿', 'up'],
+    ['创20日新高，3201 家', 'up'], ['创20日新高，2201 家', 'down'],
+  ])
+})

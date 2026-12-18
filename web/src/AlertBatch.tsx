@@ -1,4 +1,5 @@
 import { batchGroups, columns, setAlerts, type Cell } from './alert-batch'
+import { periodLabel } from './breakout'
 import type { Rule } from './alert-engine'
 import { SettingsDialog } from './SettingsDialog'
 import type { WatchStock } from './stock-catalog'
@@ -43,6 +44,7 @@ export function AlertBatch({ rules, watchlist, anomalies, onChange, onClose }: P
               <input type="checkbox" aria-label={name + label} checked={cell.checked}
                 ref={input => { if (input) input.indeterminate = cell.partial }}
                 onChange={event => onChange(setAlerts(rules, [cell], event.currentTarget.checked))} />
+              {cell.periods && <small>{cell.periods.map(periodLabel).join(' ')}</small>}
             </label>}</td>
           })}
         </tr>)}

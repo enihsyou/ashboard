@@ -1,9 +1,9 @@
-import { BreakoutEditor } from './BreakoutEditor'
-import { breakoutColumns, marketTargets, setAlerts } from './alert-batch'
 import { Switch } from './Switch'
-import type { Quote } from './contract'
+import { BreakoutEditor } from './BreakoutEditor'
+import { marketTargets } from './alert-batch'
+import type { MarketSnapshot, Quote } from './contract'
 import { useRef, useState } from 'react'
-import { breakoutMinutes, type Rule, type previewRule } from './alert-engine'
+import type { Rule, previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
 import {
   changeThreshold, directions, draftError, initialFields, rulesForTarget, toggleDirection, toggleLink,
@@ -11,7 +11,7 @@ import {
 } from './alert-rules'
 
 type Source = {
-  stockName?: string
+  breadth?: MarketSnapshot['breadth']
   date?: string | null
   etfName?: string
   symbol: string
@@ -63,11 +63,11 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
     {!source.etfName && <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => select(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>{source.stockName ? '新高新低' : '日内突破'}</button>
+      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>新高新低</button>
     </div>}
-    {group === 'breakout' ? source.stockName
-      ? <BreakoutEditor {...source} name={source.stockName} onChange={onChange} />
-      : <BreakoutRules symbol={symbol} rules={rules} onChange={onChange} /> :
+    {group === 'breakout' ? symbol === '*'
+      ? <MarketBreakout {...source} onChange={onChange} />
+      : <BreakoutEditor {...source} unit={groups[0]!.unit} onChange={onChange} /> :
     <div ref={editor} className="alert-editor">
       <RuleEditor key={editing?.id ?? group.id} {...source} group={group} editing={editing}
         onCancel={() => setEditingId(undefined)}
@@ -188,18 +188,16 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
   </form>
 }
 
-function BreakoutRules({ symbol, rules, onChange }: Pick<PanelProps, 'symbol' | 'rules' | 'onChange'>) {
-  const targets = symbol === '*' ? marketTargets : [{ symbol, name: '' }]
+function MarketBreakout({ breadth, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
+  const [target, setTarget] = useState<'*' | 'up' | 'down'>('*')
+  const funding = target === '*'
   return <>
-    <small>同一方向至少间隔 {breakoutMinutes} 个交易分钟。</small>
-    {targets.map(({ symbol: target, name }) => <div className="alert-rule breakout-rule" key={target}>
-      {name && <strong>{name}</strong>}
-      {breakoutColumns.map(({ kind, label }) => {
-        const saved = rules.find(rule => rule.symbol === target && rule.kind === kind)
-        return <Switch key={kind} label={label} checked={!!saved?.enabled}
-          aria-label={name + '日内' + label}
-          onChange={checked => onChange(setAlerts(rules, [{ symbol: target, kind }], checked))} />
-      })}
-    </div>)}
+    <div className="alert-types">
+      {marketTargets.map(({ symbol, name }) => <button key={symbol} aria-pressed={target === symbol}
+        onClick={() => setTarget(symbol)}>{name}</button>)}
+    </div>
+    <BreakoutEditor {...props} key={target} symbol={target} unit={funding ? '亿' : '家'}
+      price={funding ? price : breadth?.[target] ?? undefined}
+      points={funding ? points : breadth?.points.map(point => ({ value: point[target] }))} />
   </>
 }

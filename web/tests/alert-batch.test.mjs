@@ -59,3 +59,21 @@ test('anomalies retain type filters and respect the watchlist default and global
   assert.equal(batchGroups(watch, [], false).flatMap(group => group.rows).some(row =>
     row.cells.some(cell => cell.kind === 'anomaly')), false)
 })
+
+test('market and index batch switches keep separate high and low periods across transfer', async () => {
+  const rules = ['*', 'up', 'down', 'sh000001'].flatMap(symbol => [
+    { ...threshold, symbol, kind: 'newHigh', periods: [1, 20] },
+    { ...threshold, symbol, kind: 'newLow', periods: [5, 10] },
+  ])
+  const high = cells(rules).filter(cell => cell.kind === 'newHigh' && cell.checked)
+  assert.equal(high.length, 4)
+  const paused = setAlerts(rules, high, false)
+  const restored = await resolveConfig(parseConfig(serializeConfig({ rules: paused })))
+  const saved = cells(restored.rules).filter(cell => cell.periods)
+  assert.equal(saved.length, 8)
+  for (const cell of saved) {
+    assert.equal(cell.checked, cell.kind === 'newLow')
+    assert.deepEqual(cell.periods, cell.checked ? [5, 10] : [1, 20])
+  }
+  assert.equal(serializeConfig({ rules: setAlerts(restored.rules, high, true) }), serializeConfig({ rules }))
+})

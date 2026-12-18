@@ -100,7 +100,7 @@ function parseRule(value: unknown): SavedRule {
       (target || symbol === '*' || symbol === 'up' || symbol === 'down')) {
     const days = value.periods
     if (days === undefined) return { kind, symbol, ...state }
-    if (!isSecurity(symbol) || !Array.isArray(days) || !days.length ||
+    if (!Array.isArray(days) || !days.length ||
         !days.every(day => periods.includes(day)) || new Set(days).size !== days.length) throw error
     return { kind, symbol, ...state, periods: days }
   }

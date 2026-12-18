@@ -7,7 +7,7 @@ export const marketTargets = [
   { symbol: '*', name: '主力净流入' },
   { symbol: 'up', name: '上涨家数' },
   { symbol: 'down', name: '下跌家数' },
-]
+] as const
 
 export const breakoutColumns = [
   { kind: 'newHigh', label: '新高' },
@@ -16,7 +16,7 @@ export const breakoutColumns = [
 export const columns = [...breakoutColumns, { kind: 'anomaly', label: '异动' }, { kind: 'custom', label: '自定义' }] as const
 type Kind = typeof columns[number]['kind']
 type Target = { symbol: string; etfName?: string }
-export type Cell = Target & { kind: Kind; checked: boolean; partial: boolean }
+export type Cell = Target & { kind: Kind; checked: boolean; partial: boolean; periods?: Period[] }
 
 function columnFor({ kind }: Rule) {
   if (kind === 'etf') return
@@ -41,7 +41,7 @@ export function batchGroups(watchlist: WatchStock[], rules: Rule[], anomalies: b
         const items = saved.filter(rule => columnFor(rule) === kind)
         if (kind === 'custom' && !items.length) continue
         const checked = items.length ? items.every(rule => rule.enabled) : kind === 'anomaly'
-        cells.push({ symbol, etfName: title === 'ETF' ? name : undefined, kind, checked,
+        cells.push({ symbol, etfName: title === 'ETF' ? name : undefined, kind, checked, periods: items[0]?.periods,
           partial: !checked && items.some(rule => rule.enabled) })
       }
       return { symbol, name, cells }

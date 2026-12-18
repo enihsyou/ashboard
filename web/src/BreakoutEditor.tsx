@@ -1,7 +1,7 @@
 import { useMemo, useState, type PointerEvent } from 'react'
 import { breakoutColumns, togglePeriod } from './alert-batch'
 import type { Rule } from './alert-engine'
-import { breakoutLabel, breakoutLevel, dailyRanges, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
+import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
 import { usePlotSize } from './charts/usePlotSize'
 import type { StockCandle } from './contract'
 import { formatDelta } from './presentation'
@@ -11,7 +11,7 @@ import './styles/breakout.css'
 
 type Props = {
   symbol: string
-  name: string
+  unit?: string
   etfName?: string
   date?: string | null
   price?: number
@@ -21,28 +21,24 @@ type Props = {
   onChange: (rules: Rule[]) => void
 }
 
-export function BreakoutEditor(props: Props) {
-  const { data, retry } = useResource(props.symbol, readCandles)
-  if (!data?.length) return <div className="alert-editor" role="status">
-    {data === undefined ? '加载中…' : <>日 K 暂不可用 <button onClick={retry}>重试</button></>}
-  </div>
-  return <PriceEditor {...props} rows={data} />
-}
-
-function PriceEditor({ symbol, name, etfName, date, price, previousClose, points, rules, onChange, rows }: Props & { rows: StockCandle[] }) {
+export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, previousClose, points, rules, onChange }: Props) {
+  const { data, retry } = useResource(symbol, readCandles)
   const [cursorPrice, setCursorPrice] = useState<number>()
-  const decimals = etfName ? 3 : 2
-  const format = (value: number) => value.toFixed(decimals)
-  const current = price ?? rows.at(-1)!.close
+  const market = unit === '亿' || unit === '家'
+  const factor = unit === '亿' ? 1e8 : 1
+  const decimals = unit === '家' ? 0 : etfName ? 3 : 2
+  const format = (value: number) => (value / factor).toFixed(decimals)
+  const current = price ?? data?.at(-1)?.close
   const candles = useMemo(() => {
-    const candles = rows.slice(-20)
-    const last = candles.at(-1)!
+    const candles = data?.slice(-20) ?? []
+    const last = candles.at(-1)
     // Quotes and minute extremes can advance between two reads of the forming candle.
-    if (date && date > last.date && price != null && points?.length) {
-      const open = points[0]!.opening_price ?? price
+    if (date && (!last || date > last.date) && price != null) {
+      const open = points?.[0]?.opening_price ?? points?.[0]?.value ?? points?.[0]?.price ?? price
       candles.push({ date, open, high: open, low: open, close: price, volume_lots: 0, amount: 0 })
       if (candles.length > 20) candles.shift()
     }
+    if (!candles.length || current == null) return []
     const today = { ...candles.at(-1)! }
     if (today.date === date) {
       today.close = current
@@ -56,21 +52,23 @@ function PriceEditor({ symbol, name, etfName, date, price, previousClose, points
       candles[candles.length - 1] = today
     }
     return candles
-  }, [rows, date, price, points, current])
-  const today = candles.at(-1)!
+  }, [data, date, price, points, current])
+  const today = candles.at(-1)
   const ranges = dailyRanges(candles.slice(0, -1))
   const tracks = breakoutColumns.map(({ kind, label }) => {
     const saved = rules.find(rule => rule.symbol === symbol && rule.kind === kind)
     const selected: Period[] = saved?.enabled ? saved.periods ?? [1] : []
     const high = kind === 'newHigh'
-    const record = high ? today.high : today.low
-    return { kind, label, selected, high, record, color: high ? 'var(--up)' : 'var(--down)' }
+    const record = high ? today?.high : today?.low
+    return { kind, label, selected, high, record, color: high !== (symbol === 'down') ? 'var(--up)' : 'var(--down)' }
   })
-  const preview = cursorPrice ?? Number(format(current))
-  const base = previousClose ?? candles.at(-2)?.close
-  const lines = new Map<number, { label: string; color: string; period: Period }>()
-  const direction = tracks.find(track => track.high ? preview > track.record : preview < track.record)
-  const hit = direction && winningPeriod(direction.selected, direction.high, preview, direction.record, ranges)
+  const preview = cursorPrice ?? current
+  const base = market ? undefined : previousClose ?? candles.at(-2)?.close
+  const lines: BreakoutLines = new Map()
+  const direction = tracks.find(track => preview != null && track.record != null &&
+    (track.high ? preview > track.record : preview < track.record))
+  const hit = preview != null && direction?.record != null &&
+    winningPeriod(direction.selected, direction.high, preview, direction.record, ranges)
   const event = hit && direction ? breakoutLabel(hit, direction.high) : '暂无提醒'
   const color = hit && direction ? direction.color : 'var(--muted)'
   const controls = tracks.map(track => {
@@ -78,10 +76,13 @@ function PriceEditor({ symbol, name, etfName, date, price, previousClose, points
     return <div className="breakout-options" key={kind} style={{ color: track.color }}>
       <strong>{label}</strong>
       {periods.map(period => {
-        const level = breakoutLevel(high, period, record, ranges)
+        const level = record == null ? undefined : breakoutLevel(high, period, record, ranges)
         const checked = selected.includes(period)
         // Longer periods replace coincident lines, just as they replace shorter alerts.
-        if (checked && level != null) lines.set(level, { label: periodLabel(period) + (high ? '高' : '低'), color: track.color, period })
+        if (checked && level != null) lines.set(level, {
+          label: periodLabel(period) + (high ? '高' : '低'), color: track.color,
+          origin: breakoutOrigin(candles, period, high, level),
+        })
         return <button key={period} aria-pressed={checked} aria-label={periodLabel(period) + label}
           onClick={() => onChange(togglePeriod(rules, { symbol, etfName }, kind, period))}>
           <i aria-hidden="true" />{level == null ? '—' : format(level)}
@@ -89,47 +90,54 @@ function PriceEditor({ symbol, name, etfName, date, price, previousClose, points
       })}
     </div>
   })
-  return <div className="breakout-editor">
-    <div className="breakout-caption"><strong>日 K</strong><small>{today.date}</small>
-      <small>近 {candles.length} 个交易日 · 元</small></div>
-    <BreakoutChart {...{ candles, lines, decimals, preview, current, setCursorPrice }} />
+  return <div className="alert-editor breakout-editor">
+    {today && current != null && preview != null ? <div className="alert-plot breakout-plot">
+      <div className="breakout-caption"><strong>日 K</strong><small>{today.date}</small>
+        <small>近 {candles.length} 个交易日 · {unit}</small></div>
+      <BreakoutChart {...{ candles, lines, decimals, preview, current, setCursorPrice, factor, market }} />
+    </div> : <div role="status">
+      {data === undefined ? '加载中…' : <>日 K 暂不可用 <button onClick={retry}>重试</button></>}
+    </div>}
     <div className="breakout-options"><span />{periods.map(period => <small key={period}>{periodLabel(period)}</small>)}</div>
     {controls}
-    <div className="alert-plot-results breakout-notice">
+    {preview != null && <div className="alert-plot-results breakout-notice">
       <strong>提醒预览 ·</strong>
-      <strong title={name}>{name}</strong>
       <span style={{ color }}>{event}</span>
-      <strong style={{ color }}>{format(preview)} {base ? formatDelta((preview / base - 1) * 100, '%') : ''}</strong>
-    </div>
+      <strong style={{ color }}>{format(preview)}{market ? unit : ''} {base ? formatDelta((preview / base - 1) * 100, '%') : ''}</strong>
+    </div>}
   </div>
 }
 
-const priceHeight = 182
+type BreakoutLines = Map<number, { label: string; color: string; origin: number }>
 
-function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPrice }: {
+function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPrice, factor, market }: {
   candles: StockCandle[]
-  lines: Map<number, { label: string; color: string; period: Period }>
+  lines: BreakoutLines
   decimals: number
   preview: number
   current: number
+  factor: number
+  market: boolean
   setCursorPrice: (price: number) => void
 }) {
   const { ref, width } = usePlotSize()
-  const left = decimals === 3 ? 43 : 38
-  const right = width - (decimals === 3 ? 94 : 88)
+  const priceHeight = market ? 212 : 182
+  const format = (price: number) => (price / factor).toFixed(decimals)
+  const left = 9 + 7 * Math.max(...candles.flatMap(row => [format(row.high).length, format(row.low).length]))
+  const right = width - left - 50
   const dx = (right - left) / candles.length
   const x = (i: number) => left + (i + 0.5) * dx
-  const scale = priceScale(Math.min(current, ...candles.map(row => row.low)),
-    Math.max(current, ...candles.map(row => row.high)), decimals, priceHeight)
-  const { y } = scale
+  const scale = priceScale(Math.min(current, ...candles.map(row => row.low)) / factor,
+    Math.max(current, ...candles.map(row => row.high)) / factor, decimals, priceHeight,
+    factor !== 1 ? -Infinity : market ? 0 : undefined)
+  const y = (value: number) => scale.y(value / factor)
   const volume = Math.max(1, ...candles.map(row => row.volume_lots))
-  const format = (price: number) => price.toFixed(decimals)
   function move(event: PointerEvent<SVGSVGElement>) {
     const offset = event.clientY - event.currentTarget.getBoundingClientRect().top
-    if (offset >= 0 && offset <= priceHeight) setCursorPrice(Number(scale.price(offset)))
+    if (offset >= 0 && offset <= priceHeight) setCursorPrice(Number(scale.price(offset)) * factor)
   }
   const marks = [...lines].map(([price, line]) => ({ ...line, price, cy: y(price) }))
-  marks.push({ price: current, label: '现', color: 'var(--accent)', period: 1, cy: y(current) })
+  marks.push({ price: current, label: '现', color: 'var(--accent)', origin: -1, cy: y(current) })
   marks.sort((a, b) => b.price - a.price)
   // Fan out labels near equal prices without moving their actual trigger lines.
   let edge = -10
@@ -153,16 +161,16 @@ function BreakoutChart({ candles, lines, decimals, preview, current, setCursorPr
         return <g key={date} transform={`translate(${x(i)},0)`}>
           <line y1={y(high)} y2={y(low)} stroke={color} />
           <rect x={-bar / 2} y={y(Math.max(open, close))} width={bar} height={Math.max(1, Math.abs(y(open) - y(close)))} fill={color} />
-          <rect x={-bar / 2} y={216 - h} width={bar} height={h} fill={color} opacity=".55" />
+          {!market && <rect x={-bar / 2} y={216 - h} width={bar} height={h} fill={color} opacity=".55" />}
           {(i === 0 || i === candles.length - 1 || (i === Math.floor(candles.length / 2) && dx * i > 45)) &&
             <text y="232" textAnchor="middle">{date.slice(5).replace('-', '/')}</text>}
         </g>
       })}
-      {marks.map(({ price, label, period, color, cy }) => {
+      {marks.map(({ price, label, origin, color, cy }) => {
         const py = y(price)
-        const start = label === '现' ? left : x(Math.max(0, candles.length - Math.max(3, period)))
+        const start = origin < 0 ? left : x(origin)
         return <g key={label} color={color}>
-          {label !== '现' && <circle cx={x(candles.findLastIndex(row => (label.endsWith('高') ? row.high : row.low) === price))} cy={py} r="2.4" fill={color} />}
+          {origin >= 0 && <circle cx={start} cy={py} r="2.4" fill={color} />}
           <line x1={start} x2={right + 3} y1={py} y2={py} stroke={color} strokeDasharray="4 3" />
           <line x1={right + 3} x2={right + 10} y1={py} y2={cy} stroke={color} />
           <text x={right + 12} y={cy + 4}>{label}</text>

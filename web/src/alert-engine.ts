@@ -252,11 +252,11 @@ function fundingObservation({ current, feed, points }: MarketSnapshot['funding']
   return { feed, current: current.main_net, points, name: '大盘主力净流入' }
 }
 
-function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points'], ranges?: DailyRanges): Observation | undefined {
+function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points']): Observation | undefined {
   if (quote?.price == null || (stock != null && !quote.feed.as_of)) return
   if ((rule.kind === 'gain' || rule.kind === 'loss') && quote.change_pct == null) return
   return {
-    ranges, feed: quote.feed, current: quote.price, points: history ?? quote.points, quote,
+    feed: quote.feed, current: quote.price, points: history ?? quote.points, quote,
     name: stock ?? quote.name ?? rule.symbol, stockSymbol: stock == null ? undefined : rule.symbol,
   }
 }
@@ -387,8 +387,9 @@ export class AlertEngine {
         ? fundingObservation(snapshot.funding)
         : rule.symbol === 'up' || rule.symbol === 'down'
         ? breadthObservation(rule.symbol, snapshot.breadth)
-        : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol), daily?.get(rule.symbol))
+        : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol))
       if (!observation) continue
+      observation.ranges = daily?.get(rule.symbol)
       const event = evaluateObservation(rule, state, observation, now)
       if (event) notices.push(event)
     }

@@ -1,11 +1,12 @@
 .breakout-editor { font-variant-numeric: tabular-nums; }
+.alert-plot.breakout-plot { grid-template-rows: auto auto; margin: 0 0 12px; }
 .breakout-caption {
   display: flex;
   align-items: center;
   gap: 9px;
 }
 .breakout-caption small:last-child { margin-left: auto; }
-.breakout-chart { height: 238px; margin: 8px 0; color: var(--muted); }
+.breakout-chart { height: 238px; margin-top: 8px; color: var(--muted); }
 .breakout-chart svg { overflow: visible; cursor: crosshair; touch-action: pan-x; user-select: none; }
 .breakout-chart text { font-size: 11px; fill: currentColor; }
 .breakout-options {
@@ -24,7 +25,7 @@
   gap: 6px;
   min-height: 36px;
   border-radius: 24px;
-  background: var(--surface-alt);
+  background: var(--surface);
   font-weight: 550;
 }
 .alert-dialog .breakout-options button[aria-pressed=true] {
@@ -44,14 +45,13 @@
 .breakout-options [aria-pressed=true] i { background: currentColor; }
 .breakout-options [aria-pressed=true] i::after { content: '✓'; color: var(--surface); }
 .alert-plot-results.breakout-notice {
-  grid-template-columns: auto minmax(0, max-content) 1fr auto;
+  grid-template-columns: auto 1fr auto;
   grid-template-rows: minmax(2em, auto);
   column-gap: 6px;
   white-space: nowrap;
 }
-.breakout-notice strong[title] { overflow: hidden; text-overflow: ellipsis; }
-@media (max-width: 420px) {
+@media (max-width: 500px) {
   .breakout-options { gap: 4px; grid-template-columns: 30px repeat(4, minmax(0, 1fr)); }
-  .alert-dialog .breakout-options button { flex-direction: column; gap: 3px; font-size: 12px; padding: 4px; }
+  .alert-dialog .breakout-options button { flex-direction: column; gap: 3px; font-size: 12px; padding: 4px 0; }
   .alert-plot-results.breakout-notice { column-gap: 4px; }
 }

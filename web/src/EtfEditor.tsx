@@ -147,7 +147,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
 function EtfQuoteRules({ target, group, date, live, rules, onChange }: Props & { target: WatchStock; group: Group | 'breakout' }) {
   const { symbol, name } = target
   const { quote, loading } = useQuoteView(date, symbol, live)
-  if (group === 'breakout') return <BreakoutEditor symbol={symbol} name={name} etfName={name}
+  if (group === 'breakout') return <BreakoutEditor key={symbol} symbol={symbol} etfName={name}
     price={quote?.price ?? undefined} previousClose={quote?.previous_close} points={quote?.points} {...{ date, rules, onChange }} />
   return <QuoteRules key={group.id} symbol={symbol} etfName={name} groups={[group]}
     {...{ rules, date, loading, quote, onChange }} />

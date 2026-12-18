@@ -68,6 +68,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
         return <EtfEditor funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
         return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} symbol="*" groups={funding}
+          date={snapshot?.trade_date} breadth={snapshot?.breadth} price={snapshot?.funding.current?.main_net}
           points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
       case '指数':
         return <>
@@ -178,6 +179,6 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched
         onChange={checked => updateAnomaly(checked, excluded)} />
     </div>
     <QuoteRules {...{ symbol, rules, onChange, quote }} date={snapshot?.trade_date} groups={stocks}
-      stockName={target.name} heading="自定义报警规则" loading={loading} />
+      heading="自定义报警规则" loading={loading} />
   </>
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { dailyRanges, breakoutLevel, winningPeriod, priceScale } from '../src/breakout.ts'
+import { breakoutOrigin, dailyRanges, breakoutLevel, winningPeriod, priceScale } from '../src/breakout.ts'
 import { setAlerts, togglePeriod } from '../src/alert-batch.ts'
 import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
 
@@ -62,4 +62,21 @@ test('period buttons preserve the opposite side, batch suspension and config tra
     config.rules[0].periods = periods
     assert.throws(() => parseConfig(JSON.stringify(config)))
   }
+})
+
+test('high and low lines start on their own record candles within the selected window', () => {
+  const chart = Array.from({ length: 20 }, () => ({ high: 10, low: 8 }))
+  chart[2].low = 6
+  chart[15].high = 12
+  chart[19].high = 12
+  assert.equal(breakoutOrigin(chart, 20, false, 6), 2)
+  assert.equal(breakoutOrigin(chart, 20, true, 12), 15)
+  assert.equal(breakoutOrigin(chart, 1, true, 12), 19)
+  assert.equal(breakoutOrigin(chart, 5, false, 8), 15)
+})
+
+test('market indicators allow negative net flows and whole nonnegative counts', () => {
+  const flow = priceScale(-130, -25, 2, 212, -Infinity)
+  assert.equal(flow.price(flow.y(-100.25)), '-100.25')
+  assert.equal(priceScale(0, 4000, 0, 212, 0).price(212), '0')
 })

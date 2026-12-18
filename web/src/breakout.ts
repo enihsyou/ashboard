@@ -40,10 +40,15 @@ export function winningPeriod(selected: readonly Period[], high: boolean, price:
   })
 }
 
-export function priceScale(low: number, high: number, decimals: number, height: number) {
+export function breakoutOrigin(rows: Range[], period: Period, high: boolean, level: number) {
+  const first = rows.length - period
+  return rows.findIndex((row, i) => i >= first && (high ? row.high : row.low) === level)
+}
+
+export function priceScale(low: number, high: number, decimals: number, height: number, floor = 10 ** -decimals) {
   const tick = 10 ** -decimals
   const padding = Math.max((high - low) * 0.08, tick * 3)
-  const min = Math.max(tick, low - padding)
+  const min = Math.max(floor, low - padding)
   const max = high + padding
   return {
     y: (value: number) => (max - value) / (max - min) * height,
