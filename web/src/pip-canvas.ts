@@ -98,38 +98,63 @@ export type PipRoll = { before: PipQuote; start: number }
 
 function drawNumber(ctx: CanvasRenderingContext2D, text: string, previous: string, x: number, y: number,
   maxWidth: number, direction: number, elapsed: number) {
-  if (!direction || previous === text || previous === '—' || text === '—') {
-    ctx.fillText(text, x, y, maxWidth)
-    return false
-  }
-  const changes = digitChanges(previous, text)
-  if (!changes.length || elapsed >= rollDuration + changes.at(-1)!.delay) {
-    ctx.fillText(text, x, y, maxWidth)
-    return false
-  }
+  const changes = direction && previous !== text && previous !== '—' && text !== '—'
+    ? digitChanges(previous, text) : []
+  const moving = changes.length > 0 && elapsed < rollDuration + changes.at(-1)!.delay
+  const natural = ctx.measureText(text).width
+  const fit = Math.min(1, maxWidth / natural)
   ctx.save()
-  ctx.beginPath()
-  ctx.rect(x - maxWidth, y - 13, maxWidth, 26)
-  ctx.clip()
-  ctx.translate(x, y)
-  ctx.scale(Math.min(1, maxWidth / ctx.measureText(text).width), 1)
-  let index = 0
-  for (let i = 0; i < text.length; i++) {
-    const char = text[i]!
-    const right = -ctx.measureText(text.slice(i + 1)).width
-    const digit = /\d/.test(char)
-    const change = digit && changes.at(-1)?.index === index ? changes.pop() : undefined
-    if (digit) index++
-    if (!change) ctx.fillText(char, right, 0)
-    else {
+  if (fit < 1) {
+    ctx.translate(x, 0)
+    ctx.scale(fit, 1)
+    x = 0
+  }
+  // Keep the same shaped string and right edge throughout the roll. Only clip the moving digits.
+  if (!moving) ctx.fillText(text, x, y)
+  else {
+    function fixedPart(left: number, right: number) {
+      if (right <= left) return
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(left, y - 13, right - left, 26)
+      ctx.clip()
+      ctx.fillText(text, x, y)
+      ctx.restore()
+    }
+    let index = 0
+    let left = x - natural
+    for (let i = 0; i < text.length; i++) {
+      if (!/\d/.test(text[i]!)) continue
+      if (changes.at(-1)?.index !== index++) continue
+      const change = changes.pop()!
+      const start = x - ctx.measureText(text.slice(i)).width
+      const right = x - ctx.measureText(text.slice(i + 1)).width
       const t = Math.max(0, Math.min(1, (elapsed - change.delay) / rollDuration))
       const offset = direction * 26 * (1 - t) ** 2
-      ctx.fillText(change.before, right, offset - direction * 26)
-      ctx.fillText(char, right, offset)
+      ctx.save()
+      ctx.beginPath()
+      ctx.rect(start, y - 13, right - start, 26)
+      ctx.clip()
+      ctx.fillText(change.before, right, y + offset - direction * 26)
+      ctx.fillText(text, x, y + offset)
+      ctx.restore()
+      fixedPart(left, start)
+      left = right
     }
+    fixedPart(left, x)
   }
   ctx.restore()
-  return true
+  return moving
+}
+
+const exitDuration = 115
+const rowDuration = 300
+const stagger = 46
+
+export function slideDuration(layout: ReturnType<typeof pipPages>, index: number) {
+  const { pages } = layout
+  const count = Math.max(pages[index]!.length, pages[(index + 1) % pages.length]!.length)
+  return rowDuration + (count - 1) * stagger
 }
 
 export function sizePipCanvas(canvas: HTMLCanvasElement, { pinned, pages }: ReturnType<typeof pipPages>) {
@@ -150,6 +175,7 @@ type Frame = {
   scheme: PipScheme
   index: number
   width: number
+  slideMs?: number
   lines: Map<string, Line>
   rows: Map<string, { quote?: PipQuote; roll?: PipRoll; moving: boolean }>
 }
@@ -162,17 +188,16 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
   const { pinned, pages } = layout
   let nextFrameDelay: number | undefined
   const page = pages[index] ?? []
-  const next = pages[(index + 1) % pages.length] ?? []
   const height = sizePipCanvas(canvas, layout)
   const ctx = canvas.getContext('2d', { alpha: false })!
   const scale = canvas.width / width
   const sy = canvas.height / height
   ctx.setTransform(scale, 0, 0, sy, 0, 0)
   const previous = frames.get(canvas)
-  const full = !rolls || !!progress || previous?.layout !== layout || previous.index !== index ||
+  const full = !rolls || previous?.layout !== layout || previous.index !== index ||
     previous.scheme !== scheme || previous.width !== canvas.width
   const frame: Frame = !full ? previous : {
-    layout, scheme, index: progress ? -1 : index, width: canvas.width, rows: new Map(),
+    layout, scheme, index, width: canvas.width, rows: new Map(),
     lines: previous?.layout === layout ? previous.lines : new Map(),
   }
   frames.set(canvas, frame)
@@ -185,21 +210,20 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
     ctx.fillStyle = palette.surface
     ctx.fillRect(0, 0, width, height)
     ctx.fillStyle = palette.rule
-    const visibleRows = pinned.length + (progress ? Math.max(page.length, next.length) : page.length)
+    const visibleRows = pinned.length + page.length
     for (let row = 1; row < visibleRows; row++) ctx.fillRect(10, 2 + row * rowHeight, width - 20, .7)
   }
   ctx.textBaseline = 'middle'
   ctx.font = '400 15px "MiSans VF", "PingFang SC", system-ui, sans-serif'
-  function drawRows(stocks: WatchStock[], start: number, offset: number) {
+  function drawRows(stocks: WatchStock[], start: number, sliding = false) {
     ctx.save()
-    ctx.translate(offset, 0)
     stocks.forEach(({ symbol, name }, i) => {
       const y = 2 + (start + i + .5) * rowHeight
       const q = quotes.get(symbol)
       const color = !q?.change ? palette.ink : q.change > 0 ? palette.up : palette.down
-      const roll = rolls?.get(symbol)
+      const roll = sliding ? undefined : rolls?.get(symbol)
       const old = frame.rows.get(symbol)
-      const unchanged = !full && old && old.quote === q && old.roll === roll
+      const unchanged = !sliding && !full && old && old.quote === q && old.roll === roll
       if (unchanged && !roll) return
       const before = roll?.before
       const elapsed = roll ? now - roll.start : 0
@@ -214,7 +238,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       const left = numbersOnly ? numberLeft : 0
       const top = Math.round((y - rowHeight / 2 + 1) * sy) / sy
       const bottom = Math.round((y + rowHeight / 2) * sy) / sy
-      if (!full) {
+      if (!full && !sliding) {
         ctx.fillStyle = palette.surface
         ctx.fillRect(left, top, width - left, bottom - top)
         if (stats) {
@@ -262,8 +286,60 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
     })
     ctx.restore()
   }
-  drawRows(pinned, 0, 0)
-  drawRows(page, pinned.length, -progress * width)
-  if (progress) drawRows(next, pinned.length, (1 - progress) * width)
+  drawRows(pinned, 0)
+  if (!progress) {
+    drawRows(page, pinned.length)
+    return nextFrameDelay
+  }
+
+  const next = (index + 1) % pages.length
+  const incoming = pages[next]!
+  const elapsed = progress * slideDuration(layout, index)
+  const count = Math.max(page.length, incoming.length)
+  for (let i = 0; i < count; i++) {
+    const row = pinned.length + i
+    const delay = i * stagger
+    const local = elapsed - delay
+    const outgoing = page[i]
+    const entering = incoming[i]
+    if (local < 0 && !full) continue
+    if (!full && frame.slideMs != null && frame.slideMs >= delay + rowDuration) {
+      if (entering) drawRows([entering], row)
+      continue
+    }
+    const arriving = local >= exitDuration
+    if (!outgoing && !arriving) continue
+    if (!entering && (frame.slideMs ?? 0) >= delay + exitDuration && !full) continue
+    const top = 2 + row * rowHeight
+    ctx.fillStyle = palette.surface
+    ctx.fillRect(0, top, width, rowHeight)
+    if (stats) {
+      stats.rows++
+      stats.pixels += canvas.width * Math.round(rowHeight * sy)
+    }
+    if (outgoing) frame.rows.delete(outgoing.symbol)
+    const stock = arriving ? entering : outgoing
+    if (!stock) continue
+    const t = arriving ? Math.min(1, (local - exitDuration) / (rowDuration - exitDuration)) : Math.max(0, local / exitDuration)
+    const ease = t * t * (3 - 2 * t)
+    const alpha = arriving ? ease : 1 - ease
+    ctx.save()
+    ctx.globalAlpha = alpha
+    if (row) {
+      ctx.fillStyle = palette.rule
+      ctx.fillRect(10, top, width - 20, .7)
+    }
+    ctx.beginPath()
+    ctx.rect(0, top + 1, width, rowHeight - 1)
+    ctx.clip()
+    ctx.translate(0, arriving ? 8 * (1 - ease) : -7 * ease)
+    drawRows([stock], row, true)
+    ctx.restore()
+  }
+  frame.slideMs = elapsed
+  if (progress === 1) {
+    frame.index = next
+    frame.slideMs = undefined
+  }
   return nextFrameDelay
 }

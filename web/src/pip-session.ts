@@ -1,10 +1,10 @@
-import { startTiming } from './performance-sample.ts'
+import { beginPipSlide, startTiming } from './performance-sample.ts'
 import { loadQuotes, stockSeries, subscribeQuotes, type StockView } from './stock-series.ts'
-import { drawPip, type PipQuote, type PipRoll, type PipScheme } from './pip-canvas.ts'
+import { drawPip, slideDuration, type PipQuote, type PipRoll, type PipScheme } from './pip-canvas.ts'
 import type { pipPages } from './pip-pages'
 
 type Layout = ReturnType<typeof pipPages>
-const frameInterval = 16
+const priceInterval = 1000 / 30
 
 export function createPipSession(canvas: HTMLCanvasElement, day: string, live: boolean) {
   let layout: Layout
@@ -26,25 +26,21 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     clearTimeout(frame)
     frameAt = Infinity
     const now = performance.now()
-    let progress = 0
-    if (slideStart != null) {
-      const t = (now - slideStart) / 320
-      if (t < 1) progress = 1 - (1 - t) ** 3
-      else {
-        slideStart = undefined
-        index = (index + 1) % layout.pages.length
-        prepare()
-      }
-    }
+    const progress = slideStart == null ? 0 : Math.min(1, (now - slideStart) / slideDuration(layout, index))
     const finish = startTiming('work', '画中画 Canvas')
     const nextFrameDelay = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, now)
     // Count overlapping animations once, with the page transition taking priority.
-    finish?.('ok', canvas, slideStart != null ? 'slide' : nextFrameDelay === 0 ? 'priceAnimation' : 'other')
-    if (slideStart != null) invalidate()
-    else if (nextFrameDelay != null) invalidate(Math.max(frameInterval, nextFrameDelay))
+    finish?.('ok', canvas, slideStart != null ? 'slide' : nextFrameDelay === 0 ? 'priceAnimation' : 'other', progress === 1)
+    if (progress === 1) {
+      slideStart = undefined
+      index = (index + 1) % layout.pages.length
+      prepare()
+    }
+    if (slideStart != null) invalidate(16)
+    else if (nextFrameDelay != null) invalidate(Math.max(priceInterval, nextFrameDelay))
   }
 
-  function invalidate(delay = frameInterval) {
+  function invalidate(delay = priceInterval) {
     const at = performance.now() + delay
     if (at >= frameAt) return
     clearTimeout(frame)
@@ -61,9 +57,9 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
       change: quote?.change ?? null, change_pct: quote?.change_pct ?? null,
     })
     const { pinned, pages } = layout
-    const incoming = slideStart == null ? [] : pages[(index + 1) % pages.length]!
-    if (!pinned.some(s => s.symbol === symbol) && !pages[index]!.some(s => s.symbol === symbol)
-      && !incoming.some(s => s.symbol === symbol)) return
+    // The transition renders current quotes directly. Only pins keep their own price animation.
+    if (!pinned.some(s => s.symbol === symbol) &&
+      (slideStart != null || !pages[index]!.some(s => s.symbol === symbol))) return
     if (old?.price != null && old.price !== price
       && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       rolls.set(symbol, { before: old, start: performance.now() })
@@ -114,8 +110,10 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     prepare()
     draw()
     if (pages.length > 1) rotate = window.setInterval(() => {
+      for (const stock of pages[index]!) rolls.delete(stock.symbol)
       slideStart = performance.now()
-      draw()
+      beginPipSlide(slideStart)
+      invalidate(16)
     }, 8000)
   }
 
