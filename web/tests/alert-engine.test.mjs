@@ -444,7 +444,7 @@ test('removing a watch can keep live alerts or delete only that symbol’s rules
   assert.deepEqual(engine.evaluate([saved[0]], [], snapshot(2, [event(2)]), []), [])
 })
 
-const highRule = { ...rule, kind: 'newHigh', minutes: 3, threshold: 0 }
+const highRule = { ...rule, kind: 'newHigh', minutes: 1, threshold: 0 }
 
 test('continuous funding highs update the record without postponing the next alert', () => {
   const engine = new AlertEngine()
@@ -455,26 +455,26 @@ test('continuous funding highs update the record without postponing the next ale
     },
   }, [])
   assert.deepEqual(evaluate(0, -4), [])
-  assert.deepEqual(evaluate(60, -3.5), [])
-  assert.deepEqual(evaluate(179, -3.1), [])
-  assert.equal(evaluate(180, -3)[0].speech, '大盘主力净流入，创日内新高！')
-  assert.deepEqual(evaluate(240, -2), [])
-  assert.deepEqual(evaluate(359, -1), [])
-  assert.deepEqual(evaluate(360, -1), []) // matching the high is not a breakout
-  assert.deepEqual(evaluate(361, -1.5), [])
-  assert.equal(evaluate(362, 0).length, 1)
-  assert.deepEqual(evaluate(363, 1), [])
+  assert.deepEqual(evaluate(30, -3.5), [])
+  assert.deepEqual(evaluate(59, -3.1), [])
+  assert.equal(evaluate(60, -3)[0].speech, '大盘主力净流入，创日内新高！')
+  assert.deepEqual(evaluate(90, -2), [])
+  assert.deepEqual(evaluate(119, -1), [])
+  assert.deepEqual(evaluate(120, -1), []) // matching the high is not a breakout
+  assert.deepEqual(evaluate(121, -1.5), [])
+  assert.equal(evaluate(122, 0).length, 1)
+  assert.deepEqual(evaluate(123, 1), [])
 })
 
-test('continuous index lows can alert every three trading minutes without a rebound', () => {
+test('continuous index lows can alert every trading minute without a rebound', () => {
   const engine = new AlertEngine()
   const rules = [{ ...highRule, kind: 'newLow', symbol: 'sh000001' }]
   const evaluate = at => engine.evaluate(rules, [], {
     ...snapshot(at), indexes: [{ symbol: 'sh000001', name: '上证指数', price: 4000 - at,
       points: [{ time: '10:00', price: 4000 }], feed: { status: 'live' } }],
   }, [])
-  for (const at of [0, 60, 120, 180, 240, 300, 360]) {
-    assert.equal(evaluate(at).length, at === 180 || at === 360 ? 1 : 0)
+  for (const [at, expected] of [[0, 0], [59, 0], [60, 1], [119, 0], [120, 1], [180, 1]]) {
+    assert.equal(evaluate(at).length, expected)
   }
 })
 

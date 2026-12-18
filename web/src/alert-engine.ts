@@ -17,9 +17,13 @@ export type Rule = EtfRule | BaseRule & {
   enabled: boolean
   kind: 'newHigh' | 'newLow' | 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
 }
-// Both local settings and imported backups may contain the old per-ETF speech flag.
+export const breakoutMinutes = 1
+
 export function normalizeRules(rules: Rule[]) {
-  for (const rule of rules) if (rule.kind === 'etf') delete rule.enabled
+  for (const rule of rules) {
+    if (rule.kind === 'etf') delete rule.enabled
+    if (breakout(rule)) rule.minutes = breakoutMinutes
+  }
   return rules
 }
 

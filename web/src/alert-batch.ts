@@ -1,4 +1,4 @@
-import type { Rule } from './alert-engine'
+import { breakoutMinutes, type Rule } from './alert-engine.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
 
@@ -66,7 +66,7 @@ export function setAlerts(rules: Rule[], targets: (Target & { kind: Kind })[], e
   for (const { symbol, etfName, kind } of changes.values()) {
     if (kind === 'custom' || (kind === 'anomaly' ? enabled : !enabled)) continue
     next.push({
-      id: kind + '-' + symbol, symbol, kind, enabled, threshold: 0, minutes: kind === 'anomaly' ? 1 : 3,
+      id: kind + '-' + symbol, symbol, kind, enabled, threshold: 0, minutes: kind === 'anomaly' ? 1 : breakoutMinutes,
       ...(etfName && { etfName }),
     })
   }

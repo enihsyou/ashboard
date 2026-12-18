@@ -2,7 +2,7 @@ import { breakoutColumns, marketTargets, setAlerts } from './alert-batch'
 import { Switch } from './Switch'
 import type { Quote } from './contract'
 import { useRef, useState } from 'react'
-import type { Rule, previewRule } from './alert-engine'
+import { breakoutMinutes, type Rule, type previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
 import {
   changeThreshold, directions, draftError, initialFields, rulesForTarget, toggleDirection, toggleLink,
@@ -187,7 +187,7 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
 export function BreakoutRules({ symbol, etfName, rules, onChange }: Pick<PanelProps, 'symbol' | 'etfName' | 'rules' | 'onChange'>) {
   const targets = symbol === '*' ? marketTargets : [{ symbol, name: '' }]
   return <>
-    <small>同一方向至少间隔 3 个交易分钟。</small>
+    <small>同一方向至少间隔 {breakoutMinutes} 个交易分钟。</small>
     {targets.map(({ symbol: target, name }) => <div className="alert-rule breakout-rule" key={target}>
       {name && <strong>{name}</strong>}
       {breakoutColumns.map(({ kind, label }) => {
