@@ -69,11 +69,13 @@ def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
             break
         declines = [row.avg_price for row in rows if row.avg_price is not None]
         if len(declines) == len(rows):
-            result.append(BreadthPoint(
-                time=rows[0].time_label,
-                up=sum(round(row.price) for row in rows),
-                down=sum(round(value) for value in declines),
-            ))
+            result.append(
+                BreadthPoint(
+                    time=rows[0].time_label,
+                    up=sum(round(row.price) for row in rows),
+                    down=sum(round(value) for value in declines),
+                )
+            )
     return result
 
 

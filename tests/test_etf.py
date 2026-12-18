@@ -68,10 +68,14 @@ class EtfTests(TestCase):
         self.assertEqual([p.amount for p in delta.points], [3, 4])
         self.assertEqual(len(updated.means), 240)
         self.assertEqual(len(updated.points), 3)
-        self.assertIsNone(etf_delta(updated, first.cursor, "sh510050", day).replace_from)
+        self.assertIsNone(
+            etf_delta(updated, first.cursor, "sh510050", day).replace_from
+        )
         updated.means = [2.0] * 240
         revised = etf_delta(updated, first.cursor, "sh510300", day)
         self.assertIsNone(revised.replace_from)
         self.assertEqual(revised.means, updated.means)
         updated.points[0].amount = 5
-        self.assertIsNone(etf_delta(updated, revised.cursor, "sh510300", day).replace_from)
+        self.assertIsNone(
+            etf_delta(updated, revised.cursor, "sh510300", day).replace_from
+        )

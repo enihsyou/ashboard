@@ -163,7 +163,7 @@ class MarketFeedTests(unittest.TestCase):
             clock.now.return_value = NOW
             result = source._market_history()
             assert result.breadth_points is not MISSING
-            point, = result.breadth_points
+            (point,) = result.breadth_points
             self.assertEqual((point.up, point.down), (1, 2))
             client.minutes.today.assert_not_called()
             source._market_history()
@@ -243,15 +243,20 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_limit_points_require_three_aligned_boards(self):
         series = {
-            symbol: cast(MinuteSeries, SimpleNamespace(points=[
-                SimpleNamespace(time_label="09:31", price=up, avg_price=down),
-                SimpleNamespace(time_label=stamp, price=3, avg_price=1),
-            ]))
+            symbol: cast(
+                MinuteSeries,
+                SimpleNamespace(
+                    points=[
+                        SimpleNamespace(time_label="09:31", price=up, avg_price=down),
+                        SimpleNamespace(time_label=stamp, price=3, avg_price=1),
+                    ]
+                ),
+            )
             for symbol, up, down, stamp in zip(
                 LIMIT_INDEXES, [7, 1, 0.01], [9, 0.01, 1], ["09:32", "09:32", "09:33"]
             )
         }
-        point, = limit_points(series)
+        (point,) = limit_points(series)
         self.assertEqual((point.time, point.up, point.down), ("09:31", 8, 10))
         series.pop(LIMIT_INDEXES[0])
         self.assertEqual(limit_points(series), [])
@@ -291,12 +296,19 @@ class MarketFeedTests(unittest.TestCase):
     def test_distribution_statistics_include_flat_and_overflow_quotes(self):
         rows = [
             SimpleNamespace(
-                market_id=market, pre_close_price=100, last_price=close,
-                total_hand=vol, open_amount=0,
+                market_id=market,
+                pre_close_price=100,
+                last_price=close,
+                total_hand=vol,
+                open_amount=0,
             )
             for market, close, vol in [
-                (1, 85, 1), (1, 100, 1), (1, 100.5, 1), (1, 125.5, 1),
-                (1, 150, 0), (2, 130, 2),
+                (1, 85, 1),
+                (1, 100, 1),
+                (1, 100.5, 1),
+                (1, 125.5, 1),
+                (1, 150, 0),
+                (2, 130, 2),
             ]
         ]
         quotes = cast(list[CategoryQuoteRecord], rows)
@@ -414,8 +426,12 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
     def test_distribution_stops_at_repeated_placeholder_page(self):
         rows = [
             SimpleNamespace(
-                full_code=str(i), market_id=i % 2, pre_close_price=100,
-                last_price=101, total_hand=1, open_amount=0,
+                full_code=str(i),
+                market_id=i % 2,
+                pre_close_price=100,
+                last_price=101,
+                total_hand=1,
+                open_amount=0,
             )
             for i in range(80)
         ]
@@ -709,8 +725,12 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     wait.close()
                     self.assertEqual(timeout, 30)
                     self.assertEqual(service.revision, 0)
-                    self.assertEqual(factory.return_value.connect.call_count, int(use_tdx))
-                    self.assertEqual(mac.return_value.ensure_connected.call_count, int(use_mac))
+                    self.assertEqual(
+                        factory.return_value.connect.call_count, int(use_tdx)
+                    )
+                    self.assertEqual(
+                        mac.return_value.ensure_connected.call_count, int(use_mac)
+                    )
                     factory.return_value.close.assert_not_called()
                     mac.return_value.close.assert_not_called()
                     clock.now.return_value = opening

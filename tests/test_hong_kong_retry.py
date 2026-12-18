@@ -12,7 +12,9 @@ class HongKongRetryTests(unittest.TestCase):
         source = EltdxSource()
         client = Mock()
         client.get_instrument_quote.side_effect = TimeoutError("timed out")
-        self.enterContext(patch("ashboard.sources.clients.ExTdxClient", return_value=client))
+        self.enterContext(
+            patch("ashboard.sources.clients.ExTdxClient", return_value=client)
+        )
         collector = source.collectors()["Hong Kong"]
         self.enterContext(
             patch("ashboard.sources.eastmoney.read_trends", return_value=None)

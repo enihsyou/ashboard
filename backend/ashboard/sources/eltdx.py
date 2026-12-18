@@ -254,7 +254,8 @@ class EltdxSource:
         # TDX encodes advances, declines and unchanged counts in last/open/low.
         with self.pools.tdx.borrow("breadth counts") as client:
             rows = request(
-                "market statistics", lambda: client.quotes.legacy([*BREADTH_INDEXES, *LIMIT_INDEXES])
+                "market statistics",
+                lambda: client.quotes.legacy([*BREADTH_INDEXES, *LIMIT_INDEXES]),
             )
         quotes = {"sh" + row.code: row for row in rows or []}
         if not all(key in quotes and quotes[key].high_price for key in BREADTH_INDEXES):
@@ -271,8 +272,12 @@ class EltdxSource:
             return None
         return MarketUpdate(
             breadth_counts=BreadthCounts(
-                feed=market_feed(datetime.now(SHANGHAI)), up=up, down=down, flat=flat,
-                limit_up=limit_up, limit_down=limit_down,
+                feed=market_feed(datetime.now(SHANGHAI)),
+                up=up,
+                down=down,
+                flat=flat,
+                limit_up=limit_up,
+                limit_down=limit_down,
             )
         )
 
@@ -366,8 +371,11 @@ class EltdxSource:
 
             def page(start: int) -> tuple[CategoryQuoteRecord, ...]:
                 return api.list_by_category(
-                    "沪深A股", sort_by="代码", ascending=True,
-                    start=start, count=DISTRIBUTION_PAGE,
+                    "沪深A股",
+                    sort_by="代码",
+                    ascending=True,
+                    start=start,
+                    count=DISTRIBUTION_PAGE,
                 ).records
 
             starts = range(0, DISTRIBUTION_LIMIT, DISTRIBUTION_PAGE)
