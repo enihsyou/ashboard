@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
+import { parseConfig, resolveConfig, serializeConfig } from '../src/config-transfer.ts'
 import { addPresets, etfUrl, mergeEtfs, etfRule, etfSuggestions, etfTime, formatEtfLots, EtfAnnouncements, signal, overlay } from '../src/etf.ts'
 
 const first = etfRule('sh510300', '沪深300ETF华泰柏瑞')
@@ -40,10 +40,16 @@ test('exact ETF codes select the saved rule even before the catalog loads', () =
   assert.deepEqual(etfSuggestions([saved], [first], '588080'), { existing: undefined, choices: [saved] })
 })
 
-test('ETF backups ignore old per-symbol speech settings', () => {
+function restoreRules(t, rules) {
+  const catalog = Object.fromEntries(rules.map(rule => [rule.symbol, rule.name]))
+  t.mock.method(globalThis, 'fetch', async () => Response.json(catalog))
+  return resolveConfig(parseConfig(serializeConfig({ rules })))
+}
+
+test('ETF backups ignore old per-symbol speech settings', async t => {
   assert.equal('enabled' in first, false)
   const rules = [{ ...first, enabled: false }, { ...second, enabled: true }]
-  assert.deepEqual(parseConfig(serializeConfig({ rules })).rules, [first, second])
+  assert.deepEqual((await restoreRules(t, rules)).rules, [first, second])
 })
 
 test('bulk and individual ETF rules use the same symbol defaults', () => {
@@ -58,13 +64,13 @@ test('bulk and individual ETF rules use the same symbol defaults', () => {
   assert.deepEqual([other.minutes, other.multiplier, other.threshold], [3, 5, 1])
 })
 
-test('preset preserves overrides and custom ETFs through backup and restore', () => {
+test('preset preserves overrides and custom ETFs through backup and restore', async t => {
   const custom = { ...first, minutes: 6, multiplier: 1.5, threshold: .7 }
   const rules = addPresets([custom, etfRule('sh588590', '双创华泰')])
   assert.equal(rules.length, 12)
   assert.equal(rules[0], custom)
   assert.deepEqual(addPresets(rules), rules)
-  assert.deepEqual(parseConfig(serializeConfig({ rules })), { rules })
+  assert.deepEqual(await restoreRules(t, rules), { rules })
   assert.throws(() => parseConfig(serializeConfig({ rules: [custom, { ...first, id: 'other' }] })))
 })
 

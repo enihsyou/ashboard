@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { batchGroups, setAlerts } from '../src/alert-batch.ts'
 import { alertSubscriptions } from '../src/alert-subscriptions.ts'
-import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
+import { parseConfig, resolveConfig, serializeConfig } from '../src/config-transfer.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行' }
 const fund = { symbol: 'sh510300', name: '沪深300ETF' }
@@ -10,14 +10,18 @@ const watch = [stock, fund]
 const threshold = { id: 'a', symbol: stock.symbol, kind: 'above', enabled: true, threshold: 12, minutes: 1 }
 const cells = rules => batchGroups(watch, rules, true).flatMap(group => group.rows.flatMap(row => row.cells))
 
-test('bulk high column adds one rule per target, with live ETF and stock subscriptions', () => {
+test('bulk high column adds one rule per target, with live ETF and stock subscriptions', async t => {
   const high = cells([]).filter(cell => cell.kind === 'newHigh')
   const rules = setAlerts([], high, true)
   assert.equal(rules.length, 9)
   assert.equal(rules.find(rule => rule.symbol === fund.symbol).etfName, fund.name)
   assert.deepEqual(alertSubscriptions(rules, watch).symbols, [fund.symbol, stock.symbol])
   assert.deepEqual(setAlerts(rules, high, true), rules)
-  assert.deepEqual(parseConfig(serializeConfig({ rules })), { rules })
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? { [fund.symbol]: fund.name } : [stock]))
+  const restored = await resolveConfig(parseConfig(serializeConfig({ rules })))
+  assert.deepEqual(alertSubscriptions(restored.rules, []).symbols, [fund.symbol, stock.symbol])
+  assert.equal(restored.rules.find(rule => rule.symbol === fund.symbol).etfName, fund.name)
+  assert.equal(serializeConfig(restored), serializeConfig({ rules }))
   assert.deepEqual(setAlerts(rules, high, false), [])
 })
 

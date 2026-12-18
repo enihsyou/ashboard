@@ -46,8 +46,7 @@ test('quick add stores only stock fields and preserves existing watchlist entrie
   const stocks = [{ symbol: 'sh600000', name: '浦发银行' }]
   const target = { symbol: 'sz000001', name: '平安银行', anchor: {}, x: 10, y: 20 }
   const next = addWatchStock(stocks, target)
-  assert.deepEqual(next, [...stocks, { symbol: target.symbol, name: target.name, addedAt: next[1].addedAt }])
-  assert.ok(Number.isFinite(Date.parse(next[1].addedAt)))
+  assert.deepEqual(next, [...stocks, { symbol: target.symbol, name: target.name }])
   assert.equal(addWatchStock(next, target), next)
 })
 

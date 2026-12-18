@@ -11,7 +11,7 @@ import { Panel } from './panels/shared'
 import { copy } from './copy'
 import type { MarketSnapshot } from './contract'
 import { AlertDialog } from './AlertDialog'
-import { configLabels, configModules, receivedConfig, type Config, type Module } from './config-transfer'
+import { configLabels, configModules, receivedConfig, resolveConfig, type Transfer, type Module } from './config-transfer'
 import { useConfigScreen } from './use-config-screen'
 import { ConfigDialog } from './ConfigDialog'
 import { AlertStack } from './AlertStack'
@@ -132,7 +132,8 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     setWatchlist(watchlist.filter(stock => stock.symbol !== target.symbol))
   }
 
-  function importConfig({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
+  async function importConfig(input: Transfer) {
+    const { theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators } = await resolveConfig(input)
     if (theme) setTheme(theme)
     if (layout) setLayout(layout)
     if (watchlist) setWatchlist(watchlist)
@@ -148,13 +149,13 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     alerts.showToasts([{ name, event, direction: 'neutral', speech }], { audible })
   }
 
-  function receiveConfig(text: string, allowed: Module[]) {
+  async function receiveConfig(text: string, allowed: Module[]) {
     setTransferring(false)
     try {
       const config = receivedConfig(text, allowed)
       const labels = configModules.filter(key => key in config).map(key => configLabels[key])
       if (!labels.length) return notifyConfig('配置未更新', '没有允许覆盖的模块')
-      importConfig(config)
+      await importConfig(config)
       notifyConfig('已接收配置', labels.join('、') + '已更新', config.speech?.voice)
     } catch (error) {
       notifyConfig('接收失败', (error as Error).message)

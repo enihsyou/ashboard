@@ -1,13 +1,13 @@
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
-import { configLabels as labels, configModules as modules, sharedModules, parseConfig, serializeConfig, type Config, type Module } from './config-transfer'
+import { configLabels as labels, configModules as modules, sharedModules, parseConfig, serializeConfig, type Transfer, type Config, type Module } from './config-transfer'
 import { copy } from './copy'
 import { SendConfig } from './SendConfig'
 import { configEvents, type useConfigScreen } from './use-config-screen'
 import './styles/config-dialog.css'
 
-function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
+function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Transfer | Config) {
   return {
     theme: theme && copy.controls.themes[theme],
     layout: layout && copy.controls.modes[layout],
@@ -71,7 +71,7 @@ type Props = {
   onReceive: (text: string, allowed: Module[]) => void
   current: Config
   onClose: () => void
-  onImport: (config: Partial<Config>) => void
+  onImport: (config: Transfer) => void
 }
 
 export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: Props) {
@@ -83,7 +83,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const receiving = mode === '接收'
   const [outgoing, setOutgoing] = useState(sharedModules)
   const [input, setInput] = useState('')
-  const [parsed, setParsed] = useState<Partial<Config>>({})
+  const [parsed, setParsed] = useState<Transfer>({})
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [included, setIncluded] = useState(modules)

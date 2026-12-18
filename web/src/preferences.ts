@@ -56,7 +56,7 @@ export const preferences = {
       try {
         const saved: unknown = JSON.parse(localStorage.getItem(keys.watchlist) ?? '[]')
         return Array.isArray(saved) ? saved.filter((item): item is WatchStock =>
-          item && typeof item.symbol === 'string' && typeof item.name === 'string') : []
+          item && typeof item.symbol === 'string' && typeof item.name === 'string').map(({ symbol, name }) => ({ symbol, name })) : []
       } catch {
         return []
       }
