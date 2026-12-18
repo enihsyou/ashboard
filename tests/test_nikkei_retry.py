@@ -10,6 +10,32 @@ from ashboard.sources.eltdx import EltdxSource
 
 
 class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
+    async def test_apac_deltas_keep_other_markets_and_coalesce_by_symbol(self):
+        source = EltdxSource()
+        service = MarketService(source, "test")
+        japan = Quote(
+            symbol="N225", name="日经", market="JP", currency="JPY", price=100
+        )
+        korea = Quote(
+            symbol="KS11", name="韩国", market="KR", currency="KRW", price=200
+        )
+        revised = japan.model_copy(update={"price": 101})
+        with patch(
+            "ashboard.sources.eltdx.read_apac_quote",
+            side_effect=[korea, japan, japan.model_copy(deep=True), revised],
+        ):
+            for quote in (korea, japan, japan, revised):
+                update = source._apac(quote.symbol)
+                self.assertEqual(update.apac, [quote])
+                await service._publish(update)
+        self.assertEqual(service.revision, 3)
+        self.assertEqual(service.snapshot.apac, [revised, korea])
+        _, recent = await service.after(1)
+        self.assertEqual(recent.apac, [revised])
+        _, delayed = await service.after(0)
+        assert isinstance(delayed.apac, list)
+        self.assertCountEqual(delayed.apac, [korea, revised])
+
     def test_both_sources_fail_after_live_quote(self):
         source = EltdxSource()
         read = source.collectors()["N225"].read

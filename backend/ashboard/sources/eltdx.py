@@ -514,12 +514,6 @@ class EltdxSource:
                 update={"feed": previous.feed.model_copy(update={"status": status})}
             )
         self._apac_quotes[symbol] = fresh
-        update = MarketUpdate(
-            apac=[
-                self._apac_quotes[key]
-                for key in APAC_SYMBOLS
-                if key in self._apac_quotes
-            ]
-        )
+        update = MarketUpdate(apac=[fresh])
         update._read_failed = failed
         return update

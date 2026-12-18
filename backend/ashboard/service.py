@@ -286,6 +286,9 @@ class MarketService:
                 and update.trade_date < self.snapshot.trade_date
             ):
                 return
+            if update.apac is not MISSING and update.model_fields_set == {"apac"}:
+                if all(quote in self.snapshot.apac for quote in update.apac):
+                    return
             update.generated_at = datetime.now(UTC)
             if self._read_limits:
                 if (

@@ -10,6 +10,7 @@ class LatestChanges:
         self._indexes: dict[str, dict[str, tuple[int, Quote]]] = {
             "index_quotes": {},
             "index_charts": {},
+            "apac": {},
         }
 
     def record(

@@ -10,6 +10,7 @@ from ashboard.models import (
     Quote,
     StockQuote,
 )
+from ashboard.sources.overseas import APAC_SYMBOLS
 
 
 def _from_session(feed: Feed | None, session: date) -> bool:
@@ -179,6 +180,10 @@ def merge_update(
                 }
             }
         )
+    if update.apac is not MISSING:
+        apac = {q.symbol: q for q in snapshot.apac}
+        apac.update((q.symbol, q) for q in update.apac)
+        changed["apac"] = [apac[key] for key in APAC_SYMBOLS if key in apac]
     if update.index_quotes or update.index_charts or update.hong_kong is not MISSING:
         changed["indexes"], update = _merge_indexes(snapshot, update, index_order)
     breadth = _merge_breadth(snapshot.breadth, update)
