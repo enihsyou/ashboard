@@ -170,19 +170,16 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 
 本地开发时运行 `pnpm --dir web dev:all`，同时启动支持自动重载的后端和 Vite。Vite 会把 `/api` 请求转发到本机的 `8000` 端口。
 
-在仓库根目录执行以下命令。
+在仓库根目录执行以下命令：
 
 ```sh
-uv run ruff check .
-uv run ruff format --check .
-uvx --from pyright==1.1.414 pyright --pythonpath .venv/bin/python backend tests
-uv run --locked python -m unittest discover -s tests
-pnpm --dir web lint
-pnpm --dir web typecheck
-(cd web && pnpm exec node --experimental-strip-types --test tests/*.test.mjs)
-pnpm --dir web contract:check
-pnpm --dir web build
+pnpm --dir web check          # 完整检查（后端 + 前端）
+pnpm --dir web check:backend  # 仅后端检查
+pnpm --dir web check:web      # 仅前端检查
+pnpm --dir web test           # 单元测试
 ```
+
+首次配置 Git 钩子可运行 `pnpm --dir web hooks:install`，将仓库本地 `core.hooksPath` 设为 `.githooks`（若已有自定义路径请先手动整合）。提交时 `lint-staged` 仅对暂存的 Python 文件执行 Ruff 自动修复/格式化与检查，对前端 JS/TS 文件执行 ESLint 自动修复与检查，出错时阻止提交；完整检查需另行手动运行。
 
 修改 Python 数据模型后，运行 `pnpm --dir web contract` 重新生成前端类型。
 
