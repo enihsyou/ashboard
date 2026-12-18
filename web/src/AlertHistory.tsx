@@ -16,7 +16,9 @@ export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onCl
       {entries.map(({ id, at, name, stockSymbol, event, announced, status }) => <li key={id}>
         <time dateTime={new Date(at).toISOString()}>{stamp.format(at)}</time>
         {stockSymbol ? <StockName symbol={stockSymbol} name={name} /> : <strong className="stock-name-text">{name}</strong>}
-        <span>{event}<small data-status={status && speechErrors.has(status) ? 'error' : status && speechWarnings.has(status) ? 'warning' : status === '已播报' || (!status && announced) ? 'success' : undefined}>{status ?? (announced ? '已播报' : '未记录结果')}</small></span>
+        <span>{event}<small data-status={status && speechErrors.has(status) ? 'error' : status && speechWarnings.has(status) ? 'warning' : status === '已播报' || (!status && announced) ? 'success' : undefined}>
+          {status === '同标的已排队' ? '跳过播报（同标的语音未播完）' : status ?? (announced ? '已播报' : '未记录结果')}
+        </small></span>
       </li>)}
       <OverlayScrollbar list />
     </ol> : <p className="alert-history-empty">暂无报警记录</p>}
