@@ -1,0 +1,51 @@
+import type { StockCandle } from './contract'
+
+export const periods = [1, 5, 10] as const
+export type Period = typeof periods[number]
+export type BreakoutKind = 'newHigh' | 'newLow'
+type Range = Pick<StockCandle, 'high' | 'low'>
+export type DailyRanges = Partial<Record<5 | 10, Range>>
+
+export function periodLabel(period: Period) {
+  return period === 1 ? '日内' : period + '日'
+}
+
+export function breakoutLabel(period: Period, high: boolean) {
+  return '创' + periodLabel(period) + (high ? '新高' : '新低')
+}
+
+// Today contributes the live record. Only completed sessions go into the fixed part.
+export function dailyRanges(closed: Range[]): DailyRanges {
+  const result: DailyRanges = {}
+  for (const days of [5, 10] as const) {
+    if (closed.length < days - 1) continue
+    const rows = closed.slice(1 - days)
+    result[days] = { high: Math.max(...rows.map(row => row.high)), low: Math.min(...rows.map(row => row.low)) }
+  }
+  return result
+}
+
+export function breakoutLevel(high: boolean, period: Period, today: number, ranges?: DailyRanges) {
+  if (period === 1) return today
+  const range = ranges?.[period]
+  if (range) return high ? Math.max(today, range.high) : Math.min(today, range.low)
+}
+
+export function winningPeriod(selected: readonly Period[], high: boolean, price: number, today: number, ranges?: DailyRanges) {
+  return periods.findLast(period => {
+    if (!selected.includes(period)) return false
+    const level = breakoutLevel(high, period, today, ranges)
+    return level != null && (high ? price > level : price < level)
+  })
+}
+
+export function priceScale(low: number, high: number, decimals: number, height: number) {
+  const tick = 10 ** -decimals
+  const padding = Math.max((high - low) * 0.08, tick * 3)
+  const min = Math.max(tick, low - padding)
+  const max = high + padding
+  return {
+    y: (value: number) => (max - value) / (max - min) * height,
+    price: (y: number) => (max - Math.max(0, Math.min(height, y)) / height * (max - min)).toFixed(decimals),
+  }
+}

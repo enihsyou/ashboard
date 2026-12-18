@@ -119,9 +119,11 @@ test('invalid documents and malformed modules reject the whole import', () => {
   ]) assert.throws(() => parseConfig(JSON.stringify({ version: 2, rules: [{ ...rule, ...change }] })), /报警规则/)
 })
 
-test('only ETF and anomaly rules require unique symbols within their own kind', () => {
+test('volume, anomaly and breakout rules require unique symbols per kind', () => {
   const etf = { id: '3', kind: 'etf', symbol: 'sh510300', threshold: 1, minutes: 5, multiplier: 2 }
   const rules = [rule, { ...rule, id: '2', kind: 'fall' }, etf]
+  const high = { ...rule, kind: 'newHigh', periods: [5, 10] }
+  assert.throws(() => parseConfig(serializeConfig({ rules: [high, high] })), /突破报警规则重复/)
   assert.deepEqual(parseConfig(serializeConfig({ rules })).rules.map(item => item.kind), ['rise', 'fall', 'etf'])
   assert.throws(() => parseConfig(serializeConfig({ rules: [...rules, { ...etf, id: '4' }] })), /ETF 的放量规则重复/)
 })

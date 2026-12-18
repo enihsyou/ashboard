@@ -1,3 +1,4 @@
+import { periods, type BreakoutKind, type Period } from './breakout.ts'
 import { breakoutMinutes, type Rule } from './alert-engine.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
@@ -60,7 +61,7 @@ export function setAlerts(rules: Rule[], targets: (Target & { kind: Kind })[], e
     }
     if (kind !== 'custom') changes.delete(key)
     if (kind === 'anomaly' && enabled && !rule.excludedTypes?.length) continue
-    if (!enabled && (kind === 'newHigh' || kind === 'newLow')) continue
+    if (!enabled && !rule.periods && (kind === 'newHigh' || kind === 'newLow')) continue
     next.push(rule.enabled === enabled ? rule : { ...rule, enabled })
   }
   for (const { symbol, etfName, kind } of changes.values()) {
@@ -71,4 +72,14 @@ export function setAlerts(rules: Rule[], targets: (Target & { kind: Kind })[], e
     })
   }
   return next
+}
+
+export function togglePeriod(rules: Rule[], target: Target, kind: BreakoutKind, period: Period) {
+  const saved = rules.find(rule => rule.symbol === target.symbol && rule.kind === kind)
+  const active = saved?.enabled ? saved.periods ?? [1] : []
+  const selected = periods.filter(day => active.includes(day) !== (day === period))
+  if (!selected.length) return rules.filter(rule => rule !== saved)
+  return setAlerts(rules, [{ ...target, kind }], true).map(rule =>
+    rule.symbol === target.symbol && rule.kind === kind
+      ? { ...rule, periods: selected.at(-1) === 1 ? undefined : selected } : rule)
 }

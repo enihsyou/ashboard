@@ -550,3 +550,31 @@ test('a live funding point already on the chart still announces once, and the ne
   assert.deepEqual(evaluate(240, 95), [])
   assert.deepEqual(evaluate(400, 110, '2026-12-14'), [])
 })
+
+test('a multi-day low supersedes shorter alerts immediately, then respects the same-period interval', () => {
+  const engine = new AlertEngine()
+  const rules = [{ ...highRule, kind: 'newLow', periods: [1, 5, 10] }]
+  const daily = new Map([[stock.symbol, { 5: { low: 7.95 }, 10: { low: 7.94 } }]])
+  const evaluate = (at, price) => engine.evaluate(rules, [stock], snapshot(at), [
+    { ...stock, price, points: [{ time: '09:59', price: 8 }], feed: { status: 'live', as_of: iso(at) } },
+  ], undefined, [], daily).map(n => n.speech)
+  assert.deepEqual(evaluate(0, 8), [])
+  assert.deepEqual(evaluate(60, 7.95), ['平安银行，创日内新低！'])
+  assert.deepEqual(evaluate(61, 7.94), ['平安银行，创5日新低！'])
+  assert.deepEqual(evaluate(62, 7.93), ['平安银行，创10日新低！'])
+  assert.deepEqual(evaluate(121, 7.92), [])
+  assert.deepEqual(evaluate(122, 7.92), [])
+  assert.deepEqual(evaluate(123, 7.91), ['平安银行，创10日新低！'])
+})
+
+test('one ETF tick clearing every high emits only the longest enabled notice', () => {
+  const engine = new AlertEngine()
+  const symbol = 'sh510300'
+  const rules = [{ ...highRule, symbol, etfName: '沪深300ETF', periods: [1, 5, 10] }]
+  const daily = new Map([[symbol, { 5: { high: 4.025 }, 10: { high: 4.031 } }]])
+  const evaluate = (at, price) => engine.evaluate(rules, [], snapshot(at), [
+    { symbol, price, points: [{ time: '09:59', price: 4 }], feed: { status: 'live', as_of: iso(at) } },
+  ], undefined, [], daily)
+  assert.deepEqual(evaluate(0, 4), [])
+  assert.deepEqual(evaluate(1, 4.032).map(n => n.event), ['创10日新高，4.032'])
+})

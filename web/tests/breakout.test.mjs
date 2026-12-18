@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { dailyRanges, breakoutLevel, winningPeriod, priceScale } from '../src/breakout.ts'
+import { setAlerts, togglePeriod } from '../src/alert-batch.ts'
+import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
+
+const rows = [
+  { high: 12, low: 6 },
+  { high: 8.43, low: 8.14 }, { high: 8.3, low: 7.94 }, { high: 8.53, low: 8.16 },
+  { high: 8.48, low: 8.29 }, { high: 8.33, low: 8.08 }, { high: 8.42, low: 8.04 },
+  { high: 8.19, low: 7.98 }, { high: 8.18, low: 7.95 }, { high: 8.47, low: 8.06 },
+]
+
+test('window includes today, strict breaks use only the longest enabled period with enough history', () => {
+  const ranges = dailyRanges(rows)
+  assert.deepEqual(ranges, { 5: { high: 8.47, low: 7.95 }, 10: { high: 8.53, low: 7.94 } })
+  assert.equal(breakoutLevel(true, 5, 8.51, ranges), 8.51)
+  assert.equal(winningPeriod([1, 5, 10], false, 7.95, 7.95, ranges), undefined)
+  assert.equal(winningPeriod([1, 5, 10], false, 7.94, 7.95, ranges), 5)
+  assert.equal(winningPeriod([10, 1, 5], false, 7.93, 7.95, ranges), 10)
+  assert.equal(winningPeriod([1, 5], false, 7.93, 7.95, ranges), 5)
+  assert.equal(winningPeriod([10], true, 8.54, 8.27, dailyRanges(rows.slice(-8))), undefined)
+  assert.equal(winningPeriod([5, 10], true, 8.54, 8.27, dailyRanges(rows.slice(-4))), 5)
+})
+
+test('pointer and manual prices use the same scale and tick size', () => {
+  for (const [decimals, value] of [[2, '7.94'], [3, '7.941']]) {
+    const scale = priceScale(7.8, 8.3, decimals, 182)
+    assert.equal(scale.price(scale.y(Number(value))), value)
+    assert.ok(Number(scale.price(0)) > 8.3)
+    assert.ok(Number(scale.price(182)) < 7.8)
+    assert.equal(priceScale(8, 8, decimals, 182).price(91), (8).toFixed(decimals))
+  }
+})
+
+test('period buttons preserve the opposite side, batch suspension and config transfer preserve selections', () => {
+  const target = { symbol: 'sh510300', etfName: '沪深300ETF' }
+  let rules = togglePeriod([], target, 'newLow', 10)
+  rules = togglePeriod(rules, target, 'newLow', 5)
+  rules = togglePeriod(rules, target, 'newHigh', 1)
+  assert.equal(rules.length, 2)
+  assert.deepEqual(rules[0].periods, [5, 10])
+  const cells = [{ ...target, kind: 'newLow' }]
+  const paused = setAlerts(rules, cells, false)
+  assert.equal(paused[0].enabled, false)
+  assert.deepEqual(setAlerts(paused, cells, true), rules)
+  assert.deepEqual(parseConfig(serializeConfig({ rules })).rules[0].periods, [5, 10])
+  rules = togglePeriod(togglePeriod(rules, target, 'newLow', 10), target, 'newLow', 5)
+  assert.deepEqual(rules.map(r => r.kind), ['newHigh'])
+  const text = serializeConfig({ rules })
+  for (const periods of [[2], [], [5, 5]]) {
+    const config = JSON.parse(text)
+    config.rules[0].periods = periods
+    assert.throws(() => parseConfig(JSON.stringify(config)))
+  }
+})

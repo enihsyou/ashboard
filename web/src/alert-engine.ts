@@ -1,3 +1,4 @@
+import { breakoutLabel, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
 import { anomalyType } from './anomaly-types.ts'
 import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
@@ -8,6 +9,7 @@ type BaseRule = {
   symbol: string
   threshold: number
   minutes: number
+  periods?: Period[]
   excludedTypes?: string[]
   stockName?: string
   etfName?: string
@@ -242,6 +244,7 @@ type Observation = {
   quote?: Quote
   name: string
   stockSymbol?: string
+  ranges?: DailyRanges
 }
 
 function fundingObservation({ current, feed, points }: MarketSnapshot['funding']): Observation | undefined {
@@ -249,11 +252,11 @@ function fundingObservation({ current, feed, points }: MarketSnapshot['funding']
   return { feed, current: current.main_net, points, name: '大盘主力净流入' }
 }
 
-function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points']): Observation | undefined {
+function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points'], ranges?: DailyRanges): Observation | undefined {
   if (quote?.price == null || (stock != null && !quote.feed.as_of)) return
   if ((rule.kind === 'gain' || rule.kind === 'loss') && quote.change_pct == null) return
   return {
-    feed: quote.feed, current: quote.price, points: history ?? quote.points, quote,
+    ranges, feed: quote.feed, current: quote.price, points: history ?? quote.points, quote,
     name: stock ?? quote.name ?? rule.symbol, stockSymbol: stock == null ? undefined : rule.symbol,
   }
 }
@@ -296,11 +299,17 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     else record(rule.symbol === 'up' ? point.up : point.down, time)
   }
   state.at = at
-  if (!record(current, elapsed) || initial) return
+  const previous = state.extreme?.value
+  if (!record(current, elapsed) || initial || previous == null) return
+  const period = winningPeriod(rule.periods ?? [1], high, current, previous, observation.ranges)
+  if (!period) return
   const extreme = state.extreme!
-  if (elapsed - extreme.anchor < rule.minutes * minute) return
+  // A first crossing of a longer window can supersede a recent shorter alert.
+  const range = period !== 1 && observation.ranges?.[period]
+  const promoted = range && (high ? previous <= range.high : previous >= range.low)
+  if (!promoted && elapsed - extreme.anchor < rule.minutes * minute) return
   extreme.anchor = elapsed
-  const event = high ? '创日内新高' : '创日内新低'
+  const event = breakoutLabel(period, high)
   const value = rule.symbol === '*' ? (current / 1e8).toFixed(2) + ' 亿'
     : rule.symbol === 'up' || rule.symbol === 'down' ? current + ' 家' : String(current)
   // More declining stocks means weaker breadth.
@@ -345,7 +354,8 @@ export class AlertEngine {
   private previous?: MarketSnapshot['anomalies']
 
   evaluate(rules: Rule[], watchlist: WatchStock[], snapshot: MarketSnapshot, quotes: Quote[],
-    history?: ReadonlyMap<string, Quote['points']>, hidden: readonly string[] = []): Notice[] {
+    history?: ReadonlyMap<string, Quote['points']>, hidden: readonly string[] = [],
+    daily?: ReadonlyMap<string, DailyRanges | undefined>): Notice[] {
     const { trade_date: date } = snapshot
     if (!date || snapshot.phase !== 'open' || date !== this.date) {
       this.resetSession(snapshot, rules)
@@ -377,7 +387,7 @@ export class AlertEngine {
         ? fundingObservation(snapshot.funding)
         : rule.symbol === 'up' || rule.symbol === 'down'
         ? breadthObservation(rule.symbol, snapshot.breadth)
-        : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol))
+        : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol), daily?.get(rule.symbol))
       if (!observation) continue
       const event = evaluateObservation(rule, state, observation, now)
       if (event) notices.push(event)

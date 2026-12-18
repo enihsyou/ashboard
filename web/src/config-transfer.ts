@@ -1,3 +1,4 @@
+import { periods, type Period } from './breakout.ts'
 import { breakoutMinutes, type Rule } from './alert-engine.ts'
 import { anomalyLabels } from './anomaly-types.ts'
 import { copy } from './copy.ts'
@@ -22,7 +23,7 @@ type SavedRule =
   | { kind: 'etf'; symbol: string; threshold: number; minutes: number; multiplier: number }
   | { enabled?: false } & (
     | { kind: 'anomaly'; symbol: string; excludedTypes?: string[] }
-    | { kind: 'newHigh' | 'newLow'; symbol: string }
+    | { kind: 'newHigh' | 'newLow'; symbol: string; periods?: Period[] }
     | { kind: 'above' | 'below' | 'gain' | 'loss'; symbol: string; threshold: number }
     | { kind: 'rise' | 'fall'; symbol: string; threshold: number; minutes: number }
     | { kind: 'flow'; threshold: number; minutes: number }
@@ -44,7 +45,7 @@ function saveRule(rule: Rule): SavedRule {
   const state = rule.enabled ? {} : { enabled: false as const }
   switch (kind) {
     case 'anomaly': return { kind, symbol, ...state, excludedTypes: excludedTypes?.length ? excludedTypes : undefined }
-    case 'newHigh': case 'newLow': return { kind, symbol, ...state }
+    case 'newHigh': case 'newLow': return { kind, symbol, ...state, periods: rule.periods }
     case 'flow': return { kind, threshold, minutes, ...state }
     case 'rise': case 'fall': return { kind, symbol, threshold, minutes, ...state }
     case 'move': throw new Error('不支持的报警类型')
@@ -96,7 +97,13 @@ function parseRule(value: unknown): SavedRule {
   }
   const target = isSecurity(symbol) || mainlandIndexes.some(index => index.symbol === symbol)
   if ((kind === 'newHigh' || kind === 'newLow') && typeof symbol === 'string' &&
-      (target || symbol === '*' || symbol === 'up' || symbol === 'down')) return { kind, symbol, ...state }
+      (target || symbol === '*' || symbol === 'up' || symbol === 'down')) {
+    const days = value.periods
+    if (days === undefined) return { kind, symbol, ...state }
+    if (!isSecurity(symbol) || !Array.isArray(days) || !days.length ||
+        !days.every(day => periods.includes(day)) || new Set(days).size !== days.length) throw error
+    return { kind, symbol, ...state, periods: days }
+  }
   if (!finite(threshold) || threshold <= 0) throw error
   if ((kind === 'above' || kind === 'below' || kind === 'gain' || kind === 'loss') &&
       typeof symbol === 'string' && target) return { kind, symbol, threshold, ...state }
@@ -113,11 +120,11 @@ function parseRules(value: unknown) {
   const rules = value.map(parseRule)
   const seen = new Set<string>()
   for (const rule of rules) {
-    if (rule.kind === 'anomaly' || rule.kind === 'etf') {
-      const target = rule.kind + rule.symbol
-      if (seen.has(target)) throw new Error(rule.kind === 'anomaly' ? '同一只股票的异动报警规则重复' : '同一只 ETF 的放量规则重复')
-      seen.add(target)
-    }
+    if (rule.kind !== 'newHigh' && rule.kind !== 'newLow' && rule.kind !== 'anomaly' && rule.kind !== 'etf') continue
+    const target = rule.kind + rule.symbol
+    if (seen.has(target)) throw new Error(rule.kind === 'anomaly' ? '同一只股票的异动报警规则重复'
+      : rule.kind === 'etf' ? '同一只 ETF 的放量规则重复' : '同一标的的突破报警规则重复')
+    seen.add(target)
   }
   return rules
 }

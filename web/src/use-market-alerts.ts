@@ -1,16 +1,22 @@
 import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
 import { AlertEngine, needsHistory, type Notice, type Rule } from './alert-engine'
+import { dailyRanges, type DailyRanges } from './breakout'
 import { alertSubscriptions } from './alert-subscriptions'
 import type { MarketSnapshot, Quote } from './contract'
 import { measureWork } from './performance-sample'
 import { stockSeries, subscribeQuotes } from './stock-series'
 import type { WatchStock } from './stock-catalog'
 
+function needsDaily(rule: Rule) {
+  return rule.periods?.some(period => period > 1)
+}
+
 export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, rules: Rule[],
   watchlist: WatchStock[], hidden: string[], notify: (notices: Notice[]) => void) {
   const plan = useMemo(() => alertSubscriptions(rules, watchlist), [rules, watchlist])
   const engine = useRef<AlertEngine | null>(null)
   const initialized = useRef(new Set<string>())
+  const ranges = useRef(new Map<string, DailyRanges | undefined>())
   const loaded = useRef(new Set<Rule>())
 
   const day = connected && snapshot?.phase === 'open' ? snapshot.trade_date : undefined
@@ -18,8 +24,12 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   const evaluate = useEffectEvent(() => {
     if (!connected || !snapshot) return
     const current = engine.current ??= new AlertEngine()
-    const ready = plan.history.size ? plan.rules.filter(rule =>
-      !needsHistory(rule) || !plan.history.has(rule.symbol) || loaded.current.has(rule)) : plan.rules
+    const ready = plan.history.size ? plan.rules.filter(rule => {
+      if (!needsHistory(rule) || !plan.history.has(rule.symbol)) return true
+      if (!loaded.current.has(rule)) return false
+      // Wait for the initial daily read before deciding which period wins.
+      return !needsDaily(rule) || ranges.current.has(rule.symbol)
+    }) : plan.rules
     const prices: Quote[] = []
     const history = new Map<string, Quote['points']>()
     if (day) for (const symbol of symbols) {
@@ -28,12 +38,13 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
       if (plan.history.has(symbol)) history.set(symbol, entry.officialPoints)
     }
     notify(measureWork('报警规则计算', () =>
-      current.evaluate(ready, watchlist, snapshot, prices, history, hidden)))
+      current.evaluate(ready, watchlist, snapshot, prices, history, hidden, ranges.current)))
   })
 
   useEffect(() => {
     initialized.current.clear()
     loaded.current.clear()
+    ranges.current.clear()
   }, [connected, snapshot?.trade_date])
 
   useEffect(() => {
@@ -49,16 +60,28 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     for (const [symbol, group] of plan.history) {
       const series = stockSeries(day, symbol)
       subscriptions.push(series.subscribe('live', () => {}))
+      if (group.some(needsDaily) && !ranges.current.get(symbol)) {
+        let retry: number
+        async function load() {
+          const rows = await series.closedCandles().catch(() => undefined)
+          if (signal.aborted) return
+          // A failed read releases intraday alerts while the missing daily data retries.
+          ranges.current.set(symbol, rows && dailyRanges(rows))
+          if (!rows) retry = window.setTimeout(load, 30_000)
+          evaluate()
+        }
+        subscriptions.push(() => clearTimeout(retry))
+        void load()
+      }
       const added = group.filter(rule => !loaded.current.has(rule))
       if (!added.length && initialized.current.has(symbol)) continue
       // Only new rules using minute data wait for history. Existing alerts keep receiving quotes.
-      void series.read()
-        .then(() => {
-          if (signal.aborted) return
-          initialized.current.add(symbol)
-          for (const rule of added) loaded.current.add(rule)
-          evaluate()
-        })
+      void series.read().then(() => {
+        if (signal.aborted) return
+        initialized.current.add(symbol)
+        for (const rule of added) loaded.current.add(rule)
+        evaluate()
+      })
     }
     return () => {
       controller.abort()
