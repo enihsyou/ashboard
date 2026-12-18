@@ -85,6 +85,20 @@ function timingText({ count, totalMs, maxMs }: { count: number; totalMs: number;
   return count ? `${(totalMs / count).toFixed(2)} / ${maxMs.toFixed(2)}` : '—'
 }
 
+function RequestTable({ requests, detail = false }: {
+  requests: NonNullable<ReturnType<typeof getPerformanceSample>>['requests']
+  detail?: boolean
+}) {
+  return <table aria-label={detail ? '分时请求来源' : 'HTTP 接口耗时'}>
+    <thead><tr><th scope="col">{detail ? '来源 · 标的' : '接口'}</th><th scope="col">结束</th><th scope="col">失败 / 取消</th>
+      <th scope="col" title="成功和 HTTP 错误计至收到响应头，网络错误和取消计至结束">平均 / 最长 ms</th></tr></thead>
+    <tbody>{[...requests].sort(([, a], [, b]) => detail ? b.count - a.count : b.maxMs - a.maxMs).map(([route, row]) =>
+      <tr key={route} title={route}><th scope="row">{endpointLabels[route] ?? route}</th>
+        <td>{row.count}</td><td>{row.failed} / {row.aborted}</td>
+        <td className="developer-metric-decimal">{timingText(row)}</td></tr>)}</tbody>
+  </table>
+}
+
 function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof getPerformanceSample>> }) {
   const seconds = (sample.end! - sample.start) / 1000
   const { requests, streams, work, caches, canvas, resources, slow, slowEntry } = sample
@@ -97,15 +111,12 @@ function PerformanceResults({ sample }: { sample: NonNullable<ReturnType<typeof 
       · 节能 {(sample.suspendedMs / 1000).toFixed(1)} 秒</p>
     <details>
       <summary className="developer-metric"><span>HTTP 接口</span><strong>{requestsCompleted} 次结束</strong></summary>
-      {requests.size ? <table aria-label="HTTP 接口耗时">
-        <thead><tr><th scope="col">接口</th><th scope="col">结束</th><th scope="col">失败 / 取消</th>
-          <th scope="col" title="成功和 HTTP 错误计至收到响应头，网络错误和取消计至结束">平均 / 最长 ms</th></tr></thead>
-        <tbody>{[...requests].sort(([, a], [, b]) => b.maxMs - a.maxMs).map(([route, row]) =>
-          <tr key={route} title={route}><th scope="row">{endpointLabels[route] ?? route}</th>
-            <td>{row.count}</td><td>{row.failed} / {row.aborted}</td>
-            <td className="developer-metric-decimal">{timingText(row)}</td></tr>)}</tbody>
-      </table> : <p>采样期间没有结束的请求。</p>}
+      {requests.size ? <RequestTable requests={requests} /> : <p>采样期间没有结束的请求。</p>}
     </details>
+    {sample.intradayRequests.size > 0 && <details>
+      <summary className="developer-metric"><span>分时请求</span><strong>{sample.intradayRequests.size} 组</strong></summary>
+      <RequestTable requests={sample.intradayRequests} detail />
+    </details>}
     <details>
       <summary className="developer-metric"><span>SSE 推送</span><strong>{messages} 条消息</strong></summary>
       {streams.size ? <table aria-label="SSE 消息量和连接错误">

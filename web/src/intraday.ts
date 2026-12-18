@@ -5,12 +5,13 @@ import { mainlandIndexes } from './index-catalog.ts'
 export type Intraday = PriceIntraday | BreadthIntraday | TurnoverIntraday
 
 export async function fetchIntraday(symbol: string, day: string, {
-  signal, review, previous,
-}: { signal?: AbortSignal, review?: boolean, previous?: Intraday } = {}): Promise<Intraday> {
+  signal, review, previous, source = '大盘',
+}: { signal?: AbortSignal, review?: boolean, source?: '大盘' | '个股' | '昨日成交额', previous?: Intraday } = {}): Promise<Intraday> {
   const base = !review && previous?.symbol === symbol && previous.trade_date === day ? previous : undefined
   const query = review ? '&review=true' : base?.cursor ? `&cursor=${encodeURIComponent(base.cursor)}` : ''
   const endpoint = symbol === 'turnover' ? '/api/turnover' : '/api/intraday/' + symbol
-  const chart = await fetchJson<Intraday>(`${endpoint}?date=${day}${query}`, signal)
+  const chart = await fetchJson<Intraday>(`${endpoint}?date=${day}${query}`, signal,
+    `${review ? '复盘' : source} · ${symbol}`)
   if (chart.symbol !== symbol || chart.trade_date !== day) throw new Error('Unexpected intraday series')
   const offset = chart.replace_from
   if (offset == null) return chart

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { observePageActivity } from '../src/page-activity.ts'
+import { fetchIntraday } from '../src/intraday.ts'
 import { diagnosticReport } from '../src/diagnostic-report.ts'
 import { fetchApi, getDiagnostics, openApiStream, recordCacheLookup, resetLifetime } from '../src/diagnostics.ts'
 import {
@@ -149,6 +150,7 @@ test('performance sampling tracks requests, SSE, drawing and cache activity only
   await assert.rejects(fetchApi('/api/intraday/sh000001', { signal: AbortSignal.abort() }))
   stream.dispatchEvent(new MessageEvent('update', { data: '行情' }))
   stream.dispatchEvent(new Event('error'))
+  recordPageActivity({ hidden: false, focused: true, suspended: false, pip: true }, 'enterpictureinpicture')
   measureWork('完整分时图', () => { now += 3 })
   const finishPip = startTiming('work', '画中画 Canvas')
   now += 5
@@ -158,11 +160,14 @@ test('performance sampling tracks requests, SSE, drawing and cache activity only
   const report = diagnosticReport({ pixelRatio: 3 })
   assert.match(report, /采样中.*\nHTTP 结束 3 次 · SSE 1 条/)
   assert.match(report, /已测处理耗时 50\.63 ms\/秒/)
-  assert.match(report, /画中画绘制 5\.000 ms\/帧 · 6\.3 次重绘\/秒/)
+  assert.match(report, /画中画绘制 5\.000 ms\/帧 · 125\.0 次重绘\/秒/)
   assert.doesNotMatch(report, /sh600000|sh000001|date=|observer/)
   const data = JSON.parse(report.slice(report.indexOf('{')))
   assert.equal(data.sample.requests['GET /api/intraday/{symbol}'].failed, 1)
-  assert.equal(data.sample.pipFrames.slide, 1)
+  assert.equal(data.sample.pipFrames.slide.count, 1)
+  assert.equal(data.sample.pipFrames.slide.activeMs, 5)
+  assert.equal(data.sample.pipFrames.slide.totalMs, 5)
+  assert.equal(data.sample.slow, null)
   assert.equal(data.sample.caches.snapshot.hits, 1)
   assert.deepEqual(data.page, getDiagnostics().page)
   assert.deepEqual(data.lifetime, getDiagnostics().lifetime)
@@ -254,4 +259,16 @@ test('performance sampling measures time spent in the background and drains brow
   assert.deepEqual(result.resources, { count: 1, transferBytes: 40, bodyBytes: 80 })
   assert.deepEqual(result.slow, { count: 1, totalMs: 55, maxMs: 55 })
   assert.equal(disconnects, 1)
+})
+
+test('intraday diagnostics group symbols by caller without splitting HTTP totals', async t => {
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ symbol: 'A', trade_date: '2026-12-18' }))
+  startPerformanceSample()
+  for (const options of [{}, { source: '个股' }, { review: true }]) {
+    await fetchIntraday('A', '2026-12-18', options)
+  }
+  stopPerformanceSample()
+  const { requests, intradayRequests } = getPerformanceSample()
+  assert.equal(requests.get('GET /api/intraday/{symbol}').count, 3)
+  assert.deepEqual([...intradayRequests.keys()], ['大盘 · A', '个股 · A', '复盘 · A'])
 })

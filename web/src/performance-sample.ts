@@ -31,11 +31,12 @@ type Sample = {
   suspendedMessages: Record<string, number>
   hiddenMs: number
   requests: Map<string, RequestTiming>
+  intradayRequests: Map<string, RequestTiming>
   streams: Map<string, StreamTraffic>
   work: Map<string, Timing>
   caches: Map<string, { reads: number; hits: number }>
   pipDrawing: ReturnType<typeof emptyPipDrawing>
-  pipFrames: { slide: number; priceAnimation: number; other: number }
+  pipFrames: Record<'slide' | 'priceAnimation' | 'other', Timing & { pixels: number; activeMs: number }>
   canvas?: { width: number; height: number }
   resources: { count: number; transferBytes: number; bodyBytes: number }
   slowEntry?: string
@@ -49,7 +50,11 @@ export function performanceSummary(sample: Sample, end = sample.end ?? performan
   const total = [...sample.work.values()].reduce((sum, row) => sum + row.totalMs, 0)
   const lines = [`已测处理耗时 ${(total / seconds).toFixed(2)} ms/秒 · 越低越好`]
   const pip = sample.work.get('画中画 Canvas')
-  if (pip) lines.push(`画中画绘制 ${(pip.totalMs / pip.count).toFixed(3)} ms/帧 · ${(pip.count / seconds).toFixed(1)} 次重绘/秒`)
+  if (pip && sample.pipMs > 0) lines.push(`画中画绘制 ${(pip.totalMs / pip.count).toFixed(3)} ms/帧 · ${(pip.count * 1000 / sample.pipMs).toFixed(1)} 次重绘/秒`)
+  for (const [label, row] of [['翻页', sample.pipFrames.slide], ['价格动画', sample.pipFrames.priceAnimation]] as const) {
+    if (!row.activeMs) continue
+    lines.push(`${label} ${(row.activeMs / 1000).toFixed(2)} 秒 · ${(row.count * 1000 / row.activeMs).toFixed(1)} 次/秒 · ${row.totalMs.toFixed(1)} ms · ${(row.pixels / 10000).toFixed(1)} 万像素`)
+  }
   return lines
 }
 
@@ -61,6 +66,20 @@ function addTiming(timing: Timing, ms: number) {
   timing.count++
   timing.totalMs += ms
   timing.maxMs = Math.max(timing.maxMs, ms)
+}
+
+// Only consecutive animation frames count. Exclude the static flash hold and idle time.
+let animation: { key: 'slide' | 'priceAnimation'; start: number } | undefined
+
+function finishAnimation(target: Sample, now: number) {
+  if (animation) target.pipFrames[animation.key].activeMs += now - animation.start
+  animation = undefined
+}
+
+export function beginPipSlide(now: number) {
+  if (!sample || sample.end != null) return
+  finishAnimation(sample, now)
+  animation = { key: 'slide', start: now }
 }
 
 let page: PageActivity | undefined
@@ -80,6 +99,7 @@ export function recordPageActivity(state: PageActivity, event: string) {
   if (!sample || sample.end != null) return
   const now = performance.now()
   accountActivity(sample, now)
+  if (!state.pip) finishAnimation(sample, now)
   sample.activity.push({ ...state, event, atMs: now - sample.start })
 }
 
@@ -100,13 +120,15 @@ function collectBrowserEntries(target: Sample, entries: PerformanceEntry[]) {
 export function startPerformanceSample() {
   if (sample && sample.end == null) return
   const start = performance.now()
+  animation = undefined
+  const frame = () => ({ ...emptyTiming(), pixels: 0, activeMs: 0 })
   const target: Sample = {
     start, hiddenMs: 0, pipMs: 0, unfocusedMs: 0, suspendedMs: 0,
     activity: page ? [{ ...page, event: 'start', atMs: 0 }] : [],
     suspendedRequests: {}, suspendedMessages: {},
-    requests: new Map(), streams: new Map(), work: new Map(), caches: new Map(),
+    requests: new Map(), intradayRequests: new Map(), streams: new Map(), work: new Map(), caches: new Map(),
     pipDrawing: emptyPipDrawing(),
-    pipFrames: { slide: 0, priceAnimation: 0, other: 0 },
+    pipFrames: { slide: frame(), priceAnimation: frame(), other: frame() },
     resources: { count: 0, transferBytes: 0, bodyBytes: 0 }, slow: emptyTiming(),
   }
   sample = target
@@ -123,6 +145,7 @@ export function stopPerformanceSample() {
   if (!target || target.end != null) return
   target.end = performance.now()
   accountActivity(target, target.end)
+  finishAnimation(target, target.end)
   if (target.observer) {
     collectBrowserEntries(target, target.observer.takeRecords())
     target.observer.disconnect()
@@ -133,34 +156,50 @@ export function stopPerformanceSample() {
 export function getPerformanceSample() {
   if (!sample) return
   const result = { ...sample }
-  if (result.end == null) accountActivity(result, performance.now())
+  if (result.end == null) {
+    const now = performance.now()
+    accountActivity(result, now)
+    if (animation) {
+      const row = result.pipFrames[animation.key]
+      result.pipFrames = { ...result.pipFrames, [animation.key]: { ...row, activeMs: row.activeMs + now - animation.start } }
+    }
+  }
   return result
 }
 
-export function startTiming(group: 'requests' | 'work', key: string) {
+export function startTiming(group: 'requests' | 'work', key: string, detail?: string) {
   const target = sample
   if (!target || target.end != null) return
   const start = performance.now()
+  const pixels = target.pipDrawing.pixels
   if (group === 'requests' && page?.suspended) {
     target.suspendedRequests[key] = (target.suspendedRequests[key] ?? 0) + 1
   }
   return (outcome: 'ok' | 'failed' | 'aborted' = 'ok', canvas?: HTMLCanvasElement,
-    frame: keyof Sample['pipFrames'] = 'other') => {
+    frame: keyof Sample['pipFrames'] = 'other', ended = false) => {
     const elapsed = performance.now() - start
     // An in-flight request can finish after the sample stops or a new one starts.
     if (target.end != null) return
     if (group === 'requests') {
-      const timing = target.requests.get(key) ?? { ...emptyTiming(), failed: 0, aborted: 0 }
-      addTiming(timing, elapsed)
-      if (outcome !== 'ok') timing[outcome]++
-      target.requests.set(key, timing)
+      function record(rows: Map<string, RequestTiming>, name: string) {
+        const timing = rows.get(name) ?? { ...emptyTiming(), failed: 0, aborted: 0 }
+        addTiming(timing, elapsed)
+        if (outcome !== 'ok') timing[outcome]++
+        rows.set(name, timing)
+      }
+      record(target.requests, key)
+      if (detail) record(target.intradayRequests, detail)
     } else {
       const timing = target.work.get(key) ?? emptyTiming()
       addTiming(timing, elapsed)
       target.work.set(key, timing)
       if (canvas) {
         target.canvas = { width: canvas.width, height: canvas.height }
-        target.pipFrames[frame]++
+        finishAnimation(target, start)
+        const row = target.pipFrames[frame]
+        addTiming(row, elapsed)
+        row.pixels += target.pipDrawing.pixels - pixels
+        if (frame !== 'other' && !ended) animation = { key: frame, start }
       }
     }
   }

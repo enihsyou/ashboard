@@ -151,9 +151,9 @@ function recordRequest(method: string, url: string) {
   return route
 }
 
-export function fetchApi(url: string, options?: RequestInit) {
+export function fetchApi(url: string, options?: RequestInit, detail?: string) {
   const route = recordRequest(options?.method ?? 'GET', url)
-  const finish = startTiming('requests', route)
+  const finish = startTiming('requests', route, detail)
   const response = fetch(url, options)
   if (!finish) return response
   return response.then(value => {

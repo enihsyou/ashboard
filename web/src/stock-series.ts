@@ -187,7 +187,7 @@ class StockSeries {
       this.queued = undefined
       this.lastAttempt = now
       this.next = Infinity
-      this.pending = fetchIntraday(this.symbol, this.day, { previous: this.chart })
+      this.pending = fetchIntraday(this.symbol, this.day, { source: '个股', previous: this.chart })
         .then(chart => {
           if (chart.kind !== 'price') return
           this.setChart(chart)

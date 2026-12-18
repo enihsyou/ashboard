@@ -17,6 +17,7 @@ export function diagnosticReport(environment: Record<string, unknown>) {
     lines.push(...performanceSummary(sample, end))
     const drawing = pipDrawingSummary(sample.pipDrawing)
     if (drawing) lines.push(drawing)
+    if (!sample.slowEntry) lines.push('浏览器不支持慢帧或长任务采样')
     sample.end = end
     delete sample.observer
   } else lines.push('尚未采样')
@@ -28,7 +29,7 @@ export function diagnosticReport(environment: Record<string, unknown>) {
     requests[key] = (requests[key] ?? 0) + count
   }
   lines.push(JSON.stringify({
-    environment, clock: clockSample(), sample,
+    environment, clock: clockSample(), sample: sample && { ...sample, slow: sample.slowEntry ? sample.slow : null },
     ...diagnostics, lifetime: { ...diagnostics.lifetime, requests },
   }, (_, value) => value instanceof Map ? Object.fromEntries(value) : value, 2))
   return lines.join('\n')
