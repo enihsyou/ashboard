@@ -179,7 +179,7 @@ pnpm --dir web check:web      # 仅前端检查
 pnpm --dir web test           # 单元测试
 ```
 
-首次配置 Git 钩子可运行 `pnpm --dir web hooks:install`，将仓库本地 `core.hooksPath` 设为 `.githooks`（若已有自定义路径请先手动整合）。提交时 `lint-staged` 仅对暂存的 Python 文件执行 Ruff 自动修复/格式化与检查，对前端 JS/TS 文件执行 ESLint 自动修复与检查，出错时阻止提交；完整检查需另行手动运行。
+首次配置 Git 钩子可运行 `pnpm --dir web hooks:install`，将仓库本地 `core.hooksPath` 设为 `.githooks`（若已有自定义路径请先手动整合）。暂存文件的自动修复和检查见 [lint-staged 配置](../.lintstagedrc.json)。后端或测试的 Python 改动还会触发 [Pyright](../.githooks/pre-commit)。完整检查需另行运行。
 
 修改 Python 数据模型后，运行 `pnpm --dir web contract` 重新生成前端类型。
 

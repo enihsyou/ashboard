@@ -17,9 +17,10 @@
     "hooks:install": "git config --local core.hooksPath .githooks",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
     "check": "pnpm run check:backend && pnpm run check:web",
-    "check:backend": "cd .. && uv run --locked python scripts/check_version.py && uv run --locked ruff check . && uv run --locked ruff format --check . && uvx --from pyright==1.1.414 pyright --pythonpath .venv/bin/python backend tests && uv run --locked python -m unittest discover -s tests",
+    "check:backend": "cd .. && uv run --locked python scripts/check_version.py && uv run --locked ruff check . && uv run --locked ruff format --check . && pnpm --dir web typecheck:backend && uv run --locked python -m unittest discover -s tests",
     "check:web": "pnpm run lint && pnpm test && pnpm run contract:check && pnpm run build",
     "lint": "eslint . --max-warnings 0",
+    "typecheck:backend": "cd .. && uvx --from pyright==1.1.414 pyright --pythonpath .venv/bin/python backend tests",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "contract:check": "node scripts/sync-contract.mjs --check"

@@ -1,2 +1,6 @@
 #!/bin/sh
-exec pnpm --dir web exec lint-staged --cwd ..
+set -e
+pnpm --dir web exec lint-staged --cwd ..
+if ! git diff --cached --quiet -- 'backend/*.py' 'tests/*.py'; then
+    pnpm --dir web typecheck:backend
+fi
