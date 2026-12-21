@@ -101,7 +101,7 @@ export function HelpDialog({
           设置大盘、指数、个股和 ETF 报警。ETF 支持价格穿越、当日涨跌幅、涨跌速和放量。
         </Guide>
         <Guide onClose={onClose} title="报警历史" target={onHistory} icon="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4">
-          查看本浏览器最近 100 条记录、播报结果和未播报原因。
+          查看本浏览器保存的报警记录和播报结果。
         </Guide>
         <Guide onClose={onClose} title={onLayout ? '语音与画中画开关' : '语音播报'} target={onMedia} icon="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14">
           开启语音播报并调整语速。{onLayout && '开启画中画后，等小窗出现再切换应用。'}

@@ -4,7 +4,7 @@ import { dailyRanges, type DailyRanges } from './breakout'
 import { alertSubscriptions, needsDaily } from './alert-subscriptions'
 import type { Anomaly, MarketSnapshot, Quote } from './contract'
 import { measureWork } from './performance-sample'
-import { intradayAnomalyLimit, preferences } from './preferences'
+import { readIntradayHistory, saveIntradayHistory } from './intraday-history'
 import { stockSeries, subscribeQuotes } from './stock-series'
 import type { WatchStock } from './stock-catalog'
 
@@ -15,9 +15,9 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   const initialized = useRef(new Set<string>())
   const ranges = useRef(new Map<string, DailyRanges | undefined>())
   const loaded = useRef(new Set<Rule>())
-  const [intraday, setIntraday] = useState(preferences.intradayAnomalies.read)
-
   const tradeDate = snapshot?.trade_date
+  const savedIntraday = useMemo(() => tradeDate ? readIntradayHistory(tradeDate) : undefined, [tradeDate])
+  const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
   const day = connected && snapshot?.phase === 'open' ? tradeDate : undefined
   const { symbols } = plan
   const evaluate = useEffectEvent(() => {
@@ -42,19 +42,18 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
       items.reverse()
       setIntraday(previous => {
         const byId = new Map(items.map(item => [item.id, item]))
-        if (previous?.date === day) {
-          for (const item of previous.items) if (!byId.has(item.id)) byId.set(item.id, item)
-        }
+        const existing = previous?.date === day ? previous.items : savedIntraday
+        for (const item of existing ?? []) if (!byId.has(item.id)) byId.set(item.id, item)
         const recent = [...byId.values()]
         recent.sort((left, right) => right.time.localeCompare(left.time))
-        return { date: day, items: recent.slice(0, intradayAnomalyLimit) }
+        return { date: day, items: recent }
       })
     }
   })
 
   useEffect(() => {
-    if (intraday && intraday.date === tradeDate) preferences.intradayAnomalies.write(intraday)
-  }, [intraday, tradeDate])
+    if (intraday) saveIntradayHistory(intraday.date, intraday.items)
+  }, [intraday])
 
   useEffect(() => {
     initialized.current.clear()
@@ -119,5 +118,5 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     if (!connected) engine.current = null
     else evaluate()
   }, [connected, plan, snapshot?.trade_date, snapshot?.phase, indexes, funding, breadth, anomalies])
-  return intraday?.date === tradeDate ? intraday?.items : undefined
+  return intraday?.date === tradeDate ? intraday?.items : savedIntraday
 }

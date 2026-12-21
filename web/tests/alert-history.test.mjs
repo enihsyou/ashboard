@@ -10,6 +10,8 @@ const index = { id: 2, name: '上证指数', event: '今日上涨1.10%', directi
 test.beforeEach(t => {
   const storage = new Map()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    get length() { return storage.size },
+    key: index => [...storage.keys()][index] ?? null,
     getItem: key => storage.get(key),
     setItem: (key, value) => storage.set(key, value),
   } })
@@ -43,14 +45,26 @@ test('marks only the spoken event even after more alerts arrive and history relo
   assert.equal(rows[2].status, undefined)
 })
 
-test('retains the latest 100 entries across batches and reloads', () => {
+test('retains more than 100 entries and keeps older Beijing dates in separate buckets', () => {
   let rows = []
   for (let i = 0; i < 102; i++) rows = recordAlerts(rows, [stock], at + i)
+  const nextDay = Date.parse('2026-12-15T00:00:00+08:00')
+  recordAlerts(rows, [index], nextDay)
   const restored = readAlertHistory()
-  assert.equal(restored.length, 100)
-  assert.equal(restored[0].at, at + 101)
-  assert.equal(restored.at(-1).at, at + 2)
-  assert.equal(setSpeechStatus(restored, at, stock.id, '已播报'), restored)
+  assert.equal(restored.length, 103)
+  assert.equal(restored[0].at, nextDay)
+  assert.equal(restored.at(-1).at, at)
+  assert.equal(JSON.parse(localStorage.getItem('ashboard:alert-history:v1:2026-12-15')).length, 1)
+  assert.equal(setSpeechStatus(restored, at, stock.id, '已播报').at(-1).status, '已播报')
+})
+
+test('loads existing undated history and prefers a dated copy after a status update', () => {
+  const legacy = { id: `${at}-1`, at, name: stock.name, event: stock.event }
+  localStorage.setItem('ashboard:alert-history:v1', JSON.stringify([legacy]))
+  localStorage.setItem('ashboard:alert-history:v1:2026-12-13', '{')
+  assert.deepEqual(readAlertHistory(), [legacy])
+  setSpeechStatus(readAlertHistory(), at, 1, '已播报')
+  assert.deepEqual(readAlertHistory(), [{ ...legacy, status: '已播报' }])
 })
 
 test('blocked storage leaves the in-memory history available', () => {

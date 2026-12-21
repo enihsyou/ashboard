@@ -1,8 +1,9 @@
 import type { SpeechStatus } from './speech-player'
 import type { Notice } from './alert-engine'
+import { alertHistoryKey, datedHistoryKeys } from './history-storage.ts'
 
-const key = 'ashboard:alert-history:v1'
-const limit = 100
+const dayMs = 86_400_000
+const shanghaiOffset = 8 * 3_600_000
 
 export type AlertEntry = Pick<Notice, 'name' | 'stockSymbol' | 'event'> & {
   at: number
@@ -12,6 +13,18 @@ export type AlertEntry = Pick<Notice, 'name' | 'stockSymbol' | 'event'> & {
 }
 
 export function readAlertHistory(): AlertEntry[] {
+  const byId = new Map<string, AlertEntry>()
+  try {
+    for (const key of [...datedHistoryKeys(alertHistoryKey), alertHistoryKey]) {
+      for (const row of readEntries(key)) if (!byId.has(row.id)) byId.set(row.id, row)
+    }
+  } catch {
+    // Browser storage may be unavailable.
+  }
+  return [...byId.values()].sort((left, right) => right.at - left.at)
+}
+
+function readEntries(key: string): AlertEntry[] {
   try {
     const rows = JSON.parse(localStorage.getItem(key) ?? '[]')
     if (!Array.isArray(rows)) return []
@@ -19,7 +32,7 @@ export function readAlertHistory(): AlertEntry[] {
       && typeof row.name === 'string' && typeof row.event === 'string'
       && (row.status === undefined || typeof row.status === 'string')
       && (row.announced === undefined || typeof row.announced === 'boolean')
-      && (row.stockSymbol === undefined || /^(sh|sz)\d{6}$/.test(row.stockSymbol))).slice(0, limit)
+      && (row.stockSymbol === undefined || /^(sh|sz)\d{6}$/.test(row.stockSymbol)))
   } catch {
     return []
   }
@@ -29,7 +42,7 @@ export function recordAlerts(previous: AlertEntry[], notices: (Notice & { id: nu
   const entries = notices.map(({ id, name, stockSymbol, event, tag }) => ({
     id: `${at}-${id}`, at, name, stockSymbol, ...(status && { status }), event: tag ? tag + '，' + event : event,
   }))
-  return saveHistory([...entries.reverse(), ...previous].slice(0, limit))
+  return saveHistory([...entries.reverse(), ...previous], at)
 }
 
 export function setSpeechStatus(previous: AlertEntry[], at: number, id: number, status: SpeechStatus): AlertEntry[] {
@@ -38,12 +51,15 @@ export function setSpeechStatus(previous: AlertEntry[], at: number, id: number, 
   if (index < 0) return previous
   const next = previous.slice()
   next[index] = { ...previous[index]!, status }
-  return saveHistory(next)
+  return saveHistory(next, at)
 }
 
-function saveHistory(next: AlertEntry[]) {
+function saveHistory(next: AlertEntry[], at: number) {
   try {
-    localStorage.setItem(key, JSON.stringify(next))
+    const start = Math.floor((at + shanghaiOffset) / dayMs) * dayMs
+    const date = new Date(start).toISOString().slice(0, 10)
+    const entries = next.filter(row => row.at + shanghaiOffset >= start && row.at + shanghaiOffset < start + dayMs)
+    localStorage.setItem(`${alertHistoryKey}:${date}`, JSON.stringify(entries))
   } catch {
     // A full browser cache must not interrupt on-screen or spoken alerts.
   }

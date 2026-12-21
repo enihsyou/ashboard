@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market-cache.ts'
+import { readIntradayHistory, saveIntradayHistory } from '../src/intraday-history.ts'
 
 test.beforeEach((t) => {
   const entries = new Map()
   Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    getItem: (key) => entries.get(key),
+    get length() { return entries.size },
+    key: index => [...entries.keys()][index] ?? null,
+    getItem: (key) => entries.get(key) ?? null,
     setItem: (key, value) => entries.set(key, value),
     removeItem: (key) => entries.delete(key),
   } })
@@ -13,17 +16,40 @@ test.beforeEach((t) => {
   t.mock.method(Date, 'now', () => Date.parse('2026-12-14T09:30:00+08:00'))
 })
 
-test('clearing market data preserves watchlist and preferences', () => {
+test('clearing market data removes both history formats and preserves preferences and statistics', () => {
   const trade_date = '2026-12-14'
   localStorage.setItem('ashboard:watchlist', '[]')
   localStorage.setItem('ashboard:theme', 'dark')
   saveSnapshot({ trade_date, indexes: [], apac: [], breadth: {}, turnover: {}, anomalies: {} })
   saveTurnover(trade_date, [{ total: 50 }])
+  const historyKeys = ['ashboard:alert-history:v1', 'ashboard:intraday-anomalies',
+    'ashboard:alert-history:v1:2026-12-14', 'ashboard:intraday-anomalies:2026-12-14']
+  for (const key of historyKeys) localStorage.setItem(key, '{}')
+  localStorage.setItem('ashboard:diagnostics:v1', '{}')
   clearMarketCache()
   assert.equal(readSnapshot(), undefined)
   assert.equal(readTurnover(trade_date), undefined)
   assert.equal(localStorage.getItem('ashboard:watchlist'), '[]')
   assert.equal(localStorage.getItem('ashboard:theme'), 'dark')
+  for (const key of historyKeys) assert.equal(localStorage.getItem(key), null)
+  assert.ok(localStorage.getItem('ashboard:diagnostics:v1'))
+})
+
+test('intraday history keeps separate dates, restores legacy rows, and has no row cap', () => {
+  const older = '2026-12-11'
+  const newer = '2026-12-14'
+  const item = { id: 'intraday-high', symbol: 'sz000001', name: '平安银行', time: '10:00:06',
+    kind: 'stock', label: '当日新高', direction: 'up', value: '12.34' }
+  localStorage.setItem('ashboard:intraday-anomalies', JSON.stringify({ date: older, items: [item, null] }))
+  assert.deepEqual(readIntradayHistory(older), [item])
+  assert.equal(readIntradayHistory(newer), undefined)
+  const items = Array.from({ length: 101 }, (_, i) => ({ ...item, id: `intraday-high-${i}` }))
+  saveIntradayHistory(newer, [...items, { id: 'unrelated' }])
+  assert.deepEqual(readIntradayHistory(newer), items)
+  assert.deepEqual(readIntradayHistory(older), [item])
+  localStorage.setItem('ashboard:intraday-anomalies:' + newer, '{')
+  assert.equal(readIntradayHistory(newer), undefined)
+  assert.deepEqual(readIntradayHistory(older), [item])
 })
 
 test('browser cache keeps the current snapshot and its previous turnover, with a bounded lifetime', () => {
@@ -41,7 +67,7 @@ test('browser cache keeps the current snapshot and its previous turnover, with a
   Date.now.mock.mockImplementation(() => Date.parse('2026-12-22T00:00:00+08:00'))
   assert.equal(readSnapshot(), undefined)
   assert.equal(readTurnover('2026-12-14'), undefined)
-  assert.equal(localStorage.getItem('ashboard:snapshot:v3'), undefined)
-  assert.equal(localStorage.getItem('ashboard:turnover:v1'), undefined)
+  assert.equal(localStorage.getItem('ashboard:snapshot:v3'), null)
+  assert.equal(localStorage.getItem('ashboard:turnover:v1'), null)
   assert.ok(localStorage.getItem('ashboard:diagnostics:v1'))
 })

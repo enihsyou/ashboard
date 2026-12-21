@@ -19,6 +19,7 @@ import { Empty, Panel } from './shared'
 import { Watchlist, type WatchStock } from './watchlist'
 
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
+const pageSize = 100
 
 function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   item: Anomaly
@@ -37,7 +38,7 @@ function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   </>
 }
 
-export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
+export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause, replay }: {
   filter: AnomalyFilterProps
   sample?: Anomaly
   onAlerts: (symbol: string) => void
@@ -50,6 +51,7 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
   anomalyRules: ReadonlyMap<string, Rule>
   onWatchlistChange: (stocks: WatchStock[]) => void
   onTogglePause?: () => void
+  replay: boolean
 }) {
   const paused = use(DashboardPausedAt) !== undefined
   const pauseLabel = paused ? '恢复看板更新' : '暂停看板更新'
@@ -75,7 +77,7 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
         </li>
       </ol>}
       {listData?.items.length
-        ? <AnomalyList quotes={quotes} hidden={filter.hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} replay={!onTogglePause} paused={!!onTogglePause && paused} />
+        ? <AnomalyList quotes={quotes} hidden={filter.hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} replay={replay} paused={!!onTogglePause && paused} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )
@@ -109,6 +111,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     liveItems: Anomalies['items']
   })>()
   const [pageStatus, setPageStatus] = useState<'loading' | 'failed'>()
+  const [visibleCount, setVisibleCount] = useState(pageSize)
   const cursor = history ? history.history_cursor : data.history_cursor
   const noneSelected = hidden.length === anomalyLabels.length
   const items = new Map(data.items.map((item) => [item.id, item]))
@@ -122,6 +125,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   const stocks = [...items.values()].filter((item) => item.kind === 'stock' &&
     (item.id.startsWith(intradayAnomalyPrefix) || followsAnomaly(item.label, hidden)))
   stocks.sort((left, right) => right.time.localeCompare(left.time))
+  const moreLoaded = stocks.length > visibleCount
 
   function showDetails(id: Anomaly['id'], row: HTMLLIElement) {
     const rect = row.getBoundingClientRect()
@@ -131,6 +135,10 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   }
 
   async function loadOlder() {
+    if (moreLoaded) {
+      setVisibleCount(visibleCount + pageSize)
+      return
+    }
     if (noneSelected || !cursor || !data.trade_date || loadingPage.current) return
     loadingPage.current = true
     setPageStatus('loading')
@@ -202,7 +210,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
         }
       }}>
       {!stocks.length && <li className="anomaly-page-loader">{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
-      {stocks.map((item) => {
+      {stocks.slice(0, visibleCount).map((item) => {
         const quote = quotes?.[item.symbol] ?? history?.quotes?.[item.symbol]
         const watched = watchlist.some((stock) => stock.symbol === item.symbol)
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
@@ -235,7 +243,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
           </li>
         )
       })}
-      {!noneSelected && cursor && <li className="anomaly-page-loader">
+      {(moreLoaded || (!noneSelected && cursor)) && <li className="anomaly-page-loader">
         {pageStatus === 'loading'
           ? <span role="status"><span className="anomaly-spinner" aria-hidden="true" />加载中</span>
           : <button type="button" onClick={() => { void loadOlder() }}>

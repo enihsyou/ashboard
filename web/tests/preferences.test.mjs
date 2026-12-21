@@ -50,20 +50,3 @@ test('anomaly types start fully selected and remember excluded labels', () => {
   preferences.hiddenAnomalies.write([])
   assert.deepEqual(preferences.hiddenAnomalies.read(), [])
 })
-
-test('intraday anomalies restore with their trade date and ignore invalid stored rows', () => {
-  const saved = {
-    date: '2026-12-21',
-    items: [
-      { id: 'intraday-high', symbol: 'sz000001', name: '平安银行', time: '10:00:06',
-        kind: 'stock', label: '当日新高', direction: 'up', value: '12.34' },
-      { id: 'intraday-low', symbol: 'sh600000', name: '浦发银行', time: '10:00:01',
-        kind: 'stock', label: '当日新低', direction: 'down', value: '10.28' },
-    ],
-  }
-  assert.equal(preferences.intradayAnomalies.read(), undefined)
-  preferences.intradayAnomalies.write({ ...saved, items: [...saved.items, null, { id: 'unrelated' }] })
-  assert.deepEqual(preferences.intradayAnomalies.read(), saved)
-  localStorage.setItem('ashboard:intraday-anomalies', '{')
-  assert.equal(preferences.intradayAnomalies.read(), undefined)
-})

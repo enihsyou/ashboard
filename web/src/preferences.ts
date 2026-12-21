@@ -1,6 +1,5 @@
-import { anomalyLabels, intradayAnomalyPrefix } from './anomaly-types.ts'
+import { anomalyLabels } from './anomaly-types.ts'
 import { normalizeRules, type Rule } from './alert-engine.ts'
-import type { Anomaly } from './contract'
 import type { Layout, Theme } from './panels/market-header'
 import type { WatchStock } from './stock-catalog'
 
@@ -8,16 +7,12 @@ const keys = {
   theme: 'ashboard:theme',
   layout: 'ashboard:layout',
   hiddenAnomalies: 'ashboard:hidden-anomalies',
-  intradayAnomalies: 'ashboard:intraday-anomalies',
   watchlist: 'ashboard:watchlist',
   alerts: 'ashboard:alerts:v1',
   stockIndicators: 'ashboard:stock-indicators',
 }
 
 type AlertSettings = { voice: boolean; speed: number; rules: Rule[] }
-type IntradayAnomalies = { date: string; items: Anomaly[] }
-
-export const intradayAnomalyLimit = 24
 const defaultAlerts: AlertSettings = {
   voice: true, speed: 1.2, rules: [],
 }
@@ -53,31 +48,6 @@ export const preferences = {
     },
     write(value: string[]) {
       localStorage.setItem(keys.hiddenAnomalies, JSON.stringify(value))
-    },
-  },
-  intradayAnomalies: {
-    read(): IntradayAnomalies | undefined {
-      try {
-        const saved: Partial<IntradayAnomalies> | null =
-          JSON.parse(localStorage.getItem(keys.intradayAnomalies) ?? 'null')
-        if (typeof saved?.date !== 'string' || !Array.isArray(saved.items)) return
-        const items = saved.items.filter(item =>
-          typeof item?.id === 'string' && item.id.startsWith(intradayAnomalyPrefix) &&
-          typeof item.symbol === 'string' && typeof item.name === 'string' && typeof item.time === 'string' &&
-          item.kind === 'stock' && (item.value === null || typeof item.value === 'string') &&
-          ((item.direction === 'up' && item.label === '当日新高') ||
-            (item.direction === 'down' && item.label === '当日新低'))).slice(0, intradayAnomalyLimit)
-        return { date: saved.date, items }
-      } catch {
-        return undefined
-      }
-    },
-    write(value: IntradayAnomalies) {
-      try {
-        localStorage.setItem(keys.intradayAnomalies, JSON.stringify(value))
-      } catch {
-        // Keep the live list available if browser storage fails.
-      }
     },
   },
   watchlist: {

@@ -67,7 +67,6 @@ function unavailableCards(review: MarketSnapshot | undefined, view: ReturnType<t
   if (!review) return cards
 
   if (!review.funding.points.length) cards.funding = <Unavailable title="大盘资金流向" />
-  cards.anomalies = <Unavailable title={copy.anomalies.title} />
   if (!review.breadth.points.length) cards.breadth = <Unavailable title={copy.breadth.title} />
   if (!review.turnover.points.length) cards.turnover = <Unavailable title={copy.turnoverAndCapital.title} />
   return cards
@@ -124,7 +123,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     preferences.theme.write(theme)
   }, [theme])
 
-  const events = replay ? snapshot : live
+  const events = replay ? snapshot : review ?? live
   const anomalies = events?.anomalies.trade_date && events.anomalies.trade_date !== events.trade_date
     ? undefined : events?.anomalies
   function removeWatch(target: WatchStock, deleteRules: boolean) {
@@ -225,22 +224,25 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         tradeDate={snapshot?.trade_date} previousDate={snapshot?.previous_trade_date} comparisonPoints={simulation?.comparisonPoints}
         phase={snapshot?.phase} />
     ),
-    anomalies: unavailable.anomalies ?? (
+    anomalies: unavailable.anomalies ?? (review && (replay || !alerts.intradayAnomalies?.length) ? (
+      <Unavailable title={copy.anomalies.title} />
+    ) : (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
-        data={anomalies} quotes={events?.stock_quotes}
-        intradayItems={replay || review ? undefined : alerts.intradayAnomalies}
+        data={review ? undefined : anomalies} quotes={events?.stock_quotes}
+        intradayItems={replay ? undefined : alerts.intradayAnomalies}
         tradeDate={events?.trade_date}
         key={replay ? 'replay' : 'live'}
+        replay={!!replay}
         phase={events?.phase}
-        onTogglePause={replay ? undefined : view.togglePause}
+        onTogglePause={replay || review ? undefined : view.togglePause}
         watchlist={watchlist}
         anomalyRules={anomalyRules}
         sample={alerts.sample}
         onAlerts={setScope}
         onWatchlistChange={setWatchlist}
       />
-    ),
+    )),
   }
 
   return (

@@ -2,6 +2,7 @@ import { marketNow } from './market-time.ts'
 import type { MarketSnapshot, TurnoverPoint } from './contract'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
 import { startTiming } from './performance-sample.ts'
+import { alertHistoryKey, datedHistoryKeys, intradayHistoryKey } from './history-storage.ts'
 
 const keys = {
   snapshot: 'ashboard:snapshot:v3',
@@ -47,6 +48,9 @@ export function clearMarketCache() {
   for (const kind of Object.keys(keys) as MarketCacheKind[]) {
     localStorage.removeItem(keys[kind])
     setCacheBytes(kind, 0)
+  }
+  for (const prefix of [alertHistoryKey, intradayHistoryKey]) {
+    for (const key of [prefix, ...datedHistoryKeys(prefix)]) localStorage.removeItem(key)
   }
 }
 
