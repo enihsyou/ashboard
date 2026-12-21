@@ -53,7 +53,8 @@ test('subscribers share pending and completed data, refresh once and stop when h
 
 test('minute transitions coalesce, keep provisional prices on failure and correct the official cursor tail', async t => {
   const { series, urls } = setup(t, [chart, null, {
-    ...chart, replace_from: 0, cursor: 'next', points: [{ time: '10:00', price: 10.1 }, { time: '10:01', price: 10.3 }],
+    ...chart, replace_from: 0, cursor: 'next',
+    points: [{ time: '10:00', price: 10.1 }, { time: '10:01', price: 10.3, high: 10.5, low: 10.2 }],
   }])
   const stop = series.subscribe('live', () => {})
   await flush()
@@ -71,6 +72,9 @@ test('minute transitions coalesce, keep provisional prices on failure and correc
   assert.equal(series.view.points[1].low, 10.2)
   assert.equal(series.view.points[1].high, 10.4)
   series.receive(quote('10:00:09', 10.5))
+  series.receive(quote('10:00:12', 10.3))
+  assert.equal(series.view.points[1].price, 10.3)
+  assert.equal(series.view.points[1].high, 10.5)
   t.mock.timers.tick(6000)
   assert.equal(urls.length, 2)
   series.receive(quote('10:01:02', 11))
@@ -81,6 +85,7 @@ test('minute transitions coalesce, keep provisional prices on failure and correc
   assert.equal(urls[1], urls[2])
   assert.match(urls[2], /cursor=first$/)
   assert.deepEqual(series.view.points.map(p => p.price), [10.1, 10.3, 11])
+  assert.equal(series.view.points[1].high, 10.5)
   assert.deepEqual((await series.read()).map(p => p.price), [10.1, 10.3])
   stop()
 })

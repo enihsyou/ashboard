@@ -201,6 +201,19 @@ const defaultDomainPadding = 0.08;
 const flatSeriesSpanRatio = 0.005;
 const minFlatSeriesSpan = 0.001;
 
+export function intradayPriceRange(points: readonly {
+  price: number; low?: number | null; high?: number | null;
+}[]): [number, number] | undefined {
+  if (!points.length) return;
+  let low = Infinity;
+  let high = -Infinity;
+  for (const point of points) {
+    low = Math.min(low, point.low ?? point.price, point.price);
+    high = Math.max(high, point.high ?? point.price, point.price);
+  }
+  return [low, high];
+}
+
 export function chartDomain(values: readonly number[], reference?: number, paddingRatio = defaultDomainPadding): [number, number] {
   const extent = reference === undefined ? values : [...values, reference];
   if (extent.length === 0) return [0, 1];

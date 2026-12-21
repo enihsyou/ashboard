@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createSeriesHistory } from '../src/charts/series-history.ts'
-import { seriesPath } from '../src/charts/geometry.ts'
+import { intradayPriceRange, seriesPath } from '../src/charts/geometry.ts'
 import { plotFrame, plotTimeAxis } from '../src/charts/plot-layout.ts'
 import { plotPresets } from '../src/charts/plot-presets.ts'
 
@@ -43,4 +43,31 @@ test('gaps, missing prices, new minutes and dashed strokes preserve series geome
   assert.deepEqual(draw([3], [0]).marker, { cx: 0, cy: 3 })
   assert.equal(draw([1, 2, 3], [0, 1, 2]).path, 'M0.0 1.0L1.0 2.0')
   assert.equal(draw([1, 2, 3], [0, 1, 2], true).path, 'M0.0 1.0L1.0 2.0L2.0 3.0')
+})
+
+test('minute highs and lows scale the price line while the endpoint follows the latest price', () => {
+  const prepare = createSeriesHistory()
+  const history = [{ time: '09:31', price: 10.1, low: 10 }, { time: '09:32', price: 10.3 }]
+  function draw(points) {
+    const axis = plotTimeAxis(points, 300, 'mainland')
+    const { samples, path } = prepare(points.map(point => point.price))
+    const frame = plotFrame({
+      axis, style: plotPresets.compact, width: 300, height: 42, samples,
+      priceRange: intradayPriceRange(points), reference: 9, barValues: [], bottomValues: [],
+    })
+    const range = [frame.low, frame.high]
+    return { ...path(frame.x, frame.y, axis.positions, range), range, frame }
+  }
+  const peak = { time: '09:33', price: 10.5, high: 10.5 }
+  const spike = draw([...history, peak])
+  const closed = { ...peak, price: 10.3 }
+  const retreat = draw([...history, closed])
+  assert.ok(spike.frame.low < 10 && spike.frame.high > 10.5)
+  assert.deepEqual(spike.frame.gridValues, [])
+  assert.deepEqual(retreat.range, spike.range)
+  assert.equal(retreat.path, spike.path)
+  assert.ok(retreat.marker.cy > spike.marker.cy)
+  assert.equal(retreat.marker.cy, retreat.frame.y(closed.price))
+  const next = draw([...history, closed, { time: '09:34', price: 10.2 }])
+  assert.deepEqual(next.range, spike.range)
 })

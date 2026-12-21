@@ -309,26 +309,27 @@ test('a tick repaints one row, then just its digits until the background fades',
   assert.ok(stats.pixels > canvas.width * canvas.height)
 })
 
-test('sparkline reuses the fixed prefix and rescales when the latest extreme retreats or history changes', () => {
+test('sparkline keeps intraminute extremes in the scale and reuses the fixed prefix on retreat', () => {
   const { canvas, paths } = recordingCanvas()
   const layout = pipPages(stocks.slice(0, 1), { limit: 1, slots: {} })
   const rolls = new Map()
-  function draw(prices, base = 10) {
-    const points = prices.map((price, i) => ({ price, time: '09:3' + i }))
+  function draw(bars, base = 9) {
+    const points = bars.map(([price, high, low], i) => ({ price, high, low, time: '09:3' + i }))
     drawPip(canvas, layout, new Map([['A', { previous_close: base, points }]]), 0, 'dark', 0, rolls)
     return paths.at(-1).points.map(point => point[1])
   }
   startPerformanceSample()
-  assert.deepEqual(draw([11, 10.5, 10.25]), [-15, -7.5, -3.75])
-  assert.deepEqual(draw([11, 10.5, 10.75]), [-15, -7.5, -11.25])
-  assert.deepEqual(draw([11, 10.5, 12]), [-7.5, -3.75, -15])
-  assert.deepEqual(draw([11, 10.5, 10.25]), [-15, -7.5, -3.75])
-  assert.deepEqual(draw([11, 9.5, 10.25]), [-15, 7.5, -3.75])
-  assert.equal(draw([11, 9.5, 10.25, 10.5]).length, 4)
-  assert.equal(draw([11, 9.5, 10.25, 10.5], 11)[1], 15)
+  const history = [[10.5, 11, 10], [11]]
+  assert.deepEqual(draw([...history, [10.25]]), [0, -15, 7.5])
+  assert.deepEqual(draw([...history, [12]]), [7.5, 0, -15])
+  assert.deepEqual(draw([...history, [11, 12]]), [7.5, 0, 0])
+  const next = [...history, [11, 12], [10.5]]
+  assert.deepEqual(draw(next), [7.5, 0, 0, 7.5])
+  assert.deepEqual(draw(next, 11), [7.5, 0, 0, 7.5])
+  assert.deepEqual(draw([[10.5, 11, 9], ...next.slice(1)]), [0, -5, -5, 0])
   stopPerformanceSample()
-  assert.equal(getPerformanceSample().pipDrawing.tailUpdates, 1)
-  assert.equal(getPerformanceSample().pipDrawing.pathBuilds, 6)
+  assert.equal(getPerformanceSample().pipDrawing.tailUpdates, 2)
+  assert.equal(getPerformanceSample().pipDrawing.pathBuilds, 4)
 })
 
 test('desktop uses display density while iPhone keeps its 3x canvas', t => {

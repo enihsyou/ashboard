@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import type { LoadState, PricePoint, Quote } from "../contract";
-import { decimalNumber, type MarketTimeAxis, type TradingSession } from "./geometry";
+import { decimalNumber, intradayPriceRange, type MarketTimeAxis, type TradingSession } from "./geometry";
 import { SeriesPlot } from "./SeriesPlot";
 
 interface SparklineProps {
@@ -39,6 +39,7 @@ export const Sparkline = memo(function Sparkline({
       points={points}
       chartState={chartState}
       reference={previousClose ?? undefined}
+      priceRange={intradayPriceRange(points)}
       session={session}
       timeAxis={timeAxis}
       preset={preset}
