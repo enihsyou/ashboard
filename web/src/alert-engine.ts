@@ -48,6 +48,7 @@ export function noticeText(notice: Notice) {
 }
 
 const minute = 60_000
+const intradayInterval = 2 * minute
 const open = minuteOfDay('09:30')
 const morningClose = minuteOfDay('11:30')
 const reopen = minuteOfDay('13:00')
@@ -81,7 +82,7 @@ type Sample = RangePrices & { at: number; value: number }
 type State = {
   at?: number
   lastBar?: number
-  extreme?: { value: number; anchor: number }
+  extreme?: { value: number; anchor: number; pending?: { base: number; value: number } }
   quote?: Quote
   samples: Sample[]
   active?: Direction
@@ -187,7 +188,7 @@ function spokenAlert(rule: Rule, name: string, direction: Direction, isStock: bo
   const up = direction === 'up'
   const speak = (event: string) => shortSpeech(name, rule.symbol, isStock ? '，' + event : event)
   switch (rule.kind) {
-    case 'flow': return up ? '大盘主力资金快速流入！' : '大盘主力资金快速流出！'
+    case 'flow': return up ? '主力资金快速流入！' : '主力资金快速流出！'
     case 'above': return speak('突破目标位')
     case 'below': return speak('跌破目标位')
     case 'gain': return speak('涨幅达标')
@@ -275,12 +276,22 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   const high = rule.kind === 'newHigh'
   const sign = high ? 1 : -1
   const initial = state.at == null
-  function record(value: number, time: number) {
-    const previous = state.extreme
-    if (previous && sign * value <= sign * previous.value) return false
-    // Seed from the latest record. Only an alert restarts the interval after that.
-    state.extreme = { value, anchor: initial || !previous ? time : previous.anchor }
-    return true
+  const selected = observation.quote && rule.periods ? rule.periods : [1] as const
+  function record(value: number, time: number, live = false) {
+    const extreme = state.extreme
+    if (extreme && sign * value <= sign * extreme.value) return
+    if (!extreme || initial) {
+      state.extreme = { value, anchor: time }
+      return
+    }
+
+    const previous = extreme.value
+    extreme.value = value
+    const inInterval = time >= extreme.anchor && time - extreme.anchor < intradayInterval
+    if (!live && !inInterval) return
+    const period = winningPeriod(selected, high, value, previous, observation.ranges)
+    if (period === 1 && inInterval) extreme.pending = { base: extreme.pending?.base ?? previous, value }
+    return period
   }
 
   if (initial && !points.length && elapsed >= minute) return
@@ -303,22 +314,31 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   }
   state.at = at
   const previous = state.extreme?.value
-  if (!record(current, elapsed) || initial || previous == null) return
-  const period = winningPeriod(observation.quote && rule.periods ? rule.periods : [1], high, current, previous, observation.ranges)
-  if (!period) return
-  const extreme = state.extreme!
+  const livePeriod = record(current, elapsed, true)
+  const extreme = state.extreme
+  const pending = extreme?.pending
+  const period = livePeriod ?? (pending && 1)
+  if (!extreme || !period) return
   // A first crossing of a longer window can supersede a recent shorter alert.
   const range = period !== 1 && observation.ranges?.[period]
-  const promoted = range && (high ? previous <= range.high : previous >= range.low)
-  if (!promoted && elapsed - extreme.anchor < rule.minutes * minute) return
+  const promoted = range && previous != null && (high ? previous <= range.high : previous >= range.low)
+  const interval = period === 1 ? intradayInterval : rule.minutes * minute
+  if (!promoted && elapsed - extreme.anchor < interval) return
   extreme.anchor = elapsed
-  const event = breakoutLabel(period, high)
-  const value = rule.symbol === '*' ? (current / 1e8).toFixed(2) + ' 亿'
-    : rule.symbol === 'up' || rule.symbol === 'down' ? current + ' 家' : String(current)
+  delete extreme.pending
+
+  const deferred = livePeriod ? undefined : pending
+  const reversal = deferred != null && reached((deferred.value - current) / (deferred.value - deferred.base), 0.5)
+  const label = reversal ? (high ? '冲高回落' : '探底回升') : breakoutLabel(period, high)
+  const format = (value: number) => rule.symbol === '*' ? (value / 1e8).toFixed(2) + ' 亿'
+    : rule.symbol === 'up' || rule.symbol === 'down' ? value + ' 家' : String(value)
+  const latest = isMarketIndicator(rule.symbol) ? '现值' : '现价'
+  const value = deferred ? `${format(deferred.value)}，${latest} ${format(current)}` : format(current)
   // More declining stocks means weaker breadth.
-  const direction = high !== (rule.symbol === 'down') ? 'up' : 'down'
+  const up = high !== (rule.symbol === 'down')
+  const direction = up !== reversal ? 'up' : 'down'
   return { at, notice: { name, stockSymbol, direction,
-    event: event + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + event) } }
+    event: label + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + label) } }
 }
 
 function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number): TimedNotice | undefined {

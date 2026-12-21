@@ -16,7 +16,7 @@ export function periodLabel(period: Period) {
 }
 
 export function breakoutLabel(period: Period, high: boolean) {
-  return '创' + periodLabel(period) + (high ? '新高' : '新低')
+  return periodLabel(period) + (high ? '新高' : '新低')
 }
 
 // Today contributes the live record. Only completed sessions go into the fixed part.

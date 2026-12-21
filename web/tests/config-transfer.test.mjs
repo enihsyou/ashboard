@@ -69,7 +69,7 @@ test('imports resolve detached alerts and ETF names from current catalogs', asyn
   assert.doesNotMatch(serializeConfig(config), /name|股名|银行|华泰/i)
 })
 
-test('imported breakout rules use one trading minute and preserve other alert windows', async t => {
+test('imported breakout rules restore the multi-day interval and preserve other alert windows', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json([stock]))
   const rulesToExport = [
     { ...rule, id: 'high', kind: 'newHigh', threshold: 0, minutes: 3 },

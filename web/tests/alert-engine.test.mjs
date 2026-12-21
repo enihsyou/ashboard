@@ -95,10 +95,10 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
     },
   }, [])
   assert.deepEqual(evaluate(0, 0), [])
-  assert.deepEqual(evaluate(60, 6), [{ speech: '大盘主力资金快速流入！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
+  assert.deepEqual(evaluate(60, 6), [{ speech: '主力资金快速流入！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
   assert.deepEqual(evaluate(120, 8), [])
   assert.deepEqual(evaluate(180, -8, 'delayed'), [])
-  assert.deepEqual(evaluate(240, -3), [{ speech: '大盘主力资金快速流出！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
+  assert.deepEqual(evaluate(240, -3), [{ speech: '主力资金快速流出！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
 })
 
 test('a new trading day or a modified rule takes a fresh baseline', () => {
@@ -456,24 +456,66 @@ test('continuous funding highs update the record without postponing the next ale
   }, [])
   assert.deepEqual(evaluate(0, -4), [])
   assert.deepEqual(evaluate(30, -3.5), [])
-  assert.deepEqual(evaluate(59, -3.1), [])
-  assert.equal(evaluate(60, -3)[0].speech, '大盘主力净流入，创日内新高！')
-  assert.deepEqual(evaluate(90, -2), [])
-  assert.deepEqual(evaluate(119, -1), [])
-  assert.deepEqual(evaluate(120, -1), []) // matching the high is not a breakout
-  assert.deepEqual(evaluate(121, -1.5), [])
-  assert.equal(evaluate(122, 0).length, 1)
-  assert.deepEqual(evaluate(123, 1), [])
+  assert.deepEqual(evaluate(60, -3.1), [])
+  assert.deepEqual(evaluate(119, -3), [])
+  assert.equal(evaluate(120, -2.5)[0].speech, '大盘主力净流入，日内新高！')
+  assert.deepEqual(evaluate(180, -2), [])
+  assert.deepEqual(evaluate(239, -1), [])
+  assert.deepEqual(evaluate(240, 0).map(n => n.event), ['日内新高，0.00 亿'])
+  assert.deepEqual(evaluate(241, -1.5), [])
+  assert.deepEqual(evaluate(360, 0), []) // the announced high is not repeated
 })
 
-test('continuous index lows can alert every trading minute without a rebound', () => {
+test('intraday extremes are held until two trading minutes and reversals retrace at least half the move', () => {
+  for (const [kind, sign, label, direction, reversalLabel, reversalDirection] of [
+    ['newHigh', 1, '日内新高', 'up', '冲高回落', 'down'],
+    ['newLow', -1, '日内新低', 'down', '探底回升', 'up'],
+  ]) {
+    for (const [swing, remaining, reversal] of [[0.4, 0.2, true], [0.4, 0.21, false], [2, 0.9, true], [2, 1.01, false]]) {
+      const engine = new AlertEngine()
+      const rules = [{ ...highRule, kind }]
+      const price = move => 100 + sign * move
+      const evaluate = (at, move) => engine.evaluate(rules, [stock], snapshot(at), [
+        { ...stock, price: price(move), points: [{ time: '10:00', price: price(-1) }],
+          feed: { status: 'live', as_of: iso(at) } },
+      ])
+      assert.deepEqual(evaluate(0, -1), [])
+      assert.equal(evaluate(120, 0)[0].speech, `平安银行，${label}！`)
+      assert.deepEqual(evaluate(150, 0.2), []) // keep 100 as the base when the extreme moves again
+      assert.deepEqual(evaluate(180, swing), [])
+      assert.deepEqual(evaluate(239, remaining), [])
+      const event = reversal ? reversalLabel : label
+      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, stockSymbol: stock.symbol,
+        event: `${event}，${price(swing)}，现价 ${price(remaining)}`, speech: `平安银行，${event}！`,
+        direction: reversal ? reversalDirection : direction }])
+      assert.deepEqual(evaluate(241, swing + 0.1), []) // the deferred alert restarted the interval
+      assert.deepEqual(evaluate(359, swing + 0.1), [])
+      assert.equal(evaluate(360, swing + 0.1)[0].speech, `平安银行，${label}！`)
+      assert.deepEqual(evaluate(480, swing + 0.1), [])
+    }
+  }
+})
+
+test('a completed bar inside the interval can report a high missed by live quotes', () => {
+  const engine = new AlertEngine()
+  const evaluate = (at, price, points) => engine.evaluate([highRule], [stock], snapshot(at), [
+    { ...stock, price, points, feed: { status: 'live', as_of: iso(at) } },
+  ])
+  const history = [{ time: '10:00', price: 99 }]
+  assert.deepEqual(evaluate(0, 99, history), [])
+  assert.equal(evaluate(120, 100, history)[0].speech, '平安银行，日内新高！')
+  assert.equal(evaluate(240, 100.1, [...history, { time: '10:03', price: 100.2, high: 101.2 }])[0].speech,
+    '平安银行，冲高回落！')
+})
+
+test('continuous index lows can alert every two trading minutes without a rebound', () => {
   const engine = new AlertEngine()
   const rules = [{ ...highRule, kind: 'newLow', symbol: 'sh000001' }]
   const evaluate = at => engine.evaluate(rules, [], {
     ...snapshot(at), indexes: [{ symbol: 'sh000001', name: '上证指数', price: 4000 - at,
       points: [{ time: '10:00', price: 4000 }], feed: { status: 'live' } }],
   }, [])
-  for (const [at, expected] of [[0, 0], [59, 0], [60, 1], [119, 0], [120, 1], [180, 1]]) {
+  for (const [at, expected] of [[0, 0], [60, 0], [119, 0], [120, 1], [239, 0], [240, 1], [360, 1]]) {
     assert.equal(evaluate(at).length, expected)
   }
 })
@@ -492,12 +534,12 @@ test('breadth sides track independent records and do not replay earlier breaks',
   }, [])
   assert.deepEqual(evaluate(0, 2900, 2100), [])
   const alerts = (at, up, down) => evaluate(at, up, down).map(({ speech, direction }) => [speech, direction])
-  assert.deepEqual(alerts(1, 3001, 2000), [['上涨家数，创日内新高！', 'up']])
-  assert.deepEqual(alerts(2, 3002, 1999), [['下跌家数，创日内新低！', 'up']])
+  assert.deepEqual(alerts(1, 3001, 2000), [['上涨家数，日内新高！', 'up']])
+  assert.deepEqual(alerts(2, 3002, 1999), [['下跌家数，日内新低！', 'up']])
   assert.deepEqual(evaluate(3, 3003, 1998), [])
   assert.deepEqual(alerts(4, 2799, 2201), [
-    ['上涨家数，创日内新低！', 'down'],
-    ['下跌家数，创日内新高！', 'down'],
+    ['上涨家数，日内新低！', 'down'],
+    ['下跌家数，日内新高！', 'down'],
   ])
 })
 
@@ -513,8 +555,8 @@ test('stock and ETF highs use minute highs, survive lunch and exclude the recess
     ], history)
     assert.deepEqual(evaluate(5400, 10.5), [])
     engine.evaluate(rules, watch, { ...snapshot(5500), phase: 'break' }, [])
-    assert.deepEqual(evaluate(10800, 10.8), [])
-    assert.equal(evaluate(10920, 11.1)[0].stockSymbol, target.symbol)
+    assert.deepEqual(evaluate(10800, 11.05), [])
+    assert.equal(evaluate(10860, 11.1)[0].stockSymbol, target.symbol)
   }
 })
 
@@ -554,17 +596,19 @@ test('a live funding point already on the chart still announces once, and the ne
 test('a multi-day low supersedes shorter alerts immediately, then respects the same-period interval', () => {
   const engine = new AlertEngine()
   const rules = [{ ...highRule, kind: 'newLow', periods: [1, 5, 10] }]
-  const daily = new Map([[stock.symbol, { 5: { low: 7.95 }, 10: { low: 7.94 } }]])
+  const daily = new Map([[stock.symbol, { 5: { low: 7.94 }, 10: { low: 7.93 } }]])
   const evaluate = (at, price) => engine.evaluate(rules, [stock], snapshot(at), [
     { ...stock, price, points: [{ time: '09:59', price: 8 }], feed: { status: 'live', as_of: iso(at) } },
   ], undefined, [], daily).map(n => n.speech)
   assert.deepEqual(evaluate(0, 8), [])
-  assert.deepEqual(evaluate(60, 7.95), ['平安银行，创日内新低！'])
-  assert.deepEqual(evaluate(61, 7.94), ['平安银行，创5日新低！'])
-  assert.deepEqual(evaluate(62, 7.93), ['平安银行，创10日新低！'])
-  assert.deepEqual(evaluate(121, 7.92), [])
-  assert.deepEqual(evaluate(122, 7.92), [])
-  assert.deepEqual(evaluate(123, 7.91), ['平安银行，创10日新低！'])
+  assert.deepEqual(evaluate(120, 7.95), ['平安银行，日内新低！'])
+  assert.deepEqual(evaluate(121, 7.945), []) // a pending intraday low is superseded by the longer alerts
+  assert.deepEqual(evaluate(122, 7.935), ['平安银行，5日新低！'])
+  assert.deepEqual(evaluate(123, 7.925), ['平安银行，10日新低！'])
+  assert.deepEqual(evaluate(182, 7.92), [])
+  assert.deepEqual(evaluate(183, 7.92), [])
+  assert.deepEqual(evaluate(184, 7.91), ['平安银行，10日新低！'])
+  assert.deepEqual(evaluate(304, 7.91), [])
 })
 
 test('one ETF tick clearing every high emits only the longest enabled notice', () => {
@@ -576,7 +620,7 @@ test('one ETF tick clearing every high emits only the longest enabled notice', (
     { symbol, price, points: [{ time: '09:59', price: 4 }], feed: { status: 'live', as_of: iso(at) } },
   ], undefined, [], daily)
   assert.deepEqual(evaluate(0, 4), [])
-  assert.deepEqual(evaluate(1, 4.032).map(n => n.event), ['创20日新高，4.032'])
+  assert.deepEqual(evaluate(1, 4.032).map(n => n.event), ['20日新高，4.032'])
 })
 
 test('only the index uses daily records while funding and breadth stay intraday', () => {
@@ -599,8 +643,8 @@ test('only the index uses daily records while funding and breadth stay intraday'
     }, [], undefined, [], daily)
   }
   assert.deepEqual(evaluate(0), [])
-  assert.deepEqual(evaluate(1).map(n => [n.event, n.direction]), [
-    ['创20日新高，4001', 'up'], ['创日内新高，-1.00 亿', 'up'],
-    ['创日内新高，3201 家', 'up'], ['创日内新高，2201 家', 'down'],
+  assert.deepEqual(evaluate(1).map(n => [n.event, n.direction]), [['20日新高，4001', 'up']])
+  assert.deepEqual(evaluate(60).map(n => [n.event, n.direction]), [
+    ['日内新高，58.00 亿', 'up'], ['日内新高，3260 家', 'up'], ['日内新高，2260 家', 'down'],
   ])
 })
