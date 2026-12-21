@@ -9,13 +9,38 @@ permissions:
   contents: read
 
 jobs:
-  checks:
+  verify-checks:
+    name: Verify existing checks
     if: github.event.deleted == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      checks: read
+    outputs:
+      run_checks: ${{ steps.check.outputs.run_checks }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - name: Reuse or wait for Checks on this commit
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/verify_checks.py
+
+  checks:
+    needs: verify-checks
+    if: needs.verify-checks.outputs.run_checks == 'true'
     uses: ./.github/workflows/checks.yml
 
   release:
     name: Publish container and GitHub Release
-    needs: checks
+    needs: [verify-checks, checks]
+    if: >-
+      always() &&
+      needs.verify-checks.result == 'success' &&
+      (needs.checks.result == 'success' || needs.checks.result == 'skipped')
     runs-on: ubuntu-latest
     concurrency:
       group: release

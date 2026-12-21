@@ -162,7 +162,7 @@ git tag -a "$tag" -m "$tag"
 git push origin "$tag"
 ```
 
-推送 `vX.Y.Z` 格式的 tag 后，[Release 工作流](../.github/workflows/release.yml) 会调用 [Checks 工作流](../.github/workflows/checks.yml) 验证该提交。检查通过后，Release 构建 `linux/amd64` 镜像并将其推送到 GHCR，例如 `ghcr.io/enihsyou/ashboard:vX.Y.Z`，然后用该版本的更新日志和镜像拉取命令发布 GitHub Release。
+推送 `vX.Y.Z` 格式的 tag 后，[Release 工作流](../.github/workflows/release.yml) 会先检查该提交上是否已有通过或运行中的 [Checks 工作流](../.github/workflows/checks.yml)（`backend` 与 `web`），仅在缺少检查记录时补跑。检查通过后，Release 构建 `linux/amd64` 镜像并将其推送到 GHCR，例如 `ghcr.io/enihsyou/ashboard:vX.Y.Z`，然后用该版本的更新日志和镜像拉取命令发布 GitHub Release。
 
 GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版本中 SemVer 最高的版本。补发旧版本时，仍可通过该版本的标签单独拉取镜像。
 
