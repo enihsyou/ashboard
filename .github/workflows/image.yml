@@ -1,19 +1,22 @@
 name: Image build
 
 on:
-  workflow_call:
   push:
-    branches-ignore: [main]
+    branches:
+      - '**'
     paths: &inputs
       - '.github/workflows/image.yml'
       - '.dockerignore'
       - 'Dockerfile'
       - 'LICENSE'
-      - 'backend/**'
       - 'pyproject.toml'
       - 'uv.lock'
-      - 'web/**'
-      - '!web/tests/**'
+      - 'web/package.json'
+      - 'web/pnpm-lock.yaml'
+      - 'web/index.html'
+      - 'web/tsconfig.json'
+      - 'web/vite.config.ts'
+      - 'web/scripts/**'
   pull_request:
     paths: *inputs
 
