@@ -65,7 +65,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   }
 
   const etfs = useEtfs(snapshot, connected, rules, notify)
-  useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify)
+  const intradayAnomalies = useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify)
 
   function simulate(source: Simulation) {
     player.unlock()
@@ -85,7 +85,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   }, [sample])
 
   return {
-    ...settings, etfs, toasts, showToasts, simulate, sample, alertHistory,
+    ...settings, etfs, toasts, showToasts, simulate, sample, alertHistory, intradayAnomalies,
     dismiss(id: number) {
       player.dismiss(id)
       setToasts(items => items.filter(item => item.id !== id))

@@ -68,6 +68,7 @@ export const anomalyGroups: { name: string; options: Option[] }[] = [
   ] },
 ]
 
+export const intradayAnomalyPrefix = 'intraday-'
 export const anomalyLabels = anomalyGroups.flatMap(group => group.options.map(([label]) => label))
 
 export function anomalyType(label: string) {

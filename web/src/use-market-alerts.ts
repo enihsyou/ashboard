@@ -1,11 +1,13 @@
-import { useEffect, useEffectEvent, useMemo, useRef } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { AlertEngine, needsHistory, type Notice, type Rule } from './alert-engine'
 import { dailyRanges, type DailyRanges } from './breakout'
 import { alertSubscriptions, needsDaily } from './alert-subscriptions'
-import type { MarketSnapshot, Quote } from './contract'
+import type { Anomaly, MarketSnapshot, Quote } from './contract'
 import { measureWork } from './performance-sample'
 import { stockSeries, subscribeQuotes } from './stock-series'
 import type { WatchStock } from './stock-catalog'
+
+const intradayLimit = 24
 
 export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, rules: Rule[],
   watchlist: WatchStock[], hidden: string[], notify: (notices: Notice[]) => void) {
@@ -14,6 +16,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   const initialized = useRef(new Set<string>())
   const ranges = useRef(new Map<string, DailyRanges | undefined>())
   const loaded = useRef(new Set<Rule>())
+  const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
 
   const day = connected && snapshot?.phase === 'open' ? snapshot.trade_date : undefined
   const { symbols } = plan
@@ -32,8 +35,17 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
       if (entry.liveQuote) prices.push(entry.liveQuote)
       if (plan.history.has(symbol)) history.set(symbol, entry.officialPoints)
     }
+    const items: Anomaly[] = []
     notify(measureWork('报警规则计算', () =>
-      current.evaluate(ready, watchlist, snapshot, prices, history, hidden, ranges.current)))
+      current.evaluate(ready, watchlist, snapshot, prices, history, hidden, ranges.current, items)))
+    if (day && items.length) {
+      items.reverse()
+      setIntraday(previous => {
+        const recent = items.concat(previous?.date === day ? previous.items : [])
+        recent.sort((left, right) => right.time.localeCompare(left.time))
+        return { date: day, items: recent.slice(0, intradayLimit) }
+      })
+    }
   })
 
   useEffect(() => {
@@ -99,4 +111,5 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     if (!connected) engine.current = null
     else evaluate()
   }, [connected, plan, snapshot?.trade_date, snapshot?.phase, indexes, funding, breadth, anomalies])
+  return intraday?.date === snapshot?.trade_date ? intraday?.items : undefined
 }

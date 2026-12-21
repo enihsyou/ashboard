@@ -1,9 +1,9 @@
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import type { Rule } from '../alert-engine'
-import { followsAnomaly, anomalyLabels } from '../anomaly-types'
+import { followsAnomaly, anomalyLabels, intradayAnomalyPrefix } from '../anomaly-types'
 import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'
-import { memo, use, useId, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
+import { memo, use, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
 import { StockSparkline } from './stock-sparkline'
@@ -37,12 +37,14 @@ function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   </>
 }
 
-export function AnomaliesPanel({ filter, data, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
+export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
   filter: AnomalyFilterProps
   sample?: Anomaly
   onAlerts: (symbol: string) => void
   quotes?: MarketSnapshot['stock_quotes']
   data?: Anomalies
+  intradayItems?: Anomaly[]
+  tradeDate?: string | null
   phase?: MarketSnapshot['phase']
   watchlist: WatchStock[]
   anomalyRules: ReadonlyMap<string, Rule>
@@ -51,6 +53,9 @@ export function AnomaliesPanel({ filter, data, quotes, phase, watchlist, anomaly
 }) {
   const paused = use(DashboardPausedAt) !== undefined
   const pauseLabel = paused ? '恢复看板更新' : '暂停看板更新'
+  const listData = useMemo(() => intradayItems?.length
+    ? { items: intradayItems.concat(data?.items ?? []), trade_date: tradeDate ?? null, history_cursor: data?.history_cursor ?? null }
+    : data, [data, intradayItems, tradeDate])
   return (
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
       headerEnd={<div className="anomaly-tools">
@@ -69,8 +74,8 @@ export function AnomaliesPanel({ filter, data, quotes, phase, watchlist, anomaly
           <span /><span className="anomaly-type">{sample.label}</span>
         </li>
       </ol>}
-      {data?.items.length
-        ? <AnomalyList quotes={quotes} hidden={filter.hidden} key={data.trade_date} data={data} phase={phase} watchlist={watchlist} replay={!onTogglePause} paused={!!onTogglePause && paused} />
+      {listData?.items.length
+        ? <AnomalyList quotes={quotes} hidden={filter.hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} replay={!onTogglePause} paused={!!onTogglePause && paused} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )
@@ -88,7 +93,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   replay: boolean
   hidden: string[]
   quotes?: MarketSnapshot['stock_quotes']
-  data: Anomalies
+  data: Pick<Anomalies, 'items' | 'trade_date' | 'history_cursor'>
   phase?: MarketSnapshot['phase']
   watchlist: WatchStock[]
   paused: boolean
@@ -114,7 +119,8 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     // Save the live window once paused or paginated so rows remain available as it advances.
     setHistory({ quotes: history?.quotes, items: [...items.values()], history_cursor: cursor, liveItems: data.items })
   }
-  const stocks = [...items.values()].filter((item) => item.kind === 'stock' && followsAnomaly(item.label, hidden))
+  const stocks = [...items.values()].filter((item) => item.kind === 'stock' &&
+    (item.id.startsWith(intradayAnomalyPrefix) || followsAnomaly(item.label, hidden)))
   stocks.sort((left, right) => right.time.localeCompare(left.time))
 
   function showDetails(id: Anomaly['id'], row: HTMLLIElement) {

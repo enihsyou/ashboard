@@ -498,14 +498,45 @@ test('intraday extremes are held until two trading minutes and reversals retrace
 
 test('a completed bar inside the interval can report a high missed by live quotes', () => {
   const engine = new AlertEngine()
+  const anomalies = []
   const evaluate = (at, price, points) => engine.evaluate([highRule], [stock], snapshot(at), [
     { ...stock, price, points, feed: { status: 'live', as_of: iso(at) } },
-  ])
+  ], undefined, [], undefined, anomalies)
   const history = [{ time: '10:00', price: 99 }]
   assert.deepEqual(evaluate(0, 99, history), [])
   assert.equal(evaluate(120, 100, history)[0].speech, '平安银行，日内新高！')
   assert.equal(evaluate(240, 100.1, [...history, { time: '10:03', price: 100.2, high: 101.2 }])[0].speech,
     '平安银行，冲高回落！')
+  assert.deepEqual(anomalies.map(({ time, label, value }) => [time, label, value]), [
+    ['10:02:00', '当日新高', '100'],
+    ['10:03:00', '当日新高', '101.2'],
+  ])
+})
+
+test('new stock highs and lows enter the list immediately while notices keep their cooldown', () => {
+  const engine = new AlertEngine()
+  const rules = [{ ...highRule, periods: [1, 5] }, { ...highRule, id: 'low', kind: 'newLow', periods: [1] }]
+  const anomalies = []
+  const evaluate = (at, price) => engine.evaluate(rules, [stock], snapshot(at), [
+    { ...stock, price, points: [{ time: '09:59', price: 100, high: 101, low: 99 }],
+      feed: { status: 'live', as_of: iso(at) } },
+  ], undefined, [], new Map([[stock.symbol, { 5: { high: 102, low: 98 } }]]), anomalies)
+
+  assert.deepEqual(evaluate(0, 100), [])
+  assert.deepEqual(anomalies, [])
+  assert.deepEqual(evaluate(10, 101.5), [])
+  assert.deepEqual(evaluate(20, 102), [])
+  assert.deepEqual(evaluate(30, 102), [])
+  assert.equal(evaluate(40, 103)[0].speech, '平安银行，5日新高！')
+  assert.deepEqual(evaluate(50, 98), [])
+  assert.deepEqual(evaluate(55, 97), [])
+  assert.deepEqual(anomalies.map(({ symbol, time, label, direction, value }) => [symbol, time, label, direction, value]), [
+    [stock.symbol, '10:00:10', '当日新高', 'up', '101.5'],
+    [stock.symbol, '10:00:20', '当日新高', 'up', '102'],
+    [stock.symbol, '10:00:40', '当日新高', 'up', '103'],
+    [stock.symbol, '10:00:50', '当日新低', 'down', '98'],
+    [stock.symbol, '10:00:55', '当日新低', 'down', '97'],
+  ])
 })
 
 test('continuous index lows can alert every two trading minutes without a rebound', () => {

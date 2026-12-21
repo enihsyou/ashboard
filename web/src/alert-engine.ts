@@ -1,8 +1,9 @@
 import { breakoutLabel, isMarketIndicator, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
-import { anomalyType } from './anomaly-types.ts'
+import { anomalyType, intradayAnomalyPrefix } from './anomaly-types.ts'
 import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
-import type { WatchStock } from './stock-catalog'
+import { formatMarketTime } from './presentation.ts'
+import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
 
 type BaseRule = {
   id: string
@@ -271,13 +272,15 @@ function breadthObservation(symbol: 'up' | 'down', breadth: MarketSnapshot['brea
   if (current != null) return { feed, points, current, name: symbol === 'up' ? '上涨家数' : '下跌家数' }
 }
 
-function evaluateBreakout(rule: Rule, state: State, observation: Observation, at: number, elapsed: number): TimedNotice | undefined {
+function evaluateBreakout(rule: Rule, state: State, observation: Observation, at: number, elapsed: number,
+  anomalies?: Anomaly[]): TimedNotice | undefined {
   const { points, current, name, stockSymbol } = observation
   const high = rule.kind === 'newHigh'
   const sign = high ? 1 : -1
   const initial = state.at == null
   const selected = observation.quote && rule.periods ? rule.periods : [1] as const
-  function record(value: number, time: number, live = false) {
+  const stockAnomalies = stockSymbol && selected.includes(1) && !rule.etfName && !isEtfSymbol(stockSymbol) ? anomalies : undefined
+  function record(value: number, time: number, live = false, barTime?: string) {
     const extreme = state.extreme
     if (extreme && sign * value <= sign * extreme.value) return
     if (!extreme || initial) {
@@ -287,6 +290,14 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
 
     const previous = extreme.value
     extreme.value = value
+    if (stockAnomalies && stockSymbol) {
+      const timeLabel = barTime ?? formatMarketTime(new Date(at).toISOString())
+      stockAnomalies.push({
+        id: `${intradayAnomalyPrefix}${stockSymbol}-${rule.kind}-${timeLabel}-${value}`,
+        symbol: stockSymbol, name, time: timeLabel, kind: 'stock', value: String(value),
+        direction: high ? 'up' : 'down', label: high ? '当日新高' : '当日新低',
+      })
+    }
     const inInterval = time >= extreme.anchor && time - extreme.anchor < intradayInterval
     if (!live && !inInterval) return
     const period = winningPeriod(selected, high, value, previous, observation.ranges)
@@ -305,10 +316,11 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     const time = tradingMinute(minuteOfDay(point.time)) * minute
     if (time < 0 || time > elapsed || (!initial && time >= boundary)) continue
     state.lastBar = time
-    if ('price' in point && time === 0 && point.opening_price != null) record(point.opening_price, time)
     if ('price' in point) {
-      record((high ? point.high : point.low) ?? point.price, time)
-      record(point.price, time)
+      const barTime = point.time.slice(0, 5) + ':00'
+      if (time === 0 && point.opening_price != null) record(point.opening_price, time, false, barTime)
+      record((high ? point.high : point.low) ?? point.price, time, false, barTime)
+      record(point.price, time, false, barTime)
     } else if ('main_net' in point) record(point.main_net, time)
     else record(rule.symbol === 'up' ? point.up : point.down, time)
   }
@@ -341,7 +353,8 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     event: label + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + label) } }
 }
 
-function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number): TimedNotice | undefined {
+function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number,
+  anomalies?: Anomaly[]): TimedNotice | undefined {
   const { feed, quote, current, points, stockSymbol, name } = observation
   if (feed.status !== 'live' && feed.status !== 'partial') return
   // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.
@@ -353,7 +366,7 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
   if (elapsed < 0 || onBreak(clock)) return
 
   if (breakout(rule)) {
-    const event = evaluateBreakout(rule, state, observation, at, elapsed)
+    const event = evaluateBreakout(rule, state, observation, at, elapsed, anomalies)
     if (state.at != null) state.quote = quote
     return event
   }
@@ -378,7 +391,7 @@ export class AlertEngine {
 
   evaluate(rules: Rule[], watchlist: WatchStock[], snapshot: MarketSnapshot, quotes: Quote[],
     history?: ReadonlyMap<string, Quote['points']>, hidden: readonly string[] = [],
-    daily?: ReadonlyMap<string, DailyRanges | undefined>): Notice[] {
+    daily?: ReadonlyMap<string, DailyRanges | undefined>, intradayAnomalies?: Anomaly[]): Notice[] {
     const { trade_date: date } = snapshot
     if (!date || snapshot.phase !== 'open' || date !== this.date) {
       this.resetSession(snapshot, rules)
@@ -413,7 +426,7 @@ export class AlertEngine {
         : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol))
       if (!observation) continue
       observation.ranges = daily?.get(rule.symbol)
-      const event = evaluateObservation(rule, state, observation, now)
+      const event = evaluateObservation(rule, state, observation, now, intradayAnomalies)
       if (event) notices.push(event)
     }
     this.states = next

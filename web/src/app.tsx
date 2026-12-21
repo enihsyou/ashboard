@@ -229,6 +229,8 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
         data={anomalies} quotes={events?.stock_quotes}
+        intradayItems={replay || review ? undefined : alerts.intradayAnomalies}
+        tradeDate={events?.trade_date}
         key={replay ? 'replay' : 'live'}
         phase={events?.phase}
         onTogglePause={replay ? undefined : view.togglePause}
