@@ -24,21 +24,26 @@ export function useCountdownSound(deadline: number | undefined, color: 'open' | 
     const timer = window.setTimeout(() => {
       const context = audio.current ??= new AudioContext()
       if (context.state !== 'running') return
-      for (let second = 3; second >= 1; second--) {
-        const delay = (deadline - second * 1000 - marketNow()) / 1000
-        if (delay < -0.1) continue
-        const start = context.currentTime + Math.max(0, delay)
-        const duration = second === 1 ? (color === 'open' ? 0.3 : 0.45) : 0.12
+      const output = context.getOutputTimestamp?.()
+      const deadlineTime = output?.performanceTime && output.contextTime !== undefined
+        ? output.contextTime + (clock.received + (deadline - clock.server) - output.performanceTime) / 1000
+        : context.currentTime + (deadline - marketNow()) / 1000
+      for (let secondsBefore = 2; secondsBefore >= 0; secondsBefore--) {
+        const last = secondsBefore === 0
+        const end = deadlineTime - secondsBefore
+        const duration = last ? (color === 'open' ? 0.3 : 0.45) : 0.12
+        const start = end - duration
+        if (start < context.currentTime) continue
         const oscillator = context.createOscillator()
         const gain = context.createGain()
-        oscillator.frequency.value = color === 'open' ? (second === 1 ? 880 : 660) : (second === 1 ? 659 : 523)
+        oscillator.frequency.value = color === 'open' ? (last ? 880 : 660) : (last ? 659 : 523)
         gain.gain.setValueAtTime(0, start)
         gain.gain.linearRampToValueAtTime(0.12, start + 0.01)
-        gain.gain.setValueAtTime(0.12, start + duration - (color === 'open' ? 0.02 : 0.04))
-        gain.gain.linearRampToValueAtTime(0, start + duration)
+        gain.gain.setValueAtTime(0.12, end - (color === 'open' ? 0.02 : 0.04))
+        gain.gain.linearRampToValueAtTime(0, end)
         oscillator.connect(gain).connect(context.destination)
         oscillator.start(start)
-        oscillator.stop(start + duration)
+        oscillator.stop(end)
         tones.push(oscillator)
       }
     }, Math.max(0, deadline - 3000 - marketNow()))
