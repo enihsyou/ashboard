@@ -77,7 +77,7 @@ function unavailableCards(review: MarketSnapshot | undefined, view: ReturnType<t
   if (review || view.replay) cards.rankings = <Unavailable title={copy.rates.title} />
   if (!review) return cards
 
-  if (!review.funding.points.length) cards.funding = <Unavailable title="主力净流入" />
+  if (!review.funding.points.length && (view.replay || !review.funding.current)) cards.funding = <Unavailable title="主力净流入" />
   if (!review.breadth.points.length) cards.breadth = <Unavailable title={copy.breadth.title} />
   if (!review.turnover.points.length) cards.turnover = <Unavailable title={copy.turnoverAndCapital.title} />
   return cards
@@ -228,7 +228,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     breadth: unavailable.breadth ?? <BreadthPanel key={snapshot?.trade_date} data={snapshot?.breadth}
       showFlat={(!review && !replay) || (review ?? replay?.source)?.breadth.flat != null} live={!review && !replay && !simulation}
       polling={snapshot?.phase === 'preopen' || snapshot?.phase === 'open'} />,
-    funding: unavailable.funding ?? <FundingPanel key={snapshot?.trade_date} data={snapshot?.funding} tradeDate={snapshot?.trade_date} />,
+    funding: unavailable.funding ?? <FundingPanel key={snapshot?.trade_date} data={snapshot?.funding} tradeDate={snapshot?.trade_date} reviewing={!!review} />,
     rankings: unavailable.rankings ?? <RankingsPanel live={snapshot?.phase === 'open'} day={review || replay || simulation ? undefined : snapshot?.trade_date} data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: unavailable.turnover ?? (
       <TurnoverPanel key={snapshot?.trade_date} etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}

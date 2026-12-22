@@ -13,6 +13,7 @@ from ashboard.models import (
     Breadth,
     Candle,
     Feed,
+    Funding,
     MarketSnapshot,
     PricePoint,
     Quote,
@@ -20,6 +21,7 @@ from ashboard.models import (
 )
 from ashboard.schedule import MAINLAND, SHANGHAI
 from ashboard.sources.clients import market_pools, request
+from ashboard.sources.eastmoney import read_daily_market_flow
 from ashboard.sources.minute_bars import minute_label, minute_price_point
 from ashboard.sources.quotes import (
     DOMESTIC_INDEXES,
@@ -243,5 +245,15 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
         ),
     )
     Minutes.read(HISTORY_DIR / f"{day}.jsonl").restore(snapshot)
+    if not snapshot.funding.points and (daily_flow := read_daily_market_flow(day, now)):
+        snapshot.funding = Funding(
+            feed=Feed(
+                status="closed",
+                scope=MARKET_SCOPE,
+                as_of=datetime.combine(day, MAINLAND.afternoon.end, SHANGHAI),
+            ),
+            source="东方财富",
+            current=daily_flow,
+        )
     enrich_indexes(day, [q for q in snapshot.indexes if q.symbol in symbols])
     return snapshot

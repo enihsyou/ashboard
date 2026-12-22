@@ -6,9 +6,10 @@ import { RollingNumber } from '../RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
-export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: {
+export const FundingPanel = memo(function FundingPanel({ data, tradeDate, reviewing = false }: {
   data?: Funding
   tradeDate?: string | null
+  reviewing?: boolean
 }) {
   const current = data?.current
   const net = current?.main_net
@@ -36,7 +37,9 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: {
           ))}
         </div>
       )}>
-      {data?.points.length ? <FundingChart points={data.points} /> : <Empty feed={data?.feed} />}
+      {data?.points.length
+        ? <FundingChart points={data.points} />
+        : <Empty feed={data?.feed} label={reviewing ? '历史分时不可用' : undefined} />}
     </Panel>
   )
 })

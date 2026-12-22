@@ -5,7 +5,7 @@
 ## 数据来源
 
 - 通达信行情通过 [eltdx](https://github.com/electkismet/eltdx) 采集，A 股统计、异动、榜单、搜索、自选股和个股报警仅覆盖沪深两市。
-- 大盘资金流向使用东方财富 `fflow/kline` 的沪深合并数据（`1.000001` 与 `0.399001`）。单次只发一个请求，主站传输失败后切换备用站，两站均失败则独立冷却 5 分钟。同一交易日暂时取数失败时，保留内存中最近一次成功读取的曲线。
+- 大盘资金流向使用东方财富 `fflow/kline` 的沪深合并数据（`1.000001` 与 `0.399001`）。单次只发一个请求，主站传输失败后切换备用站，两站均失败则独立冷却 5 分钟。同一交易日暂时取数失败时，保留内存中最近一次成功读取的曲线。复盘缺少本地分时归档时，按需通过 `push2his` 的 `fflow/daykline`（失败回退至 `33.push2his`，独立冷却 5 分钟）读取最近 60 个交易日的收盘汇总并在内存中复用。
 - 海外轮播包含恒生科技、日经 225、韩国 KOSPI 和台湾加权。四项均优先读取东方财富 `trends2` 分时，用最新有效分钟的收盘价和昨收计算涨跌。恒生科技使用 `124.HSTECH`。东财不可用时，恒生科技回退到通达信扩展行情 `27 / HZ5017`，日经 225 和韩国 KOSPI 回退到 NAVER 证券图表接口，台湾加权回退到台湾证交所 MIS，盘中均标记为延迟。后端将分时时间转为北京时间，浏览器通过同源 SSE 接收。（[NAVER 日经 225](https://api.stock.naver.com/chart/foreign/index/.N225?periodType=day) · [NAVER KOSPI](https://api.stock.naver.com/chart/domestic/index/KOSPI?periodType=day) · [台湾证交所 MIS](https://mis.twse.com.tw/stock/api/getChartOhlcStatis.jsp?ex=tse&ch=t00.tw)）
 - 部分通达信协议解析参考 [gotdx](https://github.com/bensema/gotdx/blob/c01a48c3d3da60c1242b8a6ef86c72e018ac5483/proto/get_unusual.go#L239-L243)，包括按报文中涨跌值的符号区分「盘中强势」和「盘中弱势」。
 

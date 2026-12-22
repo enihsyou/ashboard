@@ -7,7 +7,14 @@ from unittest.mock import patch
 from eltdx.models.kline import KlineBar
 
 from ashboard.cache import TurnoverCache
-from ashboard.models import Feed, MarketSnapshot, PricePoint, Quote
+from ashboard.models import (
+    Feed,
+    FlowPoint,
+    FlowValues,
+    MarketSnapshot,
+    PricePoint,
+    Quote,
+)
 from ashboard.schedule import SHANGHAI
 from ashboard.sources.review import DAYS, closed_days, review
 from ashboard.sources.totals import MARKET_INDEXES
@@ -76,6 +83,9 @@ class ReviewTests(unittest.TestCase):
 
         self.ticks = self.enterContext(
             patch("ashboard.sources.review.read_index_ticks", return_value=None)
+        )
+        self.daily_flow = self.enterContext(
+            patch("ashboard.sources.review.read_daily_market_flow", return_value=None)
         )
         self.cache = self.enterContext(
             patch("ashboard.sources.review.SnapshotCache.read_day", return_value=None)
@@ -247,3 +257,40 @@ class ReviewTests(unittest.TestCase):
         snapshot = self.monday_review()
         self.assertEqual(snapshot.breadth.points, [])
         self.assertEqual(snapshot.turnover.points[-1].total, 27600)
+
+    def test_missing_funding_archive_falls_back_to_daily_flow(self):
+        flow = FlowValues(
+            main_net=-120,
+            super_large_net=-80,
+            large_net=-40,
+            medium_net=30,
+            small_net=90,
+        )
+        self.daily_flow.return_value = flow
+        snapshot = self.monday_review()
+        self.daily_flow.assert_called_once()
+        self.assertEqual(snapshot.funding.current, flow)
+        self.assertEqual(snapshot.funding.points, [])
+        self.assertEqual(snapshot.funding.source, "东方财富")
+        self.assertEqual(snapshot.funding.feed.status, "closed")
+        self.assertEqual(
+            snapshot.funding.feed.as_of,
+            datetime.combine(self.monday, time(15), SHANGHAI),
+        )
+
+    def test_archived_funding_skips_daily_flow_fallback(self):
+        archived = FlowPoint(
+            time="15:00",
+            main_net=50,
+            super_large_net=30,
+            large_net=20,
+            medium_net=-10,
+            small_net=-40,
+        )
+        with patch("ashboard.sources.review.Minutes.read") as read_minutes:
+            read_minutes.return_value.restore.side_effect = lambda snap: (
+                snap.funding.points.append(archived)
+            )
+            snapshot = self.monday_review()
+        self.daily_flow.assert_not_called()
+        self.assertEqual(snapshot.funding.points, [archived])

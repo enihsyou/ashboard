@@ -1,7 +1,7 @@
 import gzip
 import json
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime
+from datetime import date, datetime
 from http.client import RemoteDisconnected
 from io import BytesIO
 from threading import Barrier, Lock
@@ -337,3 +337,87 @@ class MarketFlowTests(TestCase):
             ThreadPoolExecutor(3) as pool,
         ):
             self.assertTrue(all(pool.map(collect, range(3))))
+
+
+class DailyMarketFlowTests(TestCase):
+    rows = [
+        "2026-12-11,100,-80,-20,30,70",
+        "2026-12-14,-120,90,30,-40,-80",
+    ]
+
+    def setUp(self):
+        self.enterContext(patch.object(eastmoney, "_daily_flow_cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney, "_flow_cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney, "_cooldown_until", 0))
+        self.enterContext(patch.dict(eastmoney._daily_flow_cache, {}, clear=True))
+
+    def test_daily_flow_caches_settled_days_and_skips_intraday_today(self):
+        morning = datetime(2026, 12, 14, 10, 30, tzinfo=SHANGHAI)
+        closed = datetime(2026, 12, 14, 15, 5, tzinfo=SHANGHAI)
+        with patch.object(
+            eastmoney,
+            "get_json",
+            return_value={"rc": 0, "data": {"klines": self.rows}},
+        ) as fetch:
+            friday = eastmoney.read_daily_market_flow(date(2026, 12, 11), morning)
+            assert friday is not None
+            self.assertEqual(friday.main_net, 100)
+            self.assertEqual(friday.super_large_net, 70)
+            self.assertIn(
+                "push2his.eastmoney.com/api/qt/stock/fflow/daykline/get?lmt=60&klt=101",
+                fetch.call_args.args[0],
+            )
+            # Reusing the cached day makes no extra request.
+            self.assertEqual(
+                eastmoney.read_daily_market_flow(date(2026, 12, 11), morning), friday
+            )
+            self.assertEqual(fetch.call_count, 1)
+            # Unsettled today was not cached during trading hours, so after close it fetches once.
+            monday = eastmoney.read_daily_market_flow(date(2026, 12, 14), closed)
+            assert monday is not None
+            self.assertEqual(monday.main_net, -120)
+            self.assertEqual(fetch.call_count, 2)
+
+    def test_daily_flow_fallback_and_independent_cooldown(self):
+        now = datetime(2026, 12, 14, 16, 0, tzinfo=SHANGHAI)
+        with patch.object(
+            eastmoney,
+            "get_json",
+            side_effect=[
+                RemoteDisconnected("closed"),
+                {"rc": 0, "data": {"klines": self.rows}},
+            ],
+        ) as fetch:
+            flow = eastmoney.read_daily_market_flow(date(2026, 12, 11), now)
+        assert flow is not None
+        self.assertEqual(flow.main_net, 100)
+        first, second = (call.args[0] for call in fetch.call_args_list)
+        self.assertIn("https://push2his.eastmoney.com/", first)
+        self.assertIn("https://33.push2his.eastmoney.com/", second)
+        self.assertEqual(eastmoney._daily_flow_cooldown_until, 0)
+
+        eastmoney._daily_flow_cache.clear()
+        with (
+            patch.object(eastmoney, "monotonic", return_value=10) as clock,
+            patch.object(
+                eastmoney,
+                "get_json",
+                side_effect=[
+                    OSError(),
+                    EOFError(),
+                    {"rc": 0, "data": {"klines": self.rows}},
+                ],
+            ) as fetch,
+            self.assertLogs(eastmoney.log, "WARNING"),
+        ):
+            self.assertIsNone(eastmoney.read_daily_market_flow(date(2026, 12, 11), now))
+            self.assertEqual(eastmoney._flow_cooldown_until, 0)
+            self.assertEqual(eastmoney._cooldown_until, 0)
+            clock.return_value = 309
+            self.assertIsNone(eastmoney.read_daily_market_flow(date(2026, 12, 11), now))
+            self.assertEqual(fetch.call_count, 2)
+            clock.return_value = 310
+            self.assertIsNotNone(
+                eastmoney.read_daily_market_flow(date(2026, 12, 11), now)
+            )
+            self.assertEqual(fetch.call_count, 3)
