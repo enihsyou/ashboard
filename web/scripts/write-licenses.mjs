@@ -10,6 +10,7 @@ const licenses = [
   ['React', join(dirname(require.resolve('react/package.json')), 'LICENSE')],
   ['React DOM', join(dirname(reactDom), 'LICENSE')],
   ['Scheduler', join(dirname(scheduler), 'LICENSE')],
+  ['Torph', join(dirname(require.resolve('torph')), '..', 'LICENSE')],
 ]
 
 const notice = licenses.map(([name, path]) => `${name}\n${readFileSync(path, 'utf8').trim()}`)

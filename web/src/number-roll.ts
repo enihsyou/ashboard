@@ -1,6 +1,20 @@
+import { classic, TextMorph } from 'torph'
+import type { KindSpec, MotionContext, SpringParams, TorphPlugin } from 'torph'
+
 export const rollDuration = 190
 
+export const marketSpring: SpringParams = {
+  stiffness: 320,
+  damping: 28,
+  mass: 1,
+}
+
+export const marketStagger = 18
+
+export type RollDirection = 'up' | 'down'
+
 // Align from the right so a new leading digit doesn't shift the other wheels.
+// Used by the 2D canvas picture-in-picture renderer.
 export function digitChanges(previous: string, displayed: string) {
   const old = previous.replace(/\D/g, '')
   const digits = displayed.replace(/\D/g, '')
@@ -12,33 +26,202 @@ export function digitChanges(previous: string, displayed: string) {
   return changes
 }
 
-export function createNumberRoll() {
-  let previous: { value: number; displayed: string } | null = null
-  const running: Animation[] = []
+export function parseMarketNumber(text: string): number {
+  const match = /[+-]?\d+(?:\.\d+)?/.exec(text)
+  if (!match) return Number.NaN
+  let value = Number(match[0])
+  if (text.includes('万亿')) value *= 1e12
+  else if (text.includes('亿')) value *= 1e8
+  else if (text.includes('万')) value *= 1e4
+  return value
+}
 
-  return (
+export function rollDirection(
+  previous: number | null | undefined,
+  current: number | null | undefined,
+  fromText?: string,
+  toText?: string,
+): RollDirection | null {
+  if (previous != null && current != null && previous !== current) {
+    return current > previous ? 'up' : 'down'
+  }
+  if (fromText != null && toText != null) {
+    const from = parseMarketNumber(fromText)
+    const to = parseMarketNumber(toText)
+    if (!Number.isNaN(from) && !Number.isNaN(to) && from !== to) {
+      return to > from ? 'up' : 'down'
+    }
+  }
+  return null
+}
+
+function cancelAnimations(element: HTMLElement) {
+  for (const animation of element.getAnimations()) animation.cancel()
+}
+
+function staggerDelay(index: number, count: number, staggerMs: number) {
+  if (staggerMs <= 0) return 0
+  const rankFromRight = Math.max(0, Math.max(1, count) - 1 - index)
+  return Math.min(rankFromRight, 5) * staggerMs
+}
+
+export function createMarketNumberPlugin({
+  getDirection,
+  staggerMs = marketStagger,
+}: {
+  getDirection?: () => RollDirection | null
+  staggerMs?: number
+} = {}): TorphPlugin<RollDirection | null> {
+  const base = classic()
+
+  const persist = (box: HTMLElement, ctx: MotionContext<RollDirection | null>) => {
+    const tx = ctx.delta.x + (ctx.from?.tx ?? 0)
+    const ty = ctx.delta.y + (ctx.from?.ty ?? 0)
+    cancelAnimations(box)
+    if (tx === 0 && ty === 0) return []
+    return [box.animate(
+      [{ transform: `translate(${tx}px, ${ty}px)` }, { transform: 'none' }],
+      { duration: ctx.duration, easing: ctx.ease, fill: 'backwards' },
+    )]
+  }
+
+  const enter = (box: HTMLElement, ctx: MotionContext<RollDirection | null>) => {
+    const animations = persist(box, ctx)
+    const { mover } = ctx
+    cancelAnimations(mover)
+    const direction = ctx.state ?? 'down'
+    const clear = ctx.line.clear
+    // 涨从下顶入，跌从上压入；顺带接住中途被打断时的残留位移。
+    const startY = (direction === 'up' ? clear : -clear) + (ctx.moverFrom?.ty ?? 0)
+    const delay = staggerDelay(ctx.index, ctx.arriving, staggerMs)
+
+    animations.push(mover.animate(
+      [{ transform: `translate(0px, ${startY}px)` }, { transform: 'translate(0px, 0px)' }],
+      { duration: ctx.duration, delay, easing: ctx.ease, fill: 'backwards' },
+    ))
+    const startOpacity = ctx.moverFrom && ctx.moverFrom.opacity < 1 ? ctx.moverFrom.opacity : 0
+    animations.push(mover.animate(
+      [{ opacity: startOpacity }, { opacity: 1 }],
+      { duration: ctx.duration * 0.28, delay, easing: 'linear', fill: 'backwards' },
+    ))
+    return animations
+  }
+
+  const exit = (box: HTMLElement, ctx: MotionContext<RollDirection | null>) => {
+    const direction = ctx.state ?? 'down'
+    const endY = direction === 'up' ? -ctx.line.clear : ctx.line.clear
+    const delay = staggerDelay(ctx.index, ctx.leaving, staggerMs)
+    return [
+      box.animate(
+        { transform: `translate(${ctx.delta.x}px, ${ctx.delta.y}px)`, offset: 1 },
+        { duration: ctx.duration, easing: ctx.ease, fill: 'both' },
+      ),
+      ctx.mover.animate(
+        { transform: `translate(0px, ${endY}px)`, offset: 1 },
+        { duration: ctx.duration, delay, easing: ctx.ease, fill: 'both' },
+      ),
+      ctx.mover.animate(
+        { opacity: 0, offset: 1 },
+        { duration: ctx.duration * 0.45, delay, easing: 'linear', fill: 'both' },
+      ),
+    ]
+  }
+
+  const slotKind: KindSpec<RollDirection | null> = {
+    slot: true,
+    ink: '0123456789+-.%万亿',
+    enter,
+    persist,
+    exit,
+  }
+
+  return {
+    ...base,
+    name: 'market-numbers',
+    key: `market-${staggerMs}`,
+    // 不启用 groups 整段缩散，避免 9992.40亿 -> 1.00万亿 这类 6+ 字符切换退化成缩放淡出。
+    runs: undefined,
+    claim: (word) => /\d/.test(word),
+    read: (_root, _style, { from, to }) => getDirection?.() ?? rollDirection(null, null, from, to),
+    idle: null,
+    kinds: {
+      ...base.kinds,
+      digit: slotKind,
+      symbol: slotKind,
+    },
+  }
+}
+
+export interface MorphDriver {
+  update(text: string): void
+  destroy(): void
+}
+
+export type MorphFactory = (
+  element: HTMLElement,
+  plugin: TorphPlugin<RollDirection | null>,
+) => MorphDriver
+
+function defaultMorphFactory(
+  element: HTMLElement,
+  plugin: TorphPlugin<RollDirection | null>,
+): MorphDriver {
+  return new TextMorph({
+    element,
+    locale: 'zh-CN',
+    ease: marketSpring,
+    respectReducedMotion: true,
+    plugins: [plugin],
+  })
+}
+
+export function createNumberRoll(factory: MorphFactory = defaultMorphFactory) {
+  let host: HTMLElement | null = null
+  let morph: MorphDriver | null = null
+  let previous: { value: number; displayed: string } | null = null
+  let nextDirection: RollDirection | null = null
+  const plugin = createMarketNumberPlugin({ getDirection: () => nextDirection })
+
+  function reset(layer: HTMLElement, displayed: string) {
+    morph?.destroy()
+    host = layer
+    morph = factory(layer, plugin)
+    morph.update(displayed)
+  }
+
+  function update(
     layer: HTMLElement,
     value: number | null | undefined,
     displayed: string,
-  ) => {
+  ) {
     const last = previous
     previous = value == null ? null : { value, displayed }
+
+    if (host !== layer || !morph) {
+      nextDirection = null
+      reset(layer, displayed)
+      return
+    }
+
     if (last && value != null && last.displayed === displayed) return
 
-    for (const animation of running) animation.cancel()
-    running.length = 0
-    if (!last || value == null || value === last.value || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-
-    const up = value > last.value
-    layer.dataset.direction = up ? 'up' : 'down'
-    const digits = layer.querySelectorAll<HTMLElement>('.digit-window > span')
-    for (const { index, before, delay } of digitChanges(last.displayed, displayed)) {
-      const digit = digits[index]!
-      digit.dataset.before = before
-      running.push(digit.animate([
-        { transform: up ? 'translateY(100%)' : 'translateY(-100%)' },
-        { transform: 'translateY(0)' },
-      ], { duration: rollDuration, delay, fill: 'backwards', easing: 'ease-out' }))
+    if (!last || value == null || value === last.value) {
+      nextDirection = null
+      reset(layer, displayed)
+      return
     }
+
+    nextDirection = value > last.value ? 'up' : 'down'
+    morph.update(displayed)
   }
+
+  function destroy() {
+    morph?.destroy()
+    morph = null
+    host = null
+    previous = null
+    nextDirection = null
+  }
+
+  return { update, destroy }
 }

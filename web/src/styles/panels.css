@@ -116,30 +116,12 @@
   from { opacity: .55; transform: translateX(var(--carousel-offset, 12px)); }
 }
 
-.rolling-number {
+.rolling-number,
+.rolling-number[torph-root] {
   display: inline-block;
+  vertical-align: baseline;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
-}
-
-.digit-window {
-  display: inline-grid;
-  overflow: clip;
-}
-
-.digit-window > span {
-  position: relative;
-}
-
-.digit-window > span::before {
-  content: attr(data-before) / "";
-  position: absolute;
-  left: 0;
-  bottom: 100%;
-}
-
-.rolling-number[data-direction='down'] .digit-window > span::before {
-  bottom: -100%;
 }
 
 .index-meta {
