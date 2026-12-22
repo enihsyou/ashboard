@@ -465,7 +465,7 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
       speech: `${label}！`,
     } }
   }
-  const label = up ? '转正' : '转负'
+  const label = up ? '由跌转涨' : '由涨转跌'
   return { at, notice: {
     name, stockSymbol, direction: side, event: `${label}，${observation.current}`,
     speech: shortSpeech(name, rule.symbol, '，' + label),

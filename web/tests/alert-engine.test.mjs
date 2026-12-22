@@ -915,8 +915,8 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:10', 3005), quote('09:30:10', 10.05)), [])
   // Crossing below previous close within the first 10 minutes speaks immediately (no open silence).
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:00', 2999), quote('09:31:00', 9.99)), [
-    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '转负，9.99', speech: '平安银行，转负！' },
-    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '转负，2999', speech: '上证指数，转负！' },
+    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
+    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
   ])
   // Flat tick and brief bounce across zero within 1 minute stay silent when returning below.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:15', 3000), quote('09:31:15', 10)), [])
@@ -925,14 +925,14 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   // Holding across zero until cooldown expires triggers a flip above previous close.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:50', 3002), quote('09:31:50', 10.02)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:32:00', 3003), quote('09:32:00', 10.03)), [
-    { name: '平安银行', stockSymbol: stock.symbol, direction: 'up', event: '转正，10.03', speech: '平安银行，转正！' },
-    { name: '上证指数', stockSymbol: undefined, direction: 'up', event: '转正，3003', speech: '上证指数，转正！' },
+    { name: '平安银行', stockSymbol: stock.symbol, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
+    { name: '上证指数', stockSymbol: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
   ])
   // State survives lunch break so an afternoon gap below previous close flips immediately.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('11:35:00', 3003, 'break'), quote('11:35:00', 10.03)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('13:00:05', 2995), quote('13:00:05', 9.95)), [
-    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '转负，9.95', speech: '平安银行，转负！' },
-    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '转负，2995', speech: '上证指数，转负！' },
+    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '由涨转跌，9.95', speech: '平安银行，由涨转跌！' },
+    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '由涨转跌，2995', speech: '上证指数，由涨转跌！' },
   ])
 })
 

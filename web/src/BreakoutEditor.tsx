@@ -38,8 +38,8 @@ function flipPreview(symbol: string, current: number, preview: number, level: nu
     if (preview < level && current >= level) return { label: up ? '下跌家数反超' : '上涨家数反超', color: up ? 'var(--down)' : 'var(--up)' }
     return
   }
-  if (preview > level && current <= level) return { label: '转正', color: 'var(--up)' }
-  if (preview < level && current >= level) return { label: '转负', color: 'var(--down)' }
+  if (preview > level && current <= level) return { label: '由跌转涨', color: 'var(--up)' }
+  if (preview < level && current >= level) return { label: '由涨转跌', color: 'var(--down)' }
 }
 
 export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = '元', etfName, date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
