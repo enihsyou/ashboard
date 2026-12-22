@@ -38,6 +38,7 @@ interface SeriesPlotProps<T> {
   tipSeries?: readonly Series<T>[];
   reference?: number;
   priceRange?: readonly [number, number];
+  domain?: readonly [number, number];
   onToggle?: () => void;
   initialIndex?: number;
   tabIndex?: number;
@@ -150,7 +151,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
     top, left, className, formatChange, right, bottom, plotEnd, xPosition, x, y, ticks, dividers, gridValues,
     pixelsPerMinute, barZero, barWidth, barScale, stripHeight, volumeScale, low: priceLow, high: priceHigh,
   } = plotFrame({
-    axis, style, width, height, samples, extrema, reference, priceRange: props.priceRange, barValues, bottomValues,
+    axis, style, width, height, samples, extrema, reference, priceRange: props.priceRange, domain: props.domain, barValues, bottomValues,
     formatChange: props.formatChange,
   });
   // Overlay lines share the plot rectangle without contributing to its layout or domain.

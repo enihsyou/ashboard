@@ -117,14 +117,16 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
   );
 }
 
-export const BreadthChart = memo(function BreadthChart({ points, areaTotal = 0, showLimits, onToggle }: {
-  areaTotal?: number;
+export const BreadthChart = memo(function BreadthChart({ points, total = 0, area = false, showLimits, onToggle }: {
+  total?: number;
+  area?: boolean;
   points: readonly BreadthPoint[];
   showLimits: boolean;
   onToggle?: () => void;
 }) {
   const gradientId = useId();
-  const area = areaTotal > 0 && points.every(point => point.up + point.down <= areaTotal);
+  const bounded = total > 0 && points.every(point => point.up + point.down <= total);
+  const stacked = area && bounded;
   const up: Series<BreadthPoint> = { label: "上涨", color: "up", value: point => point.up };
   const down: Series<BreadthPoint> = { label: "下跌", color: "down", value: point => point.down };
   const extra = showLimits ? [
@@ -134,20 +136,21 @@ export const BreadthChart = memo(function BreadthChart({ points, areaTotal = 0, 
   return (
     <SeriesPlot
       preset="full"
-      label={area ? "涨跌平家数占比" : showLimits ? "涨跌及涨跌停家数分时" : "涨跌家数分时"}
+      label={stacked ? "涨跌平家数占比" : showLimits ? "涨跌及涨跌停家数分时" : "涨跌家数分时"}
       onToggle={onToggle}
       points={points}
       session="mainland"
+      domain={bounded ? [0, total] : undefined}
       format={(value) => `${formatInteger(value)} 家`}
-      series={area ? extra : [up, down, ...extra]}
-      tipSeries={area ? [
+      series={stacked ? extra : [up, down, ...extra]}
+      tipSeries={stacked ? [
         up,
-        { label: "平盘", color: "muted", value: point => areaTotal - point.up - point.down },
+        { label: "平盘", color: "muted", value: point => total - point.up - point.down },
         down,
         ...extra,
       ] : undefined}
-      underlay={area ? ({ top, bottom, positions, xPosition }) => {
-        const scale = (bottom - top) / areaTotal;
+      underlay={stacked ? ({ top, bottom, positions, xPosition }) => {
+        const scale = (bottom - top) / total;
         const segments = [];
         // Minute labels mark the end of a bar. Leave gaps and future minutes empty.
         for (let start = 0; start < points.length;) {

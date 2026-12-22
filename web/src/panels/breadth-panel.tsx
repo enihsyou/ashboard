@@ -88,7 +88,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   )}</> : copy.breadth.title
   const chart = open && cached
     ? <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
-    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} areaTotal={area ? total : 0} showLimits={interactive && showLimits}
+    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} total={total} area={area} showLimits={interactive && showLimits}
         onToggle={total ? toggleArea : undefined} /> : null
 
   const empty = <Empty state={open ? status : points_state} />

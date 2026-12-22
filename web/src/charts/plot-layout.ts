@@ -92,6 +92,7 @@ interface FrameInput {
   extrema?: number[];
   reference?: number;
   priceRange?: readonly [number, number];
+  domain?: readonly [number, number];
   barValues: number[];
   bottomValues: (number | null)[];
 }
@@ -99,7 +100,7 @@ interface FrameInput {
 const defaultInsets = { top: 0, left: 2, right: 3 };
 
 export function plotFrame({
-  axis, style, width, height, samples, extrema = [], reference, priceRange, barValues, bottomValues, formatChange,
+  axis, style, width, height, samples, extrema = [], reference, priceRange, domain, barValues, bottomValues, formatChange,
 }: FrameInput) {
   let { timeAxis, className } = style;
   if (timeAxis?.marketOnly && !axis.timed) timeAxis = undefined;
@@ -126,16 +127,18 @@ export function plotFrame({
   const negative = -Math.min(0, ...barValues);
   const peak = Math.max(positive, negative);
   const barRatio = peak ? maxBarHeightRatio / peak : 0;
-  let [low, high] = priceRange ? chartDomain(priceRange, undefined, axisPaddingRatio) : plotDomain(samples, reference, peak ? {
-    above: positive * barRatio, below: negative * barRatio,
-  } : undefined);
+  let [low, high] = domain
+    ? [domain[0], domain[1]]
+    : priceRange ? chartDomain(priceRange, undefined, axisPaddingRatio) : plotDomain(samples, reference, peak ? {
+        above: positive * barRatio, below: negative * barRatio,
+      } : undefined);
   // Expand around the midpoint so the baseline can only move toward the center.
   // This preserves the space already reserved for bars on either side.
   // Near the previous close, proportional padding can be thinner than the stroke.
   const edgeValues = style === plotPresets.compact && !extrema.length ? priceRange ?? samples : extrema;
   const edgeInset = extrema.length ? labelEdgeInset : style.markerRadius;
   const dataHeight = bottom - top - 2 * edgeInset;
-  if (edgeValues.length && dataHeight > 0) {
+  if (!domain && edgeValues.length && dataHeight > 0) {
     const center = (high + low) / 2;
     const radius = Math.max(...edgeValues.map(value => Math.abs(value - center)));
     const extra = radius * (bottom - top) / dataHeight - (high - low) / 2;
@@ -154,7 +157,7 @@ export function plotFrame({
     formatChange: changeLabel,
     ticks: timeAxis ? axis.ticks : [],
     dividers: style.dividers ? axis.dividers : [],
-    gridValues: style.grid(priceRange && reference !== undefined && (reference < low || reference > high)
+    gridValues: style.grid((domain || priceRange) && reference !== undefined && (reference < low || reference > high)
       ? undefined : reference, low, high),
     barZero, barScale, barWidth: Math.min(maxBarWidth, pixelsPerMinute * barWidthRatio),
     stripHeight, volumeScale,

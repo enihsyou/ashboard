@@ -200,3 +200,19 @@ test('compact charts keep strokes and markers inside both edges near the previou
     }
   }
 })
+
+test('explicit domain locks both edges without padding so breadth lines align with stacked areas', () => {
+  const total = 5000
+  const plot = frame('full', { reference: undefined, samples: [1200, 3400], domain: [0, total] })
+  assert.equal(plot.y(total), plot.top)
+  assert.equal(plot.y(0), plot.bottom)
+  assert.deepEqual(plot.gridValues, [total, total / 2, 0])
+  const down = 1800
+  const areaY = plot.bottom - down * (plot.bottom - plot.top) / total
+  assert.ok(Math.abs(plot.y(down) - areaY) < 1e-9)
+
+  const compact = frame('compact', { height: 25, reference: -10, samples: [10, 4990], extrema: [10, 4990], domain: [0, total] })
+  assert.equal(compact.y(total), compact.top)
+  assert.equal(compact.y(0), compact.bottom)
+  assert.deepEqual(compact.gridValues, [])
+})
