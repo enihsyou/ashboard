@@ -29,6 +29,41 @@ function Guide({ icon, title, children, target, onClose }: {
   </button>
 }
 
+function BreakoutExample() {
+  // Half-minute quotes in cents above the first reported high of 10 yuan.
+  const prices = [0, 1, 5, 3, 1, 2, 5, 4, 6, 3, 2, 5, 7]
+  const events = [
+    { tick: 0, label: '播报', spoken: true },
+    { tick: 2, label: '等待' },
+    { tick: 4, label: '播报', spoken: true },
+    { tick: 8, label: '静默' },
+    { tick: 12, label: '播报', spoken: true },
+  ]
+  return <figure className="help-breakout">
+    <div className="help-trace" aria-hidden="true">
+      <svg viewBox="0 0 12 7" preserveAspectRatio="none">
+        <polyline points={prices.map((price, i) => `${i},${7 - price}`).join(' ')}
+          fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {events.map(({ tick, label, spoken }) => {
+        const cents = prices[tick]!
+        return <div key={tick} className="help-tick" data-spoken={!!spoken}
+          style={{ left: tick / 12 * 100 + '%' }}>
+          <span className={tick === 2 ? 'help-minute' : undefined}>10:0{tick / 2}</span>
+          <div className="help-dot" style={{ bottom: cents / 7 * 100 + '%' }}>
+            <span className={cents < 3 ? 'below' : undefined}>{label}<b>{(10 + cents / 100).toFixed(2)}</b></span>
+          </div>
+        </div>
+      })}
+    </div>
+    <figcaption>
+      <p><strong>10:02 播报「新高未稳」</strong>10:00 报过 10 元，10:01 冲到 10.05 元，涨了 0.5%，超过个股 0.3% 的门槛。等满 2 分钟，现价回到 10.01 元，刚才涨的 5 分回吐了 4 分。</p>
+      <p><strong>10:04 静默</strong>新高 10.06 元只比上次播报的高点多 1 分，幅度不足，计时不重置。</p>
+      <p><strong>10:06 播报「日内新高」</strong>距上次播报已满 4 个交易分钟，涨到 10.07 元，只比前高多 1 分也会播报。新低同理，单独计时。</p>
+    </figcaption>
+  </figure>
+}
+
 export function HelpDialog({
   reviewing, unavailable, tv, onReview, onMedia, onLayout, onHistory, onAlerts, onTransfer, onClose,
 }: {
@@ -110,6 +145,8 @@ export function HelpDialog({
           备份、恢复配置，或向已配对的大屏发送自选关注和报警规则。
         </Guide>
       </div>
+      <h3>日内新高播报示例<small>个股分时 · 元</small></h3>
+      <BreakoutExample />
       <h3>常见问题</h3>
       <details><summary>为什么没听到报警？</summary>先查「报警历史」。有记录时查看播报结果，检查语音开关和浏览器播放权限。没有记录时，检查规则是否启用、行情是否达到阈值。</details>
       <details><summary>涨跌速和当日涨跌幅有什么区别？</summary>涨跌速看最近一段交易时间内，现价从低点涨了多少、从高点跌了多少。午休不占用窗口。当日涨跌幅以昨收价为基准。</details>

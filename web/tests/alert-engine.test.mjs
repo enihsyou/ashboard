@@ -733,7 +733,7 @@ test('intraday retracements distinguish a full return from twice the breakout on
   }
 })
 
-test('intraday cooldown uses the peak for the step and the latest price for the retracement', () => {
+test('help chart shows a retraced breakout, a muted cent and a fresh high after four minutes', () => {
   const engine = new AlertEngine()
   const evaluate = (at, price) => engine.evaluate([highRule], [stock], snapshot(at), [
     { ...stock, price, points: [{ time: '10:00', price: 9.9 }], feed: { status: 'live', as_of: iso(at) } },
@@ -744,6 +744,14 @@ test('intraday cooldown uses the peak for the step and the latest price for the 
   assert.deepEqual(evaluate(180, 10.05), [])
   assert.deepEqual(evaluate(210, 10.03), [])
   assert.deepEqual(evaluate(240, 10.01).map(n => [n.event, n.quiet]), [['新高未稳，10.05，现价 10.01', undefined]])
+  assert.deepEqual(evaluate(270, 10.02), [])
+  assert.deepEqual(evaluate(300, 10.05), [])
+  assert.deepEqual(evaluate(330, 10.04), [])
+  assert.equal(evaluate(360, 10.06)[0].quiet, '幅度过小')
+  assert.deepEqual(evaluate(390, 10.03), [])
+  assert.deepEqual(evaluate(420, 10.02), [])
+  assert.deepEqual(evaluate(450, 10.05), [])
+  assert.deepEqual(evaluate(480, 10.07).map(n => [n.event, n.quiet]), [['日内新高，10.07', undefined]])
 })
 
 test('small moves preserve the last report time and price until a new extreme qualifies', () => {
