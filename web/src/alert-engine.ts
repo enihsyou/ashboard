@@ -106,7 +106,7 @@ type ReadyBreakout = {
 type State = {
   at?: number
   lastBar?: number
-  extreme?: { value: number; anchor: number; reported: number; smallMuted?: boolean; pending?: { base: number; value: number } }
+  extreme?: { value: number; anchor: number; reported: number; pending?: { base: number; value: number } }
   flip?: { side: Direction; reportedAt?: number }
   ready?: ReadyBreakout
   quote?: Quote
@@ -410,11 +410,11 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   if (!promoted && elapsed - extreme.anchor < interval) return
 
   const openQuiet = period === 1 && elapsed < quietMinutesAfterOpen * minute
-  const smallStep = period === 1 && !reached(sign * (extreme.value - extreme.reported), minBreakoutStep(rule, observation, extreme.reported))
-  // Silence a single sub-step breakout, but speak if the next window is also sub-step.
-  const quiet: QuietReason | undefined = openQuiet ? '开盘静默'
-    : smallStep && !extreme.smallMuted ? '幅度过小'
-    : undefined
+  // Only a fresh breakout can bypass the step, never a late settlement of an earlier move.
+  const freshAfterGap = livePeriod === 1 && elapsed - extreme.anchor >= 2 * intradayInterval
+  const smallStep = period === 1 && !state.ready && !freshAfterGap
+    && !reached(sign * (extreme.value - extreme.reported), minBreakoutStep(rule, observation, extreme.reported))
+  const quiet: QuietReason | undefined = openQuiet ? '开盘静默' : smallStep ? '幅度过小' : undefined
   if (pace && period === 1 && !quiet) {
     // Hold audible intraday alerts in the waiting pool so each settles with fresh prices right before prefetch.
     extreme.pending = { base: extreme.pending?.base ?? extreme.reported, value: extreme.value }
@@ -422,11 +422,12 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     return
   }
 
-  extreme.anchor = elapsed
+  if (quiet !== '幅度过小') {
+    extreme.anchor = elapsed
+    extreme.reported = extreme.value
+  }
   delete extreme.pending
   delete state.ready
-  extreme.reported = extreme.value
-  extreme.smallMuted = quiet === '幅度过小'
   const deferred = livePeriod ? undefined : pending
   const { notice } = buildBreakoutNotice(rule, observation, period, current, deferred, quiet)
   return { at, notice }
@@ -578,7 +579,6 @@ export class AlertEngine {
       const pending = extreme.pending!
       extreme.anchor = ready.elapsed
       extreme.reported = extreme.value
-      extreme.smallMuted = false
       delete extreme.pending
       delete state.ready
       const { notice } = buildBreakoutNotice(ready.rule, ready.observation, 1, ready.current, pending, quiet, speechOverride)

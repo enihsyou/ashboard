@@ -458,12 +458,13 @@ test('continuous funding highs update the record without postponing the next ale
   assert.deepEqual(evaluate(30, -3.5), [])
   assert.deepEqual(evaluate(60, -3.1), [])
   assert.deepEqual(evaluate(119, -3), [])
-  assert.equal(evaluate(120, -2.5)[0].speech, '主力净流入，日内新高！')
-  assert.deepEqual(evaluate(180, -2), [])
-  assert.deepEqual(evaluate(239, -1), [])
-  assert.deepEqual(evaluate(240, 0).map(n => n.event), ['日内新高，0.00 亿'])
+  assert.equal(evaluate(120, -2.5)[0].quiet, '幅度过小')
+  assert.equal(evaluate(180, -2)[0].quiet, '幅度过小')
+  assert.deepEqual(evaluate(239, -1).map(n => [n.speech, n.quiet]), [['主力净流入，日内新高！', undefined]])
+  assert.deepEqual(evaluate(240, 0), [])
   assert.deepEqual(evaluate(241, -1.5), [])
-  assert.deepEqual(evaluate(360, 0), []) // the announced high is not repeated
+  assert.deepEqual(evaluate(359, 0).map(n => [n.event, n.quiet]), [['日内新高，0.00 亿', '幅度过小']])
+  assert.deepEqual(evaluate(360, 0), [])
 })
 
 test('intraday extremes are held until two trading minutes and reversals retrace at least half the move', () => {
@@ -732,21 +733,52 @@ test('intraday retracements distinguish a full return from twice the breakout on
   }
 })
 
-test('sub-step intraday breakouts stay quiet once, then speak on a second consecutive small window', () => {
+test('intraday cooldown uses the peak for the step and the latest price for the retracement', () => {
+  const engine = new AlertEngine()
+  const evaluate = (at, price) => engine.evaluate([highRule], [stock], snapshot(at), [
+    { ...stock, price, points: [{ time: '10:00', price: 9.9 }], feed: { status: 'live', as_of: iso(at) } },
+  ])
+  assert.deepEqual(evaluate(0, 9.9), [])
+  assert.equal(evaluate(120, 10)[0].quiet, undefined)
+  assert.deepEqual(evaluate(150, 10.01), [])
+  assert.deepEqual(evaluate(180, 10.05), [])
+  assert.deepEqual(evaluate(210, 10.03), [])
+  assert.deepEqual(evaluate(240, 10.01).map(n => [n.event, n.quiet]), [['新高未稳，10.05，现价 10.01', undefined]])
+})
+
+test('small moves preserve the last report time and price until a new extreme qualifies', () => {
+  for (const [kind, sign, label] of [['newHigh', 1, '日内新高'], ['newLow', -1, '日内新低']]) {
+    const engine = new AlertEngine()
+    const price = cents => (1000 + sign * cents) / 100
+    const evaluate = (at, cents) => engine.evaluate([{ ...highRule, kind }], [stock], snapshot(at), [
+      { ...stock, price: price(cents), points: [{ time: '10:00', price: price(-10) }],
+        feed: { status: 'live', as_of: iso(at) } },
+    ]).map(n => [n.speech, n.quiet])
+    const spoken = [[`平安银行，${label}！`, undefined]]
+    assert.deepEqual(evaluate(0, -10), [])
+    assert.deepEqual(evaluate(120, 0), spoken)
+    assert.deepEqual(evaluate(150, 1), [])
+    assert.equal(evaluate(240, 1)[0][1], '幅度过小')
+    assert.equal(evaluate(299, 2)[0][1], '幅度过小')
+    assert.deepEqual(evaluate(300, 3), spoken)
+    assert.equal(evaluate(539, 4)[0][1], '幅度过小')
+    assert.deepEqual(evaluate(540, 5), spoken)
+    assert.deepEqual(evaluate(570, -50), [])
+    assert.deepEqual(evaluate(780, 5), [])
+    assert.deepEqual(evaluate(781, 6), spoken)
+  }
+})
+
+test('a late quote cannot revive a small breakout from the first two minutes', () => {
   const engine = new AlertEngine()
   const evaluate = (at, price) => engine.evaluate([highRule], [stock], snapshot(at), [
     { ...stock, price, points: [{ time: '10:00', price: 10 }], feed: { status: 'live', as_of: iso(at) } },
   ])
   assert.deepEqual(evaluate(0, 10), [])
   assert.deepEqual(evaluate(30, 10.01), [])
-  // 10.00 -> 10.01 -> 10.00 is below the 0.3% stock step (0.03), so it logs quietly.
-  assert.deepEqual(evaluate(120, 10).map(n => [n.event, n.quiet]), [['冲高回落，10.01，现价 10', '幅度过小']])
-  // A second consecutive sub-step window speaks and resets the mute streak.
-  assert.deepEqual(evaluate(240, 10.02).map(n => [n.event, n.quiet]), [['日内新高，10.02', undefined]])
-  assert.deepEqual(evaluate(360, 10.03).map(n => [n.event, n.quiet]), [['日内新高，10.03', '幅度过小']])
-  // Reaching the 0.3% step speaks immediately and clears the mute state.
-  assert.deepEqual(evaluate(480, 10.07).map(n => [n.event, n.quiet]), [['日内新高，10.07', undefined]])
-  assert.deepEqual(evaluate(600, 10.08).map(n => [n.event, n.quiet]), [['日内新高，10.08', '幅度过小']])
+  assert.deepEqual(evaluate(240, 10).map(n => [n.event, n.quiet]), [['冲高回落，10.01，现价 10', '幅度过小']])
+  assert.deepEqual(evaluate(241, 10.01), [])
+  assert.equal(evaluate(242, 10.02)[0].quiet, undefined)
 })
 
 test('minimum intraday steps scale by target type and leave multi-day breakouts audible', () => {
@@ -770,7 +802,7 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
     second.evaluate(rules, watch, ...build(0, base))
     assert.equal(second.evaluate(rules, watch, ...build(120, exact))[0].quiet, undefined, `${label} at step`)
   }
-  // Open quiet takes precedence over small step and does not count toward the consecutive small-window rule.
+  // Opening silence establishes the baseline for the following four trading minutes.
   const openEngine = new AlertEngine()
   const evalOpen = (clock, price) => openEngine.evaluate([highRule], [stock], atTime(clock), [
     { ...stock, price, points: [{ time: '09:31', price: 100 }], feed: { status: 'live', as_of: `${date}T${clock}:00+08:00` } },
