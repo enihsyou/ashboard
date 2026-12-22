@@ -95,10 +95,10 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
     },
   }, [])
   assert.deepEqual(evaluate(0, 0), [])
-  assert.deepEqual(evaluate(60, 6), [{ speech: '主力资金快速流入！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
+  assert.deepEqual(evaluate(60, 6), [{ speech: '主力资金快速流入！', name: '主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
   assert.deepEqual(evaluate(120, 8), [])
   assert.deepEqual(evaluate(180, -8, 'delayed'), [])
-  assert.deepEqual(evaluate(240, -3), [{ speech: '主力资金快速流出！', name: '大盘主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
+  assert.deepEqual(evaluate(240, -3), [{ speech: '主力资金快速流出！', name: '主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
 })
 
 test('a new trading day or a modified rule takes a fresh baseline', () => {
@@ -458,7 +458,7 @@ test('continuous funding highs update the record without postponing the next ale
   assert.deepEqual(evaluate(30, -3.5), [])
   assert.deepEqual(evaluate(60, -3.1), [])
   assert.deepEqual(evaluate(119, -3), [])
-  assert.equal(evaluate(120, -2.5)[0].speech, '大盘主力净流入，日内新高！')
+  assert.equal(evaluate(120, -2.5)[0].speech, '主力净流入，日内新高！')
   assert.deepEqual(evaluate(180, -2), [])
   assert.deepEqual(evaluate(239, -1), [])
   assert.deepEqual(evaluate(240, 0).map(n => n.event), ['日内新高，0.00 亿'])

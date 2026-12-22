@@ -279,7 +279,7 @@ type Observation = {
 
 function fundingObservation({ current, feed, points }: MarketSnapshot['funding']): Observation | undefined {
   if (current?.main_net == null) return
-  return { feed, current: current.main_net, points, name: '大盘主力净流入' }
+  return { feed, current: current.main_net, points, name: '主力净流入' }
 }
 
 function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points']): Observation | undefined {
