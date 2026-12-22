@@ -8,7 +8,6 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from ashboard.api.shared import available, market, require_session, source, upstream
 from ashboard.api.stocks import stock_chart
 from ashboard.intraday import (
-    complete,
     etf_delta,
     review_day,
     summary,
@@ -65,9 +64,7 @@ def review_candles(response: Response) -> list[Candle]:
 @router.get("/review/{trade_date}")
 async def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
     result = await review_day(trade_date, source.turnovers)
-    response.headers["Cache-Control"] = (
-        "private, max-age=3600" if complete(result) else "no-store"
-    )
+    response.headers["Cache-Control"] = "no-store"
     return summary(result)
 
 

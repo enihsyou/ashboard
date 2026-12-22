@@ -47,7 +47,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
   useEffect(() => {
     if (!query.date && candles.length) return
     const request = new AbortController()
-    const url = query.date ? `/api/review/${query.date}?history=2` : '/api/review'
+    const url = query.date ? `/api/review/${query.date}` : '/api/review'
     void fetchApi(url, { signal: request.signal })
       .then(async response => {
         if (!response.ok) throw new Error(String(response.status))

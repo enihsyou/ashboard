@@ -196,16 +196,18 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
     async def test_review_reuses_one_batch_even_when_selected_day_is_live(self):
         archived = self.data.model_copy(deep=True)
         archived.indexes[0].points[0].leading_value = 3020
+        response = Response()
         with (
             patch.object(intraday, "_reviews", {}),
             patch.object(intraday, "review", return_value=archived) as read,
         ):
             summary, price, breadth = await asyncio.gather(
-                api.review_snapshot(self.day, Response()),
+                api.review_snapshot(self.day, response),
                 api.intraday("sh000001", self.day, Response(), review=True),
                 api.intraday("breadth", self.day, Response(), review=True),
             )
         read.assert_called_once_with(self.day, api.source.turnovers)
+        self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(summary.indexes[0].points, [])
         assert price.kind == "price"
         self.assertEqual(price.points[0].leading_value, 3020)
