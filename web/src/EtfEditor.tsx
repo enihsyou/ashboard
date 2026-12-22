@@ -69,7 +69,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
     <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => setGroup(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>新高与翻红</button>
+      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>涨跌平</button>
       <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
     </div>
     <div className="alert-target etf-picker">

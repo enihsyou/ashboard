@@ -64,7 +64,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
     {!source.etfName && <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => select(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>新高与翻红</button>
+      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>涨跌平</button>
     </div>}
     {group === 'breakout' ? symbol === '*'
       ? <MarketBreakout {...source} onChange={onChange} />

@@ -38,8 +38,8 @@ function flipPreview(symbol: string, current: number, preview: number, level: nu
     if (preview < level && current >= level) return { label: up ? '下跌家数反超' : '上涨家数反超', color: up ? 'var(--down)' : 'var(--up)' }
     return
   }
-  if (preview > level && current <= level) return { label: '翻红', color: 'var(--up)' }
-  if (preview < level && current >= level) return { label: '翻绿', color: 'var(--down)' }
+  if (preview > level && current <= level) return { label: '转正', color: 'var(--up)' }
+  if (preview < level && current >= level) return { label: '转负', color: 'var(--down)' }
 }
 
 export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = '元', etfName, date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
@@ -134,9 +134,9 @@ export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = 
     })
   }
   const flipControl = <div className={`breakout-options${market ? '' : ' breakout-flip'}`} style={{ color: 'var(--accent)' }}>
-    <button aria-pressed={flipChecked} aria-label="翻红翻绿"
+    <button aria-pressed={flipChecked} aria-label="涨跌"
       onClick={() => onChange(setAlerts(rules, [{ symbol: flipSymbol, etfName, kind: 'flip' }], !flipChecked))}>
-      <i aria-hidden="true" /><span>翻红翻绿</span>
+      <i aria-hidden="true" /><span>涨跌</span>
       {flipRef != null && <>{market ? '' : '昨收 '}{format(flipRef)}</>}
     </button>
   </div>

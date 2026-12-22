@@ -438,7 +438,7 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
     : observation.quote?.change_pct
   if (signed == null) return
   state.at = at
-  // Flat ticks (zero) keep the last known red/green side without triggering a flip.
+  // Flat ticks (zero) keep the last known side without triggering a flip.
   if (Math.abs(signed) < 1e-9) return
   const side: Direction = signed > 0 ? 'up' : 'down'
   if (!state.flip) {
@@ -465,7 +465,7 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
       speech: `${label}！`,
     } }
   }
-  const label = up ? '翻红' : '翻绿'
+  const label = up ? '转正' : '转负'
   return { at, notice: {
     name, stockSymbol, direction: side, event: `${label}，${observation.current}`,
     speech: shortSpeech(name, rule.symbol, '，' + label),

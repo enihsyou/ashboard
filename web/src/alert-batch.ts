@@ -13,7 +13,7 @@ export const breakoutColumns = [
   { kind: 'newHigh', label: '新高' },
   { kind: 'newLow', label: '新低' },
 ] as const
-export const columns = [...breakoutColumns, { kind: 'flip', label: '翻红翻绿' }, { kind: 'anomaly', label: '异动' }, { kind: 'custom', label: '自定义' }] as const
+export const columns = [...breakoutColumns, { kind: 'flip', label: '涨跌' }, { kind: 'anomaly', label: '异动' }, { kind: 'custom', label: '自定义' }] as const
 type Kind = typeof columns[number]['kind']
 type Target = { symbol: string; etfName?: string }
 export type Cell = Target & { kind: Kind; checked: boolean; partial: boolean; periods?: Period[]; rowSpan?: number; label?: string }

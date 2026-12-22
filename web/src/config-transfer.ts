@@ -128,7 +128,7 @@ function parseRules(value: unknown) {
     const target = rule.kind + rule.symbol
     if (seen.has(target)) throw new Error(rule.kind === 'anomaly' ? '同一只股票的异动报警规则重复'
       : rule.kind === 'etf' ? '同一只 ETF 的放量规则重复'
-      : rule.kind === 'flip' ? '同一标的的翻红翻绿报警规则重复' : '同一标的的突破报警规则重复')
+      : rule.kind === 'flip' ? '同一标的的涨跌报警规则重复' : '同一标的的突破报警规则重复')
     seen.add(target)
   }
   return rules

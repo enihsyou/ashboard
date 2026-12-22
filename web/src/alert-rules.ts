@@ -26,7 +26,7 @@ const relative = {
 
 const daily: Group = {
   ...relative,
-  id: 'daily', title: '当日涨跌幅', kinds: ['gain', 'loss'], unit: '%',
+  id: 'daily', title: '涨跌幅', kinds: ['gain', 'loss'], unit: '%',
   windowed: false, paired: true,
 }
 const speed: Group = {
@@ -37,7 +37,7 @@ const speed: Group = {
 }
 export const flow: Group = {
   ...relative,
-  id: 'flow', title: '净流入速度', kinds: ['flow'], unit: '亿/分钟',
+  id: 'flow', title: '净流速', kinds: ['flow'], unit: '亿/分钟',
   windowed: true, paired: false, axis: { baseline: 0, suffix: '', bars: true },
 }
 export function quoteGroups(title: string, unit: string, decimals = 2): Group[] {
