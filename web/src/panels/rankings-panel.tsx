@@ -1,5 +1,5 @@
 import { StockName } from '../StockChart'
-import { memo, useId, useLayoutEffect, useMemo, useRef } from 'react'
+import { memo, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useStockView } from '../use-stock-view'
 import { StockSparkline } from './stock-sparkline'
 import type { LoadState, Rank, Rankings } from '../contract'
@@ -10,12 +10,14 @@ import { Empty, OpeningEmpty, Panel } from './shared'
 import type { WatchStock } from './watchlist'
 
 function RankRow({
-  quote, day, live,
+  quote, day, live, active, onFocus,
   rank,
   watched,
 }: {
   live: boolean
   day?: string | null
+  active: boolean
+  onFocus: () => void
   quote: Rank
   rank: number
   watched: boolean
@@ -24,10 +26,10 @@ function RankRow({
   const view = useStockView(day, quote.symbol)
   const current = view?.quote
   return (
-    <li className="rank-row" tabIndex={0} aria-describedby={detailsId}>
+    <li className="rank-row" tabIndex={active ? 0 : -1} onFocus={onFocus} aria-describedby={detailsId}>
       <span className="neutral" aria-hidden="true">{rank}</span>
-      <StockName symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
-      <StockSparkline key={day} className="rank-chart" tradeDate={day} live={live} symbol={quote.symbol} name={quote.name} />
+      <StockName tabIndex={-1} symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
+      <StockSparkline key={day + quote.symbol} className="rank-chart" tradeDate={day} live={live} symbol={quote.symbol} name={quote.name} />
       <strong className={`rank-speed ${tone(quote.speed_pct)}`}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(current?.change_pct)}`}>{formatDelta(current?.change_pct, '%')}</span>
       <QuoteDetails id={detailsId} className="rank-detail" quote={current} />
@@ -36,7 +38,7 @@ function RankRow({
 }
 
 function RankGroup({
-  title, day, live,
+  title, day, live, offset, active, onFocus,
   direction,
   rows,
   state,
@@ -44,6 +46,9 @@ function RankGroup({
 }: {
   live: boolean
   day?: string | null
+  offset: number
+  active: number
+  onFocus: (index: number) => void
   title: string
   direction: 'positive' | 'negative'
   rows?: Rank[]
@@ -78,7 +83,8 @@ function RankGroup({
       {displayed.length ? (
         <ol className="rank-list" ref={list} role="list">
           {displayed.map((quote, index) => (
-            <RankRow day={day} live={live} key={quote.symbol} quote={quote}
+            <RankRow day={day} live={live} key={index} quote={quote}
+              active={active === offset + index} onFocus={() => onFocus(offset + index)}
               rank={reversed ? displayed.length - index : index + 1}
               watched={watchlist.some((stock) => stock.symbol === quote.symbol)} />
           ))}
@@ -89,10 +95,16 @@ function RankGroup({
 }
 
 export const RankingsPanel = memo(function RankingsPanel({ data, watchlist, day, live }: { live: boolean; day?: string | null; data?: Rankings; watchlist: WatchStock[] }) {
-  const hasRows = Boolean(data?.rising.length || data?.falling.length)
+  const [position, setPosition] = useState(0)
+  const rising = Math.min(5, data?.rising.length ?? 0)
+  const count = rising + Math.min(5, data?.falling.length ?? 0)
+  const hasRows = count > 0
+  const active = Math.min(position, count - 1)
   const groups = <>
-    <RankGroup day={day} live={live} title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} watchlist={watchlist} />
-    <RankGroup day={day} live={live} title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
+    <RankGroup offset={0} active={active} onFocus={setPosition}
+      day={day} live={live} title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} watchlist={watchlist} />
+    <RankGroup offset={rising} active={active} onFocus={setPosition}
+      day={day} live={live} title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
   </>
   return (
     <Panel

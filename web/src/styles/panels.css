@@ -476,3 +476,13 @@ button.breadth-summary[aria-pressed='true'] {
   42.5%, 72.5% { transform: rotate(180deg); }
   92.5%, 100% { transform: rotate(360deg); }
 }
+
+:is(.index-tile, .rank-row, .anomaly-list > li):focus-visible { outline-offset: -2px; }
+.index-carousel[data-switching=true] {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.index-carousel[data-switching=true] .carousel-segments button[aria-pressed=true]::after { height: 5px; }
+.breadth-limits[aria-pressed=true] {
+  background: var(--surface-alt);
+  box-shadow: 0 2px var(--accent);
+}

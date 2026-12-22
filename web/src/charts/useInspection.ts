@@ -1,4 +1,5 @@
-import { useEffect, useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { useState, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent, type PointerEvent } from 'react'
+import { ignoreKey, inspectionIndex } from '../keyboard-nav'
 import type { TipPosition } from './ChartTip'
 
 type Inspection = { index: number; position: TipPosition }
@@ -8,10 +9,12 @@ interface InspectionOptions {
   x: (index: number) => number
   anchorYRatio: number
   indexAt: (pointerX: number) => number | undefined
-  keyIndex: (key: string, current: number | undefined) => number | undefined
+  count: number
+  initial: number
+  onToggle?: () => void
 }
 
-export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: InspectionOptions) {
+export function useInspection({ width, x, anchorYRatio, indexAt, count, initial, onToggle }: InspectionOptions) {
   const [active, setActive] = useState<Inspection>()
   const [pinned, setPinned] = useState(false)
   const [pointerFocus, setPointerFocus] = useState(false)
@@ -21,19 +24,20 @@ export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: Ins
     setActive(undefined)
   }
 
-  useEffect(() => {
-    if (!pinned) return
-    function dismiss(event: KeyboardEvent) {
-      if (event.key === 'Escape') clear()
-    }
-    document.addEventListener('keydown', dismiss)
-    return () => document.removeEventListener('keydown', dismiss)
-  }, [pinned])
-
   function inspect(event: MouseEvent<HTMLDivElement>) {
     const rect = event.currentTarget.getBoundingClientRect()
     const index = indexAt((event.clientX - rect.left) * (width / rect.width))
     if (index !== undefined) return { index, position: { x: event.clientX, y: event.clientY, dialog: event.currentTarget.closest('dialog') } }
+  }
+
+  function select(plot: HTMLDivElement, index: number) {
+    const rect = plot.getBoundingClientRect()
+    setPinned(true)
+    setActive({ index, position: {
+      dialog: plot.closest('dialog'),
+      x: rect.left + x(index) * (rect.width / width),
+      y: rect.top + anchorYRatio * rect.height,
+    } })
   }
 
   const handlers = {
@@ -56,18 +60,31 @@ export function useInspection({ width, x, anchorYRatio, indexAt, keyIndex }: Ins
     onPointerLeave() {
       if (!pinned) setActive(undefined)
     },
+    onFocus(event: React.FocusEvent<HTMLDivElement>) {
+      if (event.relatedTarget instanceof Element && event.relatedTarget.matches('.index-switch') &&
+        event.currentTarget.matches(':focus-visible')) select(event.currentTarget, initial)
+    },
     onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
+      if (ignoreKey(event.nativeEvent) || event.target !== event.currentTarget) return
       setPointerFocus(false)
-      if (event.key === 'Escape') return clear()
-      const index = keyIndex(event.key, active?.index)
-      if (index === undefined) return
+      if (!pinned && event.key === ' ' && onToggle) {
+        event.preventDefault()
+        if (!event.repeat) onToggle()
+        return
+      }
+      if (!pinned && event.key !== 'Enter') return
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        event.stopPropagation()
+        clear()
+        event.currentTarget.closest<HTMLElement>('.index-tile, .rank-row, li[data-event-id]')?.focus()
+        return
+      }
+      const index = inspectionIndex(event.key, count, event.key === 'Enter' ? initial : active?.index ?? initial)
+      if (index === undefined && !event.key.startsWith('Arrow') && event.key !== ' ') return
       event.preventDefault()
-      const rect = event.currentTarget.getBoundingClientRect()
-      setActive({ index, position: {
-        dialog: event.currentTarget.closest('dialog'),
-        x: rect.left + x(index) * (rect.width / width),
-        y: rect.top + anchorYRatio * rect.height,
-      } })
+      event.stopPropagation()
+      if (index !== undefined) select(event.currentTarget, index)
     },
     onBlur() {
       setPointerFocus(false)

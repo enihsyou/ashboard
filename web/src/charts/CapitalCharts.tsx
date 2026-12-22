@@ -54,10 +54,11 @@ export function TurnoverChart({ points, etfs }: { points: readonly TurnoverCompa
   return (
     <SeriesPlot
       preset="full"
-      label={percent ? "累计成交额较上日同刻增减幅，双击或按回车、空格切换至金额" :
-        comparable ? "累计成交额，双击或按回车、空格切换至增减幅" : "累计成交额"}
+      label={percent ? "累计成交额较上日同刻增减幅，双击或按空格切换至金额" :
+        comparable ? "累计成交额，双击或按空格切换至增减幅" : "累计成交额"}
       onToggle={comparable ? () => setShowAmounts((current) => !current) : undefined}
       points={points}
+      initialIndex={Math.max(0, points.findLastIndex(point => point.today != null))}
       bands={etfs?.bands}
       tipContent={point => {
         const hits = etfs?.hits.get(point.time);
@@ -119,7 +120,7 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
   return (
     <SeriesPlot
       preset="full"
-      label={`大盘资金净流入分时，双击或按回车、空格${showOrders ? "隐藏" : "显示"}各档订单净流入曲线`}
+      label={`大盘资金净流入分时，双击或按空格${showOrders ? "隐藏" : "显示"}各档订单净流入曲线`}
       onToggle={() => setShowOrders((current) => !current)}
       points={fundingPoints}
       session="mainland"

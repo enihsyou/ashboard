@@ -1,3 +1,4 @@
+import { ignoreKey } from '../keyboard-nav'
 import { memo, useEffect, useId, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { BreadthChart } from '../charts'
@@ -48,10 +49,15 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   const triggerRef = useRef<HTMLButtonElement>(null)
   const distributionRef = useRef<HTMLDivElement>(null)
   const interactive = live && !!data
-  const [showLimits, setShowLimits] = useState(false)
+  const [hoverLimits, setHoverLimits] = useState(false)
+  const [pinnedLimits, setPinnedLimits] = useState(false)
+  const showLimits = hoverLimits || pinnedLimits
+  function leavePanel(event: React.FocusEvent) {
+    if (!event.relatedTarget?.closest('.breadth-panel')) close()
+  }
   function previewLimits() {
     if (open) close()
-    setShowLimits(true)
+    setHoverLimits(true)
   }
   function toggleArea() {
     if (distribution) close()
@@ -90,7 +96,18 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
     <Panel title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of} meta={open && cached && status === 'failed' ? '加载失败' : undefined} className="breadth-panel"
       headerEnd={interactive && <span className="breadth-limits"
         tabIndex={0}
-        aria-description="悬停或按住查看涨跌停曲线"
+        role="button"
+        onBlur={leavePanel}
+        aria-pressed={pinnedLimits}
+        aria-description="悬停或按住预览，按空格固定涨跌停曲线"
+        onKeyDown={event => {
+          if (ignoreKey(event.nativeEvent) || (event.key !== ' ' && event.key !== 'Enter')) return
+          event.preventDefault()
+          if (event.repeat) return
+          cancelHover()
+          if (open) close()
+          setPinnedLimits(open || !pinnedLimits)
+        }}
         onPointerEnter={event => {
           if (event.pointerType === 'touch') return
           previewLimits()
@@ -101,13 +118,9 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
           event.currentTarget.releasePointerCapture(event.pointerId)
           previewLimits()
         }}
-        onPointerUp={event => { if (event.pointerType === 'touch') setShowLimits(false) }}
-        onPointerCancel={() => setShowLimits(false)}
-        onPointerLeave={() => setShowLimits(false)}
-        onFocus={event => {
-          if (event.currentTarget.matches(':focus-visible')) previewLimits()
-        }}
-        onBlur={() => setShowLimits(false)}
+        onPointerUp={event => { if (event.pointerType === 'touch') setHoverLimits(false) }}
+        onPointerCancel={() => setHoverLimits(false)}
+        onPointerLeave={() => setHoverLimits(false)}
       >
         <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label="涨停" tone="positive" />
         <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label="跌停" tone="negative" />
@@ -117,9 +130,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
         onPointerLeave={() => {
           if (distribution === 'hover' && !distributionRef.current?.contains(document.activeElement)) close()
         }}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget)) close()
-        }}
+        onBlur={leavePanel}
       >
         {interactive ? (
           <button

@@ -1,3 +1,5 @@
+import { dashboardKey } from './keyboard-nav'
+import { ShortcutsDialog } from './ShortcutsDialog'
 import { AlertHistory } from './AlertHistory'
 import { StockCharts } from './StockChart'
 import { Activity, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
@@ -39,11 +41,20 @@ import { useMarketStream } from './use-market-stream'
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
 
 export function App() {
+  const [shortcuts, setShortcuts] = useState(false)
+  useEffect(() => {
+    function navigate(event: KeyboardEvent) {
+      dashboardKey(event, () => setShortcuts(true))
+    }
+    document.addEventListener('keydown', navigate)
+    return () => document.removeEventListener('keydown', navigate)
+  }, [])
   const [review, setReview] = useState<MarketSnapshot>()
   const [reviewButton, setReviewButton] = useState<HTMLButtonElement>()
   return <>
     <Dashboard key={review?.trade_date ?? 'live'} review={review}
       reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
+    {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
     {reviewButton && <Review anchor={reviewButton} selected={review?.trade_date ?? undefined} onClose={() => setReviewButton(undefined)}
       onSelect={snapshot => {
         setReview(snapshot)
@@ -253,7 +264,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           <StreamFailed value={!simulation && view.connection === 'reconnecting'}>
             <div className="dashboard-grid" key={simulation ? 'simulation' : 'market'}>
               {Object.entries(cards).map(([card, content]) => (
-                <div className="dashboard-card" id={card} key={card} style={{ gridArea: card }}>
+                <div className="dashboard-card" id={card} key={card} tabIndex={card === 'mainIndex' ? -1 : undefined} style={{ gridArea: card }}>
                   {card === 'overview' ? content : <DisplayOnly suspended={suspended}>{content}</DisplayOnly>}
                 </div>
               ))}

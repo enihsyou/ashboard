@@ -100,8 +100,11 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
     if (filterTab !== '全部') setFilterTab(category)
   }
 
-  return <div className="watchlist" ref={container} onKeyDown={(event) => {
-    if (event.key === 'Escape') {
+  return <div className="watchlist" ref={container} onBlur={event => {
+    if (event.relatedTarget?.closest('.dashboard-frame') && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+  }} onKeyDown={(event) => {
+    if (open && event.key === 'Escape') {
+      event.preventDefault()
       setOpen(false)
       toggle.current?.focus()
     }

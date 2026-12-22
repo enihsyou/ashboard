@@ -36,11 +36,7 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
       const index = Math.floor((pointerX - left) / columnWidth);
       return orderedBins[index] ? index : undefined;
     },
-    keyIndex(key, current) {
-      if (key !== "ArrowRight" && key !== "ArrowLeft") return;
-      if (current === undefined) return 0;
-      return Math.max(0, Math.min(bins.length - 1, current + (key === "ArrowRight" ? 1 : -1)));
-    },
+    count: bins.length, initial: Math.floor(bins.length / 2),
   });
   const activeBin = active ? orderedBins[active.index] : undefined;
   const tickStep = right - left >= 155 ? 5 : 10;
@@ -50,7 +46,7 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
       ref={ref}
       className="charts-plot charts-full-plot"
       role="group"
-      aria-label="最新涨跌幅分布，用左右方向键查看各档"
+      aria-label="最新涨跌幅分布，按回车查看各档"
       aria-describedby={stats ? legendId : undefined}
       tabIndex={0}
       {...handlers}
@@ -101,6 +97,7 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
               </g>
             );
           })}
+          {activeBin && active && <line className="charts-crosshair" x1={x(active.index)} x2={x(active.index)} y1={top} y2={bottom} />}
           {markers.map(({ label, value, color, offset }) => {
             // Integer ticks sit at bin centers, with zero in the middle.
             const index = Math.max(0, Math.min(bins.length - 1, (bins.length - 1) / 2 + value));

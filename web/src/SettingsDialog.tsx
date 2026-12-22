@@ -1,5 +1,5 @@
 import { OverlayScrollbar } from './OverlayScrollbar'
-import { useEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
+import { useLayoutEffect, useId, useRef, type ComponentProps, type ReactNode } from 'react'
 import './styles/alert-dialog.css'
 
 type Props = {
@@ -7,12 +7,12 @@ type Props = {
   controls: ReactNode
   children: ReactNode
   onClose: () => void
-} & Pick<ComponentProps<'dialog'>, 'onCancel' | 'onDragOver' | 'onDrop'>
+} & Pick<ComponentProps<'dialog'>, 'onKeyDown' | 'onCancel' | 'onDragOver' | 'onDrop'>
 
 export function SettingsDialog({ title, controls, children, onClose, onCancel, ...events }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
-  useEffect(() => {
+  useLayoutEffect(() => {
     const element = dialog.current!
     element.querySelector('.alert-scopes button[aria-pressed="true"]')?.setAttribute('autofocus', '')
     element.showModal()

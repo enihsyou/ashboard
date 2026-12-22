@@ -35,6 +35,7 @@ export const Sparkline = memo(function Sparkline({
   const color = delta === 0 ? "muted" : delta > 0 ? "up" : "down";
   return (
     <SeriesPlot
+      tabIndex={-1}
       label={label}
       points={points}
       chartState={chartState}

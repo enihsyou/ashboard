@@ -1,3 +1,4 @@
+import { ignoreKey } from '../keyboard-nav'
 import { memo, use, useEffect, useMemo, useState, type Touch } from 'react'
 import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
@@ -51,6 +52,7 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSna
     : overseasIndexes, [reviewing, snapshot])
   const paused = use(DashboardPausedAt) !== undefined
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
+  const [switching, setSwitching] = useState(false)
   const [locked, setLocked] = useState(false)
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
@@ -59,6 +61,11 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSna
   const active = markets.indexOf(current)
   const rotating = markets.length > 1 && !locked && !paused && !hovering && !keyboardFocus && !touchStart
   const action = locked ? '恢复轮播' : '锁定当前指数'
+
+  function step(delta: number) {
+    const market = markets[(active + delta + markets.length) % markets.length]!
+    setSelection({ market, direction: delta > 0 ? 'next' : 'previous' })
+  }
 
   useEffect(() => {
     if (!rotating) return
@@ -73,6 +80,22 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSna
       className="index-tile index-carousel"
       aria-label={locked ? `海外市场行情，已锁定${current.name}` : '海外市场行情轮播'}
       title={`双击${action}`}
+      tabIndex={0}
+      data-switching={switching}
+      onBlur={() => setSwitching(false)}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
+        setKeyboardFocus(true)
+        const key = event.key
+        if (key === 'Enter') setSwitching(true)
+        else if (key === ' ') {
+          if (!event.repeat) setLocked(value => !value)
+        } else if (key === '[' || (switching && key === 'ArrowLeft')) step(-1)
+        else if (key === ']' || (switching && key === 'ArrowRight')) step(1)
+        else if (switching && key === 'Escape') setSwitching(false)
+        else if (!switching || (key !== 'ArrowUp' && key !== 'ArrowDown')) return
+        event.preventDefault()
+      }}
       onDoubleClick={event => {
         // A chart click focuses the plot, which would keep rotation paused after unlocking.
         event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
@@ -93,8 +116,7 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSna
         // A swipe across the plot should neither pin a tip nor leave rotation paused.
         event.preventDefault()
         event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
-        const index = (active + (dx < 0 ? 1 : -1) + markets.length) % markets.length
-        setSelection({ market: markets[index]!, direction: dx < 0 ? 'next' : 'previous' })
+        step(dx < 0 ? 1 : -1)
       }}
       onFocusCapture={(event) => setKeyboardFocus(event.target.matches(':focus-visible, .charts-plot'))}
       onBlurCapture={(event) => {
@@ -107,7 +129,7 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSna
       </div>
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
         {markets.map((item, index) => (
-          <button key={item.symbol} type="button" aria-pressed={item === current}
+          <button tabIndex={-1} key={item.symbol} type="button" aria-pressed={item === current}
             aria-label={item === current ? `${item.name}，${action}` : item.name}
             title={item === current ? `${item.name} · 双击${action}` : item.name}
             onClick={event => {

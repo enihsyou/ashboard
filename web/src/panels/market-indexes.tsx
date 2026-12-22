@@ -1,3 +1,4 @@
+import { ignoreKey } from '../keyboard-nav'
 import type { ReactNode } from 'react'
 import { overseasIndexes, type mainlandIndexes } from '../index-catalog'
 import { copy } from '../copy'
@@ -22,11 +23,18 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
         const quote = snapshot?.indexes.find((quote) => quote.symbol === symbol)
         const asOf = oldestQuoteTimestamp(quote)
         return (
-          <article className="index-tile index-switch" key={symbol}
+          <article className="index-tile index-switch" key={position} tabIndex={0}
             title={`双击将${name}切换到主图`}
             onDoubleClick={() => onSelect(position)}
             onKeyDown={event => {
-              if (event.key === 'Enter') onSelect(position)
+              if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
+              if (event.key === ' ') {
+                event.preventDefault()
+                if (!event.repeat) onSelect(position)
+              } else if (event.key === 'Enter') {
+                event.preventDefault()
+                event.currentTarget.querySelector<HTMLElement>('.charts-plot[tabindex]')?.focus()
+              }
             }}>
             <div className="index-quote-column">
               <h2><span>{name}</span>{asOf && <DelayClock asOf={asOf} />}</h2>
@@ -35,7 +43,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
             <div className="index-chart">
               {reviewing && !quote?.points.length
                 ? <div className="empty-state">{copy.status.historyUnavailable}</div>
-                : <QuoteSparkline preset="spark" quote={quote} label={`${name}分时`} session="mainland" />}
+                : <QuoteSparkline key={symbol} preset="spark" quote={quote} label={`${name}分时`} session="mainland" />}
             </div>
           </article>
         )

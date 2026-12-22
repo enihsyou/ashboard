@@ -39,6 +39,8 @@ interface SeriesPlotProps<T> {
   reference?: number;
   priceRange?: readonly [number, number];
   onToggle?: () => void;
+  initialIndex?: number;
+  tabIndex?: number;
   session?: TradingSession;
   timeAxis?: MarketTimeAxis;
   preset: PlotPreset;
@@ -255,14 +257,7 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
       if (hovered > positions[0]! && hovered < positions[lastIndex]! && Math.abs(positions[index]! - hovered) > 0.5) return;
       return index;
     },
-    keyIndex(key, current = lastIndex) {
-      if (!points.length) return;
-      const index = Math.min(lastIndex, current);
-      if (key === "ArrowLeft") return Math.max(0, index - 1);
-      if (key === "ArrowRight") return Math.min(lastIndex, index + 1);
-      if (key === "Home") return 0;
-      if (key === "End") return lastIndex;
-    },
+    count: points.length, initial: props.initialIndex ?? lastIndex, onToggle,
   });
   const activeIndex = inspection ? Math.min(lastIndex, inspection.index) : -1;
   const activePoint = points[activeIndex];
@@ -272,15 +267,9 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
       className={className}
       role={onToggle ? "button" : "group"}
       onDoubleClick={onToggle}
-      aria-label={points.length ? `${label}，用方向键查看分钟明细` : `${label}，${emptyMessage}`}
-      tabIndex={points.length ? 0 : undefined}
+      aria-label={points.length ? `${label}，按回车查看分钟明细` : `${label}，${emptyMessage}`}
+      tabIndex={points.length ? props.tabIndex ?? 0 : undefined}
       {...handlers}
-      onKeyDown={(event) => {
-        if (onToggle && (event.key === "Enter" || event.key === " ")) {
-          event.preventDefault();
-          onToggle();
-        } else handlers.onKeyDown(event);
-      }}
     >
       {visible && (
         <svg className="charts-svg" data-bands={bands?.length || undefined} viewBox={`0 0 ${width} ${height}`} aria-hidden="true">

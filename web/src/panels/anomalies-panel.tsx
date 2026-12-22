@@ -72,7 +72,7 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
       </div>}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
-          <time>{sample.time}</time><StockName symbol={sample.symbol} name={sample.name} /><span>测试</span>
+          <time>{sample.time}</time><StockName tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
           <span /><span className="anomaly-type">{sample.label}</span>
         </li>
       </ol>}
@@ -102,6 +102,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
 }) {
   const list = useRef<HTMLOListElement>(null)
   const detailsId = useId()
+  const [focusedId, setFocusedId] = useState<string>()
   const [details, setDetails] = useState<{ id: Anomaly['id']; style: CSSProperties }>()
   const anchor = useRef<ReturnType<typeof visibleAnomaly>>(undefined)
   const previousIds = useRef<Set<string | undefined> | undefined>(undefined)
@@ -126,9 +127,13 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     (item.id.startsWith(intradayAnomalyPrefix) || followsAnomaly(item.label, hidden)))
   stocks.sort((left, right) => right.time.localeCompare(left.time))
   const moreLoaded = stocks.length > visibleCount
+  const visible = stocks.slice(0, visibleCount)
+  const active = visible.find(item => item.id === focusedId) ?? visible[0]
 
   function showDetails(id: Anomaly['id'], row: HTMLLIElement) {
     const rect = row.getBoundingClientRect()
+    const viewport = list.current!.getBoundingClientRect()
+    if (rect.bottom <= viewport.top || rect.top >= viewport.bottom) return setDetails(undefined)
     const right = Math.max(6, innerWidth - (rect.left >= 200 ? rect.left - 5 : rect.right))
     const vertical = rect.bottom < 110 ? { top: rect.top } : { bottom: innerHeight - rect.bottom }
     setDetails({ id, style: { right, ...vertical } })
@@ -201,22 +206,24 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   }, [data.items, paused])
 
   return (
-    <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={copy.anomalies.title} tabIndex={0}
+    <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={copy.anomalies.title} tabIndex={-1}
       onScroll={({ currentTarget }) => {
-        setDetails(undefined)
+        const focused = currentTarget.querySelector<HTMLLIElement>('li[data-event-id]:focus-visible')
+        if (focused?.dataset.eventId) showDetails(focused.dataset.eventId, focused)
+        else setDetails(undefined)
         if (paused) anchor.current = visibleAnomaly(currentTarget)
         if (pageStatus !== 'failed' && currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64) {
           void loadOlder()
         }
       }}>
       {!stocks.length && <li className="anomaly-page-loader">{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
-      {stocks.slice(0, visibleCount).map((item) => {
+      {visible.map((item) => {
         const quote = quotes?.[item.symbol] ?? history?.quotes?.[item.symbol]
         const watched = watchlist.some((stock) => stock.symbol === item.symbol)
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
         const detailStyle = details?.id === item.id ? details.style : undefined
         return (
-          <li key={item.id} data-event-id={item.id} tabIndex={0} aria-describedby={detailStyle ? detailsId : undefined}
+          <li key={item.id} data-event-id={item.id} tabIndex={item === active ? 0 : -1} aria-describedby={detailStyle ? detailsId : undefined}
             className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}
             onPointerOver={event => {
               if (event.pointerType !== 'mouse') return
@@ -226,13 +233,16 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
             onPointerLeave={() => setDetails(undefined)}
             onFocus={event => {
               const target = event.target
-              if (!target.matches(':focus-visible') || target.closest('.anomaly-chart .charts-plot')) return
+              if (target !== event.currentTarget) return
+              setFocusedId(item.id)
+              if (!target.matches(':focus-visible')) return
+              event.currentTarget.scrollIntoView({ block: 'nearest' })
               showDetails(item.id, event.currentTarget)
             }}
             onBlur={() => setDetails(undefined)}
             onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
             <time dateTime={item.time}>{item.time}</time>
-            <StockName symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
+            <StockName tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {replay ? <div className="anomaly-chart">{!!quote?.points.length &&
               <Sparkline preset="compact" points={quote.points} previousClose={quote.previous_close} label={name + '分时'} session="mainland" />}
             </div> : <StockSparkline className="anomaly-chart" key={data.trade_date + item.symbol} name={name}
@@ -246,7 +256,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
       {(moreLoaded || (!noneSelected && cursor)) && <li className="anomaly-page-loader">
         {pageStatus === 'loading'
           ? <span role="status"><span className="anomaly-spinner" aria-hidden="true" />加载中</span>
-          : <button type="button" onClick={() => { void loadOlder() }}>
+          : <button type="button" tabIndex={visible.length && pageStatus !== 'failed' ? -1 : 0} onClick={() => { void loadOlder() }}>
               {pageStatus === 'failed' ? '加载失败，重试' : '加载更多'}
             </button>}
       </li>}
