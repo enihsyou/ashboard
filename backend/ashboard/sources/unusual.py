@@ -81,9 +81,9 @@ class MarketUnusualCmd(UnusualCmd):
 
 
 def direction_of(label: str) -> Direction:
-    if label in ("打开涨停", "封涨大减", "封涨停大减"):
+    if label in ("打开涨停", "封涨大减"):
         return "down"
-    if label in ("打开跌停", "封跌大减", "封跌停大减"):
+    if label in ("打开跌停", "封跌大减"):
         return "up"
     if "涨跌停(" in label:
         return "up" if "(涨)" in label else "down"
