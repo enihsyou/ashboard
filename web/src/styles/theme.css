@@ -41,9 +41,10 @@
 
 .clock-time,
 .shanghai-funding,
+.funding-orders,
 .breadth-summary,
 .index-meta,
-.turnover-panel .panel-title strong,
+:is(.turnover-panel, .funding-panel) .panel-title h2 strong,
 .rank-row > strong,
 .rank-change,
 .quote-detail dd,

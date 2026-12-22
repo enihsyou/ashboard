@@ -282,16 +282,12 @@
   }
 }
 
-.funding-panel .panel-title {
-  flex-wrap: wrap;
-}
-
 @media (prefers-reduced-motion: no-preference) {
   .dashboard-frame [data-loading='true'] {
     animation: loading-sweep 1.6s ease-in-out infinite;
   }
 
-  .rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *), .shanghai-funding,
+  .rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *), .shanghai-funding, .funding-orders,
   .breadth-panel .primary-chart[data-ready='true'] {
     animation: data-arrival 350ms ease-out;
   }

@@ -265,29 +265,85 @@ button.breadth-summary[aria-pressed='true'] {
   line-height: 1.16;
 }
 
-.turnover-panel {
+:is(.turnover-panel, .funding-panel) {
   container-type: inline-size;
+}
+
+.funding-panel {
+  container-name: funding-panel;
 }
 
 .turnover-panel .charts-full-plot {
   min-block-size: 54px;
 }
 
-.turnover-panel .panel-title {
-  flex-wrap: wrap;
+:is(.turnover-panel, .funding-panel) .panel-title {
   flex-shrink: 0;
   gap: 3px 10px;
 }
 
-.turnover-panel .panel-title h2 {
+.turnover-panel .panel-title {
+  flex-wrap: wrap;
+}
+
+.funding-panel .panel-title {
+  flex-wrap: nowrap;
+}
+
+:is(.turnover-panel, .funding-panel) .panel-title h2 {
   align-items: baseline;
   gap: 4px;
   font-size: clamp(12px, 6cqi, 15px);
 }
 
-.turnover-panel .panel-title strong {
+:is(.turnover-panel, .funding-panel) .panel-title h2 strong {
   font-size: clamp(13px, 6.2cqi, 18px);
   font-weight: 600;
+}
+
+.funding-orders {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-inline-start: auto;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.funding-orders > span {
+  display: none;
+}
+
+.funding-orders strong {
+  margin-inline-start: 4px;
+  font-weight: 600;
+}
+
+@container funding-panel (min-width: 310px) {
+  .funding-orders > span:nth-child(1) {
+    display: inline;
+  }
+}
+
+@container funding-panel (min-width: 415px) {
+  .funding-orders > span:nth-child(2) {
+    display: inline;
+  }
+}
+
+@container funding-panel (min-width: 515px) {
+  .funding-orders > span:nth-child(3) {
+    display: inline;
+  }
+}
+
+@container funding-panel (min-width: 615px) {
+  .funding-orders > span:nth-child(4) {
+    display: inline;
+  }
 }
 
 .turnover-stats {

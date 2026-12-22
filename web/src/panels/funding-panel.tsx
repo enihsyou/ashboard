@@ -2,16 +2,38 @@ import { memo } from 'react'
 import { FundingChart } from '../charts'
 import type { Funding } from '../contract'
 import { formatAmount, tone } from '../presentation'
+import { RollingNumber } from '../RollingNumber'
+import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
-export const FundingPanel = memo(function FundingPanel({ data }: { data?: Funding }) {
-  const net = data?.current?.main_net
+export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: {
+  data?: Funding
+  tradeDate?: string | null
+}) {
+  const current = data?.current
+  const net = current?.main_net
+  const orders = [
+    { label: '超大单', value: current?.super_large_net },
+    { label: '大单', value: current?.large_net },
+    { label: '中单', value: current?.medium_net },
+    { label: '小单', value: current?.small_net },
+  ].filter(({ value }) => value != null)
+
   return (
-    <Panel title="大盘资金流向" feed={data?.feed} delayAsOf={data?.points.length ? data.feed.as_of : undefined}
-      meta="" className="funding-panel"
-      headerEnd={net != null && (
-        <div className="shanghai-funding">
-          <span>主力净流入<strong className={tone(net)}>{formatAmount(net, true)}</strong></span>
+    <Panel
+      title={<>主力净流入{data?.points.length ? data.feed.as_of && <DelayClock asOf={data.feed.as_of} /> : null}
+        <strong className={tone(net)}><RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, true)} /></strong></>}
+      feed={data?.feed}
+      meta=""
+      className="funding-panel"
+      headerEnd={orders.length > 0 && (
+        <div className="funding-orders">
+          {orders.map(({ label, value }) => (
+            <span key={label}>
+              {label}
+              <strong className={tone(value)}>{formatAmount(value, true)}</strong>
+            </span>
+          ))}
         </div>
       )}>
       {data?.points.length ? <FundingChart points={data.points} /> : <Empty feed={data?.feed} />}
