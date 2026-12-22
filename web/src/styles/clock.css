@@ -39,7 +39,7 @@
   align-items: center;
 }
 
-@media (hover: hover) and (pointer: fine) {
+@media (hover: hover), (pointer: fine), (pointer: none) {
   .market-clock:has(.clock-brand) {
     .review-trigger {
       position: absolute;
@@ -58,7 +58,7 @@
   .review-return span { display: none; }
   .clock-time.review-date { font-size: 16px; }
   .clock-brand { font-size: 14px; }
-  @media (hover: none) {
+  @media (hover: none) and (pointer: coarse) {
     .clock-display .clock-time { font-size: 16px; }
   }
 }
