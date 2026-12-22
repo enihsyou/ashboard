@@ -320,11 +320,11 @@ function minBreakoutStep(rule: Rule, observation: Observation, base: number) {
 function buildBreakoutNotice(rule: Rule, observation: Observation, period: Period, current: number,
   deferred?: { base: number; value: number }, quiet?: QuietReason, speechOverride?: string) {
   const high = rule.kind === 'newHigh'
-  const retraced = deferred ? (deferred.value - current) / (deferred.value - deferred.base) : undefined
-  const reversal = retraced != null && reached(retraced, 0.5)
-  // Giving back the whole move, down to the level before the breakout, is a separate outcome.
-  const label = retraced != null && reached(retraced, 1) ? (high ? '新高回吐' : '破低拉回')
-    : reversal ? (high ? '冲高回落' : '探低回升')
+  const retraced = deferred ? (deferred.value - current) / (deferred.value - deferred.base) : 0
+  const reversal = reached(retraced, 0.5)
+  const label = reached(retraced, 2) ? (high ? '触顶反转' : '触底反弹')
+    : reached(retraced, 1) ? (high ? '冲高回落' : '探低回升')
+    : reversal ? (high ? '新高未稳' : '新低未稳')
     : breakoutLabel(period, high)
   const format = (value: number) => rule.symbol === '*' ? (value / 1e8).toFixed(2) + ' 亿'
     : rule.symbol === 'up' || rule.symbol === 'down' ? value + ' 家' : String(value)

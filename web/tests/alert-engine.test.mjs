@@ -468,8 +468,8 @@ test('continuous funding highs update the record without postponing the next ale
 
 test('intraday extremes are held until two trading minutes and reversals retrace at least half the move', () => {
   for (const [kind, sign, label, direction, reversalLabel, reversalDirection] of [
-    ['newHigh', 1, '日内新高', 'up', '冲高回落', 'down'],
-    ['newLow', -1, '日内新低', 'down', '探低回升', 'up'],
+    ['newHigh', 1, '日内新高', 'up', '新高未稳', 'down'],
+    ['newLow', -1, '日内新低', 'down', '新低未稳', 'up'],
   ]) {
     for (const [swing, remaining, reversal] of [[0.4, 0.2, true], [0.4, 0.21, false], [2, 0.9, true], [2, 1.01, false]]) {
       const engine = new AlertEngine()
@@ -506,7 +506,7 @@ test('a completed bar inside the interval can report a high missed by live quote
   assert.deepEqual(evaluate(0, 99, history), [])
   assert.equal(evaluate(120, 100, history)[0].speech, '平安银行，日内新高！')
   assert.equal(evaluate(240, 100.1, [...history, { time: '10:03', price: 100.2, high: 101.2 }])[0].speech,
-    '平安银行，冲高回落！')
+    '平安银行，新高未稳！')
   assert.deepEqual(anomalies.map(({ time, label, value }) => [time, label, value]), [
     ['10:02:00', '当日新高', '100'],
     ['10:03:00', '当日新高', '101.2'],
@@ -707,38 +707,28 @@ test('a multi-day extreme still speaks inside the quiet window', () => {
   assert.deepEqual(evaluate('09:33', 103).map(n => [n.speech, !!n.quiet]), [['平安银行，5日新高！', false]])
 })
 
-test('a full retracement back to the starting point gets its own label on both sides', () => {
-  for (const [kind, sign, label, direction] of [
-    ['newHigh', 1, '新高回吐', 'down'],
-    ['newLow', -1, '破低拉回', 'up'],
+test('intraday retracements distinguish a full return from twice the breakout on both sides', () => {
+  for (const [kind, sign, full, twice, direction] of [
+    ['newHigh', 1, '冲高回落', '触顶反转', 'down'],
+    ['newLow', -1, '探低回升', '触底反弹', 'up'],
   ]) {
-    const engine = new AlertEngine()
-    const rules = [{ ...highRule, kind }]
-    const price = move => 100 + sign * move
-    const evaluate = (at, move) => engine.evaluate(rules, [stock], snapshot(at), [
-      { ...stock, price: price(move), points: [{ time: '10:00', price: price(-1) }],
-        feed: { status: 'live', as_of: iso(at) } },
-    ])
-    assert.deepEqual(evaluate(0, -1), [])
-    assert.equal(evaluate(120, 0)[0].speech, `平安银行，日内${sign > 0 ? '新高' : '新低'}！`)
-    assert.deepEqual(evaluate(150, 0.2), [])
-    assert.deepEqual(evaluate(180, 2), [])
-    // Exactly back at the starting point counts as a full retracement.
-    assert.deepEqual(evaluate(240, 0), [{ name: stock.name, stockSymbol: stock.symbol,
-      event: `${label}，${price(2)}，现价 ${price(0)}`, speech: `平安银行，${label}！`, direction }])
-    assert.deepEqual(evaluate(241, 1), [])
-    const next = new AlertEngine()
-    const again = (at, move) => next.evaluate(rules, [stock], snapshot(at), [
-      { ...stock, price: price(move), points: [{ time: '10:00', price: price(-1) }],
-        feed: { status: 'live', as_of: iso(at) } },
-    ])
-    assert.deepEqual(again(0, -1), [])
-    assert.equal(again(120, 0).length, 1)
-    assert.deepEqual(again(150, 0.2), [])
-    assert.deepEqual(again(180, 2), [])
-    assert.deepEqual(again(239, -1), [])
-    // Past the starting point stays in the same tier.
-    assert.deepEqual(again(240, -1).map(n => [n.speech, n.direction]), [[`平安银行，${label}！`, direction]])
+    for (const [remaining, label] of [[0, full], [-1.99, full], [-2, twice], [-2.01, twice]]) {
+      const engine = new AlertEngine()
+      const rules = [{ ...highRule, kind }]
+      const price = move => 100 + sign * move
+      const evaluate = (at, move) => engine.evaluate(rules, [stock], snapshot(at), [
+        { ...stock, price: price(move), points: [{ time: '10:00', price: price(-1) }],
+          feed: { status: 'live', as_of: iso(at) } },
+      ])
+      assert.deepEqual(evaluate(0, -1), [])
+      assert.equal(evaluate(120, 0)[0].speech, `平安银行，日内${sign > 0 ? '新高' : '新低'}！`)
+      assert.deepEqual(evaluate(150, 0.2), [])
+      assert.deepEqual(evaluate(180, 2), [])
+      assert.deepEqual(evaluate(239, remaining), [])
+      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, stockSymbol: stock.symbol,
+        event: `${label}，${price(2)}，现价 ${price(remaining)}`, speech: `平安银行，${label}！`, direction }])
+      assert.deepEqual(evaluate(241, 1), [])
+    }
   }
 })
 
@@ -750,7 +740,7 @@ test('sub-step intraday breakouts stay quiet once, then speak on a second consec
   assert.deepEqual(evaluate(0, 10), [])
   assert.deepEqual(evaluate(30, 10.01), [])
   // 10.00 -> 10.01 -> 10.00 is below the 0.3% stock step (0.03), so it logs quietly.
-  assert.deepEqual(evaluate(120, 10).map(n => [n.event, n.quiet]), [['新高回吐，10.01，现价 10', '幅度过小']])
+  assert.deepEqual(evaluate(120, 10).map(n => [n.event, n.quiet]), [['冲高回落，10.01，现价 10', '幅度过小']])
   // A second consecutive sub-step window speaks and resets the mute streak.
   assert.deepEqual(evaluate(240, 10.02).map(n => [n.event, n.quiet]), [['日内新高，10.02', undefined]])
   assert.deepEqual(evaluate(360, 10.03).map(n => [n.event, n.quiet]), [['日内新高，10.03', '幅度过小']])
@@ -818,13 +808,13 @@ test('paced intraday breakouts release one at a time with fresh prices and stagg
   const first = engine.evaluate(rules, stocks, snapshot(120), stocks.map(s => quote(s, 120, 101)),
     undefined, [], undefined, undefined, 1)
   assert.deepEqual(first.map(n => [n.name, n.event, n.speech]), [['平安银行', '日内新高，101', '平安银行，日内新高！']])
-  // While slot is busy (limit=0), 宁德时代 pulls back to 100.4 (冲高回落) and 贵州茅台 pushes to 102.
+  // While slot is busy (limit=0), 宁德时代 pulls back to 100.4 (新高未稳) and 贵州茅台 pushes to 102.
   assert.deepEqual(engine.evaluate(rules, stocks, snapshot(122), [
     quote(stocks[0], 120, 101), quote(stocks[1], 122, 100.4), quote(stocks[2], 122, 102),
   ], undefined, [], undefined, undefined, 0), [])
   // Draining settles 宁德时代 with its freshest retraced price, then 贵州茅台 with 102.
   assert.deepEqual(engine.drainIntraday(1).map(n => [n.name, n.event, n.speech]), [
-    ['宁德时代', '冲高回落，101，现价 100.4', '宁德时代，冲高回落！'],
+    ['宁德时代', '新高未稳，101，现价 100.4', '宁德时代，新高未稳！'],
   ])
   assert.deepEqual(engine.drainIntraday(1).map(n => [n.name, n.event, n.speech]), [
     ['贵州茅台', '日内新高，102', '贵州茅台，日内新高！'],
