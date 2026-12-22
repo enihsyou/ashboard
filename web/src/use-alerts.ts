@@ -1,5 +1,5 @@
 import { marketNow } from './market-time.ts'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from './alert-history'
 import { anomalyNotice, type Notice } from './alert-engine'
 import type { Anomaly, MarketSnapshot } from './contract'
@@ -67,7 +67,16 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
   }
 
   const etfs = useEtfs(snapshot, connected, rules, notify)
-  const intradayAnomalies = useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify)
+  const intradayLimit = () => !voice ? Infinity : player.intradayReady ? 1 : 0
+  const { items: intradayAnomalies, drain } = useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify, intradayLimit)
+  const drainIntraday = useEffectEvent(() => drain(intradayLimit()))
+  useEffect(() => {
+    player.setOnSlot(() => drainIntraday())
+    return () => player.setOnSlot(undefined)
+  }, [player])
+  useEffect(() => {
+    if (!voice) drainIntraday()
+  }, [voice])
 
   function simulate(source: Simulation) {
     player.unlock()

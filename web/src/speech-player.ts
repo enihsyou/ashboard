@@ -44,7 +44,7 @@ async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<
   }
 }
 
-export type SpeechStatus = '已播报' | '语音已关闭' | '开盘静默' | '幅度过小' | '同标的已排队' | '手动取消' | '新异动替换'
+export type SpeechStatus = '已播报' | '语音已关闭' | '开盘静默' | '幅度过小' | '合并播报' | '同标的已排队' | '手动取消' | '新异动替换'
   | '浏览器拦截' | '语音请求失败' | '语音服务异常' | '音频为空' | '音频播放失败' | '页面已关闭'
 
 type Announcement = {
@@ -54,6 +54,7 @@ type Announcement = {
   anomaly?: boolean
   grouped?: boolean
   retain?: boolean
+  started?: boolean
   onStatus?: (status: SpeechStatus) => void
   controller: AbortController
   source: Blob | Promise<Response | undefined>
@@ -67,15 +68,35 @@ export class SpeechPlayer {
   private queue: Announcement[] = []
 
   private unlocked = false
+  private blocked = false
+  private onSlot?: () => void
+
+  setOnSlot(handler?: () => void) {
+    this.onSlot = handler
+  }
+
+  // Keep at most one prefetched item behind the currently speaking sentence.
+  get intradayReady() {
+    return !this.blocked && (this.queue.length === 0 || (this.queue.length === 1 && !!this.queue[0]!.started))
+  }
+
+  private notifySlot() {
+    if (this.intradayReady) this.onSlot?.()
+  }
 
   unlock() {
-    if (this.unlocked || this.audio?.onended) return
+    const wasBlocked = this.blocked
+    this.blocked = false
+    if (this.unlocked || this.audio?.onended) {
+      if (wasBlocked) this.notifySlot()
+      return
+    }
     // Safari needs play() inside the gesture, before synthesis. Reuse this element for speech.
     const audio = this.audio ??= new Audio()
     // 10 ms of silence, 8 kHz unsigned PCM.
     audio.src = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
     this.unlocked = true
-    void audio.play().catch(() => { this.unlocked = false })
+    void audio.play().then(() => { if (wasBlocked) this.notifySlot() }, () => { this.unlocked = false })
   }
 
   get current() { return this.queue[0]?.id }
@@ -85,6 +106,7 @@ export class SpeechPlayer {
   }
 
   stop(reason: SpeechStatus = '语音已关闭') {
+    this.blocked = false
     this.pause()
     for (const item of this.queue.splice(0)) {
       item.onStatus?.(reason)
@@ -116,9 +138,11 @@ export class SpeechPlayer {
     item.controller.abort()
     item.resolve()
     if (index === 0) this.startNext()
+    else if (reason === '手动取消') this.notifySlot()
   }
 
   dispose() {
+    this.onSlot = undefined
     this.stop('页面已关闭')
     this.cache.clear()
     this.cacheBytes = 0
@@ -168,7 +192,10 @@ export class SpeechPlayer {
 
   private startNext() {
     const item = this.queue[0]
-    if (!item) return
+    if (!item) {
+      this.notifySlot()
+      return
+    }
     void this.perform(item).then(error => {
       if (this.queue[0] !== item) return
       this.queue.shift()
@@ -218,9 +245,12 @@ export class SpeechPlayer {
         audio.play().then(() => {
           if (signal.aborted) return
           this.unlocked = true
+          this.blocked = false
+          item.started = true
           recordAnnouncement()
           item.onStatus?.('已播报')
           item.onStatus = undefined
+          this.notifySlot()
         }, reject)
       })
       await Promise.all([playing, streaming])
@@ -233,6 +263,7 @@ export class SpeechPlayer {
       if (error instanceof DOMException && error.name === 'NotAllowedError') {
         item.onStatus?.('浏览器拦截')
         this.unlocked = false
+        this.blocked = true
         return '请轻点看板，启用后续语音播报'
       }
       item.onStatus?.(failure)

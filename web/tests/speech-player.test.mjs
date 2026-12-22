@@ -394,3 +394,72 @@ test('closing a playing toast preserves its start while muting cancels queued sp
   await Promise.all([first, second])
   assert.deepEqual(statuses, ['已播报', '语音已关闭'])
 })
+
+test('prefetches the next intraday alert when current playback starts and pauses on autoplay block', async t => {
+  const original = globalThis.Audio
+  t.after(() => { globalThis.Audio = original })
+  let audio
+  let blockNext = false
+  globalThis.Audio = class {
+    constructor() { audio = this }
+    plays = 0
+    async play() {
+      if (blockNext) {
+        blockNext = false
+        throw new DOMException('blocked', 'NotAllowedError')
+      }
+      this.plays++
+    }
+    pause() {}
+  }
+  const requests = []
+  t.mock.method(globalThis, 'fetch', (_, options) => new Promise(resolve => {
+    requests.push({ body: options.body, finish: () => resolve(new Response('mp3')) })
+  }))
+  const player = new SpeechPlayer()
+  let slots = 0
+  let second
+  player.setOnSlot(() => {
+    slots++
+    if (slots === 1) second = player.play(2, '第二条', 1.2, 'sz000002')
+  })
+  assert.equal(player.intradayReady, true)
+  const first = player.play(1, '第一条', 1.2, 'sz000001')
+  // While first item is still synthesizing, no prefetch slot is open.
+  assert.equal(player.intradayReady, false)
+  assert.equal(slots, 0)
+  assert.equal(requests.length, 1)
+  // As soon as first starts playing, onSlot fires to prefetch the second item.
+  requests[0].finish()
+  await tick()
+  assert.equal(audio.plays, 1)
+  assert.equal(slots, 1)
+  assert.equal(requests.length, 2)
+  assert.equal(player.intradayReady, false)
+  // Finish synthesis for second while first is still playing, then end first -> second starts immediately.
+  requests[1].finish()
+  await tick()
+  audio.onended()
+  await first
+  await tick()
+  assert.equal(audio.plays, 2)
+  assert.equal(slots, 2)
+  audio.onended()
+  await second
+  await tick()
+  assert.equal(player.intradayReady, true)
+
+  // Autoplay block pauses slot notifications until unlock().
+  const beforeBlock = slots
+  blockNext = true
+  const blocked = player.play(3, '第三条', 1.2, 'sz000003')
+  requests[2].finish()
+  assert.match(await blocked, /轻点看板/)
+  assert.equal(player.intradayReady, false)
+  assert.equal(slots, beforeBlock)
+  player.unlock()
+  await tick()
+  assert.equal(player.intradayReady, true)
+  assert.equal(slots, beforeBlock + 1)
+  player.dispose()
+})

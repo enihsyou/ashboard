@@ -86,7 +86,8 @@ test('a per-notice reason marks only the quiet alerts', () => {
     stock,
     { ...index, quiet: '开盘静默' },
     { ...index, id: 3, quiet: '幅度过小' },
+    { ...index, id: 4, quiet: '合并播报' },
   ], at, notice => notice.quiet)
-  assert.deepEqual(rows.map(row => row.status), ['幅度过小', '开盘静默', undefined])
+  assert.deepEqual(rows.map(row => row.status), ['合并播报', '幅度过小', '开盘静默', undefined])
 })
 

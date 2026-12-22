@@ -9,7 +9,7 @@ import { stockSeries, subscribeQuotes } from './stock-series'
 import type { WatchStock } from './stock-catalog'
 
 export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, rules: Rule[],
-  watchlist: WatchStock[], hidden: string[], notify: (notices: Notice[]) => void) {
+  watchlist: WatchStock[], hidden: string[], notify: (notices: Notice[]) => void, intradayLimit: () => number) {
   const plan = useMemo(() => alertSubscriptions(rules, watchlist), [rules, watchlist])
   const engine = useRef<AlertEngine | null>(null)
   const initialized = useRef(new Set<string>())
@@ -37,7 +37,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     }
     const items: Anomaly[] = []
     notify(measureWork('报警规则计算', () =>
-      current.evaluate(ready, watchlist, snapshot, prices, history, hidden, ranges.current, items)))
+      current.evaluate(ready, watchlist, snapshot, prices, history, hidden, ranges.current, items, intradayLimit())))
     if (day && items.length) {
       items.reverse()
       setIntraday(previous => {
@@ -118,5 +118,9 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
     if (!connected) engine.current = null
     else evaluate()
   }, [connected, plan, snapshot?.trade_date, snapshot?.phase, indexes, funding, breadth, anomalies])
-  return intraday?.date === tradeDate ? intraday?.items : savedIntraday
+  const drain = (limit: number) => {
+    const notices = engine.current?.drainIntraday(limit)
+    if (notices?.length) notify(notices)
+  }
+  return { items: intraday?.date === tradeDate ? intraday?.items : savedIntraday, drain }
 }
