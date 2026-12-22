@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { alertSubscriptions, rulesAfterRemoval } from '../src/alert-subscriptions.ts'
-import { AlertEngine, anomalyNotice, noticeText, previewRule } from '../src/alert-engine.ts'
+import { AlertEngine, anomalyNotice, noticeText, previewBreakouts, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行' }
@@ -731,6 +731,24 @@ test('intraday retracements distinguish a full return from twice the breakout on
       assert.deepEqual(evaluate(241, 1), [])
     }
   }
+})
+
+test('drawing above and below the baseline previews independent settlements at the same tick', () => {
+  const line = [10, 10.05, 9.95, 10, 10]
+  const highs = previewBreakouts(line, 'newHigh', 30)
+  const lows = previewBreakouts(line, 'newLow', 30)
+  assert.equal(highs[0], undefined)
+  assert.deepEqual(highs[1], { label: '等待', spoken: false })
+  assert.deepEqual(lows[2], { label: '等待', spoken: false })
+  assert.deepEqual(highs[4], { label: '冲高回落', spoken: true })
+  assert.deepEqual(lows[4], { label: '探低回升', spoken: true })
+  assert.ok(previewBreakouts([10, 10, 10], 'newHigh', 60).every(item => !item))
+})
+
+test('a one-cent high is quiet at two minutes and eligible after four', () => {
+  const events = previewBreakouts([10, 10.01, 10, 10.02], 'newHigh', 120)
+  assert.deepEqual(events[1], { label: '幅度过小', spoken: false })
+  assert.deepEqual(events[3], { label: '日内新高', spoken: true })
 })
 
 test('help chart shows a retraced breakout, a muted cent and a fresh high after four minutes', () => {

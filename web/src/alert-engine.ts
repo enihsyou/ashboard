@@ -344,8 +344,24 @@ function buildBreakoutNotice(rule: Rule, observation: Observation, period: Perio
   return { label, notice }
 }
 
+// Seed both directions at the fixed 10:00 baseline without generating a notice.
+export function previewBreakouts(prices: number[], kind: 'newHigh' | 'newLow', stepSeconds: number) {
+  const rule: Rule = { id: 'preview', symbol: 'sz000001', kind, enabled: true, minutes: 1, threshold: 0 }
+  const start = 30 * minute
+  const state: State = { samples: [], last: {}, at: 0, extreme: { value: prices[0]!, reported: prices[0]!, anchor: start } }
+  return prices.map((current, i) => {
+    const previous = state.extreme!.value
+    const elapsed = start + i * stepSeconds * 1000
+    const result = evaluateBreakout(rule, state, {
+      name: '示例', stockSymbol: rule.symbol, current, points: [], feed: { status: 'live', scope: null, as_of: null },
+    }, elapsed, elapsed)
+    if (result) return { label: result.notice.quiet ?? result.label, spoken: !result.notice.quiet }
+    if (state.extreme!.value !== previous) return { label: '等待', spoken: false }
+  })
+}
+
 function evaluateBreakout(rule: Rule, state: State, observation: Observation, at: number, elapsed: number,
-  anomalies?: Anomaly[], pace = false): TimedNotice | undefined {
+  anomalies?: Anomaly[], pace = false) {
   const { points, current, name, stockSymbol } = observation
   const high = rule.kind === 'newHigh'
   const sign = high ? 1 : -1
@@ -429,8 +445,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   delete extreme.pending
   delete state.ready
   const deferred = livePeriod ? undefined : pending
-  const { notice } = buildBreakoutNotice(rule, observation, period, current, deferred, quiet)
-  return { at, notice }
+  return { at, ...buildBreakoutNotice(rule, observation, period, current, deferred, quiet) }
 }
 
 function evaluateFlip(rule: Rule, state: State, observation: Observation, at: number, elapsed: number): TimedNotice | undefined {
