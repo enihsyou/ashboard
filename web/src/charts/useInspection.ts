@@ -61,8 +61,9 @@ export function useInspection({ width, x, anchorYRatio, indexAt, count, initial,
       if (!pinned) setActive(undefined)
     },
     onFocus(event: React.FocusEvent<HTMLDivElement>) {
-      if (event.relatedTarget instanceof Element && event.relatedTarget.matches('.index-switch') &&
-        event.currentTarget.matches(':focus-visible')) select(event.currentTarget, initial)
+      if (event.relatedTarget instanceof Element && event.relatedTarget.matches('.index-switch')) {
+        select(event.currentTarget, initial)
+      }
     },
     onKeyDown(event: ReactKeyboardEvent<HTMLDivElement>) {
       if (ignoreKey(event.nativeEvent) || event.target !== event.currentTarget) return

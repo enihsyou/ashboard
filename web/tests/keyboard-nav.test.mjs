@@ -1,6 +1,14 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { ignoreKey, inspectionIndex, nearest } from '../src/keyboard-nav.ts'
+import { ignoreKey, initialStop, inspectionIndex, nearest } from '../src/keyboard-nav.ts'
+
+test('首次按方向键优先聚焦主图，主图暂无数据时回退到首个可聚焦控件', () => {
+  const first = { matches: () => false }
+  const plot = { matches: selector => selector === '#mainIndex .charts-plot' }
+  assert.equal(initialStop([first, plot]), plot)
+  assert.equal(initialStop([first]), first)
+  assert.equal(initialStop([]), undefined)
+})
 
 function box(left, top, width, height) {
   return { left, top, right: left + width, bottom: top + height }

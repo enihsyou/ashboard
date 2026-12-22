@@ -36,6 +36,10 @@ export function ignoreKey(event: KeyboardEvent) {
 const menus = '.clock-options[data-open=true], #media-options:not([hidden]), .review-choices, .watchlist-popover[data-open=true], :popover-open'
 const rows = '.rank-row, li[data-event-id]'
 
+export function initialStop(stops: HTMLElement[]) {
+  return stops.find(node => node.matches('#mainIndex .charts-plot')) ?? stops[0]
+}
+
 function moveFocus(frame: HTMLElement, active: HTMLElement | null, direction: Direction) {
   if (active?.matches(rows) && (direction === 'ArrowUp' || direction === 'ArrowDown')) {
     const list = Array.from(active.closest('.dashboard-panel')!.querySelectorAll<HTMLElement>(rows))
@@ -46,11 +50,7 @@ function moveFocus(frame: HTMLElement, active: HTMLElement | null, direction: Di
   const stops = Array.from(frame.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]'))
     .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && !node.closest('[inert]') &&
       node.checkVisibility({ visibilityProperty: true }))
-  if (!active) {
-    const plot = stops.find(node => node.matches('#mainIndex .charts-plot'))
-    const main = frame.querySelector<HTMLElement>('#mainIndex')
-    return (plot ?? (main?.checkVisibility({ visibilityProperty: true }) ? main : stops[0]))?.focus()
-  }
+  if (!active) return initialStop(stops)?.focus()
 
   const candidates = stops.map(node => {
     // A scrollable list occupies its viewport even when its Tab stop has scrolled out.
