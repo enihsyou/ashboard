@@ -343,8 +343,12 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   delete extreme.pending
 
   const deferred = livePeriod ? undefined : pending
-  const reversal = deferred != null && reached((deferred.value - current) / (deferred.value - deferred.base), 0.5)
-  const label = reversal ? (high ? '冲高回落' : '探底回升') : breakoutLabel(period, high)
+  const retraced = deferred ? (deferred.value - current) / (deferred.value - deferred.base) : undefined
+  const reversal = retraced != null && reached(retraced, 0.5)
+  // Giving back the whole move, down to the level before the breakout, is a separate outcome.
+  const label = retraced != null && reached(retraced, 1) ? (high ? '新高回吐' : '破低拉回')
+    : reversal ? (high ? '冲高回落' : '探低回升')
+    : breakoutLabel(period, high)
   const format = (value: number) => rule.symbol === '*' ? (value / 1e8).toFixed(2) + ' 亿'
     : rule.symbol === 'up' || rule.symbol === 'down' ? value + ' 家' : String(value)
   const latest = isMarketIndicator(rule.symbol) ? '现值' : '现价'

@@ -469,7 +469,7 @@ test('continuous funding highs update the record without postponing the next ale
 test('intraday extremes are held until two trading minutes and reversals retrace at least half the move', () => {
   for (const [kind, sign, label, direction, reversalLabel, reversalDirection] of [
     ['newHigh', 1, '日内新高', 'up', '冲高回落', 'down'],
-    ['newLow', -1, '日内新低', 'down', '探底回升', 'up'],
+    ['newLow', -1, '日内新低', 'down', '探低回升', 'up'],
   ]) {
     for (const [swing, remaining, reversal] of [[0.4, 0.2, true], [0.4, 0.21, false], [2, 0.9, true], [2, 1.01, false]]) {
       const engine = new AlertEngine()
@@ -706,4 +706,40 @@ test('a multi-day extreme still speaks inside the quiet window', () => {
   assert.deepEqual(evaluate('09:31', 100), [])
   assert.deepEqual(evaluate('09:33', 103).map(n => [n.speech, !!n.quiet]), [['平安银行，5日新高！', false]])
 })
+
+test('a full retracement back to the starting point gets its own label on both sides', () => {
+  for (const [kind, sign, label, direction] of [
+    ['newHigh', 1, '新高回吐', 'down'],
+    ['newLow', -1, '破低拉回', 'up'],
+  ]) {
+    const engine = new AlertEngine()
+    const rules = [{ ...highRule, kind }]
+    const price = move => 100 + sign * move
+    const evaluate = (at, move) => engine.evaluate(rules, [stock], snapshot(at), [
+      { ...stock, price: price(move), points: [{ time: '10:00', price: price(-1) }],
+        feed: { status: 'live', as_of: iso(at) } },
+    ])
+    assert.deepEqual(evaluate(0, -1), [])
+    assert.equal(evaluate(120, 0)[0].speech, `平安银行，日内${sign > 0 ? '新高' : '新低'}！`)
+    assert.deepEqual(evaluate(150, 0.2), [])
+    assert.deepEqual(evaluate(180, 2), [])
+    // Exactly back at the starting point counts as a full retracement.
+    assert.deepEqual(evaluate(240, 0), [{ name: stock.name, stockSymbol: stock.symbol,
+      event: `${label}，${price(2)}，现价 ${price(0)}`, speech: `平安银行，${label}！`, direction }])
+    assert.deepEqual(evaluate(241, 1), [])
+    const next = new AlertEngine()
+    const again = (at, move) => next.evaluate(rules, [stock], snapshot(at), [
+      { ...stock, price: price(move), points: [{ time: '10:00', price: price(-1) }],
+        feed: { status: 'live', as_of: iso(at) } },
+    ])
+    assert.deepEqual(again(0, -1), [])
+    assert.equal(again(120, 0).length, 1)
+    assert.deepEqual(again(150, 0.2), [])
+    assert.deepEqual(again(180, 2), [])
+    assert.deepEqual(again(239, -1), [])
+    // Past the starting point stays in the same tier.
+    assert.deepEqual(again(240, -1).map(n => [n.speech, n.direction]), [[`平安银行，${label}！`, direction]])
+  }
+})
+
 
