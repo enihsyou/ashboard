@@ -38,10 +38,13 @@ function readEntries(key: string): AlertEntry[] {
   }
 }
 
-export function recordAlerts(previous: AlertEntry[], notices: (Notice & { id: number })[], at: number, status?: SpeechStatus) {
-  const entries = notices.map(({ id, name, stockSymbol, event, tag }) => ({
-    id: `${at}-${id}`, at, name, stockSymbol, ...(status && { status }), event: tag ? tag + '，' + event : event,
-  }))
+export function recordAlerts(previous: AlertEntry[], notices: (Notice & { id: number })[], at: number,
+  status?: SpeechStatus | ((notice: Notice & { id: number }) => SpeechStatus | undefined)) {
+  const entries = notices.map(notice => {
+    const { id, name, stockSymbol, event, tag } = notice
+    const reason = typeof status === 'function' ? status(notice) : status
+    return { id: `${at}-${id}`, at, name, stockSymbol, ...(reason && { status: reason }), event: tag ? tag + '，' + event : event }
+  })
   return saveHistory([...entries.reverse(), ...previous], at)
 }
 

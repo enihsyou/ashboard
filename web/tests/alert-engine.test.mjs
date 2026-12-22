@@ -679,3 +679,31 @@ test('only the index uses daily records while funding and breadth stay intraday'
     ['日内新高，58.00 亿', 'up'], ['日内新高，3260 家', 'up'], ['日内新高，2260 家', 'down'],
   ])
 })
+
+test('intraday extremes stay quiet for ten minutes after the open while the list keeps recording', () => {
+  const engine = new AlertEngine()
+  const anomalies = []
+  const evaluate = (time, price) => engine.evaluate([highRule], [stock], atTime(time), [
+    { ...stock, price, points: [{ time: '09:31', price: 100 }], feed: { status: 'live', as_of: `${date}T${time}:00+08:00` } },
+  ], undefined, [], undefined, anomalies)
+  assert.deepEqual(evaluate('09:31', 100), [])
+  assert.deepEqual(evaluate('09:33', 101).map(n => [n.speech, !!n.quiet]), [['平安银行，日内新高！', true]])
+  assert.deepEqual(evaluate('09:39', 102).map(n => [n.speech, !!n.quiet]), [['平安银行，日内新高！', true]])
+  assert.deepEqual(evaluate('09:41', 103).map(n => [n.speech, !!n.quiet]), [['平安银行，日内新高！', false]])
+  assert.deepEqual(anomalies.map(({ time, label, value }) => [time, label, value]), [
+    ['09:33:00', '当日新高', '101'],
+    ['09:39:00', '当日新高', '102'],
+    ['09:41:00', '当日新高', '103'],
+  ])
+})
+
+test('a multi-day extreme still speaks inside the quiet window', () => {
+  const engine = new AlertEngine()
+  const rules = [{ ...highRule, periods: [1, 5] }]
+  const evaluate = (time, price) => engine.evaluate(rules, [stock], atTime(time), [
+    { ...stock, price, points: [{ time: '09:31', price: 100 }], feed: { status: 'live', as_of: `${date}T${time}:00+08:00` } },
+  ], undefined, [], new Map([[stock.symbol, { 5: { high: 102, low: 98 } }]]))
+  assert.deepEqual(evaluate('09:31', 100), [])
+  assert.deepEqual(evaluate('09:33', 103).map(n => [n.speech, !!n.quiet]), [['平安银行，5日新高！', false]])
+})
+

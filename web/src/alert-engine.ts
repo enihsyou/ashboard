@@ -21,6 +21,8 @@ export type Rule = EtfRule | BaseRule & {
   kind: 'newHigh' | 'newLow' | 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
 }
 export const breakoutMinutes = 1
+// Intraday extremes pile up right after the open. Keep them on screen without speaking.
+export const quietMinutesAfterOpen = 10
 
 export function normalizeRules(rules: Rule[]) {
   for (const rule of rules) {
@@ -41,6 +43,7 @@ export type Notice = {
   event: string
   speech: string
   anomaly?: boolean
+  quiet?: boolean
   direction: Direction
 }
 
@@ -349,8 +352,10 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   // More declining stocks means weaker breadth.
   const up = high !== (rule.symbol === 'down')
   const direction = up !== reversal ? 'up' : 'down'
+  const quiet = period === 1 && elapsed < quietMinutesAfterOpen * minute
   return { at, notice: { name, stockSymbol, direction,
-    event: label + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + label) } }
+    event: label + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + label),
+    ...(quiet && { quiet }) } }
 }
 
 function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number,

@@ -80,3 +80,9 @@ test('muted and blocked notices keep distinct reasons after reload', () => {
   setSpeechStatus(rows, at + 1, index.id, '浏览器拦截')
   assert.deepEqual(readAlertHistory().map(row => row.status), ['浏览器拦截', '语音已关闭'])
 })
+
+test('a per-notice reason marks only the quiet alerts', () => {
+  const rows = recordAlerts([], [stock, { ...index, quiet: true }], at, notice => notice.quiet ? '开盘静默' : undefined)
+  assert.deepEqual(rows.map(row => row.status), ['开盘静默', undefined])
+})
+

@@ -40,12 +40,14 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     setToasts(items => [...items, ...incoming].slice(-toastLimit))
     const at = marketNow()
     if (record) {
-      latestHistory.current = recordAlerts(latestHistory.current, incoming, at, audible ? undefined : '语音已关闭')
+      latestHistory.current = recordAlerts(latestHistory.current, incoming, at,
+        notice => !audible ? '语音已关闭' : notice.quiet ? '开盘静默' : undefined)
       setAlertHistory(latestHistory.current)
     }
     if (!audible) return
     if (incoming.some(item => item.anomaly)) player.beginAnomalyBatch()
     for (const notice of incoming) {
+      if (notice.quiet) continue
       const key = record ? notice.episode ?? notice.stockSymbol ?? notice.name : `toast-${notice.id}`
       void player.play(notice.id, notice.speech, speed, key, {
         anomaly: notice.anomaly, retain: !record || !!notice.episode,
