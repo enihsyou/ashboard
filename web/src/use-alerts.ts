@@ -41,7 +41,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     const at = marketNow()
     if (record) {
       latestHistory.current = recordAlerts(latestHistory.current, incoming, at,
-        notice => !audible ? '语音已关闭' : notice.quiet ? '开盘静默' : undefined)
+        notice => !audible ? '语音已关闭' : notice.quiet)
       setAlertHistory(latestHistory.current)
     }
     if (!audible) return

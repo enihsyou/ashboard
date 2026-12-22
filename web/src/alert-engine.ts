@@ -35,6 +35,8 @@ export function normalizeRules(rules: Rule[]) {
   return rules
 }
 
+export type QuietReason = '开盘静默' | '幅度过小'
+
 export type Notice = {
   tag?: '回放' | '测试'
   episode?: string
@@ -43,7 +45,7 @@ export type Notice = {
   event: string
   speech: string
   anomaly?: boolean
-  quiet?: boolean
+  quiet?: QuietReason
   direction: Direction
 }
 
@@ -86,7 +88,7 @@ type Sample = RangePrices & { at: number; value: number }
 type State = {
   at?: number
   lastBar?: number
-  extreme?: { value: number; anchor: number; pending?: { base: number; value: number } }
+  extreme?: { value: number; anchor: number; reported: number; smallMuted?: boolean; pending?: { base: number; value: number } }
   quote?: Quote
   samples: Sample[]
   active?: Direction
@@ -252,6 +254,7 @@ type Observation = {
   quote?: Quote
   name: string
   stockSymbol?: string
+  total?: number
   ranges?: DailyRanges
 }
 
@@ -272,7 +275,18 @@ function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Q
 function breadthObservation(symbol: 'up' | 'down', breadth: MarketSnapshot['breadth']): Observation | undefined {
   const { feed, points } = breadth
   const current = breadth[symbol]
-  if (current != null) return { feed, points, current, name: symbol === 'up' ? '上涨家数' : '下跌家数' }
+  if (current == null) return
+  const total = (breadth.up ?? 0) + (breadth.down ?? 0) + (breadth.flat ?? 0)
+  return { feed, points, current, total, name: symbol === 'up' ? '上涨家数' : '下跌家数' }
+}
+
+function minBreakoutStep(rule: Rule, observation: Observation, base: number) {
+  if (rule.symbol === '*') return 3e8
+  if (rule.symbol === 'up' || rule.symbol === 'down') return (observation.total || Math.abs(base)) * 0.005
+  const ratio = rule.etfName || isEtfSymbol(rule.symbol) ? 0.002
+    : observation.stockSymbol ? 0.003
+    : 0.001
+  return Math.abs(base) * ratio
 }
 
 function evaluateBreakout(rule: Rule, state: State, observation: Observation, at: number, elapsed: number,
@@ -287,7 +301,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     const extreme = state.extreme
     if (extreme && sign * value <= sign * extreme.value) return
     if (!extreme || initial) {
-      state.extreme = { value, anchor: time }
+      state.extreme = { value, anchor: time, reported: value }
       return
     }
 
@@ -356,7 +370,14 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   // More declining stocks means weaker breadth.
   const up = high !== (rule.symbol === 'down')
   const direction = up !== reversal ? 'up' : 'down'
-  const quiet = period === 1 && elapsed < quietMinutesAfterOpen * minute
+  const openQuiet = period === 1 && elapsed < quietMinutesAfterOpen * minute
+  const smallStep = period === 1 && !reached(sign * (extreme.value - extreme.reported), minBreakoutStep(rule, observation, extreme.reported))
+  // Silence a single sub-step breakout, but speak if the next window is also sub-step.
+  const quiet: QuietReason | undefined = openQuiet ? '开盘静默'
+    : smallStep && !extreme.smallMuted ? '幅度过小'
+    : undefined
+  extreme.reported = extreme.value
+  extreme.smallMuted = quiet === '幅度过小'
   return { at, notice: { name, stockSymbol, direction,
     event: label + '，' + value, speech: shortSpeech(name, rule.symbol, '，' + label),
     ...(quiet && { quiet }) } }

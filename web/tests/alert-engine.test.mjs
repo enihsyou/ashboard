@@ -742,4 +742,60 @@ test('a full retracement back to the starting point gets its own label on both s
   }
 })
 
+test('sub-step intraday breakouts stay quiet once, then speak on a second consecutive small window', () => {
+  const engine = new AlertEngine()
+  const evaluate = (at, price) => engine.evaluate([highRule], [stock], snapshot(at), [
+    { ...stock, price, points: [{ time: '10:00', price: 10 }], feed: { status: 'live', as_of: iso(at) } },
+  ])
+  assert.deepEqual(evaluate(0, 10), [])
+  assert.deepEqual(evaluate(30, 10.01), [])
+  // 10.00 -> 10.01 -> 10.00 is below the 0.3% stock step (0.03), so it logs quietly.
+  assert.deepEqual(evaluate(120, 10).map(n => [n.event, n.quiet]), [['新高回吐，10.01，现价 10', '幅度过小']])
+  // A second consecutive sub-step window speaks and resets the mute streak.
+  assert.deepEqual(evaluate(240, 10.02).map(n => [n.event, n.quiet]), [['日内新高，10.02', undefined]])
+  assert.deepEqual(evaluate(360, 10.03).map(n => [n.event, n.quiet]), [['日内新高，10.03', '幅度过小']])
+  // Reaching the 0.3% step speaks immediately and clears the mute state.
+  assert.deepEqual(evaluate(480, 10.07).map(n => [n.event, n.quiet]), [['日内新高，10.07', undefined]])
+  assert.deepEqual(evaluate(600, 10.08).map(n => [n.event, n.quiet]), [['日内新高，10.08', '幅度过小']])
+})
 
+test('minimum intraday steps scale by target type and leave multi-day breakouts audible', () => {
+  const cases = [
+    // Stock: 0.3% of 100 = 0.30
+    ['stock', [highRule], [stock], (at, v) => [snapshot(at), [{ ...stock, price: v, points: [{ time: '10:00', price: 100 }], feed: { status: 'live', as_of: iso(at) } }]], 100, 100.29, 100.3],
+    // ETF: 0.2% of 4 = 0.008
+    ['etf', [{ ...highRule, symbol: 'sh510300', etfName: '沪深300ETF' }], [], (at, v) => [snapshot(at), [{ symbol: 'sh510300', price: v, points: [{ time: '10:00', price: 4 }], feed: { status: 'live', as_of: iso(at) } }]], 4, 4.007, 4.008],
+    // Index: 0.1% of 3000 = 3
+    ['index', [{ ...highRule, symbol: 'sh000001' }], [], (at, v) => [{ ...snapshot(at), indexes: [{ symbol: 'sh000001', name: '上证指数', price: v, points: [{ time: '10:00', price: 3000 }], feed: { status: 'live' } }] }, []], 3000, 3002.9, 3003],
+    // Funding: 3e8 (3 亿)
+    ['funding', [{ ...highRule, symbol: '*' }], [], (at, v) => [{ ...snapshot(at), funding: { feed: { status: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] } }, []], -4e8, -1.1e8, -1e8],
+    // Breadth: 0.5% of total (3000 + 2000 + 200 = 5200 -> 26 家)
+    ['breadth', [{ ...highRule, symbol: 'up' }], [], (at, v) => [{ ...snapshot(at), breadth: { up: v, down: 5000 - v, flat: 200, feed: { status: 'live', as_of: iso(at) }, points: [{ time: '10:00', up: 3000, down: 2000 }] } }, []], 3000, 3025, 3026],
+  ]
+  for (const [label, rules, watch, build, base, small, exact] of cases) {
+    const first = new AlertEngine()
+    first.evaluate(rules, watch, ...build(0, base))
+    assert.equal(first.evaluate(rules, watch, ...build(120, small))[0].quiet, '幅度过小', `${label} below step`)
+    const second = new AlertEngine()
+    second.evaluate(rules, watch, ...build(0, base))
+    assert.equal(second.evaluate(rules, watch, ...build(120, exact))[0].quiet, undefined, `${label} at step`)
+  }
+  // Open quiet takes precedence over small step and does not count toward the consecutive small-window rule.
+  const openEngine = new AlertEngine()
+  const evalOpen = (clock, price) => openEngine.evaluate([highRule], [stock], atTime(clock), [
+    { ...stock, price, points: [{ time: '09:31', price: 100 }], feed: { status: 'live', as_of: `${date}T${clock}:00+08:00` } },
+  ])
+  assert.deepEqual(evalOpen('09:31', 100), [])
+  assert.equal(evalOpen('09:39', 100.05)[0].quiet, '开盘静默')
+  assert.equal(evalOpen('09:41', 100.1)[0].quiet, '幅度过小')
+  assert.equal(evalOpen('09:43', 100.15)[0].quiet, undefined)
+  // A multi-day breakout is never muted for small step.
+  const multi = new AlertEngine()
+  const multiRules = [{ ...highRule, periods: [1, 5] }]
+  const daily = new Map([[stock.symbol, { 5: { high: 100.05 } }]])
+  const evalMulti = (at, price) => multi.evaluate(multiRules, [stock], snapshot(at), [
+    { ...stock, price, points: [{ time: '10:00', price: 100 }], feed: { status: 'live', as_of: iso(at) } },
+  ], undefined, [], daily)
+  assert.deepEqual(evalMulti(0, 100), [])
+  assert.deepEqual(evalMulti(120, 100.06).map(n => [n.speech, n.quiet]), [['平安银行，5日新高！', undefined]])
+})

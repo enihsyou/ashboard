@@ -82,7 +82,11 @@ test('muted and blocked notices keep distinct reasons after reload', () => {
 })
 
 test('a per-notice reason marks only the quiet alerts', () => {
-  const rows = recordAlerts([], [stock, { ...index, quiet: true }], at, notice => notice.quiet ? '开盘静默' : undefined)
-  assert.deepEqual(rows.map(row => row.status), ['开盘静默', undefined])
+  const rows = recordAlerts([], [
+    stock,
+    { ...index, quiet: '开盘静默' },
+    { ...index, id: 3, quiet: '幅度过小' },
+  ], at, notice => notice.quiet)
+  assert.deepEqual(rows.map(row => row.status), ['幅度过小', '开盘静默', undefined])
 })
 
