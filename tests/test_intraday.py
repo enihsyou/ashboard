@@ -15,6 +15,8 @@ from ashboard.models import (
     BreadthIntraday,
     BreadthPoint,
     Feed,
+    FlowValues,
+    Funding,
     MarketSnapshot,
     MarketUpdate,
     PriceIntraday,
@@ -215,3 +217,10 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(HTTPException) as exc:
             await api.intraday("sh000001", self.day, Response())
         self.assertEqual(exc.exception.status_code, 404)
+
+    def test_review_without_funding_close_is_not_cached_long_term(self):
+        self.assertFalse(intraday.complete(self.data))
+        with_funding = self.data.model_copy(
+            update={"funding": Funding(current=FlowValues(main_net=-100))}
+        )
+        self.assertTrue(intraday.complete(with_funding))

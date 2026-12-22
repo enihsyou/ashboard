@@ -71,10 +71,14 @@ def complete(snapshot: MarketSnapshot) -> bool:
     # Today's archive can still grow after the mainland session closes.
     if snapshot.trade_date == datetime.now(SHANGHAI).date().isoformat():
         return False
-    return bool(snapshot.indexes) and all(
-        quote.points and all(p.leading_value is not None for p in quote.points)
-        for quote in snapshot.indexes
-        if quote.symbol in INDEXES
+    return (
+        bool(snapshot.indexes)
+        and snapshot.funding.current is not None
+        and all(
+            quote.points and all(p.leading_value is not None for p in quote.points)
+            for quote in snapshot.indexes
+            if quote.symbol in INDEXES
+        )
     )
 
 
