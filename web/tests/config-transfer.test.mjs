@@ -12,6 +12,7 @@ test('configuration round-trips in readable JSON, including stock order and aler
     hiddenAnomalies: ['主力买入', '其他异动'],
     rules: [
       { ...rule, id: 'breadth', symbol: 'down', kind: 'newLow', threshold: 0, minutes: 1 },
+      { ...rule, id: 'breadthFlip', symbol: 'breadth', kind: 'flip', threshold: 0, minutes: 1 },
       { ...rule, id: 'fundHigh', symbol: 'sh510300', kind: 'newHigh', threshold: 0, minutes: 1, etfName: '沪深300ETF' },
       { ...rule, id: 'fund', symbol: 'sh510300', kind: 'above', threshold: 4.071, etfName: '沪深300ETF' },
       rule, { ...rule, id: '2', symbol: 'sh000001', kind: 'above', threshold: 3800 },
@@ -28,6 +29,7 @@ test('configuration round-trips in readable JSON, including stock order and aler
   assert.deepEqual(saved.watchlist, [stock.symbol, 'sz000001', 'sh510300'])
   assert.deepEqual(saved.rules, [
     { kind: 'newLow', symbol: 'down' },
+    { kind: 'flip', symbol: 'breadth' },
     { kind: 'newHigh', symbol: 'sh510300' },
     { kind: 'above', symbol: 'sh510300', threshold: 4.071 },
     { kind: 'rise', symbol: stock.symbol, threshold: 2, minutes: 5 },
@@ -39,7 +41,7 @@ test('configuration round-trips in readable JSON, including stock order and aler
   const parsed = parseConfig(text)
   t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? {} : [stock]))
   const restored = await resolveConfig(parsed)
-  assert.equal(restored.rules[5].symbol, '*')
+  assert.equal(restored.rules[6].symbol, '*')
   assert.equal(serializeConfig(restored), text)
 })
 
@@ -116,6 +118,7 @@ test('invalid documents and malformed modules reject the whole import', () => {
   for (const change of [
     { kind: 'unknown' }, { threshold: 0 }, { minutes: 61 }, { minutes: 2.5 }, { enabled: 1 },
     { symbol: '*' }, { kind: 'flow' }, { symbol: 'sh999999' },
+    { kind: 'flip', symbol: 'up' }, { kind: 'newHigh', symbol: 'breadth' },
   ]) assert.throws(() => parseConfig(JSON.stringify({ version: 2, rules: [{ ...rule, ...change }] })), /报警规则/)
 })
 
@@ -123,7 +126,9 @@ test('volume, anomaly and breakout rules require unique symbols per kind', () =>
   const etf = { id: '3', kind: 'etf', symbol: 'sh510300', threshold: 1, minutes: 5, multiplier: 2 }
   const rules = [rule, { ...rule, id: '2', kind: 'fall' }, etf]
   const high = { ...rule, kind: 'newHigh', periods: [5, 10] }
+  const flip = { ...rule, kind: 'flip', symbol: 'breadth' }
   assert.throws(() => parseConfig(serializeConfig({ rules: [high, high] })), /突破报警规则重复/)
+  assert.throws(() => parseConfig(serializeConfig({ rules: [flip, flip] })), /翻红翻绿报警规则重复/)
   assert.deepEqual(parseConfig(serializeConfig({ rules })).rules.map(item => item.kind), ['rise', 'fall', 'etf'])
   assert.throws(() => parseConfig(serializeConfig({ rules: [...rules, { ...etf, id: '4' }] })), /ETF 的放量规则重复/)
 })

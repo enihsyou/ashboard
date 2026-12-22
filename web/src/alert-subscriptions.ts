@@ -1,4 +1,4 @@
-import { isMarketIndicator } from './breakout.ts'
+import { isBreadthTarget, isMarketIndicator } from './breakout.ts'
 import { needsHistory, type Rule } from './alert-engine.ts'
 import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
 
@@ -10,7 +10,7 @@ export function rulesAfterRemoval(rules: Rule[], target: WatchStock, deleteRules
 }
 
 export function needsDaily(rule: Rule) {
-  return !isMarketIndicator(rule.symbol) && rule.periods?.some(period => period > 1)
+  return !isMarketIndicator(rule.symbol) && rule.symbol !== 'breadth' && rule.periods?.some(period => period > 1)
 }
 
 export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
@@ -25,7 +25,7 @@ export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
   for (const rule of active) {
     if (rule.kind === 'anomaly') continue
     if (needsDaily(rule)) daily.add(rule.symbol)
-    if (rule.symbol === 'up' || rule.symbol === 'down') continue
+    if (isBreadthTarget(rule.symbol)) continue
     if (rule.symbol === '*') funding = true
     else if (!rule.stockName && !rule.etfName && !watched.has(rule.symbol)) indexes = true
     else {

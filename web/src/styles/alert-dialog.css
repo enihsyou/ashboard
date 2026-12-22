@@ -401,7 +401,7 @@
   text-align: center;
 }
 .alert-batch :is(th, td) { padding: 0; vertical-align: middle; text-align: center; }
-.alert-batch th:not(:first-child) { width: 15%; min-width: 44px; }
+.alert-batch th:not(:first-child) { width: 13%; min-width: 44px; }
 .alert-batch thead { background: var(--surface); position: sticky; top: 57px; }
 .alert-batch label { display: flex; align-items: center; justify-content: center; cursor: pointer; }
 .alert-batch thead label { flex-direction: column; gap: 6px; padding-block: 6px 10px; }
@@ -409,9 +409,11 @@
 .alert-batch .batch-group th { height: 40px; text-align: left; padding-inline: 8px; }
 .alert-batch th[scope='row'] { font-weight: 400; text-align: left; overflow-wrap: anywhere; padding-inline: 8px; }
 .alert-batch tbody tr:not(.batch-group) label { min-height: 36px; flex-direction: column; gap: 3px; }
+.alert-batch td[rowspan] label { min-height: 72px; height: 100%; }
 .alert-batch td small { font-size: 11px; word-break: keep-all; text-wrap: balance; }
 .alert-batch td input:not(.app-switch) { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
 @media (max-width: 440px) {
   .alert-batch thead { top: 53px; }
   .alert-batch tbody tr:not(.batch-group) label { min-height: 42px; }
+  .alert-batch td[rowspan] label { min-height: 84px; }
 }

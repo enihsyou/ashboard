@@ -13,14 +13,14 @@ export const breakoutColumns = [
   { kind: 'newHigh', label: '新高' },
   { kind: 'newLow', label: '新低' },
 ] as const
-export const columns = [...breakoutColumns, { kind: 'anomaly', label: '异动' }, { kind: 'custom', label: '自定义' }] as const
+export const columns = [...breakoutColumns, { kind: 'flip', label: '翻红翻绿' }, { kind: 'anomaly', label: '异动' }, { kind: 'custom', label: '自定义' }] as const
 type Kind = typeof columns[number]['kind']
 type Target = { symbol: string; etfName?: string }
-export type Cell = Target & { kind: Kind; checked: boolean; partial: boolean; periods?: Period[] }
+export type Cell = Target & { kind: Kind; checked: boolean; partial: boolean; periods?: Period[]; rowSpan?: number; label?: string }
 
 function columnFor({ kind }: Rule) {
   if (kind === 'etf') return
-  if (kind === 'newHigh' || kind === 'newLow' || kind === 'anomaly') return kind
+  if (kind === 'newHigh' || kind === 'newLow' || kind === 'flip' || kind === 'anomaly') return kind
   return 'custom'
 }
 
@@ -38,6 +38,15 @@ export function batchGroups(watchlist: WatchStock[], rules: Rule[], anomalies: b
       const cells: Cell[] = []
       for (const { kind } of columns) {
         if (kind === 'anomaly' && (title !== '个股' || !anomalies)) continue
+        if (kind === 'flip' && symbol === 'down') continue
+        if (kind === 'flip' && symbol === 'up') {
+          const items = rules.filter(rule => rule.symbol === 'breadth' && rule.kind === 'flip')
+          cells.push({
+            symbol: 'breadth', kind, checked: items.length > 0 && items.every(rule => rule.enabled),
+            partial: false, rowSpan: 2, label: '涨跌家数',
+          })
+          continue
+        }
         const items = saved.filter(rule => columnFor(rule) === kind)
         if (kind === 'custom' && !items.length) continue
         const checked = items.length ? items.every(rule => rule.enabled) : kind === 'anomaly'
@@ -61,7 +70,7 @@ export function setAlerts(rules: Rule[], targets: (Target & { kind: Kind })[], e
     }
     if (kind !== 'custom') changes.delete(key)
     if (kind === 'anomaly' && enabled && !rule.excludedTypes?.length) continue
-    if (!enabled && !rule.periods && (kind === 'newHigh' || kind === 'newLow')) continue
+    if (!enabled && (kind === 'flip' || (!rule.periods && (kind === 'newHigh' || kind === 'newLow')))) continue
     next.push(rule.enabled === enabled ? rule : { ...rule, enabled })
   }
   for (const { symbol, etfName, kind } of changes.values()) {

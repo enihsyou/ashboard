@@ -31,10 +31,33 @@ test('batch and single toggles share the same saved state and respect group boun
   assert.deepEqual(groups.map(group => group.title), ['大盘', '指数', '个股', 'ETF'])
   const fundCells = groups.at(-1).rows[0].cells
   const rules = setAlerts([], fundCells, true)
-  assert.deepEqual(rules.map(rule => rule.kind), ['newHigh', 'newLow'])
-  const changed = setAlerts(rules, [{ symbol: fund.symbol, kind: 'newLow' }], false)
+  assert.deepEqual(rules.map(rule => rule.kind), ['newHigh', 'newLow', 'flip'])
+  const changed = setAlerts(rules, [{ symbol: fund.symbol, kind: 'newLow' }, { symbol: fund.symbol, kind: 'flip' }], false)
   assert.deepEqual(cells(changed).filter(cell => cell.checked && cell.kind !== 'anomaly').map(cell => cell.symbol), [fund.symbol])
   assert.deepEqual(batchGroups([], [], true).map(group => group.title), ['大盘', '指数'])
+})
+
+test('flip column merges market breadth across up and down rows and round-trips cleanly', async t => {
+  const groups = batchGroups(watch, [], true)
+  const market = groups[0].rows
+  const upFlip = market[1].cells.find(cell => cell.kind === 'flip')
+  assert.deepEqual(upFlip, { symbol: 'breadth', kind: 'flip', checked: false, partial: false, rowSpan: 2, label: '涨跌家数' })
+  assert.equal(market[2].cells.find(cell => cell.kind === 'flip'), undefined)
+  const flips = cells([]).filter(cell => cell.kind === 'flip')
+  // Market (* + breadth) + 4 indexes + 1 stock + 1 ETF = 8 flip targets.
+  assert.equal(flips.length, 8)
+  const rules = setAlerts([], flips, true)
+  assert.equal(rules.length, 8)
+  assert.equal(rules.find(rule => rule.symbol === 'breadth').kind, 'flip')
+  const plan = alertSubscriptions(rules, watch)
+  assert.equal(plan.funding, true)
+  assert.equal(plan.indexes, true)
+  assert.deepEqual(plan.symbols, [fund.symbol, stock.symbol])
+  assert.equal(plan.history.size, 0)
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? { [fund.symbol]: fund.name } : [stock]))
+  const restored = await resolveConfig(parseConfig(serializeConfig({ rules })))
+  assert.equal(serializeConfig(restored), serializeConfig({ rules }))
+  assert.deepEqual(setAlerts(rules, flips, false), [])
 })
 
 test('custom toggles preserve thresholds, detached rules and ETF volume settings', () => {

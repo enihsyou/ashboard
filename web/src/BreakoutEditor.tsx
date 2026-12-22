@@ -1,5 +1,5 @@
 import { useMemo, useState, type PointerEvent } from 'react'
-import { breakoutColumns, togglePeriod } from './alert-batch'
+import { breakoutColumns, setAlerts, togglePeriod } from './alert-batch'
 import type { Rule } from './alert-engine'
 import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
 import { timePositions } from './charts/geometry'
@@ -12,6 +12,8 @@ import './styles/breakout.css'
 
 type Props = {
   symbol: string
+  flipSymbol?: string
+  flipLevel?: number
   unit?: string
   etfName?: string
   date?: string | null
@@ -24,7 +26,23 @@ type Props = {
   onChange: (rules: Rule[]) => void
 }
 
-export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
+function flipPreview(symbol: string, current: number, preview: number, level: number) {
+  if (symbol === '*') {
+    if (preview > level && current <= level) return { label: '转正', color: 'var(--up)' }
+    if (preview < level && current >= level) return { label: '转负', color: 'var(--down)' }
+    return
+  }
+  if (symbol === 'up' || symbol === 'down') {
+    const up = symbol === 'up'
+    if (preview > level && current <= level) return { label: up ? '上涨家数反超' : '下跌家数反超', color: up ? 'var(--up)' : 'var(--down)' }
+    if (preview < level && current >= level) return { label: up ? '下跌家数反超' : '上涨家数反超', color: up ? 'var(--down)' : 'var(--up)' }
+    return
+  }
+  if (preview > level && current <= level) return { label: '翻红', color: 'var(--up)' }
+  if (preview < level && current >= level) return { label: '翻绿', color: 'var(--down)' }
+}
+
+export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = '元', etfName, date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
   const { data, retry } = useResource(intraday ? undefined : symbol, readCandles)
   const [cursorPrice, setCursorPrice] = useState<number>()
   const market = !!intraday
@@ -72,15 +90,20 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
     const record = high ? today?.high : today?.low
     return { kind, label, selected, high, record, color: high !== (symbol === 'down') ? 'var(--up)' : 'var(--down)' }
   })
+  const flipChecked = !!rules.find(rule => rule.symbol === flipSymbol && rule.kind === 'flip')?.enabled
   const preview = cursorPrice ?? current
   const base = market ? undefined : previousClose ?? candles.at(-2)?.close
-  const lines: BreakoutLines = new Map()
+  const flipRef = market ? flipLevel : base
+  const breakoutLines = new Map<number, Omit<BreakoutLine, 'price'>>()
   const direction = tracks.find(track => preview != null && track.record != null &&
     (track.high ? preview > track.record : preview < track.record))
   const hit = preview != null && direction?.record != null &&
     winningPeriod(direction.selected, direction.high, preview, direction.record, ranges)
-  const event = hit && direction ? breakoutLabel(hit, direction.high) : '暂无提醒'
-  const color = hit && direction ? direction.color : 'var(--muted)'
+  const flipHit = flipChecked && preview != null && current != null && flipRef != null
+    ? flipPreview(symbol, current, preview, flipRef) : undefined
+  const events = [hit && direction ? breakoutLabel(hit, direction.high) : undefined, flipHit?.label].filter(Boolean)
+  const event = events.length ? events.join(' · ') : '暂无提醒'
+  const color = hit && direction ? direction.color : flipHit ? flipHit.color : 'var(--muted)'
   const choices = market ? [1] as const : periods
   const controls = tracks.map(track => {
     const { kind, label, high, record, selected } = track
@@ -90,7 +113,7 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
         const level = record == null ? undefined : breakoutLevel(high, period, record, ranges)
         const checked = selected.includes(period)
         // Longer periods replace coincident lines, just as they replace shorter alerts.
-        if (checked && level != null) lines.set(level, {
+        if (checked && level != null) breakoutLines.set(level, {
           label: periodLabel(period) + (high ? '高' : '低'), color: track.color,
           origin: values ? values.indexOf(level) : breakoutOrigin(candles, period, high, level),
         })
@@ -101,6 +124,22 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
       })}
     </div>
   })
+  const lines: BreakoutLine[] = [...breakoutLines].map(([price, line]) => ({ ...line, price }))
+  if (flipChecked && flipRef != null) {
+    lines.push({
+      price: flipRef,
+      label: symbol === '*' ? '零轴' : symbol === 'up' || symbol === 'down' ? '反超' : '昨收',
+      color: 'var(--accent)',
+      origin: market ? 0 : Math.max(0, candles.length - 2),
+    })
+  }
+  const flipControl = <div className={`breakout-options${market ? '' : ' breakout-flip'}`} style={{ color: 'var(--accent)' }}>
+    <button aria-pressed={flipChecked} aria-label="翻红翻绿"
+      onClick={() => onChange(setAlerts(rules, [{ symbol: flipSymbol, etfName, kind: 'flip' }], !flipChecked))}>
+      <i aria-hidden="true" /><span>翻红翻绿</span>
+      {flipRef != null && <>{market ? '' : '昨收 '}{format(flipRef)}</>}
+    </button>
+  </div>
   return <div className="alert-editor breakout-editor">
     {today && current != null && preview != null ? <div className="alert-plot breakout-plot">
       <div className="breakout-caption"><strong>{market ? '今日分时' : '日 K'}</strong><small>{today.date}</small>
@@ -109,9 +148,10 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
     </div> : <div role="status">
       {market ? '暂无分时数据' : data === undefined ? '加载中…' : <>日 K 暂不可用 <button onClick={retry}>重试</button></>}
     </div>}
-    {market ? <div className="breakout-intraday">{controls}</div> : <>
+    {market ? <div className="breakout-intraday">{controls}{flipControl}</div> : <>
       <div className="breakout-options"><span />{periods.map(period => <small key={period}>{periodLabel(period)}</small>)}</div>
       {controls}
+      {flipControl}
     </>}
     {preview != null && <div className="alert-plot-results breakout-notice">
       <strong>提醒预览 ·</strong>
@@ -121,11 +161,11 @@ export function BreakoutEditor({ symbol, unit = '元', etfName, date, price, pre
   </div>
 }
 
-type BreakoutLines = Map<number, { label: string; color: string; origin: number }>
+type BreakoutLine = { price: number; label: string; color: string; origin: number }
 
 function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes }: {
   candles: StockCandle[]
-  lines: BreakoutLines
+  lines: BreakoutLine[]
   decimals: number
   cursorPrice?: number
   current: number
@@ -137,8 +177,9 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
   const priceHeight = minutes ? 212 : 182
   const format = (price: number) => (price / factor).toFixed(decimals)
   const values = minutes ? minutes.map(point => point.value) : candles.flatMap(row => [row.high, row.low])
-  const low = Math.min(current, ...values)
-  const high = Math.max(current, ...values)
+  const targets = lines.map(line => line.price)
+  const low = Math.min(current, ...values, ...targets)
+  const high = Math.max(current, ...values, ...targets)
   const left = 9 + 7 * Math.max(format(high).length, format(low).length)
   const right = width - left - 50
   const positions = minutes && timePositions(minutes, 'mainland')
@@ -152,7 +193,7 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
     const offset = event.clientY - event.currentTarget.getBoundingClientRect().top
     if (offset >= 0 && offset <= priceHeight) setCursorPrice(Number(scale.price(offset)) * factor)
   }
-  const marks = [...lines].map(([price, line]) => ({ ...line, price, cy: y(price) }))
+  const marks = lines.map(line => ({ ...line, cy: y(line.price) }))
   marks.sort((a, b) => b.price - a.price)
   // Fan out labels near equal prices without moving their actual trigger lines.
   let edge = -10

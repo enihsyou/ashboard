@@ -18,7 +18,7 @@ type BaseRule = {
 export type EtfRule = BaseRule & { kind: 'etf'; enabled?: never; name: string; multiplier: number }
 export type Rule = EtfRule | BaseRule & {
   enabled: boolean
-  kind: 'newHigh' | 'newLow' | 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
+  kind: 'newHigh' | 'newLow' | 'flip' | 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
 }
 export const breakoutMinutes = 1
 // Intraday extremes pile up right after the open. Keep them on screen without speaking.
@@ -29,9 +29,9 @@ export const intradayMergeThreshold = 5
 export function normalizeRules(rules: Rule[]) {
   for (const rule of rules) {
     if (rule.kind === 'etf') delete rule.enabled
-    if (breakout(rule)) {
+    if (breakout(rule) || rule.kind === 'flip') {
       rule.minutes = breakoutMinutes
-      if (isMarketIndicator(rule.symbol)) delete rule.periods
+      if (rule.kind === 'flip' || isMarketIndicator(rule.symbol)) delete rule.periods
     }
   }
   return rules
@@ -107,6 +107,7 @@ type State = {
   at?: number
   lastBar?: number
   extreme?: { value: number; anchor: number; reported: number; smallMuted?: boolean; pending?: { base: number; value: number } }
+  flip?: { side: Direction; reportedAt?: number }
   ready?: ReadyBreakout
   quote?: Quote
   samples: Sample[]
@@ -274,6 +275,7 @@ type Observation = {
   name: string
   stockSymbol?: string
   total?: number
+  breadth?: { up: number; down: number }
   ranges?: DailyRanges
 }
 
@@ -285,6 +287,7 @@ function fundingObservation({ current, feed, points }: MarketSnapshot['funding']
 function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points']): Observation | undefined {
   if (quote?.price == null || (stock != null && !quote.feed.as_of)) return
   if ((rule.kind === 'gain' || rule.kind === 'loss') && quote.change_pct == null) return
+  if (rule.kind === 'flip' && quote.previous_close == null && quote.change_pct == null) return
   return {
     feed: quote.feed, current: quote.price, points: history ?? quote.points, quote,
     name: stock ?? quote.name ?? rule.symbol, stockSymbol: stock == null ? undefined : rule.symbol,
@@ -297,6 +300,12 @@ function breadthObservation(symbol: 'up' | 'down', breadth: MarketSnapshot['brea
   if (current == null) return
   const total = (breadth.up ?? 0) + (breadth.down ?? 0) + (breadth.flat ?? 0)
   return { feed, points, current, total, name: symbol === 'up' ? '上涨家数' : '下跌家数' }
+}
+
+function breadthFlipObservation(breadth: MarketSnapshot['breadth']): Observation | undefined {
+  const { feed, points, up, down } = breadth
+  if (up == null || down == null) return
+  return { feed, points, current: up - down, breadth: { up, down }, name: '涨跌家数' }
 }
 
 function minBreakoutStep(rule: Rule, observation: Observation, base: number) {
@@ -423,6 +432,46 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   return { at, notice }
 }
 
+function evaluateFlip(rule: Rule, state: State, observation: Observation, at: number, elapsed: number): TimedNotice | undefined {
+  const signed = rule.symbol === '*' || rule.symbol === 'breadth' ? observation.current
+    : observation.quote?.previous_close != null ? observation.current - observation.quote.previous_close
+    : observation.quote?.change_pct
+  if (signed == null) return
+  state.at = at
+  // Flat ticks (zero) keep the last known red/green side without triggering a flip.
+  if (Math.abs(signed) < 1e-9) return
+  const side: Direction = signed > 0 ? 'up' : 'down'
+  if (!state.flip) {
+    state.flip = { side }
+    return
+  }
+  if (state.flip.side === side) return
+  // Keep the previously reported side during cooldown so brief bounces across zero stay silent.
+  if (state.flip.reportedAt != null && elapsed - state.flip.reportedAt < minute) return
+  state.flip = { side, reportedAt: elapsed }
+  const up = side === 'up'
+  const { name, stockSymbol } = observation
+  if (rule.symbol === '*') {
+    const label = up ? '转正' : '转负'
+    return { at, notice: {
+      name, direction: side, event: `${label}，${(observation.current / 1e8).toFixed(2)} 亿`,
+      speech: `主力净流入${label}！`,
+    } }
+  }
+  if (rule.symbol === 'breadth') {
+    const label = up ? '上涨家数反超' : '下跌家数反超'
+    return { at, notice: {
+      name, direction: side, event: `${label}，涨 ${observation.breadth!.up} 跌 ${observation.breadth!.down}`,
+      speech: `${label}！`,
+    } }
+  }
+  const label = up ? '翻红' : '翻绿'
+  return { at, notice: {
+    name, stockSymbol, direction: side, event: `${label}，${observation.current}`,
+    speech: shortSpeech(name, rule.symbol, '，' + label),
+  } }
+}
+
 function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number,
   anomalies?: Anomaly[], pace = false): TimedNotice | undefined {
   const { feed, quote, current, points, stockSymbol, name } = observation
@@ -441,6 +490,7 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
     return event
   }
   state.quote = quote
+  if (rule.kind === 'flip') return evaluateFlip(rule, state, observation, at, elapsed)
   const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
   // An index chart can arrive after the quote with the same timestamp.
   const stock = stockSymbol != null
@@ -493,6 +543,8 @@ export class AlertEngine {
       next.set(key, state)
       const observation = rule.kind === 'flow' || rule.symbol === '*'
         ? fundingObservation(snapshot.funding)
+        : rule.symbol === 'breadth'
+        ? breadthFlipObservation(snapshot.breadth)
         : rule.symbol === 'up' || rule.symbol === 'down'
         ? breadthObservation(rule.symbol, snapshot.breadth)
         : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol))
@@ -590,7 +642,7 @@ export class AlertEngine {
   private resetSession({ trade_date: date, phase }: MarketSnapshot, rules: Rule[]) {
     // Rolling windows and daily extremes span the lunch break.
     if (date && date === this.date && phase === 'break') {
-      const keep = new Set(rules.filter(rule => rolling(rule) || breakout(rule)).map(rule => JSON.stringify(rule)))
+      const keep = new Set(rules.filter(rule => rolling(rule) || breakout(rule) || rule.kind === 'flip').map(rule => JSON.stringify(rule)))
       for (const [key, state] of this.states) {
         if (!keep.has(key)) this.states.delete(key)
         else delete state.ready

@@ -64,7 +64,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
     {!source.etfName && <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => select(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>新高新低</button>
+      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>新高与翻红</button>
     </div>}
     {group === 'breakout' ? symbol === '*'
       ? <MarketBreakout {...source} onChange={onChange} />
@@ -192,12 +192,14 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
 function MarketBreakout({ breadth, fundingTime, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
   const [target, setTarget] = useState<'*' | 'up' | 'down'>('*')
   const funding = target === '*'
+  const flipLevel = funding ? 0 : (target === 'up' ? breadth?.down : breadth?.up) ?? undefined
   return <>
     <div className="alert-types">
       {marketTargets.map(({ symbol, name }) => <button key={symbol} aria-pressed={target === symbol}
         onClick={() => setTarget(symbol)}>{name}</button>)}
     </div>
-    <BreakoutEditor {...props} key={target} symbol={target} unit={funding ? '亿' : '家'}
+    <BreakoutEditor {...props} key={target} symbol={target} flipSymbol={funding ? '*' : 'breadth'} flipLevel={flipLevel}
+      unit={funding ? '亿' : '家'}
       price={funding ? price : breadth?.[target] ?? undefined}
       asOf={funding ? fundingTime : breadth?.feed.as_of}
       intraday={funding ? points : breadth?.points.map(point => ({ time: point.time, value: point[target] })) ?? []} />

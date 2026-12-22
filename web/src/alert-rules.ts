@@ -1,6 +1,6 @@
 import type { Rule } from './alert-engine'
 
-export type Kind = Exclude<Rule['kind'], 'newHigh' | 'newLow' | 'move' | 'anomaly' | 'etf'>
+export type Kind = Exclude<Rule['kind'], 'newHigh' | 'newLow' | 'flip' | 'move' | 'anomaly' | 'etf'>
 export type ThresholdRule = Rule & { kind: Kind }
 export type Group = {
   id: 'price' | 'daily' | 'speed' | 'flow'

@@ -903,3 +903,72 @@ test('higher-priority anomalies and macro breakouts go ahead of waiting stocks, 
   assert.equal(flushed.length, 5)
   assert.ok(flushed.every(n => !n.quiet))
 })
+
+test('flip alerts trigger immediately across zero without open silence, ignore flat ticks, debounce bounces and survive lunch', () => {
+  const engine = new AlertEngine()
+  const rules = [
+    { ...highRule, id: 'stock-flip', kind: 'flip', symbol: stock.symbol },
+    { ...highRule, id: 'index-flip', kind: 'flip', symbol: 'sh000001' },
+  ]
+  const atTime = clock => Date.parse(`${date}T${clock}+08:00`)
+  const snap = (clock, indexPrice, phase = 'open') => ({
+    generated_at: new Date(atTime(clock)).toISOString(), trade_date: date, phase,
+    indexes: [{ symbol: 'sh000001', name: '上证指数', price: indexPrice, previous_close: 3000, points: [], feed: { status: 'live' } }],
+    stock_quotes: {}, anomalies: { trade_date: date, items: [], feed: { status: 'live' } },
+  })
+  const quote = (clock, price) => [{
+    symbol: stock.symbol, name: stock.name, price, previous_close: 10, points: [],
+    feed: { status: 'live', as_of: new Date(atTime(clock)).toISOString() },
+  }]
+  // Flat open does not establish a side; first non-zero tick sets the baseline without firing.
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:05', 3000), quote('09:30:05', 10)), [])
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:10', 3005), quote('09:30:10', 10.05)), [])
+  // Crossing below previous close within the first 10 minutes speaks immediately (no open silence).
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:00', 2999), quote('09:31:00', 9.99)), [
+    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '翻绿，9.99', speech: '平安银行，翻绿！' },
+    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '翻绿，2999', speech: '上证指数，翻绿！' },
+  ])
+  // Flat tick and brief bounce across zero within 1 minute stay silent when returning to green.
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:15', 3000), quote('09:31:15', 10)), [])
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:20', 3001), quote('09:31:20', 10.01)), [])
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:30', 2998), quote('09:31:30', 9.98)), [])
+  // Holding across zero until cooldown expires triggers flip back to red.
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:50', 3002), quote('09:31:50', 10.02)), [])
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('09:32:00', 3003), quote('09:32:00', 10.03)), [
+    { name: '平安银行', stockSymbol: stock.symbol, direction: 'up', event: '翻红，10.03', speech: '平安银行，翻红！' },
+    { name: '上证指数', stockSymbol: undefined, direction: 'up', event: '翻红，3003', speech: '上证指数，翻红！' },
+  ])
+  // State survives lunch break so an afternoon gap below previous close flips immediately.
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('11:35:00', 3003, 'break'), quote('11:35:00', 10.03)), [])
+  assert.deepEqual(engine.evaluate(rules, [stock], snap('13:00:05', 2995), quote('13:00:05', 9.95)), [
+    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '翻绿，9.95', speech: '平安银行，翻绿！' },
+    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '翻绿，2995', speech: '上证指数，翻绿！' },
+  ])
+})
+
+test('market funding and breadth flip alerts announce net inflow sign changes and breadth crossovers', () => {
+  const engine = new AlertEngine()
+  const rules = [
+    { ...highRule, id: 'funding-flip', kind: 'flip', symbol: '*' },
+    { ...highRule, id: 'breadth-flip', kind: 'flip', symbol: 'breadth' },
+  ]
+  const evaluate = (seconds, mainNet, up, down) => engine.evaluate(rules, [], {
+    ...snapshot(seconds),
+    funding: { current: { main_net: mainNet }, points: [], feed: { status: 'live', as_of: iso(seconds) } },
+    breadth: { up, down, flat: 100, points: [], feed: { status: 'live', as_of: iso(seconds) } },
+  }, [])
+  // Seed negative funding and down-leading breadth.
+  assert.deepEqual(evaluate(0, -5e8, 2200, 2800), [])
+  // Tie in breadth and zero funding keep prior state.
+  assert.deepEqual(evaluate(10, 0, 2500, 2500), [])
+  // Funding turns positive and advancing stocks overtake declining stocks.
+  assert.deepEqual(evaluate(20, 1.25e8, 2620, 2480), [
+    { name: '主力净流入', direction: 'up', event: '转正，1.25 亿', speech: '主力净流入转正！' },
+    { name: '涨跌家数', direction: 'up', event: '上涨家数反超，涨 2620 跌 2480', speech: '上涨家数反超！' },
+  ])
+  // After 1 minute, reversing back announces negative inflow and declining stocks overtaking.
+  assert.deepEqual(evaluate(80, -0.8e8, 2400, 2700), [
+    { name: '主力净流入', direction: 'down', event: '转负，-0.80 亿', speech: '主力净流入转负！' },
+    { name: '涨跌家数', direction: 'down', event: '下跌家数反超，涨 2400 跌 2700', speech: '下跌家数反超！' },
+  ])
+})

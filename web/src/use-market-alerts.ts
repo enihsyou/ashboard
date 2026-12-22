@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { AlertEngine, needsHistory, type Notice, type Rule } from './alert-engine'
-import { dailyRanges, type DailyRanges } from './breakout'
+import { dailyRanges, isBreadthTarget, type DailyRanges } from './breakout'
 import { alertSubscriptions, needsDaily } from './alert-subscriptions'
 import type { Anomaly, MarketSnapshot, Quote } from './contract'
 import { measureWork } from './performance-sample'
@@ -110,7 +110,7 @@ export function useMarketAlerts(snapshot: MarketSnapshot | undefined, connected:
   }, [symbols, day])
   // Only the feeds used by active rules should wake the engine.
   const indexes = plan.indexes ? snapshot?.indexes : undefined
-  const breadth = plan.rules.some(rule => rule.symbol === 'up' || rule.symbol === 'down') ? snapshot?.breadth : undefined
+  const breadth = plan.rules.some(rule => isBreadthTarget(rule.symbol)) ? snapshot?.breadth : undefined
   const funding = plan.funding ? snapshot?.funding : undefined
   // Keep the latest anomaly page as a baseline even before the first stock is added.
   const anomalies = snapshot?.anomalies

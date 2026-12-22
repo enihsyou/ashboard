@@ -11,6 +11,10 @@ export function isMarketIndicator(symbol: string) {
   return symbol === '*' || symbol === 'up' || symbol === 'down'
 }
 
+export function isBreadthTarget(symbol: string) {
+  return symbol === 'up' || symbol === 'down' || symbol === 'breadth'
+}
+
 export function periodLabel(period: Period) {
   return period === 1 ? '日内' : period + '日'
 }

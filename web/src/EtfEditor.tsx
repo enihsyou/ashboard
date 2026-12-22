@@ -69,7 +69,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
     <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => setGroup(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>新高新低</button>
+      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>新高与翻红</button>
       <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
     </div>
     <div className="alert-target etf-picker">
@@ -119,7 +119,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
           {!selected && <option value="">请搜索并选择 ETF</option>}
           {selected && !targets.has(selected.symbol) && <option value={selected.symbol}>{selected.name} {selected.symbol.slice(2)}</option>}
           {[...targets.values()].map(({ symbol, name }) => <option key={symbol} value={symbol}>
-            {name} {symbol.slice(2)} ({rules.filter(r => r.symbol === symbol && (group === 'breakout' ? r.kind === 'newHigh' || r.kind === 'newLow' : group.kinds.some(k => k === r.kind))).length})
+            {name} {symbol.slice(2)} ({rules.filter(r => r.symbol === symbol && (group === 'breakout' ? r.kind === 'newHigh' || r.kind === 'newLow' || r.kind === 'flip' : group.kinds.some(k => k === r.kind))).length})
           </option>)}
         </select>
       </div>
