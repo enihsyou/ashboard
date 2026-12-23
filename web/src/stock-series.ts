@@ -250,11 +250,14 @@ class StockSeries {
   }
 
   private setChart(chart: PriceSeries | EtfSeries) {
-    this.chart = chart
-    this.points = chart.kind === 'price' ? chart.points : chart.points.map(bar => ({
+    const points = chart.kind === 'price' ? chart.points : chart.points.map(bar => ({
       time: barTime(bar.index + 1), price: bar.price, amount: bar.amount, leading_value: null, momentum: null,
     }))
-    const last = this.points.at(-1)?.time ?? ''
+    const last = points.at(-1)?.time ?? ''
+    // A lagging mirror must not roll back the displayed session or its cursor.
+    if (last < (this.points.at(-1)?.time ?? '')) return
+    this.chart = chart
+    this.points = points
     this.tail = this.tail.filter(point => point.time > last)
   }
 
