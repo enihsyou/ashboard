@@ -1,11 +1,11 @@
 # 行情来源与统计口径
 
-采集周期由 [EltdxSource.collectors](../backend/ashboard/sources/eltdx.py) 定义，具体交易时段见 [schedule.py](../backend/ashboard/schedule.py)。服务生命周期与浏览器协议见[架构说明](ARCHITECTURE.md)。
+采集周期与常量集中在 [constants.py](../backend/ashboard/constants.py)，采集任务由 [EltdxSource.collectors](../backend/ashboard/sources/eltdx.py) 声明并交给 [CollectorScheduler](../backend/ashboard/scheduler.py) 调度；五个市场的交易时段与标的精度分别定义在 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py)，经 `GET /api/meta` 统一下发给前端。服务生命周期与浏览器协议见[架构说明](ARCHITECTURE.md)。
 
 ## 数据来源
 
-- 通达信行情通过 [eltdx](https://github.com/electkismet/eltdx) 采集，A 股统计、异动、榜单、搜索、自选股和个股报警仅覆盖沪深两市。
-- 大盘资金流向使用东方财富 `fflow/kline` 的沪深合并数据（`1.000001` 与 `0.399001`）。单次只发一个请求，主站传输失败后切换备用站，两站均失败则独立冷却 5 分钟。同一交易日暂时取数失败时，保留内存中最近一次成功读取的曲线。复盘缺少本地分时归档时，按需通过 `push2his` 的 `fflow/daykline`（失败回退至 `33.push2his`，独立冷却 5 分钟）读取最近 60 个交易日的收盘汇总并在内存中复用。
+- 通达信行情通过 [eltdx](https://github.com/electkismet/eltdx) 采集，A 股统计、异动、榜单、搜索、自选股和个股报警仅覆盖沪深两市。所有报价统一采用 `float` 与按标的类别区分的小数精度（`price_decimals(kind)`：指数与股票 2 位，ETF 3 位），入口处过滤非正数或非法数值并记录告警日志。
+- 大盘资金流向与海外指数的 HTTP 镜像切换和冷却降级共用 [http.py](../backend/ashboard/http.py) 的 `MirrorJsonClient` 与 `SourceChain`。大盘资金使用东方财富 `fflow/kline` 的沪深合并数据（`1.000001` 与 `0.399001`），单次只发一个请求，主站传输失败后切换备用站，两站均失败则独立冷却 5 分钟。同一交易日暂时取数失败时，保留内存中最近一次成功读取的曲线。复盘缺少本地分时归档时，按需通过 `push2his` 的 `fflow/daykline`（失败回退至 `33.push2his`，独立冷却 5 分钟）读取最近 60 个交易日的收盘汇总并在内存中复用。
 - 海外轮播包含恒生科技、日经 225、韩国 KOSPI 和台湾加权。四项均优先读取东方财富 `trends2` 分时，用最新有效分钟的收盘价和昨收计算涨跌。恒生科技使用 `124.HSTECH`。东财不可用时，恒生科技回退到通达信扩展行情 `27 / HZ5017`，日经 225 和韩国 KOSPI 回退到 NAVER 证券图表接口，台湾加权回退到台湾证交所 MIS，盘中均标记为延迟。后端将分时时间转为北京时间，浏览器通过同源 SSE 接收。（[NAVER 日经 225](https://api.stock.naver.com/chart/foreign/index/.N225?periodType=day) · [NAVER KOSPI](https://api.stock.naver.com/chart/domestic/index/KOSPI?periodType=day) · [台湾证交所 MIS](https://mis.twse.com.tw/stock/api/getChartOhlcStatis.jsp?ex=tse&ch=t00.tw)）
 - 部分通达信协议解析参考 [gotdx](https://github.com/bensema/gotdx/blob/c01a48c3d3da60c1242b8a6ef86c72e018ac5483/proto/get_unusual.go#L239-L243)，包括按报文中涨跌值的符号区分「盘中强势」和「盘中弱势」。
 
@@ -38,7 +38,7 @@
 
 指数分时图从 09:15 起按原样显示通达信返回的当前交易日价格点。若上游先返回昨收水平，再以撮合结果更新同一时点，图上同步替换该点。大盘首点的成交额和涨跌家数在各自有值后显示。撮合后首点会持续更新，到 09:31 才参与上日同期对比和全天预测。
 
-指数报价和分时图分别记录各自的行情时间。上游没有提供可确认的时间时，该字段留空。分时图可用当日最后一个有效数据点的时间判断延迟。指数旁的小钟取报价和分时中较早的可用时间，按该市场工作日交易时段累计延迟，超过 60 秒才在盘中显示。午休、隔夜和周末不计时。
+指数报价和分时图分别记录各自的行情时间。上游没有提供可确认的时间时，该字段留空。分时图可用当日最后一个有效数据点的时间判断延迟。指数旁的小钟取报价和分时中较早的可用时间，按该市场工作日交易时段累计延迟，超过 2 分钟（由 `/api/meta` 的 `quote_delay_ms` 统一定义为 120000 毫秒）才在盘中显示。午休、隔夜和周末不计时。
 
 有看板连接时，工作日 09:29:30 和 12:59:30 提前激活指数报价订阅。指数分时、大盘分钟线、涨跌家数和指数资金早盘沿用竞价期间的连接，午后开盘前 30 秒预连接。指数分时同时连接 TDX 和 MAC，指数资金只连接 MAC，大盘分钟线和涨跌家数只连接 TDX。预热期间的订阅报价只用于比较价格变化，开盘后沿用同一订阅并立即开始轮询。日志记录订阅开始、激活、各路预连接完成、本次订阅首次变价，以及当天各时段首次收到的新分时点。开盘耗时以服务端北京时间为准。
 
@@ -48,14 +48,14 @@
 
 涨跌幅分布通过 `GET /api/breadth/distribution` 单独加载。后端共用通达信 `7709`（`0x054B`）连接池，按代码排序四路并发分页读取（每页 80 只）；计入有成交量或开盘金额的沪深个股，计算分布、均值和中位数。并发请求共享查询，同一交易阶段内的结果从发起查询起复用 60 秒。浏览器收起图表后停止轮询，同一交易日再次展开时先用灰色柱条显示上次结果，刷新成功后恢复颜色。
 
-大盘、国内指数和恒生科技备用源的分钟 K 线首次读取完整窗口，同日后续只读取交易分钟缺口，并覆盖可能仍在变化的末尾 K 线。浏览器用 `trade_date` 和 `previous_trade_date` 分别请求 `/api/turnover?date=YYYY-MM-DD`，盘中按变化通知携带 `cursor` 增量刷新当日序列。缺少上一交易日日期或完整分钟线时省略对比和预测。今日曲线和上一交易日曲线各自在收到数据后渐入。日经 225、韩国 KOSPI 和台湾加权分时使用上游的整段响应，四个 A 股指数通过通达信 MAC 分时接口读取各自的领先黄线和动量，上证领先优先使用通达信当日分时的均价字段。主力净额和主买净额每 5 秒批量查询一次，按指数代码写入 `index_funding`。
+大盘、国内指数和恒生科技备用源的分钟 K 线首次读取完整窗口，同日后续只读取交易分钟缺口，并覆盖可能仍在变化的末尾两根 K 线。所有分时曲线（指数、涨跌家数、资金流向、累计成交额、个股与 ETF）统一通过 `GET /api/series?symbols=...&date=YYYY-MM-DD` 按需读取；浏览器用 `trade_date` 和 `previous_trade_date` 分别请求 `turnover`，盘中按 `charts.turnover.rev` 变化携带 `cursor` 增量刷新当日序列，历史与复盘查询不会影响实盘订阅。缺少上一交易日日期或完整分钟线时省略对比和预测。今日曲线和上一交易日曲线各自在收到数据后渐入。日经 225、韩国 KOSPI 和台湾加权分时使用上游的整段响应，四个 A 股指数通过通达信 MAC 分时接口读取各自的领先黄线和动量，上证领先优先使用通达信当日分时的均价字段。主力净额和主买净额每 5 秒批量查询一次，按指数代码写入 `index_funding`。
 
-[rankings.py](../backend/ashboard/sources/rankings.py) 从同一次 MAC 排行请求读取涨跌速、成交额和换手率（百分数），缺失时不补查。[minute_bars.py](../backend/ashboard/sources/minute_bars.py) 提供实盘与复盘共用的分钟标签。通达信可能把上午最后一根分钟线标为 13:00，指数价格点按 11:30 对齐。
+[rankings.py](../backend/ashboard/sources/rankings.py) 从同一次 MAC 排行请求读取涨跌速、成交额和换手率（百分数），缺失时不补查。[calendar.py](../backend/ashboard/calendar.py) 与 [minute_bars.py](../backend/ashboard/sources/minute_bars.py) 提供实盘与复盘共用的分钟标签和归整规则：通达信把上午最后一根分钟线标为 `13:00` 时，在数据进入系统时即统一归整为 `11:30`。
 
 指数主图在昨收线两侧显示通达信 MAC 分时动量，柱高使用独立比例。大盘资金流向的单位为元。主力净流入等于超大单与大单净流入之和，零轴上的红绿柱表示主力净流入较上一交易分钟的增减。
 
 ## 海外行情
 
-四个海外指数的东财请求与日经、韩国、台湾的备用请求全局串行，单次超时 10 秒。东财断连或超时后，四个指数共用 5 分钟冷却期，期间直接请求备用源。主备均失败时保留最近一次成功的行情。[NAVER 日经 225 元数据](https://api.stock.naver.com/index/.N225/basic) 将日经 225 标记为延时 15 分钟。
+四个海外指数与 A 股五个市场的交易时段统一由 [calendar.py](../backend/ashboard/calendar.py) 定义并随 `/api/meta` 下发（北京时间：A 股 09:30–11:30、13:00–15:00；恒生科技 09:30–12:00、13:00–16:00；日经 225 08:00–10:30、11:30–14:30；韩国 KOSPI 08:00–14:30；台湾加权 09:00–13:30）。东财请求与日经、韩国、台湾的备用请求全局串行，单次超时 10 秒。东财断连或超时后，四个指数共用 5 分钟冷却期，期间直接请求备用源。主备均失败时保留最近一次成功的行情。[NAVER 日经 225 元数据](https://api.stock.naver.com/index/.N225/basic) 将日经 225 标记为延时 15 分钟。
 
 海外市场卡片每 10 秒轮换，底部线段可手动切换。分时横轴以北京时间标注，各交易时段首尾相接，休盘处用竖虚线分隔。A 股交易时间之外的部分使用较深背景。
