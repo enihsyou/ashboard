@@ -928,6 +928,9 @@ test('higher-priority anomalies and macro breakouts go ahead of waiting stocks, 
   assert.equal(merged.length, 5)
   assert.deepEqual(merged.slice(0, 4).map(n => n.quiet), ['合并播报', '合并播报', '合并播报', '合并播报'])
   assert.deepEqual([merged[4].name, merged[4].speech, merged[4].quiet], ['宁德时代', '宁德时代等5只日内新高！', undefined])
+  assert.match(merged[4].speechKey ?? '', /^merged:日内新高:\d+$/)
+  assert.notEqual(merged[4].speechKey, merged[4].stockSymbol)
+  assert.ok(merged.slice(0, 4).every(n => n.speechKey === undefined))
   assert.deepEqual(engine.drainIntraday(1), [])
 
   // Long lead names fall back within the 20-character speech limit; voice-off drain flushes individually.

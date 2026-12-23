@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { AlertEngine, noticeSpeechKey } from '../src/alert-engine.ts'
 import { getDiagnostics } from '../src/diagnostics.ts'
 import { SpeechPlayer } from '../src/speech-player.ts'
 
@@ -461,5 +462,104 @@ test('prefetches the next intraday alert when current playback starts and pauses
   await tick()
   assert.equal(player.intradayReady, true)
   assert.equal(slots, beforeBlock + 1)
+  player.dispose()
+})
+
+test('merged 5-stock intraday breakout speech is not dropped when the lead stock already has active speech queued', async t => {
+  const original = globalThis.Audio
+  t.after(() => { globalThis.Audio = original })
+  let audio
+  globalThis.Audio = class {
+    constructor() { audio = this }
+    plays = 0
+    async play() { this.plays++ }
+    pause() {}
+  }
+  const requests = []
+  t.mock.method(globalThis, 'fetch', (_, options) => new Promise(resolve => {
+    requests.push({ body: JSON.parse(options.body), finish: () => resolve(new Response('mp3')) })
+  }))
+
+  const date = '2026-12-15'
+  const baseTime = Date.parse(`${date}T10:00:00+08:00`)
+  const iso = seconds => new Date(baseTime + seconds * 1000).toISOString()
+  const stocks = [
+    { symbol: 'sz000001', name: '平安银行' },
+    { symbol: 'sh600000', name: '浦发银行' },
+    { symbol: 'sz300750', name: '宁德时代' },
+    { symbol: 'sh600519', name: '贵州茅台' },
+    { symbol: 'sz002594', name: '比亚迪' },
+  ]
+  const rules = [
+    ...stocks.map(item => ({ id: item.symbol, kind: 'newHigh', symbol: item.symbol, stockName: item.name, enabled: true, minutes: 1, threshold: 0 })),
+    { id: 'lead-above', kind: 'above', symbol: 'sz300750', stockName: '宁德时代', enabled: true, minutes: 1, threshold: 102 },
+  ]
+  const snap = seconds => ({
+    generated_at: iso(seconds), trade_date: date, phase: 'open',
+    indexes: [], stock_quotes: {}, anomalies: { trade_date: date, items: [], feed: { status: 'live' } },
+  })
+  const quote = (item, seconds, price) => ({
+    ...item, price, points: [{ time: '10:00', price: 100 }], feed: { status: 'live', as_of: iso(seconds) },
+  })
+
+  const engine = new AlertEngine()
+  const player = new SpeechPlayer()
+  // Seed baseline at 10:00.
+  assert.deepEqual(engine.evaluate(rules, stocks, snap(0), stocks.map(s => quote(s, 0, 100)),
+    undefined, [], undefined, undefined, 1), [])
+
+  // At 10:02, lead stock (宁德时代) hits its price crossing while all 5 stocks hit intraday highs.
+  const firstBatch = engine.evaluate(rules, stocks, snap(120), [
+    quote(stocks[0], 120, 101), quote(stocks[1], 120, 101), quote(stocks[2], 120, 103),
+    quote(stocks[3], 120, 102), quote(stocks[4], 120, 101),
+  ], undefined, [], undefined, undefined, 1)
+  assert.equal(firstBatch.length, 1)
+  const leadNotice = firstBatch[0]
+  assert.equal(noticeSpeechKey(leadNotice), 'sz300750')
+
+  const leadStatuses = []
+  const leadPlay = player.play(1, leadNotice.speech, 1, noticeSpeechKey(leadNotice), {
+    onStatus: status => leadStatuses.push(status),
+  })
+  // Start playing lead stock's alert (still playing when intraday slot opens).
+  requests[0].finish()
+  await tick()
+  assert.equal(audio.plays, 1)
+  assert.deepEqual(leadStatuses, ['已播报'])
+  assert.equal(player.intradayReady, true)
+
+  // Single-stock duplicate on the same lead stock is still deduplicated.
+  const duplicateStatuses = []
+  await player.play(2, '宁德时代，涨幅达标！', 1, noticeSpeechKey(leadNotice), {
+    onStatus: status => duplicateStatuses.push(status),
+  })
+  assert.deepEqual(duplicateStatuses, ['同标的已排队'])
+  assert.equal(requests.length, 1)
+
+  // Draining the waiting pool merges the 5 breakouts under lead stock 宁德时代 with an independent speechKey.
+  const mergedBatch = engine.drainIntraday(1)
+  assert.equal(mergedBatch.length, 5)
+  const audible = mergedBatch.filter(notice => !notice.quiet)
+  assert.equal(audible.length, 1)
+  assert.equal(audible[0].stockSymbol, 'sz300750')
+  assert.equal(audible[0].speech, '宁德时代等5只日内新高！')
+
+  const mergedStatuses = []
+  const mergedPlay = player.play(3, audible[0].speech, 1, noticeSpeechKey(audible[0]), {
+    onStatus: status => mergedStatuses.push(status),
+  })
+  // Merged summary prefetches immediately instead of being swallowed as '同标的已排队'.
+  assert.deepEqual(mergedStatuses, [])
+  assert.equal(requests.length, 2)
+  assert.deepEqual(requests[1].body, { text: '宁德时代等5只日内新高！' })
+
+  requests[1].finish()
+  audio.onended()
+  await leadPlay
+  await tick()
+  assert.equal(audio.plays, 2)
+  assert.deepEqual(mergedStatuses, ['已播报'])
+  audio.onended()
+  await mergedPlay
   player.dispose()
 })

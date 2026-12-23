@@ -1,7 +1,7 @@
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from './alert-history'
-import { anomalyNotice, type Notice } from './alert-engine'
+import { anomalyNotice, noticeSpeechKey, type Notice } from './alert-engine'
 import type { Anomaly, MarketSnapshot } from './contract'
 import { useMarketAlerts } from './use-market-alerts'
 import { preferences } from './preferences'
@@ -48,7 +48,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
     if (incoming.some(item => item.anomaly)) player.beginAnomalyBatch()
     for (const notice of incoming) {
       if (notice.quiet) continue
-      const key = record ? notice.episode ?? notice.stockSymbol ?? notice.name : `toast-${notice.id}`
+      const key = record ? noticeSpeechKey(notice) : `toast-${notice.id}`
       void player.play(notice.id, notice.speech, speed, key, {
         anomaly: notice.anomaly, retain: !record || !!notice.episode,
         onStatus(status) {
