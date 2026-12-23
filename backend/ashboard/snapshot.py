@@ -35,11 +35,7 @@ def _merge_indexes(
     day = update.trade_date if update.trade_date is not MISSING else snapshot.trade_date
     for chart in update.index_charts:
         # A chart read can finish after the opening auction has advanced the session.
-        if (
-            day
-            and chart.points
-            and not _from_session(chart.chart_feed, date.fromisoformat(day))
-        ):
+        if day and chart.points and not _from_session(chart.chart_feed, day):
             continue
         previous = indexes.get(chart.symbol)
         if chart.chart_state == "failed" and previous and previous.points:
@@ -116,7 +112,7 @@ def merge_update(
         None,
         update.trade_date,
     }:
-        session = date.fromisoformat(update.trade_date)
+        session = update.trade_date
         indexes: list[Quote] = []
         for quote in snapshot.indexes:
             if quote.symbol.startswith(("sh", "sz")):

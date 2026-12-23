@@ -43,12 +43,6 @@ class MarketSource(Protocol):
     def release_client(self, name: str) -> None: ...
 
 
-def apply_update(
-    snapshot: MarketSnapshot, update: MarketUpdate, index_order: tuple[str, ...]
-) -> MarketSnapshot:
-    return merge_update(snapshot, update, index_order)[0]
-
-
 async def _wait_for_stop(stop: asyncio.Event, delay: float) -> None:
     if delay > 0:
         with suppress(TimeoutError):

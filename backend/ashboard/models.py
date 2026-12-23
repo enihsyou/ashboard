@@ -1,7 +1,12 @@
 from datetime import date, datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import MISSING, BaseModel, ConfigDict, Field, PrivateAttr
+from pydantic import MISSING, BaseModel, ConfigDict, Field, PlainSerializer, PrivateAttr
+
+# Preserve the plain string wire schema while working with dates in memory.
+TradeDate = Annotated[
+    date, PlainSerializer(date.isoformat, return_type=str, when_used="json")
+]
 
 MARKET_SCOPE = "沪深"
 
@@ -214,7 +219,7 @@ class Anomaly(ResponseModel):
 
 class Anomalies(ResponseModel):
     feed: Feed = Feed()
-    trade_date: str | None = None
+    trade_date: TradeDate | None = None
     items: list[Anomaly] = []
     alert_overflow: list[Anomaly] = Field(
         default_factory=list, exclude_if=lambda rows: not rows
@@ -229,8 +234,8 @@ class AnomalyPage(Anomalies):
 class MarketSnapshot(ResponseModel):
     source: str
     generated_at: datetime
-    trade_date: str | None = None
-    previous_trade_date: str | None = None
+    trade_date: TradeDate | None = None
+    previous_trade_date: TradeDate | None = None
     phase: MarketPhase = "unknown"
     indexes: list[Quote] = []
     apac: list[Quote] = []
@@ -248,8 +253,8 @@ class MarketUpdate(BaseModel):
 
     # Omitted sections stay unchanged. Nullable fields can be explicitly cleared.
     generated_at: datetime | MISSING = MISSING
-    trade_date: str | MISSING = MISSING
-    previous_trade_date: str | None | MISSING = MISSING
+    trade_date: TradeDate | MISSING = MISSING
+    previous_trade_date: TradeDate | None | MISSING = MISSING
     phase: MarketPhase | MISSING = MISSING
     index_quotes: list[Quote] = Field(default_factory=list)
     index_charts: list[Quote] = Field(default_factory=list)

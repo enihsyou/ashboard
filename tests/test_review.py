@@ -134,13 +134,13 @@ class ReviewTests(unittest.TestCase):
     def test_monday_uses_friday_and_filters_newer_minutes(self):
         self.assertIsNone(review(date(2025, 1, 5), self.turnovers))
         snapshot = self.monday_review()
-        self.assertEqual(snapshot.trade_date, "2025-01-06")
+        self.assertEqual(snapshot.trade_date, date(2025, 1, 6))
         self.assertEqual(len(snapshot.indexes), 4)
         self.assertEqual(snapshot.indexes[0].change_pct, 5)
         self.assertEqual(snapshot.indexes[0].points[-1].price, 105)
         self.assertEqual(snapshot.breadth.up, 21)
         self.assertEqual(snapshot.turnover.points[-1].total, 27600)
-        self.assertEqual(snapshot.previous_trade_date, "2025-01-03")
+        self.assertEqual(snapshot.previous_trade_date, date(2025, 1, 3))
         friday = self.turnovers.load(date(2025, 1, 3))
         assert friday
         self.assertEqual(friday[-1].total, 26400)

@@ -27,7 +27,7 @@ market = MarketService(
 
 
 def require_session(trade_date: date) -> None:
-    if market.snapshot.trade_date != trade_date.isoformat():
+    if market.snapshot.trade_date != trade_date:
         raise HTTPException(status_code=404)
 
 

@@ -95,18 +95,16 @@ class Minutes(BaseModel):
                 source="东方财富",
                 feed=Feed(
                     status="closed",
-                    as_of=datetime.fromisoformat(f"{day}T{last.time}+08:00"),
+                    as_of=datetime.combine(
+                        day, time.fromisoformat(last.time), SHANGHAI
+                    ),
                 ),
                 current=FlowValues(**last.model_dump()),
             )
         snapshot.breadth.points = joined(self.breadth, snapshot.breadth.points)
         snapshot.turnover.points = joined(self.turnover, snapshot.turnover.points)
         for q in snapshot.indexes:
-            if (
-                q.chart_feed
-                and q.chart_feed.as_of
-                and q.chart_feed.as_of.date().isoformat() != day
-            ):
+            if q.chart_feed and q.chart_feed.as_of and q.chart_feed.as_of.date() != day:
                 continue
             q.points = joined(self.prices.get(q.symbol, []), q.points)
             values = self.momentum.get(q.symbol, {})
@@ -118,17 +116,11 @@ class Minutes(BaseModel):
                 continue
             target = snapshot.indexes if symbol == "HZ5017" else snapshot.apac
             cached = next((q for q in target if q.symbol == symbol), None)
-            if (
-                cached
-                and cached.feed.as_of
-                and cached.feed.as_of.date().isoformat() != day
-            ):
+            if cached and cached.feed.as_of and cached.feed.as_of.date() != day:
                 continue
             points = joined(quote.points, cached.points if cached else [])
             last = points[-1]
-            stamp = datetime.combine(
-                date.fromisoformat(day), time.fromisoformat(last.time), SHANGHAI
-            )
+            stamp = datetime.combine(day, time.fromisoformat(last.time), SHANGHAI)
             if cached and cached.feed.as_of and cached.feed.as_of >= stamp:
                 cached.points = points
                 continue
@@ -311,7 +303,7 @@ def cached_summary(snapshot: MarketSnapshot, journal: MinuteLog) -> MarketSnapsh
             and q.points
             and q.chart_feed
             and q.chart_feed.as_of
-            and q.chart_feed.as_of.date().isoformat() == snapshot.trade_date
+            and q.chart_feed.as_of.date() == snapshot.trade_date
         ):
             new = fresh(q.points, saved.prices.get(q.symbol, []), False)
             if new:

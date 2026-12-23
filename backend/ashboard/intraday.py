@@ -69,7 +69,7 @@ def _delta[T: PriceIntraday | BreadthIntraday | TurnoverIntraday | EtfDay](
 
 def complete(snapshot: MarketSnapshot) -> bool:
     # Today's archive can still grow after the mainland session closes.
-    if snapshot.trade_date == datetime.now(SHANGHAI).date().isoformat():
+    if snapshot.trade_date == datetime.now(SHANGHAI).date():
         return False
     return (
         bool(snapshot.indexes)

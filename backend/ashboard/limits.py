@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from pydantic import MISSING
 
@@ -14,7 +14,7 @@ def label(point: BreadthPoint) -> str:
 class LimitHistory:
     """Only the service event loop writes the minute cache."""
 
-    def __init__(self, day: str | None, points: list[BreadthPoint]):
+    def __init__(self, day: date | None, points: list[BreadthPoint]):
         self.day = day
         self.values = {
             label(p): (p.limit_up, p.limit_down)
@@ -27,7 +27,7 @@ class LimitHistory:
     ) -> bool:
         counts = update.breadth_counts
         minute = None
-        if self.day == now.date().isoformat() and any(
+        if self.day == now.date() and any(
             session.start <= now.time() < session.end for session in MAINLAND.continuous
         ):
             minute = (now + timedelta(minutes=1)).strftime("%H:%M")

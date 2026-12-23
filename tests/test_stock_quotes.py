@@ -1,6 +1,6 @@
 import asyncio
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -32,7 +32,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
     async def test_stock_stream_forwards_quotes_and_closes_subscription(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
         current = MarketSnapshot(
-            source="test", generated_at=now, phase="open", trade_date="2026-12-11"
+            source="test", generated_at=now, phase="open", trade_date=date(2026, 12, 11)
         )
         quote = Quote(
             symbol="sz000001", name="平安银行", market="深", currency="CNY", price=12
@@ -61,7 +61,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
     async def test_no_quotes_during_lunch_even_with_an_outdated_phase(self):
         now = datetime(2026, 12, 11, 12, tzinfo=SHANGHAI)
         current = MarketSnapshot(
-            source="test", generated_at=now, phase="open", trade_date="2026-12-11"
+            source="test", generated_at=now, phase="open", trade_date=date(2026, 12, 11)
         )
         with (
             patch.object(dashboard.market, "snapshot", current),

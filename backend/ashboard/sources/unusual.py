@@ -105,7 +105,7 @@ def to_event(item: UnusualItem, session: date) -> Anomaly | None:
         return None
     symbol = f"{MARKET_PREFIXES[item.market]}{item.code}"
     return Anomaly(
-        id=f"{session.isoformat()}:{symbol}:{item.index}:{item.time.isoformat()}",
+        id=f"{session}:{symbol}:{item.index}:{item.time.isoformat()}",
         symbol=symbol,
         name=item.name if kind == "stock" else item.name or item.code,
         time=item.time.isoformat(),
@@ -189,7 +189,7 @@ def merge_pages(
             offsets[market] = 0
     cursor = ",".join(str(offsets.get(market, 0)) for market in MAINLAND_MARKETS)
     return Anomalies(
-        trade_date=session.isoformat(),
+        trade_date=session,
         items=[event for _, _, _, event in merged],
         history_cursor=cursor if any(offsets.values()) else None,
     )

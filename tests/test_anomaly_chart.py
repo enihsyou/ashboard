@@ -56,7 +56,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
                     source="test",
                     generated_at=self.stamp,
                     phase="open",
-                    trade_date=self.stamp.date().isoformat(),
+                    trade_date=self.stamp.date(),
                 ),
             )
         )

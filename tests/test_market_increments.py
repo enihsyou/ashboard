@@ -11,7 +11,8 @@ from ashboard.models import (
     PricePoint,
     Quote,
 )
-from ashboard.service import MarketService, _CollectionSchedule, apply_update
+from ashboard.service import MarketService, _CollectionSchedule
+from ashboard.snapshot import merge_update
 from ashboard.sources.eltdx import EltdxSource
 
 
@@ -57,11 +58,11 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(revision, 3)
         self.assertEqual(slow.index_charts, [chart, failed_b])
         self.assertEqual(slow.index_quotes, [latest, b])
-        self.assertEqual(apply_update(original, slow, order), service.snapshot)
+        self.assertEqual(merge_update(original, slow, order)[0], service.snapshot)
         _, recent = await service.after(1)
         self.assertEqual(recent.index_charts, [failed_b])
         self.assertEqual(recent.index_quotes, [latest])
-        self.assertEqual(apply_update(first, recent, order), service.snapshot)
+        self.assertEqual(merge_update(first, recent, order)[0], service.snapshot)
         self.assertEqual([q.symbol for q in service.snapshot.indexes], list(order))
         self.assertEqual(first.indexes[1].price, 1)
         _, last = await service.after(2)
@@ -90,9 +91,9 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(recent.index_funding)
         self.assertNotIn("breadth_points_state", recent.model_fields_set)
         self.assertEqual(recent.breadth_points, [])
-        self.assertEqual(apply_update(first, recent, ()), service.snapshot)
+        self.assertEqual(merge_update(first, recent, ())[0], service.snapshot)
         _, slow = await service.after(0)
-        self.assertEqual(apply_update(original, slow, ()), service.snapshot)
+        self.assertEqual(merge_update(original, slow, ())[0], service.snapshot)
         self.assertEqual(service.snapshot.breadth.points_state, "ready")
         self.assertEqual(service.snapshot.breadth.up, 12)
 

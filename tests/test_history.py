@@ -33,7 +33,7 @@ class HistoryTests(unittest.TestCase):
         self.data = MarketSnapshot(
             source="eltdx",
             generated_at=self.now,
-            trade_date=str(self.day),
+            trade_date=self.day,
             funding=Funding(
                 feed=feed,
                 points=[
@@ -122,7 +122,7 @@ class HistoryTests(unittest.TestCase):
         self.archive.record(self.data, self.now)
         self.assertFalse(Minutes.read(self.path).overseas)
         restored = MarketSnapshot(
-            source="eltdx", trade_date=str(stamp.date()), generated_at=self.now
+            source="eltdx", trade_date=stamp.date(), generated_at=self.now
         )
         Minutes.read(self.archive.directory / f"{stamp.date()}.jsonl").restore(restored)
         self.assertEqual(restored.apac[0].points, quote.points)
