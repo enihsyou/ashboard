@@ -1,4 +1,4 @@
-import { beginPipSlide, startTiming } from './performance-sample.ts'
+import { recordPipFrame } from './telemetry.ts'
 import { loadQuotes, stockSeries, subscribeView, type StockView } from './stock-series.ts'
 import { drawPip, slideDuration, type PipQuote, type PipRoll, type PipScheme } from './pip-canvas.ts'
 import type { pipPages } from './pip-pages'
@@ -7,6 +7,7 @@ type Layout = ReturnType<typeof pipPages>
 const priceInterval = 1000 / 30
 
 export function createPipSession(canvas: HTMLCanvasElement, day: string, live: boolean) {
+  const reducedMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
   let layout: Layout
   let scheme: PipScheme
   let stopQuotes: (() => void) | undefined
@@ -26,11 +27,10 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     clearTimeout(frame)
     frameAt = Infinity
     const now = performance.now()
-    const progress = slideStart == null ? 0 : Math.min(1, (now - slideStart) / slideDuration(layout, index))
-    const finish = startTiming('work', '画中画 Canvas')
+    const progress = slideStart == null ? 0 : reducedMotion?.matches ? 1
+      : Math.min(1, (now - slideStart) / slideDuration(layout, index))
     const nextFrameDelay = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, now)
-    // Count overlapping animations once, with the page transition taking priority.
-    finish?.('ok', canvas, slideStart != null ? 'slide' : nextFrameDelay === 0 ? 'priceAnimation' : 'other', progress === 1)
+    recordPipFrame(performance.now() - now)
     if (progress === 1) {
       slideStart = undefined
       index = (index + 1) % layout.pages.length
@@ -60,8 +60,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     // The transition renders current quotes directly. Only pins keep their own price animation.
     if (!pinned.some(s => s.symbol === symbol) &&
       (slideStart != null || !pages[index]!.some(s => s.symbol === symbol))) return
-    if (old?.price != null && old.price !== price
-      && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    if (old?.price != null && old.price !== price && !reducedMotion?.matches) {
       rolls.set(symbol, { before: old, start: performance.now() })
     }
     invalidate()
@@ -112,7 +111,6 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     if (pages.length > 1) rotate = window.setInterval(() => {
       for (const stock of pages[index]!) rolls.delete(stock.symbol)
       slideStart = performance.now()
-      beginPipSlide(slideStart)
       invalidate(16)
     }, 8000)
   }

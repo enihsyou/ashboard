@@ -5,10 +5,8 @@ import { createPipSession } from '../src/pip-session.ts'
 import { drawPip, slideDuration } from '../src/pip-canvas.ts'
 import { marketRollDuration, marketStagger, sampleDigitRoll } from '../src/number-roll.ts'
 
-import { startPerformanceSample, stopPerformanceSample, getPerformanceSample } from '../src/performance-sample.ts'
-
 globalThis.Path2D = class {
-  constructor(path) { this.points = path ? [...path.points] : [] }
+  constructor(path) { this.prefix = path; this.points = path ? [...path.points] : [] }
   moveTo(...point) { this.points.push(point) }
   lineTo(...point) { this.points.push(point) }
   arc(...point) { this.points.push(point) }
@@ -28,6 +26,8 @@ test('one pinned row fills a one-row window and hidden stocks never create a bla
 })
 
 function recordingCanvas() {
+  const frames = []
+  const fills = []
   const labels = []
   const draws = []
   const strokes = []
@@ -38,7 +38,7 @@ function recordingCanvas() {
   const stack = []
   const context = {
     x: 0, y: 0, scaleX: 1, globalAlpha: 1,
-    setTransform() {}, beginPath() {}, rect() {}, clip() {},
+    setTransform() { frames.push(performance.now()) }, beginPath() {}, rect() {}, clip() {},
     save() { stack.push({ x: this.x, y: this.y, scaleX: this.scaleX, globalAlpha: this.globalAlpha }) },
     restore() { Object.assign(this, stack.pop()) },
     scale(x) { this.scaleX *= x },
@@ -46,6 +46,7 @@ function recordingCanvas() {
       return { axis, stops: [], addColorStop(...stop) { this.stops.push(stop) } }
     },
     fillRect(x, y, width, height) {
+      fills.push(width * height)
       if (typeof this.fillStyle === 'object') {
         const { axis, stops } = this.fillStyle
         flashes.push({ axis, stops, rect: [x, y, width, height], alpha: this.globalAlpha })
@@ -65,7 +66,7 @@ function recordingCanvas() {
     },
   }
   const canvas = { getContext: () => context }
-  return { canvas, context, labels, draws, strokes, paths, baselines, backgrounds, flashes }
+  return { canvas, context, labels, draws, strokes, paths, baselines, backgrounds, flashes, frames, fills }
 }
 
 test('rows leave in order, pins stay live and a short page settles without a second draw', () => {
@@ -187,7 +188,7 @@ test('a late intraday response preserves the live price and closing cancels queu
     globalThis.matchMedia = originalMedia
   })
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({ kind: 'price', symbol: 'A', trade_date: '2026-12-15', points: [] }))
-  const { canvas, labels, backgrounds } = recordingCanvas()
+  const { canvas, labels, backgrounds, frames } = recordingCanvas()
   const layout = pipPages(stocks.slice(0, 1), { limit: 4, slots: {} })
   const session = createPipSession(canvas, '2026-12-15', true)
   session.update(layout, 'dark')
@@ -207,20 +208,16 @@ test('a late intraday response preserves the live price and closing cancels queu
   assert.equal(stream, firstStream)
   assert.equal(labels.at(-3)[0], '11.00')
   stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price: 12 }]) })
-  startPerformanceSample()
+  const first = frames.length
   const previous = backgrounds.length
   t.mock.timers.tick(30)
   assert.equal(backgrounds.length, previous)
   t.mock.timers.tick(5)
   assert.equal(backgrounds.length, previous + 1)
   t.mock.timers.tick(35)
-  assert.equal(getPerformanceSample().pipFrames.priceAnimation.count, 2)
+  assert.deepEqual(frames.slice(first), [235, 270])
   t.mock.timers.tick(450)
-  stopPerformanceSample()
-  const { pipFrames, pipDrawing } = getPerformanceSample()
-  assert.equal(pipFrames.priceAnimation.count, 2)
-  assert.equal(pipFrames.priceAnimation.activeMs, 485)
-  assert.equal(pipFrames.priceAnimation.pixels + pipFrames.other.pixels, pipDrawing.pixels)
+  assert.deepEqual(frames.slice(first), [235, 270, 720])
   assert.equal(labels.at(-3)[0], '12.00')
   const heldFrames = backgrounds.length
   t.mock.timers.tick(400)
@@ -345,7 +342,6 @@ test('a tick repaints one row, then just its digits until the background fades',
   const quotes = new Map([['A', before]])
   const rolls = new Map()
   const draw = now => drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, now)
-  startPerformanceSample()
   draw(0)
   labels.length = 0
   quotes.set('A', { price: 10.01, points: [] })
@@ -357,13 +353,7 @@ test('a tick repaints one row, then just its digits until the background fades',
   assert.equal(draw(10 + marketRollDuration), 1000 - marketRollDuration)
   assert.equal(draw(610), 400)
   draw(1100)
-  assert.equal(flashes.at(-1).rect[0], 0)
-  stopPerformanceSample()
-  const stats = getPerformanceSample().pipDrawing
-  assert.equal(stats.fullFrames, 1)
-  assert.equal(stats.rows, 2)
-  assert.equal(stats.numberStrips, 2)
-  assert.ok(stats.pixels > canvas.width * canvas.height)
+  assert.deepEqual(flashes.map(f => f.rect[0]), [0, 184, 184, 0])
 })
 
 test('sparkline keeps intraminute extremes in the scale and reuses the fixed prefix on retreat', () => {
@@ -375,7 +365,6 @@ test('sparkline keeps intraminute extremes in the scale and reuses the fixed pre
     drawPip(canvas, layout, new Map([['A', { previous_close: base, points }]]), 0, 'dark', 0, rolls)
     return paths.at(-1).points.map(point => point[1])
   }
-  startPerformanceSample()
   const history = [[10.5, 11, 10], [11]]
   assert.deepEqual(draw([...history, [10.25]]), [0, -15, 7.5])
   assert.deepEqual(draw([...history, [12]]), [7.5, 0, -15])
@@ -384,9 +373,12 @@ test('sparkline keeps intraminute extremes in the scale and reuses the fixed pre
   assert.deepEqual(draw(next), [7.5, 0, 0, 7.5])
   assert.deepEqual(draw(next, 11), [7.5, 0, 0, 7.5])
   assert.deepEqual(draw([[10.5, 11, 9], ...next.slice(1)]), [0, -5, -5, 0])
-  stopPerformanceSample()
-  assert.equal(getPerformanceSample().pipDrawing.tailUpdates, 2)
-  assert.equal(getPerformanceSample().pipDrawing.pathBuilds, 4)
+  assert.equal(paths.length, 6)
+  assert.equal(new Set(paths.map(path => path.prefix)).size, 4)
+  assert.equal(paths[2].prefix, paths[1].prefix)
+  assert.equal(paths[4].prefix, paths[3].prefix)
+  assert.deepEqual(draw([[10.5, 11, 9], [10.75], ...next.slice(2)]), [0, -2.5, -5, 0])
+  assert.notEqual(paths[6].prefix, paths[5].prefix)
 })
 
 test('desktop uses display density while iPhone keeps its 3x canvas', t => {
@@ -438,25 +430,34 @@ test('restoring fills the last available page before creating another', () => {
 test('a slide keeps its 16 ms cadence and excludes the idle interval between pages', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   t.mock.method(performance, 'now', () => Date.now())
-  globalThis.window = globalThis
+  const motion = { matches: false }
+  globalThis.window = { setTimeout, setInterval, matchMedia: () => motion }
   t.after(() => { delete globalThis.window })
   t.mock.method(globalThis, 'fetch', async url => url.startsWith('/api/stock-quotes')
     ? Response.json([])
     : Response.json({ kind: 'price', symbol: url.split('/')[3].split('?')[0], trade_date: '2026-12-18', points: [] }))
-  const { canvas } = recordingCanvas()
+  const { canvas, frames, fills, labels } = recordingCanvas()
   const session = createPipSession(canvas, '2026-12-18', false)
   t.after(session.stop)
   const layout = pipPages([...stocks, { symbol: 'H', name: 'H' }], { limit: 7, slots: {} })
   assert.equal(slideDuration(layout, 0), 576)
   session.update(layout, 'dark')
   await new Promise(resolve => setImmediate(resolve))
-  startPerformanceSample()
+  frames.length = 0
+  fills.length = 0
   t.mock.timers.tick(8000)
   for (let i = 0; i < 36; i++) t.mock.timers.tick(16)
   t.mock.timers.tick(1000)
-  stopPerformanceSample()
-  const { slide } = getPerformanceSample().pipFrames
-  assert.equal(slide.count, 36)
-  assert.equal(slide.activeMs, 576)
-  assert.ok(slide.pixels > 0 && slide.pixels < 20 * canvas.width * canvas.height)
+  assert.deepEqual(frames, Array.from({ length: 36 }, (_, i) => 8000 + (i + 1) * 16))
+  const pixels = fills.reduce((total, area) => total + area, 0)
+  assert.ok(pixels > 0 && pixels < 20 * canvas.width * canvas.height)
+
+  motion.matches = true
+  frames.length = 0
+  labels.length = 0
+  t.mock.timers.tick(16000 - Date.now())
+  t.mock.timers.tick(16)
+  t.mock.timers.tick(1000)
+  assert.deepEqual(frames, [16016])
+  assert.deepEqual(labels.filter((_, i) => i % 4 === 0).map(([name]) => name), stocks.map(stock => stock.name))
 })

@@ -4,7 +4,6 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultStockIndicators, preferences } from '../preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
 import { seriesPath, stockChartData, zoomCandles } from './geometry'
-import { measureWork } from '../performance-sample'
 import './review-candles.css'
 
 import type { Candle, StockCandle } from '../contract'
@@ -34,7 +33,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
     preferences.stockIndicators.write(next)
   }
 
-  const { candles, indicators } = useMemo(() => measureWork(stock ? '个股日 K 数据准备' : '复盘日 K 数据准备', () => {
+  const { candles, indicators } = useMemo(() => {
     const data = stock ? stockChartData(history) : { candles: history, indicators: {} }
     const offset = history.length - data.candles.length
     const candles = data.candles.map((candle, index) => {
@@ -43,7 +42,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
       return { ...candle, percent, changeLabel: `涨跌幅 ${formatDelta(percent, '%')}` }
     })
     return { candles, indicators: data.indicators }
-  }), [history, stock])
+  }, [history, stock])
   const lines = Object.entries(indicators).filter(([name]) => expanded && (name === 'BBI' ? bbi : ma))
   const [preview, setPreview] = useState<string>()
   const viewport = useRef<HTMLDivElement>(null)

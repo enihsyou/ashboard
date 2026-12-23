@@ -32,7 +32,6 @@ import { TurnoverPanel } from './panels/turnover-panel'
 import { speechLimit } from './alert-constants'
 import { preferences } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
-import { recordPageActivity } from './performance-sample'
 
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
 
@@ -106,10 +105,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
-  useEffect(() => observePageActivity((state, event) => {
-    recordPageActivity(state, event)
-    setActivity(state)
-  }), [])
+  useEffect(() => observePageActivity(setActivity), [])
   const view = useDashboardView(review, watchlist, hidden, suspended)
   const { capabilities, alerts, live, snapshot, simulation, replay, etfs, frame, seek, events, anomalies } = view
   const anomalyRules = alerts.plan.book.anomalies

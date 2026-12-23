@@ -1,4 +1,4 @@
-import { fetchApi, recordAnnouncement, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
+import { fetchApi, recordAnnouncement, recordCacheLookup, setCacheBytes } from './telemetry.ts'
 
 const mp3 = 'audio/mpeg'
 

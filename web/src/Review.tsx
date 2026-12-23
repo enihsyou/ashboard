@@ -3,7 +3,7 @@ import { copy } from './copy'
 import { ReviewCandles } from './charts/ReviewCandles'
 import type { MarketView } from './market-sync'
 import type { Candle } from './contract'
-import { fetchApi, payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics'
+import { fetchApi, payloadBytes, recordCacheLookup, setCacheBytes } from './telemetry'
 import { reviewCharts } from './market-sync'
 import './styles/review.css'
 

@@ -1,5 +1,4 @@
 import { diffSeriesPoints, linearScale } from './charts/kernel.ts'
-import { pipDrawingStats } from './performance-sample.ts'
 import { marketDigitChanges, marketRollDuration, sampleDigitRoll } from './number-roll.ts'
 import type { SecurityRef, Quote, PricePoint } from './contract'
 import { priceDecimals } from './stock-catalog.ts'
@@ -34,15 +33,12 @@ type Line = {
   path: Path2D
 }
 
-type DrawingStats = ReturnType<typeof pipDrawingStats>
-
 function samePrice(a: PricePoint, b: PricePoint) {
   return a === b || (a.time === b.time && a.price === b.price)
 }
 
-function pricePath(points: PipQuote['points'], old: Line | undefined, stats: DrawingStats): Line {
+function pricePath(points: PipQuote['points'], old: Line | undefined): Line {
   if (old?.points === points) {
-    if (stats) stats.pathReuses++
     return old
   }
 
@@ -64,11 +60,9 @@ function pricePath(points: PipQuote['points'], old: Line | undefined, stats: Dra
   let history: Path2D
   if (old && old.low === low && old.high === high && diffSeriesPoints(old.points, points, samePrice) !== 'rebuild') {
     history = old.history
-    if (stats) stats.tailUpdates++
   } else {
     history = new Path2D()
     for (let i = 0; i < last; i++) append(history, i)
-    if (stats) stats.pathBuilds++
   }
   const path = new Path2D(history)
   append(path, last)
@@ -76,10 +70,10 @@ function pricePath(points: PipQuote['points'], old: Line | undefined, stats: Dra
 }
 
 function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string,
-  lines: Map<string, Line>, symbol: string, stats: DrawingStats) {
+  lines: Map<string, Line>, symbol: string) {
   const base = quote.previous_close
   if (!quote.points.length) return
-  const line = pricePath(quote.points, lines.get(symbol), stats)
+  const line = pricePath(quote.points, lines.get(symbol))
   lines.set(symbol, line)
   if (base != null && base >= line.low && base <= line.high) {
     const baselineY = y + line.priceY(base)
@@ -216,12 +210,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
     lines: previous?.layout === layout ? previous.lines : new Map(),
   }
   frames.set(canvas, frame)
-  const stats = rolls ? pipDrawingStats() : undefined
   if (full) {
-    if (stats) {
-      stats.fullFrames++
-      stats.pixels += canvas.width * canvas.height
-    }
     ctx.fillStyle = palette.surface
     ctx.fillRect(0, 0, width, height)
     ctx.fillStyle = palette.rule
@@ -256,11 +245,6 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       if (!full && !sliding) {
         ctx.fillStyle = palette.surface
         ctx.fillRect(left, top, width - left, bottom - top)
-        if (stats) {
-          stats.pixels += Math.round((width - left) * scale * (bottom - top) * sy)
-          if (numbersOnly) stats.numberStrips++
-          else stats.rows++
-        }
       }
       if (flashing) {
         const gradient = ctx.createLinearGradient(0, 0, width, 0)
@@ -285,7 +269,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
         ? (value > 0 ? '+' : '') + value.toFixed(priceDecimals(kind)) : formatDelta(value)
       const price = priceText(q?.price)
       const priceMoving = drawNumber(ctx, price, priceText(before?.price), 248, y, 60, direction, elapsed)
-      if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol, stats)
+      if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol)
 
       const pctMoving = drawNumber(ctx, formatDelta(q?.change_pct, '%'), formatDelta(before?.change_pct, '%'),
         318, y, 62, direction, elapsed)
@@ -328,10 +312,6 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
     const top = 2 + row * rowHeight
     ctx.fillStyle = palette.surface
     ctx.fillRect(0, top, width, rowHeight)
-    if (stats) {
-      stats.rows++
-      stats.pixels += canvas.width * Math.round(rowHeight * sy)
-    }
     if (outgoing) frame.rows.delete(outgoing.symbol)
     const stock = arriving ? entering : outgoing
     if (!stock) continue

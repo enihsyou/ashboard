@@ -14,7 +14,7 @@ export function watchEtfMinutes(date: string, symbols: string, connected: boolea
 
   async function refresh(retry = false) {
     const batches = await Promise.all(groups.map(group =>
-      fetchSeries(date, group, { signal: controller.signal, previous, source: 'ETF' }))).catch(() => undefined)
+      fetchSeries(date, group, { signal: controller.signal, previous }))).catch(() => undefined)
     if (controller.signal.aborted) return
     if (batches) {
       const data: EtfData = {}

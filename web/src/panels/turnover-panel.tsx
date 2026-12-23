@@ -33,7 +33,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
     let attempts = 0
     const load = () => {
       attempts += 1
-      void fetchLine('turnover', previousDate, { signal: request.signal, source: '昨日成交额' })
+      void fetchLine('turnover', previousDate, { signal: request.signal })
         .then(chart => {
           if (request.signal.aborted || chart.kind !== 'turnover') return
           saveTurnover(previousDate, chart.points)

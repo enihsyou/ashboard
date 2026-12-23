@@ -7,7 +7,7 @@ import type { SecurityRef, Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
 import { ConfirmButton } from '../ConfirmButton'
-import { DeveloperDiagnostics, DeveloperPerformance } from './developer-diagnostics'
+import { DeveloperDiagnostics } from './developer-diagnostics'
 import '../styles/developer-menu.css'
 
 const modes = ['真实异动', '自选关注', '自定义'] as const
@@ -52,11 +52,10 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
         <h3 className="clock-voice" id="anomaly-simulator-title">异动模拟</h3>
         <Simulator {...props} />
         <DeveloperDiagnostics />
-        <DeveloperPerformance />
         <div className="clock-voice developer-action">
           <h3>本地行情缓存</h3>
           <ConfirmButton className="developer-clear" question="清理本地行情缓存并刷新？"
-            note="清除行情快照、上日成交额、报警历史和当日新高新低记录。保留设置和生涯统计。" confirm="清理并刷新" onConfirm={() => {
+            note="清除行情快照、上日成交额、报警历史和当日新高新低记录。保留设置和运行统计。" confirm="清理并刷新" onConfirm={() => {
               // Clear after the market stream flushes its pending snapshot on pagehide.
               window.addEventListener('pagehide', clearMarketCache, { once: true })
               window.location.reload()

@@ -4,7 +4,7 @@ import type { MarketView } from './market-sync'
 import type { Anomaly, Direction, PricePoint, Quote, SecurityRef } from './contract'
 import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from './charts/geometry.ts'
 import { formatMarketTime } from './presentation.ts'
-import { anomalyNotice, noticeEvent, shortSpeech, spokenAlert, type Notice } from './alert-notice.ts'
+import { anomalyNotice, shortSpeech, thresholdNotice, type Notice } from './alert-notice.ts'
 import { breadthFlip, isSecurityTarget, marketTargets } from './target-catalog.ts'
 import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
 import {
@@ -405,7 +405,7 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
 
 function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number,
   anomalies?: Anomaly[]): TimedNotice | undefined {
-  const { feed, quote, current, points, security, name } = observation
+  const { feed, quote, current, points, security } = observation
   if (feed.state !== 'live' && feed.state !== 'partial') return
   // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.
   if (quote && quote === state.quote) return
@@ -415,7 +415,8 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
   const elapsed = Math.round(tradingMinute(clock) * minute)
   if (elapsed < 0 || onBreak(clock)) return
 
-  if (ruleSpecs[rule.kind].daily) {
+  const spec = ruleSpecs[rule.kind]
+  if (spec.daily) {
     const event = evaluateBreakout(rule, state, observation, at, elapsed, anomalies)
     if (state.at != null) state.quote = quote
     return event
@@ -424,14 +425,10 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
   if (rule.kind === 'flip') return evaluateFlip(rule, state, observation, at, elapsed)
   const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
   // An index chart can arrive after the quote with the same timestamp.
-  const stock = security != null
-  if (priceSpeed(rule) && !stock && !points?.length && state.at == null && state.samples.length === 1) return
+  if (priceSpeed(rule) && !security && !points?.length && state.at == null && state.samples.length === 1) return
   const direction = trigger(rule, state, at, value)
   if (!direction || value == null) return
-  return { at, notice: {
-    name, security, direction, event: noticeEvent(rule, value),
-    speech: spokenAlert(rule, name, direction, stock),
-  } }
+  return { at, notice: thresholdNotice(rule, spec, value, direction, observation) }
 }
 
 export class AlertEngine {

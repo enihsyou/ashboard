@@ -5,9 +5,7 @@ export function pageActivity() {
   }
 }
 
-export type PageActivity = ReturnType<typeof pageActivity>
-
-export function observePageActivity(change: (state: PageActivity, event: string) => void) {
+export function observePageActivity(change: (state: ReturnType<typeof pageActivity>) => void) {
   let timer: number
   let frame: number
   let stalled = false
@@ -18,7 +16,7 @@ export function observePageActivity(change: (state: PageActivity, event: string)
     const state = pageActivity()
     if (!state.pip || state.hidden || event?.type === 'focus') stalled = false
     state.suspended ||= stalled
-    change(state, event?.type ?? 'initial')
+    change(state)
 
     // A PiP video can keep timers running while the page receives no animation frames.
     if (!state.pip || state.hidden) return
@@ -26,7 +24,7 @@ export function observePageActivity(change: (state: PageActivity, event: string)
     if (!state.focused && /iPhone/.test(navigator.userAgent)) {
       timer = window.setTimeout(() => {
         const current = pageActivity()
-        if (current.pip && !current.focused) change({ ...current, suspended: true }, 'pip-unfocused')
+        if (current.pip && !current.focused) change({ ...current, suspended: true })
       }, 1500)
       return
     }
@@ -36,13 +34,13 @@ export function observePageActivity(change: (state: PageActivity, event: string)
         clearTimeout(timer)
         if (stalled) {
           stalled = false
-          change(pageActivity(), 'frame-resumed')
+          change(pageActivity())
         }
         timer = window.setTimeout(probe, 2000)
       })
       timer = window.setTimeout(() => {
         stalled = true
-        change({ ...pageActivity(), suspended: true }, 'frame-stalled')
+        change({ ...pageActivity(), suspended: true })
       }, 1500)
     }
     probe()

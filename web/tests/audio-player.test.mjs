@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { getDiagnostics } from '../src/diagnostics.ts'
+import { diagnosticReport } from '../src/telemetry.ts'
 import { AudioPlayer } from '../src/audio-player.ts'
 
 test('repeated threshold alerts for one stock are dropped throughout synthesis and playback', async t => {
@@ -46,11 +46,10 @@ test('repeated threshold alerts for one stock are dropped throughout synthesis a
   assert.equal(audio.playbackRate, 0.75)
   audio.onended()
   await replay
-  assert.equal(getDiagnostics().page.announcements, 2)
-  assert.deepEqual(getDiagnostics().page.caches.speech, { lookups: 2, hits: 1 })
-  assert.equal(getDiagnostics().bytes.speech, 3)
+  assert.match(diagnosticReport(), /播报 2 次/)
+  assert.match(diagnosticReport(), /语音音频 · 1 · 2 · 3 B/)
   player.dispose()
-  assert.equal(getDiagnostics().bytes.speech, 0)
+  assert.match(diagnosticReport(), /语音音频 · 1 · 2 · 0 B/)
 })
 
 const tick = () => new Promise(resolve => setImmediate(resolve))

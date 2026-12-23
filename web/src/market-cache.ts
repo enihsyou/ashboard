@@ -1,9 +1,8 @@
 import { alertHistory } from './alert-history.ts'
 import type { MarketState, TurnoverPoint } from './contract'
-import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
+import { payloadBytes, recordCacheLookup, setCacheBytes } from './telemetry.ts'
 import { intradayHistory } from './intraday-history.ts'
 import { marketNow } from './market-time.ts'
-import { measureWork } from './performance-sample.ts'
 import { DatedLog, isObject } from './storage.ts'
 
 const cacheLifetimeMs = 8 * 86_400_000
@@ -17,20 +16,16 @@ function marketCache<T>(kind: 'snapshot' | 'previousTurnover', validate: (value:
   return {
     clear,
     read() {
-      return measureWork('行情缓存读取', () => {
-        const cached = log.latest()
-        setCacheBytes(kind, cached ? payloadBytes(cached.raw) : 0)
-        if (!cached) return
-        const age = marketNow() - Date.parse(cached.date + 'T00:00:00+08:00')
-        if (age >= 0 && age < cacheLifetimeMs) return cached
-        clear()
-      })
+      const cached = log.latest()
+      setCacheBytes(kind, cached ? payloadBytes(cached.raw) : 0)
+      if (!cached) return
+      const age = marketNow() - Date.parse(cached.date + 'T00:00:00+08:00')
+      if (age >= 0 && age < cacheLifetimeMs) return cached
+      clear()
     },
     write(date: string, data: T) {
-      measureWork('行情缓存写入', () => {
-        const raw = log.write(date, data)
-        if (raw) setCacheBytes(kind, payloadBytes(raw))
-      })
+      const raw = log.write(date, data)
+      if (raw) setCacheBytes(kind, payloadBytes(raw))
     },
   }
 }

@@ -109,7 +109,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     const previous = new Set(arrival.items.map(item => item.id))
     const fresh = new Set<string>()
     if (!paused && !snapshotQuotes) {
-      for (const { id } of data.items) if (!previous.has(id)) fresh.add(id)
+      for (const { id } of data.items) if (!previous.has(id) || arrival.fresh.has(id)) fresh.add(id)
     }
     setArrival({ items: data.items, fresh })
   }

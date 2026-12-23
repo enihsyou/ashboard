@@ -42,8 +42,8 @@ async function showAlert(page, node) {
         reject(new Error('无法读取行情快照'))
       }
     })
-    const event = snapshot.anomalies.items.find(row => row.kind === 'stock' && row.name && snapshot.stock_quotes[row.symbol]?.change_pct != null)
-    return event && { event, changePct: snapshot.stock_quotes[event.symbol].change_pct }
+    const event = snapshot.anomalies.items.find(row => row.kind === 'stock' && row.name && snapshot.stocks[row.symbol]?.change_pct != null)
+    return event && { event, changePct: snapshot.stocks[event.symbol].change_pct }
   })
   if (!item) throw new Error('没有带报价的真实个股异动，无法生成报警预览')
   const renderer = fileURLToPath(new URL('./render-alert.mjs', import.meta.url))
@@ -98,8 +98,8 @@ async function desktop(page, node) {
     document.querySelector('.carousel-slide h2')?.textContent.includes('KOSPI') &&
     !!document.querySelector('.carousel-chart .charts-series') &&
     !!document.querySelector('.charts-distribution-legend') &&
-    document.querySelectorAll('.funding-panel .charts-series').length === 5 &&
-    document.querySelectorAll('.turnover-panel .charts-series').length === 2)
+    document.querySelectorAll('.funding-panel g:has(> .charts-series)').length === 5 &&
+    document.querySelectorAll('.turnover-panel g:has(> .charts-series)').length === 2)
   await showAlert(page, node)
 }
 
@@ -177,6 +177,7 @@ export const scenes = {
         const scopes = [...document.querySelectorAll('.alert-scopes button')]
         scopes.find(button => button.textContent === 'ETF').click()
       })
+      await click(page, '.alert-types button:last-child')
       await click(page, '.etf-picker .alert-save')
       await page.waitForSelector('.etf-rules .alert-rule')
       await click(page, '.alert-close')
@@ -185,8 +186,8 @@ export const scenes = {
         const plot = document.querySelector('.turnover-panel .charts-plot')
         plot.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
       })
-      await page.waitForFunction(() => document.querySelectorAll('.turnover-panel .charts-series').length === 2)
-      const selector = '.turnover-panel svg[data-bands] > rect[fill="var(--charts-amber)"]'
+      await page.waitForFunction(() => document.querySelectorAll('.turnover-panel g:has(> .charts-series)').length === 2)
+      const selector = '.turnover-panel svg[data-bands] > rect[fill="var(--amber)"]'
       await page.waitForSelector(selector, { timeout: 60000 }).catch(() => {
         throw new Error('未找到宽基 ETF 放量区间，请检查当日行情和 ETF 数据，或单独截取 tv desktop')
       })

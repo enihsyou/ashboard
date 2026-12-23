@@ -18,7 +18,7 @@ function setup(t) {
     t.after(() => { globalThis[key] = previous })
   }
   const states = []
-  const stop = observePageActivity((state, event) => states.push([event, state.suspended]))
+  const stop = observePageActivity(state => states.push(state))
   return { page, states, draw: () => frame() }
 }
 
@@ -27,15 +27,15 @@ test('PiP detects stalled page frames even when visibility stays visible, and re
   page.pictureInPictureElement = {}
   page.dispatchEvent(new Event('enterpictureinpicture'))
   globalThis.window.dispatchEvent(new Event('blur'))
-  assert.deepEqual(states.at(-1), ['blur', false])
+  assert.deepEqual(states.at(-1), { pip: true, hidden: false, focused: false, suspended: false })
   t.mock.timers.tick(1500)
-  assert.deepEqual(states.at(-1), ['frame-stalled', true])
+  assert.equal(states.at(-1).suspended, true)
   draw()
-  assert.deepEqual(states.at(-1), ['frame-resumed', false])
+  assert.equal(states.at(-1).suspended, false)
   page.pictureInPictureElement = null
   page.dispatchEvent(new Event('leavepictureinpicture'))
   t.mock.timers.tick(5000)
-  assert.deepEqual(states.at(-1), ['leavepictureinpicture', false])
+  assert.deepEqual(states.at(-1), { pip: false, hidden: false, focused: false, suspended: false })
 })
 
 test('iPhone PiP suspends on prolonged blur while visible and resumes immediately on focus', t => {
@@ -59,11 +59,11 @@ test('iPhone PiP suspends on prolonged blur while visible and resumes immediatel
   focused = false
   globalThis.window.dispatchEvent(new Event('blur'))
   t.mock.timers.tick(1499)
-  assert.ok(states.every(([, suspended]) => !suspended))
+  assert.ok(states.every(state => !state.suspended))
   t.mock.timers.tick(1)
-  assert.deepEqual(states.at(-1), ['pip-unfocused', true])
+  assert.deepEqual(states.at(-1), { pip: true, hidden: false, focused: false, suspended: true })
   t.mock.timers.tick(358761 - 1500)
   focused = true
   globalThis.window.dispatchEvent(new Event('focus'))
-  assert.deepEqual(states.at(-1), ['focus', false])
+  assert.deepEqual(states.at(-1), { pip: true, hidden: false, focused: true, suspended: false })
 })

@@ -1,7 +1,7 @@
 import type { SecurityRef } from './contract'
 import { dayMs, shanghaiOffset } from './alert-constants.ts'
 import { marketNow } from './market-time.ts'
-import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
+import { payloadBytes, recordCacheLookup, setCacheBytes } from './telemetry.ts'
 import { fetchJson } from './fetch-json.ts'
 
 export function priceDecimals(kind: SecurityRef['kind'] | 'index' | 'funding' | 'breadth') {

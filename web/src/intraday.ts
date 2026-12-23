@@ -18,11 +18,10 @@ export function seriesUrl(day: string, symbols: string[], cursors: (string | nul
 }
 
 export async function fetchSeries(day: string, symbols: string[], {
-  signal, review, previous = {}, source = '大盘',
-}: { signal?: AbortSignal; review?: boolean; previous?: Record<string, Series>; source?: string } = {}) {
+  signal, review, previous = {},
+}: { signal?: AbortSignal; review?: boolean; previous?: Record<string, Series> } = {}) {
   const cursors = symbols.map(key => previous[key]?.trade_date === day ? previous[key]?.cursor : null)
-  const rows = await fetchJson<Record<string, Series>>(seriesUrl(day, symbols, cursors, review), signal,
-    (review ? '复盘' : source) + ' · ' + symbols.join(','))
+  const rows = await fetchJson<Record<string, Series>>(seriesUrl(day, symbols, cursors, review), signal)
   for (const [symbol, delta] of Object.entries(rows)) {
     if (!symbols.includes(symbol) || delta.symbol !== symbol || delta.trade_date !== day) throw new Error('Unexpected series')
     rows[symbol] = applySeriesDelta(previous[symbol], delta)
@@ -31,7 +30,7 @@ export async function fetchSeries(day: string, symbols: string[], {
 }
 
 export async function fetchLine(symbol: string, day: string, options: {
-  signal?: AbortSignal; review?: boolean; previous?: Series; source?: string
+  signal?: AbortSignal; review?: boolean; previous?: Series
 } = {}) {
   const { previous, ...rest } = options
   const rows = await fetchSeries(day, [symbol], { ...rest, previous: previous ? { [symbol]: previous } : {} })

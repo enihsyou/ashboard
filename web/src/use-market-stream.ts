@@ -4,7 +4,6 @@ import { subscribeMarket, type Connection } from './market-stream'
 import { MarketSyncEngine, projectMarket, type MarketView } from './market-sync'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { finishStockSession, receiveSeriesRevision, receiveStockQuotes } from './stock-series'
-import { measureWork } from './performance-sample'
 
 export function useMarketStream() {
   const [initial] = useState(readSnapshot)
@@ -45,7 +44,7 @@ export function useMarketStream() {
       }
       if (day && patch.stocks) receiveStockQuotes(day, patch.stocks)
       if (day && sync.state?.phase === 'open' && (patch.phase === 'break' || patch.phase === 'closed')) finishStockSession(day)
-      measureWork('合并行情增量', () => sync.update(patch))
+      sync.update(patch)
     }, items => alertListenerRef.current?.(items), setConnection)
 
     return () => {
