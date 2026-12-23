@@ -5,17 +5,17 @@ import {
   toggleDirection, toggleLink,
 } from '../src/alert-rules.ts'
 
-const groups = quoteGroups('价格穿越', '元')
+const groups = quoteGroups('stock')
 const [price, daily, speed] = groups
-const rule = { id: 'a', kind: 'fall', symbol: 'sz000001', enabled: false, threshold: 2, minutes: 5 }
+const rule = { id: 'a', kind: 'fall', target: { symbol: 'sz000001', name: '平安银行', kind: 'stock' }, enabled: false, threshold: 2, minutes: 5 }
 
 test('each target accepts only its own threshold rules and preserves their order', () => {
-  const other = { ...rule, symbol: 'sh600000' }
+  const other = { ...rule, target: { ...rule.target, symbol: 'sh600000' } }
   const rules = [rule, other, ...['anomaly', 'etf', 'flow', 'gain', 'above'].map(kind => ({ ...rule, kind }))]
-  const rows = rulesForTarget(rules, rule.symbol, groups)
+  const rows = rulesForTarget(rules, rule.target.symbol, groups)
   assert.deepEqual(rows.map(row => row.group), [speed, daily, price])
   assert.equal(rows[0].rule, rule)
-  assert.deepEqual(rulesForTarget(rules, rule.symbol, [flow]).map(row => row.rule.kind), ['flow'])
+  assert.deepEqual(rulesForTarget(rules, rule.target.symbol, [flow]).map(row => row.rule.kind), ['flow'])
 })
 
 test('a new pair shares edits, keeps separate thresholds when unlinked and relinks from the active side', () => {

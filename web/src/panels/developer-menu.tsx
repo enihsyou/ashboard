@@ -1,6 +1,6 @@
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { speechLimit } from '../alert-engine'
+import { speechLimit } from '../alert-constants'
 import type { MarketView } from '../market-sync'
 import type { Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'

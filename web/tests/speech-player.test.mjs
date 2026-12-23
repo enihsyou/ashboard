@@ -1,3 +1,4 @@
+import { AlertBook } from '../src/alert-book.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AlertEngine, noticeSpeechKey } from '../src/alert-engine.ts'
@@ -484,15 +485,15 @@ test('merged 5-stock intraday breakout speech is not dropped when the lead stock
   const baseTime = Date.parse(`${date}T10:00:00+08:00`)
   const iso = seconds => new Date(baseTime + seconds * 1000).toISOString()
   const stocks = [
-    { symbol: 'sz000001', name: '平安银行' },
-    { symbol: 'sh600000', name: '浦发银行' },
-    { symbol: 'sz300750', name: '宁德时代' },
-    { symbol: 'sh600519', name: '贵州茅台' },
-    { symbol: 'sz002594', name: '比亚迪' },
+    { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
+    { symbol: 'sh600000', name: '浦发银行', kind: 'stock' },
+    { symbol: 'sz300750', name: '宁德时代', kind: 'stock' },
+    { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
+    { symbol: 'sz002594', name: '比亚迪', kind: 'stock' },
   ]
   const rules = [
-    ...stocks.map(item => ({ id: item.symbol, kind: 'newHigh', symbol: item.symbol, stockName: item.name, enabled: true, minutes: 1, threshold: 0 })),
-    { id: 'lead-above', kind: 'above', symbol: 'sz300750', stockName: '宁德时代', enabled: true, minutes: 1, threshold: 102 },
+    ...stocks.map(item => ({ id: item.symbol, kind: 'newHigh', target: item, enabled: true, minutes: 1, threshold: 0 })),
+    { id: 'lead-above', kind: 'above', target: stocks[2], enabled: true, minutes: 1, threshold: 102 },
   ]
   const snap = seconds => ({
     generated_at: iso(seconds), trade_date: date, phase: 'open',
@@ -506,11 +507,11 @@ test('merged 5-stock intraday breakout speech is not dropped when the lead stock
   const engine = new AlertEngine()
   const player = new SpeechPlayer()
   // Seed baseline at 10:00.
-  assert.deepEqual(engine.evaluate(rules, stocks, snap(0), stocks.map(s => quote(s, 0, 100)),
+  assert.deepEqual(engine.evaluate(new AlertBook(rules, stocks), snap(0), stocks.map(s => quote(s, 0, 100)),
     history, [], undefined, undefined, 1), [])
 
   // At 10:02, lead stock (宁德时代) hits its price crossing while all 5 stocks hit intraday highs.
-  const firstBatch = engine.evaluate(rules, stocks, snap(120), [
+  const firstBatch = engine.evaluate(new AlertBook(rules, stocks), snap(120), [
     quote(stocks[0], 120, 101), quote(stocks[1], 120, 101), quote(stocks[2], 120, 103),
     quote(stocks[3], 120, 102), quote(stocks[4], 120, 101),
   ], history, [], undefined, undefined, 1)
@@ -542,7 +543,7 @@ test('merged 5-stock intraday breakout speech is not dropped when the lead stock
   assert.equal(mergedBatch.length, 5)
   const audible = mergedBatch.filter(notice => !notice.quiet)
   assert.equal(audible.length, 1)
-  assert.equal(audible[0].stockSymbol, 'sz300750')
+  assert.equal(audible[0].security.symbol, 'sz300750')
   assert.equal(audible[0].speech, '宁德时代等5只日内新高！')
 
   const mergedStatuses = []

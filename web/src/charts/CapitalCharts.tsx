@@ -22,23 +22,23 @@ function turnoverChangeAmount({ today, previous }: TurnoverComparison) {
 
 function EtfDetail({ hits }: { hits: EtfHit[] }) {
   const [symbol, select] = useState("");
-  const selected = hits.find(hit => hit.rule.symbol === symbol) ?? hits[0]!;
+  const selected = hits.find(hit => hit.rule.target.symbol === symbol) ?? hits[0]!;
   const { data, episode, point } = selected;
   const minutes = data.points.map(bar => ({ ...bar, time: etfTime(bar.index) }));
   const bar = minutes.find(bar => bar.index === point.index)!;
   return <div className="etf-detail">
     <strong>ETF 放量 · {hits.length} 只</strong>
     <div className="etf-list">
-      {hits.map(hit => <button key={hit.rule.symbol} type="button" tabIndex={-1}
-        aria-pressed={hit === selected} onClick={() => select(hit.rule.symbol)}>
-        <span>{hit.rule.name}</span>
+      {hits.map(hit => <button key={hit.rule.target.symbol} type="button" tabIndex={-1}
+        aria-pressed={hit === selected} onClick={() => select(hit.rule.target.symbol)}>
+        <span>{hit.rule.target.name}</span>
         <span className="decimal">{hit.rule.minutes} 分钟 {formatAmount(hit.point.amount)} · {ratioLabel(hit.point)}</span>
       </button>)}
     </div>
-    <div>{selected.rule.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
+    <div>{selected.rule.target.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
     <div className="decimal">{point.time}&emsp;{bar.price.toFixed(priceDecimals('etf'))} 元&emsp;{formatEtfLots(bar.volume_lots)}</div>
     <div inert>
-      <SeriesPlot preset="spark" label={selected.rule.name + "分时"} points={minutes} session="mainland"
+      <SeriesPlot preset="spark" label={selected.rule.target.name + "分时"} points={minutes} session="mainland"
         format={value => value.toFixed(priceDecimals('etf'))}
         bands={[{ start: point.index + .5, end: point.index + 1.5, count: 5 }]}
         series={[{ label: "价格", color: "accent", value: item => item.price }]}

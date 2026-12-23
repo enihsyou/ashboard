@@ -1,12 +1,14 @@
 import { Switch } from './Switch'
 import { BreakoutEditor } from './BreakoutEditor'
-import { marketTargets } from './alert-batch'
+import { marketTargets, type Target } from './target-catalog'
+import { ruleKey, ruleSpecs, type Rule } from './alert-book'
+import { windowMinutes } from './alert-constants'
 import type { MarketView, PlottedQuote as Quote } from './market-sync'
 import { useRef, useState } from 'react'
-import type { Rule, previewRule } from './alert-engine'
+import type { previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
 import {
-  changeThreshold, directions, draftError, initialFields, rulesForTarget, toggleDirection, toggleLink,
+  changeThreshold, draftError, initialFields, rulesForTarget, toggleDirection, toggleLink,
   type Field, type Fields, type Group, type Kind, type ThresholdRule,
 } from './alert-rules'
 
@@ -14,8 +16,7 @@ type Source = {
   fundingTime?: string | null
   breadth?: MarketView['breadth']
   date?: string | null
-  etfName?: string
-  symbol: string
+  target: Target
   rules: Rule[]
   points: Parameters<typeof previewRule>[1]
   previousClose?: number | null
@@ -33,7 +34,7 @@ type PanelProps = Source & {
 export function QuoteRules({ date, quote, ...props }: Omit<PanelProps, 'points'> & {
   quote?: Pick<Quote, 'price' | 'points' | 'previous_close'> | null
 }) {
-  return <RulePanel {...props} date={date} resetKey={props.symbol + date}
+  return <RulePanel {...props} date={date} resetKey={props.target.symbol + date}
     price={quote?.price ?? quote?.points.at(-1)?.price} previousClose={quote?.previous_close}
     points={quote?.points.map(({ time, price, high, low, opening_price }) => ({ time, value: price, high, low, opening_price })) ?? []} />
 }
@@ -47,10 +48,10 @@ export function RulePanel({ resetKey, ...props }: PanelProps) {
 function RuleList({ groups, heading, group, setGroup, onChange, ...source }: PanelProps & {
   group: Group | 'breakout'; setGroup: (next: Group | 'breakout') => void
 }) {
-  const { symbol, rules, points, previousClose } = source
+  const { target, rules, points, previousClose } = source
   const [editingId, setEditingId] = useState<string>()
   const editor = useRef<HTMLDivElement>(null)
-  const rows = rulesForTarget(rules, symbol, groups)
+  const rows = rulesForTarget(rules, target.symbol, groups)
   const editing = rows.find(row => row.rule.id === editingId)?.rule
 
   function select(next: Group | 'breakout', rule?: ThresholdRule) {
@@ -61,12 +62,12 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
 
   return <section aria-labelledby={heading && 'alert-stock-rules-title'}>
     {heading && <h3 className="alert-stock-rules-title" id="alert-stock-rules-title">{heading}</h3>}
-    {!source.etfName && <div className="alert-types">
+    {target.kind !== 'etf' && <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => select(tab)}>{tab.title}</button>)}
       <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>涨跌平</button>
     </div>}
-    {group === 'breakout' ? symbol === 'funding'
+    {group === 'breakout' ? target.kind === 'funding'
       ? <MarketBreakout {...source} onChange={onChange} />
       : <BreakoutEditor {...source} unit={groups[0]!.unit} onChange={onChange} /> :
     <div ref={editor} className="alert-editor">
@@ -80,7 +81,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
     <ul>
       {rows.map(({ rule, group: tab }) => {
         const period = tab.windowed ? '近 ' + rule.minutes + ' 分钟' : ''
-        const label = directions[rule.kind].label + ' ' + rule.threshold + ' ' + tab.unit
+        const label = ruleSpecs[rule.kind].label + ' ' + rule.threshold + ' ' + tab.unit
         return <li key={rule.id} className="alert-rule" data-enabled={rule.enabled}>
           <button className="alert-card" aria-label={'编辑 ' + period + label} onClick={() => select(tab, rule)}>
             <AlertSparkline rule={rule} group={tab} points={points} previousClose={previousClose} />
@@ -101,7 +102,7 @@ function Thresholds({ fields, group, value, onChange }: {
 }) {
   function threshold(input: Field) {
     return <span className="alert-number">
-      <input type="number" aria-label={directions[input.kind].label} min={group.decimals === 3 ? 0.001 : 0.01} step={group.decimals === 3 ? 0.001 : 0.01} required
+      <input type="number" aria-label={ruleSpecs[input.kind].label} min={10 ** -(group.decimals ?? 2)} step={10 ** -(group.decimals ?? 2)} required
         disabled={!input.active} value={value(input)}
         onChange={event => onChange(changeThreshold(fields, input.kind, event.target.value))} />
       {group.unit}
@@ -116,7 +117,7 @@ function Thresholds({ fields, group, value, onChange }: {
           {group.kinds.map(kind => <label key={kind}>
             <input type="radio" name="direction" checked={input.kind === kind}
               onChange={() => onChange(changeThreshold(fields, kind, value(input)))} />
-            {directions[kind].label}
+            {ruleSpecs[kind].label}
           </label>)}
         </div>}
       {threshold(input)}
@@ -126,9 +127,9 @@ function Thresholds({ fields, group, value, onChange }: {
   const { linked, inputs } = fields
   return <div className="alert-pair" data-group={group.id}>
     {inputs.map(input => <div key={input.kind} className="alert-threshold">
-      <button type="button" aria-pressed={input.active} title={(input.active ? '停用' : '启用') + directions[input.kind].label}
+      <button type="button" aria-pressed={input.active} title={(input.active ? '停用' : '启用') + ruleSpecs[input.kind].label}
         onClick={() => onChange(toggleDirection(fields, input.kind))}>
-        {directions[input.kind].label}
+        {ruleSpecs[input.kind].label}
       </button>
       {threshold(input)}
     </div>)}
@@ -143,24 +144,23 @@ function Thresholds({ fields, group, value, onChange }: {
   </div>
 }
 
-function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, previousClose, price, onSave, onCancel }: Source & {
+function RuleEditor({ target, group, editing, rules, points, loading, previousClose, price, onSave, onCancel }: Source & {
   group: Group
   editing?: ThresholdRule
   onSave: (next: ThresholdRule[]) => void
   onCancel: () => void
 }) {
-  const [minutes, setMinutes] = useState(String(editing?.minutes ?? 5))
+  const [minutes, setMinutes] = useState(String(editing?.minutes ?? windowMinutes.initial))
   const [fields, setFields] = useState(() => initialFields(group, editing))
   const fallback = group.initial(price)
   const value = (input: Field) => input.text ?? fallback
   const draft: ThresholdRule[] = fields.inputs.filter(input => input.active).map(input => ({
-    ...(etfName && { etfName }),
-    id: editing?.id ?? 'draft-' + input.kind, kind: input.kind, symbol, threshold: Number(value(input)),
+    target,
+    id: editing?.id ?? 'draft-' + input.kind, kind: input.kind, threshold: Number(value(input)),
     minutes: Number(minutes), enabled: editing?.enabled ?? true,
   }))
   const duplicate = draft.some(next => rules.some(rule => rule.id !== editing?.id &&
-    rule.symbol === symbol && rule.kind === next.kind && rule.threshold === next.threshold &&
-    (!group.windowed || rule.minutes === next.minutes)))
+    ruleKey(rule) === ruleKey(next)))
   const error = draftError(group, draft)
   const message = loading ? '正在加载分时图…' : error
   const addLabel = draft.length > 1 ? '＋ 添加两条规则' : '＋ 添加规则'
@@ -175,7 +175,7 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
   }}>
     <div className="alert-fields">
       {group.windowed && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
-        min="1" max="60" value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
+        min={windowMinutes.min} max={windowMinutes.max} value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
       <Thresholds fields={fields} group={group} value={value} onChange={setFields} />
     </div>
     {message ? <div className="alert-plot"><div className="alert-plot-area"><small>{message}</small></div></div>
@@ -190,15 +190,16 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
 }
 
 function MarketBreakout({ breadth, fundingTime, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
-  const [target, setTarget] = useState<'funding' | 'up' | 'down'>('funding')
+  const [selected, setTarget] = useState<typeof marketTargets[number]>(marketTargets[0])
+  const target = selected.symbol
   const funding = target === 'funding'
   const flipLevel = funding ? 0 : (target === 'up' ? breadth?.down : breadth?.up) ?? undefined
   return <>
     <div className="alert-types">
-      {marketTargets.map(({ symbol, name }) => <button key={symbol} aria-pressed={target === symbol}
-        onClick={() => setTarget(symbol)}>{name}</button>)}
+      {marketTargets.map(item => <button key={item.symbol} aria-pressed={selected === item}
+        onClick={() => setTarget(item)}>{item.name}</button>)}
     </div>
-    <BreakoutEditor {...props} key={target} symbol={target} flipSymbol={funding ? 'funding' : 'breadth'} flipLevel={flipLevel}
+    <BreakoutEditor {...props} key={target} target={selected} flipLevel={flipLevel}
       unit={funding ? '亿' : '家'}
       price={funding ? price : breadth?.[target] ?? undefined}
       asOf={funding ? fundingTime : breadth?.feed.as_of}

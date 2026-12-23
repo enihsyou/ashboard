@@ -2,7 +2,7 @@ import { dashboardKey } from './keyboard-nav'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { AlertHistory } from './AlertHistory'
 import { StockCharts } from './StockChart'
-import { Activity, memo, useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { Activity, memo, useEffect, useLayoutEffect, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
 import { useDashboardView } from './use-dashboard-view'
 import { SimulationControls } from './SimulationControls'
@@ -31,11 +31,10 @@ import { RankingsPanel } from './panels/rankings-panel'
 import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
-import { rulesAfterRemoval, rulesAfterWatchlistReplace } from './alert-subscriptions'
+import { speechLimit } from './alert-constants'
 import { preferences } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
 import { recordPageActivity } from './performance-sample'
-import { needsHistory } from './alert-engine'
 import { useMarketStream } from './use-market-stream'
 
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
@@ -118,13 +117,11 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   }), [])
   const { selectCharts } = stream
   useEffect(() => {
-    selectCharts.current?.(suspended ? new Set(alerts.rules
-      .filter(rule => rule.enabled && needsHistory(rule)).map(rule => rule.symbol === 'up' || rule.symbol === 'down' ? 'breadth' : rule.symbol)) : undefined)
-  }, [selectCharts, suspended, alerts.rules])
+    selectCharts.current?.(suspended ? alerts.plan.charts : undefined)
+  }, [selectCharts, suspended, alerts.plan])
   const view = useDashboardView(stream, review, alerts.rules, alerts.etfs)
   const { snapshot, simulation, replay, etfs, frame, seek } = view
-  const anomalyRules = useMemo(() => new Map(alerts.rules
-    .filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule])), [alerts.rules])
+  const anomalyRules = alerts.plan.book.anomalies
   const [transferring, setTransferring] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
   const [scope, setScope] = useState<string>()
@@ -138,7 +135,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const anomalies = events?.anomalies.trade_date && events.anomalies.trade_date !== events.trade_date
     ? undefined : events?.anomalies
   function removeWatch(target: WatchStock, deleteRules: boolean) {
-    alerts.configure({ rules: rulesAfterRemoval(alerts.rules, target, deleteRules) })
+    if (deleteRules) alerts.configure({ rules: alerts.rules.filter(rule => rule.target.symbol !== target.symbol) })
     setWatchlist(watchlist.filter(stock => stock.symbol !== target.symbol))
   }
 
@@ -148,15 +145,14 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     if (layout) setLayout(layout)
     if (nextWatchlist) setWatchlist(nextWatchlist)
     if (hiddenAnomalies) setHidden(hiddenAnomalies)
-    const nextRules = rules ?? (nextWatchlist ? rulesAfterWatchlistReplace(alerts.rules, watchlist, nextWatchlist) : undefined)
-    if (nextRules || speech) alerts.configure({ ...speech, ...(nextRules && { rules: nextRules }) })
+    if (rules || speech) alerts.configure({ ...speech, ...(rules && { rules }) })
     if (stockIndicators) preferences.stockIndicators.write(stockIndicators)
     setTransferring(false)
   }
 
   function notifyConfig(name: string, event: string, audible = alerts.voice) {
     const text = name + '，' + event
-    const speech = [...text].length <= 20 ? text : name
+    const speech = [...text].length <= speechLimit ? text : name
     alerts.showToasts([{ name, event, direction: 'neutral', speech }], { audible })
   }
 
@@ -202,7 +198,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onAlerts={() => setScope('funding')}
           pip={review ? undefined : { stocks: watchlist, day: live?.trade_date, live: live?.phase === 'open' }}
           onTransfer={() => setTransferring(true)}
-          developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items} quotes={events?.stocks}
+          developerMenu={<DeveloperMenu stocks={watchlist.filter(stock => stock.kind === 'stock')} onSend={alerts.simulate} events={anomalies?.items} quotes={events?.stocks}
             onSimulateMarket={view.startSimulation} />}
           theme={theme}
           onThemeChange={setTheme}
@@ -260,7 +256,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   return (
     <DashboardPausedAt value={view.pausedAt}>
       <StockCharts watchlist={watchlist} onChange={setWatchlist} onRemove={removeWatch}
-        hasRules={symbol => alerts.rules.some(rule => rule.symbol === symbol)}>
+        hasRules={symbol => alerts.plan.book.bySymbol.has(symbol)}>
         <main className="dashboard-frame" data-layout={layout}>
           <StreamFailed value={!simulation && view.connection === 'reconnecting'}>
             <div className="dashboard-grid" key={simulation ? 'simulation' : 'market'}>
@@ -278,7 +274,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         <DisplayOnly suspended={suspended}>
           {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
           {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot}
-            initialSymbol={scope} rules={alerts.rules} watchlist={watchlist} history={alerts.alertHistory}
+            initialSymbol={scope} rules={alerts.rules} book={alerts.plan.book} history={alerts.alertHistory}
             onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
         </DisplayOnly>
       </StockCharts>

@@ -43,13 +43,13 @@ test('chart pointer prices round-trip at stock and ETF precision', () => {
 })
 
 test('period buttons preserve the opposite side, batch suspension and config transfer preserve selections', () => {
-  const target = { symbol: 'sh510300', etfName: '沪深300ETF' }
+  const target = { symbol: 'sh510300', kind: 'etf', name: '沪深300ETF' }
   let rules = togglePeriod([], target, 'newLow', 20)
   rules = togglePeriod(rules, target, 'newLow', 5)
   rules = togglePeriod(rules, target, 'newHigh', 1)
   assert.equal(rules.length, 2)
   assert.deepEqual(rules[0].periods, [5, 20])
-  const cells = [{ ...target, kind: 'newLow' }]
+  const cells = [{ target, kind: 'newLow' }]
   const paused = setAlerts(rules, cells, false)
   assert.equal(paused[0].enabled, false)
   assert.deepEqual(setAlerts(paused, cells, true), rules)

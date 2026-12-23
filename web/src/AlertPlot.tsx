@@ -1,6 +1,7 @@
+import { ruleSpecs } from './alert-book'
 import { useState, type PointerEvent } from 'react'
 import { previewRule } from './alert-engine'
-import { directions, limits, type Group, type Kind, type ThresholdRule } from './alert-rules'
+import { limits, type Group, type Kind, type ThresholdRule } from './alert-rules'
 import { afternoonOpen, beijingTime, morningClose, chartDomain, nearestIndex, seriesPath, timePositions, tradingSessions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
 import './styles/alert-plot.css'
@@ -108,7 +109,7 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
 
   const hits: Hit[] = []
   previews.forEach((data, side) => {
-    const { limits: sides } = directions[rules[side]!.kind]
+    const { limits: sides } = ruleSpecs[rules[side]!.kind]
     data.forEach(({ time, hit, value }, index) => {
       if (!hit) return
       const side = (value < 0 ? sides.at(-1) : sides[0])!

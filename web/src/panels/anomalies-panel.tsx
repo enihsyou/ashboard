@@ -1,5 +1,5 @@
 import { OverlayScrollbar } from '../OverlayScrollbar'
-import type { Rule } from '../alert-engine'
+import type { Rule } from '../alert-book'
 import { followsAnomaly, anomalyLabels, intradayAnomalyPrefix } from '../anomaly-types'
 import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'

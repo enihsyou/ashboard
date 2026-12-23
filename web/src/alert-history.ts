@@ -1,13 +1,12 @@
 import { speechStatuses, type SpeechStatus } from './speech-player.ts'
 import type { Notice } from './alert-engine'
-import { isSecurity } from './config-transfer.ts'
+import { isSecurity } from './target-catalog.ts'
 import type { SecurityRef } from './contract'
 import { DatedLog, historyDays, isObject } from './storage.ts'
+import { dayMs, shanghaiOffset } from './alert-constants.ts'
 
-const dayMs = 86_400_000
-const shanghaiOffset = 8 * 3_600_000
-
-export type AlertEntry = Pick<Notice, 'name' | 'stockSymbol' | 'event'> & {
+export type AlertEntry = Pick<Notice, 'name' | 'event'> & {
+  stockSymbol?: string
   at: number
   id: string
   kind?: SecurityRef['kind']
@@ -29,12 +28,11 @@ export function readAlertHistory(): AlertEntry[] {
 }
 
 export function recordAlerts(previous: AlertEntry[], notices: (Notice & { id: number })[], at: number,
-  status?: SpeechStatus | ((notice: Notice & { id: number }) => SpeechStatus | undefined), etfSymbols?: ReadonlySet<string>) {
+  status?: SpeechStatus | ((notice: Notice & { id: number }) => SpeechStatus | undefined)) {
   const entries = notices.map((notice): AlertEntry => {
-    const { id, name, stockSymbol, event, tag } = notice
+    const { id, name, security, event, tag } = notice
     const reason = typeof status === 'function' ? status(notice) : status
-    const kind = stockSymbol === undefined ? undefined : etfSymbols?.has(stockSymbol) ? 'etf' : 'stock'
-    return { id: `${at}-${id}`, at, name, stockSymbol, kind, ...(reason && { status: reason }), event: tag ? tag + '，' + event : event }
+    return { id: `${at}-${id}`, at, name, stockSymbol: security?.symbol, kind: security?.kind, ...(reason && { status: reason }), event: tag ? tag + '，' + event : event }
   })
   return saveHistory([...entries.reverse(), ...previous], at)
 }

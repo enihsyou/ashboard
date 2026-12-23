@@ -1,7 +1,7 @@
 import { AlertBatch } from './AlertBatch'
 import { Switch } from './Switch'
 import { useId, useState } from 'react'
-import { mainlandIndexes, shanghai } from './index-catalog'
+import { shanghai } from './index-catalog'
 import { useQuoteView } from './use-quote-view'
 import { availableTypes } from './anomaly-types'
 import { AnomalyTypeDialog } from './panels/anomaly-filter'
@@ -12,7 +12,8 @@ import type { EtfData } from './etf'
 import { QuoteRules, RulePanel } from './RulePanel'
 import { flow, quoteGroups } from './alert-rules'
 import { AlertStockPicker } from './AlertStockPicker'
-import type { Rule } from './alert-engine'
+import type { AlertBook, Rule } from './alert-book'
+import { breakoutMinutes } from './alert-constants'
 import type { MarketView } from './market-sync'
 import type { WatchStock } from './stock-catalog'
 import { SettingsDialog } from './SettingsDialog'
@@ -20,15 +21,15 @@ import { SettingsDialog } from './SettingsDialog'
 const scopes = ['大盘', '指数', '个股', 'ETF'] as const
 type Scope = typeof scopes[number]
 
-const stocks = quoteGroups('价格穿越', '元')
-const indexes = quoteGroups('点位穿越', '点')
+const stocks = quoteGroups('stock')
+const indexes = quoteGroups('index')
 const funding = [flow]
 
 type Props = {
   etfs?: EtfData
   snapshot?: MarketView
   rules: Rule[]
-  watchlist: WatchStock[]
+  book: AlertBook
   hidden: string[]
   history: AlertEntry[]
   initialSymbol: string
@@ -46,50 +47,46 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
   </span>
 }
 
-export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
-  const shares = watchlist.filter(item => item.kind !== 'etf')
-  const watched = new Set(shares.map(item => item.symbol))
-  const targets = new Map(shares.map(item => [item.symbol, item]))
-  for (const { symbol, stockName } of rules) {
-    if (stockName && !targets.has(symbol)) targets.set(symbol, { symbol, name: stockName, kind: 'stock' })
-  }
-  const funds = watchlist.filter(item => item.kind === 'etf')
+export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol, history, onChange, onClose }: Props) {
+  const { catalog } = book
+  const securities = [...catalog.securities.values()]
+  const targets = securities.filter(item => item.kind === 'stock')
+  const funds = securities.filter(item => item.kind === 'etf')
   const initialFund = funds.find(item => item.symbol === initialSymbol)
   const [panel, setPanel] = useState<'batch' | 'history'>()
   const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : initialFund ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
   const [selection, setStock] = useState(initialSymbol)
-  const stock = targets.get(selection) ?? targets.values().next().value
+  const stock = targets.find(item => item.symbol === selection) ?? targets[0]
   const common = { rules, onChange, date: snapshot?.trade_date }
 
   function content() {
     switch (scope) {
       case 'ETF':
-        return <EtfEditor funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
+        return <EtfEditor configured={book.volumes} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
-        return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} symbol="funding" groups={funding}
+        return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} target={catalog.market[0]} groups={funding}
           date={snapshot?.trade_date} breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
           points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
       case '指数':
         return <>
           <div className="alert-target">
             <select value={index} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>
-              {targetOptions(mainlandIndexes, rules).map(({ symbol, name, count }) => <option key={symbol} value={symbol}>
+              {targetOptions(catalog.indexes, book).map(({ symbol, name, count }) => <option key={symbol} value={symbol}>
                 {name}{count ? ' (' + count + ')' : ''}
               </option>)}
             </select>
           </div>
-          <QuoteRules {...common} symbol={index} groups={indexes} quote={snapshot?.quotes[index]} />
+          <QuoteRules {...common} target={catalog.indexes.find(item => item.symbol === index)!} groups={indexes} quote={snapshot?.quotes[index]} />
         </>
       case '个股':
         if (!stock) return <p>请先在自选关注中添加股票</p>
         return <>
           <div className="alert-target">
-            <AlertStockPicker value={stock.symbol} options={targetOptions([...targets.values()], rules)} onChange={setStock} />
+            <AlertStockPicker value={stock.symbol} options={targetOptions(targets, book)} onChange={setStock} />
           </div>
           <StockRules rules={rules} snapshot={snapshot} symbol={stock.symbol} hidden={hidden} target={stock}
-            watched={watched.has(stock.symbol)} onChange={next => onChange(next.map(rule =>
-              rule.symbol === stock.symbol ? { ...rule, stockName: stock.name } : rule))} />
+            watched={catalog.watched.has(stock.symbol)} onChange={onChange} />
         </>
     }
   }
@@ -125,7 +122,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
           </svg>
         </button>
       </>}>
-      {panel === 'batch' && <AlertBatch rules={rules} watchlist={watchlist} anomalies={availableTypes(hidden).total > 0}
+      {panel === 'batch' && <AlertBatch rules={rules} book={book} anomalies={availableTypes(hidden).total > 0}
         onChange={onChange} onClose={() => setPanel(undefined)} />}
       {panel === 'history' && <AlertHistory entries={history} onClose={() => setPanel(undefined)} />}
       {content()}
@@ -133,12 +130,10 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
   )
 }
 
-function targetOptions(items: { symbol: string; name: string }[], rules: Rule[]) {
-  const counts = new Map<string, number>()
-  for (const rule of rules) {
-    if (rule.kind !== 'anomaly') counts.set(rule.symbol, (counts.get(rule.symbol) ?? 0) + 1)
-  }
-  return items.map(item => ({ ...item, count: counts.get(item.symbol) ?? 0 }))
+function targetOptions(items: { symbol: string; name: string }[], book: AlertBook) {
+  return items.map(item => ({
+    ...item, count: book.bySymbol.get(item.symbol)?.filter(rule => rule.kind !== 'anomaly').length ?? 0,
+  }))
 }
 
 type Target = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: string }
@@ -149,7 +144,7 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched
   const { quote, loading } = useQuoteView(snapshot?.trade_date, symbol, snapshot?.phase === 'open')
   const stockAlertId = useId()
   const [showTypes, setShowTypes] = useState(false)
-  const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === symbol)
+  const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.target.symbol === symbol)
   const enabled = anomaly?.enabled ?? watched
   const excluded = anomaly?.excludedTypes ?? []
   const { count, total } = availableTypes(hidden, excluded)
@@ -157,7 +152,7 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched
     const remaining = rules.filter(rule => rule !== anomaly)
     if (watched ? !enabled || excludedTypes.length : enabled) {
       remaining.push({
-        id: anomaly?.id ?? 'anomaly-' + symbol, symbol, kind: 'anomaly', enabled, excludedTypes, threshold: 0, minutes: 1,
+        id: anomaly?.id ?? 'anomaly-' + symbol, target, kind: 'anomaly', enabled, excludedTypes, threshold: 0, minutes: breakoutMinutes,
       })
     }
     onChange(remaining)
@@ -178,7 +173,7 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched
         checked={enabled} disabled={!total}
         onChange={checked => updateAnomaly(checked, excluded)} />
     </div>
-    <QuoteRules {...{ symbol, rules, onChange, quote }} date={snapshot?.trade_date} groups={stocks}
+    <QuoteRules {...{ target, rules, onChange, quote }} date={snapshot?.trade_date} groups={stocks}
       heading="自定义报警规则" loading={loading} />
   </>
 }

@@ -1,6 +1,6 @@
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { availableTypes } from '../anomaly-types'
-import type { Rule } from '../alert-engine'
+import type { Rule } from '../alert-book'
 import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
 import { RemoveWatchButton, StockName } from '../StockChart'
 import { useEffect, useMemo, useRef, useState } from 'react'

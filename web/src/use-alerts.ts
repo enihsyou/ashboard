@@ -10,8 +10,9 @@ import { useEtfs } from './use-etfs'
 import { SpeechPlayer } from './speech-player'
 import { formatMarketTime } from './presentation'
 import type { WatchStock } from './stock-catalog'
-
-const toastLimit = 3
+import { toastLimit, simulationDuration } from './alert-constants'
+import { AlertBook } from './alert-book'
+import { subscriptionPlan } from './subscription-plan'
 
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'> & { changePct?: number | null }
 export type Toast = Notice & { id: number; error?: string }
@@ -20,10 +21,7 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
   const [settings, setSettings] = useState(() => ({ ...preferences.speech.read(), rules: preferences.rules.read() }))
   const { rules, speed, voice } = settings
-  const etfSymbols = useMemo(() => new Set([
-    ...watchlist.filter(item => item.kind === 'etf').map(item => item.symbol),
-    ...rules.filter(rule => rule.etfName || rule.kind === 'etf').map(rule => rule.symbol),
-  ]), [watchlist, rules])
+  const plan = useMemo(() => subscriptionPlan(new AlertBook(rules, watchlist)), [rules, watchlist])
   const [toasts, setToasts] = useState<Toast[]>([])
   const [alertHistory, setAlertHistory] = useState(readAlertHistory)
   const latestHistory = useRef(alertHistory)
@@ -48,7 +46,7 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     const at = marketNow()
     if (record) {
       latestHistory.current = recordAlerts(latestHistory.current, incoming, at,
-        notice => !audible ? '语音已关闭' : notice.quiet, etfSymbols)
+        notice => !audible ? '语音已关闭' : notice.quiet)
       setAlertHistory(latestHistory.current)
     }
     if (!audible) return
@@ -73,9 +71,9 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     showToasts(notices, { record: true, audible })
   }
 
-  const etfs = useEtfs(snapshot, connected, rules, notify)
+  const etfs = useEtfs(snapshot, connected, plan, notify)
   const intradayLimit = () => !voice ? Infinity : player.intradayReady ? 1 : 0
-  const { items: intradayAnomalies, drain } = useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify, intradayLimit, alertListenerRef)
+  const { items: intradayAnomalies, drain } = useMarketAlerts(snapshot, connected, plan, hidden, notify, intradayLimit, alertListenerRef)
   const drainIntraday = useEffectEvent(() => drain(intradayLimit()))
   useEffect(() => {
     player.setOnSlot(() => drainIntraday())
@@ -98,12 +96,12 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
 
   useEffect(() => {
     if (!sample) return
-    const timer = setTimeout(() => setSample(undefined), 15_000)
+    const timer = setTimeout(() => setSample(undefined), simulationDuration)
     return () => clearTimeout(timer)
   }, [sample])
 
   return {
-    ...settings, etfs, toasts, showToasts, simulate, sample, alertHistory, intradayAnomalies,
+    ...settings, plan, etfs, toasts, showToasts, simulate, sample, alertHistory, intradayAnomalies,
     dismiss(id: number) {
       player.dismiss(id)
       setToasts(items => items.filter(item => item.id !== id))

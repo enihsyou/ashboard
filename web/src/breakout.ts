@@ -7,11 +7,7 @@ export type BreakoutKind = 'newHigh' | 'newLow'
 type Range = Pick<StockCandle, 'high' | 'low'>
 export type DailyRanges = Partial<Record<typeof multiDayPeriods[number], Range>>
 
-export function isMarketIndicator(symbol: string) {
-  return symbol === 'funding' || symbol === 'up' || symbol === 'down'
-}
-
-export function isBreadthTarget(symbol: string) {
+function isBreadthTarget(symbol: string) {
   return symbol === 'up' || symbol === 'down' || symbol === 'breadth'
 }
 
