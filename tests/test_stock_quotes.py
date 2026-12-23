@@ -9,8 +9,9 @@ from fastapi import HTTPException
 from pydantic import TypeAdapter, ValidationError
 
 from ashboard.api import stocks as dashboard
+from ashboard.calendar import SHANGHAI
+from ashboard.instruments import INDEXES, make_quote, price_decimals, security
 from ashboard.models import MarketSnapshot, Quote
-from ashboard.schedule import SHANGHAI
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.live_quotes import live_quotes
 
@@ -25,9 +26,26 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValidationError):
             adapter.validate_python("sh600000,sh000001")
         for symbol in symbols.split(",")[1:]:
-            dashboard.require_symbol(symbol, dashboard.QUOTE_SYMBOL)
-            with self.assertRaises(HTTPException):
-                dashboard.require_symbol(symbol, dashboard.STOCK_SYMBOL)
+            dashboard.require_symbol(symbol)
+            self.assertEqual(security(symbol, "ETF").kind, "etf")
+        with self.assertRaises(HTTPException):
+            dashboard.require_symbol("sh000001")
+
+    def test_instrument_precision_and_unavailable_prices(self):
+        stock = security("sz000001", "平安银行")
+        etf = security("sh510300", "沪深300")
+        self.assertEqual(len(INDEXES), 8)
+        for item in INDEXES.values():
+            self.assertEqual(item.kind, "index")
+            self.assertEqual(price_decimals(item.kind), 2)
+        for item, expected in [(stock, (0.12, 1.2)), (etf, (0.123, 1.23))]:
+            quote = make_quote(Quote, item, last=10.123, previous=10)
+            self.assertEqual((quote.change, quote.change_pct), expected)
+            self.assertEqual((quote.market, quote.currency), (item.market, "CNY"))
+        with self.assertLogs("ashboard.instruments", "WARNING"):
+            invalid = make_quote(Quote, stock, last=float("inf"), previous=0)
+        self.assertIsNone(invalid.price)
+        self.assertIsNone(invalid.change_pct)
 
     async def test_stock_stream_forwards_quotes_and_closes_subscription(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)

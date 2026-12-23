@@ -2,7 +2,7 @@ from datetime import datetime
 from unittest import TestCase
 from unittest.mock import patch
 
-from ashboard.schedule import SHANGHAI
+from ashboard.calendar import SHANGHAI
 from ashboard.sources.eastmoney import Trends
 from ashboard.sources.overseas import read_apac_quote
 
@@ -19,7 +19,7 @@ class OverseasTests(TestCase):
 
     def test_eastmoney_live_without_fallback(self) -> None:
         stamp = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
-        self.primary.return_value = Trends(100, [(stamp, 102)], 2, 2)
+        self.primary.return_value = Trends(100, [(stamp, 102)])
         with patch("ashboard.sources.overseas.get_json") as fallback:
             for symbol in ("N225", "KS11", "TWII"):
                 quote = read_apac_quote(symbol)
@@ -52,6 +52,18 @@ class OverseasTests(TestCase):
             [(p.time, p.price) for p in quote.points], [("10:30", 101), ("11:30", 105)]
         )
         self.assertEqual(quote.change, 5)
+
+    def test_primary_also_filters_out_of_session_rows_before_pricing(self):
+        day = datetime(2026, 12, 11, tzinfo=SHANGHAI)
+        for symbol, end in (("N225", (14, 30)), ("KS11", (14, 30)), ("TWII", (13, 30))):
+            close = day.replace(hour=end[0], minute=end[1])
+            self.primary.return_value = Trends(
+                100, [(day, 999), (close, 102), (day.replace(hour=16), 888)]
+            )
+            quote = read_apac_quote(symbol)
+            self.assertEqual([p.price for p in quote.points], [102])
+            self.assertEqual(quote.feed.as_of, close)
+            self.assertEqual(quote.change_pct, 2)
 
     def test_kospi_has_no_lunch_break(self) -> None:
         data = {

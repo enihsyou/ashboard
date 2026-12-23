@@ -2,14 +2,17 @@
 
 import logging
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
 
 from pydantic import TypeAdapter
 
-from ashboard.history import MinuteLog, Minutes, cached_summary, joined
+from ashboard.calendar import MAINLAND_MINUTES, SHANGHAI
+from ashboard.constants import SNAPSHOT_FILES, SNAPSHOT_MAX_AGE, TURNOVER_CACHE_SIZE
+from ashboard.history import MinuteLog, Minutes, cached_summary
+from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.models import Feed, MarketSnapshot, TurnoverPoint
-from ashboard.schedule import SHANGHAI
+from ashboard.series import merge_minutes
 
 CACHE_DIR = Path(os.environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))
 
@@ -66,15 +69,15 @@ class TurnoverCache:
             day, points = _daily_series.validate_json(self._path.read_bytes())
         except (OSError, ValueError):
             return None
-        if day != trade_date or len(points) != 240:
+        if day != trade_date or len(points) != MAINLAND_MINUTES:
             return None
         self.remember(day, points)
         return points
 
     def remember(self, day: date, points: list[TurnoverPoint]) -> None:
-        if len(points) != 240:
+        if len(points) != MAINLAND_MINUTES:
             return
-        if day not in self._days and len(self._days) >= 16:
+        if day not in self._days and len(self._days) >= TURNOVER_CACHE_SIZE:
             self._days.pop(next(iter(self._days)))
         self._days[day] = points
 
@@ -102,7 +105,7 @@ class SnapshotCache:
                 trade_date = date.fromisoformat(path.stem.removeprefix("ashboard-"))
             except ValueError:
                 continue
-            if trade_date <= today and today - trade_date <= timedelta(days=7):
+            if trade_date <= today and today - trade_date <= SNAPSHOT_MAX_AGE:
                 files.append((trade_date, path))
             else:
                 try:
@@ -126,13 +129,13 @@ class SnapshotCache:
                     if (
                         q.feed.as_of
                         and q.feed.as_of.date() != day
-                        and not q.symbol.startswith(("sh", "sz"))
+                        and q.symbol not in DOMESTIC_INDEXES
                     ):
                         other = Minutes.read(
                             self.history_dir / f"{q.feed.as_of.date()}.jsonl"
                         ).overseas.get(q.symbol)
                         if other:
-                            q.points = joined(other.points, q.points)
+                            q.points = merge_minutes(other.points, q.points)
             return snapshot
         return None
 
@@ -153,7 +156,7 @@ class SnapshotCache:
             return
         trade_date = snapshot.trade_date
         today = datetime.now(SHANGHAI).date()
-        if trade_date > today or today - trade_date > timedelta(days=7):
+        if trade_date > today or today - trade_date > SNAPSHOT_MAX_AGE:
             return
         path = self.directory / f"ashboard-{trade_date}.json"
         if self.history_dir:
@@ -162,6 +165,6 @@ class SnapshotCache:
                 self.minutes = MinuteLog(journal)
             snapshot = cached_summary(snapshot, self.minutes)
         _write_json(path, snapshot.model_dump_json(exclude_defaults=True).encode())
-        for _, old in self._files(today)[2:]:
+        for _, old in self._files(today)[SNAPSHOT_FILES:]:
             old.unlink()
             old.with_suffix(".jsonl").unlink(missing_ok=True)

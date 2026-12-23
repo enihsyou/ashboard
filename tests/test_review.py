@@ -7,6 +7,8 @@ from unittest.mock import patch
 from eltdx.models.kline import KlineBar
 
 from ashboard.cache import TurnoverCache
+from ashboard.calendar import SHANGHAI
+from ashboard.constants import REVIEW_DAYS
 from ashboard.models import (
     Feed,
     FlowPoint,
@@ -15,8 +17,7 @@ from ashboard.models import (
     PricePoint,
     Quote,
 )
-from ashboard.schedule import SHANGHAI
-from ashboard.sources.review import DAYS, closed_days, review
+from ashboard.sources.review import closed_days, review
 from ashboard.sources.totals import MARKET_INDEXES
 
 
@@ -59,7 +60,9 @@ class Minute:
 class ReviewTests(unittest.TestCase):
     def test_open_session_excluded_until_close(self):
         now = datetime(2026, 12, 11, 14, 59, tzinfo=SHANGHAI)
-        rows = [bar(now.date() - timedelta(days=i), 10) for i in range(DAYS, -1, -1)]
+        rows = [
+            bar(now.date() - timedelta(days=i), 10) for i in range(REVIEW_DAYS, -1, -1)
+        ]
         self.assertEqual(closed_days(rows, now), [b.time.date() for b in rows[:-1]])
         self.assertEqual(
             closed_days(rows, now.replace(hour=15)), [b.time.date() for b in rows[1:]]
@@ -139,6 +142,10 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(snapshot.indexes[0].change_pct, 5)
         self.assertEqual(snapshot.indexes[0].points[-1].price, 105)
         self.assertEqual(snapshot.breadth.up, 21)
+        for series in (snapshot.breadth.points, snapshot.turnover.points):
+            self.assertEqual(
+                [p.time for p in series[118:121]], ["11:29", "11:30", "13:01"]
+            )
         self.assertEqual(snapshot.turnover.points[-1].total, 27600)
         self.assertEqual(snapshot.previous_trade_date, date(2025, 1, 3))
         friday = self.turnovers.load(date(2025, 1, 3))
@@ -231,6 +238,10 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(quotes["sz399001"].price, 105)
         self.assertEqual(len(quotes["sh000001"].points), 240)
         self.assertEqual(snapshot.breadth.up, 21)
+        for series in (snapshot.breadth.points, snapshot.turnover.points):
+            self.assertEqual(
+                [p.time for p in series[118:121]], ["11:29", "11:30", "13:01"]
+            )
         self.assertEqual(snapshot.turnover.points[-1].total, 27600)
 
     def test_incomplete_market_session_does_not_show_previous_day_alone(self):

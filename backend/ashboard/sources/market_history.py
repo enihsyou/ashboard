@@ -1,10 +1,16 @@
-from datetime import date, datetime, time
+from datetime import date, datetime
 from threading import Event
 
 from eltdx import TdxClient
 
+from ashboard.calendar import (
+    AUCTION,
+    FIRST_BAR,
+    MAINLAND_MINUTES,
+    SHANGHAI,
+    trading_phase,
+)
 from ashboard.models import Availability, Feed, MarketUpdate, Turnover
-from ashboard.schedule import MAINLAND, SHANGHAI, trading_phase
 from ashboard.sources.clients import request
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.totals import (
@@ -34,14 +40,11 @@ class MarketHistory:
         day = now.date()
         session, prior = self.dates
         # Once initialized, the opening amount cannot change before the match.
-        if (
-            session == day
-            and MAINLAND.auction.start <= now.time() < MAINLAND.auction.end
-        ):
+        if session == day and AUCTION.start <= now.time() < AUCTION.end:
             return MarketUpdate(trade_date=day, phase="preopen")
         bars = request(
             "market minute bars",
-            lambda: minute_bars.read(client, count=241),
+            lambda: minute_bars.read(client, count=MAINLAND_MINUTES + 1),
         )
         if bars and bars[-1].time.date() > day:
             bars = [bar for bar in bars if bar.time.date() <= day]
@@ -71,7 +74,7 @@ class MarketHistory:
 
         # TDX initializes the 09:31 bar with yesterday’s close before the auction.
         # Its date is authoritative even while the amount and counts are empty.
-        first = len(today) == 1 and stamp.time() == time(9, 31)
+        first = len(today) == 1 and stamp.strftime("%H:%M") == FIRST_BAR
         bar = today[0]
         amounts = [] if first and not bar.amount else today
         counts = [] if first and not (bar.up_count or bar.down_count) else today

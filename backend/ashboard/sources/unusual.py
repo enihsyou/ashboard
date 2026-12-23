@@ -6,6 +6,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, tzinfo
 from itertools import islice
+from re import fullmatch
 from struct import unpack_from
 from typing import cast
 
@@ -14,8 +15,9 @@ from eltdx.exceptions import EltdxError
 from eltdx.mac.commands import UnusualCmd
 from eltdx.mac.models import UnusualItem
 
+from ashboard.calendar import AFTERNOON
+from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, STOCK_SYMBOL
 from ashboard.models import Anomalies, Anomaly, Direction, Feed
-from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES
 
 PAGE_SIZE = 600
 MAX_OFFSET = 65_535
@@ -42,7 +44,6 @@ DOWN_WORDS = (
     "打压",
     "盘中弱势",
 )
-STOCK_PREFIXES = {0: ("00", "30"), 1: ("60", "68")}
 AUCTION_ACTIONS = {0x01: "对倒", 0x02: "拉升", 0x03: "打压"}
 
 
@@ -55,7 +56,7 @@ def describe_unusual(item: UnusualItem, body: bytes, offset: int) -> tuple[str, 
             return item.desc, f"{fourth:.2f}/{third:.2f}"
         case 0x15:
             subtype, change, amount = unpack_from("<Bff", body, offset)
-            phase = "竞价" if item.time.hour < 12 else "尾盘"
+            phase = "竞价" if item.time < AFTERNOON.start else "尾盘"
             action = AUCTION_ACTIONS.get(subtype, "异动")
             return f"{phase}{action}", f"{change * 100:.2f}%/{amount:.2f}"
         case 0x16 | 0x1D | 0x1E:
@@ -97,13 +98,13 @@ def direction_of(label: str) -> Direction:
 def to_event(item: UnusualItem, session: date) -> Anomaly | None:
     if item.market not in MAINLAND_MARKETS:
         return None
+    symbol = f"{MARKET_PREFIXES[item.market]}{item.code}"
     if item.code.startswith("88"):
         kind = "board"
-    elif item.code.startswith(STOCK_PREFIXES[item.market]):
+    elif fullmatch(STOCK_SYMBOL, symbol):
         kind = "stock"
     else:
         return None
-    symbol = f"{MARKET_PREFIXES[item.market]}{item.code}"
     return Anomaly(
         id=f"{session}:{symbol}:{item.index}:{item.time.isoformat()}",
         symbol=symbol,

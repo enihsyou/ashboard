@@ -5,7 +5,7 @@ import logging
 from collections.abc import AsyncGenerator, Callable
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from functools import partial
 from math import isfinite
 from pathlib import Path
@@ -17,6 +17,32 @@ from eltdx.mac.bitmap import FieldBit
 from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.cache import TurnoverCache
+from ashboard.calendar import (
+    AUCTION,
+    SHANGHAI,
+    continuous_open,
+    market_schedule,
+    trading_phase,
+)
+from ashboard.constants import (
+    ANOMALY_INTERVAL,
+    DISTRIBUTION_LIMIT,
+    DISTRIBUTION_PAGE,
+    DISTRIBUTION_WORKERS,
+    FUNDING_INTERVAL,
+    MAINLAND_INTERVAL,
+    MINUTE,
+    OVERSEAS_INTERVAL,
+    TURNOVER_BARS,
+)
+from ashboard.instruments import (
+    APAC_SYMBOLS,
+    DOMESTIC_INDEXES,
+    INDEXES,
+    MAINLAND_MARKETS,
+    MARKET_PREFIXES,
+    security,
+)
 from ashboard.models import (
     Anomalies,
     AnomalyPage,
@@ -30,15 +56,8 @@ from ashboard.models import (
     Quote,
     TurnoverPoint,
 )
-from ashboard.schedule import (
-    MAINLAND,
-    SHANGHAI,
-    continuous_open,
-    market_schedule,
-)
 from ashboard.service import Collector
 from ashboard.sources.anomaly_quotes import (
-    EXCHANGES,
     anomaly_stock_names,
     stock_quotes,
 )
@@ -47,9 +66,8 @@ from ashboard.sources.eastmoney import read_market_flow
 from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.market_history import MarketHistory
 from ashboard.sources.minute_bars import MinuteBars, read_market_bars
-from ashboard.sources.overseas import APAC_SYMBOLS, read_apac_quote, read_hang_seng_tech
+from ashboard.sources.overseas import read_apac_quote, read_hang_seng_tech
 from ashboard.sources.quotes import (
-    DOMESTIC_INDEXES,
     domestic_charts,
     domestic_quotes,
     hang_seng_tech,
@@ -60,8 +78,6 @@ from ashboard.sources.stock_series import StockSeriesPool
 from ashboard.sources.totals import (
     BREADTH_INDEXES,
     LIMIT_INDEXES,
-    MAINLAND_MARKETS,
-    MARKET_PREFIXES,
     limit_points,
     market_feed,
     percent_distribution,
@@ -70,10 +86,6 @@ from ashboard.sources.totals import (
 from ashboard.sources.unusual import EventWindow, latest_event_time, read_stock_history
 
 log = logging.getLogger("uvicorn.error")
-
-DISTRIBUTION_LIMIT = 6_400
-DISTRIBUTION_PAGE = 80
-DISTRIBUTION_WORKERS = 4
 
 
 def _finite(value: float | None) -> float | None:
@@ -104,7 +116,7 @@ class EltdxSource:
             if update is None:
                 return None
             session, _ = self._history.session_dates()
-            if session == now.date() and now.time() < MAINLAND.auction.start:
+            if session == now.date() and now.time() < AUCTION.start:
                 return None
             if market_schedule(name, now)[0] and session != now.date():
                 return None
@@ -114,26 +126,26 @@ class EltdxSource:
 
         return {
             "index quotes": Collector(
-                5,
+                MAINLAND_INTERVAL,
                 partial(session_update, "index quotes", self._index_quotes),
                 stream=self.stream_index_quotes,
             ),
             "breadth counts": Collector(
-                5,
+                MAINLAND_INTERVAL,
                 partial(session_update, "breadth counts", self._breadth_counts),
             ),
-            "market history": Collector(5, self._market_history),
-            "index charts": Collector(5, self._index_charts),
+            "market history": Collector(MAINLAND_INTERVAL, self._market_history),
+            "index charts": Collector(MAINLAND_INTERVAL, self._index_charts),
             "index funding": Collector(
-                5,
+                MAINLAND_INTERVAL,
                 partial(session_update, "index funding", self._index_funding),
             ),
-            "Hong Kong": Collector(30, self._hong_kong),
-            "rankings": Collector(5, self._rankings),
-            "anomalies": Collector(2.5, self._anomalies),
-            "funding": Collector(20, self._funding),
+            "Hong Kong": Collector(OVERSEAS_INTERVAL, self._hong_kong),
+            "rankings": Collector(MAINLAND_INTERVAL, self._rankings),
+            "anomalies": Collector(ANOMALY_INTERVAL, self._anomalies),
+            "funding": Collector(FUNDING_INTERVAL, self._funding),
             **{
-                symbol: Collector(30, partial(self._apac, symbol))
+                symbol: Collector(OVERSEAS_INTERVAL, partial(self._apac, symbol))
                 for symbol in APAC_SYMBOLS
             },
         }
@@ -178,14 +190,15 @@ class EltdxSource:
     async def stream_index_quotes(
         self, stop: asyncio.Event, deadline: float
     ) -> AsyncGenerator[MarketUpdate | None, None]:
-        indexes = {symbol: (name, market) for symbol, name, market in DOMESTIC_INDEXES}
         started = monotonic()
         now = datetime.now(SHANGHAI)
         opening = continuous_open(now)
         baseline: dict[str, float] = {}
         activated = changed = False
         log.info("指数订阅开始，时间 %s", now.isoformat())
-        async with aclosing(live_quotes(list(indexes), deadline, stop=stop)) as updates:
+        async with aclosing(
+            live_quotes(DOMESTIC_INDEXES, deadline, stop=stop)
+        ) as updates:
             async for records in updates:
                 now = datetime.now(SHANGHAI)
                 if not activated:
@@ -213,14 +226,14 @@ class EltdxSource:
                     continue
                 feed = market_feed(now)
                 quotes = [
-                    quote_from_refresh(row, *indexes[row.full_code], feed)
+                    quote_from_refresh(row, INDEXES[row.full_code], feed)
                     for row in records
                 ]
                 yield MarketUpdate(index_quotes=quotes) if quotes else None
 
     def _index_funding(self) -> MarketUpdate:
         fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
-        codes = [index_code(symbol) for symbol, _, _ in DOMESTIC_INDEXES]
+        codes = [index_code(symbol) for symbol in DOMESTIC_INDEXES]
         with self.pools.mac.borrow("index funding") as client:
             quotes = request(
                 "index funding",
@@ -327,7 +340,7 @@ class EltdxSource:
         with self.pools.tdx.borrow() as client:
             prior = request(
                 "daily turnover",
-                lambda: read_market_bars(client, 500, target=trade_date),
+                lambda: read_market_bars(client, TURNOVER_BARS, target=trade_date),
             )
         if not prior:
             return None
@@ -414,20 +427,14 @@ class EltdxSource:
                 anomalies=Anomalies(feed=Feed(status=self._history.empty_status))
             )
         now = datetime.now(SHANGHAI)
-        if (
-            now.date() != trade_date
-            and now.weekday() < 5
-            and MAINLAND.auction.start <= now.time() < MAINLAND.afternoon.end
-        ):
+        if now.date() != trade_date and trading_phase(now, None) != "closed":
             return None
         feed = market_feed(now, now)
         closed = feed.status == "closed"
         with self.pools.mac.borrow("anomalies") as mac:
             events = self.events.read(mac, trade_date, now, closed=closed)
         # MAC event rows carry a time but no date and may still end at yesterday's close.
-        if events.feed.as_of and events.feed.as_of > datetime.now(SHANGHAI) + timedelta(
-            minutes=1
-        ):
+        if events.feed.as_of and events.feed.as_of > datetime.now(SHANGHAI) + MINUTE:
             return None
         with self.pools.tdx.borrow("anomalies") as client:
             quotes = stock_quotes(client, anomaly_stock_names(events), feed)
@@ -450,7 +457,7 @@ class EltdxSource:
                 feed = market_feed(now, now)
                 yield [
                     quote_from_refresh(
-                        row, row.full_code, EXCHANGES[row.full_code[:2]], feed
+                        row, security(row.full_code, row.full_code), feed
                     )
                     for row in records
                 ]

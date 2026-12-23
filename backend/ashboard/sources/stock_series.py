@@ -5,18 +5,23 @@ from typing import cast
 
 from eltdx.models.kline import KlineSeries
 
+from ashboard.calendar import MAINLAND_MINUTES, SHANGHAI, minute_bar_count
+from ashboard.constants import (
+    DAILY_COUNT,
+    REVISION_BARS,
+    STOCK_CACHE_SIZE,
+    STOCK_DAILY_INTERVAL,
+    STOCK_MINUTE_TTL,
+)
+from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.models import PricePoint, StockCandle
-from ashboard.schedule import SHANGHAI
+from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
 from ashboard.sources.minute_bars import (
-    minute_bar_count,
     minute_price_point,
+    normalized_bars,
     session_price_bars,
 )
-from ashboard.sources.quotes import INDEXES
-
-# The first of 120 displayed sessions needs 23 earlier closes for BBI.
-DAILY_COUNT = 120 + 23
 
 
 class StockSeries:
@@ -34,7 +39,7 @@ class StockSeries:
     async def minutes(self, day: date) -> list[PricePoint] | None:
         if self._day == day and (
             (day < datetime.now(SHANGHAI).date() and self._points)
-            or monotonic() - self._updated < 3
+            or monotonic() - self._updated < STOCK_MINUTE_TTL
         ):
             return self._points
         if day not in self._minute_reads:
@@ -45,7 +50,7 @@ class StockSeries:
     async def _load_minutes(self, day: date) -> list[PricePoint] | None:
         try:
             previous = self._points if self._day == day else []
-            count = 240
+            count = MAINLAND_MINUTES
             if previous:
                 last = datetime.combine(
                     day, time.fromisoformat(previous[-1].time), SHANGHAI
@@ -54,11 +59,11 @@ class StockSeries:
             series = await asyncio.to_thread(self._read_bars, "1min", count)
             if series is None:
                 return None
-            points = {point.time: point for point in previous}
-            for bar in session_price_bars(series.bars, day):
-                point = minute_price_point(bar)
-                points[point.time] = point
-            self._points = [points[label] for label in sorted(points)]
+            fresh = (
+                minute_price_point(bar)
+                for bar in session_price_bars(normalized_bars(series.bars), day)
+            )
+            self._points = merge_minutes(previous, fresh)
             self._day, self._updated = day, monotonic()
             return self._points
         finally:
@@ -68,7 +73,8 @@ class StockSeries:
         now = datetime.now(SHANGHAI)
         if (
             self._daily_at
-            and int(self._daily_at.timestamp()) // 30 == int(now.timestamp()) // 30
+            and int(self._daily_at.timestamp()) // STOCK_DAILY_INTERVAL
+            == int(now.timestamp()) // STOCK_DAILY_INTERVAL
         ):
             return self._candles
         if self._daily_read is None:
@@ -79,17 +85,15 @@ class StockSeries:
         try:
             # Reload the full window across dates. During a session only the tail changes.
             same_day = self._daily_at and self._daily_at.date() == now.date()
-            count = 2 if same_day else DAILY_COUNT
+            count = REVISION_BARS if same_day else DAILY_COUNT
             series = await asyncio.to_thread(self._read_bars, "day", count)
             if series is None:
                 return None
             if not series.bars:
                 return []
-            rows = {row.date: row for row in self._candles} if same_day else {}
-            for bar in series.bars:
-                day = bar.time.date()
-                rows[day] = StockCandle(
-                    date=day,
+            fresh = (
+                StockCandle(
+                    date=bar.time.date(),
                     open=bar.open,
                     high=bar.high,
                     low=bar.low,
@@ -97,7 +101,11 @@ class StockSeries:
                     volume_lots=bar.volume_lots,
                     amount=bar.amount,
                 )
-            self._candles = list(rows.values())[-DAILY_COUNT:]
+                for bar in series.bars
+            )
+            self._candles = coalesce_series(
+                self._candles if same_day else [], fresh, key=lambda row: row.date
+            )[-DAILY_COUNT:]
             self._daily_at = now
             return self._candles
         finally:
@@ -112,7 +120,7 @@ class StockSeries:
                     client.bars.get(
                         self.symbol, period=period, count=count, kind="index"
                     )
-                    if self.symbol in INDEXES
+                    if self.symbol in DOMESTIC_INDEXES
                     else client.bars.get(self.symbol, period=period, count=count),
                 ),
             )
@@ -130,7 +138,7 @@ class StockSeriesPool:
             self._entries.clear()
             self._date = today
         if symbol not in self._entries:
-            if len(self._entries) >= 5000:
+            if len(self._entries) >= STOCK_CACHE_SIZE:
                 self._entries.pop(next(iter(self._entries)))
             self._entries[symbol] = StockSeries(symbol, self._pools)
         return self._entries[symbol]

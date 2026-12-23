@@ -1,14 +1,17 @@
-"""Append completed minutes once. The cache and the permanent log have separate lifetimes."""
+"""Append completed minutes and their corrections. The cache and the permanent log have separate lifetimes."""
 
 import logging
 import os
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from pathlib import Path
 from threading import Lock
 from typing import Self
 
 from pydantic import MISSING, BaseModel, ValidationError, model_validator
 
+from ashboard.calendar import CALENDARS, MAINLAND, SHANGHAI
+from ashboard.constants import HISTORY_OPEN_DAYS
+from ashboard.instruments import DOMESTIC_INDEXES, HK_INDEX, INDEXES, price_change
 from ashboard.models import (
     BreadthPoint,
     Feed,
@@ -21,7 +24,7 @@ from ashboard.models import (
     Quote,
     TurnoverPoint,
 )
-from ashboard.schedule import MAINLAND, SESSIONS, SHANGHAI
+from ashboard.series import merge_minutes, prefer_present
 
 HISTORY_DIR = Path(
     os.environ.get(
@@ -55,17 +58,21 @@ class Minutes(BaseModel):
         return self
 
     def extend(self, batch: "Minutes") -> None:
-        self.funding.extend(batch.funding)
-        self.breadth.extend(batch.breadth)
-        self.turnover.extend(batch.turnover)
+        if batch.funding:
+            self.funding = merge_minutes(self.funding, batch.funding)
+        if batch.breadth:
+            self.breadth = merge_minutes(self.breadth, batch.breadth)
+        if batch.turnover:
+            self.turnover = merge_minutes(self.turnover, batch.turnover)
         for symbol, values in batch.momentum.items():
             self.momentum.setdefault(symbol, {}).update(values)
         for symbol, points in batch.prices.items():
-            self.prices.setdefault(symbol, []).extend(points)
+            self.prices[symbol] = merge_minutes(self.prices.get(symbol, []), points)
         self.overseas.update(batch.overseas)
         for symbol, more in batch.trends.items():
             if symbol in self.overseas:
-                self.overseas[symbol].points.extend(more)
+                quote = self.overseas[symbol]
+                quote.points = merge_minutes(quote.points, more)
 
     @classmethod
     def read(cls, path: Path) -> "Minutes":
@@ -88,7 +95,7 @@ class Minutes(BaseModel):
         if not day:
             return
         if self.funding:
-            points = joined(self.funding, snapshot.funding.points)
+            points = merge_minutes(self.funding, snapshot.funding.points)
             last = points[-1]
             snapshot.funding = Funding(
                 points=points,
@@ -101,24 +108,26 @@ class Minutes(BaseModel):
                 ),
                 current=FlowValues(**last.model_dump()),
             )
-        snapshot.breadth.points = joined(self.breadth, snapshot.breadth.points)
-        snapshot.turnover.points = joined(self.turnover, snapshot.turnover.points)
+        snapshot.breadth.points = merge_minutes(self.breadth, snapshot.breadth.points)
+        snapshot.turnover.points = merge_minutes(
+            self.turnover, snapshot.turnover.points
+        )
         for q in snapshot.indexes:
             if q.chart_feed and q.chart_feed.as_of and q.chart_feed.as_of.date() != day:
                 continue
-            q.points = joined(self.prices.get(q.symbol, []), q.points)
+            q.points = merge_minutes(self.prices.get(q.symbol, []), q.points)
             values = self.momentum.get(q.symbol, {})
             for p in q.points:
-                if p.time in values:
+                if p.momentum is None and p.time in values:
                     p.momentum = values[p.time]
         for symbol, quote in self.overseas.items():
             if not quote.points:
                 continue
-            target = snapshot.indexes if symbol == "HZ5017" else snapshot.apac
+            target = snapshot.indexes if symbol == HK_INDEX.symbol else snapshot.apac
             cached = next((q for q in target if q.symbol == symbol), None)
             if cached and cached.feed.as_of and cached.feed.as_of.date() != day:
                 continue
-            points = joined(quote.points, cached.points if cached else [])
+            points = merge_minutes(quote.points, cached.points if cached else [])
             last = points[-1]
             stamp = datetime.combine(day, time.fromisoformat(last.time), SHANGHAI)
             if cached and cached.feed.as_of and cached.feed.as_of >= stamp:
@@ -128,32 +137,13 @@ class Minutes(BaseModel):
             quote.feed = Feed(status="closed", as_of=stamp)
             quote.price = last.price
             if quote.previous_close:
-                quote.change = last.price - quote.previous_close
-                quote.change_pct = quote.change / quote.previous_close * 100
+                quote.change, quote.change_pct = price_change(
+                    last.price, quote.previous_close, INDEXES[symbol].kind
+                )
             if cached:
                 target[target.index(cached)] = quote
             else:
                 target.append(quote)
-
-
-def joined[T: (PricePoint, FlowPoint, BreadthPoint, TurnoverPoint)](
-    saved: list[T], tail: list[T]
-) -> list[T]:
-    if not saved:
-        return tail
-    points = {p.time: p for p in tail}
-    points.update((p.time, p) for p in saved)
-    return [points[t] for t in sorted(points)]
-
-
-def settled(day: date, now: datetime, label: str, market: str = "funding") -> bool:
-    if day != now.date():
-        return day < now.date()
-    for session in SESSIONS.get(market, MAINLAND.continuous):
-        end = datetime.combine(day, session.end, SHANGHAI)
-        if label <= session.end.strftime("%H:%M") and now >= end + timedelta(minutes=1):
-            return True
-    return False
 
 
 class MinuteLog:
@@ -180,14 +170,22 @@ class MinuteLog:
                     file.write(b"\n")
             file.write(batch.model_dump_json(exclude_defaults=True).encode() + b"\n")
             self.size = file.tell()
-        self.saved.extend(batch)
+        # Keep a stable comparison baseline even if the collector revises its points.
+        self.saved.extend(batch.model_copy(deep=True))
 
 
 def fresh[T: (PricePoint, FlowPoint, BreadthPoint, TurnoverPoint)](
     points: list[T], saved: list[T], final: bool
 ) -> list[T]:
-    known = {p.time for p in saved}
-    return [p for p in (points if final else points[:-1]) if p.time not in known]
+    known = {p.time: p for p in saved}
+    changes = []
+    for point in points if final else points[:-1]:
+        old = known.get(point.time)
+        if old is None:
+            changes.append(point)
+        elif point != old and (revised := prefer_present(old, point)) != old:
+            changes.append(revised)
+    return changes
 
 
 class HistoryArchive:
@@ -212,7 +210,7 @@ class HistoryArchive:
         days = {
             q.feed.as_of.date()
             for q in [*snapshot.indexes, *snapshot.apac]
-            if q.feed.as_of and q.points and not q.symbol.startswith(("sh", "sz"))
+            if q.feed.as_of and q.points and q.symbol not in DOMESTIC_INDEXES
         }
         for quote in snapshot.indexes:
             if quote.chart_feed and quote.chart_feed.as_of and quote.points:
@@ -227,7 +225,7 @@ class HistoryArchive:
                     self._record_day(snapshot, day, now)
                 except OSError:
                     log.warning("Cannot append history for %s", day, exc_info=True)
-            for day in sorted(self.logs)[:-5]:
+            for day in sorted(self.logs)[:-HISTORY_OPEN_DAYS]:
                 del self.logs[day]
 
     def _record_day(self, snapshot: MarketSnapshot, day: date, now: datetime) -> None:
@@ -242,13 +240,13 @@ class HistoryArchive:
             batch.funding = fresh(
                 funding.points,
                 saved.funding,
-                settled(day, now, funding.points[-1].time),
+                MAINLAND.settled(day, now, funding.points[-1].time),
             )
         for q in [*snapshot.indexes, *snapshot.apac]:
             if not q.points:
                 continue
             symbol = q.symbol
-            if symbol.startswith(("sh", "sz")):
+            if symbol in DOMESTIC_INDEXES:
                 if (
                     not q.chart_feed
                     or not q.chart_feed.as_of
@@ -257,22 +255,24 @@ class HistoryArchive:
                     continue
                 values = saved.momentum.get(symbol, {})
                 points = (
-                    q.points if settled(day, now, q.points[-1].time) else q.points[:-1]
+                    q.points
+                    if MAINLAND.settled(day, now, q.points[-1].time)
+                    else q.points[:-1]
                 )
                 delta = {
                     p.time: p.momentum
                     for p in points
-                    if p.momentum is not None and p.time not in values
+                    if p.momentum is not None and p.momentum != values.get(p.time)
                 }
                 if delta:
                     batch.momentum[symbol] = delta
             elif q.feed.as_of and q.feed.as_of.date() == day:
-                market = "Hong Kong" if symbol == "HZ5017" else symbol
+                market = CALENDARS[INDEXES[symbol].session_key]
                 old = saved.overseas.get(symbol)
                 new = fresh(
                     q.points,
                     old.points if old else [],
-                    settled(day, now, q.points[-1].time, market),
+                    market.settled(day, now, q.points[-1].time),
                 )
                 if new:
                     if old:
@@ -299,17 +299,20 @@ def cached_summary(snapshot: MarketSnapshot, journal: MinuteLog) -> MarketSnapsh
     indexes = []
     for q in snapshot.indexes:
         if (
-            q.symbol.startswith(("sh", "sz"))
+            q.symbol in DOMESTIC_INDEXES
             and q.points
             and q.chart_feed
             and q.chart_feed.as_of
             and q.chart_feed.as_of.date() == snapshot.trade_date
         ):
-            new = fresh(q.points, saved.prices.get(q.symbol, []), False)
+            # Momentum lives in the permanent archive, not in this price journal.
+            prices = [
+                p.model_copy(update={"momentum": None}) if p.momentum is not None else p
+                for p in q.points[:-1]
+            ]
+            new = fresh(prices, saved.prices.get(q.symbol, []), True)
             if new:
-                batch.prices[q.symbol] = [
-                    p.model_copy(update={"momentum": None}) for p in new
-                ]
+                batch.prices[q.symbol] = new
         indexes.append(q.model_copy(update={"points": q.points[-1:]}))
     batch.breadth = fresh(snapshot.breadth.points, saved.breadth, False)
     batch.turnover = fresh(snapshot.turnover.points, saved.turnover, False)

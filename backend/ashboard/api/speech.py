@@ -19,12 +19,15 @@ router = APIRouter(prefix="/api")
 MODEL = "speech-2.8-turbo"
 MINIMAX_VOICE = "male-qn-jingying"
 CACHE_SIZE = 8192
+SPEECH_TIMEOUT = 15
+SPEECH_MAX_LENGTH = 20
+STREAM_BUFFER_BYTES = 1024 * 1024
 config = Config(".env" if Path(".env").is_file() else None)
 speech_dir = CACHE_DIR / "speech"
 
 
 class SpeechRequest(BaseModel):
-    text: str = Field(min_length=1, max_length=20, pattern=r"\S")
+    text: str = Field(min_length=1, max_length=SPEECH_MAX_LENGTH, pattern=r"\S")
 
 
 class Voice(BaseModel):
@@ -42,7 +45,7 @@ def configured_voice() -> Voice | None:
 
 async def minimax_audio(text: str, voice: Voice) -> AsyncIterator[bytes]:
     async with aiohttp.ClientSession(
-        raise_for_status=True, read_bufsize=1024 * 1024
+        raise_for_status=True, read_bufsize=STREAM_BUFFER_BYTES
     ) as client:
         async with client.post(
             "https://api.minimax.cn/v1/t2a_v2",
@@ -100,7 +103,7 @@ class Synthesis:
                     self.chunks.append(audio)
                     remember(key, audio)
                     return
-            async with asyncio.timeout(15):
+            async with asyncio.timeout(SPEECH_TIMEOUT):
                 async for chunk in minimax_audio(text, voice):
                     if chunk:
                         self.chunks.append(chunk)

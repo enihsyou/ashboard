@@ -1,10 +1,9 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, time
 from math import isfinite
 from typing import cast
-from zoneinfo import ZoneInfo
 
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.ex.models import ExInstrumentBar
@@ -12,27 +11,37 @@ from eltdx.mac.models import MacTickChart
 from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
+from ashboard.calendar import (
+    HONG_KONG,
+    MAINLAND_MINUTES,
+    SHANGHAI,
+    mainland_label,
+    minute_bar_count,
+    minute_of_day,
+    quote_status,
+    trade_minute,
+)
+from ashboard.constants import MINUTE
+from ashboard.instruments import (
+    DOMESTIC_INDEXES,
+    HK_INDEX,
+    INDEXES,
+    SHANGHAI_INDEX,
+    Instrument,
+    make_quote,
+    price_decimals,
+)
 from ashboard.models import Feed, PricePoint, Quote
-from ashboard.schedule import HONG_KONG, quote_status
+from ashboard.series import coalesce_series
 from ashboard.sources.clients import request
 from ashboard.sources.minute_bars import (
     MinuteBars,
-    minute_bar_count,
-    minute_label,
     minute_price_point,
     session_price_bars,
 )
 from ashboard.sources.totals import market_feed
 
-SHANGHAI_INDEX = "sh000001"
-DOMESTIC_INDEXES = (
-    (SHANGHAI_INDEX, "上证指数", "沪"),
-    ("sz399001", "深证成指", "深"),
-    ("sz399006", "创业板指", "深"),
-    ("sh000688", "科创50", "沪"),
-)
-INDEXES = {symbol for symbol, _, _ in DOMESTIC_INDEXES}
-HK_INDEX = (27, "HZ5017", "恒生科技", "港", "HKD")
+HK_VENUE = 27
 
 
 def read_minutes(client: TdxClient, symbol: str) -> MinuteSeries | None:
@@ -50,41 +59,15 @@ def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart
 def price_points(data: MinuteSeries | None) -> list[PricePoint]:
     if data is None:
         return []
-    return [
-        PricePoint(time=point.time_label, price=point.price)
-        for point in data.points
-        if isfinite(point.price) and point.price > 0
-    ]
-
-
-def make_quote[T: Quote](
-    quote_type: type[T],
-    symbol: str,
-    name: str,
-    market: str,
-    *,
-    currency: str,
-    last: float,
-    previous: float,
-    points: list[PricePoint],
-    feed: Feed,
-    **kwargs,
-) -> T:
-    has_last = isfinite(last) and last > 0
-    has_previous = isfinite(previous) and previous > 0
-    change = last - previous if has_last and has_previous else None
-    return quote_type(
-        symbol=symbol,
-        name=name,
-        market=market,
-        currency=currency,
-        price=last if has_last else None,
-        previous_close=previous if has_previous else None,
-        change=change,
-        change_pct=change / previous * 100 if change is not None else None,
-        feed=feed,
-        points=points,
-        **kwargs,
+    return coalesce_series(
+        (
+            PricePoint(time=label, price=point.price)
+            for point in data.points
+            if isfinite(point.price)
+            and point.price > 0
+            and (label := mainland_label(point.time_label))
+        ),
+        key=lambda p: p.time,
     )
 
 
@@ -100,8 +83,7 @@ def read_snapshots(
 def quote_from_snapshot[T: Quote](
     quote_type: type[T],
     row: QuoteSnapshot,
-    name: str,
-    market: str,
+    instrument: Instrument,
     feed: Feed,
     *,
     last: float | None = None,
@@ -109,28 +91,27 @@ def quote_from_snapshot[T: Quote](
 ) -> T:
     return make_quote(
         quote_type,
-        row.full_code,
-        name,
-        market,
+        instrument,
         last=row.last_price if last is None else last,
         previous=row.pre_close_price,
-        points=[],
-        currency="CNY",
         feed=feed,
         **kwargs,
     )
 
 
 def domestic_quotes(client: TdxClient, feed: Feed) -> list[Quote]:
-    codes = [symbol for symbol, _, _ in DOMESTIC_INDEXES]
-    rows = read_snapshots(client, codes, "index quotes")
+    rows = read_snapshots(client, DOMESTIC_INDEXES, "index quotes")
     by_code = {row.full_code: row for row in rows}
     return [
         # Shenzhen index snapshots can report zero until the opening match.
         quote_from_snapshot(
-            Quote, row, name, market, feed, last=row.last_price or row.pre_close_price
+            Quote,
+            row,
+            INDEXES[symbol],
+            feed,
+            last=row.last_price or row.pre_close_price,
         )
-        for symbol, name, market in DOMESTIC_INDEXES
+        for symbol in DOMESTIC_INDEXES
         if (row := by_code.get(symbol)) is not None
     ]
 
@@ -151,8 +132,9 @@ def intraday_feed(
 def apply_index_ticks(points: list[PricePoint], chart: MacTickChart) -> None:
     # MAC timestamps denote minute starts. Mainland K bars use minute ends.
     ticks = {
-        minute_label(tick.time.hour * 60 + tick.time.minute + 1): tick
+        label: tick
         for tick in chart.charts
+        if (label := trade_minute(minute_of_day(tick.time)))
     }
     # Archived MAC charts use zero throughout the day for missing momentum.
     has_momentum = any(isfinite(t.momentum) and t.momentum for t in ticks.values())
@@ -170,10 +152,12 @@ def domestic_charts(
     client: TdxClient, mac: MacClient, now: datetime, minute_bars: MinuteBars
 ) -> list[Quote]:
     indexes: list[Quote] = []
-    for symbol, name, market in DOMESTIC_INDEXES:
+    for symbol in DOMESTIC_INDEXES:
         bars = request(
             symbol,
-            lambda symbol=symbol: minute_bars.read(client, symbol, count=240),
+            lambda symbol=symbol: minute_bars.read(
+                client, symbol, count=MAINLAND_MINUTES
+            ),
         )
         points: list[PricePoint] = []
         session = None
@@ -199,9 +183,10 @@ def domestic_charts(
             if symbol == SHANGHAI_INDEX and minutes is not None:
                 # The index uses the protocol's average-price field for 上证领先.
                 leading = {
-                    minute.time_label: minute.avg_price
+                    label: minute.avg_price
                     for minute in minutes.points
-                    if minute.avg_price is not None
+                    if (label := mainland_label(minute.time_label))
+                    and minute.avg_price is not None
                     and isfinite(minute.avg_price)
                     and minute.avg_price > 0
                 }
@@ -217,11 +202,9 @@ def domestic_charts(
             if chart is not None:
                 apply_index_ticks(points, chart)
         indexes.append(
-            Quote(
-                symbol=symbol,
-                name=name,
-                market=market,
-                currency="CNY",
+            make_quote(
+                Quote,
+                INDEXES[symbol],
                 points=points,
                 chart_state="ready" if loaded else "failed",
                 chart_feed=intraday_feed(now, session, points, loaded=loaded),
@@ -230,34 +213,28 @@ def domestic_charts(
     return indexes
 
 
-def unavailable_quote(
-    instrument: tuple[int, str, str, str, str], *, failed: bool
-) -> Quote:
-    _, symbol, name, market, currency = instrument
-    return Quote(
-        symbol=symbol,
-        name=name,
-        market=market,
-        currency=currency,
-        chart_state="failed" if failed else "ready",
-        feed=Feed(status="unavailable" if failed else "partial"),
-    )
-
-
 def hang_seng_tech(
     client: ExTdxClient, cached: dict[datetime, ExInstrumentBar]
 ) -> Quote:
-    venue, symbol, name, market, currency = HK_INDEX
-    quote = request(symbol, lambda: client.get_instrument_quote(venue, symbol))
+    symbol = HK_INDEX.symbol
+    quote = request(symbol, lambda: client.get_instrument_quote(HK_VENUE, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
-        return unavailable_quote(HK_INDEX, failed=quote is None)
+        return make_quote(
+            Quote,
+            HK_INDEX,
+            chart_state="failed" if quote is None else "ready",
+            feed=Feed(status="unavailable" if quote is None else "partial"),
+        )
 
-    zone = ZoneInfo("Asia/Hong_Kong")
-    now = datetime.now(zone)
-    count = minute_bar_count(max(cached), now, 330, HONG_KONG) if cached else 330
+    now = datetime.now(SHANGHAI)
+    count = (
+        minute_bar_count(max(cached), now, HONG_KONG.duration, HONG_KONG)
+        if cached
+        else HONG_KONG.duration
+    )
     bars = request(
         f"{symbol} minute bars",
-        lambda: client.get_instrument_bars(7, venue, symbol, count=count),
+        lambda: client.get_instrument_bars(7, HK_VENUE, symbol, count=count),
     )
     minute = now.replace(second=0, microsecond=0)
     # EX can append an empty bar for the next session before that session opens.
@@ -267,9 +244,9 @@ def hang_seng_tech(
         ):
             continue
         stamp = datetime(
-            bar.year, bar.month, bar.day, bar.hour, bar.minute, tzinfo=zone
+            bar.year, bar.month, bar.day, bar.hour, bar.minute, tzinfo=SHANGHAI
         )
-        if stamp <= minute + timedelta(minutes=1):
+        if stamp <= minute + MINUTE and HONG_KONG.contains_minute(stamp):
             cached[stamp] = bar
     dated_bars = []
     if cached:
@@ -287,8 +264,9 @@ def hang_seng_tech(
         feed.as_of = as_of
         # The snapshot has no clock. The minute bar can timestamp it when their
         # prices agree, allowing for an update between the two requests.
-        price = round(quote.price, 2)
-        if round(last.low, 2) <= price <= round(last.high, 2):
+        decimals = price_decimals(HK_INDEX.kind)
+        price = round(quote.price, decimals)
+        if round(last.low, decimals) <= price <= round(last.high, decimals):
             feed.status = quote_status(now, as_of, HONG_KONG)
 
         # EX bar amounts are in HKD millions.
@@ -305,13 +283,10 @@ def hang_seng_tech(
 
     return make_quote(
         Quote,
-        symbol,
-        name,
-        market,
+        HK_INDEX,
         last=quote.price,
         previous=quote.pre_close,
         points=points,
         chart_state="failed" if bars is None else "ready",
-        currency=currency,
         feed=feed,
     )

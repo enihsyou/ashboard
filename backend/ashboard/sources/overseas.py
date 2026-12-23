@@ -1,19 +1,25 @@
 import logging
 from collections.abc import Iterable
-from dataclasses import dataclass
 from datetime import datetime
-from functools import cached_property
 from http.client import HTTPException
 from math import isfinite
 from threading import Lock
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from ashboard.calendar import CALENDARS, SHANGHAI, quote_status
 from ashboard.http import get_json
-from ashboard.models import Feed, LoadState, PricePoint, Quote
-from ashboard.schedule import HONG_KONG, SESSIONS, SHANGHAI, quote_status
+from ashboard.instruments import (
+    HK_INDEX,
+    INDEXES,
+    KOSPI,
+    NIKKEI,
+    TAIWAN,
+    Instrument,
+    make_quote,
+)
+from ashboard.models import Feed, PricePoint, Quote
 from ashboard.sources import eastmoney
-from ashboard.sources.quotes import HK_INDEX, make_quote
 
 log = logging.getLogger(__name__)
 _apac_lock = Lock()
@@ -25,55 +31,11 @@ TAIWAN_CHART = (
 )
 
 
-@dataclass(frozen=True)
-class Instrument:
-    symbol: str
-    name: str
-    market: str
-    currency: str
-    url: str
-    zone: ZoneInfo
-
-    @cached_property
-    def sessions(self) -> tuple[tuple[int, int], ...]:
-        return tuple(
-            (
-                session.start.hour * 60 + session.start.minute,
-                session.end.hour * 60 + session.end.minute,
-            )
-            for session in SESSIONS[self.symbol]
-        )
-
-
-NIKKEI = Instrument(
-    "N225",
-    "日经 225",
-    "JP",
-    "JPY",
-    f"{NAVER_CHART}/foreign/index/.N225?periodType=day",
-    TOKYO,
-)
-KOSPI = Instrument(
-    "KS11",
-    "韩国 KOSPI",
-    "KR",
-    "KRW",
-    f"{NAVER_CHART}/domestic/index/KOSPI?periodType=day",
-    SEOUL,
-)
-TAIWAN = Instrument("TWII", "台湾加权", "TW", "TWD", TAIWAN_CHART, SHANGHAI)
-INSTRUMENTS = {item.symbol: item for item in (NIKKEI, KOSPI, TAIWAN)}
-APAC_SYMBOLS = tuple(INSTRUMENTS)
-
-
-def _empty_quote(instrument: Instrument, state: LoadState) -> Quote:
-    return Quote(
-        symbol=instrument.symbol,
-        name=instrument.name,
-        market=instrument.market,
-        currency=instrument.currency,
-        chart_state=state,
-    )
+FALLBACK_URLS = {
+    NIKKEI.symbol: f"{NAVER_CHART}/foreign/index/.N225?periodType=day",
+    KOSPI.symbol: f"{NAVER_CHART}/domestic/index/KOSPI?periodType=day",
+    TAIWAN.symbol: TAIWAN_CHART,
+}
 
 
 def _number(value: str | int | float | None) -> float | None:
@@ -90,114 +52,92 @@ def _minute_quote(
     rows: Iterable[tuple[datetime, float | None]],
     *,
     delayed: bool,
+    amounts: dict[datetime, float] | None = None,
 ) -> Quote:
-    prices = {stamp: price for stamp, price in rows if price is not None and price > 0}
+    market = CALENDARS[instrument.session_key]
+    prices = {
+        stamp: price
+        for stamp, price in rows
+        if price is not None and price > 0 and market.contains_minute(stamp)
+    }
     if not prices:
-        return _empty_quote(instrument, "ready")
+        return make_quote(Quote, instrument, chart_state="ready")
     as_of = max(prices)
     points = [
-        PricePoint(time=stamp.strftime("%H:%M"), price=price)
+        PricePoint(
+            time=stamp.strftime("%H:%M"),
+            price=price,
+            amount=amounts.get(stamp) if amounts else None,
+        )
         for stamp, price in sorted(prices.items())
         if stamp.date() == as_of.date()
     ]
-    now = datetime.now(SHANGHAI)
-    status = quote_status(now, as_of, SESSIONS[instrument.symbol], delayed=delayed)
+    status = quote_status(datetime.now(SHANGHAI), as_of, market, delayed=delayed)
     return make_quote(
         Quote,
-        instrument.symbol,
-        instrument.name,
-        instrument.market,
+        instrument,
         last=prices[as_of],
-        previous=previous or 0,
-        currency=instrument.currency,
+        previous=previous,
         feed=Feed(scope=scope, status=status, as_of=as_of),
         points=points,
         chart_state="ready",
-        sessions=list(instrument.sessions),
+        sessions=market.sessions_minutes() if instrument != HK_INDEX else [],
     )
 
 
 def _naver_rows(
     instrument: Instrument, data: dict[str, Any]
 ) -> Iterable[tuple[datetime, float | None]]:
-    sessions = instrument.sessions
+    zone = TOKYO if instrument == NIKKEI else SEOUL
     for row in data["priceInfos"]:
         stamp = (
             datetime.strptime(row["localDateTime"], "%Y%m%d%H%M%S")
-            .replace(tzinfo=instrument.zone)
+            .replace(tzinfo=zone)
             .astimezone(SHANGHAI)
         )
-        # NAVER can include a Nikkei point inside the lunch break.
-        if instrument is NIKKEI:
-            minute = stamp.hour * 60 + stamp.minute
-            if not any(start <= minute <= end for start, end in sessions):
-                continue
         yield stamp, _number(row.get("currentPrice"))
+
+
+def _primary(instrument: Instrument) -> Quote | None:
+    secid = "124.HSTECH" if instrument == HK_INDEX else f"100.{instrument.symbol}"
+    trends = eastmoney.read_trends(secid)
+    if trends is None:
+        return None
+    quote = _minute_quote(
+        instrument,
+        "东方财富",
+        trends.previous,
+        trends.rows,
+        delayed=False,
+        amounts=trends.amounts,
+    )
+    return quote if quote.points else None
 
 
 def read_hang_seng_tech() -> Quote | None:
     with _apac_lock:
-        trends = eastmoney.read_trends("124.HSTECH")
-    if trends is None:
-        return None
-    _, symbol, name, market, currency = HK_INDEX
-    prices = dict(trends.rows)
-    last = max(prices)
-    quote = make_quote(
-        Quote,
-        symbol,
-        name,
-        market,
-        currency=currency,
-        last=prices[last],
-        previous=trends.previous,
-        feed=Feed(
-            scope="东方财富",
-            status=quote_status(datetime.now(SHANGHAI), last, HONG_KONG),
-            as_of=last,
-        ),
-        points=[
-            PricePoint(
-                time=stamp.strftime("%H:%M"),
-                price=price,
-                amount=trends.amounts.get(stamp),
-            )
-            for stamp, price in sorted(prices.items())
-            if stamp.date() == last.date()
-        ],
-        chart_state="ready",
-    )
-    quote.change, quote.change_pct = trends.change, trends.change_pct
-    return quote
+        return _primary(HK_INDEX)
 
 
 def read_apac_quote(symbol: str) -> Quote:
-    instrument = INSTRUMENTS.get(symbol, TAIWAN)
-    # Keep the cooldown check and both HTTP sources in the same critical section.
+    instrument = INDEXES[symbol]
     with _apac_lock:
-        trends = eastmoney.read_trends(f"100.{instrument.symbol}")
-        if trends:
-            quote = _minute_quote(
-                instrument, "东方财富", trends.previous, trends.rows, delayed=False
-            )
-            quote.change, quote.change_pct = trends.change, trends.change_pct
-            return quote
-        return _fallback_quote(instrument)
+        return _primary(instrument) or _fallback_quote(instrument)
 
 
 def _fallback_quote(instrument: Instrument) -> Quote:
     try:
-        data = get_json(instrument.url)
+        data = get_json(FALLBACK_URLS[instrument.symbol])
         if instrument is TAIWAN:
             if data["rtcode"] != "0000" or data["ch"] != "t00.tw":
-                return _empty_quote(instrument, "failed")
+                return make_quote(Quote, instrument, chart_state="failed")
             return _minute_quote(
                 instrument,
                 "台湾证交所 MIS",
                 _number(data["infoArray"][0].get("y")),
                 (
                     (
-                        datetime.fromtimestamp(int(row["t"]) / 1000, instrument.zone),
+                        datetime.fromtimestamp(int(row["t"]) / 1000, SHANGHAI),
                         _number(row.get("c")),
                     )
                     for row in data["ohlcArray"]
@@ -223,4 +163,4 @@ def _fallback_quote(instrument: Instrument) -> Quote:
     ) as error:
         source = "TWSE TAIEX" if instrument is TAIWAN else f"NAVER {instrument.symbol}"
         log.warning("%s minute data unavailable: %s", source, error)
-        return _empty_quote(instrument, "failed")
+        return make_quote(Quote, instrument, chart_state="failed")

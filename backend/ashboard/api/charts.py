@@ -7,6 +7,13 @@ from fastapi import APIRouter, HTTPException, Query, Response
 
 from ashboard.api.shared import available, market, require_session, source, upstream
 from ashboard.api.stocks import stock_chart
+from ashboard.constants import (
+    CANDLES_MAX_AGE,
+    DISTRIBUTION_TTL,
+    ETF_CURSORS_MAX_LENGTH,
+    ETF_SYMBOLS_MAX_LENGTH,
+)
+from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.intraday import (
     etf_delta,
     review_day,
@@ -24,7 +31,6 @@ from ashboard.models import (
     TurnoverIntraday,
 )
 from ashboard.sources.etf import catalog, etf_days
-from ashboard.sources.quotes import INDEXES
 from ashboard.sources.review import candles
 from ashboard.sources.unusual import MAX_OFFSET
 
@@ -47,7 +53,7 @@ async def breadth_distribution() -> BreadthDistribution:
                 return result
         with upstream():
             result = await asyncio.to_thread(source.read_distribution)
-        distribution_cache = phase, now + 60, result
+        distribution_cache = phase, now + DISTRIBUTION_TTL, result
         return result
 
 
@@ -57,7 +63,7 @@ def review_candles(response: Response) -> list[Candle]:
         rows = candles()
     if not rows:
         raise HTTPException(status_code=503)
-    response.headers["Cache-Control"] = "private, max-age=300"
+    response.headers["Cache-Control"] = f"private, max-age={CANDLES_MAX_AGE}"
     return rows
 
 
@@ -78,9 +84,13 @@ def etfs() -> dict[str, str]:
 def etf_intraday(
     trade_date: date,
     symbols: Annotated[
-        str, Query(max_length=576, pattern=r"^(sh|sz)[0-9]{6}(,(sh|sz)[0-9]{6})*$")
+        str,
+        Query(
+            max_length=ETF_SYMBOLS_MAX_LENGTH,
+            pattern=r"^(sh|sz)[0-9]{6}(,(sh|sz)[0-9]{6})*$",
+        ),
     ],
-    cursors: Annotated[str, Query(max_length=1856)] = "",
+    cursors: Annotated[str, Query(max_length=ETF_CURSORS_MAX_LENGTH)] = "",
 ) -> dict[str, EtfDay]:
     codes = symbols.split(",")
     previous = dict(zip(codes, cursors.split(","), strict=False))
@@ -103,7 +113,7 @@ async def intraday(
     review: bool = False,
     cursor: str | None = None,
 ) -> PriceIntraday | BreadthIntraday:
-    if symbol in INDEXES or symbol == "breadth":
+    if symbol in DOMESTIC_INDEXES or symbol == "breadth":
         response.headers["Cache-Control"] = "no-store"
         chart = await market_chart(symbol, trade_date, review)
     elif review:

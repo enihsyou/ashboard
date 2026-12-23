@@ -2,6 +2,7 @@ from datetime import date
 
 from pydantic import MISSING
 
+from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
 from ashboard.models import (
     Breadth,
     Feed,
@@ -10,7 +11,6 @@ from ashboard.models import (
     Quote,
     StockQuote,
 )
-from ashboard.sources.overseas import APAC_SYMBOLS
 
 
 def _from_session(feed: Feed | None, session: date) -> bool:
@@ -115,7 +115,7 @@ def merge_update(
         session = update.trade_date
         indexes: list[Quote] = []
         for quote in snapshot.indexes:
-            if quote.symbol.startswith(("sh", "sz")):
+            if quote.symbol in DOMESTIC_INDEXES:
                 fresh = Quote(
                     symbol=quote.symbol,
                     name=quote.name,

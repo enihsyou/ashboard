@@ -8,7 +8,7 @@ from eltdx import TdxClient
 from fastapi import HTTPException, Response
 
 from ashboard.api.stocks import stock_candles
-from ashboard.schedule import SHANGHAI
+from ashboard.calendar import SHANGHAI
 from ashboard.sources.clients import MarketPools
 from ashboard.sources.stock_series import StockSeriesPool
 

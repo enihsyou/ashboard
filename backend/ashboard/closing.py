@@ -3,43 +3,48 @@
 import asyncio
 import logging
 from contextlib import closing
-from datetime import datetime, timedelta
+from datetime import datetime
 
+from ashboard.calendar import (
+    CALENDARS,
+    DAY,
+    HONG_KONG,
+    MAINLAND,
+    SHANGHAI,
+    next_weekday,
+)
+from ashboard.constants import SETTLEMENT_DELAY
 from ashboard.history import HistoryArchive, Minutes
+from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES, HK_INDEX, INDEXES
 from ashboard.models import MarketSnapshot, MarketUpdate
-from ashboard.schedule import MAINLAND, SESSIONS, SHANGHAI
 from ashboard.service import MarketService
 from ashboard.sources.eastmoney import read_market_flow
 from ashboard.sources.eltdx import EltdxSource
-from ashboard.sources.overseas import APAC_SYMBOLS
-from ashboard.sources.quotes import DOMESTIC_INDEXES, HK_INDEX
 
 MARKETS = {
-    "funding": MAINLAND.continuous,
-    "index charts": MAINLAND.continuous,
-    **{name: SESSIONS[name] for name in ("Hong Kong", *APAC_SYMBOLS)},
+    "funding": MAINLAND,
+    "index charts": MAINLAND,
+    "Hong Kong": HONG_KONG,
+    **{symbol: CALENDARS[INDEXES[symbol].session_key] for symbol in APAC_SYMBOLS},
 }
 
 
 def deadlines(now: datetime) -> dict[datetime, list[str]]:
     times: dict[datetime, list[str]] = {}
-    for name, sessions in MARKETS.items():
-        for session in sessions:
-            stamp = datetime.combine(now.date(), session.end, SHANGHAI) + timedelta(
-                minutes=1
+    for name, market in MARKETS.items():
+        for session in market.continuous:
+            stamp = (
+                datetime.combine(now.date(), session.end, SHANGHAI) + SETTLEMENT_DELAY
             )
-            if stamp <= now:
-                stamp += timedelta(days=1)
-            while stamp.weekday() >= 5:
-                stamp += timedelta(days=1)
-            times.setdefault(stamp, []).append(name)
+            day = next_weekday(now.date() + DAY if stamp <= now else now.date())
+            times.setdefault(datetime.combine(day, stamp.timetz()), []).append(name)
     return times
 
 
 def finish(
     archive: HistoryArchive, snapshot: MarketSnapshot, name: str, now: datetime
 ) -> None:
-    sessions = MARKETS[name]
+    market = MARKETS[name]
     day = now.date()
     # Use a completed closing read from a live viewer before requesting more.
     ready = MarketUpdate(
@@ -54,14 +59,14 @@ def finish(
     ready.apac = [
         q
         for q in [*snapshot.apac, *snapshot.indexes]
-        if not q.symbol.startswith(("sh", "sz")) and q.feed.status == "closed"
+        if q.symbol not in DOMESTIC_INDEXES and q.feed.status == "closed"
     ]
     archive.record_update(ready, now)
-    if now.time() < sessions[-1].end:
+    if now.time() < market.close:
         return
     saved = Minutes.read(archive.directory / f"{day}.jsonl")
     if name == "funding":
-        if len(saved.funding) >= 240:
+        if len(saved.funding) >= market.duration:
             return
         funding = read_market_flow(day, now)
         if funding and funding.points:
@@ -69,22 +74,17 @@ def finish(
     else:
         if name == "index charts":
             if all(
-                len(saved.momentum.get(symbol, {})) >= 240
-                for symbol, _, _ in DOMESTIC_INDEXES
+                len(saved.momentum.get(symbol, {})) >= market.duration
+                for symbol in DOMESTIC_INDEXES
             ):
                 return
         else:
-            symbol = HK_INDEX[1] if name == "Hong Kong" else name
+            symbol = HK_INDEX.symbol if name == "Hong Kong" else name
             old = saved.overseas.get(symbol)
-            count = sum(
-                (datetime.combine(day, s.end) - datetime.combine(day, s.start)).seconds
-                // 60
-                for s in sessions
-            )
             if (
                 old
-                and len(old.points) >= count
-                and old.points[-1].time >= sessions[-1].end.strftime("%H:%M")
+                and len(old.points) >= market.duration
+                and old.points[-1].time >= market.close.strftime("%H:%M")
             ):
                 return
         # Never share a connection or session gate with a live collector.
