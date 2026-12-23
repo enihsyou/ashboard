@@ -3,7 +3,7 @@ import test from 'node:test'
 import { AlertBook } from '../src/alert-book.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { AlertSources } from '../src/alert-sources.ts'
-import { subscribeChart, receiveSeriesRevision, finishStockSession, stockSeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
+import { subscribeChart, finishStockSession, stockSeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -317,20 +317,23 @@ test('daily reads retry after failure and keep ETF and trading sessions separate
   assert.equal(urls[2], '/api/candles/sh510300')
 })
 
-test('on-demand chart revisions wake only active subscriptions without echoing the originating fetch', async t => {
+test('public quote changes refresh active charts only when the quote minute advances', async t => {
   const { series, urls } = setup(t, [chart, { ...chart, points: [{ time: '10:00', price: 11 }] }])
   const stop = series.subscribe('live', () => {})
-  receiveSeriesRevision(day, symbol)
+  receiveStockQuotes(day, { [symbol]: quote('10:00:01', 10) })
   await flush()
   t.mock.timers.tick(6000)
+  receiveStockQuotes(day, { [symbol]: quote('10:00:08', 11) })
+  t.mock.timers.tick(0)
   assert.equal(urls.length, 1)
-  receiveSeriesRevision(day, symbol)
+  receiveStockQuotes(day, { [symbol]: quote('10:01:00', 11) })
   t.mock.timers.tick(0)
   await flush()
   assert.equal(series.officialPoints[0].price, 11)
+  assert.match(urls[1], /cursors=first$/)
   stop()
   t.mock.timers.tick(6000)
-  receiveSeriesRevision(day, symbol)
+  receiveStockQuotes(day, { [symbol]: quote('10:02:00', 11) })
   t.mock.timers.tick(0)
   assert.equal(urls.length, 2)
 })
@@ -381,14 +384,14 @@ test('visible rows share one read with the alert baseline and release after the 
   anomalies()
   await flush()
   t.mock.timers.tick(5000)
-  receiveSeriesRevision(day, symbol)
+  series.receive(quote('10:01:00', 13), true)
   t.mock.timers.tick(0)
   await flush()
   assert.equal(urls.length, 2)
   stop()
   await flush()
   t.mock.timers.tick(5000)
-  series.receive(quote('10:01:00', 14))
+  series.receive(quote('10:02:00', 14), true)
   t.mock.timers.tick(0)
   assert.equal(urls.length, 2)
 })
@@ -403,6 +406,6 @@ test('复盘查看另一日分时不切走实盘报警和画中画的共享行�
   assert.equal(historical.points[0].price, 10)
   assert.equal(stockSeries(day, symbol), series)
   assert.equal(series.liveQuote.price, 12)
-  assert.deepEqual(urls, ['/api/series?date=' + historyDay + '&symbols=' + symbol])
+  assert.deepEqual(urls, ['/api/series?date=' + historyDay + '&symbols=' + symbol + '&review=true'])
   stop()
 })

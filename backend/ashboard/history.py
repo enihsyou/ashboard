@@ -10,7 +10,14 @@ from pydantic import TypeAdapter
 
 from ashboard.calendar import MAINLAND_MINUTES
 from ashboard.constants import HISTORY_OPEN_DAYS
-from ashboard.models import EtfMinute, Series, TimedPoint, TurnoverPoint, TurnoverSeries
+from ashboard.models import (
+    EtfMinute,
+    EtfSeries,
+    Series,
+    TimedPoint,
+    TurnoverPoint,
+    TurnoverSeries,
+)
 from ashboard.series import coalesce_series, prefer_present
 
 _path = os.environ.get(
@@ -25,13 +32,23 @@ def _key(point: TimedPoint | EtfMinute) -> str:
     return f"{point.index:04}" if isinstance(point, EtfMinute) else point.time
 
 
-def _merge(old: Series | None, new: Series) -> Series:
+def complete_session(chart: Series) -> bool:
+    return len(chart.points) == MAINLAND_MINUTES and (
+        not isinstance(chart, EtfSeries) or len(chart.means) == MAINLAND_MINUTES
+    )
+
+
+def merge_series(old: Series | None, new: Series) -> Series:
     if not old:
         return new
     if old.kind != new.kind:
         raise ValueError(f"Conflicting series kinds for {new.symbol}")
     points = coalesce_series(old.points, new.points, key=_key, merge=prefer_present)
-    return new.model_copy(update={"points": points})
+    merged = new.model_copy(update={"points": points})
+    if isinstance(old, EtfSeries) and isinstance(merged, EtfSeries):
+        if len(merged.means) < len(old.means):
+            merged.means = old.means
+    return merged
 
 
 class DaySeriesLog:
@@ -56,7 +73,9 @@ class DaySeriesLog:
                             chart = _entry.validate_json(line)
                             if chart.trade_date != day:
                                 raise ValueError("Wrong trading date")
-                            rows[chart.symbol] = _merge(rows.get(chart.symbol), chart)
+                            rows[chart.symbol] = merge_series(
+                                rows.get(chart.symbol), chart
+                            )
                         except ValueError as error:
                             log.warning(
                                 "Cannot restore %s line %s: %s", path, number, error
@@ -79,7 +98,9 @@ class DaySeriesLog:
                 day = chart.trade_date
                 rows = self._day(day)
                 old = rows.get(chart.symbol)
-                merged = _merge(old, chart)
+                if isinstance(old, EtfSeries) and complete_session(old):
+                    continue
+                merged = merge_series(old, chart)
                 if merged == old:
                     continue
                 known = {_key(p): p for p in old.points} if old else {}
@@ -108,7 +129,7 @@ class DaySeriesLog:
 
     def turnover(self, day: date) -> list[TurnoverPoint] | None:
         chart = self.read(day).get("turnover")
-        if isinstance(chart, TurnoverSeries) and len(chart.points) == MAINLAND_MINUTES:
+        if isinstance(chart, TurnoverSeries) and complete_session(chart):
             return chart.points
         return None
 

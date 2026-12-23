@@ -26,16 +26,19 @@ from ashboard.constants import (
     SERIES_CURSORS_MAX_LENGTH,
     SERIES_SYMBOLS_MAX_LENGTH,
 )
+from ashboard.history import complete_session, merge_series
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
-from ashboard.intraday import SeriesStore, series_delta
+from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
+    EtfSeries,
     IndexMeta,
     MarketMeta,
     MarketState,
     PriceSeries,
     Series,
+    StockQuote,
     TurnoverSeries,
 )
 from ashboard.sources.etf import etf_days
@@ -131,35 +134,48 @@ async def market_line(key: str, day: date, review: bool) -> Series | None:
 
 
 async def security_lines(day: date, codes: list[str], live: bool) -> dict[str, Series]:
-    result: dict[str, Series] = {}
     saved = {} if live else await asyncio.to_thread(archive.read, day)
+    result = {key: saved[key] for key in codes if key in saved}
+    allow_partial = bool(result)
     etfs: list[str] = []
     for key in codes:
-        if key in saved:
-            result[key] = saved[key]
-        elif security(key, key).kind == "etf":
+        prior = saved.get(key)
+        if prior and complete_session(prior):
+            continue
+        if security(key, key).kind == "etf":
             etfs.append(key)
+            continue
+        stock = source.queries.stocks.get(key)
+        if live:
+            points = available(await stock.minutes(day))
         else:
-            stock = source.queries.stocks.get(key)
-            if live:
-                points = available(await stock.minutes(day))
-            else:
-                with upstream():
-                    points = await asyncio.to_thread(stock.historical_minutes, day)
-                if not points:
-                    continue
-            quote = market.snapshot.stocks.get(key) if live else None
-            result[key] = PriceSeries(
-                symbol=key,
-                trade_date=day,
-                points=points,
-                previous_close=quote.previous_close if quote else None,
-            )
+            points = []
+            with upstream(allow_partial=allow_partial):
+                points = await asyncio.to_thread(stock.historical_minutes, day)
+            if not points:
+                continue
+        quote = market.snapshot.stocks.get(key) if live else prior
+        line = PriceSeries(
+            symbol=key,
+            trade_date=day,
+            points=points,
+            previous_close=quote.previous_close
+            if isinstance(quote, (StockQuote, PriceSeries))
+            else None,
+        )
+        result[key] = merge_series(prior, line)
     if etfs:
-        with upstream():
-            result.update(await asyncio.to_thread(etf_days, day, etfs, not live))
-    if live and result:
-        await market.publish_series(day, list(result.values()))
+        fetched: dict[str, EtfSeries] = {}
+        with upstream(allow_partial=allow_partial):
+            fetched = await asyncio.to_thread(etf_days, day, etfs, not live)
+        complete: list[Series] = []
+        for key, data in fetched.items():
+            line = merge_series(saved.get(key), data)
+            result[key] = line
+            if complete_session(line):
+                complete.append(line)
+        if complete and archive.directory:
+            await asyncio.to_thread(archive.append, complete)
     return result
 
 
@@ -182,11 +198,7 @@ async def series(
     codes = symbols.split(",")
     previous = dict(zip(codes, cursors.split(","), strict=False))
     requested = dict.fromkeys(codes)
-    securities = [
-        key
-        for key in requested
-        if key not in INDEXES and key not in ("breadth", "funding", "turnover")
-    ]
+    securities = [key for key in requested if key not in MARKET_SERIES]
     for key in securities:
         require_symbol(key)
     live = market.snapshot.trade_date == trade_date and not review

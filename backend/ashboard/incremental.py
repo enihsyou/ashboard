@@ -205,17 +205,6 @@ class IncrementalEngine:
                 FundingSeries(trade_date=day, points=flow.points) if day else None,
                 "failed" if flow.feed.state == "unavailable" else "ready",
             )
-        for requested in read.series:
-            chart(
-                requested.symbol,
-                Feed(
-                    state="closed" if state.phase == "closed" else "live",
-                    as_of=state.stocks[requested.symbol].feed.as_of
-                    if requested.symbol in state.stocks
-                    else None,
-                ),
-                requested,
-            )
         if charts:
             state.charts = state.charts | charts
 

@@ -233,6 +233,20 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                     breadth_points=[BreadthPoint(time="10:15", up=3000, down=2000)],
                 )
             )
+            # A pre-upgrade snapshot and journal included viewers' on-demand lines.
+            old = first.snapshot.model_copy(deep=True)
+            for key in ("sh600000", "sh510300"):
+                old.charts[key] = old.charts["sh000001"]
+            SnapshotCache(path).store(old)
+            first.archive.append(
+                [
+                    PriceSeries(
+                        symbol="sh600000",
+                        trade_date=today,
+                        points=[PricePoint(time="10:15", price=12)],
+                    )
+                ]
+            )
             restored = MarketService(
                 EmptySource(),
                 "test",
@@ -240,6 +254,9 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 archive=DaySeriesLog(path / "series"),
             )
             self.assertEqual(restored.snapshot.trade_date, today)
+            self.assertEqual(restored.snapshot.charts.keys(), {"sh000001", "breadth"})
+            self.assertEqual(restored.series.rows.keys(), {"sh000001", "breadth"})
+            self.assertIn("sh600000", restored.archive.read(today))
             line = restored.series.rows["sh000001"]
             assert isinstance(line, PriceSeries)
             self.assertEqual(line.points[0].price, 3000)

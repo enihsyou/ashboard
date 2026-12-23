@@ -45,7 +45,7 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
     selectCharts.current?.(capabilities.liveCharts ? undefined : plan.charts)
   }, [selectCharts, capabilities.liveCharts, plan])
 
-  const historicalFunds = useEtfs(review, false, plan)
+  const historicalFunds = useEtfs(review, 'review', plan)
   const funds = review ? historicalFunds : alerts.etfs
   const { rules } = funds
   const analysis = useMemo(() => replay && (replay.etfs.rules === rules ? replay.etfs : analyzeEtfs(rules, replay.etfs.data)),

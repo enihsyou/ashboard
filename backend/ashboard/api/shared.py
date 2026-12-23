@@ -38,11 +38,12 @@ def available[T](value: T | None) -> T:
 
 
 @contextmanager
-def upstream() -> Generator[None, None, None]:
+def upstream(*, allow_partial: bool = False) -> Generator[None, None, None]:
     try:
         yield
     except (EltdxError, OSError, ValueError) as error:
         logging.getLogger(__name__).warning(
             "eltdx upstream error: %s", error, exc_info=True
         )
-        raise HTTPException(status_code=503) from error
+        if not allow_partial:
+            raise HTTPException(status_code=503) from error

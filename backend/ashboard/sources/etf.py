@@ -23,6 +23,7 @@ from ashboard.constants import (
     MINUTE,
     REVISION_BARS,
 )
+from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
 from ashboard.models import EtfMinute, EtfSeries
 from ashboard.series import coalesce_series
@@ -31,7 +32,9 @@ from ashboard.sources.minute_bars import historical_offset
 
 log = logging.getLogger(__name__)
 _catalog = SingleFlightCache[date, dict[str, str]](1)
-_cache = SingleFlightCache[tuple[date, str], EtfSeries](ETF_CACHE_SIZE)
+# A review of today's session needs the historical window even if a live tail is cached.
+type EtfKey = tuple[date, str, bool]
+_cache = SingleFlightCache[EtfKey, EtfSeries](ETF_CACHE_SIZE)
 
 
 def catalog() -> dict[str, str]:
@@ -157,7 +160,7 @@ def _minute_bars(
 def _expires_at(data: EtfSeries, completed: int, now: datetime) -> datetime:
     if completed and (not data.points or data.points[-1].index < completed - 1):
         return now + ETF_RETRY
-    if len(data.points) == MAINLAND_MINUTES:
+    if complete_session(data):
         return now + ETF_COMPLETE_TTL
     return now.replace(second=0, microsecond=0) + MINUTE
 
@@ -168,11 +171,11 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSe
     completed = MAINLAND.completed_count(day, now)
 
     def load(
-        missing: dict[tuple[date, str], EtfSeries | None],
-    ) -> dict[tuple[date, str], EtfSeries]:
+        missing: dict[EtfKey, EtfSeries | None],
+    ) -> dict[EtfKey, EtfSeries]:
         cold = []
         warm = {}
-        for (_, symbol), data in missing.items():
+        for (_, symbol, _), data in missing.items():
             if data is None or historical:
                 cold.append(symbol)
             else:
@@ -199,16 +202,16 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSe
                             "eltdx ETF minutes missing for %s on %s", symbol, day
                         )
                         continue
-                    result[day, symbol] = summarize(
+                    result[day, symbol, historical] = summarize(
                         rows[symbol], day, now, warm.get(symbol), symbol=symbol
                     )
         return result
 
     data = _cache.get_many(
-        ((day, symbol) for symbol in symbols if symbol in names),
+        ((day, symbol, historical) for symbol in symbols if symbol in names),
         load,
         ttl=lambda value: (
             _expires_at(value, completed, now) - datetime.now(SHANGHAI)
         ).total_seconds(),
     )
-    return {symbol: value for (_, symbol), value in data.items()}
+    return {value.symbol: value for value in data.values()}

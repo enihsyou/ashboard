@@ -8,6 +8,7 @@ from pathlib import Path
 from ashboard.cache_utils import atomic_write
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import SNAPSHOT_FILES, SNAPSHOT_MAX_AGE
+from ashboard.intraday import MARKET_SERIES
 from ashboard.models import Feed, MarketState
 
 log = logging.getLogger(__name__)
@@ -22,6 +23,10 @@ def _mark_delayed(feed: Feed | None) -> None:
 def _restore(snapshot: MarketState) -> MarketState:
     # This object was just deserialized. Preserve the original observation times.
     snapshot.phase = "unknown"
+    # Older snapshots also carried charts opened by individual viewers.
+    snapshot.charts = {
+        key: meta for key, meta in snapshot.charts.items() if key in MARKET_SERIES
+    }
     for section in (
         snapshot.breadth,
         snapshot.funding,

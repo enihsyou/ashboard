@@ -4,7 +4,9 @@ import type { EtfData } from './etf'
 import { fetchSeries } from './intraday.ts'
 import { marketNow } from './market-time.ts'
 
-export function watchEtfMinutes(date: string, symbols: string, connected: boolean, open: boolean,
+export type EtfMode = 'live' | 'offline' | 'review'
+
+export function watchEtfMinutes(date: string, symbols: string, mode: EtfMode, open: boolean,
   previous: EtfData, receive: (data?: EtfData) => void) {
   const controller = new AbortController()
   const groups: string[][] = []
@@ -14,7 +16,7 @@ export function watchEtfMinutes(date: string, symbols: string, connected: boolea
 
   async function refresh(retry = false) {
     const batches = await Promise.all(groups.map(group =>
-      fetchSeries(date, group, { signal: controller.signal, previous }))).catch(() => undefined)
+      fetchSeries(date, group, { signal: controller.signal, previous, review: mode === 'review' }))).catch(() => undefined)
     if (controller.signal.aborted) return
     if (batches) {
       const data: EtfData = {}
@@ -24,7 +26,7 @@ export function watchEtfMinutes(date: string, symbols: string, connected: boolea
       previous = data
       receive(data)
     } else receive()
-    if (!connected) return
+    if (mode !== 'live') return
     // Align to the server clock, even when the market stream has no new quotes.
     const now = marketNow()
     const next = minute - (now - volumePublishDelay) % minute

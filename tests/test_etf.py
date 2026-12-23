@@ -81,6 +81,11 @@ class EtfTests(TestCase):
             self.assertEqual(bars.call_args.kwargs["count"], 3)
             self.assertEqual(bars.call_count, pages + 1)
             names.assert_called_once()
+            with patch.object(etf, "historical_offset", return_value=0) as offset:
+                reviewed = etf.etf_days(day, [symbol], True)[symbol]
+            offset.assert_called_once()
+            self.assertEqual(reviewed.points, revised.points)
+            self.assertIs(etf.etf_days(day, [symbol], False)[symbol], revised)
 
     def test_complete_history_only(self):
         now = datetime(2026, 12, 14, 15, 0, tzinfo=SHANGHAI)

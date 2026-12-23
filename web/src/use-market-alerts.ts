@@ -18,7 +18,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   useEffect(() => {
     session.current = connected && tradeDate ? { engine: new AlertEngine(), sources: new AlertSources() } : undefined
   }, [connected, tradeDate])
-  const etfs = useEtfs(snapshot, connected, plan, analysis => {
+  const etfs = useEtfs(snapshot, connected ? 'live' : 'offline', plan, analysis => {
     if (session.current && tradeDate) scheduler.publish(session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow()))
   })
   const saved = useMemo(() => tradeDate ? intradayHistory.read(tradeDate) : undefined, [tradeDate])
