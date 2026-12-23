@@ -52,13 +52,14 @@
   .alert-dialog .breakout-options button { flex-direction: column; gap: var(--space-tight); font-size: var(--font-caption); padding: var(--space-xs) 0; }
   .alert-dialog .breakout-flip button { flex-direction: row; gap: var(--space-sm); padding: 0 var(--space-lg); }
   .alert-plot-results.breakout-notice {
-    grid-template-columns: auto minmax(0, 1fr);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
     row-gap: var(--space-hair);
     column-gap: var(--space-xs);
   }
   .alert-plot-results.breakout-notice > :last-child {
-    grid-column: 1 / -1;
-    justify-self: end;
+    margin-inline-start: auto;
   }
   .breakout-intraday { grid-template-columns: 1fr 1fr; }
   .breakout-intraday .breakout-options:last-child { grid-column: 1 / -1; }
