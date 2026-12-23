@@ -23,7 +23,7 @@ function setup(t, indexes) {
 test('the market clock drives closed ETF minutes without a quote tick, retries once and releases timers', async t => {
   const urls = setup(t, [0, 0, 0, 2])
   const received = []
-  const stop = watchEtfMinutes(date, symbol, true, true, {}, data => received.push(data?.[symbol].points[0].index))
+  const stop = watchEtfMinutes(date, symbol, 'live', true, {}, data => received.push(data?.[symbol].points[0].index))
   await flush()
   assert.deepEqual(received, [0])
   t.mock.timers.tick(17999)
@@ -50,14 +50,15 @@ test('the market clock drives closed ETF minutes without a quote tick, retries o
   assert.equal(urls.length, 5)
 })
 
-test('offline and closed ETF readers take a single snapshot and do not poll', async t => {
-  const urls = setup(t, [0, 1])
-  for (const [connected, open] of [[false, true], [true, false]]) {
-    const stop = watchEtfMinutes(date, symbol, connected, open, {}, () => {})
+test('offline, closed and review readers take one snapshot, only review requests history', async t => {
+  const urls = setup(t, [0, 1, 2])
+  for (const [mode, open] of [['offline', true], ['live', false], ['review', true]]) {
+    const stop = watchEtfMinutes(date, symbol, mode, open, {}, () => {})
     await flush()
     t.mock.timers.tick(60000)
     await flush()
     stop()
   }
-  assert.equal(urls.length, 2)
+  const url = '/api/series?date=' + date + '&symbols=' + symbol
+  assert.deepEqual(urls, [url, url, url + '&review=true'])
 })

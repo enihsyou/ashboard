@@ -31,7 +31,7 @@
 [api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供元数据、统一分时、涨跌幅分布、复盘状态和异动历史。[api/stocks.py](../backend/ashboard/api/stocks.py) 提供股票与 ETF 名录、统一日 K、个股报价快照与报价订阅。
 
 - `GET /api/meta`：下发五个市场（`CN`/`HK`/`JP`/`KR`/`TW`）的交易时段、集合竞价窗口、收盘集合竞价起点、统一的报价延迟阈值 `quote_delay_ms`（120000 毫秒）和指数名录。前端启动后同步刷新本地市场元信息，不再在两边重复硬编码时段和延迟阈值。
-- `GET /api/series?symbols=...&date=YYYY-MM-DD&cursors=...&review=false`：统一批量分时入口，支持所有指数代码、`breadth`、`turnover`、`funding`、沪深个股与 ETF，返回按代码键控的 `Series` 字典。内地指数、涨跌家数、资金流向和累计成交额的点列都留在服务端内存 [SeriesStore](../backend/ashboard/intraday.py) 中，SSE 快照和增量补丁只推标量状态与 `charts[key].rev`，浏览器看到 `rev`、日期或状态变化后按需补拉。
+- `GET /api/series?symbols=...&date=YYYY-MM-DD&cursors=...&review=false`：统一批量分时入口，支持所有指数代码、`breadth`、`turnover`、`funding`、沪深个股与 ETF，返回按代码键控的 `Series` 字典。海内外指数、涨跌家数、资金流向和累计成交额的点列都留在服务端内存 [SeriesStore](../backend/ashboard/intraday.py) 中，SSE 快照和增量补丁只推标量状态与 `charts[key].rev`，浏览器看到 `rev`、日期或状态变化后按需补拉。
 - `GET /api/candles/{symbol}?review=false`：统一日 K 入口，覆盖个股、ETF 以及海内外指数。传 `review=true` 时按对应市场时钟过滤已收盘交易日，返回最近 50 个交易日（整板复盘请求 `/api/candles/sh000001?review=true`）。
 - `GET /api/state/{trade_date}`：按交易日读取复盘标量快照 `MarketState`（响应头 `Cache-Control: no-store`）。
 - `GET /api/catalog?q=...&kind=...&limit=...`：统一返回带 `kind`（`stock` / `etf`）的 `SecurityRef` 名录，服务端按上海交易日缓存，支持按代码或名称过滤。
@@ -40,7 +40,7 @@
 
 盘中刷新时，浏览器可把同一交易日、同一标的的上次响应 `cursor` 按 `symbols` 顺序拼成逗号分隔的 `cursors` 传回（新标的留空）。响应中的 `replace_from` 为从 0 开始的替换位置，浏览器保留此前的点，后面全部换成返回的 `points`。服务端用带进程随机密钥的 BLAKE2s 校验保留前缀、标的、日期和曲线类型，始终重发上一条曲线的最后一分钟；对于 ETF，游标同时涵盖 20 日同期均额，增量响应中 `means` 为空数组，浏览器沿用已有均额。首次请求、复盘、前段修正、点列缩短或游标失效时，`replace_from` 为 `null`，返回整条曲线，服务端无需保存各浏览器的历史版本。
 
-实时场景下通过 `/api/series` 拉取的个股和 ETF 分时会经 `MarketService.publish_series` 写入共享 `charts` 状态，让同实例上的其他观众通过 `rev` 复用；历史日期或 `review=true` 的按需读取严格与实盘缓存和订阅隔离，不污染正在运行的实时池。
+个股和 ETF 分时只返回给请求方。服务端复用各自的行情缓存，查询不写入公共 `charts`，也不触发 SSE 更新。浏览器按报价跨分钟校准分时，午休和收盘时补拉末点。ETF 放量报警按交易时钟独立刷新。复盘时即使选中当天也传 `review=true`，ETF 的历史查询与实盘增量分开缓存。
 
 首次采集个股异动时，后端定位通达信当天记录的末尾，复用已读尾页，个股记录不足时再向前补读，推送最近 24 条。每轮新增但未进入前 24 条的个股异动通过独立的 SSE `alerts` 事件交给报警引擎，不为这些记录额外查询报价。列表滚到末尾时，浏览器通过 `GET /api/anomalies/{trade_date}/history` 按页请求更早的异动。
 
@@ -151,7 +151,9 @@ uv run uvicorn ashboard.app:app --port 8000
 
 每个交易日一个 `series-YYYY-MM-DD.jsonl`，每行是一次变化的 `Series` 增量（由 Pydantic `TypeAdapter(Series)` 校验，缺失或损坏行会记录告警并跳过）。除东方财富五档资金净流入、四个内地指数的动量、恒生科技与亚太指数分时外，完整的 240 分钟两市成交额也统一归档于此。海外数据按各自市场交易日分文件，内存中最多同时保持 5 个打开日期（`HISTORY_OPEN_DAYS`），更早日期按需从磁盘读取。归档不压缩、不自动清理，删除后可随采集重新积累。
 
-归档在内存中合并新旧点列（通过 [series.py](../backend/ashboard/series.py) 的 `coalesce_series` 与 `prefer_present`），只向磁盘追加发生变化的点，重启或上游补回缺口时按交易日、标的与分钟自动去重。重启时先加载 `state-YYYY-MM-DD.json`，再从 `DaySeriesLog` 恢复已有曲线，已有快照可在预热完成前展示。缺少归档时，实时看板照常预热，历史复盘只展示已知区间，整项缺失时显示「历史行情不可用」。
+普通个股分时不再写入归档，旧记录仍可读取。ETF 按需查询凑齐全天 240 个分钟点和 240 个同期均额（`means`）后，每个交易日只归档一次。查询历史日期或指定 `review=true` 时，完整归档可直接使用。归档不完整时，服务端向上游补查，按分钟合并并保留已有数据。上游不可用时返回已知区间，补齐的 ETF 可供后续复盘直接读取。
+
+归档在内存中合并新旧点列（通过 [series.py](../backend/ashboard/series.py) 的 `coalesce_series` 与 `prefer_present`），只向磁盘追加发生变化的点，重启或上游补回缺口时按交易日、标的与分钟自动去重。重启时先加载 `state-YYYY-MM-DD.json`，过滤旧快照中按需查询留下的标的，再从 `DaySeriesLog` 恢复公共曲线，预热完成前即可展示已有快照。缺少归档时，实时看板照常预热，历史复盘只展示已知区间，整项缺失时显示「历史行情不可用」。
 
 [收盘任务](../backend/ashboard/closing.py) 复用 [calendar.py](../backend/ashboard/calendar.py) 中各市场的工作日时段。午休一分钟后只保存已取得的收尾数据，收盘一分钟后若仍有缺失，每个相关数据源再尝试采集一次。没有客户端连接时也会执行。服务停机错过收盘后，启动预热仍可保存上游当时提供的分时。历史页点复盘按钮可切换日期或选择「当日分时回放」，播放按 A 股交易时间推进。
 

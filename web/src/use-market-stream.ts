@@ -3,7 +3,7 @@ import type { Anomaly, MarketState } from './contract'
 import { subscribeMarket, type Connection } from './market-stream'
 import { MarketSyncEngine, projectMarket, type MarketView } from './market-sync'
 import { readSnapshot, saveSnapshot } from './market-cache'
-import { finishStockSession, receiveSeriesRevision, receiveStockQuotes } from './stock-series'
+import { finishStockSession, receiveStockQuotes } from './stock-series'
 
 export function useMarketStream() {
   const [initial] = useState(readSnapshot)
@@ -39,9 +39,6 @@ export function useMarketStream() {
       sync.snapshot(state)
     }, patch => {
       const day = sync.state?.trade_date
-      if (day && patch.charts) for (const [key, meta] of Object.entries(patch.charts)) {
-        if (meta.trade_date === day && meta.rev !== sync.state?.charts[key]?.rev) receiveSeriesRevision(day, key)
-      }
       if (day && patch.stocks) receiveStockQuotes(day, patch.stocks)
       if (day && sync.state?.phase === 'open' && (patch.phase === 'break' || patch.phase === 'closed')) finishStockSession(day)
       sync.update(patch)

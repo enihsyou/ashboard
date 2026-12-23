@@ -304,7 +304,6 @@ class Observation:
     phase: MarketPhase | None = None
     quotes: list[Quote] = field(default_factory=list)
     charts: list[IndexRead] = field(default_factory=list)
-    series: list[Series] = field(default_factory=list)
     breadth: BreadthCounts | None = None
     breadth_points: list[BreadthPoint] | None = None
     breadth_state: LoadState | None = None

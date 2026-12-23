@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, datetime
 from pathlib import Path
 from time import monotonic
 
@@ -18,7 +18,6 @@ from ashboard.models import (
     MarketPatch,
     MarketState,
     Observation,
-    Series,
 )
 from ashboard.scheduler import CollectorScheduler, MarketSource
 
@@ -115,10 +114,6 @@ class MarketService:
             history.values.setdefault(row.time, (row.up, row.down))
         points = [p.model_copy() for p in self.series.breadth]
         await self._publish(Observation(breadth_points=points))
-
-    async def publish_series(self, day: date, rows: list[Series]) -> None:
-        if day == self.snapshot.trade_date:
-            await self._publish(Observation(trade_date=day, series=rows))
 
     async def _publish(self, update: Observation) -> None:
         async with self.updated:

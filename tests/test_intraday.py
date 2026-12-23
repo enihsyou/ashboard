@@ -1,7 +1,9 @@
 import asyncio
 import json
 import unittest
-from datetime import datetime
+from datetime import date, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -12,12 +14,13 @@ from ashboard import intraday
 from ashboard.api import charts as api
 from ashboard.app import app, events
 from ashboard.cache_utils import SingleFlightCache
-from ashboard.calendar import SHANGHAI
+from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, SHANGHAI, minute_label
 from ashboard.constants import QUOTE_DELAY
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import INDEXES
 from ashboard.models import (
     BreadthPoint,
+    EtfMinute,
     EtfSeries,
     Feed,
     FlowPoint,
@@ -32,14 +35,30 @@ from ashboard.models import (
 from ashboard.service import MarketService
 
 
+def etf_session(day: date) -> EtfSeries:
+    return EtfSeries(
+        symbol="sh510300",
+        trade_date=day,
+        points=[
+            EtfMinute(index=i, price=3, amount=i, volume_lots=1)
+            for i in range(MAINLAND_MINUTES)
+        ],
+        means=[2.0] * MAINLAND_MINUTES,
+    )
+
+
 class SeriesTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        self.service = MarketService(api.source, "test")
+        self.root = Path(self.enterContext(TemporaryDirectory()))
+        self.service = MarketService(
+            api.source, "test", archive=DaySeriesLog(self.root)
+        )
         self.enterContext(patch.object(api, "market", self.service))
-        self.enterContext(patch.object(api, "archive", DaySeriesLog(None)))
+        self.enterContext(patch.object(api, "archive", self.service.archive))
         self.enterContext(patch("ashboard.app.market", self.service))
         now = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
         self.day = now.date()
+        self.journal = self.root / f"series-{self.day}.jsonl"
         self.chart = IndexRead(
             symbol="sh000001",
             name="上证指数",
@@ -164,7 +183,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             cursors = ",".join(row.cursor or "" for row in rows.values())
             delta = await api.series("turnover,sh510300", self.day, Response(), cursors)
         self.assertEqual([v.replace_from for v in delta.values()], [0, 0])
-        self.assertEqual(self.service.snapshot.charts[day.symbol].rev, 1)
+        self.assertNotIn(day.symbol, self.service.snapshot.charts)
 
     async def get(self, path: str, query: str = ""):
         messages = []
@@ -208,8 +227,13 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(delta["sh000001"]["replace_from"], 1)
         self.assertIsNone(delta["breadth"]["replace_from"])
 
-    async def test_batch_securities_publish_one_revision_and_never_leak_points(self):
+    async def test_live_securities_do_not_publish_or_archive_intraday_reads(self):
+        stream = events()
+        self.addAsyncCleanup(stream.aclose)
+        await anext(stream)
+        await anext(stream)
         revision = self.service.revision
+        before = self.journal.read_bytes()
         codes = ["sh510300", "sz159915"]
         days = {
             key: EtfSeries(symbol=key, trade_date=self.day, points=[], means=[3])
@@ -228,13 +252,111 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             )
         self.assertEqual(rows["sh600000"]["kind"], "price")
         self.assertEqual(rows["sh510300"]["means"], [3])
-        self.assertEqual(self.service.revision, revision + 1)
-        self.assertEqual(
-            set(self.service.engine.since(revision).get("charts", {})),
-            {"sh600000", *codes},
+        self.assertEqual(self.service.revision, revision)
+        self.assertEqual(self.service.engine.since(revision), {})
+        for key in ["sh600000", *codes]:
+            self.assertNotIn(key, self.service.snapshot.charts)
+            self.assertNotIn(key, self.service.series.rows)
+        self.assertEqual(self.journal.read_bytes(), before)
+        await self.service._publish(Observation(phase="break"))
+        update = json.loads((await anext(stream)).raw_data or "")
+        self.assertEqual(update["phase"], "break")
+        self.assertNotIn("charts", update)
+
+    async def test_only_complete_etf_with_means_is_archived_once_before_delta(self):
+        full = etf_session(self.day)
+        before = self.journal.read_bytes()
+        revision = self.service.revision
+        with patch.object(api, "etf_days") as fetch:
+            for update in ({"points": full.points[:-1]}, {"means": full.means[:-1]}):
+                fetch.return_value = {full.symbol: full.model_copy(update=update)}
+                await api.series(full.symbol, self.day, Response())
+                self.assertEqual(self.journal.read_bytes(), before)
+            fetch.return_value = {full.symbol: full}
+            first = await api.series(full.symbol, self.day, Response())
+            cursor = first[full.symbol].cursor
+            assert cursor
+            delta = await api.series(full.symbol, self.day, Response(), cursor)
+        self.assertEqual(delta[full.symbol].replace_from, MAINLAND_MINUTES - 1)
+        self.assertEqual(self.service.revision, revision)
+        self.assertNotIn(full.symbol, self.service.snapshot.charts)
+        self.assertEqual(len(self.journal.read_bytes()[len(before) :].splitlines()), 1)
+        restored = DaySeriesLog(self.root).read(self.day)
+        self.assertEqual(restored[full.symbol], full)
+
+    async def test_review_completes_old_stock_and_etf_but_only_saves_etf(self):
+        prices = [
+            PricePoint(time=minute_label(i), price=10)
+            for start, end in MAINLAND.sessions_minutes()
+            for i in range(start + 1, end + 1)
+        ]
+        stock = PriceSeries(
+            symbol="sh600000", trade_date=self.day, points=prices[:1], previous_close=9
         )
-        self.assertNotIn("points", self.service.snapshot.model_dump_json())
-        self.assertFalse(self.service.archive.read(self.day))
+        full = etf_session(self.day)
+        api.archive.append([stock, full.model_copy(update={"means": []})])
+        with (
+            patch.object(
+                api.source.queries.stocks.get(stock.symbol),
+                "historical_minutes",
+                return_value=prices,
+            ) as stocks,
+            patch.object(api, "etf_days", return_value={full.symbol: full}) as funds,
+        ):
+            rows = await api.series(
+                "sh600000,sh510300", self.day, Response(), review=True
+            )
+            await api.series(full.symbol, self.day, Response(), review=True)
+        stocks.assert_called_once_with(self.day)
+        funds.assert_called_once_with(self.day, [full.symbol], True)
+        price = rows[stock.symbol]
+        assert isinstance(price, PriceSeries)
+        self.assertEqual(price.previous_close, 9)
+        self.assertEqual(price.points, prices)
+        self.assertEqual(rows[full.symbol].points, full.points)
+        restored = DaySeriesLog(self.root).read(self.day)
+        self.assertEqual(restored[stock.symbol], stock)
+        self.assertEqual(restored[full.symbol], full)
+
+    async def test_partial_history_survives_errors_missing_and_shorter_upstream(self):
+        day = self.day.replace(day=10)
+        stock = PriceSeries(symbol="sh600000", trade_date=day, points=self.chart.points)
+        full = etf_session(day)
+        fund = full.model_copy(update={"points": full.points[:2]})
+        api.archive.append([stock, fund])
+        tail = full.model_copy(update={"points": full.points[2:], "means": []})
+        with (
+            patch.object(
+                api.source.queries.stocks.get(stock.symbol),
+                "historical_minutes",
+                side_effect=[OSError("offline"), [], stock.points[:1]],
+            ) as stocks,
+            patch.object(
+                api,
+                "etf_days",
+                side_effect=[ValueError("offline"), {}, {fund.symbol: tail}],
+            ) as funds,
+        ):
+            with self.assertLogs("ashboard.api.shared", "WARNING"):
+                failed = await api.series("sh600000,sh510300", day, Response())
+            missing = await api.series("sh600000,sh510300", day, Response())
+            partial = await api.series("sh600000,sh510300", day, Response())
+        self.assertEqual((stocks.call_count, funds.call_count), (3, 3))
+        for rows in (failed, missing):
+            self.assertEqual(rows[stock.symbol].points, stock.points)
+            self.assertEqual(rows[fund.symbol].points, fund.points)
+        self.assertEqual(partial[stock.symbol].points, stock.points)
+        self.assertEqual(partial[fund.symbol].points, full.points)
+        self.assertEqual(DaySeriesLog(self.root).read(day)[fund.symbol], full)
+
+    async def test_upstream_failure_without_requested_archive_still_reports_503(self):
+        with (
+            patch.object(api, "etf_days", side_effect=OSError("offline")),
+            self.assertLogs("ashboard.api.shared", "WARNING"),
+            self.assertRaises(HTTPException) as error,
+        ):
+            await api.series("sh510300", self.day, Response(), review=True)
+        self.assertEqual(error.exception.status_code, 503)
 
     async def test_historical_security_without_archive_does_not_replace_live_data(self):
         stamp = datetime(2026, 12, 9, 9, 31, tzinfo=SHANGHAI)

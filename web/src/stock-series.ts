@@ -61,10 +61,6 @@ export function receiveStockQuotes(day: string, quotes: Record<string, StockQuot
   for (const quote of Object.values(quotes)) if (quote) stockSeries(day, quote.symbol).receive(quote)
 }
 
-export function receiveSeriesRevision(day: string, symbol: string) {
-  if (day === session) pool.get(symbol)?.invalidate()
-}
-
 export function finishStockSession(day: string) {
   if (day === session) for (const entry of pool.values()) entry.finish()
 }
@@ -155,7 +151,7 @@ type Listener = (view: StockView) => void
 
 export function subscribeChart(day: string, source: 'rankings' | 'anomalies' | 'watchlist' | 'history',
   symbol: string, live: boolean, listener: Listener) {
-  if (source === 'history') return new StockSeries(day, symbol).subscribe('once', listener)
+  if (source === 'history') return new StockSeries(day, symbol).subscribe('review', listener)
   const stop = stockSeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
   if (!live) return stop
   const leave = subscribeView(day, { source, symbol })
@@ -218,11 +214,11 @@ class StockSeries {
     return this.tick?.version === streamVersion ? this.tick.quote : undefined
   }
 
-  subscribe(mode: 'live' | 'once' | 'passive', listener: Listener) {
+  subscribe(mode: 'live' | 'once' | 'passive' | 'review', listener: Listener) {
     const active = this.active
     this.listeners.set(listener, mode === 'live')
     listener(this.view)
-    if (mode !== 'passive' && !active) void this.read()
+    if (mode !== 'passive' && !active) void this.read(mode === 'review')
     if (mode === 'live') this.schedule()
     return () => {
       this.listeners.delete(listener)
@@ -237,11 +233,6 @@ class StockSeries {
 
   private get active() {
     return [...this.listeners.values()].includes(true)
-  }
-
-  invalidate() {
-    // The request that first observed a revision also receives its own SSE notice.
-    if (this.active && !this.pending && performance.now() >= this.lastAttempt + minimum) this.refresh()
   }
 
   finish() {
@@ -263,7 +254,7 @@ class StockSeries {
     this.timer = window.setTimeout(() => void this.read(), Math.max(0, due - performance.now()))
   }
 
-  async read() {
+  async read(review = false) {
     const now = performance.now()
     const reuse = !!this.pending || now < this.next || now < this.lastAttempt + minimum
     recordCacheLookup('pendingCharts', reuse)
@@ -271,7 +262,7 @@ class StockSeries {
       this.queued = undefined
       this.lastAttempt = now
       this.next = Infinity
-      this.pending = fetchLine(this.symbol, this.day, { previous: this.chart })
+      this.pending = fetchLine(this.symbol, this.day, { previous: this.chart, review })
         .then(chart => {
           if (chart.kind !== 'price' && chart.kind !== 'etf') return
           this.setChart(chart)
