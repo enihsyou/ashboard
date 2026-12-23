@@ -19,7 +19,7 @@ from ashboard.constants import (
     PREWARM,
 )
 from ashboard.instruments import NIKKEI
-from ashboard.models import MarketUpdate
+from ashboard.models import Observation
 
 log = logging.getLogger(__name__)
 
@@ -27,9 +27,9 @@ log = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class Collector:
     interval: float
-    read: Callable[[], MarketUpdate | None]
+    read: Callable[[], Observation | None]
     stream: (
-        Callable[[asyncio.Event, float], AsyncGenerator[MarketUpdate | None, None]]
+        Callable[[asyncio.Event, float], AsyncGenerator[Observation | None, None]]
         | None
     ) = None
 
@@ -94,7 +94,7 @@ class CollectorScheduler:
     def __init__(
         self,
         source: MarketSource,
-        publish: Callable[[MarketUpdate], Awaitable[None]],
+        publish: Callable[[Observation], Awaitable[None]],
         preconnect: Callable[[str], None] | None,
     ) -> None:
         self.source = source
@@ -187,7 +187,7 @@ class CollectorScheduler:
                 else:
                     update = await asyncio.to_thread(collector.read)
                     await self._accept(name, update)
-                    failed = update is not None and update._read_failed
+                    failed = update is not None and update.failed
                     if not active and not warming and not failed:
                         self._resume_at[name] = started + until_boundary
             except Exception:
@@ -204,8 +204,8 @@ class CollectorScheduler:
 
         await asyncio.to_thread(self.source.release_client, name)
 
-    async def _accept(self, name: str, update: MarketUpdate | None) -> None:
-        if update is not None and update.model_fields_set:
+    async def _accept(self, name: str, update: Observation | None) -> None:
+        if update is not None:
             await self._publish(update)
         if name in self._warming:
             self._warming.remove(name)

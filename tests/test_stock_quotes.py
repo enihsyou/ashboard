@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 from ashboard.api import stocks as dashboard
 from ashboard.calendar import SHANGHAI
 from ashboard.instruments import INDEXES, make_quote, price_decimals, security
-from ashboard.models import MarketSnapshot, Quote
+from ashboard.models import MarketState, Quote
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.live_quotes import live_quotes
 
@@ -49,7 +49,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stock_stream_forwards_quotes_and_closes_subscription(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
-        current = MarketSnapshot(
+        current = MarketState(
             source="test", generated_at=now, phase="open", trade_date=date(2026, 12, 11)
         )
         quote = Quote(
@@ -66,7 +66,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
                 closed = True
 
         with (
-            patch.object(dashboard.market, "snapshot", current),
+            patch.object(dashboard.market.engine, "state", current),
             patch.object(dashboard, "datetime") as clock,
             patch.object(dashboard.source.queries, "stream_stock_quotes", updates),
         ):
@@ -78,11 +78,11 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_no_quotes_during_lunch_even_with_an_outdated_phase(self):
         now = datetime(2026, 12, 11, 12, tzinfo=SHANGHAI)
-        current = MarketSnapshot(
+        current = MarketState(
             source="test", generated_at=now, phase="open", trade_date=date(2026, 12, 11)
         )
         with (
-            patch.object(dashboard.market, "snapshot", current),
+            patch.object(dashboard.market.engine, "state", current),
             patch.object(dashboard, "datetime") as clock,
             patch.object(dashboard.source.queries, "stream_stock_quotes") as read,
             patch.object(dashboard.asyncio, "sleep", side_effect=TimeoutError) as sleep,

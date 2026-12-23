@@ -7,7 +7,7 @@ from eltdx.models.kline import KlineBar
 
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI
-from ashboard.intraday import etf_delta
+from ashboard.intraday import series_delta
 from ashboard.sources import etf
 from ashboard.sources.etf import summarize
 
@@ -97,32 +97,34 @@ class EtfTests(TestCase):
         self.assertEqual(data.means[-1], 250.5)
         self.assertEqual(data.points, [])
 
-    def test_etf_delta_checks_retained_minutes_and_means_without_mutating_cache(self):
+    def test_series_delta_checks_retained_minutes_and_means_without_mutating_cache(
+        self,
+    ):
         now = datetime(2026, 12, 14, 10, 0, tzinfo=SHANGHAI)
         day = now.date()
         cached = summarize(
             [bar(day, 0, 1), bar(day, 1, 2)], day, now, symbol="sh510300"
         )
         cached.means = [1.0] * 240
-        first = etf_delta(cached, None, "sh510300", day)
+        first = series_delta(cached, None)
         self.assertIsNone(cached.cursor)
         updated = summarize(
             [bar(day, 1, 3), bar(day, 2, 4)], day, now, cached, symbol="sh510300"
         )
-        delta = etf_delta(updated, first.cursor, "sh510300", day)
+        delta = series_delta(updated, first.cursor)
         self.assertEqual(delta.replace_from, 1)
         self.assertEqual(delta.means, [])
         self.assertEqual([p.amount for p in delta.points], [3, 4])
         self.assertEqual(len(updated.means), 240)
         self.assertEqual(len(updated.points), 3)
         self.assertIsNone(
-            etf_delta(updated, first.cursor, "sh510050", day).replace_from
+            series_delta(
+                updated.model_copy(update={"symbol": "sh510050"}), first.cursor
+            ).replace_from
         )
         updated.means = [2.0] * 240
-        revised = etf_delta(updated, first.cursor, "sh510300", day)
+        revised = series_delta(updated, first.cursor)
         self.assertIsNone(revised.replace_from)
         self.assertEqual(revised.means, updated.means)
         updated.points[0].amount = 5
-        self.assertIsNone(
-            etf_delta(updated, revised.cursor, "sh510300", day).replace_from
-        )
+        self.assertIsNone(series_delta(updated, revised.cursor).replace_from)

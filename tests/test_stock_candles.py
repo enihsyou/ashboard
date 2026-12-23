@@ -7,8 +7,9 @@ from unittest.mock import call, patch
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
 
-from ashboard.api.stocks import stock_candles
+from ashboard.api.stocks import candles
 from ashboard.calendar import SHANGHAI
+from ashboard.models import StockCandle
 from ashboard.sources.clients import MarketPools
 from ashboard.sources.stock_series import StockSeriesPool
 
@@ -28,11 +29,12 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
             client = connect.return_value
             client.bars.get.return_value.bars = (bar,)
             response = Response()
-            rows = await stock_candles("sh600000", response)
+            rows = await candles("sh600000", response)
             client.bars.get.assert_called_once_with("sh600000", period="day", count=143)
             client.close.assert_called_once()
         self.assertEqual(rows[0].date, bar.time.date())
         self.assertEqual(rows[0].close, 11)
+        assert isinstance(rows[0], StockCandle)
         self.assertEqual(rows[0].amount, 123456)
         self.assertEqual(rows[0].volume_lots, 112.23)
 
@@ -88,7 +90,7 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
             client = connect.return_value
             client.bars.get.return_value.bars = ()
             with self.assertRaises(HTTPException):
-                await stock_candles("sh510300", Response())
+                await candles("sh510300", Response())
             client.bars.get.assert_called_once_with("sh510300", period="day", count=143)
 
     async def test_index_candles_use_index_bars(self):
@@ -96,7 +98,7 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
             get = connect.return_value.bars.get
             get.return_value.bars = ()
             with self.assertRaises(HTTPException):
-                await stock_candles("sh000688", Response())
+                await candles("sh000688", Response())
             get.assert_called_once_with(
                 "sh000688", period="day", count=143, kind="index"
             )
@@ -104,6 +106,6 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
     async def test_invalid_symbol_never_reaches_market(self):
         with patch.object(TdxClient, "from_hosts") as connect:
             with self.assertRaises(HTTPException) as error:
-                await stock_candles("bj920802", Response())
+                await candles("bj920802", Response())
             self.assertEqual(error.exception.status_code, 404)
             connect.assert_not_called()

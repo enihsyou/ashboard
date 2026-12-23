@@ -14,6 +14,8 @@ from ashboard.calendar import (
     mainland_bar_time,
     minute_bar_count,
 )
+from ashboard.constants import REVIEW_LOOKBACK
+from ashboard.instruments import SHANGHAI_INDEX
 from ashboard.models import PricePoint
 from ashboard.series import coalesce_series
 from ashboard.sources.totals import (
@@ -22,6 +24,20 @@ from ashboard.sources.totals import (
 )
 
 log = logging.getLogger(__name__)
+
+
+def historical_offset(client: TdxClient, day: date) -> int | None:
+    daily = cast(
+        KlineSeries,
+        client.bars.get(
+            SHANGHAI_INDEX, kind="index", period="day", count=REVIEW_LOOKBACK
+        ),
+    )
+    dates = [bar.time.date() for bar in daily.bars]
+    if day not in dates:
+        return None
+    # The most recent trading day may still be incomplete.
+    return max(0, sum(stamp > day for stamp in dates) - 1) * MAINLAND_MINUTES
 
 
 def session_price_bars(

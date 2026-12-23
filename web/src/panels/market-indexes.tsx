@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 import { overseasIndexes, type mainlandIndexes } from '../index-catalog'
 import { copy } from '../copy'
 import { QuoteSparkline } from '../charts'
-import type { MarketSnapshot } from '../contract'
+import type { MarketView } from '../market-sync'
 import { oldestQuoteTimestamp } from '../presentation'
 import { DelayClock } from './delay-clock'
 import { IndexQuote } from './index-quote'
@@ -12,15 +12,15 @@ import { OverseasCarousel } from './overseas-carousel'
 export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls }: {
   controls?: ReactNode
   reviewing?: boolean
-  snapshot?: MarketSnapshot
+  snapshot?: MarketView
   indexes: typeof mainlandIndexes
   onSelect: (position: number) => void
 }) {
-  const missingOverseas = reviewing && !overseasIndexes.some(m => snapshot?.[m.source].some(q => q.symbol === m.symbol))
+  const missingOverseas = reviewing && !overseasIndexes.some(m => snapshot?.quotes[m.symbol])
   return (
     <section className="index-grid" aria-label="核心指数">
       {indexes.map(({ symbol, name }, position) => {
-        const quote = snapshot?.indexes.find((quote) => quote.symbol === symbol)
+        const quote = snapshot?.quotes[symbol]
         const asOf = oldestQuoteTimestamp(quote)
         return (
           <article className="index-tile index-switch" key={position} tabIndex={0}

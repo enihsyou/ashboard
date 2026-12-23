@@ -2,6 +2,7 @@ from datetime import datetime
 from unittest import TestCase
 from unittest.mock import patch
 
+from ashboard.api.charts import meta
 from ashboard.calendar import SHANGHAI
 from ashboard.sources.eastmoney import Trends
 from ashboard.sources.overseas import read_apac_quote
@@ -24,7 +25,7 @@ class OverseasTests(TestCase):
             for symbol in ("N225", "KS11", "TWII"):
                 quote = read_apac_quote(symbol)
                 self.assertEqual(quote.feed.scope, "东方财富")
-                self.assertEqual(quote.feed.status, "live")
+                self.assertEqual(quote.feed.state, "live")
                 self.assertEqual(quote.price, 102)
             fallback.assert_not_called()
 
@@ -46,8 +47,8 @@ class OverseasTests(TestCase):
         with patch("ashboard.sources.overseas.get_json", return_value=data):
             quote = read_apac_quote("N225")
         self.assertEqual(quote.feed.scope, "NAVER 证券")
-        self.assertEqual(quote.feed.status, "delayed")
-        self.assertEqual(quote.sessions, [(480, 630), (690, 870)])
+        self.assertEqual(quote.feed.state, "delayed")
+        self.assertEqual(meta().sessions["JP"], [(480, 630), (690, 870)])
         self.assertEqual(
             [(p.time, p.price) for p in quote.points], [("10:30", 101), ("11:30", 105)]
         )
@@ -72,9 +73,9 @@ class OverseasTests(TestCase):
         with patch("ashboard.sources.overseas.get_json", return_value=data):
             quote = read_apac_quote("KS11")
         self.assertEqual(quote.feed.scope, "NAVER 证券")
-        self.assertEqual(quote.feed.status, "delayed")
+        self.assertEqual(quote.feed.state, "delayed")
         self.assertEqual(quote.points[0].time, "10:00")
-        self.assertEqual(quote.sessions, [(480, 870)])
+        self.assertEqual(meta().sessions["KR"], [(480, 870)])
 
     def test_twse_milliseconds_and_previous_close(self) -> None:
         stamp = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
@@ -87,10 +88,10 @@ class OverseasTests(TestCase):
         with patch("ashboard.sources.overseas.get_json", return_value=data):
             quote = read_apac_quote("TWII")
         self.assertEqual(quote.feed.scope, "台湾证交所 MIS")
-        self.assertEqual(quote.feed.status, "delayed")
+        self.assertEqual(quote.feed.state, "delayed")
         self.assertEqual(quote.points[0].time, "10:00")
         self.assertEqual(quote.change, 1)
-        self.assertEqual(quote.sessions, [(540, 810)])
+        self.assertEqual(meta().sessions["TW"], [(540, 810)])
 
     def test_empty_data_and_bad_response_are_distinct(self) -> None:
         with patch(

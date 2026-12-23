@@ -1,103 +1,40 @@
-import type { BreadthIntraday, MarketSnapshot, MarketUpdate, PriceIntraday, TurnoverIntraday } from './contract'
+import type { Series } from './contract'
 import { fetchJson } from './fetch-json.ts'
-import { mainlandIndexes } from './index-catalog.ts'
 
-export type Intraday = PriceIntraday | BreadthIntraday | TurnoverIntraday
-
-export async function fetchIntraday(symbol: string, day: string, {
-  signal, review, previous, source = '大盘',
-}: { signal?: AbortSignal, review?: boolean, source?: '大盘' | '个股' | '昨日成交额', previous?: Intraday } = {}): Promise<Intraday> {
-  const base = !review && previous?.symbol === symbol && previous.trade_date === day ? previous : undefined
-  const query = review ? '&review=true' : base?.cursor ? `&cursor=${encodeURIComponent(base.cursor)}` : ''
-  const endpoint = symbol === 'turnover' ? '/api/turnover' : '/api/intraday/' + symbol
-  const chart = await fetchJson<Intraday>(`${endpoint}?date=${day}${query}`, signal,
-    `${review ? '复盘' : source} · ${symbol}`)
-  if (chart.symbol !== symbol || chart.trade_date !== day) throw new Error('Unexpected intraday series')
-  const offset = chart.replace_from
-  if (offset == null) return chart
-  if (!base?.cursor || offset !== base.points.length - 1) throw new Error('Missing intraday baseline')
-  if (chart.kind === 'price' && base.kind === 'price') {
-    return { ...chart, replace_from: null, points: base.points.slice(0, offset).concat(chart.points) }
+export function applySeriesDelta<T extends Series>(base: Series | undefined, delta: T): T {
+  const offset = delta.replace_from
+  if (offset == null) return delta
+  if (!base?.cursor || base.symbol !== delta.symbol || base.trade_date !== delta.trade_date ||
+      base.kind !== delta.kind || offset !== Math.max(0, base.points.length - 1)) {
+    throw new Error('Missing series baseline')
   }
-  if (chart.kind === 'breadth' && base.kind === 'breadth') {
-    return { ...chart, replace_from: null, points: base.points.slice(0, offset).concat(chart.points) }
-  }
-  if (chart.kind === 'turnover' && base.kind === 'turnover') {
-    return { ...chart, replace_from: null, points: base.points.slice(0, offset).concat(chart.points) }
-  }
-  throw new Error('Unexpected intraday kind')
+  const points = [...base.points.slice(0, offset), ...delta.points]
+  return { ...delta, replace_from: null, points, ...(base.kind === 'etf' && { means: base.means }) }
 }
 
-export function chartSymbols(snapshot: MarketSnapshot, update?: MarketUpdate) {
-  const indexes = update ? update.index_charts ?? [] : snapshot.indexes
-  const symbols = indexes.filter(q => q.chart_state === 'ready'
-    && mainlandIndexes.some(index => index.symbol === q.symbol)).map(q => q.symbol)
-  if (update ? update.breadth_points != null : snapshot.breadth.points_state === 'ready') symbols.push('breadth')
-  const turnover = update ? update.turnover : snapshot.turnover
-  if (turnover && !['loading', 'unavailable'].includes(turnover.feed.status)) symbols.push('turnover')
-  return symbols
+export function seriesUrl(day: string, symbols: string[], cursors: (string | null | undefined)[] = [], review = false) {
+  const suffix = review ? '&review=true' : cursors.some(Boolean) ? '&cursors=' + cursors.join(',') : ''
+  return '/api/series?date=' + day + '&symbols=' + symbols.join(',') + suffix
 }
 
-// Change chart demand without reconnecting the feed or resetting alert baselines.
-export function createChartLoader(display: (chart: Intraday) => void) {
-  const requests = new Map<string, AbortController>()
-  const baselines = new Map<string, Intraday>()
-  let allowed: Set<string> | undefined
-
-  function refresh(day: string, symbols: string[]) {
-    for (const symbol of symbols) {
-      if (allowed && !allowed.has(symbol)) continue
-      requests.get(symbol)?.abort()
-      const controller = new AbortController()
-      requests.set(symbol, controller)
-      void fetchIntraday(symbol, day, { signal: controller.signal, previous: baselines.get(symbol) }).then(chart => {
-        if (controller.signal.aborted) return
-        baselines.set(symbol, chart)
-        display(chart)
-      }).catch(() => {
-        // Keep the last successful line until the next update.
-      })
-    }
+export async function fetchSeries(day: string, symbols: string[], {
+  signal, review, previous = {}, source = '大盘',
+}: { signal?: AbortSignal; review?: boolean; previous?: Record<string, Series>; source?: string } = {}) {
+  const cursors = symbols.map(key => previous[key]?.trade_date === day ? previous[key]?.cursor : null)
+  const rows = await fetchJson<Record<string, Series>>(seriesUrl(day, symbols, cursors, review), signal,
+    (review ? '复盘' : source) + ' · ' + symbols.join(','))
+  for (const [symbol, delta] of Object.entries(rows)) {
+    if (!symbols.includes(symbol) || delta.symbol !== symbol || delta.trade_date !== day) throw new Error('Unexpected series')
+    rows[symbol] = applySeriesDelta(previous[symbol], delta)
   }
-
-  return {
-    refresh,
-    select(symbols?: Set<string>, snapshot?: MarketSnapshot) {
-      const previous = allowed
-      allowed = symbols
-      for (const [symbol, controller] of requests) {
-        if (allowed && !allowed.has(symbol)) controller.abort()
-      }
-      if (previous && snapshot?.trade_date) {
-        refresh(snapshot.trade_date, chartSymbols(snapshot).filter(symbol => !previous.has(symbol)))
-      }
-    },
-    reset() {
-      for (const controller of requests.values()) controller.abort()
-      requests.clear()
-      baselines.clear()
-    },
-  }
+  return rows
 }
 
-export function applyChart(snapshot: MarketSnapshot, chart: Intraday): MarketSnapshot {
-  if (chart.trade_date !== snapshot.trade_date) return snapshot
-  if (chart.kind === 'turnover') {
-    return { ...snapshot, turnover: { ...snapshot.turnover, points: chart.points } }
-  }
-  if (chart.kind === 'breadth') {
-    return { ...snapshot, breadth: { ...snapshot.breadth, points: chart.points } }
-  }
-  return { ...snapshot, indexes: snapshot.indexes.map(q => q.symbol === chart.symbol
-    ? { ...q, points: chart.points, previous_close: q.previous_close ?? chart.previous_close } : q) }
-}
-
-export async function reviewCharts(snapshot: MarketSnapshot, signal: AbortSignal) {
-  const charts = await Promise.allSettled(chartSymbols(snapshot).map(symbol =>
-    fetchIntraday(symbol, snapshot.trade_date!, { signal, review: true })))
-  signal.throwIfAborted()
-  for (const chart of charts) {
-    if (chart.status === 'fulfilled') snapshot = applyChart(snapshot, chart.value)
-  }
-  return snapshot
+export async function fetchLine(symbol: string, day: string, options: {
+  signal?: AbortSignal; review?: boolean; previous?: Series; source?: string
+} = {}) {
+  const { previous, ...rest } = options
+  const rows = await fetchSeries(day, [symbol], { ...rest, previous: previous ? { [symbol]: previous } : {} })
+  if (!rows[symbol]) throw new Error('Missing series ' + symbol)
+  return rows[symbol]
 }

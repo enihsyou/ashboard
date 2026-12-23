@@ -496,23 +496,24 @@ test('merged 5-stock intraday breakout speech is not dropped when the lead stock
   ]
   const snap = seconds => ({
     generated_at: iso(seconds), trade_date: date, phase: 'open',
-    indexes: [], stock_quotes: {}, anomalies: { trade_date: date, items: [], feed: { status: 'live' } },
+    quotes: {}, stocks: {}, anomalies: { trade_date: date, items: [], feed: { state: 'live' } },
   })
+  const history = new Map(stocks.map(s => [s.symbol, [{ time: '10:00', price: 100 }]]))
   const quote = (item, seconds, price) => ({
-    ...item, price, points: [{ time: '10:00', price: 100 }], feed: { status: 'live', as_of: iso(seconds) },
+    ...item, price, feed: { state: 'live', as_of: iso(seconds) },
   })
 
   const engine = new AlertEngine()
   const player = new SpeechPlayer()
   // Seed baseline at 10:00.
   assert.deepEqual(engine.evaluate(rules, stocks, snap(0), stocks.map(s => quote(s, 0, 100)),
-    undefined, [], undefined, undefined, 1), [])
+    history, [], undefined, undefined, 1), [])
 
   // At 10:02, lead stock (宁德时代) hits its price crossing while all 5 stocks hit intraday highs.
   const firstBatch = engine.evaluate(rules, stocks, snap(120), [
     quote(stocks[0], 120, 101), quote(stocks[1], 120, 101), quote(stocks[2], 120, 103),
     quote(stocks[3], 120, 102), quote(stocks[4], 120, 101),
-  ], undefined, [], undefined, undefined, 1)
+  ], history, [], undefined, undefined, 1)
   assert.equal(firstBatch.length, 1)
   const leadNotice = firstBatch[0]
   assert.equal(noticeSpeechKey(leadNotice), 'sz300750')

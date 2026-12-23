@@ -21,7 +21,7 @@ test('clearing market data removes both history formats and preserves preference
   const trade_date = '2026-12-14'
   localStorage.setItem('ashboard:watchlist', '[]')
   localStorage.setItem('ashboard:theme', 'dark')
-  saveSnapshot({ trade_date, indexes: [], apac: [], breadth: {}, turnover: {}, anomalies: {} })
+  saveSnapshot({ trade_date, quotes: {}, charts: {}, stocks: {}, breadth: {}, funding: {}, anomalies: {} })
   saveTurnover(trade_date, [{ total: 50 }])
   const historyKeys = ['ashboard:alert-history:v1', 'ashboard:intraday-anomalies',
     'ashboard:alert-history:v1:2026-12-14', 'ashboard:intraday-anomalies:2026-12-14']
@@ -54,7 +54,7 @@ test('intraday history keeps separate dates, restores legacy rows, and has no ro
 })
 
 test('browser cache keeps the current snapshot and its previous turnover, with a bounded lifetime', () => {
-  const friday = { trade_date: '2026-12-11', indexes: [], apac: [], breadth: { up: 1800 }, turnover: {}, anomalies: {} }
+  const friday = { trade_date: '2026-12-11', quotes: {}, charts: {}, stocks: {}, breadth: { up: 1800 }, funding: {}, anomalies: {} }
   saveSnapshot(friday)
   saveSnapshot({ trade_date: null })
   assert.deepEqual(readSnapshot(), friday)

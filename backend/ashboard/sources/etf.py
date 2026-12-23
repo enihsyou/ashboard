@@ -21,17 +21,17 @@ from ashboard.constants import (
     ETF_RETRY,
     ETF_SPARE_DAYS,
     MINUTE,
-    REVIEW_LOOKBACK,
     REVISION_BARS,
 )
-from ashboard.instruments import MARKET_PREFIXES, SHANGHAI_INDEX
-from ashboard.models import EtfDay, EtfMinute
+from ashboard.instruments import MARKET_PREFIXES
+from ashboard.models import EtfMinute, EtfSeries
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import market_pools
+from ashboard.sources.minute_bars import historical_offset
 
 log = logging.getLogger(__name__)
 _catalog = SingleFlightCache[date, dict[str, str]](1)
-_cache = SingleFlightCache[tuple[date, str], EtfDay](ETF_CACHE_SIZE)
+_cache = SingleFlightCache[tuple[date, str], EtfSeries](ETF_CACHE_SIZE)
 
 
 def catalog() -> dict[str, str]:
@@ -64,10 +64,10 @@ def summarize(
     rows: list[KlineBar],
     day: date,
     now: datetime,
-    previous: EtfDay | None = None,
+    previous: EtfSeries | None = None,
     *,
     symbol: str,
-) -> EtfDay:
+) -> EtfSeries:
     history: dict[date, dict[int, float]] = defaultdict(dict)
     current = []
     completed = MAINLAND.completed_count(day, now)
@@ -124,26 +124,14 @@ def summarize(
             if len(complete) == ETF_HISTORY_DAYS
             else []
         )
-    return EtfDay(
+    return EtfSeries(
+        symbol=symbol,
+        trade_date=day,
         points=coalesce_series(
             previous.points if previous else [], current, key=lambda p: p.index
         ),
         means=means,
     )
-
-
-def _historical_offset(client: TdxClient, day: date) -> int | None:
-    daily = cast(
-        KlineSeries,
-        client.bars.get(
-            SHANGHAI_INDEX, kind="index", period="day", count=REVIEW_LOOKBACK
-        ),
-    )
-    dates = [bar.time.date() for bar in daily.bars]
-    if day not in dates:
-        return None
-    # The most recent trading day may still be incomplete.
-    return max(0, sum(stamp > day for stamp in dates) - 1) * MAINLAND_MINUTES
 
 
 def _minute_bars(
@@ -166,7 +154,7 @@ def _minute_bars(
     return rows
 
 
-def _expires_at(data: EtfDay, completed: int, now: datetime) -> datetime:
+def _expires_at(data: EtfSeries, completed: int, now: datetime) -> datetime:
     if completed and (not data.points or data.points[-1].index < completed - 1):
         return now + ETF_RETRY
     if len(data.points) == MAINLAND_MINUTES:
@@ -174,14 +162,14 @@ def _expires_at(data: EtfDay, completed: int, now: datetime) -> datetime:
     return now.replace(second=0, microsecond=0) + MINUTE
 
 
-def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfDay]:
+def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSeries]:
     names = catalog()
     now = datetime.now(SHANGHAI)
     completed = MAINLAND.completed_count(day, now)
 
     def load(
-        missing: dict[tuple[date, str], EtfDay | None],
-    ) -> dict[tuple[date, str], EtfDay]:
+        missing: dict[tuple[date, str], EtfSeries | None],
+    ) -> dict[tuple[date, str], EtfSeries]:
         cold = []
         warm = {}
         for (_, symbol), data in missing.items():
@@ -191,7 +179,7 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfDa
                 warm[symbol] = data
         result = {}
         with market_pools.tdx.borrow() as client:
-            offset = _historical_offset(client, day) if historical else 0
+            offset = historical_offset(client, day) if historical else 0
             if offset is None:
                 return {}
             start_count = min((len(data.points) for data in warm.values()), default=0)

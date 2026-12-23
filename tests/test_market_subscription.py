@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from ashboard.app import app, events
 from ashboard.calendar import SHANGHAI
-from ashboard.models import BreadthCounts, MarketUpdate, Quote
+from ashboard.models import BreadthCounts, Observation, Quote
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
 
@@ -35,7 +35,7 @@ class SampleSource:
         self.loop.call_soon_threadsafe(self.started.put_nowait, None)
         if not self.release.wait(3):
             raise TimeoutError("test did not release collector")
-        return MarketUpdate(trade_date=date(2026, 12, 11))
+        return Observation(trade_date=date(2026, 12, 11))
 
 
 class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
@@ -98,19 +98,19 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual((await anext(stream)).event, "clock")
             await anext(stream)
         first, second, slow = streams
-        await self.market._publish(MarketUpdate(phase="open"))
+        await self.market._publish(Observation(phase="open"))
         await anext(first)
         await anext(second)
-        await self.market._publish(MarketUpdate(breadth_counts=BreadthCounts(up=12)))
+        await self.market._publish(Observation(breadth=BreadthCounts(up=12)))
         fast = await anext(first)
-        self.assertIs(fast.raw_data, (await anext(second)).raw_data)
+        self.assertEqual(fast.raw_data, (await anext(second)).raw_data)
         self.assertNotIn("phase", json.loads(fast.raw_data or ""))
         catch_up = json.loads((await anext(slow)).raw_data or "")
         self.assertEqual(catch_up["phase"], "open")
-        self.assertEqual(catch_up["breadth_counts"]["up"], 12)
+        self.assertEqual(catch_up["breadth"]["up"], 12)
 
     async def test_stream_replaces_snapshot_when_trading_date_changes(self):
-        await self.market._publish(MarketUpdate(trade_date=date(2026, 12, 11)))
+        await self.market._publish(Observation(trade_date=date(2026, 12, 11)))
         stream = events()
         self.addAsyncCleanup(stream.aclose)
         with patch("ashboard.app.time_ns", return_value=1797210840123000000):
@@ -118,9 +118,9 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(clock.event, "clock")
         self.assertEqual(clock.data, 1797210840123)
         self.assertEqual((await anext(stream)).event, "snapshot")
-        await self.market._publish(MarketUpdate(phase="closed"))
+        await self.market._publish(Observation(phase="closed"))
         self.assertEqual((await anext(stream)).event, "update")
-        await self.market._publish(MarketUpdate(trade_date=date(2026, 12, 14)))
+        await self.market._publish(Observation(trade_date=date(2026, 12, 14)))
         reset = await anext(stream)
         self.assertEqual(reset.event, "snapshot")
         self.assertEqual(reset.raw_data, self.market.snapshot.model_dump_json())
@@ -168,7 +168,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         snapshot, disconnect = await self.connect()
         self.assertIn(b"2026-12-11", snapshot)
         await asyncio.wait_for(self.source.started.get(), 1)
-        await asyncio.wait_for(self.market.after(1), 1)
+        self.assertEqual(self.market.revision, 1)
         await disconnect()
 
     async def test_reconnect_reuses_closed_snapshot_until_next_session(self):
@@ -207,7 +207,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         async def updates(stop, _deadline):
             try:
-                yield MarketUpdate(index_quotes=[quote])
+                yield Observation(quotes=[quote])
                 await stop.wait()
             finally:
                 closed.set()
@@ -222,7 +222,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             clock.now.return_value = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)
             _, disconnect = await self.connect()
             _, update = await asyncio.wait_for(market.after(0), 1)
-            self.assertEqual(update.index_quotes, [quote])
+            self.assertEqual(update.get("quotes"), {quote.symbol: quote})
             self.assertTrue(self.source.started.empty())
             await disconnect()
             await asyncio.wait_for(closed.wait(), 1)
@@ -254,5 +254,5 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.source.started.empty())
         self.source.release.set()
         await asyncio.wait_for(self.source.started.get(), 1)
-        await asyncio.wait_for(self.market.after(1), 1)
+        self.assertEqual(self.market.revision, 1)
         await disconnect_again()

@@ -6,7 +6,6 @@ from collections.abc import AsyncGenerator, Callable
 from contextlib import aclosing
 from datetime import datetime
 from functools import partial
-from pathlib import Path
 from time import monotonic
 
 from eltdx.ex.models import ExInstrumentBar
@@ -26,6 +25,7 @@ from ashboard.constants import (
     MINUTE,
     OVERSEAS_INTERVAL,
 )
+from ashboard.history import DaySeriesLog
 from ashboard.instruments import (
     APAC_SYMBOLS,
     DOMESTIC_INDEXES,
@@ -38,8 +38,8 @@ from ashboard.models import (
     Feed,
     Funding,
     IndexFunding,
-    MarketUpdate,
-    Quote,
+    IndexRead,
+    Observation,
 )
 from ashboard.scheduler import Collector
 from ashboard.sources.anomaly_quotes import (
@@ -77,13 +77,13 @@ class SessionState:
         self.logged_open: dict[str, datetime] = {}
         self.last_funding = Funding()
         self.hk_bars: dict[datetime, ExInstrumentBar] = {}
-        self.apac_quotes: dict[str, Quote] = {}
+        self.apac_quotes: dict[str, IndexRead] = {}
         self.events = EventWindow()
         self.minute_bars = MinuteBars()
 
     def dated(
-        self, name: str, read: Callable[[], MarketUpdate | None]
-    ) -> MarketUpdate | None:
+        self, name: str, read: Callable[[], Observation | None]
+    ) -> Observation | None:
         now = datetime.now(SHANGHAI)
         update = read()
         if update is None:
@@ -118,11 +118,11 @@ class SessionState:
 
 class EltdxSource:
     def __init__(
-        self, *, cache_dir: Path | None = None, pools: MarketPools | None = None
+        self, *, archive: DaySeriesLog | None = None, pools: MarketPools | None = None
     ) -> None:
         self.pools = pools or MarketPools()
         self.session = SessionState()
-        self.queries = MarketQueries(self.pools, cache_dir)
+        self.queries = MarketQueries(self.pools, archive)
 
     def collectors(self) -> dict[str, Collector]:
         return {
@@ -172,7 +172,7 @@ class EltdxSource:
     def close(self) -> None:
         self.pools.release()
 
-    def _index_quotes(self) -> MarketUpdate | None:
+    def _index_quotes(self) -> Observation | None:
         now = datetime.now(SHANGHAI)
         # The snapshot exposes a raw time without a documented encoding or date.
         with self.pools.tdx.borrow("index quotes") as client:
@@ -185,15 +185,15 @@ class EltdxSource:
                 "eltdx returned no index quotes for %s", DOMESTIC_INDEXES
             )
             return None
-        update = MarketUpdate(index_quotes=quotes)
-        update._read_failed = len(quotes) < len(DOMESTIC_INDEXES) or any(
+        update = Observation(quotes=quotes)
+        update.failed = len(quotes) < len(DOMESTIC_INDEXES) or any(
             quote.price is None for quote in quotes
         )
         return update
 
     async def stream_index_quotes(
         self, stop: asyncio.Event, deadline: float
-    ) -> AsyncGenerator[MarketUpdate | None, None]:
+    ) -> AsyncGenerator[Observation | None, None]:
         started = monotonic()
         now = datetime.now(SHANGHAI)
         opening = continuous_open(now)
@@ -236,9 +236,9 @@ class EltdxSource:
                     quote_from_refresh(row, INDEXES[row.full_code], feed)
                     for row in records
                 ]
-                yield MarketUpdate(index_quotes=quotes) if quotes else None
+                yield Observation(quotes=quotes) if quotes else None
 
-    def _index_funding(self) -> MarketUpdate:
+    def _index_funding(self) -> Observation:
         fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
         codes = [index_code(symbol) for symbol in DOMESTIC_INDEXES]
         with self.pools.mac.borrow("index funding") as client:
@@ -247,8 +247,8 @@ class EltdxSource:
                 lambda: client.get_stock_quotes(codes, fields=fields),
             )
         if not quotes:
-            return MarketUpdate(index_funding=None)
-        return MarketUpdate(
+            return Observation(index_funding={})
+        return Observation(
             index_funding={
                 MARKET_PREFIXES[row.market] + row.code: IndexFunding(
                     main_net=finite_metric(
@@ -266,7 +266,7 @@ class EltdxSource:
             }
         )
 
-    def _breadth_counts(self) -> MarketUpdate | None:
+    def _breadth_counts(self) -> Observation | None:
         # TDX encodes advances, declines and unchanged counts in last/open/low.
         with self.pools.tdx.borrow("breadth counts") as client:
             rows = request(
@@ -294,8 +294,8 @@ class EltdxSource:
                 "eltdx invalid breadth up=%d down=%d flat=%d", up, down, flat
             )
             return None
-        return MarketUpdate(
-            breadth_counts=BreadthCounts(
+        return Observation(
+            breadth=BreadthCounts(
                 feed=market_feed(datetime.now(SHANGHAI)),
                 up=up,
                 down=down,
@@ -305,7 +305,7 @@ class EltdxSource:
             )
         )
 
-    def _market_history(self) -> MarketUpdate:
+    def _market_history(self) -> Observation:
         try:
             with self.pools.tdx.borrow("market history") as client:
                 update = self.session.history.read(
@@ -318,7 +318,7 @@ class EltdxSource:
         finally:
             self.session.history.loaded.set()
 
-    def _index_charts(self) -> MarketUpdate | None:
+    def _index_charts(self) -> Observation | None:
         now = datetime.now(SHANGHAI)
         with (
             self.pools.tdx.borrow("index charts") as client,
@@ -328,10 +328,10 @@ class EltdxSource:
         for chart in charts:
             if chart.chart_feed:
                 self.session.log_first_minute(chart.name, chart.chart_feed.as_of)
-        return MarketUpdate(index_charts=charts) if charts else None
+        return Observation(charts=charts) if charts else None
 
-    def _hong_kong(self) -> MarketUpdate:
-        def fallback() -> Quote:
+    def _hong_kong(self) -> Observation:
+        def fallback() -> IndexRead:
             with self.pools.external.borrow("Hong Kong") as client:
                 quote = hang_seng_tech(client, self.session.hk_bars)
                 if quote.chart_state == "failed":
@@ -339,11 +339,11 @@ class EltdxSource:
                 return quote
 
         quote = read_hang_seng_tech(fallback)
-        update = MarketUpdate(hong_kong=quote)
-        update._read_failed = quote.chart_state == "failed"
+        update = Observation(charts=[quote])
+        update.failed = quote.chart_state == "failed"
         return update
 
-    def _rankings(self) -> MarketUpdate | None:
+    def _rankings(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()
         now = datetime.now(SHANGHAI)
         if market_schedule("rankings", now)[0] and trade_date != now.date():
@@ -353,21 +353,23 @@ class EltdxSource:
         with self.pools.mac.borrow("rankings") as mac:
             return ranking(mac, now)
 
-    def _anomalies(self) -> MarketUpdate | None:
+    def _anomalies(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()
         if trade_date is None:
             if self.session.history.empty_status is None:
                 return None
-            return MarketUpdate(
-                anomalies=Anomalies(feed=Feed(status=self.session.history.empty_status))
+            return Observation(
+                anomalies=Anomalies(feed=Feed(state=self.session.history.empty_status))
             )
         now = datetime.now(SHANGHAI)
         if now.date() != trade_date and trading_phase(now, None) != "closed":
             return None
         feed = market_feed(now, now)
-        closed = feed.status == "closed"
+        closed = feed.state == "closed"
         with self.pools.mac.borrow("anomalies") as mac:
-            events = self.session.events.read(mac, trade_date, now, closed=closed)
+            events, alerts = self.session.events.read(
+                mac, trade_date, now, closed=closed
+            )
         # MAC event rows carry a time but no date and may still end at yesterday's close.
         if events.feed.as_of and events.feed.as_of > datetime.now(SHANGHAI) + MINUTE:
             source_log.warning(
@@ -378,15 +380,15 @@ class EltdxSource:
             return None
         with self.pools.tdx.borrow("anomalies") as client:
             quotes = stock_quotes(client, anomaly_stock_names(events), feed)
-        return MarketUpdate(anomalies=events, stock_quotes=quotes)
+        return Observation(anomalies=events, stocks=quotes, alerts=alerts)
 
-    def _funding(self) -> MarketUpdate | None:
+    def _funding(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()
         if trade_date is None:
             if self.session.history.empty_status is None:
                 return None
-            return MarketUpdate(
-                funding=Funding(feed=Feed(status=self.session.history.empty_status))
+            return Observation(
+                funding=Funding(feed=Feed(state=self.session.history.empty_status))
             )
         now = datetime.now(SHANGHAI)
         funding = read_market_flow(trade_date, now)
@@ -394,26 +396,26 @@ class EltdxSource:
             return None
         if funding is not None and funding.points:
             self.session.last_funding = funding
-            return MarketUpdate(funding=funding)
+            return Observation(funding=funding)
         cached = self.session.last_funding
         if cached.feed.as_of is not None and cached.feed.as_of.date() == trade_date:
             stale_feed = market_feed(now, cached.feed.as_of)
-            if stale_feed.status == "live":
-                stale_feed.status = "partial"
-            return MarketUpdate(funding=cached.model_copy(update={"feed": stale_feed}))
-        return MarketUpdate(funding=funding or Funding(feed=Feed(status="unavailable")))
+            if stale_feed.state == "live":
+                stale_feed.state = "partial"
+            return Observation(funding=cached.model_copy(update={"feed": stale_feed}))
+        return Observation(funding=funding or Funding(feed=Feed(state="unavailable")))
 
-    def _apac(self, symbol: str) -> MarketUpdate:
+    def _apac(self, symbol: str) -> Observation:
         fresh = read_apac_quote(symbol)
         failed = fresh.chart_state == "failed"
         empty = not fresh.points or fresh.price is None
         previous = self.session.apac_quotes.get(symbol)
         if previous and previous.points and (failed or empty):
-            status = "closed" if previous.feed.status == "closed" else "delayed"
+            status = "closed" if previous.feed.state == "closed" else "delayed"
             fresh = previous.model_copy(
-                update={"feed": previous.feed.model_copy(update={"status": status})}
+                update={"feed": previous.feed.model_copy(update={"state": status})}
             )
         self.session.apac_quotes[symbol] = fresh
-        update = MarketUpdate(apac=[fresh])
-        update._read_failed = failed
+        update = Observation(charts=[fresh])
+        update.failed = failed
         return update

@@ -1,9 +1,10 @@
+import { priceDecimals } from '../stock-catalog'
 import { useState } from "react";
 import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from "../etf";
 import { turnoverChangePercent, type TurnoverComparison } from "../turnover";
 import type { FlowPoint } from "../contract";
 import { formatAmount as formatSignedAmount, formatDelta } from "../presentation";
-import { formatAmount, minuteOfDay } from "./geometry";
+import { formatAmount, minuteOfDay, tradingMinute } from "./geometry";
 import { SeriesPlot, type Series } from "./SeriesPlot";
 
 const turnoverSeries: readonly Series<TurnoverComparison>[] = [
@@ -35,10 +36,10 @@ function EtfDetail({ hits }: { hits: EtfHit[] }) {
       </button>)}
     </div>
     <div>{selected.rule.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
-    <div className="decimal">{point.time}&emsp;{bar.price.toFixed(3)} 元&emsp;{formatEtfLots(bar.volume_lots)}</div>
+    <div className="decimal">{point.time}&emsp;{bar.price.toFixed(priceDecimals('etf'))} 元&emsp;{formatEtfLots(bar.volume_lots)}</div>
     <div inert>
       <SeriesPlot preset="spark" label={selected.rule.name + "分时"} points={minutes} session="mainland"
-        format={value => value.toFixed(3)}
+        format={value => value.toFixed(priceDecimals('etf'))}
         bands={[{ start: point.index + .5, end: point.index + 1.5, count: 5 }]}
         series={[{ label: "价格", color: "accent", value: item => item.price }]}
         bottomBars={{ label: "成交额", value: item => item.amount,
@@ -109,11 +110,10 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
       return { ...point, minuteChange: null };
     }
 
-    const minutesApart = minuteOfDay(point.time) - minuteOfDay(previous.time);
-    const followsRecess = previous.time === "11:30" && (point.time === "13:00" || point.time === "13:01");
+    const minutesApart = tradingMinute(minuteOfDay(point.time)) - tradingMinute(minuteOfDay(previous.time));
     return {
       ...point,
-      minuteChange: minutesApart === 1 || followsRecess ? point.main_net - previous.main_net : null,
+      minuteChange: minutesApart === 1 ? point.main_net - previous.main_net : null,
     };
   });
 

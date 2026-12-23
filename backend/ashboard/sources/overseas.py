@@ -16,7 +16,7 @@ from ashboard.instruments import (
     Instrument,
     make_quote,
 )
-from ashboard.models import Feed, PricePoint, Quote
+from ashboard.models import Feed, IndexRead, PricePoint
 from ashboard.sources import eastmoney
 
 log = logging.getLogger(__name__)
@@ -53,7 +53,7 @@ def _minute_quote(
     *,
     delayed: bool,
     amounts: dict[datetime, float] | None = None,
-) -> Quote:
+) -> IndexRead:
     market = CALENDARS[instrument.session_key]
     prices = {}
     for stamp, price in rows:
@@ -66,7 +66,7 @@ def _minute_quote(
             continue
         prices[stamp] = price
     if not prices:
-        return make_quote(Quote, instrument, chart_state="ready")
+        return make_quote(IndexRead, instrument, chart_state="ready")
     as_of = max(prices)
     points = [
         PricePoint(
@@ -79,14 +79,13 @@ def _minute_quote(
     ]
     status = quote_status(datetime.now(SHANGHAI), as_of, market, delayed=delayed)
     return make_quote(
-        Quote,
+        IndexRead,
         instrument,
         last=prices[as_of],
         previous=previous,
-        feed=Feed(scope=scope, status=status, as_of=as_of),
+        feed=Feed(scope=scope, state=status, as_of=as_of),
         points=points,
         chart_state="ready",
-        sessions=market.sessions_minutes() if instrument != HK_INDEX else [],
     )
 
 
@@ -103,8 +102,12 @@ def _naver_rows(
         yield stamp, _number(row["currentPrice"])
 
 
-def _primary(instrument: Instrument) -> Quote | None:
-    secid = "124.HSTECH" if instrument == HK_INDEX else f"100.{instrument.symbol}"
+def secid_for(instrument: Instrument) -> str:
+    return "124.HSTECH" if instrument == HK_INDEX else f"100.{instrument.symbol}"
+
+
+def _primary(instrument: Instrument) -> IndexRead | None:
+    secid = secid_for(instrument)
     trends = eastmoney.read_trends(secid)
     if trends is None:
         return None
@@ -122,11 +125,11 @@ def _primary(instrument: Instrument) -> Quote | None:
     return quote
 
 
-def read_hang_seng_tech(fallback: Callable[[], Quote]) -> Quote:
+def read_hang_seng_tech(fallback: Callable[[], IndexRead]) -> IndexRead:
     return _sources.read(HK_INDEX.symbol, lambda: _primary(HK_INDEX), "eltdx", fallback)
 
 
-def read_apac_quote(symbol: str) -> Quote:
+def read_apac_quote(symbol: str) -> IndexRead:
     instrument = INDEXES[symbol]
     source = "TWSE" if instrument == TAIWAN else "NAVER"
     return _sources.read(
@@ -137,7 +140,7 @@ def read_apac_quote(symbol: str) -> Quote:
     )
 
 
-def _fallback_quote(instrument: Instrument, source: str) -> Quote:
+def _fallback_quote(instrument: Instrument, source: str) -> IndexRead:
     try:
         data = get_json(FALLBACK_URLS[instrument.symbol])
         if instrument is TAIWAN:
@@ -169,4 +172,4 @@ def _fallback_quote(instrument: Instrument, source: str) -> Quote:
         log.warning(
             "%s %s minute data unavailable: %r", source, instrument.symbol, error
         )
-        return make_quote(Quote, instrument, chart_state="failed")
+        return make_quote(IndexRead, instrument, chart_state="failed")

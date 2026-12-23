@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { watchResults, isEtfSymbol, watchCategory, addWatchStock, fetchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
+import { watchResults, priceDecimals, watchCategory, addWatchStock, fetchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
 
 test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
@@ -39,14 +39,14 @@ test('catalog and fallback use the same endpoint with room for excluded stocks',
   })
   await fetchStocks(signal)
   await fetchStocks(signal, '银行', 2)
-  assert.deepEqual(requests, ['/api/stocks', '/api/stocks?q=银行&limit=10'])
+  assert.deepEqual(requests, ['/api/catalog?kind=stock', '/api/catalog?kind=stock&q=银行&limit=10'])
 })
 
 test('quick add stores only stock fields and preserves existing watchlist entries', () => {
-  const stocks = [{ symbol: 'sh600000', name: '浦发银行' }]
-  const target = { symbol: 'sz000001', name: '平安银行', anchor: {}, x: 10, y: 20 }
+  const stocks = [{ symbol: 'sh600000', name: '浦发银行', kind: 'stock' }]
+  const target = { symbol: 'sz000001', name: '平安银行', kind: 'stock', anchor: {}, x: 10, y: 20 }
   const next = addWatchStock(stocks, target)
-  assert.deepEqual(next, [...stocks, { symbol: target.symbol, name: target.name }])
+  assert.deepEqual(next, [...stocks, { symbol: target.symbol, name: target.name, kind: target.kind }])
   assert.equal(addWatchStock(next, target), next)
 })
 
@@ -55,18 +55,19 @@ test('watch categories follow numeric prefixes and ETF codes survive selection',
   for (const term of ['00', '30', '68', 'sh600000']) assert.equal(watchCategory(term), '证券')
   for (const term of ['', '1', '沪深300', '50ETF']) assert.equal(watchCategory(term), undefined)
   for (const symbol of ['sh510300', 'sh551580', 'sh588000', 'sz158001', 'sz159915']) {
-    const fund = { symbol, name: '示例ETF' }
-    assert.ok(isEtfSymbol(symbol))
+    const fund = { symbol, name: '示例ETF', kind: 'etf' }
+    assert.equal(priceDecimals(fund.kind), 3)
     assert.deepEqual(stockSuggestions([fund], [], symbol.slice(2)), [fund])
     assert.deepEqual(stockSuggestions([fund], addWatchStock([], fund), 'ETF'), [])
   }
-  assert.equal(isEtfSymbol('sh600000'), false)
+  assert.equal(priceDecimals('stock'), 2)
+  assert.equal(priceDecimals('index'), 2)
 })
 
 test('watch search separates existing matches from new choices even before the catalogs load', () => {
-  const stock = { symbol: 'sh600000', name: '浦发银行' }
-  const fund = { symbol: 'sh510300', name: '沪深300ETF' }
-  const other = { symbol: 'sz159919', name: '沪深300ETF嘉实' }
+  const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
+  const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
+  const other = { symbol: 'sz159919', name: '沪深300ETF嘉实', kind: 'etf' }
   const stocks = [stock, fund]
   for (const term of ['510300', 'sh510300', '沪深300etf']) {
     assert.deepEqual(watchResults(stocks, [], [other], 'ETF', term), { selected: [fund], suggestions: [] })

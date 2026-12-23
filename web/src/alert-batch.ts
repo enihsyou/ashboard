@@ -1,7 +1,7 @@
 import { periods, type BreakoutKind, type Period } from './breakout.ts'
 import { breakoutMinutes, type Rule } from './alert-engine.ts'
 import { mainlandIndexes } from './index-catalog.ts'
-import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
+import type { WatchStock } from './stock-catalog.ts'
 
 export const marketTargets = [
   { symbol: 'funding', name: '主力净流入' },
@@ -28,8 +28,8 @@ export function batchGroups(watchlist: WatchStock[], rules: Rule[], anomalies: b
   const groups = [
     { title: '大盘', targets: marketTargets },
     { title: '指数', targets: mainlandIndexes },
-    { title: '个股', targets: watchlist.filter(item => !isEtfSymbol(item.symbol)) },
-    { title: 'ETF', targets: watchlist.filter(item => isEtfSymbol(item.symbol)) },
+    { title: '个股', targets: watchlist.filter(item => item.kind !== 'etf') },
+    { title: 'ETF', targets: watchlist.filter(item => item.kind === 'etf') },
   ]
   return groups.filter(group => group.targets.length).map(({ title, targets }) => ({
     title,

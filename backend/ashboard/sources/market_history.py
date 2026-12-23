@@ -10,7 +10,7 @@ from ashboard.calendar import (
     SHANGHAI,
     trading_phase,
 )
-from ashboard.models import Availability, Feed, MarketUpdate, Turnover
+from ashboard.models import Availability, Feed, Observation, Turnover
 from ashboard.sources.clients import request
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.totals import (
@@ -36,12 +36,12 @@ class MarketHistory:
 
     def read(
         self, client: TdxClient, minute_bars: MinuteBars, now: datetime
-    ) -> MarketUpdate:
+    ) -> Observation:
         day = now.date()
         session, prior = self.dates
         # Once initialized, the opening amount cannot change before the match.
         if session == day and AUCTION.start <= now.time() < AUCTION.end:
-            return MarketUpdate(trade_date=day, phase="preopen")
+            return Observation(trade_date=day, phase="preopen")
         bars = request(
             "market minute bars",
             lambda: minute_bars.read(client, count=MAINLAND_MINUTES + 1),
@@ -50,18 +50,18 @@ class MarketHistory:
             bars = [bar for bar in bars if bar.time.date() <= day]
         latest = bars[-1].time.date() if bars else None
         if session is not None and (latest is None or latest < session):
-            return MarketUpdate(
+            return Observation(
                 trade_date=session,
                 previous_trade_date=prior,
                 phase=trading_phase(now, self.last_minute),
             )
         if not bars:
-            update = MarketUpdate(
+            update = Observation(
                 phase=trading_phase(now, self.last_minute),
-                breadth_points_state="failed" if bars is None else "ready",
+                breadth_state="failed" if bars is None else "ready",
             )
             self.empty_status = "unavailable" if bars is None else "closed"
-            update.turnover = Turnover(feed=Feed(status=self.empty_status))
+            update.turnover = Turnover(feed=Feed(state=self.empty_status))
             return update
         today, previous = latest_session(bars)
         stamp = today[-1].time.astimezone(SHANGHAI)
@@ -79,14 +79,14 @@ class MarketHistory:
         amounts = [] if first and not bar.amount else today
         counts = [] if first and not (bar.up_count or bar.down_count) else today
         self.last_minute = stamp if amounts else None
-        update = MarketUpdate(
+        update = Observation(
             trade_date=stamp.date(),
             previous_trade_date=previous_date,
             phase=trading_phase(now, self.last_minute),
         )
         if counts:
             update.breadth_points = breadth_points(counts)
-            update.breadth_points_state = "ready"
+            update.breadth_state = "ready"
         if amounts:
             observed = min(stamp, now.replace(second=0, microsecond=0))
             update.turnover = Turnover(

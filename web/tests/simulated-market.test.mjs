@@ -7,13 +7,13 @@ const date = '2026-12-15'
 
 test('simulation starts from quoted closes with offline defaults and no live history', () => {
   const source = {
-    indexes: [{ symbol: 'sz399001', price: 11000, previous_close: 10999.12, points: [{ time: '10:00' }] }],
+    quotes: { sz399001: { symbol: 'sz399001', price: 11000, previous_close: 10999.12, points: [{ time: '10:00' }] } },
     anomalies: { items: [{ id: 'live' }] },
   }
   const start = createSimulation(date, source)
-  assert.deepEqual(start.indexes.map(q => q.symbol), mainlandIndexes.map(q => q.symbol))
-  assert.equal(start.indexes.find(q => q.symbol === 'sz399001').price, 10999.12)
-  assert.ok(start.indexes.every(q => q.price === q.previous_close && q.price > 0 && !q.points.length))
+  assert.deepEqual(Object.values(start.quotes).map(q => q.symbol), mainlandIndexes.map(q => q.symbol))
+  assert.equal(start.quotes.sz399001.price, 10999.12)
+  assert.ok(Object.values(start.quotes).every(q => q.price === q.previous_close && q.price > 0 && !q.points.length))
   assert.deepEqual(start.anomalies.items, [])
   assert.equal(start.phase, 'preopen')
 })
@@ -25,9 +25,9 @@ test('direction moves all four quotes from the last tick and leaves the previous
   assert.equal(start.turnover.points.length, 0)
   assert.equal(up.turnover.points.length, 1)
   assert.equal(down.turnover.points.length, 2)
-  for (const [i, quote] of down.indexes.entries()) {
-    assert.ok(up.indexes[i].price > start.indexes[i].price)
-    assert.ok(quote.price < up.indexes[i].price)
+  for (const [i, quote] of Object.entries(down.quotes)) {
+    assert.ok(up.quotes[i].price > start.quotes[i].price)
+    assert.ok(quote.price < up.quotes[i].price)
     assert.equal(quote.points.at(-1).price, quote.price)
     assert.equal(quote.change_pct, quote.change / quote.previous_close * 100)
     assert.ok(Number.isFinite(quote.points.at(-1).leading_value))
@@ -49,7 +49,7 @@ test('a random trading day advances in sync across lunch and stops at close', ()
     assert.equal(snapshot.breadth.points.at(-1).time, bar.time)
     assert.equal(snapshot.funding.points.at(-1).time, bar.time)
     assert.equal(snapshot.breadth.up + snapshot.breadth.down + snapshot.breadth.flat, 5200)
-    assert.ok(snapshot.indexes.every(q => q.points.at(-1).time === bar.time))
+    assert.ok(Object.values(snapshot.quotes).every(q => q.points.at(-1).time === bar.time))
     if (i === 120) assert.equal(snapshot.phase, 'break')
   }
   const times = snapshot.turnover.points.map(p => p.time)

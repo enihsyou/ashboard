@@ -243,8 +243,7 @@ export function screenRoute(route: string) {
 function recordRequest(method: string, url: string) {
   const path = url.split('?')[0]!
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
-    .replace(/\/[^/]+(?=\/candles$)/, '/{symbol}')
-    .replace(/^\/api\/intraday\/[^/]+$/, '/api/intraday/{symbol}')
+    .replace(/^\/api\/candles\/[^/]+$/, '/api/candles/{symbol}')
   const route = screenRoute(method + ' ' + path)
   increment('requests', route)
   return route

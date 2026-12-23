@@ -1,8 +1,9 @@
+import { priceDecimals } from './stock-catalog'
 import { useMemo, useState, type PointerEvent } from 'react'
 import { breakoutColumns, setAlerts, togglePeriod } from './alert-batch'
 import type { Rule } from './alert-engine'
 import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, flipPreview, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
-import { timePositions } from './charts/geometry'
+import { barTime, timePositions, tradingSessions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
 import type { StockCandle } from './contract'
 import { formatDelta, formatMarketTime } from './presentation'
@@ -31,12 +32,12 @@ export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = 
   const [cursorPrice, setCursorPrice] = useState<number>()
   const market = !!intraday
   const factor = unit === '亿' ? 1e8 : 1
-  const decimals = unit === '家' ? 0 : etfName ? 3 : 2
+  const decimals = unit === '家' ? 0 : priceDecimals(etfName ? 'etf' : 'stock')
   const format = (value: number) => (value / factor).toFixed(decimals)
   const current = price ?? intraday?.at(-1)?.value ?? data?.at(-1)?.close
   const minutes = useMemo(() => {
     if (!intraday || current == null) return
-    const time = asOf ? formatMarketTime(asOf) : intraday.at(-1)?.time ?? '09:30'
+    const time = asOf ? formatMarketTime(asOf) : intraday.at(-1)?.time ?? barTime(0)
     return [...intraday, { time, value: current }]
   }, [intraday, current, asOf])
   const candles = useMemo(() => {
@@ -167,8 +168,9 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
   const left = 9 + 7 * Math.max(format(high).length, format(low).length)
   const right = width - left - 50
   const positions = minutes && timePositions(minutes, 'mainland')
-  const dx = (right - left) / (positions ? 240 : candles.length)
-  const x = (i: number) => left + (positions ? Math.min(240, Math.max(0, positions[i]!)) : i + 0.5) * dx
+  const { duration, morningMinutes, close } = tradingSessions.mainland
+  const dx = (right - left) / (positions ? duration : candles.length)
+  const x = (i: number) => left + (positions ? Math.min(duration, Math.max(0, positions[i]!)) : i + 0.5) * dx
   const scale = priceScale(low / factor, high / factor, decimals, priceHeight,
     factor !== 1 ? -Infinity : minutes ? 0 : undefined)
   const y = (value: number) => scale.y(value / factor)
@@ -197,9 +199,9 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
       {minutes && <>
         <polyline points={minutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
           stroke="var(--accent)" strokeWidth="1.5" fill="none" />
-        <text x={left} y="232">09:30</text>
-        <text x={(left + right) / 2} y="232" textAnchor="middle">11:30</text>
-        <text x={right} y="232" textAnchor="end">15:00</text>
+        <text x={left} y="232">{barTime(0)}</text>
+        <text x={left + morningMinutes * dx} y="232" textAnchor="middle">{barTime(morningMinutes)}</text>
+        <text x={right} y="232" textAnchor="end">{close}</text>
       </>}
       {candles.map(({ date, open, close, low, high, volume_lots }, i) => {
         const color = close >= open ? 'var(--up)' : 'var(--down)'

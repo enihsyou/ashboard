@@ -10,14 +10,14 @@ from eltdx.mac.models import MacQuoteField
 
 from ashboard.constants import RANKING_LIMIT, RANKING_PAGE
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, make_quote, security
-from ashboard.models import MarketUpdate, Rank, Rankings, StockQuote
+from ashboard.models import Observation, Rank, Rankings, StockQuote
 from ashboard.sources.clients import finite_metric, request
 from ashboard.sources.totals import market_feed
 
 log = logging.getLogger(__name__)
 
 
-def ranking(mac: MacClient, now: datetime) -> MarketUpdate:
+def ranking(mac: MacClient, now: datetime) -> Observation:
     fields = (
         PresetField.BASIC + FieldBit.AMOUNT + FieldBit.TURNOVER + FieldBit.SPEED_PCT
     )
@@ -39,7 +39,7 @@ def ranking(mac: MacClient, now: datetime) -> MarketUpdate:
     )
     feed = market_feed(now)
     status = (
-        feed.status
+        feed.state
         if top is not None and bottom is not None
         else "partial"
         if top or bottom
@@ -48,13 +48,13 @@ def ranking(mac: MacClient, now: datetime) -> MarketUpdate:
     rising, gainers = rank_quotes(top or [], now, rising=True)
     falling, losers = rank_quotes(bottom or [], now, rising=False)
     rankings = Rankings(
-        feed=feed.model_copy(update={"status": status}),
+        feed=feed.model_copy(update={"state": status}),
         rising=rising,
         falling=falling,
         rising_state="failed" if top is None else "ready",
         falling_state="failed" if bottom is None else "ready",
     )
-    return MarketUpdate(rankings=rankings, stock_quotes=gainers | losers)
+    return Observation(rankings=rankings, stocks=gainers | losers)
 
 
 def rank_quotes(

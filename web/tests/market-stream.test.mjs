@@ -10,17 +10,19 @@ function connect(t) {
     close() { this.closed = true }
   }
   t.after(() => { globalThis.EventSource = original })
-  const snapshots = [], updates = [], states = []
-  const close = subscribeMarket(data => snapshots.push(data), data => updates.push(data), state => states.push(state))
+  const snapshots = [], updates = [], alerts = [], states = []
+  const close = subscribeMarket(data => snapshots.push(data), data => updates.push(data), data => alerts.push(data), state => states.push(state))
   const send = (type, data) => stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }))
-  return { stream, snapshots, updates, states, close, send }
+  return { stream, snapshots, updates, alerts, states, close, send }
 }
 
 test('SSE provides the initial summary and reconnects without a second HTTP request', t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json({}))
-  const { stream, snapshots, updates, states, close, send } = connect(t)
+  const { stream, snapshots, updates, alerts, states, close, send } = connect(t)
   send('snapshot', { generated_at: 'a' })
   send('update', { phase: 'open' })
+  send('alerts', [{ symbol: 'sh600000' }])
+  assert.deepEqual(alerts, [[{ symbol: 'sh600000' }]])
   send('error')
   send('snapshot', { generated_at: 'b' })
   close()

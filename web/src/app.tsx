@@ -11,7 +11,7 @@ import { replayNotices } from './replay'
 import { Review } from './Review'
 import { Panel } from './panels/shared'
 import { copy } from './copy'
-import type { MarketSnapshot } from './contract'
+import type { MarketView } from './market-sync'
 import { AlertDialog } from './AlertDialog'
 import { configLabels, configModules, receivedConfig, resolveConfig, type Transfer, type Module } from './config-transfer'
 import { useConfigScreen } from './use-config-screen'
@@ -49,7 +49,7 @@ export function App() {
     document.addEventListener('keydown', navigate)
     return () => document.removeEventListener('keydown', navigate)
   }, [])
-  const [review, setReview] = useState<MarketSnapshot>()
+  const [review, setReview] = useState<MarketView>()
   const [reviewButton, setReviewButton] = useState<HTMLButtonElement>()
   return <>
     <Dashboard key={review?.trade_date ?? 'live'} review={review}
@@ -67,7 +67,7 @@ function Unavailable({ title, message = copy.status.historyUnavailable }: { titl
   return <Panel title={title}><div className="empty-state">{message}</div></Panel>
 }
 
-function unavailableCards(review: MarketSnapshot | undefined, view: ReturnType<typeof useDashboardView>) {
+function unavailableCards(review: MarketView | undefined, view: ReturnType<typeof useDashboardView>) {
   const cards: Partial<Record<Card, React.ReactElement>> = {}
   if (view.simulation) {
     cards.rankings = <Unavailable title={copy.rates.title} message="模拟分时不含个股排行" />
@@ -97,7 +97,7 @@ const DisplayOnly = memo(function DisplayOnly({ suspended, children }: {
 }, (previous, next) => previous.suspended && next.suspended)
 
 function Dashboard({ review, reviewOpen, onReview, onExit }: {
-  review?: MarketSnapshot
+  review?: MarketView
   reviewOpen: boolean
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
@@ -110,7 +110,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
   const stream = useMarketStream(!review)
   const live = stream.snapshot
-  const alerts = useAlerts(review ?? live, stream.connection === 'connected', watchlist, hidden)
+  const alerts = useAlerts(review ?? live, stream.connection === 'connected', watchlist, hidden, stream.alertListenerRef)
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity((state, event) => {
     recordPageActivity(state, event)
@@ -202,7 +202,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onAlerts={() => setScope('funding')}
           pip={review ? undefined : { stocks: watchlist, day: live?.trade_date, live: live?.phase === 'open' }}
           onTransfer={() => setTransferring(true)}
-          developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items} quotes={events?.stock_quotes}
+          developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items} quotes={events?.stocks}
             onSimulateMarket={view.startSimulation} />}
           theme={theme}
           onThemeChange={setTheme}
@@ -221,7 +221,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         key={mainIndex.symbol}
         name={mainIndex.name}
         leadingLabel={mainIndex.leadingLabel}
-        quote={snapshot?.indexes.find((quote) => quote.symbol === mainIndex.symbol)}
+        quote={snapshot?.quotes[mainIndex.symbol]}
         reviewing={!!review}
         funding={snapshot?.index_funding?.[mainIndex.symbol]}
       />
@@ -241,7 +241,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     ) : (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
-        data={review ? undefined : anomalies} quotes={events?.stock_quotes}
+        data={review ? undefined : anomalies} quotes={events?.stocks}
         intradayItems={replay ? undefined : alerts.intradayAnomalies}
         tradeDate={events?.trade_date}
         key={replay ? 'replay' : 'live'}

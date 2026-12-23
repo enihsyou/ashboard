@@ -7,7 +7,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
 import { etfCatalog } from '../etf'
 import { useJson } from '../use-json'
-import { isEtfSymbol, watchCategory, addWatchStock, fetchStocks, loadCatalog, watchResults, type WatchStock } from '../stock-catalog'
+import { watchCategory, addWatchStock, fetchStocks, loadCatalog, watchResults, type WatchStock } from '../stock-catalog'
 
 export type { WatchStock } from '../stock-catalog'
 
@@ -29,8 +29,8 @@ function WatchName({ name }: { name: string }) {
   return <span className="watch-name stock-name-text" title={name} ref={fitWatchName}><span>{name}</span></span>
 }
 
-function WatchCode({ symbol }: { symbol: string }) {
-  return <span className="watch-code">{isEtfSymbol(symbol) &&
+function WatchCode({ symbol, kind }: WatchStock) {
+  return <span className="watch-code">{kind === 'etf' &&
     <svg role="img" aria-label="ETF" width="18" height="18" viewBox="0 0 20 20">
       <rect width="20" height="20" rx="4" fill="currentColor" opacity=".14" />
       <path d="M6 4H3v12h3M3 10h3M8 4h4m-2 0v12M17 4h-3v12m0-6h3"
@@ -50,7 +50,7 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
   const [filterTab, setFilterTab] = useState<typeof categories[number]>('全部')
   const [inferred, setInferred] = useState<ReturnType<typeof watchCategory>>()
   const category = inferred ?? filterTab
-  const { data: funds, retry: retryFunds } = useJson<Record<string, string>>(open ? '/api/etfs' : undefined)
+  const { data: funds, retry: retryFunds } = useJson<WatchStock[]>(open ? '/api/catalog?kind=etf' : undefined)
   const etfs = useMemo(() => etfCatalog(funds), [funds])
   const [catalog, setCatalog] = useState<WatchStock[]>()
   const [remote, setRemote] = useState<{ term: string; rows: WatchStock[] | null }>()
@@ -160,7 +160,7 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
           {suggestions.map((stock) => (
             <li key={stock.symbol}>
               <button type="button" onClick={() => add(stock)}>
-                <WatchName name={stock.name} /><WatchCode symbol={stock.symbol} />
+                <WatchName name={stock.name} /><WatchCode {...stock} />
               </button>
             </li>
           ))}
@@ -168,15 +168,15 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
       )}
       {term && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}
       <ul className="watchlist-selected">{selected.map(stock => {
-        const etf = isEtfSymbol(stock.symbol)
+        const etf = stock.kind === 'etf'
         const rule = anomalyRules.get(stock.symbol)
         const { count, total } = availableTypes(filter.hidden, rule?.excludedTypes)
         const muted = !etf && (rule?.enabled === false || !count)
         const mode = muted ? '已关闭' : count < total ? `已选 ${count} 种` : '全部开启'
         const alertLabel = etf ? `配置 ${stock.name} ETF 报警` : `配置 ${stock.name} 报警（异动提醒${mode}）`
         return <li key={stock.symbol}>
-          <StockName symbol={stock.symbol} name={stock.name} className="watched-name"><WatchName name={stock.name} /></StockName>
-          <WatchCode symbol={stock.symbol} />
+          <StockName {...stock} className="watched-name"><WatchName name={stock.name} /></StockName>
+          <WatchCode {...stock} />
           <button type="button" data-custom={!muted && count < total} aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog" onClick={() => {
             setOpen(false)
             toggle.current?.focus()

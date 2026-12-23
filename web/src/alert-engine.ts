@@ -1,9 +1,10 @@
 import { breakoutLabel, flipLabel, isBreadthTarget, isMarketIndicator, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
 import { anomalyType, intradayAnomalyPrefix } from './anomaly-types.ts'
-import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
-import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
+import type { MarketView } from './market-sync'
+import type { Anomaly, Direction, PricePoint, Quote } from './contract'
+import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from './charts/geometry.ts'
 import { formatMarketTime } from './presentation.ts'
-import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
+import { priceDecimals, type WatchStock } from './stock-catalog.ts'
 
 type BaseRule = {
   id: string
@@ -62,9 +63,6 @@ export function noticeSpeechKey(notice: Notice) {
 
 const minute = 60_000
 const intradayInterval = 2 * minute
-const open = minuteOfDay('09:30')
-const morningClose = minuteOfDay('11:30')
-const reopen = minuteOfDay('13:00')
 const onBreak = (clock: number) => clock > morningClose && clock < reopen
 // A twenty-cent move from ten yuan can arrive as 1.99999999999999%.
 const reached = (value: number, threshold: number) => value >= threshold - 1e-9
@@ -136,8 +134,8 @@ function rolling(rule: Rule) {
   return priceSpeed(rule) || rule.kind === 'flow'
 }
 
-type BreadthPoint = MarketSnapshot['breadth']['points'][number]
-type History = Quote['points'] | MarketSnapshot['funding']['points'] | BreadthPoint[]
+type BreadthPoint = MarketView['breadth']['points'][number]
+type History = PricePoint[] | MarketView['funding']['points'] | BreadthPoint[]
 
 function measure(rule: Rule, state: State, elapsed: number, value: number, pct?: number | null, history?: History, bar?: RangePrices) {
   if (rule.kind === 'above' || rule.kind === 'below') return value
@@ -235,7 +233,7 @@ function noticeEvent(rule: Rule, value: number, stock: boolean) {
   }
   if (kind === 'above' || kind === 'below') {
     const crossing = kind === 'above' ? '上穿' : '下穿'
-    if (rule.etfName) return `价格${crossing}${threshold}元，现价${value.toFixed(3)}元`
+    if (rule.etfName) return `价格${crossing}${threshold}元，现价${value.toFixed(priceDecimals('etf'))}元`
     return stock
       ? `股价${crossing}${threshold}元，现价${value.toFixed(2)}元`
       : `点位${crossing}${threshold}点，当前${value.toFixed(2)}点`
@@ -250,10 +248,10 @@ export function previewRule(rule: Rule, points: (RangePrices & { time: string; v
   let state: State = { samples: [], last: {} }
   const first = points[0]
   const opening = rule.kind === 'flow' ? 0 : first?.opening_price
-  if (rolling(rule) && first && first.time > '09:30' && opening != null) {
+  if (rolling(rule) && first && first.time > barTime(0) && opening != null) {
     state.samples.push({ at: 0, value: opening })
     state.at = open * minute
-    result.push({ time: '09:30', value: 0, hit: false })
+    result.push({ time: barTime(0), value: 0, hit: false })
   }
   for (const point of points) {
     const clock = minuteOfDay(point.time)
@@ -284,22 +282,22 @@ type Observation = {
   ranges?: DailyRanges
 }
 
-function fundingObservation({ current, feed, points }: MarketSnapshot['funding']): Observation | undefined {
+function fundingObservation({ current, feed, points }: MarketView['funding']): Observation | undefined {
   if (current?.main_net == null) return
   return { feed, current: current.main_net, points, name: '主力净流入' }
 }
 
-function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: Quote['points']): Observation | undefined {
+function priceObservation(rule: Rule, quote?: Quote, stock?: string, history?: PricePoint[]): Observation | undefined {
   if (quote?.price == null || (stock != null && !quote.feed.as_of)) return
   if ((rule.kind === 'gain' || rule.kind === 'loss') && quote.change_pct == null) return
   if (rule.kind === 'flip' && quote.previous_close == null && quote.change_pct == null) return
   return {
-    feed: quote.feed, current: quote.price, points: history ?? quote.points, quote,
+    feed: quote.feed, current: quote.price, points: history ?? [], quote,
     name: stock ?? quote.name ?? rule.symbol, stockSymbol: stock == null ? undefined : rule.symbol,
   }
 }
 
-function breadthObservation(symbol: 'up' | 'down', breadth: MarketSnapshot['breadth']): Observation | undefined {
+function breadthObservation(symbol: 'up' | 'down', breadth: MarketView['breadth']): Observation | undefined {
   const { feed, points } = breadth
   const current = breadth[symbol]
   if (current == null) return
@@ -307,7 +305,7 @@ function breadthObservation(symbol: 'up' | 'down', breadth: MarketSnapshot['brea
   return { feed, points, current, total, name: symbol === 'up' ? '上涨家数' : '下跌家数' }
 }
 
-function breadthFlipObservation(breadth: MarketSnapshot['breadth']): Observation | undefined {
+function breadthFlipObservation(breadth: MarketView['breadth']): Observation | undefined {
   const { feed, points, up, down } = breadth
   if (up == null || down == null) return
   return { feed, points, current: up - down, total: up + down + (breadth.flat ?? 0), breadth: { up, down }, name: '涨跌家数' }
@@ -316,7 +314,7 @@ function breadthFlipObservation(breadth: MarketSnapshot['breadth']): Observation
 function minAlertStep(rule: Rule, observation: Observation, base: number) {
   if (rule.symbol === 'funding') return 3e8
   if (isBreadthTarget(rule.symbol)) return (observation.total || Math.abs(base)) * 0.005
-  const ratio = rule.etfName || isEtfSymbol(rule.symbol) ? 0.002
+  const ratio = rule.etfName ? 0.002
     : observation.stockSymbol ? 0.003
     : 0.001
   return Math.abs(base) * ratio
@@ -359,7 +357,7 @@ export function previewBreakouts(prices: number[], kind: 'newHigh' | 'newLow', s
     const previous = state.extreme!.value
     const elapsed = start + i * stepSeconds * 1000
     const result = evaluateBreakout(rule, state, {
-      name: '示例', stockSymbol: rule.symbol, current, points: [], feed: { status: 'live', scope: null, as_of: null },
+      name: '示例', stockSymbol: rule.symbol, current, points: [], feed: { state: 'live', scope: null, as_of: null },
     }, elapsed, elapsed)
     if (result) return { label: result.notice.quiet ?? result.label, spoken: !result.notice.quiet }
     if (state.extreme!.value !== previous) return { label: '等待', spoken: false }
@@ -373,7 +371,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   const sign = high ? 1 : -1
   const initial = state.at == null
   const selected = observation.quote && rule.periods ? rule.periods : [1] as const
-  const stockAnomalies = stockSymbol && selected.includes(1) && !rule.etfName && !isEtfSymbol(stockSymbol) ? anomalies : undefined
+  const stockAnomalies = stockSymbol && selected.includes(1) && !rule.etfName ? anomalies : undefined
   function record(value: number, time: number, live = false, barTime?: string) {
     const extreme = state.extreme
     if (extreme && sign * value <= sign * extreme.value) return
@@ -500,7 +498,7 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
 function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number,
   anomalies?: Anomaly[], pace = false): TimedNotice | undefined {
   const { feed, quote, current, points, stockSymbol, name } = observation
-  if (feed.status !== 'live' && feed.status !== 'partial') return
+  if (feed.state !== 'live' && feed.state !== 'partial') return
   // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.
   if (quote && quote === state.quote) return
   const at = feed.as_of ? Date.parse(feed.as_of) : now
@@ -532,12 +530,12 @@ export class AlertEngine {
   private date?: string
   private states = new Map<string, State>()
   private seen = new Set<string>()
-  private previous?: MarketSnapshot['anomalies']
+  private previous?: MarketView['anomalies']
 
-  evaluate(rules: Rule[], watchlist: WatchStock[], snapshot: MarketSnapshot, quotes: Quote[],
-    history?: ReadonlyMap<string, Quote['points']>, hidden: readonly string[] = [],
+  evaluate(rules: Rule[], watchlist: WatchStock[], snapshot: MarketView, quotes: Quote[],
+    history?: ReadonlyMap<string, PricePoint[]>, hidden: readonly string[] = [],
     daily?: ReadonlyMap<string, DailyRanges | undefined>, intradayAnomalies?: Anomaly[],
-    intradayLimit = Infinity): Notice[] {
+    intradayLimit = Infinity, alerts: Anomaly[] = []): Notice[] {
     const { trade_date: date } = snapshot
     if (!date || snapshot.phase !== 'open' || date !== this.date) {
       this.resetSession(snapshot, rules)
@@ -550,13 +548,13 @@ export class AlertEngine {
     for (const rule of rules) {
       if (rule.kind === 'anomaly' && rule.stockName && !names.has(rule.symbol)) names.set(rule.symbol, rule.stockName)
     }
-    this.collectAnomalies(snapshot, date, now, rules, names, hidden, notices)
+    this.collectAnomalies(snapshot, date, now, rules, names, hidden, notices, alerts)
 
     for (const rule of rules) {
       const name = rule.etfName ?? rule.stockName
       if (name && !names.has(rule.symbol)) names.set(rule.symbol, name)
     }
-    const prices = new Map(snapshot.indexes.map(quote => [quote.symbol, quote]))
+    const prices = new Map<string, Quote>(Object.entries(snapshot.quotes))
     for (const quote of quotes) if (names.has(quote.symbol)) prices.set(quote.symbol, quote)
     const pace = Number.isFinite(intradayLimit)
     const next = new Map<string, State>()
@@ -572,7 +570,7 @@ export class AlertEngine {
         ? breadthFlipObservation(snapshot.breadth)
         : rule.symbol === 'up' || rule.symbol === 'down'
         ? breadthObservation(rule.symbol, snapshot.breadth)
-        : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol))
+        : priceObservation(rule, prices.get(rule.symbol), names.get(rule.symbol), history?.get(rule.symbol) ?? snapshot.quotes[rule.symbol]?.points)
       if (!observation) continue
       observation.ranges = daily?.get(rule.symbol)
       const event = evaluateObservation(rule, state, observation, now, intradayAnomalies, pace)
@@ -671,7 +669,7 @@ export class AlertEngine {
     return out
   }
 
-  private resetSession({ trade_date: date, phase }: MarketSnapshot, rules: Rule[]) {
+  private resetSession({ trade_date: date, phase }: MarketView, rules: Rule[]) {
     // Rolling windows and daily extremes span the lunch break.
     if (date && date === this.date && phase === 'break') {
       const keep = new Set(rules.filter(rule => rolling(rule) || breakout(rule) || rule.kind === 'flip').map(rule => JSON.stringify(rule)))
@@ -687,16 +685,16 @@ export class AlertEngine {
     this.previous = undefined
   }
 
-  private collectAnomalies({ anomalies, stock_quotes }: MarketSnapshot, date: string, now: number,
-    rules: Rule[], names: Map<string, string>, hidden: readonly string[], notices: TimedNotice[]) {
-    if (anomalies === this.previous || anomalies.trade_date !== date ||
-        (anomalies.feed.status !== 'live' && anomalies.feed.status !== 'partial')) return
+  private collectAnomalies({ anomalies, stocks }: MarketView, date: string, now: number,
+    rules: Rule[], names: Map<string, string>, hidden: readonly string[], notices: TimedNotice[], alerts: Anomaly[]) {
+    if ((!alerts.length && anomalies === this.previous) || anomalies.trade_date !== date ||
+        (anomalies.feed.state !== 'live' && anomalies.feed.state !== 'partial')) return
     if (!names.size) {
       this.previous = anomalies
       return
     }
     const byStock = new Map(rules.filter(rule => rule.kind === 'anomaly').map(rule => [rule.symbol, rule]))
-    const events = anomalies.alert_overflow?.length ? anomalies.items.concat(anomalies.alert_overflow) : anomalies.items
+    const events = anomalies === this.previous ? alerts : anomalies.items.concat(alerts)
     for (let i = events.length - 1; i >= 0; i--) {
       const item = events[i]!
       if (item.kind !== 'stock' || this.seen.has(item.id)) continue
@@ -709,7 +707,7 @@ export class AlertEngine {
           rule?.enabled === false || hidden.includes(type) || rule?.excludedTypes?.includes(type)) continue
       const at = Date.parse(`${date}T${item.time}+08:00`)
       if (now - at > minute) continue
-      notices.push({ at, notice: anomalyNotice({ ...item, name }, stock_quotes[item.symbol]?.change_pct) })
+      notices.push({ at, notice: anomalyNotice({ ...item, name }, stocks[item.symbol]?.change_pct) })
     }
     this.previous = anomalies
   }

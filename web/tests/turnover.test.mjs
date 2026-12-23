@@ -38,7 +38,7 @@ test('compares cumulative turnover at the same minute and skips missing bases', 
 test('aligns the two turnover series at the morning close before plotting', () => {
   const current = [
     { time: '11:29', total: 108 },
-    { time: '13:00', total: 115, minute: 7, minute_change: 2 },
+    { time: '11:30', total: 115, minute: 7, minute_change: 2 },
     { time: '13:01', total: 126 },
   ]
   const previous = [

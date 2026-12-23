@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { observePageActivity } from '../src/page-activity.ts'
-import { fetchIntraday } from '../src/intraday.ts'
+import { fetchLine } from '../src/intraday.ts'
 import { diagnosticReport } from '../src/diagnostic-report.ts'
 import { fetchApi, flushLifetime, getDiagnostics, lifetimeFlushMs, openApiStream, recordCacheLookup, resetLifetime } from '../src/diagnostics.ts'
 import {
@@ -16,8 +16,8 @@ test('counts requests, SSE reconnections and incoming events independently', asy
   globalThis.EventSource = class extends EventTarget {}
   t.after(() => { globalThis.EventSource = EventSource })
 
-  await fetchApi('/api/intraday/sh600000?date=2026-12-10')
-  await fetchApi('/api/intraday/sz000001?date=2026-12-11')
+  await fetchApi('/api/series?date=2026-12-10&symbols=sh600000')
+  await fetchApi('/api/series?date=2026-12-11&symbols=sz000001')
   await fetchApi('/api/speech', { method: 'POST' })
   const quotes = openApiStream('/api/stock-quotes/events?symbols=sh600000', 'message')
   const market = openApiStream('/api/events', 'snapshot', 'update')
@@ -28,7 +28,7 @@ test('counts requests, SSE reconnections and incoming events independently', asy
   market.dispatchEvent(new MessageEvent('snapshot'))
   market.dispatchEvent(new MessageEvent('update'))
   market.dispatchEvent(new MessageEvent('update'))
-  assert.equal(getDiagnostics().page.requests['GET /api/intraday/{symbol}'], 2)
+  assert.equal(getDiagnostics().page.requests['GET /api/series'], 2)
   assert.equal(getDiagnostics().page.requests['POST /api/speech'], 1)
   assert.equal(getDiagnostics().page.requests['GET /api/stock-quotes/events'], 2)
   assert.equal(getDiagnostics().page.requests['GET /api/events'], 1)
@@ -225,16 +225,16 @@ test('performance sampling tracks requests, SSE, drawing and cache activity only
   t.mock.method(globalThis, 'fetch', async (url, options) => {
     now += 50
     options?.signal?.throwIfAborted()
-    return new Response(null, { status: url.endsWith('/bad') ? 503 : 200 })
+    return new Response(null, { status: url.endsWith('=bad') ? 503 : 200 })
   })
 
   await fetchApi('/api/before')
   const stream = openApiStream('/api/events', 'update')
   startPerformanceSample()
   const start = now
-  await fetchApi('/api/intraday/sh600000?date=2026-12-10')
-  await fetchApi('/api/intraday/bad')
-  await assert.rejects(fetchApi('/api/intraday/sh000001', { signal: AbortSignal.abort() }))
+  await fetchApi('/api/series?date=2026-12-10&symbols=sh600000')
+  await fetchApi('/api/series?symbols=bad')
+  await assert.rejects(fetchApi('/api/series?symbols=sh000001', { signal: AbortSignal.abort() }))
   stream.dispatchEvent(new MessageEvent('update', { data: '行情' }))
   stream.dispatchEvent(new Event('error'))
   recordPageActivity({ hidden: false, focused: true, suspended: false, pip: true }, 'enterpictureinpicture')
@@ -250,7 +250,7 @@ test('performance sampling tracks requests, SSE, drawing and cache activity only
   assert.match(report, /画中画绘制 5\.000 ms\/帧 · 125\.0 次重绘\/秒/)
   assert.doesNotMatch(report, /sh600000|sh000001|date=|observer/)
   const data = JSON.parse(report.slice(report.indexOf('{')))
-  assert.equal(data.sample.requests['GET /api/intraday/{symbol}'].failed, 1)
+  assert.equal(data.sample.requests['GET /api/series'].failed, 1)
   assert.equal(data.sample.pipFrames.slide.count, 1)
   assert.equal(data.sample.pipFrames.slide.activeMs, 5)
   assert.equal(data.sample.pipFrames.slide.totalMs, 5)
@@ -268,7 +268,7 @@ test('performance sampling tracks requests, SSE, drawing and cache activity only
   outstanding()
   stream.dispatchEvent(new MessageEvent('update', { data: 'later' }))
   assert.equal(getPerformanceSample().end - start, 158)
-  assert.deepEqual([...result.requests], [['GET /api/intraday/{symbol}', {
+  assert.deepEqual([...result.requests], [['GET /api/series', {
     count: 3, totalMs: 150, maxMs: 50, failed: 1, aborted: 1,
   }]])
   assert.deepEqual(result.streams.get('GET /api/events · update'), { messages: 1, bytes: 6, errors: 0 })
@@ -328,7 +328,7 @@ test('performance sampling measures time spent in the background and drains brow
   page.hidden = true
   page.dispatchEvent(new Event('visibilitychange'))
   now = 300
-  startTiming('requests', 'GET /api/turnover')()
+  startTiming('requests', 'GET /api/series')()
   recordStreamTraffic('update', '{}')
   assert.equal(getPerformanceSample().suspendedMs, 100)
   now = 700
@@ -341,7 +341,7 @@ test('performance sampling measures time spent in the background and drains brow
   assert.equal(result.hiddenMs, 500)
   assert.equal(result.suspendedMs, 500)
   assert.equal(result.unfocusedMs, 500)
-  assert.equal(result.suspendedRequests['GET /api/turnover'], 1)
+  assert.equal(result.suspendedRequests['GET /api/series'], 1)
   assert.equal(result.suspendedMessages.update, 1)
   assert.equal(result.slowEntry, 'longtask')
   assert.deepEqual(result.resources, { count: 1, transferBytes: 40, bodyBytes: 80 })
@@ -350,13 +350,13 @@ test('performance sampling measures time spent in the background and drains brow
 })
 
 test('intraday diagnostics group symbols by caller without splitting HTTP totals', async t => {
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ symbol: 'A', trade_date: '2026-12-18' }))
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ A: { symbol: 'A', trade_date: '2026-12-18' } }))
   startPerformanceSample()
   for (const options of [{}, { source: '个股' }, { review: true }]) {
-    await fetchIntraday('A', '2026-12-18', options)
+    await fetchLine('A', '2026-12-18', options)
   }
   stopPerformanceSample()
   const { requests, intradayRequests } = getPerformanceSample()
-  assert.equal(requests.get('GET /api/intraday/{symbol}').count, 3)
+  assert.equal(requests.get('GET /api/series').count, 3)
   assert.deepEqual([...intradayRequests.keys()], ['大盘 · A', '个股 · A', '复盘 · A'])
 })

@@ -1,6 +1,7 @@
 import { memo } from 'react'
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
-import type { IndexFunding, PricePoint, Quote } from '../contract'
+import type { PlottedQuote as Quote } from '../market-sync'
+import type { IndexFunding, PricePoint } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { copy } from '../copy'
 import { IndexQuote } from './index-quote'

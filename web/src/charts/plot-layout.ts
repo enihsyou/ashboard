@@ -33,8 +33,8 @@ export function plotTimeAxis(
 
   const positions = timePositions(points, session);
   if (session) {
-    const { morningMinutes, duration, close } = tradingSessions[session];
-    const ticks = [{ minute: 0, time: "09:30" }];
+    const { start, morningMinutes, duration, close } = tradingSessions[session];
+    const ticks = [{ minute: 0, time: beijingTime(start) }];
     if (width >= lunchLabelMinWidth) ticks.push({ minute: morningMinutes, time: "午休" });
     ticks.push({ minute: duration, time: close });
     return {

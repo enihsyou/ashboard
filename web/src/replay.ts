@@ -1,19 +1,21 @@
-import type { MarketSnapshot, Quote } from './contract'
+import type { MarketView } from './market-sync'
+import type { Quote, PricePoint } from './contract'
+import { mainlandHours, minuteOfDay, beijingTime, morningClose, afternoonClose } from './charts/geometry.ts'
 import { etfNotice, etfTime, overlay, type EtfData, type EtfOverlay } from './etf.ts'
 import type { Rule } from './alert-engine'
 import { mainlandIndexes } from './index-catalog.ts'
 
-function* replayMinutes(source: MarketSnapshot) {
-  const mainland = source.indexes.filter(q => mainlandIndexes.some(index => index.symbol === q.symbol))
+function* replayMinutes(source: MarketView) {
+  const mainland = Object.values(source.quotes).filter(q => mainlandIndexes.some(index => index.symbol === q.symbol))
   for (const series of [...mainland, source.breadth, source.funding, source.turnover]) {
     for (const point of series.points) {
-      const time = ('total' in point || 'up' in point) && point.time === '13:00' ? '11:30' : point.time
-      if ((time >= '09:30' && time <= '11:30') || (time > '13:00' && time <= '15:00')) yield time
+      const minute = minuteOfDay(point.time)
+      if (mainlandHours.some(([start, end]) => minute >= start && minute <= end)) yield point.time
     }
   }
 }
 
-export function canReplay(source: MarketSnapshot) {
+export function canReplay(source: MarketView) {
   let first: string | undefined
   for (const minute of replayMinutes(source)) {
     first ??= minute
@@ -22,21 +24,20 @@ export function canReplay(source: MarketSnapshot) {
   return false
 }
 
-export function replayTimes(source: MarketSnapshot) {
+export function replayTimes(source: MarketView) {
   return [...new Set(replayMinutes(source))].sort()
 }
 
-export function replaySnapshot(source: MarketSnapshot, time: string): MarketSnapshot {
+export function replaySnapshot(source: MarketView, time: string): MarketView {
   const visible = (point: { time: string }) => point.time <= time
-  function quoteAt(quote: Quote) {
-    const points = quote.points.filter(visible)
+  function quoteAt<T extends Quote & { points?: PricePoint[] }>(quote: T) {
+    const points = (quote.points ?? []).filter(visible)
     const price = points.at(-1)?.price ?? null
     const close = quote.previous_close
     const change = price != null && close != null ? price - close : null
     return { ...quote, points, price, change, change_pct: close && change != null ? change / close * 100 : null }
   }
-  const visibleBar = (point: { time: string }) => visible(point) || (point.time === '13:00' && time >= '11:30')
-  const breadth = source.breadth.points.filter(visibleBar)
+  const breadth = source.breadth.points.filter(visible)
   // Daily breadth includes only stocks participating in this session.
   const last = breadth.at(-1)
   const { up, down, flat } = source.breadth
@@ -47,13 +48,13 @@ export function replaySnapshot(source: MarketSnapshot, time: string): MarketSnap
   return {
     ...source,
     generated_at: source.trade_date + 'T' + time + ':00+08:00',
-    phase: time === '15:00' ? 'closed' : time === '11:30' ? 'break' : 'open',
-    indexes: source.indexes.map(quoteAt), apac: source.apac.map(quoteAt), index_funding: null,
+    phase: time === beijingTime(afternoonClose) ? 'closed' : time === beijingTime(morningClose) ? 'break' : 'open',
+    quotes: Object.fromEntries(Object.entries(source.quotes).map(([key, quote]) => [key, quoteAt(quote)])), index_funding: {},
     breadth: { ...source.breadth, limit_up: null, limit_down: null, points: breadth, up: last?.up ?? null,
       down: last?.down ?? null, flat: unchanged != null && unchanged >= 0 ? unchanged : null },
     funding: { ...source.funding, points: funding, current: funding.at(-1) ?? null },
-    turnover: { ...source.turnover, points: source.turnover.points.filter(visibleBar) },
-    stock_quotes: Object.fromEntries(Object.entries(source.stock_quotes).map(([symbol, quote]) =>
+    turnover: { ...source.turnover, points: source.turnover.points.filter(visible) },
+    stocks: Object.fromEntries(Object.entries(source.stocks).map(([symbol, quote]) =>
       [symbol, { ...quoteAt(quote), amount: null, turnover_pct: null }])),
     anomalies: { ...anomalies, history_cursor: null, items: anomalies.items.filter(item => item.time <= time + ':00') },
   }

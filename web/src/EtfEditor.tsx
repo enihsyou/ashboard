@@ -2,7 +2,8 @@ import { OverlayScrollbar } from './OverlayScrollbar'
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
 import type { EtfRule, Rule } from './alert-engine'
 import { addPresets, etfRule, etfSuggestions, overlay, etfCatalog, signal, type EtfData } from './etf'
-import type { WatchStock } from './stock-catalog'
+import { priceDecimals, type WatchStock } from './stock-catalog'
+import { seriesUrl } from './intraday'
 import { useJson } from './use-json'
 import { SeriesPlot } from './charts/SeriesPlot'
 import { formatAmount } from './charts/geometry'
@@ -11,7 +12,7 @@ import { BreakoutEditor } from './BreakoutEditor'
 import { QuoteRules } from './RulePanel'
 import { useQuoteView } from './use-quote-view'
 
-const groups = quoteGroups('价格穿越', '元', 3)
+const groups = quoteGroups('价格穿越', '元', priceDecimals('etf'))
 
 type Props = {
   live: boolean
@@ -27,12 +28,12 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
 }) {
   const editor = useRef<HTMLFormElement>(null)
   const configured = rules.filter(rule => rule.kind === 'etf')
-  const { data: catalog } = useJson<Record<string, string>>('/api/etfs')
+  const { data: catalog } = useJson<WatchStock[]>('/api/catalog?kind=etf')
   const [group, setGroup] = useState<Group | 'breakout' | undefined>(groups[0])
   const targets = new Map(funds.map(item => [item.symbol, item]))
   for (const rule of rules) {
     if (rule.kind === 'etf') targets.set(rule.symbol, rule)
-    else if (rule.etfName) targets.set(rule.symbol, { symbol: rule.symbol, name: rule.etfName })
+    else if (rule.etfName) targets.set(rule.symbol, { symbol: rule.symbol, name: rule.etfName, kind: 'etf' })
   }
   const [selected, select] = useState<WatchStock | undefined>(initialFund ?? configured[0] ?? targets.values().next().value)
   const [query, search] = useState('')
@@ -165,7 +166,7 @@ function EtfForm({ ref, date, data, saved, rule, onSave }: Pick<Props, 'date' | 
   const draft = { ...rule, minutes: +minutes, threshold: +floor, multiplier: +multiple }
   const valid = Number.isInteger(+minutes) && +minutes >= 1 && +minutes <= 60 && +floor > 0 && +multiple > 0
   const { data: preview } = useJson<EtfData>(date && !data?.[rule.symbol]
-    ? '/api/etfs/' + date + '?symbols=' + rule.symbol : undefined)
+    ? seriesUrl(date, [rule.symbol]) : undefined)
   const day = data?.[rule.symbol] ?? preview?.[rule.symbol]
   const plot = day && valid ? signal(draft, day) : undefined
   return <form ref={ref} tabIndex={-1} aria-label={rule.name + '放量规则'} className="alert-editor" onSubmit={event => {

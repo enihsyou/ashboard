@@ -2,7 +2,8 @@ import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from './alert-history'
 import { anomalyNotice, noticeSpeechKey, type Notice } from './alert-engine'
-import type { Anomaly, MarketSnapshot } from './contract'
+import type { MarketView } from './market-sync'
+import type { Anomaly } from './contract'
 import { useMarketAlerts } from './use-market-alerts'
 import { preferences } from './preferences'
 import { useEtfs } from './use-etfs'
@@ -15,7 +16,8 @@ const toastLimit = 3
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'> & { changePct?: number | null }
 export type Toast = Notice & { id: number; error?: string }
 
-export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[]) {
+export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[],
+  alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
   const [settings, setSettings] = useState(preferences.alerts.read)
   const { rules, speed, voice } = settings
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -68,7 +70,7 @@ export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boole
 
   const etfs = useEtfs(snapshot, connected, rules, notify)
   const intradayLimit = () => !voice ? Infinity : player.intradayReady ? 1 : 0
-  const { items: intradayAnomalies, drain } = useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify, intradayLimit)
+  const { items: intradayAnomalies, drain } = useMarketAlerts(snapshot, connected, rules, watchlist, hidden, notify, intradayLimit, alertListenerRef)
   const drainIntraday = useEffectEvent(() => drain(intradayLimit()))
   useEffect(() => {
     player.setOnSlot(() => drainIntraday())

@@ -1,18 +1,16 @@
+from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Annotated, Literal
+from typing import Literal, TypedDict
 
-from pydantic import MISSING, BaseModel, ConfigDict, Field, PlainSerializer, PrivateAttr
-
-# Preserve the plain string wire schema while working with dates in memory.
-TradeDate = Annotated[
-    date, PlainSerializer(date.isoformat, return_type=str, when_used="json")
-]
+from pydantic import BaseModel, ConfigDict, Field
 
 MARKET_SCOPE = "沪深"
 
-Availability = Literal["loading", "live", "partial", "unavailable", "delayed", "closed"]
-LoadState = Literal["loading", "failed", "ready"]
-Direction = Literal["up", "down", "neutral"]
+type Availability = Literal[
+    "loading", "live", "partial", "unavailable", "delayed", "closed"
+]
+type LoadState = Literal["loading", "failed", "ready"]
+type Direction = Literal["up", "down", "neutral"]
 MarketPhase = Literal["preopen", "open", "break", "closed", "unknown"]
 
 
@@ -20,44 +18,42 @@ class ResponseModel(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
 
 
-class Candle(ResponseModel):
-    date: date
+class Ohlc(ResponseModel):
     open: float
     high: float
     low: float
     close: float
 
 
-class StockCandle(Candle):
+class VolumeMetrics(ResponseModel):
     volume_lots: float
     amount: float
 
 
-class EtfMinute(ResponseModel):
+class Candle(Ohlc):
+    date: date
+
+
+class StockCandle(Candle, VolumeMetrics):
+    pass
+
+
+class EtfMinute(VolumeMetrics):
     index: int
     price: float
-    volume_lots: float
-    amount: float
-
-
-class Intraday(ResponseModel):
-    cursor: str | None = None
-    replace_from: int | None = None
-
-
-class EtfDay(Intraday):
-    points: list[EtfMinute]
-    means: list[float]
 
 
 class Feed(ResponseModel):
-    status: Availability = "loading"
+    state: Availability = "loading"
     scope: str | None = None
     as_of: datetime | None = None
 
 
-class PricePoint(ResponseModel):
-    time: str
+class TimedPoint(ResponseModel):
+    time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+
+
+class PricePoint(TimedPoint):
     price: float
     high: float | None = Field(
         default_factory=lambda: None, exclude_if=lambda value: value is None
@@ -83,33 +79,42 @@ class Quote(ResponseModel):
     change: float | None = None
     change_pct: float | None = None
     feed: Feed = Feed()
-    points: list[PricePoint] = []
-    chart_state: LoadState = "loading"
-    chart_feed: Feed | None = None
-    sessions: list[tuple[int, int]] = []
 
 
-class BreadthPoint(ResponseModel):
-    time: str
+class SecurityRef(ResponseModel):
+    symbol: str
+    name: str
+    kind: Literal["stock", "etf"]
+
+
+class IndexMeta(ResponseModel):
+    symbol: str
+    name: str
+    market: str
+    currency: str
+    session_key: Literal["CN", "HK", "JP", "KR", "TW"]
+
+
+class MarketMeta(ResponseModel):
+    sessions: dict[str, list[tuple[int, int]]]
+    auction: tuple[int, int]
+    closing_auction: int
+    quote_delay_ms: int
+    indexes: list[IndexMeta]
+
+
+class ChartMeta(ResponseModel):
+    state: LoadState
+    feed: Feed
+    rev: int
+    trade_date: date | None
+
+
+class BreadthPoint(TimedPoint):
     up: int
     down: int
     limit_up: int | None = None
     limit_down: int | None = None
-
-
-class PriceIntraday(Intraday):
-    kind: Literal["price"] = "price"
-    symbol: str
-    trade_date: date
-    previous_close: float | None = None
-    points: list[PricePoint]
-
-
-class BreadthIntraday(Intraday):
-    kind: Literal["breadth"] = "breadth"
-    symbol: Literal["breadth"] = "breadth"
-    trade_date: date
-    points: list[BreadthPoint]
 
 
 class BreadthBin(ResponseModel):
@@ -139,23 +144,10 @@ class BreadthDistribution(ResponseModel):
     stats: BreadthDistributionStats | None = None
 
 
-class Breadth(BreadthCounts):
-    points: list[BreadthPoint] = []
-    points_state: LoadState = "loading"
-
-
-class TurnoverPoint(ResponseModel):
-    time: str
+class TurnoverPoint(TimedPoint):
     total: float
     minute: float
     minute_change: float | None = None
-
-
-class TurnoverIntraday(Intraday):
-    kind: Literal["turnover"] = "turnover"
-    symbol: Literal["turnover"] = "turnover"
-    trade_date: date
-    points: list[TurnoverPoint]
 
 
 class Turnover(ResponseModel):
@@ -176,18 +168,21 @@ class FlowValues(ResponseModel):
     small_net: float | None = None
 
 
-class FlowPoint(FlowValues):
-    time: str
+class FlowPoint(FlowValues, TimedPoint):
+    pass
 
 
-class Funding(ResponseModel):
+class FundingState(ResponseModel):
     feed: Feed = Feed()
     source: str | None = None
     current: FlowValues | None = None
+
+
+class Funding(FundingState):
     points: list[FlowPoint] = []
 
 
-class StockQuote(Quote):
+class StockQuote(Quote, SecurityRef):
     amount: float | None = None
     turnover_pct: float | None = None
 
@@ -219,11 +214,8 @@ class Anomaly(ResponseModel):
 
 class Anomalies(ResponseModel):
     feed: Feed = Feed()
-    trade_date: TradeDate | None = None
+    trade_date: date | None = None
     items: list[Anomaly] = []
-    alert_overflow: list[Anomaly] = Field(
-        default_factory=list, exclude_if=lambda rows: not rows
-    )
     history_cursor: str | None = None
 
 
@@ -231,41 +223,96 @@ class AnomalyPage(Anomalies):
     stock_quotes: dict[str, StockQuote] = {}
 
 
-class MarketSnapshot(ResponseModel):
+class MarketState(ResponseModel):
     source: str
     generated_at: datetime
-    trade_date: TradeDate | None = None
-    previous_trade_date: TradeDate | None = None
+    trade_date: date | None = None
+    previous_trade_date: date | None = None
     phase: MarketPhase = "unknown"
-    indexes: list[Quote] = []
-    apac: list[Quote] = []
-    breadth: Breadth = Breadth()
-    turnover: Turnover = Turnover()
-    funding: Funding = Funding()
-    index_funding: dict[str, IndexFunding] | None = None
-    stock_quotes: dict[str, StockQuote] = {}
+    quotes: dict[str, Quote] = {}
+    charts: dict[str, ChartMeta] = {}
+    stocks: dict[str, StockQuote] = {}
+    index_funding: dict[str, IndexFunding] = {}
+    breadth: BreadthCounts = BreadthCounts()
+    funding: FundingState = FundingState()
     rankings: Rankings = Rankings()
     anomalies: Anomalies = Anomalies()
 
 
-class MarketUpdate(BaseModel):
-    _read_failed: bool = PrivateAttr(default=False)
+class MarketPatch(TypedDict, total=False):
+    generated_at: datetime
+    previous_trade_date: date | None
+    phase: MarketPhase
+    quotes: dict[str, Quote]
+    charts: dict[str, ChartMeta]
+    stocks: dict[str, StockQuote | None]
+    index_funding: dict[str, IndexFunding | None]
+    breadth: BreadthCounts
+    funding: FundingState
+    rankings: Rankings
+    anomalies: Anomalies
 
-    # Omitted sections stay unchanged. Nullable fields can be explicitly cleared.
-    generated_at: datetime | MISSING = MISSING
-    trade_date: TradeDate | MISSING = MISSING
-    previous_trade_date: TradeDate | None | MISSING = MISSING
-    phase: MarketPhase | MISSING = MISSING
-    index_quotes: list[Quote] = Field(default_factory=list)
-    index_charts: list[Quote] = Field(default_factory=list)
-    hong_kong: Quote | MISSING = MISSING
-    apac: list[Quote] | MISSING = MISSING
-    breadth_counts: BreadthCounts | MISSING = MISSING
-    breadth_points: list[BreadthPoint] | MISSING = MISSING
-    breadth_points_state: LoadState | MISSING = MISSING
-    turnover: Turnover | MISSING = MISSING
-    funding: Funding | MISSING = MISSING
-    index_funding: dict[str, IndexFunding] | None | MISSING = MISSING
-    stock_quotes: dict[str, StockQuote] = Field(default_factory=dict)
-    rankings: Rankings | MISSING = MISSING
-    anomalies: Anomalies | MISSING = MISSING
+
+class SeriesDelta[T](ResponseModel):
+    symbol: str
+    trade_date: date
+    cursor: str | None = None
+    replace_from: int | None = None
+    points: list[T]
+
+
+class PriceSeries(SeriesDelta[PricePoint]):
+    kind: Literal["price"] = "price"
+    previous_close: float | None = None
+
+
+class BreadthSeries(SeriesDelta[BreadthPoint]):
+    kind: Literal["breadth"] = "breadth"
+    symbol: str = "breadth"
+
+
+class TurnoverSeries(SeriesDelta[TurnoverPoint]):
+    kind: Literal["turnover"] = "turnover"
+    symbol: str = "turnover"
+
+
+class FundingSeries(SeriesDelta[FlowPoint]):
+    kind: Literal["funding"] = "funding"
+    symbol: str = "funding"
+
+
+class EtfSeries(SeriesDelta[EtfMinute]):
+    kind: Literal["etf"] = "etf"
+    means: list[float]
+
+
+type Series = PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries
+
+
+class IndexRead(Quote):
+    points: list[PricePoint] = []
+    chart_state: LoadState
+    chart_feed: Feed | None = None
+
+
+@dataclass(kw_only=True)
+class Observation:
+    """One collector read. Series and transient alerts never enter MarketState."""
+
+    trade_date: date | None = None
+    previous_trade_date: date | None = None
+    phase: MarketPhase | None = None
+    quotes: list[Quote] = field(default_factory=list)
+    charts: list[IndexRead] = field(default_factory=list)
+    series: list[Series] = field(default_factory=list)
+    breadth: BreadthCounts | None = None
+    breadth_points: list[BreadthPoint] | None = None
+    breadth_state: LoadState | None = None
+    turnover: Turnover | None = None
+    funding: Funding | None = None
+    index_funding: dict[str, IndexFunding] | None = None
+    stocks: dict[str, StockQuote] = field(default_factory=dict)
+    rankings: Rankings | None = None
+    anomalies: Anomalies | None = None
+    alerts: list[Anomaly] = field(default_factory=list)
+    failed: bool = False

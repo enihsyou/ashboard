@@ -64,8 +64,8 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
   const [query, search] = useState('')
   const [drag, setDrag] = useState('')
   const [over, setOver] = useState<string>()
-  const { data: catalog } = useJson<Record<string, string>>('/api/etfs')
-  const { data: shares } = useJson<WatchStock[]>(query.trim() ? '/api/stocks?q=' + encodeURIComponent(query.trim()) : undefined)
+  const { data: catalog } = useJson<WatchStock[]>('/api/catalog?kind=etf')
+  const { data: shares } = useJson<WatchStock[]>(query.trim() ? '/api/catalog?kind=stock&q=' + encodeURIComponent(query.trim()) : undefined)
   const funds = useMemo(() => etfCatalog(catalog), [catalog])
   const choices = [...stockSuggestions(funds, stocks, query), ...stockSuggestions(shares ?? [], stocks, query)]
   const zones = pipZones(stocks, settings)

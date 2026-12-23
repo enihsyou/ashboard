@@ -4,7 +4,7 @@ import { fetchJson } from '../src/fetch-json.ts'
 
 test('a failed HTTP response rejects even when it contains valid JSON', async t => {
   t.mock.method(globalThis, 'fetch', async () => Response.json([], { status: 503 }))
-  await assert.rejects(fetchJson('/api/review'), /503/)
+  await assert.rejects(fetchJson('/api/meta'), /503/)
 })
 
 test('cancellation during body decoding discards the result', async t => {
@@ -15,5 +15,5 @@ test('cancellation during body decoding discards the result', async t => {
     controller.abort()
     return { price: 10 }
   })
-  await assert.rejects(fetchJson('/api/review', controller.signal), { name: 'AbortError' })
+  await assert.rejects(fetchJson('/api/meta', controller.signal), { name: 'AbortError' })
 })

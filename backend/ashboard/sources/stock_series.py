@@ -18,6 +18,7 @@ from ashboard.models import PricePoint, StockCandle
 from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
 from ashboard.sources.minute_bars import (
+    historical_offset,
     minute_price_point,
     normalized_bars,
     session_price_bars,
@@ -70,6 +71,25 @@ class StockSeries:
             return self._points
         finally:
             self._minute_reads.pop(day)
+
+    def historical_minutes(self, day: date) -> list[PricePoint]:
+        with self.pools.tdx.borrow() as client:
+            offset = historical_offset(client, day)
+            if offset is None:
+                return []
+            bars = cast(
+                KlineSeries,
+                client.bars.get(
+                    self.symbol,
+                    period="1min",
+                    start=offset,
+                    count=2 * MAINLAND_MINUTES,
+                ),
+            ).bars
+        return [
+            minute_price_point(bar, self.symbol)
+            for bar in session_price_bars(normalized_bars(bars), day, self.symbol)
+        ]
 
     async def candles(self) -> list[StockCandle] | None:
         now = datetime.now(SHANGHAI)

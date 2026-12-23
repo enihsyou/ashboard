@@ -101,7 +101,7 @@ test('rows leave in order, pins stay live and a short page settles without a sec
 })
 
 test('stock and ETF prices keep their right edges during entry, rolling and settlement', () => {
-  const pair = ['sh600999', 'sz159241'].map(symbol => ({ symbol, name: symbol }))
+  const pair = ['sh600999', 'sz159241'].map((symbol, i) => ({ symbol, name: symbol, kind: i ? 'etf' : 'stock' }))
   const layout = pipPages(pair, { limit: 1, slots: {} })
   const { canvas, labels } = recordingCanvas()
   const quotes = new Map(pair.map(({ symbol }) => [symbol, { price: 123.456, change: 1.234, points: [] }]))

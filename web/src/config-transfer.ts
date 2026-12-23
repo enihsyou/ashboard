@@ -5,7 +5,7 @@ import { copy } from './copy.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 import type { Layout, Theme } from './panels/market-header'
 import { fetchJson } from './fetch-json.ts'
-import { loadCatalog, isEtfSymbol, type WatchStock } from './stock-catalog.ts'
+import { loadCatalog, type WatchStock } from './stock-catalog.ts'
 
 const configVersion = 2
 
@@ -70,12 +70,17 @@ function isObject(value: unknown): value is Record<string, unknown> {
 }
 
 // Match the stock and alert endpoints' STOCK_SYMBOL.
+// The current transfer format contains only codes. Validate them before any catalog request.
+function validEtfCode(symbol: string) {
+  return /^(?:sh5[123568]\d{4}|sz15[89]\d{3})$/.test(symbol)
+}
+
 function isStockSymbol(value: unknown): value is string {
   return typeof value === 'string' && /^(?:sh(?:60|68)\d{4}|sz(?:00|30)\d{4})$/.test(value)
 }
 
 function isSecurity(value: unknown): value is string {
-  return typeof value === 'string' && (isStockSymbol(value) || isEtfSymbol(value))
+  return typeof value === 'string' && (isStockSymbol(value) || validEtfCode(value))
 }
 
 function isAnomalyList(value: unknown): value is string[] {
@@ -114,7 +119,7 @@ function parseRule(value: unknown): SavedRule {
   if (!finite(minutes) || !Number.isInteger(minutes) || minutes < 1 || minutes > 60) throw error
   if (kind === 'flow' && symbol === undefined) return { kind, threshold, minutes, ...state }
   if ((kind === 'rise' || kind === 'fall') && typeof symbol === 'string' && target) return { kind, symbol, threshold, minutes, ...state }
-  if (kind === 'etf' && typeof symbol === 'string' && isEtfSymbol(symbol) &&
+  if (kind === 'etf' && typeof symbol === 'string' && validEtfCode(symbol) &&
       finite(multiplier) && multiplier > 0) return { kind, symbol, threshold, minutes, multiplier }
   throw error
 }
@@ -195,30 +200,28 @@ export function receivedConfig(text: string, allowed: Module[]): Transfer {
 export async function resolveConfig({ watchlist, rules, ...settings }: Transfer): Promise<Partial<Config>> {
   const targets = [...watchlist ?? [], ...(rules ?? []).flatMap(rule => rule.kind === 'flow' ? [] : [rule.symbol])]
   const needsStocks = targets.some(isStockSymbol)
-  const needsFunds = targets.some(isEtfSymbol) || (rules?.some(rule => rule.kind === 'etf') ?? false)
+  const needsFunds = targets.some(validEtfCode) || (rules?.some(rule => rule.kind === 'etf') ?? false)
   const [stocks, funds] = await Promise.all([
     needsStocks ? loadCatalog() : undefined,
-    needsFunds ? fetchJson<Record<string, string>>('/api/etfs').catch(() => undefined) : undefined,
+    needsFunds ? fetchJson<WatchStock[]>('/api/catalog?kind=etf').catch(() => undefined) : undefined,
   ])
   if (needsStocks && !stocks) throw new Error('无法加载股票名录，请稍后重试')
   if (needsFunds && !funds) throw new Error('无法加载 ETF 名录，请稍后重试')
-  const names = new Map(stocks?.map(stock => [stock.symbol, stock.name]))
-  function nameOf(symbol: string) {
-    if (isEtfSymbol(symbol)) {
-      const name = funds?.[symbol]
-      if (!name) throw new Error(`未找到 ETF ${symbol}`)
-      return name
+  const catalog = new Map([...stocks ?? [], ...funds ?? []].map(row => [row.symbol, row]))
+  function security(symbol: string) {
+    const row = catalog.get(symbol)
+    if (!row || row.kind !== (validEtfCode(symbol) ? 'etf' : 'stock')) {
+      throw new Error(`未找到${validEtfCode(symbol) ? ' ETF ' : '股票 '}${symbol}`)
     }
-    const name = names.get(symbol)
-    if (!name) throw new Error(`未找到股票 ${symbol}`)
-    return name
+    return { symbol, name: row.name, kind: row.kind }
   }
   const config: Partial<Config> = settings
-  if (watchlist) config.watchlist = watchlist.map(symbol => ({ symbol, name: nameOf(symbol) }))
+  if (watchlist) config.watchlist = watchlist.map(security)
   if (rules) config.rules = rules.map((rule, index): Rule => {
-    if (rule.kind === 'etf') return { ...rule, id: 'etf-' + rule.symbol, name: nameOf(rule.symbol) }
+    if (rule.kind === 'etf') return { ...rule, id: 'etf-' + rule.symbol, name: security(rule.symbol).name }
     const symbol = rule.kind === 'flow' ? 'funding' : rule.symbol
-    const target = isEtfSymbol(symbol) ? { etfName: nameOf(symbol) } : isStockSymbol(symbol) ? { stockName: nameOf(symbol) } : {}
+    const ref = isSecurity(symbol) ? security(symbol) : undefined
+    const target = ref?.kind === 'etf' ? { etfName: ref.name } : ref ? { stockName: ref.name } : {}
     // The imported list replaces all rules. Its position distinguishes multiple thresholds on one target.
     return {
       ...rule, ...target, symbol, id: 'import-' + index, enabled: rule.enabled ?? true,

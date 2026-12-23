@@ -32,7 +32,7 @@ from ashboard.instruments import (
     make_quote,
     price_decimals,
 )
-from ashboard.models import Feed, PricePoint, Quote
+from ashboard.models import Feed, IndexRead, PricePoint, Quote
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import request
 from ashboard.sources.minute_bars import (
@@ -130,7 +130,7 @@ def intraday_feed(
     now: datetime, session: date | None, points: list[PricePoint], *, loaded: bool
 ) -> Feed:
     if not loaded:
-        return Feed(status="unavailable")
+        return Feed(state="unavailable")
     observed = (
         datetime.combine(session, time.fromisoformat(points[-1].time), now.tzinfo)
         if session is not None and points
@@ -160,8 +160,8 @@ def apply_index_ticks(points: list[PricePoint], chart: MacTickChart) -> None:
 
 def domestic_charts(
     client: TdxClient, mac: MacClient, now: datetime, minute_bars: MinuteBars
-) -> list[Quote]:
-    indexes: list[Quote] = []
+) -> list[IndexRead]:
+    indexes: list[IndexRead] = []
     for symbol in DOMESTIC_INDEXES:
         bars = request(
             symbol,
@@ -208,7 +208,7 @@ def domestic_charts(
                 apply_index_ticks(points, chart)
         indexes.append(
             make_quote(
-                Quote,
+                IndexRead,
                 INDEXES[symbol],
                 points=points,
                 chart_state="ready" if loaded else "failed",
@@ -220,17 +220,17 @@ def domestic_charts(
 
 def hang_seng_tech(
     client: ExTdxClient, cached: dict[datetime, ExInstrumentBar]
-) -> Quote:
+) -> IndexRead:
     symbol = HK_INDEX.symbol
     quote = request(symbol, lambda: client.get_instrument_quote(HK_VENUE, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
         if quote is not None:
             log.warning("eltdx %s invalid price=%s", symbol, quote.price)
         return make_quote(
-            Quote,
+            IndexRead,
             HK_INDEX,
             chart_state="failed" if quote is None else "ready",
-            feed=Feed(status="unavailable" if quote is None else "partial"),
+            feed=Feed(state="unavailable" if quote is None else "partial"),
         )
 
     now = datetime.now(SHANGHAI)
@@ -263,7 +263,7 @@ def hang_seng_tech(
         )
         cached.clear()
         cached.update(dated_bars)
-    feed = Feed(status="partial")
+    feed = Feed(state="partial")
     points: list[PricePoint] = []
     if dated_bars:
         last_time, last = dated_bars[-1]
@@ -274,7 +274,7 @@ def hang_seng_tech(
         decimals = price_decimals(HK_INDEX.kind)
         price = round(quote.price, decimals)
         if round(last.low, decimals) <= price <= round(last.high, decimals):
-            feed.status = quote_status(now, as_of, HONG_KONG)
+            feed.state = quote_status(now, as_of, HONG_KONG)
 
         # EX bar amounts are in HKD millions.
         points = [
@@ -289,7 +289,7 @@ def hang_seng_tech(
         ]
 
     return make_quote(
-        Quote,
+        IndexRead,
         HK_INDEX,
         last=quote.price,
         previous=quote.pre_close,

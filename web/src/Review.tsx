@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { copy } from './copy'
 import { ReviewCandles } from './charts/ReviewCandles'
-import type { Candle, MarketSnapshot } from './contract'
+import type { MarketView } from './market-sync'
+import type { Candle } from './contract'
 import { fetchApi, payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics'
-import { reviewCharts } from './intraday'
+import { reviewCharts } from './market-sync'
 import './styles/review.css'
 
 let cachedDays: { rows: Candle[]; expires: number } | undefined
@@ -11,7 +12,7 @@ let cachedDays: { rows: Candle[]; expires: number } | undefined
 export function Review({ anchor, selected, onSelect, onClose }: {
   anchor: HTMLButtonElement
   selected?: string
-  onSelect: (snapshot: MarketSnapshot) => void
+  onSelect: (snapshot: MarketView) => void
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -47,7 +48,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
   useEffect(() => {
     if (!query.date && candles.length) return
     const request = new AbortController()
-    const url = query.date ? `/api/review/${query.date}` : '/api/review'
+    const url = query.date ? `/api/state/${query.date}` : '/api/candles/sh000001?review=true'
     void fetchApi(url, { signal: request.signal })
       .then(async response => {
         if (!response.ok) throw new Error(String(response.status))
