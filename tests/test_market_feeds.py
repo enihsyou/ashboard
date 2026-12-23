@@ -10,20 +10,21 @@ from eltdx import MacClient, TdxClient
 from eltdx.mac.models import MacQuoteField
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
-from pydantic import MISSING
 
 from ashboard.api import charts
 from ashboard.models import (
     Anomalies,
     Feed,
     IndexFunding,
-    MarketUpdate,
+    IndexRead,
+    Observation,
     PricePoint,
+    PriceSeries,
     Quote,
+    TurnoverSeries,
 )
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
-from ashboard.snapshot import merge_update
 from ashboard.sources.clients import ClientPool
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
@@ -74,9 +75,9 @@ class MarketFeedTests(unittest.TestCase):
         source.session.history.loaded.set()
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
-            patch.object(source, "_index_quotes", return_value=MarketUpdate()),
-            patch.object(source, "_index_funding", return_value=MarketUpdate()),
-            patch.object(source, "_breadth_counts", return_value=MarketUpdate()),
+            patch.object(source, "_index_quotes", return_value=Observation()),
+            patch.object(source, "_index_funding", return_value=Observation()),
+            patch.object(source, "_breadth_counts", return_value=Observation()),
         ):
             collectors = source.collectors()
             for name in (
@@ -119,7 +120,7 @@ class MarketFeedTests(unittest.TestCase):
             self.assertEqual(collectors["breadth counts"].interval, 5)
             update = quotes.read()
             assert update is not None
-            sh, sz = update.index_quotes
+            sh, sz = update.quotes
             self.assertEqual(sh.price, 3628.82)
             assert sh.change is not None
             self.assertAlmostEqual(sh.change, -0.28)
@@ -128,7 +129,7 @@ class MarketFeedTests(unittest.TestCase):
             rows[1].last_price = 10753.41
             update = quotes.read()
             assert update is not None
-            self.assertEqual(update.index_quotes[1].price, 10753.41)
+            self.assertEqual(update.quotes[1].price, 10753.41)
 
     def test_missing_market_history_sets_dependent_feed_statuses(self):
         for bars, status in ((None, "unavailable"), ([], "closed")):
@@ -143,10 +144,10 @@ class MarketFeedTests(unittest.TestCase):
                     source._market_history()
                     anomalies = source._anomalies()
                     funding = source._funding()
-                assert anomalies is not None and anomalies.anomalies is not MISSING
-                assert funding is not None and funding.funding is not MISSING
-                self.assertEqual(anomalies.anomalies.feed.status, status)
-                self.assertEqual(funding.funding.feed.status, status)
+                assert anomalies is not None and anomalies.anomalies is not None
+                assert funding is not None and funding.funding is not None
+                self.assertEqual(anomalies.anomalies.feed.state, status)
+                self.assertEqual(funding.funding.feed.state, status)
 
     def test_failed_history_refresh_preserves_session_for_dependent_feeds(self):
         source = EltdxSource()
@@ -157,7 +158,7 @@ class MarketFeedTests(unittest.TestCase):
         with (
             patch.object(source.session.minute_bars, "read", side_effect=[[bar], None]),
             patch.object(
-                source.session.events, "read", return_value=Anomalies()
+                source.session.events, "read", return_value=(Anomalies(), [])
             ) as events,
             patch(
                 "ashboard.sources.eltdx.read_market_flow", return_value=None
@@ -166,7 +167,7 @@ class MarketFeedTests(unittest.TestCase):
         ):
             clock.now.return_value = NOW
             result = source._market_history()
-            assert result.breadth_points is not MISSING
+            assert result.breadth_points is not None
             (point,) = result.breadth_points
             self.assertEqual((point.up, point.down), (1, 2))
             client.minutes.today.assert_not_called()
@@ -188,7 +189,7 @@ class MarketFeedTests(unittest.TestCase):
             clock.now.return_value = monday
             self.assertEqual(source._market_history().trade_date, date(2026, 12, 11))
             clock.now.return_value = monday.replace(minute=30)
-            with patch.object(source, "_index_funding", return_value=MarketUpdate()):
+            with patch.object(source, "_index_funding", return_value=Observation()):
                 self.assertIsNone(source.collectors()["index funding"].read())
             first = monday.replace(minute=31)
             clock.now.return_value = first
@@ -209,9 +210,12 @@ class MarketFeedTests(unittest.TestCase):
             patch.object(source.session.events, "read") as events,
         ):
             clock.now.return_value = NOW
-            events.return_value = Anomalies(feed=Feed(as_of=NOW + timedelta(seconds=2)))
+            events.return_value = (
+                Anomalies(feed=Feed(as_of=NOW + timedelta(seconds=2))),
+                [],
+            )
             self.assertIsNotNone(source._anomalies())
-            events.return_value = Anomalies(feed=Feed(as_of=NOW.replace(hour=15)))
+            events.return_value = (Anomalies(feed=Feed(as_of=NOW.replace(hour=15))), [])
             self.assertIsNone(source._anomalies())
 
     def test_hong_kong_future_bar_never_reaches_an_empty_cache(self):
@@ -242,7 +246,7 @@ class MarketFeedTests(unittest.TestCase):
         ):
             with self.subTest(now=now, observed=observed):
                 feed = market_feed(now, observed)
-                self.assertEqual(feed.status, status)
+                self.assertEqual(feed.state, status)
                 self.assertEqual(feed.as_of, observed)
 
     def test_limit_points_require_three_aligned_boards(self):
@@ -289,8 +293,8 @@ class MarketFeedTests(unittest.TestCase):
         client = SimpleNamespace(quotes=SimpleNamespace(legacy=lambda codes: rows))
         source.pools.tdx = ClientPool(lambda: cast(TdxClient, client))
         result = source._breadth_counts()
-        assert result is not None and result.breadth_counts is not MISSING
-        counts = result.breadth_counts
+        assert result is not None and result.breadth is not None
+        counts = result.breadth
         self.assertEqual((counts.up, counts.down, counts.flat), (140, 90, 16))
         self.assertEqual((counts.limit_up, counts.limit_down), (47, 22))
         self.assertEqual(counts.feed.scope, "沪深")
@@ -336,7 +340,7 @@ class MarketFeedTests(unittest.TestCase):
         self.assertEqual(quotes["sh600000"].feed.as_of, NOW)
         self.assertEqual([(q.symbol, q.speed_pct) for q in ranked], [("sh600000", 1.5)])
         self.assertIsNone(quotes["sh600000"].turnover_pct)
-        self.assertFalse(quotes["sh600000"].points)
+        self.assertNotIn("points", quotes["sh600000"].model_dump())
         rows[0].fields["turnover"] = 4.388567
         self.assertEqual(
             rank_quotes(rows, NOW, rising=True)[1]["sh600000"].turnover_pct, 4.388567
@@ -412,18 +416,21 @@ class MarketFeedTests(unittest.TestCase):
             NOW,
             cast(MinuteBars, minute_bars),
         )
-        snapshot = MarketService(source, "test").snapshot
-        snapshot = merge_update(snapshot, MarketUpdate(index_charts=charts), ())[0]
-        assert quotes is not None
-        quote = merge_update(snapshot, quotes, ())[0].indexes[0]
-        self.assertEqual(quote.points[0].opening_price, 2990.0)
-        self.assertNotIn("opening_price", quote.points[1].model_dump())
+        engine = MarketService(source, "test").engine
+        engine.apply(Observation(charts=charts), NOW)
+        assert quotes
+        engine.apply(quotes, NOW)
+        quote = engine.state.quotes["sh000001"]
+        line = engine.series.rows[quote.symbol]
+        assert isinstance(line, PriceSeries)
+        self.assertEqual(line.points[0].opening_price, 2990.0)
+        self.assertNotIn("opening_price", line.points[1].model_dump())
         self.assertEqual(quote.price, 3100)
-        self.assertEqual(quote.feed.status, "partial")
+        self.assertEqual(quote.feed.state, "partial")
         self.assertIsNone(quote.feed.as_of)
-        assert quote.chart_feed is not None
-        self.assertEqual(quote.chart_feed.status, "delayed")
-        self.assertEqual(quote.chart_feed.as_of, stale)
+        feed = engine.state.charts[quote.symbol].feed
+        self.assertEqual(feed.state, "delayed")
+        self.assertEqual(feed.as_of, stale)
 
 
 class DistributionTests(unittest.IsolatedAsyncioTestCase):
@@ -491,7 +498,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         mac = SimpleNamespace(get_tick_chart=lambda *_a, **_kw: None)
         source.pools.tdx = ClientPool(lambda: cast(TdxClient, mainland))
         source.pools.mac = ClientPool(lambda: cast(MacClient, mac))
-        await market._publish(MarketUpdate(trade_date=NOW.date(), phase="preopen"))
+        await market._publish(Observation(trade_date=NOW.date(), phase="preopen"))
         with patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock:
             for minute, price, amount in ((15, 3629.098, 0), (25, 3630.064, 100)):
                 clock.now.return_value = NOW.replace(hour=9, minute=minute)
@@ -509,7 +516,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 await market.scheduler._accept("index charts", source._index_charts())
                 self.assertGreater(market.revision, revision)
                 self.assertEqual(
-                    market.snapshot.indexes[0].points,
+                    market.series.rows["sh000001"].points,
                     [
                         PricePoint(
                             time="09:31",
@@ -521,7 +528,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                         )
                     ],
                 )
-                self.assertEqual(market.snapshot.turnover.points, [])
+                self.assertNotIn("turnover", market.series.rows)
         self.assertEqual(market.snapshot.phase, "preopen")
 
     async def test_placeholder_rolls_session_before_auction_and_revises_the_first_bar(
@@ -535,7 +542,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         client = Mock()
         client.minutes.today.return_value = {}
         source.pools.tdx = ClientPool(lambda: client)
-        chart = Quote(
+        chart = IndexRead(
             symbol="sh000001",
             name="上证",
             market="沪",
@@ -558,9 +565,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             clock.now.return_value = monday.replace(minute=14)
             await market._publish(source._market_history())
             await market._publish(
-                MarketUpdate(
-                    index_quotes=[chart],
-                    hong_kong=hk,
+                Observation(
+                    quotes=[hk],
+                    charts=[chart],
                     index_funding={"sh000001": IndexFunding(main_net=11)},
                 )
             )
@@ -575,58 +582,65 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(market.snapshot.trade_date, date(2026, 12, 14))
             self.assertEqual(market.snapshot.phase, "closed")
             self.assertEqual(market.snapshot.previous_trade_date, date(2026, 12, 11))
-            self.assertEqual(market.snapshot.turnover.points, [])
-            self.assertEqual(market.snapshot.breadth.points, [])
-            self.assertIsNone(market.snapshot.index_funding)
-            index, other = market.snapshot.indexes
-            self.assertEqual(other, hk)
-            self.assertIsNone(index.price)
-            self.assertIsNone(index.change)
-            self.assertIsNone(index.change_pct)
-            self.assertEqual(index.points, [])
-            self.assertEqual(index.chart_state, "loading")
+            self.assertNotIn("turnover", market.series.rows)
+            self.assertEqual(market.series.breadth, [])
+            self.assertFalse(market.snapshot.index_funding)
+            self.assertEqual(market.snapshot.quotes, {hk.symbol: hk})
+            self.assertNotIn(chart.symbol, market.snapshot.charts)
             clock.now.return_value = monday
             await market._publish(source._market_history())
             self.assertEqual(market.snapshot.phase, "preopen")
             self.assertIsNone(source.session.history.last_minute)
-            self.assertEqual(market.snapshot.turnover.points, [])
-            self.assertEqual(market.snapshot.breadth.points, [])
+            self.assertNotIn("turnover", market.series.rows)
+            self.assertEqual(market.series.breadth, [])
             bars.remove(placeholder)
             for minute in (25, 30):
                 clock.now.return_value = monday.replace(minute=minute)
                 await market._publish(source._market_history())
                 self.assertEqual(market.snapshot.trade_date, date(2026, 12, 14))
                 self.assertNotEqual(market.snapshot.phase, "open")
-            await market._publish(MarketUpdate(trade_date=date(2026, 12, 11)))
+            await market._publish(Observation(trade_date=date(2026, 12, 11)))
             self.assertEqual(market.snapshot.trade_date, date(2026, 12, 14))
             revision = market.revision
-            await market._publish(MarketUpdate(index_charts=[chart]))
-            self.assertEqual(market.snapshot.indexes[0].points, [])
-            self.assertEqual((await market.after(revision))[1].index_charts, [])
+            await market._publish(Observation(charts=[chart]))
+            self.assertNotIn(chart.symbol, market.series.rows)
+            self.assertEqual(market.revision, revision)
             first = monday.replace(minute=31)
             clock.now.return_value = monday.replace(minute=26)
             bars.append(SimpleNamespace(time=first, amount=5, up_count=2, down_count=1))
             await market._publish(source._market_history())
             self.assertEqual(market.snapshot.phase, "preopen")
             self.assertEqual(
-                market.snapshot.turnover.feed.as_of, clock.now.return_value
+                market.snapshot.charts["turnover"].feed.as_of, clock.now.return_value
             )
-            self.assertEqual([p.total for p in market.snapshot.turnover.points], [5])
-            self.assertEqual([p.up for p in market.snapshot.breadth.points], [2])
+            self.assertEqual(
+                [
+                    p.total
+                    for p in cast(TurnoverSeries, market.series.rows["turnover"]).points
+                ],
+                [5],
+            )
+            self.assertEqual([p.up for p in market.series.breadth], [2])
             bars[-1] = SimpleNamespace(time=first, amount=7, up_count=3, down_count=4)
             clock.now.return_value = first
             await market._publish(source._market_history())
             self.assertEqual(market.snapshot.phase, "open")
-            self.assertEqual([p.total for p in market.snapshot.turnover.points], [7])
-            self.assertEqual([p.up for p in market.snapshot.breadth.points], [3])
+            self.assertEqual(
+                [
+                    p.total
+                    for p in cast(TurnoverSeries, market.series.rows["turnover"]).points
+                ],
+                [7],
+            )
+            self.assertEqual([p.up for p in market.series.breadth], [3])
             current = chart.model_copy(
                 update={
                     "chart_feed": Feed(as_of=first),
                     "points": [PricePoint(time="09:31", price=3010)],
                 }
             )
-            await market._publish(MarketUpdate(index_charts=[current]))
-            self.assertEqual(market.snapshot.indexes[0].points, current.points)
+            await market._publish(Observation(charts=[current]))
+            self.assertEqual(market.series.rows["sh000001"].points, current.points)
 
     async def test_index_subscription_spans_open_without_publishing_early(self):
         for opening in (NOW.replace(hour=9, minute=30), NOW.replace(hour=13, minute=0)):
@@ -683,7 +697,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                         source.collectors()["index quotes"],
                     )
             self.assertEqual(service.revision, 2)
-            self.assertEqual(service.snapshot.indexes[0].price, 3103)
+            self.assertEqual(service.snapshot.quotes["sh000001"].price, 3103)
             self.assertEqual(sum("首次变价" in line for line in logs.output), 1)
             self.assertIn("距开盘 1.000 秒", logs.output[-1])
 
@@ -749,31 +763,29 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
     async def test_failure_preserves_chart_for_a_lagging_subscriber(self):
         source = EltdxSource()
         service = MarketService(source, "test")
-        original = service.snapshot
+
         stop = asyncio.Event()
-        chart = Quote(
+        chart = IndexRead(
             symbol="sh000001",
             name="上证",
             market="沪",
             currency="CNY",
             points=[PricePoint(time="10:15", price=3000)],
             chart_state="ready",
-            chart_feed=Feed(status="live", as_of=NOW),
+            chart_feed=Feed(state="live", as_of=NOW),
         )
-        failed = Quote(
+        failed = IndexRead(
             symbol=chart.symbol,
             name=chart.name,
             market=chart.market,
             currency=chart.currency,
             chart_state="failed",
         )
-        updates = iter(
-            [MarketUpdate(index_charts=[chart]), MarketUpdate(index_charts=[failed])]
-        )
+        updates = iter([Observation(charts=[chart]), Observation(charts=[failed])])
 
         def read():
             update = next(updates)
-            if update.index_charts == [failed]:
+            if update.charts == [failed]:
                 stop.set()
             return update
 
@@ -783,10 +795,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 timeout=2,
             )
         revision, replay = await service.after(0)
-        self.assertEqual(revision, 2)
-        self.assertEqual(merge_update(original, replay, ())[0], service.snapshot)
-        self.assertEqual(service.snapshot.indexes[0], chart)
-
-
-if __name__ == "__main__":
-    unittest.main()
+        self.assertEqual(revision, 1)
+        self.assertEqual(replay.get("charts"), service.snapshot.charts)
+        self.assertEqual(service.series.rows[chart.symbol].points, chart.points)

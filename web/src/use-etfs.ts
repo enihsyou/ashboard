@@ -1,12 +1,12 @@
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import type { MarketSnapshot } from './contract'
+import type { MarketView } from './market-sync'
 import type { Notice, Rule } from './alert-engine'
-import { EtfAnnouncements, etfUrl, mergeEtfs, overlay, type EtfData } from './etf'
-import { fetchJson } from './fetch-json'
+import { EtfAnnouncements, overlay, type EtfData } from './etf'
+import { fetchSeries } from './intraday'
 import { tradingMinute, tradingSessions } from './charts/geometry'
 
-export function useEtfs(snapshot: MarketSnapshot | undefined, connected: boolean, rules: Rule[],
+export function useEtfs(snapshot: MarketView | undefined, connected: boolean, rules: Rule[],
   notify: (notices: Notice[]) => void) {
   const [result, setResult] = useState<{ date: string; data: EtfData }>()
   const date = snapshot?.trade_date
@@ -29,9 +29,12 @@ export function useEtfs(snapshot: MarketSnapshot | undefined, connected: boolean
     async function load() {
       const base = currentData()
       const batches = await Promise.all(groups.map(group =>
-        fetchJson<EtfData>(etfUrl(date!, group, base), controller.signal)))
+        fetchSeries(date!, group, { signal: controller.signal, previous: base, source: 'ETF' })))
       if (controller.signal.aborted) return
-      const data = mergeEtfs(base, Object.assign({}, ...batches))
+      const data: EtfData = {}
+      for (const batch of batches) for (const [key, line] of Object.entries(batch)) {
+        if (line.kind === 'etf') data[key] = line
+      }
       setResult({ date: date!, data })
       // A session close or a slow publisher can trail the first fetch after :00.
       if (!connected || retry !== undefined) return

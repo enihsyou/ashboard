@@ -8,10 +8,11 @@ from unittest.mock import patch
 from eltdx import TdxClient
 from fastapi import Response
 
-from ashboard.api import stocks as dashboard
-from ashboard.api.charts import intraday
+from ashboard.api import charts as dashboard
+from ashboard.api.charts import series
 from ashboard.calendar import SHANGHAI
-from ashboard.models import MarketSnapshot, PricePoint
+from ashboard.models import MarketState, PricePoint
+from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 
 
@@ -49,10 +50,13 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch.object(TdxClient, "from_hosts", side_effect=connect))
         self.enterContext(patch.object(dashboard, "source", EltdxSource()))
         self.enterContext(
+            patch.object(dashboard, "market", MarketService(dashboard.source, "test"))
+        )
+        self.enterContext(
             patch.object(
-                dashboard.market,
-                "snapshot",
-                MarketSnapshot(
+                dashboard.market.engine,
+                "state",
+                MarketState(
                     source="test",
                     generated_at=self.stamp,
                     phase="open",
@@ -63,7 +67,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
 
     async def chart(self, symbol):
         response = Response()
-        chart = await intraday(symbol, self.stamp.date(), response)
+        chart = (await series(symbol, self.stamp.date(), response))[symbol]
         points = chart.points
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(
@@ -74,8 +78,10 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_stock_cursor_reuses_cached_points(self):
         day = self.stamp.date()
-        full = await intraday("sh600000", day, Response())
-        delta = await intraday("sh600000", day, Response(), cursor=full.cursor)
+        full = (await series("sh600000", day, Response()))["sh600000"]
+        delta = (await series("sh600000", day, Response(), cursors=full.cursor or ""))[
+            "sh600000"
+        ]
         self.assertEqual(delta.replace_from, 0)
         self.assertEqual(delta.points, full.points)
         self.assertEqual(self.started.qsize(), 1)

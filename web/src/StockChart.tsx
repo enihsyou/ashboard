@@ -1,16 +1,16 @@
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { isEtfSymbol, addWatchStock, type WatchStock } from './stock-catalog'
+import { addWatchStock, type WatchStock } from './stock-catalog'
 import { ConfirmButton } from './ConfirmButton'
 import { readCandles } from './stock-series'
 import { ReviewCandles } from './charts/ReviewCandles'
 import { useResource } from './use-json'
 import './styles/stock-chart.css'
 
-type Stock = { symbol: string; name: string }
+type Stock = WatchStock
 type Target = Stock & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
 const OpenChart = createContext<(target: Target) => void>(() => {})
 
-export function StockName({ symbol, name, className = '', tabIndex, children }: Stock & { tabIndex?: number; className?: string; children?: ReactNode }) {
+export function StockName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: Omit<Stock, 'kind'> & { kind?: Stock['kind']; tabIndex?: number; className?: string; children?: ReactNode }) {
   const open = use(OpenChart)
   return <button type="button" tabIndex={tabIndex} className={`stock-name ${className}`} aria-haspopup="dialog"
     aria-label={`${name} 日 K 线`} onClick={event => {
@@ -18,7 +18,7 @@ export function StockName({ symbol, name, className = '', tabIndex, children }: 
       const rect = anchor.getBoundingClientRect()
       const fromRow = event.detail === 0 && !!anchor.closest('li:focus')
       if (!fromRow) anchor.focus({ preventScroll: true })
-      open({ symbol, name, anchor, fromRow, x: event.detail ? event.clientX : rect.left,
+      open({ symbol, name, kind, anchor, fromRow, x: event.detail ? event.clientX : rect.left,
         y: event.detail ? event.clientY : rect.bottom })
     }}>{children ?? name}</button>
 }
@@ -156,7 +156,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
         </button>
         <button aria-label="关闭日 K 线" onClick={() => close()}>×</button>
       </header>
-      {rows?.length ? <ReviewCandles etf={isEtfSymbol(target.symbol)} candles={rows} expanded={expanded}
+      {rows?.length ? <ReviewCandles etf={target.kind === 'etf'} candles={rows} expanded={expanded}
         selected={selected ?? rows.at(-1)!.date} onSelect={select} />
         : <div role="status">{rows !== undefined ? <>日 K 暂不可用
           <button onClick={retry}>重试</button>

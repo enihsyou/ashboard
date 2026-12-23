@@ -11,8 +11,6 @@ from unittest.mock import patch
 from urllib.error import URLError
 from urllib.request import Request
 
-from pydantic import MISSING
-
 from ashboard import http
 from ashboard.calendar import SHANGHAI
 from ashboard.http import USER_AGENT
@@ -81,8 +79,8 @@ class EastmoneyTests(TestCase):
             patch.object(http, "get_json", return_value=data) as fetch,
             patch.object(source.pools.external, "borrow") as borrow,
         ):
-            quote = source._hong_kong().hong_kong
-        assert quote is not MISSING
+            quote = source._hong_kong().charts[0]
+        assert quote is not None
         self.assertIn("secid=124.HSTECH", fetch.call_args.args[0])
         self.assertEqual(
             (quote.symbol, quote.price, quote.change_pct), ("HZ5017", 102, 2)
@@ -108,8 +106,8 @@ class EastmoneyTests(TestCase):
             ],
         )
         with patch.object(http, "get_json", return_value=data):
-            quote = EltdxSource()._hong_kong().hong_kong
-        assert quote is not MISSING
+            quote = EltdxSource()._hong_kong().charts[0]
+        assert quote is not None
         self.assertEqual([p.time for p in quote.points], ["12:00", "13:00", "16:00"])
         self.assertEqual(quote.price, 102)
         self.assertEqual(quote.change_pct, 2)
@@ -143,7 +141,7 @@ class EastmoneyTests(TestCase):
                     2026, 12, 14, hour, 27, tzinfo=SHANGHAI
                 )
                 quote = read_apac_quote("TWII")
-                self.assertEqual(quote.feed.status, expected)
+                self.assertEqual(quote.feed.state, expected)
                 self.assertEqual(quote.change_pct, 0.01)
 
     def test_bad_responses_do_not_trigger_cooldown(self):
@@ -263,7 +261,7 @@ class MarketFlowTests(TestCase):
         self.assertEqual(flow.source, "东方财富")
         self.assertEqual(flow.feed.scope, "沪深")
         self.assertEqual(flow.feed.as_of, self.now.replace(hour=9, minute=55))
-        self.assertEqual(flow.feed.status, "delayed")
+        self.assertEqual(flow.feed.state, "delayed")
         self.assertEqual([p.time for p in flow.points], ["09:31", "09:55"])
         self.assertEqual(
             flow.current.model_dump(),

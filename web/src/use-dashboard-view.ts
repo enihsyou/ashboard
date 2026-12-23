@@ -1,7 +1,7 @@
 import { marketNow } from './market-time.ts'
 import { useMemo, useState } from 'react'
 import type { Rule } from './alert-engine'
-import type { MarketSnapshot } from './contract'
+import type { MarketView } from './market-sync'
 import type { EtfData, EtfOverlay } from './etf'
 import { canReplay, replayEtfs, replaySnapshot, replayTimes } from './replay'
 import { replayStocks } from './stock-series'
@@ -13,11 +13,11 @@ const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai'
 type Stream = ReturnType<typeof useMarketStream>
 type View =
   | { kind: 'paused'; at: number; stream: Stream; etfs: EtfOverlay }
-  | { kind: 'replay'; source: MarketSnapshot; times: string[]; data: EtfData }
+  | { kind: 'replay'; source: MarketView; times: string[]; data: EtfData }
   | { kind: 'simulation'; snapshot: SimulatedMarket }
 
 // The live stream keeps feeding alerts while the viewer inspects a frozen frame.
-export function useDashboardView(stream: Stream, review: MarketSnapshot | undefined,
+export function useDashboardView(stream: Stream, review: MarketView | undefined,
   rules: Rule[], funds: { data?: EtfData; events: EtfOverlay }) {
   const [view, setView] = useState<View>()
   const [frame, seek] = useState(0)
@@ -49,7 +49,7 @@ export function useDashboardView(stream: Stream, review: MarketSnapshot | undefi
     startSimulation: review || frozen ? undefined : () => simulate(createSimulation(beijingDate.format(marketNow()), live)),
     startReplay: !frozen && playable && canReplay(playable) ? () => {
       seek(0)
-      setView({ kind: 'replay', source: review ?? { ...playable, stock_quotes: replayStocks(playable) },
+      setView({ kind: 'replay', source: review ?? { ...playable, stocks: replayStocks(playable) },
         times: replayTimes(playable), data: review ? {} : funds.data ?? {} })
     } : undefined,
   }

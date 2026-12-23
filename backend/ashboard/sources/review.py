@@ -1,13 +1,12 @@
 import logging
 from collections.abc import Sequence
-from datetime import date, datetime
+from datetime import date, datetime, time
 from typing import cast
 
 from eltdx import TdxClient
 from eltdx.models import TradePage
 from eltdx.models.kline import KlineBar, KlineSeries
 
-from ashboard.cache import CACHE_DIR, SnapshotCache, TurnoverCache
 from ashboard.calendar import (
     CLOSING_AUCTION_GAP,
     LAST_CONTINUOUS_PRINT,
@@ -22,17 +21,25 @@ from ashboard.constants import (
     REVIEW_LOOKBACK,
     REVIEW_SESSIONS,
 )
-from ashboard.history import HISTORY_DIR, Minutes
+from ashboard.history import DaySeriesLog
+from ashboard.incremental import IncrementalEngine
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, SHANGHAI_INDEX, make_quote
+from ashboard.intraday import SeriesStore
 from ashboard.models import (
     MARKET_SCOPE,
-    Breadth,
-    Candle,
+    BreadthCounts,
+    BreadthSeries,
     Feed,
+    FlowValues,
     Funding,
-    MarketSnapshot,
+    FundingSeries,
+    IndexRead,
+    MarketState,
+    Observation,
     PricePoint,
+    PriceSeries,
     Quote,
+    Series,
     Turnover,
 )
 from ashboard.series import merge_minutes
@@ -64,22 +71,6 @@ def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
     ][-REVIEW_DAYS:]
 
 
-def candles() -> list[Candle]:
-    with market_pools.tdx.borrow() as client:
-        series = cast(
-            KlineSeries,
-            client.bars.get(
-                SHANGHAI_INDEX, kind="index", period="day", count=REVIEW_DAYS + 1
-            ),
-        )
-    dates = set(closed_days(series.bars, datetime.now(SHANGHAI)))
-    return [
-        Candle(date=b.time.date(), open=b.open, high=b.high, low=b.low, close=b.close)
-        for b in series.bars
-        if b.time.date() in dates
-    ]
-
-
 def trade_leading(
     client: TdxClient, symbol: str, day: date, points: list[PricePoint]
 ) -> None:
@@ -105,25 +96,15 @@ def trade_leading(
                 point.leading_value = values.get(LAST_CONTINUOUS_PRINT)
 
 
-def enrich_indexes(day: date, quotes: list[Quote]) -> None:
-    # Archived charts may lack momentum. Retain each index's own live observations.
-    cached = SnapshotCache(CACHE_DIR).read_day("eltdx", day)
-    saved = (
-        {
-            quote.symbol: quote.points
-            for quote in cached.indexes
-            if quote.chart_feed
-            and quote.chart_feed.as_of
-            and quote.chart_feed.as_of.date() == day
-        }
-        if cached
-        else {}
-    )
+def enrich_indexes(
+    day: date, quotes: list[IndexRead], saved: dict[str, Series]
+) -> None:
     # Connect lazily so a cached session needs no extra network requests.
     with market_pools.mac.borrow() as mac, market_pools.tdx.borrow() as client:
         for quote in quotes:
             symbol, points = quote.symbol, quote.points
-            previous = saved.get(symbol, [])
+            line = saved.get(symbol)
+            previous = line.points if isinstance(line, PriceSeries) else []
             if previous:
                 # Keep the dated K bars authoritative; only enrich existing minutes.
                 labels = {p.time for p in points}
@@ -150,7 +131,7 @@ def enrich_indexes(day: date, quotes: list[Quote]) -> None:
                 )
 
 
-def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
+def review(day: date, archive: DaySeriesLog) -> tuple[MarketState, SeriesStore] | None:
     symbols = DOMESTIC_INDEXES
     with market_pools.tdx.borrow() as client:
         daily = cast(
@@ -203,8 +184,8 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
             return []
         return rows
 
-    feed = Feed(status="closed")
-    unavailable = Feed(status="unavailable")
+    feed = Feed(state="closed")
+    unavailable = Feed(state="unavailable")
     quotes = []
     for symbol in DOMESTIC_INDEXES:
         rows = session(symbol, day)
@@ -216,7 +197,7 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
         last = closes.get(day, rows[-1].close if rows else None)
         quotes.append(
             make_quote(
-                Quote,
+                IndexRead,
                 INDEXES[symbol],
                 last=last,
                 previous=closes.get(previous) if previous else None,
@@ -232,10 +213,10 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
 
     market_bars = market_session(day)
     daily_turnover = turnover_points(market_bars)
-    turnovers.remember(day, daily_turnover)
+    archive.remember(day, daily_turnover)
     if previous:
-        turnovers.remember(previous, turnover_points(market_session(previous)))
-    feed = Feed(status="closed", scope=MARKET_SCOPE)
+        archive.remember(previous, turnover_points(market_session(previous)))
+    feed = Feed(state="closed", scope=MARKET_SCOPE)
     points = breadth_points(market_bars)
     if len(points) != MAINLAND_MINUTES:
         points = []
@@ -252,36 +233,74 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
         if len(counts) == len(BREADTH_INDEXES)
         else None
     )
-    snapshot = MarketSnapshot(
-        source="eltdx",
-        generated_at=now,
+    saved = archive.read(day)
+    enrich_indexes(day, quotes, saved)
+    saved_breadth = saved.get("breadth")
+    if points and isinstance(saved_breadth, BreadthSeries):
+        points = merge_minutes(saved_breadth.points, points)
+    read = Observation(
         trade_date=day,
         previous_trade_date=previous,
         phase="closed",
-        indexes=quotes,
-        breadth=Breadth(
+        quotes=[Quote(**q.model_dump(include=set(Quote.model_fields))) for q in quotes],
+        charts=quotes,
+        breadth=BreadthCounts(
             feed=feed if points else unavailable,
-            points=points,
-            points_state="ready" if points else "failed",
             up=points[-1].up if points else None,
             down=points[-1].down if points else None,
             flat=flat if points else None,
         ),
+        breadth_points=points,
+        breadth_state="ready" if points else "failed",
         turnover=Turnover(
-            feed=feed if market_bars else unavailable,
-            points=daily_turnover,
+            feed=feed if market_bars else unavailable, points=daily_turnover
         ),
     )
-    Minutes.read(HISTORY_DIR / f"{day}.jsonl").restore(snapshot)
-    if not snapshot.funding.points and (daily_flow := read_daily_market_flow(day, now)):
-        snapshot.funding = Funding(
+    for key, line in saved.items():
+        if (
+            key in INDEXES
+            and key not in DOMESTIC_INDEXES
+            and isinstance(line, PriceSeries)
+            and line.points
+        ):
+            stamp = datetime.combine(
+                day, time.fromisoformat(line.points[-1].time), SHANGHAI
+            )
+            read.charts.append(
+                make_quote(
+                    IndexRead,
+                    INDEXES[key],
+                    last=line.points[-1].price,
+                    previous=line.previous_close,
+                    feed=Feed(state="closed", as_of=stamp),
+                    points=line.points,
+                    chart_state="ready",
+                )
+            )
+    archived = saved.get("funding")
+    flow = archived.points if isinstance(archived, FundingSeries) else []
+    current = (
+        FlowValues(**flow[-1].model_dump())
+        if flow
+        else read_daily_market_flow(day, now)
+    )
+    if current:
+        read.funding = Funding(
             feed=Feed(
-                status="closed",
+                state="closed",
                 scope=MARKET_SCOPE,
-                as_of=datetime.combine(day, MAINLAND.close, SHANGHAI),
+                as_of=datetime.combine(
+                    day,
+                    time.fromisoformat(flow[-1].time) if flow else MAINLAND.close,
+                    SHANGHAI,
+                ),
             ),
             source="东方财富",
-            current=daily_flow,
+            current=current,
+            points=flow,
         )
-    enrich_indexes(day, [q for q in snapshot.indexes if q.symbol in symbols])
-    return snapshot
+    engine = IncrementalEngine(
+        MarketState(source="eltdx", generated_at=now), SeriesStore()
+    )
+    engine.apply(read, now)
+    return engine.state, engine.series

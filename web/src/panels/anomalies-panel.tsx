@@ -7,7 +7,8 @@ import { memo, use, useId, useLayoutEffect, useMemo, useRef, useState, type CSSP
 import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
 import { StockSparkline } from './stock-sparkline'
-import type { Anomalies, Anomaly, MarketSnapshot, StockQuote } from '../contract'
+import type { MarketView } from '../market-sync'
+import type { Anomalies, Anomaly, StockQuote } from '../contract'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
 import { fetchAnomalyPage } from '../stock-series'
@@ -42,11 +43,11 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
   filter: AnomalyFilterProps
   sample?: Anomaly
   onAlerts: (symbol: string) => void
-  quotes?: MarketSnapshot['stock_quotes']
+  quotes?: MarketView['stocks']
   data?: Anomalies
   intradayItems?: Anomaly[]
   tradeDate?: string | null
-  phase?: MarketSnapshot['phase']
+  phase?: MarketView['phase']
   watchlist: WatchStock[]
   anomalyRules: ReadonlyMap<string, Rule>
   onWatchlistChange: (stocks: WatchStock[]) => void
@@ -94,9 +95,9 @@ function visibleAnomaly(list: HTMLOListElement) {
 const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, watchlist, paused, replay }: {
   replay: boolean
   hidden: string[]
-  quotes?: MarketSnapshot['stock_quotes']
+  quotes?: MarketView['stocks']
   data: Pick<Anomalies, 'items' | 'trade_date' | 'history_cursor'>
-  phase?: MarketSnapshot['phase']
+  phase?: MarketView['phase']
   watchlist: WatchStock[]
   paused: boolean
 }) {
@@ -108,7 +109,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   const previousIds = useRef<Set<string | undefined> | undefined>(undefined)
   const loadingPage = useRef(false)
   const [history, setHistory] = useState<(Pick<Anomalies, 'items' | 'history_cursor'> & {
-    quotes?: MarketSnapshot['stock_quotes']
+    quotes?: MarketView['stocks']
     liveItems: Anomalies['items']
   })>()
   const [pageStatus, setPageStatus] = useState<'loading' | 'failed'>()
@@ -243,7 +244,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
             onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
             <time dateTime={item.time}>{item.time}</time>
             <StockName tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
-            {replay ? <div className="anomaly-chart">{!!quote?.points.length &&
+            {replay ? <div className="anomaly-chart">{!!quote?.points?.length &&
               <Sparkline preset="compact" points={quote.points} previousClose={quote.previous_close} label={name + '分时'} session="mainland" />}
             </div> : <StockSparkline className="anomaly-chart" key={data.trade_date + item.symbol} name={name}
               symbol={item.symbol} tradeDate={data.trade_date} live={phase === 'open'} />}

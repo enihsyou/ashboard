@@ -1,32 +1,36 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hongKong } from '../src/index-catalog.ts'
+import { marketMeta } from '../src/market-meta.ts'
 import { isMarketDelayed } from '../src/presentation.ts'
 
 const time = value => Date.parse(`2026-12-${value}+08:00`)
 
-test('午休不计入延迟，前后交易时间合计超过一分钟才提示', () => {
-  const close = time('17T11:30:00')
-  assert.equal(isMarketDelayed(time('17T13:01:00'), close), false)
-  assert.equal(isMarketDelayed(time('17T13:01:00') + 1, close), true)
-  assert.equal(isMarketDelayed(time('17T13:00:31'), close - 30_000), true)
-  assert.equal(isMarketDelayed(time('17T12:30:00'), close - 120_000), false)
+test('行情延迟严格超过后端阈值才提示', () => {
+  const stamp = time('17T10:00:00')
+  const delay = marketMeta.quote_delay_ms
+  assert.equal(delay, 120_000)
+  assert.equal(isMarketDelayed(stamp + delay, stamp), false)
+  assert.equal(isMarketDelayed(stamp + delay + 1, stamp), true)
+  try {
+    marketMeta.quote_delay_ms = 30_000
+    assert.equal(isMarketDelayed(stamp + 30_001, stamp), true)
+  } finally { marketMeta.quote_delay_ms = delay }
 })
 
-test('隔夜和周末不累计，漏掉整个交易日仍提示', () => {
+test('休市时静默，开市后以自然时间判断午休和隔夜报价', () => {
+  const close = time('17T11:30:00')
+  assert.equal(isMarketDelayed(time('17T12:30:00'), close), false)
+  assert.equal(isMarketDelayed(time('17T13:00:01'), close), true)
   const friday = time('18T15:00:00')
   assert.equal(isMarketDelayed(time('19T10:00:00'), friday), false)
-  assert.equal(isMarketDelayed(time('21T09:31:00'), friday), false)
-  assert.equal(isMarketDelayed(time('21T09:31:01'), friday), true)
-  assert.equal(isMarketDelayed(time('22T09:30:00'), friday), true)
+  assert.equal(isMarketDelayed(time('21T09:30:01'), friday), true)
 })
 
-test('海外指数按自身交易时段判断', () => {
-  const { sessions } = hongKong
-  assert.equal(isMarketDelayed(time('17T11:45:00'), time('17T11:43:00'), sessions), true)
-  assert.equal(isMarketDelayed(time('17T13:00:10'), time('17T12:00:00'), sessions), false)
-  // 恒生科技 16:00 收盘，16:00 后不再按盘中延迟告警。
-  assert.equal(isMarketDelayed(time('17T15:59:00'), time('17T15:57:00'), sessions), true)
+test('海外指数使用元数据中的独立时段', () => {
+  const sessions = marketMeta.sessions.HK
+  assert.equal(isMarketDelayed(time('17T11:45:00'), time('17T11:42:59'), sessions), true)
+  assert.equal(isMarketDelayed(time('17T12:10:00'), time('17T12:00:00'), sessions), false)
+  assert.equal(isMarketDelayed(time('17T15:59:00'), time('17T15:56:00'), sessions), true)
   assert.equal(isMarketDelayed(time('17T16:05:00'), time('17T16:00:00'), sessions), false)
 })
 

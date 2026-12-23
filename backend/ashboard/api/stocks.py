@@ -5,29 +5,33 @@ from contextlib import aclosing
 from datetime import date, datetime
 from itertools import islice
 from re import fullmatch
-from typing import Annotated
+from typing import Annotated, Literal
 
 from eltdx.exceptions import EltdxError
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
-from ashboard.api.shared import available, market, require_session, source
-from ashboard.calendar import SHANGHAI, market_schedule
+from ashboard.api.shared import available, market, source, upstream
+from ashboard.calendar import CALENDARS, MAINLAND, SHANGHAI, market_schedule
 from ashboard.constants import (
+    REVIEW_DAYS,
     STOCK_SEARCH_LIMIT,
     STOCK_STREAM_RETRY,
     STOCK_SYMBOLS_MAX_LENGTH,
 )
-from ashboard.instruments import DOMESTIC_INDEXES, QUOTE_SYMBOL
-from ashboard.models import PriceIntraday, Quote, StockCandle
+from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, QUOTE_SYMBOL
+from ashboard.models import Candle, SecurityRef, StockCandle, StockQuote
+from ashboard.sources.eastmoney import read_index_candles
+from ashboard.sources.etf import catalog as etf_catalog
+from ashboard.sources.overseas import secid_for
 
 router = APIRouter(prefix="/api")
 stock_list_lock = asyncio.Lock()
-stock_list: list[dict[str, str]] | None = None
+stock_list: list[SecurityRef] | None = None
 stock_list_date: date | None = None
 
 
-async def stock_catalog() -> list[dict[str, str]]:
+async def stock_catalog() -> list[SecurityRef]:
     global stock_list, stock_list_date
     async with stock_list_lock:
         today = datetime.now(SHANGHAI).date()
@@ -39,20 +43,29 @@ async def stock_catalog() -> list[dict[str, str]]:
         return stock_list
 
 
-@router.get("/stocks")
-async def stocks(
-    q: str | None = None, limit: Annotated[int, Query(ge=1)] = STOCK_SEARCH_LIMIT
-) -> list[dict[str, str]]:
-    rows = await stock_catalog()
+@router.get("/catalog")
+async def catalog(
+    q: str | None = None,
+    kind: Literal["stock", "etf"] | None = None,
+    limit: Annotated[int | None, Query(ge=1)] = None,
+) -> list[SecurityRef]:
+    rows = [] if kind == "etf" else list(await stock_catalog())
+    if kind != "stock":
+        with upstream():
+            names = await asyncio.to_thread(etf_catalog)
+        rows.extend(
+            SecurityRef(symbol=code, name=name, kind="etf")
+            for code, name in names.items()
+        )
     if not q:
-        return rows
+        return rows[:limit]
     query = q.casefold()
     matches = (
         row
         for row in rows
-        if query in row["symbol"].casefold() or query in row["name"].casefold()
+        if query in row.symbol.casefold() or query in row.name.casefold()
     )
-    return list(islice(matches, limit))
+    return list(islice(matches, limit or STOCK_SEARCH_LIMIT))
 
 
 def require_symbol(symbol: str) -> None:
@@ -60,15 +73,30 @@ def require_symbol(symbol: str) -> None:
         raise HTTPException(status_code=404)
 
 
-@router.get("/stocks/{symbol}/candles")
-async def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
-    if symbol not in DOMESTIC_INDEXES:
-        require_symbol(symbol)
-    rows = available(await source.queries.stocks.get(symbol).candles())
+@router.get("/candles/{symbol}")
+async def candles(
+    symbol: str, response: Response, review: bool = False
+) -> list[StockCandle | Candle]:
+    clock = MAINLAND
+    if symbol in INDEXES and symbol not in DOMESTIC_INDEXES:
+        instrument = INDEXES[symbol]
+        clock = CALENDARS[instrument.session_key]
+        rows = available(
+            await asyncio.to_thread(read_index_candles, secid_for(instrument))
+        )
+    else:
+        if symbol not in DOMESTIC_INDEXES:
+            require_symbol(symbol)
+        rows = available(await source.queries.stocks.get(symbol).candles())
+    if review:
+        now = datetime.now(SHANGHAI)
+        rows = [row for row in rows if clock.is_closed_day(row.date, now)][
+            -REVIEW_DAYS:
+        ]
     if not rows:
         raise HTTPException(status_code=404)
     response.headers["Cache-Control"] = "no-store"
-    return rows
+    return list(rows)
 
 
 StockSymbols = Annotated[
@@ -81,7 +109,7 @@ StockSymbols = Annotated[
 
 
 @router.get("/stock-quotes")
-def stock_snapshots(symbols: StockSymbols) -> list[Quote]:
+def stock_snapshots(symbols: StockSymbols) -> list[StockQuote]:
     return source.queries.read_stock_quotes(list(dict.fromkeys(symbols.split(","))))
 
 
@@ -112,19 +140,3 @@ async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent,
                 continue
             active, boundary = market_schedule("stock quotes", datetime.now(SHANGHAI))
         await asyncio.sleep(min(STOCK_STREAM_RETRY, boundary) if active else boundary)
-
-
-async def stock_chart(
-    symbol: str, trade_date: date, response: Response
-) -> PriceIntraday:
-    require_symbol(symbol)
-    require_session(trade_date)
-    points = available(await source.queries.stocks.get(symbol).minutes(trade_date))
-    response.headers["Cache-Control"] = "no-store"
-    quote = market.snapshot.stock_quotes.get(symbol)
-    return PriceIntraday(
-        symbol=symbol,
-        trade_date=trade_date,
-        points=points,
-        previous_close=quote.previous_close if quote else None,
-    )

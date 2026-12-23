@@ -9,19 +9,18 @@ from eltdx.exceptions import EltdxError
 from fastapi import HTTPException
 
 from ashboard.cache import CACHE_DIR
-from ashboard.history import HISTORY_DIR
-from ashboard.instruments import DOMESTIC_INDEXES, HK_INDEX
+from ashboard.history import HISTORY_DIR, DaySeriesLog
 from ashboard.service import MarketService
 from ashboard.sources.clients import market_pools
 from ashboard.sources.eltdx import EltdxSource
 
-source = EltdxSource(cache_dir=CACHE_DIR, pools=market_pools)
+archive = DaySeriesLog(HISTORY_DIR)
+source = EltdxSource(archive=archive, pools=market_pools)
 market = MarketService(
     source,
     "eltdx",
-    (*DOMESTIC_INDEXES, HK_INDEX.symbol),
     cache_dir=CACHE_DIR,
-    history_dir=HISTORY_DIR,
+    archive=archive,
     preconnect=source.preconnect,
     read_limits=source.queries.read_limits,
 )

@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { configModules, parseConfig, resolveConfig, receivedConfig, serializeConfig } from '../src/config-transfer.ts'
 
-const stock = { symbol: 'sh600000', name: '浦发银行', addedAt: '2026-12-11T03:12:15.000Z' }
+const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock', addedAt: '2026-12-11T03:12:15.000Z' }
 const rule = { id: '1', kind: 'rise', symbol: stock.symbol, threshold: 2, minutes: 5, enabled: true }
 
 test('configuration round-trips in readable JSON, including stock order and alert targets', async t => {
   const config = {
     theme: 'system', layout: 'tv',
-    watchlist: [stock, { symbol: 'sz000001', name: '平安银行' }, { symbol: 'sh510300', name: '沪深300ETF' }],
+    watchlist: [stock, { symbol: 'sz000001', name: '平安银行', kind: 'stock' }, { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }],
     hiddenAnomalies: ['主力买入', '其他异动'],
     rules: [
       { ...rule, id: 'breadth', symbol: 'down', kind: 'newLow', threshold: 0, minutes: 1 },
@@ -39,9 +39,9 @@ test('configuration round-trips in readable JSON, including stock order and aler
     { kind: 'anomaly', symbol: 'sz000001', enabled: false },
   ])
   const parsed = parseConfig(text)
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs'
-    ? { sh510300: '沪深300ETF' }
-    : [stock, { symbol: 'sz000001', name: '平安银行' }]))
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/catalog?kind=etf'
+    ? [{ symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }]
+    : [stock, { symbol: 'sz000001', name: '平安银行', kind: 'stock' }]))
   const restored = await resolveConfig(parsed)
   assert.equal(restored.rules[6].symbol, 'funding')
   assert.equal(serializeConfig(restored), text)
@@ -59,14 +59,14 @@ test('independent price thresholds get unique local IDs and internal fields stay
 test('imports resolve detached alerts and ETF names from current catalogs', async t => {
   const symbol = 'sh510300'
   const name = '沪深300ETF华泰柏瑞'
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? { [symbol]: name } : [stock]))
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/catalog?kind=etf' ? [{ symbol, name, kind: 'etf' }] : [stock]))
   const text = JSON.stringify({ version: 2, watchlist: [symbol], rules: [
     { kind: 'rise', symbol: stock.symbol, threshold: 2, minutes: 5 },
     { kind: 'above', symbol, threshold: 4 },
     { kind: 'etf', symbol, minutes: 5, multiplier: 2, threshold: 1 },
   ] })
   const config = await resolveConfig(receivedConfig(text, configModules))
-  assert.deepEqual(config.watchlist, [{ symbol, name }])
+  assert.deepEqual(config.watchlist, [{ symbol, name, kind: 'etf' }])
   assert.equal(config.rules[0].stockName, stock.name)
   assert.equal(config.rules[1].etfName, name)
   assert.equal(config.rules[2].name, name)
@@ -157,7 +157,7 @@ test('resolveConfig fails loudly when catalogs fail to load or lack an imported 
   let dayOffset = 0
   t.mock.method(Date, 'now', () => baseDay + dayOffset * 86_400_000)
 
-  // /api/stocks failure rejects instead of falling back to bare 6-digit codes.
+  // /api/catalog?kind=stock failure rejects instead of falling back to bare 6-digit codes.
   dayOffset++
   t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
   await assert.rejects(
@@ -165,9 +165,9 @@ test('resolveConfig fails loudly when catalogs fail to load or lack an imported 
     /无法加载股票名录/,
   )
 
-  // /api/etfs failure rejects instead of falling back to bare 6-digit codes.
+  // /api/catalog?kind=etf failure rejects instead of falling back to bare 6-digit codes.
   dayOffset++
-  t.mock.method(globalThis, 'fetch', async url => url === '/api/etfs'
+  t.mock.method(globalThis, 'fetch', async url => url === '/api/catalog?kind=etf'
     ? new Response(null, { status: 503 })
     : Response.json([stock]))
   await assert.rejects(
@@ -184,7 +184,7 @@ test('resolveConfig fails loudly when catalogs fail to load or lack an imported 
 
   // Missing stock or ETF in loaded catalogs rejects explicitly.
   dayOffset++
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? {} : [stock]))
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/catalog?kind=etf' ? [] : [stock]))
   await assert.rejects(
     resolveConfig(parseConfig(JSON.stringify({ version: 2, watchlist: ['sz000001'] }))),
     /未找到股票 sz000001/,

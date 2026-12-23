@@ -1,3 +1,4 @@
+import { priceDecimals } from '../stock-catalog'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultStockIndicators, preferences } from '../preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
@@ -20,7 +21,7 @@ type Props = { etf?: boolean } & ({
 })
 
 export function ReviewCandles({ etf, candles: history, selected, onSelect, expanded }: Props) {
-  const formatPrice = etf ? (value: number | null | undefined) => value?.toFixed(3) ?? '—' : defaultPrice
+  const formatPrice = etf ? (value: number | null | undefined) => value?.toFixed(priceDecimals('etf')) ?? '—' : defaultPrice
   const stock = expanded !== undefined
   const [{ ma, bbi }, setIndicators] = useState(() =>
     stock ? preferences.stockIndicators.read() : defaultStockIndicators,

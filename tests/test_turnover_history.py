@@ -12,6 +12,7 @@ from eltdx import TdxClient
 from eltdx.models.kline import KlineBar
 
 from ashboard.calendar import minute_bar_count
+from ashboard.history import DaySeriesLog
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars, normalized_bars
 from ashboard.sources.totals import MARKET_INDEXES
@@ -49,7 +50,7 @@ class BarsClient:
         return SimpleNamespace(bars=self.rows[-count:])
 
 
-class TurnoverCacheTests(unittest.TestCase):
+class TurnoverHistoryTests(unittest.TestCase):
     def test_duplicate_lunch_close_is_revised_once_before_aggregation(self):
         end = datetime(2026, 12, 14, 11, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
         bars = [
@@ -90,7 +91,7 @@ class TurnoverCacheTests(unittest.TestCase):
             ]
         )
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        source = EltdxSource(cache_dir=directory)
+        source = EltdxSource(archive=DaySeriesLog(directory))
         with patch.object(TdxClient, "from_hosts", return_value=client):
             points = source.queries.read_turnover(earlier)
         assert points is not None
@@ -99,9 +100,9 @@ class TurnoverCacheTests(unittest.TestCase):
         self.assertEqual(
             [(p.time, p.total) for p in points[:2]], [("09:31", 12), ("09:32", 24)]
         )
-        self.assertIs(source.queries.read_turnover(earlier), points)
+        self.assertEqual(source.queries.read_turnover(earlier), points)
         self.assertEqual(client.calls, [(list(MARKET_INDEXES), 500)])
-        restarted = EltdxSource(cache_dir=directory)
+        restarted = EltdxSource(archive=DaySeriesLog(directory))
         with patch.object(TdxClient, "from_hosts", side_effect=AssertionError):
             self.assertEqual(restarted.queries.read_turnover(earlier), points)
 
@@ -114,7 +115,7 @@ class TurnoverCacheTests(unittest.TestCase):
             self.assertIsNone(
                 source.queries.read_turnover(stamp.date() - timedelta(days=1))
             )
-        self.assertIsNone(source.queries.turnovers.load(stamp.date()))
+        self.assertIsNone(source.queries.archive.turnover(stamp.date()))
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
         now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)

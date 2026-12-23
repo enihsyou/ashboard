@@ -1,102 +1,88 @@
 import unittest
+from datetime import date
 from unittest.mock import patch
 
-from pydantic import ValidationError
-
+from ashboard.app import events
+from ashboard.incremental import patch_adapter
 from ashboard.models import (
+    Anomaly,
     BreadthCounts,
     BreadthPoint,
     IndexFunding,
-    MarketUpdate,
-    PricePoint,
+    Observation,
     Quote,
 )
 from ashboard.scheduler import _CollectionSchedule
 from ashboard.service import MarketService
-from ashboard.snapshot import merge_update
 from ashboard.sources.eltdx import EltdxSource
 
 
 class IncrementTests(unittest.IsolatedAsyncioTestCase):
-    def test_nullable_sections_accept_explicit_null(self):
-        for field in MarketUpdate.model_fields:
-            if field not in {"index_funding", "previous_trade_date"}:
-                with self.subTest(field=field), self.assertRaises(ValidationError):
-                    MarketUpdate.model_validate({field: None})
-        clear = MarketUpdate(index_funding=None, previous_trade_date=None)
-        self.assertEqual(
-            clear.model_dump(include=clear.model_fields_set),
-            {"index_funding": None, "previous_trade_date": None},
-        )
-
-    async def test_replay_filters_failures_per_symbol_and_revision(self):
-        order = ("B", "A")
-        service = MarketService(EltdxSource(), "test", order)
-        original = service.snapshot
-        a = Quote(symbol="A", name="A", market="沪", currency="CNY", price=1)
-        b = Quote(symbol="B", name="B", market="沪", currency="CNY", price=2)
-        chart = Quote(
-            symbol="A",
-            name="A",
-            market="沪",
-            currency="CNY",
-            chart_state="ready",
-            points=[PricePoint(time="10:00", price=1)],
-        )
-        await service._publish(MarketUpdate(index_quotes=[a, b], index_charts=[chart]))
-        first = service.snapshot
-        failed_a = Quote(
-            symbol="A", name="A", market="沪", currency="CNY", chart_state="failed"
-        )
-        failed_b = Quote(
-            symbol="B", name="B", market="沪", currency="CNY", chart_state="failed"
-        )
-        await service._publish(MarketUpdate(index_charts=[failed_a, failed_b]))
-        latest = a.model_copy(update={"price": 3})
-        await service._publish(MarketUpdate(index_quotes=[latest]))
-
-        revision, slow = await service.after(0)
-        self.assertEqual(revision, 3)
-        self.assertEqual(slow.index_charts, [chart, failed_b])
-        self.assertEqual(slow.index_quotes, [latest, b])
-        self.assertEqual(merge_update(original, slow, order)[0], service.snapshot)
-        _, recent = await service.after(1)
-        self.assertEqual(recent.index_charts, [failed_b])
-        self.assertEqual(recent.index_quotes, [latest])
-        self.assertEqual(merge_update(first, recent, order)[0], service.snapshot)
-        self.assertEqual([q.symbol for q in service.snapshot.indexes], list(order))
-        self.assertEqual(first.indexes[1].price, 1)
-        _, last = await service.after(2)
-        self.assertEqual(last.model_fields_set, {"generated_at", "index_quotes"})
-
-    async def test_independent_breadth_sections_and_explicit_clears(self):
+    async def test_symbol_only_patch_and_slow_subscriber(self):
         service = MarketService(EltdxSource(), "test")
-        original = service.snapshot
+        a = Quote(
+            symbol="sh000001", name="上证指数", market="沪", currency="CNY", price=3000
+        )
+        b = a.model_copy(update={"symbol": "sz399001"})
         await service._publish(
-            MarketUpdate(
-                breadth_points=[BreadthPoint(time="10:00", up=10, down=20)],
-                breadth_points_state="ready",
-                index_funding={"sh000001": IndexFunding(main_net=15)},
+            Observation(quotes=[a, b], trade_date=date(2026, 12, 14))
+        )
+        await service._publish(
+            Observation(
+                breadth=BreadthCounts(up=12),
+                phase="open",
+                breadth_points=[BreadthPoint(time="09:31", up=10, down=3)],
             )
         )
-        first = service.snapshot
-        await service._publish(
-            MarketUpdate(
-                breadth_counts=BreadthCounts(up=12),
-                breadth_points=[],
-                index_funding=None,
-            )
-        )
-        _, recent = await service.after(1)
-        self.assertIn("index_funding", recent.model_fields_set)
-        self.assertIsNone(recent.index_funding)
-        self.assertNotIn("breadth_points_state", recent.model_fields_set)
-        self.assertEqual(recent.breadth_points, [])
-        self.assertEqual(merge_update(first, recent, ())[0], service.snapshot)
+        revised = a.model_copy(update={"price": 3001})
+        await service._publish(Observation(quotes=[revised, b]))
+        revision, latest = await service.after(2)
+        self.assertEqual(set(latest), {"generated_at", "quotes"})
+        self.assertEqual(latest.get("quotes"), {a.symbol: revised})
+        self.assertLess(len(patch_adapter.dump_json(latest)), 300)
         _, slow = await service.after(0)
-        self.assertEqual(merge_update(original, slow, ())[0], service.snapshot)
-        self.assertEqual(service.snapshot.breadth.points_state, "ready")
-        self.assertEqual(service.snapshot.breadth.up, 12)
+        self.assertEqual(slow.get("quotes"), {a.symbol: revised, b.symbol: b})
+        self.assertEqual(slow.get("breadth"), service.snapshot.breadth)
+        self.assertEqual(slow.get("charts"), service.snapshot.charts)
+        self.assertEqual(slow.get("phase"), "open")
+        await service._publish(Observation(quotes=[revised]))
+        self.assertEqual(service.revision, revision)
+        await service._publish(
+            Observation(index_funding={a.symbol: IndexFunding(main_net=5)})
+        )
+        await service._publish(Observation(index_funding={}))
+        self.assertEqual(
+            service.engine.since(revision).get("index_funding"), {a.symbol: None}
+        )
+
+    async def test_alerts_survive_slow_stream_but_never_enter_state(self):
+        service = MarketService(EltdxSource(), "test")
+        stream = events()
+        with patch("ashboard.app.market", service):
+            await anext(stream)
+            await anext(stream)
+            alert = Anomaly(
+                id="one",
+                symbol="sh600000",
+                name="浦发",
+                kind="stock",
+                direction="up",
+                label="拉升",
+                time="10:01:01",
+            )
+            await service._publish(Observation(alerts=[alert], phase="open"))
+            await service._publish(
+                Observation(alerts=[alert.model_copy(update={"id": "two"})])
+            )
+            change = await anext(stream)
+            self.assertEqual(change.event, "update")
+            self.assertNotIn("浦发", change.raw_data or "")
+            message = await anext(stream)
+            self.assertEqual(message.event, "alerts")
+            self.assertEqual([item.id for item in message.data], ["one", "two"])
+            self.assertNotIn("浦发", service.snapshot.model_dump_json())
+            await stream.aclose()
+            self.assertFalse(service.alerts)
 
 
 class CollectionScheduleTests(unittest.TestCase):

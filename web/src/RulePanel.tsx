@@ -1,7 +1,7 @@
 import { Switch } from './Switch'
 import { BreakoutEditor } from './BreakoutEditor'
 import { marketTargets } from './alert-batch'
-import type { MarketSnapshot, Quote } from './contract'
+import type { MarketView, PlottedQuote as Quote } from './market-sync'
 import { useRef, useState } from 'react'
 import type { Rule, previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
@@ -12,7 +12,7 @@ import {
 
 type Source = {
   fundingTime?: string | null
-  breadth?: MarketSnapshot['breadth']
+  breadth?: MarketView['breadth']
   date?: string | null
   etfName?: string
   symbol: string

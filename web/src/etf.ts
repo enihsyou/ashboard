@@ -1,7 +1,7 @@
 import type { EtfRule, Notice, Rule } from './alert-engine'
 import { stockSuggestions, type WatchStock } from './stock-catalog.ts'
-import type { EtfDay } from './contract'
-import { beijingTime } from './charts/geometry.ts'
+import type { EtfSeries } from './contract'
+import { barTime, tradingSessions } from './charts/geometry.ts'
 
 export const presets: Record<string, Pick<EtfRule, 'name' | 'minutes' | 'multiplier' | 'threshold'>> = {
   sh510300: { name: '沪深300ETF华泰柏瑞', minutes: 3, multiplier: 5, threshold: 1.5 },
@@ -22,9 +22,12 @@ export function etfRule(symbol: string, name: string): EtfRule {
   return { id: 'etf-' + symbol, kind: 'etf', symbol, name, minutes, multiplier, threshold }
 }
 
-export function etfCatalog(catalog?: Record<string, string> | null) {
-  return Object.entries({ ...catalog, ...presets }).map(([symbol, item]) =>
-    ({ symbol, name: typeof item === 'string' ? item : item.name }))
+export function etfCatalog(catalog?: WatchStock[] | null) {
+  const funds = new Map(catalog?.map(row => [row.symbol, row]))
+  for (const [symbol, { name }] of Object.entries(presets)) {
+    if (!funds.has(symbol)) funds.set(symbol, { symbol, name, kind: 'etf' })
+  }
+  return [...funds.values()]
 }
 
 export function etfSuggestions(rows: WatchStock[], configured: EtfRule[], query: string) {
@@ -39,31 +42,13 @@ export function addPresets(rules: Rule[]) {
   return [...rules, ...missing.map(([symbol, { name }]) => etfRule(symbol, name))]
 }
 
-export type EtfData = Record<string, EtfDay>
-
-export function etfUrl(date: string, codes: string[], base: EtfData) {
-  const cursors = codes.map(code => base[code]?.cursor)
-  return '/api/etfs/' + date + '?symbols=' + codes.join(',') +
-    (cursors.some(Boolean) ? '&cursors=' + cursors.join(',') : '')
-}
-
-export function mergeEtfs(base: EtfData, batch: EtfData): EtfData {
-  for (const [code, day] of Object.entries(batch)) {
-    const offset = day.replace_from
-    if (offset == null) continue
-    const previous = base[code]
-    if (!previous?.cursor || offset !== Math.max(0, previous.points.length - 1)) throw new Error('Missing ETF baseline')
-    batch[code] = { ...day, replace_from: null, means: previous.means,
-      points: previous.points.slice(0, offset).concat(day.points) }
-  }
-  return batch
-}
+export type EtfData = Record<string, EtfSeries>
 
 type Window = { minutes: number; time: string; index: number; amount: number; minimum: number; threshold: number; ratio: number | null; hit: boolean }
 type Episode = { start: Window; end: Window }
-export type EtfHit = { episode: Episode; point: Window; rule: EtfRule; data: EtfDay }
-export type EtfBand = { start: number; end: number; count: number }
-export const etfTime = (index: number) => beijingTime(index + (index < 120 ? 571 : 661))
+export type EtfHit = { episode: Episode; point: Window; rule: EtfRule; data: EtfSeries }
+type EtfBand = { start: number; end: number; count: number }
+export const etfTime = (index: number) => barTime(index + 1)
 
 export function formatEtfLots(lots: number) {
   if (lots < 1e4) return lots.toFixed(0) + ' 手'
@@ -76,7 +61,7 @@ export function ratioLabel(point: Window) {
   return point.ratio === null ? '同期均额为零' : '同期 ' + point.ratio.toFixed(1) + ' 倍'
 }
 
-export function signal(rule: EtfRule, data: EtfDay) {
+export function signal(rule: EtfRule, data: EtfSeries) {
   const windows: Window[] = []
   const episodes: Episode[] = []
   let active: Episode | undefined
@@ -130,14 +115,15 @@ export function overlay(rules: EtfRule[], data: EtfData) {
     }
   }
   const bands: EtfBand[] = []
-  for (let i = 0; i < 240 && hits.size; i++) {
+  const { morningMinutes, duration } = tradingSessions.mainland
+  for (let i = 0; i < duration && hits.size; i++) {
     const count = hits.get(etfTime(i))?.length
     if (!count) continue
     const last = bands.at(-1)
     // Minute-end labels are centred in their inspection cells.
     const start = i + .5
-    const end = Math.min(i < 120 ? 120 : 240, i + 1.5)
-    if (last && last.end === start && last.count === count && i !== 120) last.end = end
+    const end = Math.min(i < morningMinutes ? morningMinutes : duration, i + 1.5)
+    if (last && last.end === start && last.count === count && i !== morningMinutes) last.end = end
     else bands.push({ start, end, count })
   }
   return { hits, bands }

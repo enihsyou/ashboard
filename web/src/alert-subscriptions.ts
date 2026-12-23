@@ -1,10 +1,10 @@
 import { isBreadthTarget, isMarketIndicator } from './breakout.ts'
 import { needsHistory, type Rule } from './alert-engine.ts'
-import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
+import type { WatchStock } from './stock-catalog.ts'
 
 export function rulesAfterRemoval(rules: Rule[], target: WatchStock, deleteRules: boolean) {
   if (deleteRules) return rules.filter(rule => rule.symbol !== target.symbol)
-  if (isEtfSymbol(target.symbol)) return rules
+  if (target.kind === 'etf') return rules
   // Keep the name with detached rules so alerts and their editor survive a reload.
   return rules.map(rule => rule.symbol === target.symbol ? { ...rule, stockName: target.name } : rule)
 }

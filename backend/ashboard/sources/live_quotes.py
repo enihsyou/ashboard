@@ -6,7 +6,7 @@ from eltdx.models.quote import QuoteRefreshRecord
 
 from ashboard.constants import STREAM_STOP_CHECK, SUBSCRIPTION_BATCH
 from ashboard.instruments import Instrument, make_quote
-from ashboard.models import Feed, Quote
+from ashboard.models import Feed, Quote, StockQuote
 from ashboard.sources.clients import tdx_client
 
 
@@ -64,7 +64,7 @@ def quote_from_refresh(
     row: QuoteRefreshRecord, instrument: Instrument, feed: Feed
 ) -> Quote:
     return make_quote(
-        Quote,
+        Quote if instrument.kind == "index" else StockQuote,
         instrument,
         last=row.last_price,
         previous=row.last_close_price,

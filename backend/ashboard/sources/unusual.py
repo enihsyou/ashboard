@@ -275,7 +275,7 @@ class EventWindow:
 
     def read(
         self, client: MacClient, session: date, now: datetime, *, closed: bool
-    ) -> Anomalies:
+    ) -> tuple[Anomalies, list[Anomaly]]:
         if session != self.session:
             self.session = session
             self.markets.clear()
@@ -311,14 +311,14 @@ class EventWindow:
         page = merge_pages(session, pages)
         # Keep pagination and quote lookups bounded even during a burst of new alerts.
         visible = {item.id for item in page.items}
-        page.alert_overflow = sorted(
+        alerts = sorted(
             (item for item in fresh if item.id not in visible),
             key=lambda item: item.time,
             reverse=True,
         )
         page.feed = Feed(
-            status=status,
+            state=status,
             scope=scopes or None,
             as_of=latest_event_time(page, session, now.tzinfo),
         )
-        return page
+        return page, alerts

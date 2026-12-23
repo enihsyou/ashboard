@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { finishStockSession, stockSeries, loadQuotes, subscribeQuotes, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
+import { receiveSeriesRevision, finishStockSession, stockSeries, loadQuotes, subscribeQuotes, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
 const chart = { kind: 'price', symbol, trade_date: day, cursor: 'first', points: [{ time: '10:00', price: 10 }] }
-const quote = (time, price) => ({ symbol, price, previous_close: 9, feed: { as_of: day + 'T' + time + '+08:00' } })
+const quote = (time, price) => ({ symbol, kind: 'stock', price, previous_close: 9, feed: { as_of: day + 'T' + time + '+08:00' } })
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
 function setup(t, responses) {
@@ -18,7 +18,7 @@ function setup(t, responses) {
   t.mock.method(globalThis, 'fetch', async url => {
     urls.push(url)
     const response = responses.shift()
-    return response ? Response.json(response) : new Response(null, { status: 503 })
+    return response ? Response.json(url.startsWith('/api/series?') ? { [response.symbol]: response } : response) : new Response(null, { status: 503 })
   })
   return { series: stockSeries(day, symbol), urls }
 }
@@ -83,7 +83,7 @@ test('minute transitions coalesce, keep provisional prices on failure and correc
   await flush()
   assert.equal(urls.length, 3)
   assert.equal(urls[1], urls[2])
-  assert.match(urls[2], /cursor=first$/)
+  assert.match(urls[2], /cursors=first$/)
   assert.deepEqual(series.view.points.map(p => p.price), [10.1, 10.3, 11])
   assert.equal(series.view.points[1].high, 10.5)
   assert.deepEqual((await series.read()).map(p => p.price), [10.1, 10.3])
@@ -194,7 +194,7 @@ test('a visible ranking without chart metadata shares a dated request and keeps 
   assert.equal(views.at(-1).quote.price, 12)
   assert.deepEqual(views.at(-1).points.map(p => p.price), [10, 12])
   assert.deepEqual(await series.read(), chart.points)
-  assert.deepEqual(urls, [`/api/intraday/${symbol}?date=${day}`])
+  assert.deepEqual(urls, [`/api/series?date=${day}&symbols=${symbol}`])
   series.receive({ ...quote('10:00:05', 13), points: [], amount: 600, turnover_pct: 3 })
   assert.equal(series.liveQuote.price, 12)
   assert.equal(series.receive(quote('10:00:04', 12.5), true), true)
@@ -209,10 +209,10 @@ test('a visible ranking without chart metadata shares a dated request and keeps 
 })
 
 test('public and paged quotes share display data without creating alert ticks or changing the session', async t => {
-  const snapshot = { trade_date: day, stock_quotes: { [symbol]: quote('10:00:01', 10) } }
+  const snapshot = { trade_date: day, stocks: { [symbol]: quote('10:00:01', 10) } }
   const page = { trade_date: day, stock_quotes: { [symbol]: quote('10:00:02', 11) } }
   const { series } = setup(t, [page, chart, page])
-  receiveStockQuotes(day, snapshot.stock_quotes)
+  receiveStockQuotes(day, snapshot.stocks)
   assert.equal(series.view.quote.price, 10)
   await fetchAnomalyPage(day, '1,2')
   assert.equal(series.view.quote.price, 11)
@@ -272,7 +272,7 @@ test('session end corrects the last bar once after live subscriptions detach', a
   }
   passive()
   assert.equal(urls.length, 3)
-  assert.ok(urls.slice(1).every(url => url.endsWith('cursor=first')))
+  assert.ok(urls.slice(1).every(url => url.endsWith('cursors=first')))
 })
 
 test('a first quote after a gap backfills missing bars without waiting for another tick', async t => {
@@ -295,7 +295,7 @@ test('daily chart and closed history share a request, only the chart refreshes t
   const [rows, history] = await Promise.all([series.readCandles(), series.closedCandles()])
   assert.deepEqual(history, [previous])
   assert.equal(await stockSeries(day, symbol).readCandles(), rows)
-  assert.deepEqual(urls, ['/api/stocks/sh600000/candles'])
+  assert.deepEqual(urls, ['/api/candles/sh600000'])
   t.mock.timers.tick(30000)
   assert.deepEqual(await series.closedCandles(), [previous])
   assert.equal(urls.length, 1)
@@ -310,5 +310,23 @@ test('daily reads retry after failure and keep ETF and trading sessions separate
   await stockSeries(day, 'sh510300').readCandles()
   assert.deepEqual(await stockSeries('2026-12-17', symbol).closedCandles(), [{ date: day }])
   assert.equal(urls.length, 4)
-  assert.equal(urls[2], '/api/stocks/sh510300/candles')
+  assert.equal(urls[2], '/api/candles/sh510300')
+})
+
+test('on-demand chart revisions wake only active subscriptions without echoing the originating fetch', async t => {
+  const { series, urls } = setup(t, [chart, { ...chart, points: [{ time: '10:00', price: 11 }] }])
+  const stop = series.subscribe('live', () => {})
+  receiveSeriesRevision(day, symbol)
+  await flush()
+  t.mock.timers.tick(6000)
+  assert.equal(urls.length, 1)
+  receiveSeriesRevision(day, symbol)
+  t.mock.timers.tick(0)
+  await flush()
+  assert.equal(series.officialPoints[0].price, 11)
+  stop()
+  t.mock.timers.tick(6000)
+  receiveSeriesRevision(day, symbol)
+  t.mock.timers.tick(0)
+  assert.equal(urls.length, 2)
 })

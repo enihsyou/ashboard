@@ -106,13 +106,13 @@ class UnusualTests(unittest.TestCase):
             rows.append(
                 UnusualItem(4, 1, "600004", "新股", time(9, 31), "拉升", "", 0x1D)
             )
-            page = window.read(client, now.date(), now, closed=False)
+            page, _ = window.read(client, now.date(), now, closed=False)
         self.assertEqual(
             [item.symbol for item in page.items],
             ["sh600004", "sh600003", "sh600002", "sh600001"],
         )
         self.assertEqual(page.feed.scope, "沪深")
-        self.assertEqual(page.feed.status, "live")
+        self.assertEqual(page.feed.state, "live")
         self.assertEqual(page.feed.as_of, now.replace(hour=9, minute=31))
 
     def test_initial_window_reuses_last_block_and_only_fetches_older_rows(self):
@@ -135,7 +135,7 @@ class UnusualTests(unittest.TestCase):
                 with self.subTest(size=size):
                     rows = rows[:size]
                     requests.clear()
-                    page = EventWindow().read(
+                    page, _ = EventWindow().read(
                         Mock(spec=MacClient), now.date(), now, closed=False
                     )
                     self.assertEqual(len(page.items), 24)
@@ -159,16 +159,14 @@ class UnusualTests(unittest.TestCase):
         window = EventWindow()
         client = Mock(spec=MacClient)
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
-            baseline = window.read(client, now.date(), now, closed=False)
-            self.assertFalse(baseline.alert_overflow)
+            _, baseline = window.read(client, now.date(), now, closed=False)
+            self.assertFalse(baseline)
             end = 55
-            burst = window.read(client, now.date(), now, closed=False)
+            burst, alerts = window.read(client, now.date(), now, closed=False)
             self.assertEqual(len(burst.items), 24)
             self.assertEqual(burst.history_cursor, "0,31")
             self.assertEqual(
-                [item.time for item in burst.alert_overflow],
+                [item.time for item in alerts],
                 [row.time.isoformat() for row in reversed(rows[25:31])],
             )
-            self.assertFalse(
-                window.read(client, now.date(), now, closed=False).alert_overflow
-            )
+            self.assertFalse(window.read(client, now.date(), now, closed=False)[1])

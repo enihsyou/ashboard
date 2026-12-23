@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { hongKong, mainlandIndexes, swapMainIndex } from '../src/index-catalog.ts'
+import { overseasIndexes, mainlandIndexes, swapMainIndex } from '../src/index-catalog.ts'
 
 test('each mainland tile swaps with the current main index and can swap back', () => {
   const [sh, sz, cyb, star] = mainlandIndexes
@@ -17,5 +17,5 @@ test('each mainland tile swaps with the current main index and can swap back', (
 })
 
 test('Hang Seng Tech sessions align with 09:30-12:00 and 13:00-16:00', () => {
-  assert.deepEqual(hongKong.sessions, [[570, 720], [780, 960]])
+  assert.deepEqual(overseasIndexes.find(index => index.session_key === 'HK').sessions, [[570, 720], [780, 960]])
 })

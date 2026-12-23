@@ -2,7 +2,7 @@ import { ignoreKey } from '../keyboard-nav'
 import { memo, use, useEffect, useMemo, useState, type Touch } from 'react'
 import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
-import type { MarketSnapshot, Quote } from '../contract'
+import type { MarketView, PlottedQuote as Quote } from '../market-sync'
 import { overseasIndexes } from '../index-catalog'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
@@ -21,14 +21,14 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
   switching: boolean
 }) {
   const { name } = market
-  const [chartReadyOnSwitch] = useState(() => switching && !!quote)
+  const [chartReadyOnSwitch] = useState(() => switching && !!quote?.points.length)
   const timeAxis = quote ? {
-    sessions: 'sessions' in market ? market.sessions : quote.sessions,
+    sessions: market.sessions,
     minutes: timePositions(quote.points),
   } : undefined
   const asOf = quote?.feed.as_of
   const timestamp = asOf ? `${beijingDate.format(new Date(asOf))} ${formatMarketTime(asOf)} 北京时间` : ''
-  const headingDetails = [name, timestamp, quote?.feed.status === 'delayed' ? copy.status.delayed : ''].filter(Boolean)
+  const headingDetails = [name, timestamp, quote?.feed.state === 'delayed' ? copy.status.delayed : ''].filter(Boolean)
 
   return (
     <div className="carousel-slide">
@@ -46,9 +46,9 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
   )
 })
 
-export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSnapshot; reviewing?: boolean }) {
+export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketView; reviewing?: boolean }) {
   const markets = useMemo(() => reviewing
-    ? overseasIndexes.filter(m => snapshot?.[m.source].some(q => q.symbol === m.symbol))
+    ? overseasIndexes.filter(m => snapshot?.quotes[m.symbol])
     : overseasIndexes, [reviewing, snapshot])
   const paused = use(DashboardPausedAt) !== undefined
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
@@ -125,7 +125,7 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketSna
     >
       <div className="carousel-viewport" data-direction={selection?.direction}>
         <MarketSlide key={current.symbol} market={current}
-          quote={snapshot?.[current.source].find(item => item.symbol === current.symbol)} switching={!!selection} />
+          quote={snapshot?.quotes[current.symbol]} switching={!!selection} />
       </div>
       <div className="carousel-segments" role="group" aria-label="切换海外市场">
         {markets.map((item, index) => (

@@ -1,11 +1,12 @@
+import type { SecurityRef } from './contract'
 import { marketNow } from './market-time.ts'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
 import { fetchJson } from './fetch-json.ts'
 
-export type WatchStock = { symbol: string; name: string }
+export type WatchStock = SecurityRef
 
-export function isEtfSymbol(symbol: string) {
-  return /^(?:sh5[123568]\d{4}|sz15[89]\d{3})$/.test(symbol)
+export function priceDecimals(kind: SecurityRef['kind'] | 'index') {
+  return kind === 'etf' ? 3 : 2
 }
 
 export function watchCategory(query: string) {
@@ -14,17 +15,17 @@ export function watchCategory(query: string) {
   if (/^(?:(?:sh)?6|(?:sz)?[03])\d*$/.test(code)) return '证券'
 }
 
-export function addWatchStock(stocks: WatchStock[], { symbol, name }: WatchStock) {
+export function addWatchStock(stocks: WatchStock[], { symbol, name, kind }: WatchStock) {
   if (stocks.some(stock => stock.symbol === symbol)) return stocks
-  return [...stocks, { symbol, name }]
+  return [...stocks, { symbol, name, kind }]
 }
 
 const maxSuggestions = 8
 
 export function fetchStocks(signal?: AbortSignal, term = '', selectedCount = 0): Promise<WatchStock[]> {
   // Request enough matches to exclude selected symbols locally.
-  const query = term ? `?q=${encodeURIComponent(term)}&limit=${maxSuggestions + selectedCount}` : ''
-  return fetchJson<WatchStock[]>('/api/stocks' + query, signal)
+  const query = term ? `&q=${encodeURIComponent(term)}&limit=${maxSuggestions + selectedCount}` : ''
+  return fetchJson<WatchStock[]>('/api/catalog?kind=stock' + query, signal)
 }
 
 let catalog: { day: number; request: Promise<WatchStock[] | undefined> } | undefined
@@ -56,7 +57,7 @@ function matchesStock(stock: WatchStock, term: string) {
 export function watchResults(stocks: WatchStock[], shares: WatchStock[], funds: WatchStock[],
   category: '全部' | '证券' | 'ETF', term: string) {
   const selected = stocks.filter(stock =>
-    (category === '全部' || isEtfSymbol(stock.symbol) === (category === 'ETF')) && matchesStock(stock, term))
+    (category === '全部' || (stock.kind === 'etf') === (category === 'ETF')) && matchesStock(stock, term))
   // Enter must not add a different security when the exact match is already watched.
   const exact = selected.some(({ symbol, name }) =>
     symbol === term || symbol.slice(2) === term || name.toLowerCase() === term)
@@ -67,7 +68,7 @@ export function watchResults(stocks: WatchStock[], shares: WatchStock[], funds: 
   return { selected, suggestions }
 }
 
-export function stockSuggestions(rows: WatchStock[], stocks: WatchStock[], term: string) {
+export function stockSuggestions(rows: WatchStock[], stocks: Pick<WatchStock, 'symbol'>[], term: string) {
   term = term.trim().toLowerCase()
   if (!term) return []
   const selected = new Set(stocks.map((stock) => stock.symbol))

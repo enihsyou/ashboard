@@ -1,6 +1,6 @@
 import { memo } from 'react'
 import { FundingChart } from '../charts'
-import type { Funding } from '../contract'
+import type { Funding } from '../market-sync'
 import { formatAmount, tone } from '../presentation'
 import { RollingNumber } from '../RollingNumber'
 import { DelayClock } from './delay-clock'

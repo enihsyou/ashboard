@@ -1,7 +1,7 @@
 import { anomalyLabels } from './anomaly-types.ts'
 import { normalizeRules, type Rule } from './alert-engine.ts'
 import type { Layout, Theme } from './panels/market-header'
-import type { WatchStock } from './stock-catalog'
+import { watchCategory, type WatchStock } from './stock-catalog.ts'
 
 const keys = {
   theme: 'ashboard:theme',
@@ -55,7 +55,9 @@ export const preferences = {
       try {
         const saved: unknown = JSON.parse(localStorage.getItem(keys.watchlist) ?? '[]')
         return Array.isArray(saved) ? saved.filter((item): item is WatchStock =>
-          item && typeof item.symbol === 'string' && typeof item.name === 'string').map(({ symbol, name }) => ({ symbol, name })) : []
+          item && typeof item.symbol === 'string' && typeof item.name === 'string').map(({ symbol, name, kind }) => ({
+            symbol, name, kind: kind ?? (watchCategory(symbol) === 'ETF' ? 'etf' : 'stock'),
+          })) : []
       } catch {
         return []
       }

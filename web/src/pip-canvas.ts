@@ -1,7 +1,7 @@
 import { pipDrawingStats } from './performance-sample.ts'
 import { marketDigitChanges, marketRollDuration, sampleDigitRoll } from './number-roll.ts'
-import type { Quote } from './contract'
-import type { WatchStock } from './stock-catalog'
+import type { Quote, PricePoint } from './contract'
+import { priceDecimals, type WatchStock } from './stock-catalog.ts'
 import { formatDelta, formatPrice } from './presentation.ts'
 import type { pipPages } from './pip-pages'
 import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSessions } from './charts/geometry.ts'
@@ -97,7 +97,7 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, ba
   ctx.restore()
 }
 
-export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct' | 'points'>
+export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct' > & { points: PricePoint[] }
 export type PipRoll = { before: PipQuote; start: number }
 
 function drawNumber(ctx: CanvasRenderingContext2D, text: string, previous: string, x: number, y: number,
@@ -228,7 +228,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
   ctx.font = '400 15px "MiSans VF", "PingFang SC", system-ui, sans-serif'
   function drawRows(stocks: WatchStock[], start: number, sliding = false) {
     ctx.save()
-    stocks.forEach(({ symbol, name }, i) => {
+    stocks.forEach(({ symbol, name, kind }, i) => {
       const y = 2 + (start + i + .5) * rowHeight
       const q = quotes.get(symbol)
       const color = !q?.change ? palette.ink : q.change > 0 ? palette.up : palette.down
@@ -275,10 +275,10 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
 
       ctx.textAlign = 'right'
       ctx.fillStyle = color
-      const fund = /^(sh5|sz15)/.test(symbol)
-      const priceText = (value?: number | null) => fund && value != null ? value.toFixed(3) : formatPrice(value)
+      const fund = kind === 'etf'
+      const priceText = (value?: number | null) => fund && value != null ? value.toFixed(priceDecimals(kind)) : formatPrice(value)
       const changeText = (value?: number | null) => fund && value != null
-        ? (value > 0 ? '+' : '') + value.toFixed(3) : formatDelta(value)
+        ? (value > 0 ? '+' : '') + value.toFixed(priceDecimals(kind)) : formatDelta(value)
       const price = priceText(q?.price)
       const priceMoving = drawNumber(ctx, price, priceText(before?.price), 248, y, 60, direction, elapsed)
       if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol, stats)

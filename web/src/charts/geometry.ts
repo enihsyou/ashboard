@@ -1,3 +1,5 @@
+import { marketMeta } from "../market-meta.ts";
+
 export interface TimedPoint {
   time: string;
 }
@@ -7,13 +9,21 @@ export interface MarketTimeAxis {
   minutes: readonly number[];
 }
 
-const morningOpen = 9 * 60 + 30;
-const afternoonOpen = 13 * 60;
 const minutesPerDay = 24 * 60;
-export const tradingSessions = {
-  mainland: { morningMinutes: 120, duration: 240, close: "15:00" },
-  hongKong: { morningMinutes: 150, duration: 330, close: "16:00" },
-};
+export const mainlandHours = marketMeta.sessions.CN!;
+export const [morningOpen, morningClose] = mainlandHours[0]!;
+export const [afternoonOpen, afternoonClose] = mainlandHours[1]!;
+
+function sessionHours(key: string) {
+  const [[start, end], [resume, close]] = [marketMeta.sessions[key]![0]!, marketMeta.sessions[key]![1]!] as const;
+  return { start, resume, morningMinutes: end - start, duration: end - start + close - resume, close: beijingTime(close) };
+}
+export const tradingSessions = { mainland: sessionHours("CN"), hongKong: sessionHours("HK") };
+
+export function barTime(index: number) {
+  const morning = tradingSessions.mainland.morningMinutes;
+  return beijingTime(index <= morning ? morningOpen + index : afternoonOpen + index - morning);
+}
 export type TradingSession = keyof typeof tradingSessions;
 
 export function minuteOfDay(time: string): number {
@@ -31,7 +41,7 @@ export function outsideMainlandHours(from: number, to: number): [number, number]
   const dimmed: [number, number][] = [];
   let cursor = from;
   for (let day = Math.floor(from / minutesPerDay) * minutesPerDay; day < to; day += minutesPerDay) {
-    for (const [open, close] of [[morningOpen, 11 * 60 + 30], [afternoonOpen, 15 * 60]] as const) {
+    for (const [open, close] of mainlandHours) {
       const start = day + open;
       const end = day + close;
       if (end <= cursor || start >= to) continue;
@@ -66,10 +76,10 @@ export function marketTimeLayout({ sessions, minutes }: MarketTimeAxis) {
 }
 
 export function tradingMinute(minutes: number, session: TradingSession = "mainland") {
-  const { morningMinutes, duration } = tradingSessions[session];
-  const morningClose = morningOpen + morningMinutes;
-  const recess = Math.max(0, Math.min(minutes, afternoonOpen) - morningClose);
-  const position = minutes - morningOpen - recess;
+  const { start, resume, morningMinutes, duration } = tradingSessions[session];
+  const morningClose = start + morningMinutes;
+  const recess = Math.max(0, Math.min(minutes, resume) - morningClose);
+  const position = minutes - start - recess;
   // Place any closing-auction points at the continuous session boundary.
   return session === "hongKong" ? Math.min(position, duration) : position;
 }

@@ -5,8 +5,8 @@ import { normalizeRules } from '../src/alert-engine.ts'
 import { alertSubscriptions } from '../src/alert-subscriptions.ts'
 import { parseConfig, resolveConfig, serializeConfig } from '../src/config-transfer.ts'
 
-const stock = { symbol: 'sh600000', name: '浦发银行' }
-const fund = { symbol: 'sh510300', name: '沪深300ETF' }
+const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
+const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
 const watch = [stock, fund]
 const threshold = { id: 'a', symbol: stock.symbol, kind: 'above', enabled: true, threshold: 12, minutes: 1 }
 const cells = rules => batchGroups(watch, rules, true).flatMap(group => group.rows.flatMap(row => row.cells))
@@ -18,7 +18,7 @@ test('bulk high column adds one rule per target, with live ETF and stock subscri
   assert.equal(rules.find(rule => rule.symbol === fund.symbol).etfName, fund.name)
   assert.deepEqual(alertSubscriptions(rules, watch).symbols, [fund.symbol, stock.symbol])
   assert.deepEqual(setAlerts(rules, high, true), rules)
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? { [fund.symbol]: fund.name } : [stock]))
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/catalog?kind=etf' ? [fund] : [stock]))
   const restored = await resolveConfig(parseConfig(serializeConfig({ rules })))
   assert.deepEqual(alertSubscriptions(restored.rules, []).symbols, [fund.symbol, stock.symbol])
   assert.equal(restored.rules.find(rule => rule.symbol === fund.symbol).etfName, fund.name)
@@ -54,7 +54,7 @@ test('flip column merges market breadth across up and down rows and round-trips 
   assert.equal(plan.indexes, true)
   assert.deepEqual(plan.symbols, [fund.symbol, stock.symbol])
   assert.equal(plan.history.size, 0)
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? { [fund.symbol]: fund.name } : [stock]))
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/catalog?kind=etf' ? [fund] : [stock]))
   const restored = await resolveConfig(parseConfig(serializeConfig({ rules })))
   assert.equal(serializeConfig(restored), serializeConfig({ rules }))
   assert.deepEqual(setAlerts(rules, flips, false), [])

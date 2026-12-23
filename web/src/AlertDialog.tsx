@@ -13,8 +13,8 @@ import { QuoteRules, RulePanel } from './RulePanel'
 import { flow, quoteGroups } from './alert-rules'
 import { AlertStockPicker } from './AlertStockPicker'
 import type { Rule } from './alert-engine'
-import type { MarketSnapshot } from './contract'
-import { isEtfSymbol, type WatchStock } from './stock-catalog'
+import type { MarketView } from './market-sync'
+import type { WatchStock } from './stock-catalog'
 import { SettingsDialog } from './SettingsDialog'
 
 const scopes = ['大盘', '指数', '个股', 'ETF'] as const
@@ -26,7 +26,7 @@ const funding = [flow]
 
 type Props = {
   etfs?: EtfData
-  snapshot?: MarketSnapshot
+  snapshot?: MarketView
   rules: Rule[]
   watchlist: WatchStock[]
   hidden: string[]
@@ -47,13 +47,13 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
 }
 
 export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialSymbol, history, onChange, onClose }: Props) {
-  const shares = watchlist.filter(item => !isEtfSymbol(item.symbol))
+  const shares = watchlist.filter(item => item.kind !== 'etf')
   const watched = new Set(shares.map(item => item.symbol))
   const targets = new Map(shares.map(item => [item.symbol, item]))
   for (const { symbol, stockName } of rules) {
-    if (stockName && !targets.has(symbol)) targets.set(symbol, { symbol, name: stockName })
+    if (stockName && !targets.has(symbol)) targets.set(symbol, { symbol, name: stockName, kind: 'stock' })
   }
-  const funds = watchlist.filter(item => isEtfSymbol(item.symbol))
+  const funds = watchlist.filter(item => item.kind === 'etf')
   const initialFund = funds.find(item => item.symbol === initialSymbol)
   const [panel, setPanel] = useState<'batch' | 'history'>()
   const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : initialFund ? 'ETF' : '个股')
@@ -79,7 +79,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
               </option>)}
             </select>
           </div>
-          <QuoteRules {...common} symbol={index} groups={indexes} quote={snapshot?.indexes.find(item => item.symbol === index)} />
+          <QuoteRules {...common} symbol={index} groups={indexes} quote={snapshot?.quotes[index]} />
         </>
       case '个股':
         if (!stock) return <p>请先在自选关注中添加股票</p>

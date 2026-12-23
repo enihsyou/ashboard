@@ -1,7 +1,8 @@
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { speechLimit } from '../alert-engine'
-import type { Anomaly, MarketSnapshot } from '../contract'
+import type { MarketView } from '../market-sync'
+import type { Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
 import type { WatchStock } from '../stock-catalog'
@@ -20,7 +21,7 @@ const presets = [
 
 type Props = {
   events?: Anomaly[]
-  quotes?: MarketSnapshot['stock_quotes']
+  quotes?: MarketView['stocks']
   stocks: WatchStock[]
   onSend: (item: Simulation) => void
 }

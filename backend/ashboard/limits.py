@@ -1,10 +1,8 @@
 from datetime import date, datetime
 
-from pydantic import MISSING
-
 from ashboard.calendar import MAINLAND
 from ashboard.constants import MINUTE
-from ashboard.models import BreadthPoint, MarketUpdate
+from ashboard.models import BreadthPoint, Observation
 
 
 class LimitHistory:
@@ -19,15 +17,15 @@ class LimitHistory:
         }
 
     def apply(
-        self, update: MarketUpdate, points: list[BreadthPoint], now: datetime
+        self, update: Observation, points: list[BreadthPoint], now: datetime
     ) -> bool:
-        counts = update.breadth_counts
+        counts = update.breadth
         minute = None
         if self.day == now.date() and MAINLAND.is_open(now):
             minute = (now + MINUTE).strftime("%H:%M")
         if (
             minute
-            and counts is not MISSING
+            and counts is not None
             and counts.limit_up is not None
             and counts.limit_down is not None
         ):
@@ -43,7 +41,7 @@ class LimitHistory:
                         ),
                     ]
             return False
-        if update.breadth_points is MISSING:
+        if update.breadth_points is None:
             return False
         missing = False
         for point in update.breadth_points:

@@ -3,7 +3,14 @@
 from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
-from ashboard.models import BreadthPoint, FlowPoint, PricePoint, TurnoverPoint
+from ashboard.models import (
+    BreadthPoint,
+    EtfMinute,
+    FlowPoint,
+    PricePoint,
+    TimedPoint,
+    TurnoverPoint,
+)
 
 
 def coalesce_series[T, K: (str, int, date, datetime)](
@@ -20,9 +27,7 @@ def coalesce_series[T, K: (str, int, date, datetime)](
     return [rows[stamp] for stamp in sorted(rows)]
 
 
-def prefer_present[T: (PricePoint, FlowPoint, BreadthPoint, TurnoverPoint)](
-    old: T, new: T
-) -> T:
+def prefer_present[T: TimedPoint | EtfMinute](old: T, new: T) -> T:
     """Corrections win, including zeroes. Missing fields cannot erase observations."""
     missing = {
         field: value

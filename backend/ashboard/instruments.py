@@ -6,7 +6,7 @@ from math import isfinite
 from re import fullmatch
 from typing import Literal
 
-from ashboard.models import Quote
+from ashboard.models import Quote, StockQuote
 
 log = logging.getLogger(__name__)
 Kind = Literal["index", "stock", "etf"]
@@ -97,6 +97,8 @@ def make_quote[T: Quote](
         if last is not None and previous is not None
         else (None, None)
     )
+    if issubclass(quote_type, StockQuote):
+        kwargs["kind"] = instrument.kind
     return quote_type(
         symbol=instrument.symbol,
         name=instrument.name,

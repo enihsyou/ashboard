@@ -1,5 +1,5 @@
 import { marketNow } from './market-time.ts'
-import type { MarketSnapshot, TurnoverPoint } from './contract'
+import type { MarketState, TurnoverPoint } from './contract'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
 import { startTiming } from './performance-sample.ts'
 import { alertHistoryKey, datedHistoryKeys, intradayHistoryKey } from './history-storage.ts'
@@ -55,13 +55,13 @@ export function clearMarketCache() {
 }
 
 export function readSnapshot() {
-  const snapshot = read<MarketSnapshot>('snapshot')
-  const valid = !!(snapshot?.breadth && snapshot.turnover && snapshot.anomalies && Array.isArray(snapshot.indexes) && Array.isArray(snapshot.apac))
+  const snapshot = read<MarketState>('snapshot')
+  const valid = !!(snapshot?.breadth && snapshot.anomalies && snapshot.quotes && snapshot.charts && snapshot.stocks)
   recordCacheLookup('snapshot', valid)
   if (valid) return snapshot
 }
 
-export function saveSnapshot(snapshot: MarketSnapshot) {
+export function saveSnapshot(snapshot: MarketState) {
   if (snapshot.trade_date) save('snapshot', snapshot)
 }
 

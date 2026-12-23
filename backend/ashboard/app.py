@@ -20,8 +20,8 @@ from ashboard.cache import CACHE_DIR
 from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.closing import run_closing
 from ashboard.constants import CLOCK_INTERVAL
-from ashboard.intraday import notification, summary
-from ashboard.models import MarketSnapshot, MarketUpdate
+from ashboard.incremental import patch_adapter
+from ashboard.models import Anomaly
 
 
 @asynccontextmanager
@@ -78,28 +78,6 @@ async def market_subscription() -> AsyncIterator[None]:
         yield
 
 
-class EventEncoder:
-    """Share one encoded delta across viewers at the same pair of revisions."""
-
-    def __init__(self) -> None:
-        self.previous: MarketSnapshot | None = None
-        self.current: MarketSnapshot | None = None
-        self.payload = ""
-
-    def encode(
-        self, previous: MarketSnapshot, current: MarketSnapshot, update: MarketUpdate
-    ) -> str:
-        # A slow viewer may need a different delta ending at the same snapshot.
-        if previous is not self.previous or current is not self.current:
-            change = notification(update, previous)
-            self.payload = change.model_dump_json(include=change.model_fields_set)
-            self.previous, self.current = previous, current
-        return self.payload
-
-
-encoder = EventEncoder()
-
-
 @app.get(
     "/api/events",
     response_class=EventSourceResponse,
@@ -111,10 +89,14 @@ async def events() -> AsyncGenerator[ServerSentEvent, None]:
     deadline = loop.time() + CLOCK_INTERVAL
     yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
     revision = market.revision
-    while True:
-        previous = market.snapshot
+    day = market.snapshot.trade_date
+    pending: list[Anomaly] = []
+    key = object()
+    subscribers = market.alerts
+    subscribers[key] = pending
+    try:
         yield ServerSentEvent(
-            raw_data=summary(previous).model_dump_json(), event="snapshot"
+            raw_data=market.snapshot.model_dump_json(), event="snapshot"
         )
         while True:
             if loop.time() >= deadline:
@@ -122,15 +104,24 @@ async def events() -> AsyncGenerator[ServerSentEvent, None]:
                 yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
             try:
                 async with asyncio.timeout_at(deadline):
-                    revision, update = await market.after(revision)
+                    revision, patch = await market.after(revision)
             except TimeoutError:
                 continue
-            # A new session clears fields that incremental events cannot reset.
-            if market.snapshot.trade_date != previous.trade_date:
-                break
-            payload = encoder.encode(previous, market.snapshot, update)
-            previous = market.snapshot
-            yield ServerSentEvent(raw_data=payload, event="update")
+            alerts = pending.copy()
+            pending.clear()
+            if market.snapshot.trade_date != day:
+                day = market.snapshot.trade_date
+                yield ServerSentEvent(
+                    raw_data=market.snapshot.model_dump_json(), event="snapshot"
+                )
+            elif patch:
+                yield ServerSentEvent(
+                    raw_data=patch_adapter.dump_json(patch).decode(), event="update"
+                )
+            if alerts:
+                yield ServerSentEvent(data=alerts, event="alerts")
+    finally:
+        del subscribers[key]
 
 
 dist = Path(

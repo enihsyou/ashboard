@@ -1,7 +1,7 @@
 import { useState, type PointerEvent } from 'react'
 import { previewRule } from './alert-engine'
 import { directions, limits, type Group, type Kind, type ThresholdRule } from './alert-rules'
-import { chartDomain, nearestIndex, seriesPath, timePositions, tradingSessions } from './charts/geometry'
+import { afternoonOpen, beijingTime, morningClose, chartDomain, nearestIndex, seriesPath, timePositions, tradingSessions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
 import './styles/alert-plot.css'
 
@@ -157,10 +157,10 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
               {tick.toFixed(decimals)}{suffix}
             </text>}
         </g>)}
-        {series.findIndex(point => point.time >= '13:00') > 0 && <g fill="var(--muted)">
+        {series.findIndex(point => point.time >= beijingTime(afternoonOpen)) > 0 && <g fill="var(--muted)">
           <line x1={lunch} x2={lunch} y1={top} y2={bottom} stroke="currentColor" opacity=".3" strokeDasharray="3 3" />
           {Math.min(lunch, right - lunch) > 85 &&
-            <text x={lunch} y={size.height - 3} textAnchor="middle">11:30 / 13:00</text>}
+            <text x={lunch} y={size.height - 3} textAnchor="middle">{beijingTime(morningClose)} / {beijingTime(afternoonOpen)}</text>}
         </g>}
         <Trace plot={plot} />
         {lines.map(({ color, value }, i) =>

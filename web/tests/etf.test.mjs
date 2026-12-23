@@ -1,7 +1,8 @@
+import { fetchSeries } from '../src/intraday.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { parseConfig, resolveConfig, serializeConfig } from '../src/config-transfer.ts'
-import { addPresets, etfUrl, mergeEtfs, etfRule, etfSuggestions, etfTime, formatEtfLots, EtfAnnouncements, signal, overlay } from '../src/etf.ts'
+import { addPresets, etfRule, etfSuggestions, etfTime, formatEtfLots, EtfAnnouncements, signal, overlay } from '../src/etf.ts'
 
 const first = etfRule('sh510300', '沪深300ETF华泰柏瑞')
 const second = etfRule('sz159915', '创业板ETF易方达')
@@ -41,7 +42,7 @@ test('exact ETF codes select the saved rule even before the catalog loads', () =
 })
 
 function restoreRules(t, rules) {
-  const catalog = Object.fromEntries(rules.map(rule => [rule.symbol, rule.name]))
+  const catalog = rules.map(({ symbol, name }) => ({ symbol, name, kind: 'etf' }))
   t.mock.method(globalThis, 'fetch', async () => Response.json(catalog))
   return resolveConfig(parseConfig(serializeConfig({ rules })))
 }
@@ -166,17 +167,21 @@ test('a connected ETF can alert on the first close while an initial snapshot sta
   assert.deepEqual(new EtfAnnouncements().update([rule], { [rule.symbol]: day([2]) }, date, now), [])
 })
 
-test('ETF batches preserve cursor positions and merge a revised tail alongside a new symbol', () => {
-  const prior = { ...day([1, 2]), cursor: '1.abc' }
-  const base = { [second.symbol]: prior }
+test('ETF batches preserve cursor positions and merge a revised tail alongside a new symbol', async t => {
+  const trade_date = '2026-12-14'
+  const prior = { kind: 'etf', trade_date, symbol: second.symbol, ...day([1, 2]), cursor: '1.abc' }
+  const previous = { [second.symbol]: prior }
   const codes = [first.symbol, second.symbol]
-  assert.equal(etfUrl('2026-12-14', codes, base), '/api/etfs/2026-12-14?symbols=' + codes.join(',') + '&cursors=,1.abc')
-  const fresh = day([4])
-  const merged = mergeEtfs(base, {
-    [first.symbol]: fresh,
-    [second.symbol]: { ...day([3, 4], 1), replace_from: 1, cursor: '2.def', means: [] },
+  const fresh = { kind: 'etf', trade_date, symbol: first.symbol, ...day([4]) }
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url, '/api/series?date=2026-12-14&symbols=' + codes.join(',') + '&cursors=,1.abc')
+    return Response.json({
+      [first.symbol]: fresh,
+      [second.symbol]: { ...prior, ...day([3, 4], 1), replace_from: 1, cursor: '2.def', means: [] },
+    })
   })
-  assert.equal(merged[first.symbol], fresh)
+  const merged = await fetchSeries(trade_date, codes, { previous })
+  assert.deepEqual(merged[first.symbol], fresh)
   assert.equal(merged[second.symbol].means, prior.means)
   assert.deepEqual(merged[second.symbol].points, day([1, 3, 4]).points)
   assert.equal(merged[second.symbol].cursor, '2.def')

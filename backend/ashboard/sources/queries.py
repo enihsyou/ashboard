@@ -5,12 +5,10 @@ from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing
 from datetime import date, datetime
-from pathlib import Path
 
 from eltdx.api.quotes import QuoteApi
 from eltdx.models.quote import CategoryQuoteRecord
 
-from ashboard.cache import TurnoverCache
 from ashboard.calendar import (
     SHANGHAI,
 )
@@ -20,15 +18,18 @@ from ashboard.constants import (
     DISTRIBUTION_WORKERS,
     TURNOVER_BARS,
 )
+from ashboard.history import DaySeriesLog
 from ashboard.instruments import (
     MAINLAND_MARKETS,
+    make_quote,
     security,
 )
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
     BreadthPoint,
-    Quote,
+    SecurityRef,
+    StockQuote,
     TurnoverPoint,
 )
 from ashboard.sources.anomaly_quotes import (
@@ -36,7 +37,7 @@ from ashboard.sources.anomaly_quotes import (
     stock_quotes,
 )
 from ashboard.sources.clients import MarketPools, request
-from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
+from ashboard.sources.live_quotes import live_quotes
 from ashboard.sources.minute_bars import read_market_bars
 from ashboard.sources.stock_series import StockSeriesPool
 from ashboard.sources.totals import (
@@ -55,9 +56,9 @@ source_log = logging.getLogger(__name__)
 class MarketQueries:
     """On-demand reads share connections, never a collector's session gate."""
 
-    def __init__(self, pools: MarketPools, cache_dir: Path | None = None) -> None:
+    def __init__(self, pools: MarketPools, archive: DaySeriesLog | None = None) -> None:
         self.pools = pools
-        self.turnovers = TurnoverCache(cache_dir)
+        self.archive = archive or DaySeriesLog(None)
         self.stocks = StockSeriesPool(pools)
 
     def read_limits(self) -> list[BreadthPoint]:
@@ -67,7 +68,7 @@ class MarketQueries:
             )
         return limit_points(series) if series else []
 
-    def read_stock_list(self) -> list[dict[str, str]] | None:
+    def read_stock_list(self) -> list[SecurityRef] | None:
         with self.pools.tdx.borrow() as client:
             rows = request("stock list", client.helpers.latest_stock_list)
         if rows is None:
@@ -81,13 +82,15 @@ class MarketQueries:
                     "eltdx stock catalog: missing name for %s", row.full_code
                 )
                 continue
-            result.append({"symbol": row.full_code, "name": row.name})
+            result.append(
+                SecurityRef(symbol=row.full_code, name=row.name, kind="stock")
+            )
         if not result:
             source_log.warning("eltdx stock catalog returned no named securities")
         return result
 
     def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
-        cached = self.turnovers.load(trade_date)
+        cached = self.archive.turnover(trade_date)
         if cached is not None:
             return cached
         with self.pools.tdx.borrow() as client:
@@ -98,7 +101,7 @@ class MarketQueries:
         if not prior:
             return None
         points = turnover_points(prior)
-        self.turnovers.store(trade_date, points)
+        self.archive.remember(trade_date, points)
         return points
 
     def read_distribution(self) -> BreadthDistribution:
@@ -135,10 +138,10 @@ class MarketQueries:
             not markets.issuperset(MAINLAND_MARKETS)
             or len(quotes) >= DISTRIBUTION_LIMIT
         ):
-            feed.status = "partial"
+            feed.state = "partial"
         return percent_distribution(quotes, feed)
 
-    def read_stock_quotes(self, symbols: list[str]) -> list[Quote]:
+    def read_stock_quotes(self, symbols: list[str]) -> list[StockQuote]:
         with self.pools.tdx.borrow() as client:
             now = datetime.now(SHANGHAI)
             quotes = stock_quotes(
@@ -148,14 +151,18 @@ class MarketQueries:
 
     async def stream_stock_quotes(
         self, symbols: list[str], deadline: float
-    ) -> AsyncGenerator[list[Quote], None]:
+    ) -> AsyncGenerator[list[StockQuote], None]:
         async with aclosing(live_quotes(symbols, deadline)) as updates:
             async for records in updates:
                 now = datetime.now(SHANGHAI)
                 feed = market_feed(now, now)
                 yield [
-                    quote_from_refresh(
-                        row, security(row.full_code, row.full_code), feed
+                    make_quote(
+                        StockQuote,
+                        security(row.full_code, row.full_code),
+                        last=row.last_price,
+                        previous=row.last_close_price,
+                        feed=feed,
                     )
                     for row in records
                 ]

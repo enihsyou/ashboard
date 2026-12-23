@@ -4,7 +4,7 @@ from datetime import datetime
 from unittest.mock import patch
 
 from ashboard.calendar import SHANGHAI
-from ashboard.models import Feed, PricePoint, Quote
+from ashboard.models import Feed, IndexRead, PricePoint
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
@@ -14,11 +14,21 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
     async def test_apac_deltas_keep_other_markets_and_coalesce_by_symbol(self):
         source = EltdxSource()
         service = MarketService(source, "test")
-        japan = Quote(
-            symbol="N225", name="日经", market="JP", currency="JPY", price=100
+        japan = IndexRead(
+            symbol="N225",
+            name="日经",
+            market="JP",
+            currency="JPY",
+            price=100,
+            chart_state="ready",
         )
-        korea = Quote(
-            symbol="KS11", name="韩国", market="KR", currency="KRW", price=200
+        korea = IndexRead(
+            symbol="KS11",
+            name="韩国",
+            market="KR",
+            currency="KRW",
+            price=200,
+            chart_state="ready",
         )
         revised = japan.model_copy(update={"price": 101})
         with patch(
@@ -27,15 +37,18 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         ):
             for quote in (korea, japan, japan, revised):
                 update = source._apac(quote.symbol)
-                self.assertEqual(update.apac, [quote])
+                self.assertEqual(update.charts, [quote])
                 await service._publish(update)
         self.assertEqual(service.revision, 3)
-        self.assertEqual(service.snapshot.apac, [revised, korea])
+        self.assertEqual(
+            {k: q.price for k, q in service.snapshot.quotes.items()},
+            {"N225": 101, "KS11": 200},
+        )
         _, recent = await service.after(1)
-        self.assertEqual(recent.apac, [revised])
+        self.assertEqual(list(recent.get("quotes", {})), ["N225"])
         _, delayed = await service.after(0)
-        assert isinstance(delayed.apac, list)
-        self.assertCountEqual(delayed.apac, [korea, revised])
+
+        self.assertCountEqual(delayed.get("quotes", {}), ["N225", "KS11"])
 
     def test_both_sources_fail_after_live_quote(self):
         source = EltdxSource()
@@ -57,28 +70,28 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             first = read()
             with self.assertLogs("ashboard.sources.overseas"):
                 second = read()
-        assert first and isinstance(first.apac, list)
-        assert second and isinstance(second.apac, list)
-        original, cached = first.apac[0], second.apac[0]
-        self.assertEqual(original.feed.status, "live")
-        self.assertEqual(cached.feed.status, "delayed")
+        assert first and isinstance(first.charts, list)
+        assert second and isinstance(second.charts, list)
+        original, cached = first.charts[0], second.charts[0]
+        self.assertEqual(original.feed.state, "live")
+        self.assertEqual(cached.feed.state, "delayed")
         self.assertEqual(cached.feed.scope, "东方财富")
         self.assertEqual(cached.points, original.points)
         self.assertEqual(cached.price, 101)
 
     async def test_closed_failure_retries_with_a_cached_ready_quote(self):
         stop = asyncio.Event()
-        original = Quote(
+        original = IndexRead(
             symbol="N225",
             name="日经",
             market="JP",
             currency="JPY",
             price=41000,
             points=[PricePoint(time="14:30", price=41000)],
-            feed=Feed(status="closed"),
+            feed=Feed(state="closed"),
             chart_state="ready",
         )
-        failed = Quote(
+        failed = IndexRead(
             symbol="N225",
             name="日经",
             market="JP",
@@ -109,13 +122,13 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             )
             try:
                 _, update = await asyncio.wait_for(service.after(0), timeout=2)
-                self.assertEqual(update.apac, [original])
+                self.assertEqual(update.get("quotes", {})["N225"].price, original.price)
                 await asyncio.wait_for(task, timeout=2)
             finally:
                 stop.set()
                 await task
         self.assertEqual(fetch.call_count, 3)
-        self.assertEqual(service.snapshot.apac, [final])
+        self.assertEqual(service.snapshot.quotes["N225"].price, final.price)
 
     async def test_closed_failure_has_bounded_retries(self):
         source = EltdxSource()
@@ -125,7 +138,7 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch(
                 "ashboard.sources.eltdx.read_apac_quote",
-                return_value=Quote(
+                return_value=IndexRead(
                     symbol="N225",
                     name="日经",
                     market="JP",
@@ -146,17 +159,17 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
 
 class ApacEmptyFallbackTests(unittest.TestCase):
     def test_empty_fallback_keeps_cached_quote(self):
-        cached = Quote(
+        cached = IndexRead(
             symbol="TWII",
             name="台湾加权",
             market="TW",
             currency="TWD",
             price=36814.39,
             points=[PricePoint(time="13:30", price=36814.39)],
-            feed=Feed(status="live", scope="东方财富"),
+            feed=Feed(state="live", scope="东方财富"),
             chart_state="ready",
         )
-        empty = Quote(
+        empty = IndexRead(
             symbol="TWII",
             name="台湾加权",
             market="TW",
@@ -167,12 +180,12 @@ class ApacEmptyFallbackTests(unittest.TestCase):
         source.session.apac_quotes["TWII"] = cached
         with patch("ashboard.sources.eltdx.read_apac_quote", return_value=empty):
             update = source._apac("TWII")
-        apac = update.apac
+        apac = update.charts
         assert isinstance(apac, list)
         self.assertEqual(apac[0].price, 36814.39)
         self.assertEqual(apac[0].points[0].time, "13:30")
-        self.assertEqual(apac[0].feed.status, "delayed")
-        self.assertFalse(update._read_failed)
+        self.assertEqual(apac[0].feed.state, "delayed")
+        self.assertFalse(update.failed)
 
 
 if __name__ == "__main__":

@@ -1,10 +1,11 @@
 import { memo, use, useEffect, useState } from 'react'
 import type { EtfOverlay } from '../etf'
 import { TurnoverChart } from '../charts'
-import type { MarketSnapshot, Turnover, TurnoverPoint } from '../contract'
+import type { MarketView, Turnover } from '../market-sync'
+import type { TurnoverPoint } from '../contract'
 import { copy } from '../copy'
 import { DashboardPausedAt } from '../dashboard-pause'
-import { fetchIntraday } from '../intraday'
+import { fetchLine } from '../intraday'
 import { readTurnover, saveTurnover } from '../market-cache'
 import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
 import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../turnover'
@@ -20,7 +21,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
   tradeDate?: string | null
   previousDate?: string | null
   comparisonPoints?: TurnoverPoint[]
-  phase?: MarketSnapshot['phase']
+  phase?: MarketView['phase']
 }) {
   const [previous, setPrevious] = useState(() => readTurnover(previousDate))
   const paused = use(DashboardPausedAt) !== undefined
@@ -32,7 +33,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
     let attempts = 0
     const load = () => {
       attempts += 1
-      void fetchIntraday('turnover', previousDate, { signal: request.signal, source: '昨日成交额' })
+      void fetchLine('turnover', previousDate, { signal: request.signal, source: '昨日成交额' })
         .then(chart => {
           if (request.signal.aborted || chart.kind !== 'turnover') return
           saveTurnover(previousDate, chart.points)

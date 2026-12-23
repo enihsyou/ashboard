@@ -1,57 +1,48 @@
-"""Separate the public chart transport from the collector's complete snapshots."""
+"""One cursor protocol for every kind of intraday series."""
 
-import asyncio
-import logging
-from datetime import date, datetime
+from datetime import date
 from hashlib import blake2s
 from secrets import token_bytes
 
-from eltdx.exceptions import EltdxError
-from fastapi import HTTPException
-from pydantic import MISSING
 from pydantic_core import to_json
 
-from ashboard.cache import TurnoverCache
-from ashboard.cache_utils import SingleFlightCache
-from ashboard.calendar import SHANGHAI
-from ashboard.constants import (
-    CURSOR_DIGEST_BYTES,
-    CURSOR_KEY_BYTES,
-    PARTIAL_REVIEW_TTL,
-    REVIEW_CACHE_SIZE,
-    REVIEW_TTL,
-)
-from ashboard.instruments import DOMESTIC_INDEXES
-from ashboard.models import (
-    BreadthIntraday,
-    EtfDay,
-    MarketSnapshot,
-    MarketUpdate,
-    PriceIntraday,
-    Quote,
-    TurnoverIntraday,
-)
-from ashboard.sources.review import review
+from ashboard.constants import CURSOR_DIGEST_BYTES, CURSOR_KEY_BYTES
+from ashboard.models import BreadthPoint, BreadthSeries, EtfSeries, Series
 
-_reviews = SingleFlightCache[date, MarketSnapshot](REVIEW_CACHE_SIZE)
 _cursor_key = token_bytes(CURSOR_KEY_BYTES)
 
 
-def with_cursor[T: PriceIntraday | BreadthIntraday | TurnoverIntraday](
-    chart: T, cursor: str | None
-) -> T:
-    return _delta(chart, cursor, (chart.kind, chart.symbol, chart.trade_date))
+class SeriesStore:
+    def __init__(self) -> None:
+        self.rows: dict[str, Series] = {}
+
+    def put(self, chart: Series) -> bool:
+        if chart == self.rows.get(chart.symbol):
+            return False
+        self.rows[chart.symbol] = chart
+        return True
+
+    @property
+    def breadth(self) -> list[BreadthPoint]:
+        series = self.rows.get("breadth")
+        return series.points if isinstance(series, BreadthSeries) else []
+
+    def delta(self, symbol: str, day: date, cursor: str | None = None) -> Series | None:
+        chart = self.rows.get(symbol)
+        if chart is None or chart.trade_date != day:
+            return None
+        return series_delta(chart, cursor)
 
 
-def etf_delta(day: EtfDay, cursor: str | None, symbol: str, trade_date: date) -> EtfDay:
-    return _delta(day, cursor, ("etf", symbol, trade_date, day.means))
-
-
-def _delta[T: PriceIntraday | BreadthIntraday | TurnoverIntraday | EtfDay](
-    chart: T, cursor: str | None, identity: tuple[object, ...]
-) -> T:
-    if not chart.points and not isinstance(chart, EtfDay):
+def series_delta[T: Series](chart: T, cursor: str | None) -> T:
+    if not chart.points and not isinstance(chart, EtfSeries):
         return chart
+    identity = (
+        chart.kind,
+        chart.symbol,
+        chart.trade_date,
+        chart.means if isinstance(chart, EtfSeries) else None,
+    )
 
     # The last minute can still change. Only fingerprint points the client keeps.
     def fingerprint(count: int) -> str:
@@ -71,93 +62,6 @@ def _delta[T: PriceIntraday | BreadthIntraday | TurnoverIntraday | EtfDay](
             count = int(size)
             if cursor == token or (count < last and cursor == fingerprint(count)):
                 update.update(replace_from=count, points=chart.points[count:])
-                if isinstance(chart, EtfDay):
+                if isinstance(chart, EtfSeries):
                     update["means"] = []
     return chart.model_copy(update=update)
-
-
-def complete(snapshot: MarketSnapshot) -> bool:
-    # Today's archive can still grow after the mainland session closes.
-    if snapshot.trade_date == datetime.now(SHANGHAI).date():
-        return False
-    return (
-        bool(snapshot.indexes)
-        and snapshot.funding.current is not None
-        and all(
-            quote.points and all(p.leading_value is not None for p in quote.points)
-            for quote in snapshot.indexes
-            if quote.symbol in DOMESTIC_INDEXES
-        )
-    )
-
-
-async def review_day(day: date, turnovers: TurnoverCache) -> MarketSnapshot:
-    def load() -> MarketSnapshot:
-        result = review(day, turnovers)
-        if result is None:
-            raise HTTPException(status_code=404)
-        return result
-
-    try:
-        return await asyncio.to_thread(
-            _reviews.get,
-            day,
-            load,
-            ttl=lambda result: REVIEW_TTL if complete(result) else PARTIAL_REVIEW_TTL,
-        )
-    except (EltdxError, OSError, ValueError, KeyError, IndexError) as error:
-        logging.getLogger(__name__).warning(
-            "eltdx review failed for %s: %s", day, error
-        )
-        raise HTTPException(status_code=503) from error
-
-
-def without_points(quote: Quote) -> Quote:
-    return (
-        quote.model_copy(update={"points": []})
-        if quote.symbol in DOMESTIC_INDEXES
-        else quote
-    )
-
-
-def summary(snapshot: MarketSnapshot) -> MarketSnapshot:
-    return snapshot.model_copy(
-        update={
-            "indexes": [without_points(q) for q in snapshot.indexes],
-            "breadth": snapshot.breadth.model_copy(update={"points": []}),
-            "turnover": snapshot.turnover.model_copy(update={"points": []}),
-        }
-    )
-
-
-def notification(update: MarketUpdate, previous: MarketSnapshot) -> MarketUpdate:
-    # A new observation can revise an existing minute, including its leading line.
-    # Compare the actual series, not just the final timestamp.
-    if (
-        not update.index_charts
-        and update.breadth_points is MISSING
-        and update.turnover is MISSING
-    ):
-        return update
-    changed = update.model_copy()
-    if update.index_charts:
-        prior = {q.symbol: q for q in previous.indexes}
-        changed.index_charts = [
-            without_points(q)
-            for q in update.index_charts
-            if (old := prior.get(q.symbol)) is None
-            or old.chart_state != q.chart_state
-            or old.chart_feed != q.chart_feed
-            or old.points != q.points
-        ]
-    if update.breadth_points is not MISSING:
-        if update.breadth_points == previous.breadth.points:
-            changed.model_fields_set.discard("breadth_points")
-        else:
-            changed.breadth_points = []
-    if update.turnover is not MISSING:
-        if update.turnover == previous.turnover:
-            changed.model_fields_set.discard("turnover")
-        else:
-            changed.turnover = update.turnover.model_copy(update={"points": []})
-    return changed

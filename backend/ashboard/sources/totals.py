@@ -220,7 +220,7 @@ def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[Kline
 def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
     # The opening auction is collected but does not count as live continuous trading.
     return Feed(
-        status=quote_status(now, observed),
+        state=quote_status(now, observed),
         scope=MARKET_SCOPE,
         as_of=observed,
     )

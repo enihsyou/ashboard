@@ -36,3 +36,12 @@ test('anomaly types start fully selected and remember excluded labels', () => {
   preferences.hiddenAnomalies.write([])
   assert.deepEqual(preferences.hiddenAnomalies.read(), [])
 })
+
+test('saved watchlists retain ETF precision when upgraded from code and name pairs', () => {
+  const items = [{ symbol: 'sh510300', name: '沪深300ETF' }, { symbol: 'sz000001', name: '平安银行' }]
+  localStorage.setItem('ashboard:watchlist', JSON.stringify(items))
+  const upgraded = preferences.watchlist.read()
+  assert.deepEqual(upgraded.map(item => item.kind), ['etf', 'stock'])
+  preferences.watchlist.write(upgraded)
+  assert.deepEqual(preferences.watchlist.read(), upgraded)
+})
