@@ -1,16 +1,16 @@
+import type { SecurityRef } from './contract'
 import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { addWatchStock, type WatchStock } from './stock-catalog'
+import { addWatchStock } from './stock-catalog'
 import { ConfirmButton } from './ConfirmButton'
 import { readCandles } from './stock-series'
 import { ReviewCandles } from './charts/ReviewCandles'
 import { useResource } from './use-json'
 import './styles/stock-chart.css'
 
-type Stock = WatchStock
-type Target = Stock & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
+type Target = SecurityRef & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
 const OpenChart = createContext<(target: Target) => void>(() => {})
 
-export function StockName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: Omit<Stock, 'kind'> & { kind?: Stock['kind']; tabIndex?: number; className?: string; children?: ReactNode }) {
+export function StockName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: Omit<SecurityRef, 'kind'> & { kind?: SecurityRef['kind']; tabIndex?: number; className?: string; children?: ReactNode }) {
   const open = use(OpenChart)
   return <button type="button" tabIndex={tabIndex} className={`stock-name ${className}`} aria-haspopup="dialog"
     aria-label={`${name} 日 K 线`} onClick={event => {
@@ -24,9 +24,9 @@ export function StockName({ symbol, name, kind = 'stock', className = '', tabInd
 }
 
 type WatchActions = {
-  watchlist: WatchStock[]
-  onChange: (stocks: WatchStock[]) => void
-  onRemove: (target: Stock, deleteRules: boolean) => void
+  watchlist: SecurityRef[]
+  onChange: (stocks: SecurityRef[]) => void
+  onRemove: (target: SecurityRef, deleteRules: boolean) => void
   hasRules: (symbol: string) => boolean
 }
 
@@ -42,7 +42,7 @@ export function StockCharts({ children, ...actions }: WatchActions & { children:
   </OpenChart>
 }
 
-function WatchButton({ target }: { target: Stock }) {
+function WatchButton({ target }: { target: SecurityRef }) {
   const { watchlist, onChange } = use(WatchContext)!
   const watched = watchlist.some(stock => stock.symbol === target.symbol)
   const icon = <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
@@ -56,7 +56,7 @@ function WatchButton({ target }: { target: Stock }) {
   return <RemoveWatchButton target={target}>{icon}</RemoveWatchButton>
 }
 
-export function RemoveWatchButton({ target, children }: { target: Stock; children: ReactNode }) {
+export function RemoveWatchButton({ target, children }: { target: SecurityRef; children: ReactNode }) {
   const { onRemove, hasRules } = use(WatchContext)!
   const configured = hasRules(target.symbol)
   return <ConfirmButton className="stock-watch" label={`将${target.name}移出自选`} question={`将「${target.name}」移出自选？`}

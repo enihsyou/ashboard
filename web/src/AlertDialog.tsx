@@ -1,3 +1,5 @@
+import { Icon, HistoryIcon } from './Icon'
+import type { SecurityRef } from './contract'
 import { AlertBatch } from './AlertBatch'
 import { Switch } from './Switch'
 import { useId, useState } from 'react'
@@ -11,11 +13,11 @@ import { EtfEditor } from './EtfEditor'
 import type { EtfAnalysis } from './etf'
 import { QuoteRules, RulePanel } from './RulePanel'
 import { flow, quoteGroups } from './alert-rules'
-import { AlertStockPicker } from './AlertStockPicker'
+import { SecurityPicker } from './SecurityPicker'
+import { useSecuritySearch } from './use-security-search'
 import type { AlertBook, Rule } from './alert-book'
 import { breakoutMinutes } from './alert-constants'
 import type { MarketView } from './market-sync'
-import type { WatchStock } from './stock-catalog'
 import { SettingsDialog } from './SettingsDialog'
 
 const scopes = ['大盘', '指数', '个股', 'ETF'] as const
@@ -57,6 +59,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol
   const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : initialFund ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
   const [selection, setStock] = useState(initialSymbol)
+  const search = useSecuritySearch({ targets })
   const stock = targets.find(item => item.symbol === selection) ?? targets[0]
   const common = { rules, onChange, date: snapshot?.trade_date }
 
@@ -72,9 +75,10 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol
         return <>
           <div className="alert-target">
             <select value={index} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>
-              {targetOptions(catalog.indexes, book).map(({ symbol, name, count }) => <option key={symbol} value={symbol}>
-                {name}{count ? ' (' + count + ')' : ''}
-              </option>)}
+              {catalog.indexes.map(({ symbol, name }) => {
+                const count = ruleCount(symbol, book)
+                return <option key={symbol} value={symbol}>{name}{count ? ' (' + count + ')' : ''}</option>
+              })}
             </select>
           </div>
           <QuoteRules {...common} target={catalog.indexes.find(item => item.symbol === index)!} groups={indexes} quote={snapshot?.quotes[index]} />
@@ -83,7 +87,8 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol
         if (!stock) return <p>请先在自选关注中添加股票</p>
         return <>
           <div className="alert-target">
-            <AlertStockPicker value={stock.symbol} options={targetOptions(targets, book)} onChange={setStock} />
+            <SecurityPicker label="监控对象" value={stock} search={search} onSelect={item => setStock(item.symbol)}
+              count={symbol => ruleCount(symbol, book)} />
           </div>
           <StockRules rules={rules} snapshot={snapshot} symbol={stock.symbol} hidden={hidden} target={stock}
             watched={catalog.watched.has(stock.symbol)} onChange={onChange} />
@@ -109,17 +114,13 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol
         </div>
         <button type="button" className="alert-batch-trigger" title="批量管理" aria-label="批量管理"
           aria-haspopup="dialog" onClick={() => setPanel('batch')}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <Icon>
             <path d="m3 6 1.5 1.5L8 4M12 6h9M3 12l1.5 1.5L8 10M12 12h9M3 18l1.5 1.5L8 16M12 18h9" />
-          </svg>
+          </Icon>
         </button>
         <button type="button" className="alert-history-trigger" title="报警历史" aria-label="报警历史"
           aria-haspopup="dialog" onClick={() => setPanel('history')}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2" />
-          </svg>
+          <HistoryIcon />
         </button>
       </>}>
       {panel === 'batch' && <AlertBatch rules={rules} book={book} anomalies={availableTypes(hidden).total > 0}
@@ -130,16 +131,14 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol
   )
 }
 
-function targetOptions(items: { symbol: string; name: string }[], book: AlertBook) {
-  return items.map(item => ({
-    ...item, count: book.bySymbol.get(item.symbol)?.filter(rule => rule.kind !== 'anomaly').length ?? 0,
-  }))
+function ruleCount(symbol: string, book: AlertBook) {
+  return book.bySymbol.get(symbol)?.filter(rule => rule.kind !== 'anomaly').length ?? 0
 }
 
 type Target = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: string }
 
 function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched }: Target & {
-  target: WatchStock; hidden: string[]; watched: boolean
+  target: SecurityRef; hidden: string[]; watched: boolean
 }) {
   const { quote, loading } = useQuoteView(snapshot?.trade_date, symbol, snapshot?.phase === 'open')
   const stockAlertId = useId()

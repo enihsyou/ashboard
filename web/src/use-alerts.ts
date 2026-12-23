@@ -4,19 +4,18 @@ import { simulationDuration, toastLimit } from './alert-constants'
 import { anomalyNotice, type Notice } from './alert-notice'
 import { readAlertHistory } from './alert-history'
 import { AnnouncementScheduler } from './announcement-scheduler'
-import type { Anomaly } from './contract'
+import type { SecurityRef, Anomaly } from './contract'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import { preferences } from './preferences'
 import { formatMarketTime } from './presentation'
-import type { WatchStock } from './stock-catalog'
 import { subscriptionPlan } from './subscription-plan'
 import { useMarketAlerts } from './use-market-alerts'
 
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'> & { changePct?: number | null }
 export type Toast = Notice & { id: number; error?: string }
 
-export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[],
+export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: SecurityRef[], hidden: string[],
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
   const [settings, setSettings] = useState(() => ({ ...preferences.speech.read(), rules: preferences.rules.read() }))
   const { rules, speed, voice } = settings

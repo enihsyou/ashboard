@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
 import { StockSparkline } from './stock-sparkline'
 import type { MarketView } from '../market-sync'
-import type { Anomalies, Anomaly, StockQuote } from '../contract'
+import type { SecurityRef, Anomalies, Anomaly, StockQuote } from '../contract'
 import { copy } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { fetchAnomalyPage } from '../stock-series'
@@ -17,7 +17,7 @@ import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
 import { QuoteDetails } from './quote-details'
 import { Empty, Panel } from './shared'
-import { Watchlist, type WatchStock } from './watchlist'
+import { Watchlist } from './watchlist'
 
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
 const pageSize = 100
@@ -48,9 +48,9 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
   intradayItems?: Anomaly[]
   tradeDate?: string | null
   phase?: MarketView['phase']
-  watchlist: WatchStock[]
+  watchlist: SecurityRef[]
   anomalyRules: ReadonlyMap<string, Rule>
-  onWatchlistChange: (stocks: WatchStock[]) => void
+  onWatchlistChange: (stocks: SecurityRef[]) => void
   onTogglePause?: () => void
 }) {
   const { paused } = use(DashboardCapabilities)
@@ -96,7 +96,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   quotes?: MarketView['stocks']
   data: Pick<Anomalies, 'items' | 'trade_date' | 'history_cursor'>
   phase?: MarketView['phase']
-  watchlist: WatchStock[]
+  watchlist: SecurityRef[]
 }) {
   const { paused, snapshotQuotes } = use(DashboardCapabilities)
   const list = useRef<HTMLOListElement>(null)

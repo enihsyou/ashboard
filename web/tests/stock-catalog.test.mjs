@@ -1,22 +1,27 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { watchResults, priceDecimals, watchCategory, addWatchStock, fetchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
+import { watchResults, priceDecimals, watchCategory, addWatchStock, searchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
 
 test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
   const midnight = Date.parse('2026-12-13T00:00:00+08:00')
-  const first = loadCatalog(midnight - 1000)
-  assert.equal(loadCatalog(midnight - 900), first)
+  const first = loadCatalog('stock', midnight - 1000)
+  assert.equal(loadCatalog('stock', midnight - 900), first)
   await first
-  await loadCatalog(midnight - 1)
+  await loadCatalog('stock', midnight - 1)
   assert.equal(fetch.mock.callCount(), 1)
-  await loadCatalog(midnight)
+  await loadCatalog('stock', midnight)
   assert.equal(fetch.mock.callCount(), 2)
   const tomorrow = midnight + 86_400_000
   fetch.mock.mockImplementationOnce(async () => new Response(null, { status: 503 }))
-  assert.equal(await loadCatalog(tomorrow), undefined)
-  assert.deepEqual(await loadCatalog(tomorrow), [])
+  await assert.rejects(loadCatalog('stock', tomorrow))
+  assert.deepEqual(await loadCatalog('stock', tomorrow), [])
   assert.equal(fetch.mock.callCount(), 4)
+  const funds = loadCatalog('etf', tomorrow)
+  assert.equal(loadCatalog('etf', tomorrow), funds)
+  await funds
+  assert.equal(fetch.mock.callCount(), 5)
+  assert.equal(fetch.mock.calls.at(-1).arguments[0], '/api/catalog?kind=etf')
 })
 
 test('local and remote matches skip selected stocks and preserve catalog order', () => {
@@ -29,7 +34,7 @@ test('local and remote matches skip selected stocks and preserve catalog order',
   assert.deepEqual(stockSuggestions([{ symbol: 'sz000001', name: 'ST示例' }], [], 'st').length, 1)
 })
 
-test('catalog and fallback use the same endpoint with room for excluded stocks', async (t) => {
+test('remote search has room for excluded stocks', async (t) => {
   const signal = new AbortController().signal
   const requests = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -37,9 +42,8 @@ test('catalog and fallback use the same endpoint with room for excluded stocks',
     requests.push(decodeURIComponent(url))
     return Response.json([])
   })
-  await fetchStocks(signal)
-  await fetchStocks(signal, '银行', 2)
-  assert.deepEqual(requests, ['/api/catalog?kind=stock', '/api/catalog?kind=stock&q=银行&limit=10'])
+  await searchStocks('银行', 2, signal)
+  assert.deepEqual(requests, ['/api/catalog?kind=stock&q=银行&limit=10'])
 })
 
 test('quick add stores only stock fields and preserves existing watchlist entries', () => {

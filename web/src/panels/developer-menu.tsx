@@ -1,11 +1,11 @@
+import { Icon } from '../Icon'
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { simulationBurst, speechLimit } from '../alert-constants'
 import type { MarketView } from '../market-sync'
-import type { Anomaly } from '../contract'
+import type { SecurityRef, Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
 import type { Simulation } from '../use-alerts'
-import type { WatchStock } from '../stock-catalog'
 import { ConfirmButton } from '../ConfirmButton'
 import { DeveloperDiagnostics, DeveloperPerformance } from './developer-diagnostics'
 import '../styles/developer-menu.css'
@@ -22,7 +22,7 @@ const presets = [
 type Props = {
   events?: Anomaly[]
   quotes?: MarketView['stocks']
-  stocks: WatchStock[]
+  stocks: SecurityRef[]
   onSend: (item: Simulation) => void
 }
 
@@ -30,11 +30,10 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
   const [open, setOpen] = useState(false)
   return <>
     <button type="button" popoverTarget="developer-menu" aria-label="开发模式" title="开发模式">
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-        strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <Icon size={16}>
         <rect x="2" y="4" width="20" height="16" rx="3" />
         <path d="m6 9 3 3-3 3m6 0h5" />
-      </svg>
+      </Icon>
     </button>
     <section id="developer-menu" popover="auto" className="developer-menu" aria-label="开发模式"
       onToggle={event => {
@@ -90,7 +89,7 @@ function useRecentEvent(events: Anomaly[] = [], quotes?: Props['quotes']) {
   }
 }
 
-function useWatchEvent(stocks: WatchStock[]) {
+function useWatchEvent(stocks: SecurityRef[]) {
   const [symbol, setSymbol] = useState(stocks[0]?.symbol)
   const [preset, setPreset] = useState(0)
   return (): Source => {

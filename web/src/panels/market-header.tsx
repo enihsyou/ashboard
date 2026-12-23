@@ -1,10 +1,10 @@
+import { HelpIcon, HistoryIcon } from '../Icon'
 import { speechSpeed } from '../alert-constants'
 import { Switch } from '../Switch'
 import type { Card } from '../app'
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { HelpIcon } from '../HelpIcon'
 import type { Connection } from '../market-stream'
 import { WatchPip, type PipSource } from '../WatchPip'
 import { HelpDialog } from '../HelpDialog'
@@ -116,10 +116,7 @@ export function MarketHeader({
         <div className="clock-tools">
           {!playback && <button type="button" className="review-trigger" aria-expanded={reviewOpen || choosing} data-active={!!reviewDate}
             aria-label="行情复盘与回放" onClick={toggleReview} ref={reviewTrigger}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2" />
-            </svg>
+            <HistoryIcon />
             <span role="tooltip">行情复盘与回放</span>
           </button>}
           {choosing && <div className="review-choices" ref={choices}>

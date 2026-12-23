@@ -1,0 +1,64 @@
+.security-picker {
+  position: relative;
+  flex: 1 1 13em;
+  min-width: 0;
+}
+
+.security-picker input {
+  width: 100%;
+  cursor: text;
+}
+
+.security-picker[data-selected=true] input:not(:focus)::placeholder {
+  color: var(--ink);
+  opacity: 1;
+  font-weight: 600;
+}
+
+.security-code { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.security-options {
+  margin-top: var(--space-xs);
+  overflow-y: auto;
+}
+.security-picker[data-inline=false] .security-options {
+  position: absolute;
+  z-index: 5;
+  top: 100%;
+  left: 0;
+  width: 100%;
+  max-height: min(320px, 45svh);
+  padding: var(--space-xs);
+}
+.security-options button {
+  display: grid;
+  width: 100%;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: var(--space-sm);
+  align-items: center;
+  padding: var(--space-sm) var(--space-md);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  outline-offset: -2px;
+}
+.security-options .stock-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.security-options button[aria-selected=true] > :first-child { color: var(--accent); font-weight: 600; }
+.security-options button:is(:hover, :focus-visible, [data-active=true]) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.security-picker .security-retry {
+  padding: var(--space-md) 0;
+  border: none;
+  background: transparent;
+  color: var(--muted);
+  font-size: var(--font-caption);
+  cursor: pointer;
+}
