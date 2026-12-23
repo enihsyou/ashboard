@@ -1,34 +1,32 @@
+import { diffSeriesPoints } from "./kernel.ts";
 import { seriesPath } from "./geometry.ts";
 
 type Values = readonly (number | null)[];
 
-export function sameValues(a: Values, b: Values) {
-  return a.length === b.length && a.every((value, i) => value === b[i]);
-}
-
 // Keep one completed prefix per line. Snapshots can replace every point object.
 export function createSeriesHistory() {
   let previous: Values = [];
+  let prefix: Values = [];
   let bounds: number[] = [];
   let projection: readonly number[] = [];
   let minutes: readonly number[] = [];
   let history: ReturnType<typeof seriesPath> | undefined;
 
   return (values: Values) => {
-    const prefix = values.slice(0, -1);
-    if (!sameValues(previous, prefix)) {
-      previous = prefix;
+    if (diffSeriesPoints(previous, values) === "rebuild") {
+      prefix = values.slice(0, -1);
       const samples = prefix.filter(value => value !== null);
       bounds = samples.length ? [Math.min(...samples), Math.max(...samples)] : [];
       history = undefined;
     }
+    previous = values;
     const last = values.at(-1);
     const samples = last == null ? bounds : [...bounds, last];
     function path(x: (i: number) => number, y: (v: number) => number, positions: readonly number[],
       scale: readonly number[], dashed = false) {
       // A dashed stroke needs its original phase across the join.
       if (dashed) return { ...seriesPath(values, x, y, positions), tail: undefined };
-      if (!history || !sameValues(scale, projection) || !sameValues(minutes, positions)) {
+      if (!history || diffSeriesPoints(scale, projection) !== "same" || diffSeriesPoints(minutes, positions) !== "same") {
         projection = scale;
         minutes = positions;
         history = seriesPath(prefix, x, y, positions);

@@ -17,9 +17,9 @@ const springSettleWindow = 0.1
 const springMaxSeconds = 10
 const springStepSeconds = 0.001
 
-export type RollDirection = 'up' | 'down'
+type RollDirection = 'up' | 'down'
 
-export type DigitChange = { index: number; before: string; delay: number }
+type DigitChange = { index: number; before: string; delay: number }
 
 export function evaluateSpring(elapsedMs: number, params: SpringParams = marketSpring): number {
   if (elapsedMs <= 0) return 0
@@ -226,12 +226,12 @@ export function createMarketNumberPlugin({
   }
 }
 
-export interface MorphDriver {
+interface MorphDriver {
   update(text: string): void
   destroy(): void
 }
 
-export type MorphFactory = (
+type MorphFactory = (
   element: HTMLElement,
   plugin: TorphPlugin<RollDirection | null>,
 ) => MorphDriver

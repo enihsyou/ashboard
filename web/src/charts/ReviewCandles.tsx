@@ -1,3 +1,4 @@
+import { linearScale } from './kernel'
 import { priceDecimals } from '../stock-catalog'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultStockIndicators, preferences } from '../preferences'
@@ -109,10 +110,12 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
   const low = Math.min(...shown.map(c => c.low), ...values)
   const labelStep = Math.max(5, Math.ceil((shown.length - 1) / 25) * 5)
   const margin = Math.ceil(shown.length / 16)
-  const range = high - low || 1
+  const y = linearScale(high, low, 0, 100)
+  const tickPrice = linearScale(0, 4, high, low)
+  const indicatorY = linearScale(high, low, 0, 1000)
   const band = (top: number, bottom: number) => ({
-    top: `${100 * (high - top) / range}%`,
-    height: `${100 * (top - bottom) / range}%`,
+    top: `${y(top)}%`,
+    height: `${y(bottom) - y(top)}%`,
   })
 
   return (
@@ -139,7 +142,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
       <div className="candle-plot">
         {[0, 1, 2, 3, 4].map(i => (
           <div key={i} className="candle-tick" style={{ top: `${i * 25}%` }}>
-            <span>{formatPrice(high - i * range / 4)}</span>
+            <span>{formatPrice(tickPrice(i))}</span>
           </div>
         ))}
         <div ref={viewport} className="candle-days" role="group" aria-label={stock ? '个股日 K 线' : '上证指数日 K 线，选择复盘日期'}
@@ -193,7 +196,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
             style={{ width: `calc(var(--day-width) * ${candles.length})` }}
             viewBox={`0 0 ${candles.length} 1000`} preserveAspectRatio="none">
             {lines.map(([name, line]) => {
-              const { path } = seriesPath(line, i => i + .5, price => 1000 * (high - price) / range)
+              const { path } = seriesPath(line, i => i + .5, indicatorY)
               return <g key={name} className={name}>
                 {name === 'BBI' && <path className="bbi-outline" d={path} />}
                 <path d={path} />

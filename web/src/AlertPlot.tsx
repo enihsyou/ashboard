@@ -1,3 +1,4 @@
+import { linearScale, relaxPositions } from './charts/kernel'
 import { ruleSpecs } from './alert-book'
 import { useState, type PointerEvent } from 'react'
 import { previewRule } from './alert-engine'
@@ -30,9 +31,9 @@ function layout(series: ReturnType<typeof previewRule>, rules: ThresholdRule[], 
   const minutes = timePositions(series, 'mainland')
   const start = minutes[0] ?? 0
   const duration = Math.max(1, (minutes.at(-1) ?? 0) - start)
-  const position = (minute: number) => 2 + (minute - start) / duration * (right - 4)
+  const position = linearScale(start, start + duration, 2, right - 2)
   const x = (index: number) => position(minutes[index]!)
-  const y = (value: number) => top + (max - value) / (max - min) * (bottom - top)
+  const y = linearScale(max, min, top, bottom)
   const lines = thresholds.map(line => {
     const at = y(line.value)
     return { ...line, at, start: line.down ? at : top, height: Math.max(0, line.down ? bottom - at : at - top) }
@@ -69,17 +70,7 @@ export function AlertSparkline({ rule, group, points, previousClose }: Data & { 
   </div></div>
 }
 
-function handlePositions({ lines, top, bottom }: Plot) {
-  const labels = lines.map(line => line.at)
-  // Keep both handles reachable when two prices coincide.
-  if (labels.length === 2 && Math.abs(labels[0]! - labels[1]!) < 26) {
-    const mid = Math.min(bottom - 13, Math.max(top + 13, (labels[0]! + labels[1]!) / 2))
-    const upper = labels[0]! <= labels[1]! ? 0 : 1
-    labels[upper] = mid - 13
-    labels[1 - upper] = mid + 13
-  }
-  return labels
-}
+const handleSpacing = 26
 
 function Results({ title, hits }: { title: string; hits: Hit[] }) {
   const [expanded, setExpanded] = useState(false)
@@ -121,7 +112,7 @@ export function AlertPlot({ rules, group, points, previousClose, onDrag }: Data 
     group.id === 'speed' ? previews[1]?.map(point => point.value) : undefined)
   const { top, bottom, right, x, y, lines, domain } = plot
   const [min, max] = domain
-  const labels = handlePositions(plot)
+  const labels = relaxPositions(lines.map(line => line.at), top, bottom, handleSpacing)
   const decimals = group.decimals ?? 2
   const { suffix } = group.axis
   const lunch = plot.position(tradingSessions.mainland.morningMinutes)

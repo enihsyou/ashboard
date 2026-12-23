@@ -1,3 +1,4 @@
+import { linearScale } from './charts/kernel.ts'
 import type { StockCandle } from './contract'
 
 const multiDayPeriods = [5, 10, 20] as const
@@ -74,8 +75,9 @@ export function priceScale(low: number, high: number, decimals: number, height: 
   const padding = Math.max((high - low) * 0.08, tick * 3)
   const min = Math.max(floor, low - padding)
   const max = high + padding
+  const valueAt = linearScale(0, height, max, min)
   return {
-    y: (value: number) => (max - value) / (max - min) * height,
-    price: (y: number) => (max - Math.max(0, Math.min(height, y)) / height * (max - min)).toFixed(decimals),
+    y: linearScale(max, min, 0, height),
+    price: (y: number) => valueAt(Math.max(0, Math.min(height, y))).toFixed(decimals),
   }
 }

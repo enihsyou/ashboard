@@ -1,3 +1,4 @@
+import { diffSeriesPoints, linearScale } from './charts/kernel.ts'
 import { pipDrawingStats } from './performance-sample.ts'
 import { marketDigitChanges, marketRollDuration, sampleDigitRoll } from './number-roll.ts'
 import type { SecurityRef, Quote, PricePoint } from './contract'
@@ -8,6 +9,9 @@ import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSes
 
 const width = 390
 const rowHeight = 36
+const sparkLeft = 94
+const sparkRight = 180
+const sparkHalfHeight = rowHeight / 2 - 3
 const numberLeft = 184
 const digitClipHalf = 13
 const digitTravel = digitClipHalf * 2
@@ -25,14 +29,15 @@ type Line = {
   points: PipQuote['points']
   low: number
   high: number
+  priceY: (price: number) => number
   history: Path2D
   path: Path2D
 }
 
 type DrawingStats = ReturnType<typeof pipDrawingStats>
 
-function priceY(price: number, low: number, high: number) {
-  return rowHeight / 2 - 3 - (rowHeight - 6) * (price - low) / (high - low)
+function samePrice(a: PricePoint, b: PricePoint) {
+  return a === b || (a.time === b.time && a.price === b.price)
 }
 
 function pricePath(points: PipQuote['points'], old: Line | undefined, stats: DrawingStats): Line {
@@ -43,22 +48,21 @@ function pricePath(points: PipQuote['points'], old: Line | undefined, stats: Dra
 
   // A minute refresh can correct earlier closes. Animation frames never scan the points.
   const last = points.length - 1
-  const sameHistory = old?.points.length === points.length &&
-    points.every((point, i) => i === last || point === old.points[i] ||
-      (point.time === old.points[i]!.time && point.price === old.points[i]!.price))
   const [low, high] = chartDomain(intradayPriceRange(points)!, undefined, 0)
   const { duration } = tradingSessions.mainland
+  const priceY = linearScale(low, high, sparkHalfHeight, -sparkHalfHeight)
+  const timeX = linearScale(0, duration, sparkLeft, sparkRight)
   function append(path: Path2D, i: number) {
     const { time, price } = points[i]!
     const position = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
-    const x = 94 + 86 * position / duration
-    const y = priceY(price, low, high)
+    const x = timeX(position)
+    const y = priceY(price)
     if (!last) path.arc(x, y, 1, 0, 2 * Math.PI)
     else if (!i) path.moveTo(x, y)
     else path.lineTo(x, y)
   }
   let history: Path2D
-  if (sameHistory && old.low === low && old.high === high) {
+  if (old && old.low === low && old.high === high && diffSeriesPoints(old.points, points, samePrice) !== 'rebuild') {
     history = old.history
     if (stats) stats.tailUpdates++
   } else {
@@ -68,7 +72,7 @@ function pricePath(points: PipQuote['points'], old: Line | undefined, stats: Dra
   }
   const path = new Path2D(history)
   append(path, last)
-  return { points, low, high, history, path }
+  return { points, low, high, priceY, history, path }
 }
 
 function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string,
@@ -78,13 +82,13 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, ba
   const line = pricePath(quote.points, lines.get(symbol), stats)
   lines.set(symbol, line)
   if (base != null && base >= line.low && base <= line.high) {
-    const baselineY = y + priceY(base, line.low, line.high)
+    const baselineY = y + line.priceY(base)
     ctx.lineWidth = 1
     ctx.strokeStyle = baseline
     ctx.setLineDash([2, 2])
     ctx.beginPath()
-    ctx.moveTo(94, baselineY)
-    ctx.lineTo(180, baselineY)
+    ctx.moveTo(sparkLeft, baselineY)
+    ctx.lineTo(sparkRight, baselineY)
     ctx.stroke()
     ctx.setLineDash([])
   }
