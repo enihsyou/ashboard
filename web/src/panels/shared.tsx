@@ -1,7 +1,7 @@
 import { use, type ReactNode } from 'react'
 import type { Feed, LoadState } from '../contract'
-import { useMarketFlag } from '../dashboard-pause'
-import { feedLoadState, loadMessage, StreamFailed } from '../data-status'
+import { DashboardCapabilities, useMarketFlag } from '../dashboard-view'
+import { feedLoadState, loadMessage } from '../data-status'
 import { marketSession } from '../market-session'
 import { feedLabel } from '../presentation'
 import { DelayClock } from './delay-clock'
@@ -39,7 +39,7 @@ export function Panel({
 export function Empty({ feed, state = feedLoadState(feed), label = '暂无数据' }: {
   feed?: Feed; state?: LoadState; label?: string
 }) {
-  const failed = use(StreamFailed)
+  const failed = use(DashboardCapabilities).streamFailed
   return <div className="empty-state" role="status" data-loading={state === 'loading' && !failed}>
     {loadMessage(state, label, failed)}
   </div>

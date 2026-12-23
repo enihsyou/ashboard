@@ -1,7 +1,7 @@
 .switch-label {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-md);
   min-height: 32px;
   white-space: nowrap;
   cursor: pointer;
@@ -16,7 +16,7 @@ input.app-switch {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   /* Keep the thumb independent of WebKit's checkbox content box. */
   background: radial-gradient(circle, var(--surface) 6.5px, transparent 7.5px)
     left center / 20px 20px no-repeat var(--muted);
@@ -28,9 +28,7 @@ input.app-switch:checked {
   background-position: right center;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  input.app-switch { transition: background-position 120ms ease-out; }
-}
+input.app-switch { transition: background-position var(--motion-fast) ease-out; }
 
 input.app-switch:indeterminate {
   background-color: color-mix(in srgb, var(--accent) 55%, var(--surface));

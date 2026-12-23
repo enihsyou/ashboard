@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { MarketTimeAxis } from '../charts/geometry'
-import { useMarketFlag } from '../dashboard-pause'
+import { useMarketFlag } from '../dashboard-view'
 import { formatMarketTime, isMarketDelayed } from '../presentation'
 
 export function DelayClock({ asOf, sessions }: {

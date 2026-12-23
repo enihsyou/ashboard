@@ -1,6 +1,33 @@
 import { marketNow } from './market-time.ts'
 import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react'
+import type { Connection } from './market-stream'
+import type { MarketView } from './market-sync'
 
+type Mode = 'live' | 'paused' | 'review' | 'replay' | 'simulation'
+
+export function dashboardCapabilities(mode: Mode, historical: boolean, suspended: boolean,
+  connection: Connection, phase?: MarketView['phase']) {
+  const live = mode === 'live'
+  const paused = mode === 'paused'
+  const simulation = mode === 'simulation'
+  const canPause = live || paused
+  return {
+    paused, canPause, canReplay: canPause || mode === 'review',
+    liveClock: live, liveQuotes: live, liveCharts: live && !suspended,
+    backgroundAlerts: connection === 'connected', pipLive: phase === 'open',
+    streamFailed: canPause && connection === 'reconnecting',
+    animateNumbers: !suspended && (live || simulation),
+    interactiveCharts: canPause && !suspended,
+    rotateMarkets: live || mode === 'review',
+    loadComparison: live || mode === 'review',
+    historicalEmptyState: historical,
+    snapshotQuotes: historical || mode === 'replay',
+    showRankings: canPause, showMarketEvents: !simulation,
+    showEtfs: !simulation,
+  }
+}
+
+export const DashboardCapabilities = createContext(dashboardCapabilities('live', false, false, 'connecting'))
 export const DashboardPausedAt = createContext<number | undefined>(undefined)
 
 export function useDashboardTime() {

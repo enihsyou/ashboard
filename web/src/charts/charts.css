@@ -1,39 +1,25 @@
-.charts-plot,
-.charts-tip,
-.help-grid {
-  --charts-up: var(--chart-up, light-dark(#b73346, #f78292));
-  --charts-down: var(--chart-down, light-dark(#167758, #63d4ad));
-  --charts-accent: var(--chart-accent, light-dark(#266aab, #83bcfd));
-  --charts-muted: var(--chart-muted, light-dark(#526878, #a1b6c6));
-  --charts-amber: var(--chart-amber, light-dark(#95630e, #e8b865));
-  --charts-violet: var(--chart-violet, light-dark(#7652aa, #bd9af4));
-  --charts-grid: var(--chart-grid, light-dark(#dae5eb, #3a4d5c));
-  --charts-surface: var(--chart-surface, light-dark(#f8fbfd, #1d2a35));
-  --charts-text: var(--chart-text, light-dark(#243646, #e9f2f8));
-}
-
-.charts-limit-up { color: light-dark(#c45316, #ff5141); }
-.charts-limit-down { color: light-dark(#008080, #10bfa7); }
-.charts-up { color: var(--charts-up); }
-.charts-down { color: var(--charts-down); }
-.charts-accent { color: var(--charts-accent); }
-.charts-muted { color: var(--charts-muted); }
-.charts-amber { color: var(--charts-amber); }
-.charts-violet { color: var(--charts-violet); }
+.charts-limit-up { color: var(--limit-up); }
+.charts-limit-down { color: var(--limit-down); }
+.charts-up { color: var(--up); }
+.charts-down { color: var(--down); }
+.charts-accent { color: var(--accent); }
+.charts-muted { color: var(--muted); }
+.charts-amber { color: var(--amber); }
+.charts-violet { color: var(--violet); }
 
 .charts-tip dt i {
   display: inline-block;
-  margin-inline-end: 4px;
+  margin-inline-end: var(--space-xs);
   width: 7px;
   height: 7px;
-  border-radius: 2px;
+  border-radius: var(--radius-tick);
   background: currentColor;
 }
 
 .charts-plot {
   position: relative;
   min-inline-size: 0;
-  color: var(--charts-text);
+  color: var(--ink);
   font-variant-numeric: tabular-nums;
 }
 
@@ -41,9 +27,9 @@
 .charts-plot[role=button] .charts-svg { pointer-events: none; }
 
 .charts-plot:focus-visible {
-  outline: 2px solid var(--charts-accent);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--radius-tick);
 }
 
 .charts-plot[data-pointer-focus=true]:focus {
@@ -69,11 +55,11 @@
 }
 
 .charts-timed-spark .charts-tick {
-  font-size: 10px;
+  font-size: var(--font-micro);
 }
 
 .charts-outside-hours {
-  fill: var(--charts-muted);
+  fill: var(--muted);
   opacity: 0.17;
 }
 
@@ -90,12 +76,12 @@
   inset: 0;
   display: grid;
   place-items: center;
-  color: var(--charts-muted);
-  font-size: 12px;
+  color: var(--muted);
+  font-size: var(--font-caption);
 }
 
 .charts-spark .charts-empty {
-  font-size: 11px;
+  font-size: var(--font-tick);
 }
 
 .charts-grid,
@@ -103,7 +89,7 @@
 .charts-crosshair {
   fill: none;
   stroke-width: 1;
-  stroke: var(--charts-grid);
+  stroke: var(--rule);
 }
 
 .charts-reference {
@@ -112,7 +98,7 @@
 
 .charts-crosshair,
 .charts-baseline {
-  stroke: var(--charts-muted);
+  stroke: var(--muted);
 }
 
 .charts-series {
@@ -145,7 +131,7 @@
 }
 
 .charts-bin-highlight {
-  fill: var(--charts-accent);
+  fill: var(--accent);
   opacity: 0.22;
 }
 
@@ -160,15 +146,15 @@
   inset-block-start: 0;
   display: flex;
   justify-content: center;
-  gap: 8px;
-  font-size: 11px;
+  gap: var(--space-md);
+  font-size: var(--font-tick);
   line-height: 16px;
 }
 
 .charts-distribution-legend > span {
   display: flex;
   align-items: center;
-  gap: 3px;
+  gap: var(--space-tight);
   white-space: nowrap;
 }
 
@@ -179,7 +165,7 @@
 
 /* Match the usual bar color on the chart surface without letting ETF bands bleed through. */
 .charts-svg[data-bands] .charts-baseline-bar {
-  fill: color-mix(in srgb, currentcolor 48%, var(--charts-surface));
+  fill: color-mix(in srgb, currentcolor 48%, var(--surface));
   opacity: 1;
 }
 
@@ -189,8 +175,8 @@
 }
 
 .charts-tick {
-  font-size: 12px;
-  fill: var(--charts-muted);
+  font-size: var(--font-caption);
+  fill: var(--muted);
 }
 
 .charts-tip {
@@ -200,27 +186,27 @@
   box-sizing: border-box;
   max-block-size: calc(100dvh - 12px);
   overflow: hidden;
-  padding: 6px 8px;
-  border: 1px solid var(--charts-grid);
-  border-radius: 4px;
-  background: var(--charts-surface);
-  color: var(--charts-text);
-  font-size: 12px;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: var(--font-caption);
   font-variant-numeric: tabular-nums;
 }
 
 .charts-tip dl {
-  margin: 3px 0 0;
+  margin: var(--space-tight) 0 0;
 }
 
 .charts-tip dl > div {
   display: flex;
   justify-content: space-between;
-  gap: 8px;
+  gap: var(--space-md);
 }
 
 .charts-tip dt {
-  color: var(--charts-muted);
+  color: var(--muted);
 }
 
 .charts-tip dd {
@@ -230,53 +216,51 @@
 }
 
 .charts-plot[data-pinned=true] .charts-crosshair {
-  stroke: var(--charts-accent);
+  stroke: var(--accent);
   stroke-dasharray: none;
 }
 
 .charts-plot[data-pinned=true] .charts-bin-highlight {
-  fill: var(--charts-accent);
+  fill: var(--accent);
   opacity: .16;
 }
 
 .charts-tip[data-interactive=true] { pointer-events: auto; overflow-y: auto; }
 .etf-detail {
   --sparkline-height: 90px;
-  border-top: 1px solid var(--charts-grid);
-  margin-top: 5px;
-  padding-top: 5px;
-  line-height: 1.6;
+  border-top: 1px solid var(--rule);
+  margin-top: var(--space-inset);
+  padding-top: var(--space-inset);
+  line-height: var(--line-relaxed);
 }
-.etf-detail strong { color: var(--charts-amber); }
+.etf-detail strong { color: var(--amber); }
 .etf-list { max-height: 120px; overflow-y: auto; }
 .etf-list button {
   width: 100%;
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xs);
   font: inherit;
   color: inherit;
   cursor: pointer;
-  padding: 2px;
+  padding: var(--space-hair);
   border: none;
   background: none;
 }
 .etf-list button[aria-pressed=true], .etf-list button:hover {
-  background: color-mix(in srgb, var(--charts-amber) 18%, transparent);
+  background: color-mix(in srgb, var(--amber) 18%, transparent);
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .charts-bin-bar {
-    transition: color 360ms ease, y 320ms ease, height 320ms ease, transform 320ms ease;
-    transform-box: fill-box;
-    transform-origin: bottom;
-  }
+.charts-bin-bar {
+  transition: color var(--motion-tint) ease, y var(--motion-bar) ease, height var(--motion-bar) ease, transform var(--motion-bar) ease;
+  transform-box: fill-box;
+  transform-origin: bottom;
+}
 
-  @starting-style {
-    .charts-bin-bar {
-      transform: scaleY(0);
-      color: var(--charts-muted);
-    }
+@starting-style {
+  .charts-bin-bar {
+    transform: scaleY(0);
+    color: var(--muted);
   }
 }

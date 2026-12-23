@@ -3,17 +3,17 @@
   grid-template-columns: minmax(0, 1fr);
   /* Reserve the summary and one row of times before the quote arrives. */
   grid-template-rows: 166px minmax(60px, auto);
-  margin: 12px 0;
-  padding: 10px;
+  margin: var(--space-lg) 0;
+  padding: var(--space-control);
   background: var(--surface);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
 }
 
 .alert-plot-area {
   display: grid;
   place-items: center;
   grid-template-columns: minmax(0, 1fr);
-  font-size: 12px;
+  font-size: var(--font-caption);
   user-select: none;
 }
 
@@ -28,11 +28,11 @@
   grid-template-columns: 1fr 5em;
   grid-template-rows: minmax(2em, auto) minmax(calc(1.5em + 4px), auto);
   align-items: center;
-  line-height: 1.5;
-  gap: 6px 10px;
-  padding-top: 8px;
+  line-height: var(--line-body);
+  gap: var(--space-sm) var(--space-control);
+  padding-top: var(--space-md);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
 }
 
 .alert-plot-results strong {
@@ -51,15 +51,15 @@
   display: flex;
   grid-column: 1 / -1;
   flex-wrap: wrap;
-  gap: 4px 6px;
+  gap: var(--space-xs) var(--space-sm);
 }
 
 .alert-hit-times time {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 2px 7px;
-  border-radius: 5px;
+  gap: var(--space-inset);
+  padding: var(--space-hair) 7px;
+  border-radius: var(--radius-field);
   background: var(--surface-alt);
 }
 
@@ -84,11 +84,9 @@
   .alert-hit-times {
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    column-gap: 3px;
+    column-gap: var(--space-tight);
   }
-  .alert-hit-times time { justify-content: center; gap: 2px; padding-inline: 0; font-size: 11px; }
+  .alert-hit-times time { justify-content: center; gap: var(--space-hair); padding-inline: 0; font-size: var(--font-tick); }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .alert-plot-area svg, .alert-plot-results { animation: data-arrival 350ms ease-out; }
-}
+.alert-plot-area svg, .alert-plot-results { animation: data-arrival var(--motion-arrival) ease-out; }

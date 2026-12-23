@@ -1,7 +1,4 @@
-import { createContext } from 'react'
 import type { Feed, LoadState } from './contract'
-
-export const StreamFailed = createContext(false)
 
 export function feedLoadState(feed?: Feed): LoadState {
   if (!feed || feed.state === 'loading') return 'loading'

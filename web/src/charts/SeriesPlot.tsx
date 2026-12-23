@@ -1,7 +1,8 @@
 import { useInspection } from "./useInspection";
 import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { LoadState } from "../contract";
-import { loadMessage, StreamFailed } from "../data-status";
+import { DashboardCapabilities } from "../dashboard-view";
+import { loadMessage } from "../data-status";
 import { ChartTip, type TipRow } from "./ChartTip";
 import {
   chartDomain,
@@ -115,7 +116,7 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
 
   return (
     <g transform={`translate(${x}, ${y})`}>
-      <rect ref={background} fill="var(--charts-surface)" />
+      <rect ref={background} fill="var(--surface)" />
       <text ref={label} className="charts-tick" textAnchor={toRight ? "end" : "start"} dominantBaseline="central">
         {text}
       </text>
@@ -171,7 +172,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
     <>
       {bands?.map(({ start, end, count }) => {
         const bounds = { x: xPosition(start), y: top, width: xPosition(end) - xPosition(start), height: plotEnd - top };
-        return <rect key={start} {...bounds} fill="var(--charts-amber)" opacity={.68 - .52 * .8 ** (count - 1)} />;
+        return <rect key={start} {...bounds} fill="var(--amber)" opacity={.68 - .52 * .8 ** (count - 1)} />;
       })}
       {axis.dimmed.map(([start, end]) => (
         <rect key={start} className="charts-outside-hours" x={xPosition(start)} y={top}
@@ -241,7 +242,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
 export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { label, points, chartState = "ready", tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props;
   const { ref, width, height } = usePlotSize();
-  const streamFailed = use(StreamFailed);
+  const streamFailed = use(DashboardCapabilities).streamFailed;
   const emptyMessage = loadMessage(chartState, "暂无分时", streamFailed);
   const histories = useMemo(() => new Array<ReturnType<typeof createSeriesHistory>>(), []);
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.

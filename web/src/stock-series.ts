@@ -154,8 +154,9 @@ export interface StockView {
 
 type Listener = (view: StockView) => void
 
-export function subscribeChart(day: string, source: 'rankings' | 'anomalies' | 'watchlist',
+export function subscribeChart(day: string, source: 'rankings' | 'anomalies' | 'watchlist' | 'history',
   symbol: string, live: boolean, listener: Listener) {
+  if (source === 'history') return new StockSeries(day, symbol).subscribe('once', listener)
   const stop = stockSeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
   if (!live) return stop
   const leave = subscribeView(day, { source, symbol })

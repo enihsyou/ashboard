@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { DashboardCapabilities } from '../dashboard-view'
+import { memo, use } from 'react'
 import { FundingChart } from '../charts'
 import type { Funding } from '../market-sync'
 import { formatAmount, tone } from '../presentation'
@@ -6,11 +7,11 @@ import { RollingNumber } from '../RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
-export const FundingPanel = memo(function FundingPanel({ data, tradeDate, reviewing = false }: {
+export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: {
   data?: Funding
   tradeDate?: string | null
-  reviewing?: boolean
 }) {
+  const { historicalEmptyState } = use(DashboardCapabilities)
   const current = data?.current
   const net = current?.main_net
   const orders = [
@@ -39,7 +40,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate, review
       )}>
       {data?.points.length
         ? <FundingChart points={data.points} />
-        : <Empty feed={data?.feed} label={reviewing ? '历史分时不可用' : undefined} />}
+        : <Empty feed={data?.feed} label={historicalEmptyState ? '历史分时不可用' : undefined} />}
     </Panel>
   )
 })

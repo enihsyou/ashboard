@@ -62,7 +62,7 @@ export function MarketHeader({
   onVoiceChange: (value: boolean) => void
   onSpeedChange: (value: number) => void
   onAlerts: () => void
-  pip?: PipSource
+  pip: PipSource
   onTransfer: () => void
   developerMenu: ReactNode
 }) {
@@ -164,7 +164,7 @@ export function MarketHeader({
             strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="m6 3 5 5-5 5" />
           </svg>
-          {pip ? '看盘辅助' : '语音播报'}
+          看盘辅助
         </button>
         <div>
           <div className="clock-actions">
@@ -209,13 +209,13 @@ export function MarketHeader({
             <span>{speed.toFixed(2)}×</span>
           </label>
         </div>
-        {pip && <WatchPip {...pip} supported={supported} grouping={grouping} setGrouping={setGrouping} theme={theme} open={open && media} onStart={() => setOpen(false)} />}
+        <WatchPip {...pip} supported={supported} grouping={grouping} setGrouping={setGrouping} theme={theme} open={open && media} onStart={() => setOpen(false)} />
         <OverlayScrollbar />
       </div>
       {help && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={() => setHelp(false)}
         onAlerts={onAlerts} onTransfer={onTransfer}
         unavailable={unavailable} onHistory={onHistory} tv={layout === 'tv'}
-        onLayout={pip && supported ? () => setGrouping(true) : undefined}
+        onLayout={supported ? () => setGrouping(true) : undefined}
         onMedia={() => {
           buttonRef.current!.focus()
           setMedia(true)

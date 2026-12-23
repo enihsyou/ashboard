@@ -1,30 +1,52 @@
-import { marketNow } from './market-time.ts'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
+import { dashboardCapabilities } from './dashboard-view'
+import { analyzeEtfs, etfOverlay, type EtfAnalysis } from './etf'
+import { intradayHistory } from './intraday-history'
 import type { MarketView } from './market-sync'
-import { analyzeEtfs, etfOverlay, type EtfAnalysis, type EtfOverlay } from './etf'
+import { marketNow } from './market-time'
 import { canReplay, replaySnapshot, replayTimes } from './replay'
-import { replayStocks } from './stock-series'
 import { createSimulation, type SimulatedMarket } from './simulated-market'
-import type { useMarketStream } from './use-market-stream'
+import type { WatchStock } from './stock-catalog'
+import { replayStocks } from './stock-series'
+import { useAlerts } from './use-alerts'
+import { useEtfs } from './use-etfs'
+import { useMarketStream } from './use-market-stream'
 
 const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
 
-type Stream = ReturnType<typeof useMarketStream>
-type View =
-  | { kind: 'paused'; at: number; stream: Stream; etfs: EtfOverlay }
+type Display =
+  | { kind: 'paused'; at: number; snapshot?: MarketView; etfs: EtfAnalysis }
   | { kind: 'replay'; source: MarketView; times: string[]; etfs: EtfAnalysis }
   | { kind: 'simulation'; snapshot: SimulatedMarket }
 
-// The live stream keeps feeding alerts while the viewer inspects a frozen frame.
-export function useDashboardView(stream: Stream, review: MarketView | undefined, funds: EtfAnalysis) {
-  const [view, setView] = useState<View>()
+export type DashboardView = ReturnType<typeof useDashboardView>
+
+export function useDashboardView(review: MarketView | undefined, watchlist: WatchStock[], hidden: string[], suspended: boolean) {
+  const [display, setDisplay] = useState<Display>()
+  const [previousReview, setPreviousReview] = useState(review)
+  if (previousReview !== review) {
+    setPreviousReview(review)
+    setDisplay(undefined)
+  }
   const [frame, seek] = useState(0)
-  const pause = view?.kind === 'paused' ? view : undefined
-  const simulation = view?.kind === 'simulation' ? view.snapshot : undefined
-  const replay = view?.kind === 'replay' ? view : undefined
-  const live = stream.snapshot
-  const playable = review ?? (live?.trade_date === beijingDate.format(marketNow()) ? live : undefined)
+  const mode = display?.kind ?? (review ? 'review' : 'live')
+  const pause = display?.kind === 'paused' ? display : undefined
+  const simulation = display?.kind === 'simulation' ? display.snapshot : undefined
+  const replay = display?.kind === 'replay' ? display : undefined
   const time = replay?.times[frame]
+
+  // Switching dates only changes the display. The stream, scheduler and PiP keep their live session.
+  const { snapshot: live, connection, selectCharts, alertListenerRef } = useMarketStream()
+  const capabilities = useMemo(() => dashboardCapabilities(mode, !!review, suspended, connection, live?.phase),
+    [mode, review, suspended, connection, live?.phase])
+  const alerts = useAlerts(live, capabilities.backgroundAlerts, watchlist, hidden, alertListenerRef)
+  const { plan } = alerts
+  useEffect(() => {
+    selectCharts.current?.(capabilities.liveCharts ? undefined : plan.charts)
+  }, [selectCharts, capabilities.liveCharts, plan])
+
+  const historicalFunds = useEtfs(review, false, plan)
+  const funds = review ? historicalFunds : alerts.etfs
   const { rules } = funds
   const analysis = useMemo(() => replay && (replay.etfs.rules === rules ? replay.etfs : analyzeEtfs(rules, replay.etfs.data)),
     [replay, rules])
@@ -32,26 +54,31 @@ export function useDashboardView(stream: Stream, review: MarketView | undefined,
     snapshot: replaySnapshot(replay.source, time),
     etfs: etfOverlay(analysis.bySymbol.values(), time),
   } : undefined, [replay, time, analysis])
-  const frozen = simulation ?? playback?.snapshot
-  const displayed = pause?.stream ?? stream
-  const snapshot = frozen ?? review ?? displayed.snapshot
-
-  function simulate(snapshot: SimulatedMarket) {
-    setView({ kind: 'simulation', snapshot })
-  }
+  const snapshot = pause ? pause.snapshot : simulation ?? playback?.snapshot ?? review ?? live
+  const source = review ?? replay?.source
+  const playable = review ?? (live?.trade_date === beijingDate.format(marketNow()) ? live : undefined)
+  const saved = useMemo(() => review?.trade_date ? intradayHistory.read(review.trade_date) : undefined, [review])
+  // Keep incoming rows above the reader's scroll anchor while the rest of the board is paused.
+  const events = pause ? live : snapshot
+  const anomalies = events?.anomalies
+  const simulate = (snapshot: SimulatedMarket) => setDisplay({ kind: 'simulation', snapshot })
 
   return {
-    snapshot, simulation, simulate, replay, frame, seek,
-    connection: displayed.connection,
-    pausedAt: frozen ? Date.parse(frozen.generated_at) : pause?.at,
+    mode, capabilities, alerts, live, connection, snapshot, simulation, simulate, replay, frame, seek,
+    reviewDate: review?.trade_date,
+    source, events, funds, editorSnapshot: simulation ? live : snapshot,
+    anomalies: !review && (!anomalies?.trade_date || anomalies.trade_date === events?.trade_date) ? anomalies : undefined,
+    intradayItems: replay ? undefined : review ? saved : alerts.intradayAnomalies,
+    pausedAt: pause?.at ?? (snapshot && !capabilities.liveClock ? Date.parse(snapshot.generated_at) : undefined),
     etfs: playback?.etfs ?? pause?.etfs ?? funds,
-    exit: () => setView(undefined),
-    togglePause: () => setView(pause ? undefined : { kind: 'paused', at: marketNow(), stream, etfs: funds }),
-    startSimulation: review || frozen ? undefined : () => simulate(createSimulation(beijingDate.format(marketNow()), live)),
-    startReplay: !frozen && playable && canReplay(playable) ? () => {
+    exit: () => setDisplay(undefined),
+    togglePause: capabilities.canPause ? () => setDisplay(pause ? undefined :
+      { kind: 'paused', at: marketNow(), snapshot: live, etfs: funds }) : undefined,
+    startSimulation: capabilities.canPause ? () => simulate(createSimulation(beijingDate.format(marketNow()), live)) : undefined,
+    startReplay: capabilities.canReplay && playable && canReplay(playable) ? () => {
       seek(0)
-      setView({ kind: 'replay', source: review ?? { ...playable, stocks: replayStocks(playable) },
-        times: replayTimes(playable), etfs: review ? analyzeEtfs(rules, {}) : funds })
+      setDisplay({ kind: 'replay', source: review ?? { ...playable, stocks: replayStocks(playable) },
+        times: replayTimes(playable), etfs: funds })
     } : undefined,
   }
 }

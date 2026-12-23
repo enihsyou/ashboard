@@ -5,7 +5,7 @@ import { timePositions } from '../charts/geometry'
 import type { MarketView, PlottedQuote as Quote } from '../market-sync'
 import { overseasIndexes } from '../index-catalog'
 import { copy } from '../copy'
-import { DashboardPausedAt } from '../dashboard-pause'
+import { DashboardCapabilities } from '../dashboard-view'
 import { formatMarketTime } from '../presentation'
 import { DelayClock } from './delay-clock'
 import { IndexQuote } from './index-quote'
@@ -46,11 +46,11 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
   )
 })
 
-export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketView; reviewing?: boolean }) {
-  const markets = useMemo(() => reviewing
+export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
+  const { historicalEmptyState, rotateMarkets } = use(DashboardCapabilities)
+  const markets = useMemo(() => historicalEmptyState
     ? overseasIndexes.filter(m => snapshot?.quotes[m.symbol])
-    : overseasIndexes, [reviewing, snapshot])
-  const paused = use(DashboardPausedAt) !== undefined
+    : overseasIndexes, [historicalEmptyState, snapshot])
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
   const [switching, setSwitching] = useState(false)
   const [locked, setLocked] = useState(false)
@@ -59,7 +59,7 @@ export function OverseasCarousel({ snapshot, reviewing }: { snapshot?: MarketVie
   const [touchStart, setTouchStart] = useState<Touch>()
   const current = selection?.market ?? markets[0]!
   const active = markets.indexOf(current)
-  const rotating = markets.length > 1 && !locked && !paused && !hovering && !keyboardFocus && !touchStart
+  const rotating = markets.length > 1 && !locked && rotateMarkets && !hovering && !keyboardFocus && !touchStart
   const action = locked ? '恢复轮播' : '锁定当前指数'
 
   function step(delta: number) {

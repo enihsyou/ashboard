@@ -27,9 +27,9 @@
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: var(--radius-dialog);
   box-shadow: 0 12px 42px #0003, 0 2px 6px #0001;
-  font-size: 13px;
+  font-size: var(--font-row);
   font-variant-numeric: tabular-nums;
 }
 
@@ -45,24 +45,24 @@
 .stock-chart header, .candle-indicators, .stock-chart [role=status] {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-md);
 }
 
 .stock-chart header {
-  padding: 9px 12px;
+  padding: 9px var(--space-lg);
   border-bottom: 1px solid var(--rule);
   background: var(--surface-alt);
 }
 
 .stock-chart header > button, .stock-chart .stock-watch > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
-.stock-chart header strong { font-size: 16px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.stock-chart header strong { font-size: var(--font-input); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .stock-chart header span { white-space: nowrap; margin-right: auto; color: var(--muted); }
 .stock-chart [role=status] { height: 220px; justify-content: center; color: var(--muted); }
 
 .stock-chart button:where(:not(.candle-days button)) {
-  padding: 3px 8px;
+  padding: var(--space-tight) var(--space-md);
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--muted);
   cursor: pointer;
@@ -73,15 +73,15 @@
   color: var(--accent);
 }
 
-.stock-chart .candle-detail { column-gap: 10px; }
+.stock-chart .candle-detail { column-gap: var(--space-control); }
 .stock-chart .candle-plot { --plot-height: clamp(100px, 35dvh, 172px); }
 .stock-chart[data-expanded=true] .candle-plot { --plot-height: clamp(130px, 56dvh, 540px); }
-.stock-chart[data-expanded=true] .review-candles { padding: 16px; font-size: 14px; }
+.stock-chart[data-expanded=true] .review-candles { padding: var(--space-xl); font-size: var(--font-label); }
 .stock-chart .candle-days button { cursor: grab; }
 .stock-chart .candle-days[data-dragging] button { cursor: grabbing; }
-.stock-chart .candle-date { font-size: 11px; }
-.candle-indicators { flex-wrap: wrap; margin-top: 10px; }
-.candle-indicators span { margin-left: 5px; }
+.stock-chart .candle-date { font-size: var(--font-tick); }
+.candle-indicators { flex-wrap: wrap; margin-top: var(--space-control); }
+.candle-indicators span { margin-left: var(--space-inset); }
 .candle-lines {
   position: absolute;
   left: 0;
@@ -94,14 +94,14 @@
   stroke-linejoin: round;
 }
 .candle-lines path { stroke: currentColor; vector-effect: non-scaling-stroke; }
-.stock-chart .MA5 { color: light-dark(#a65d00, #ffca61); }
-.stock-chart .MA10 { color: light-dark(#0077b2, #57cdff); }
-.stock-chart .MA20 { color: light-dark(#9640ba, #df92ff); }
+.stock-chart .MA5 { color: var(--gold); }
+.stock-chart .MA10 { color: var(--sky); }
+.stock-chart .MA20 { color: var(--purple); }
 .stock-chart .BBI { color: white; }
-.candle-lines .bbi-outline { stroke: light-dark(#56647a, transparent); stroke-width: 3.3; }
-.candle-indicators .BBI { background: #394351; padding: 2px 6px; border-radius: 4px; }
+.candle-lines .bbi-outline { stroke: var(--bbi-outline); stroke-width: 3.3; }
+.candle-indicators .BBI { background: #394351; padding: var(--space-hair) var(--space-sm); border-radius: var(--radius-small); }
 
 @media (max-width: 390px) {
-  .stock-chart .candle-detail { column-gap: 6px; }
+  .stock-chart .candle-detail { column-gap: var(--space-sm); }
   .stock-chart .candle-date { font-size: 9px; }
 }

@@ -4,7 +4,7 @@ import { TurnoverChart } from '../charts'
 import type { MarketView, Turnover } from '../market-sync'
 import type { TurnoverPoint } from '../contract'
 import { copy } from '../copy'
-import { DashboardPausedAt } from '../dashboard-pause'
+import { DashboardCapabilities } from '../dashboard-view'
 import { fetchLine } from '../intraday'
 import { readTurnover, saveTurnover } from '../market-cache'
 import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
@@ -24,10 +24,10 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
   phase?: MarketView['phase']
 }) {
   const [previous, setPrevious] = useState(() => readTurnover(previousDate))
-  const paused = use(DashboardPausedAt) !== undefined
+  const { loadComparison } = use(DashboardCapabilities)
 
   useEffect(() => {
-    if (paused || !previousDate || previous?.date === previousDate) return
+    if (!loadComparison || !previousDate || previous?.date === previousDate) return
     const request = new AbortController()
     let retry: number | undefined
     let attempts = 0
@@ -48,7 +48,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
       request.abort()
       window.clearTimeout(retry)
     }
-  }, [paused, previousDate, previous?.date])
+  }, [loadComparison, previousDate, previous?.date])
 
   const previousPoints = comparisonPoints ?? (previous && previous.date === previousDate ? previous.points : [])
   const points = turnoverByTime(turnover?.points ?? [], previousPoints, turnover?.feed.as_of)

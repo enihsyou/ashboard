@@ -35,7 +35,7 @@ test('海外指数使用元数据中的独立时段', () => {
 })
 
 test('共享检查对齐三秒边界，最后一个订阅退出后停止，重新订阅时重新对齐', async t => {
-  const { subscribeMarketCheck } = await import('../src/dashboard-pause.ts')
+  const { subscribeMarketCheck } = await import('../src/dashboard-view.ts')
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 1000 })
   const scheduled = t.mock.method(globalThis, 'setTimeout')
   const first = t.mock.fn()

@@ -1,14 +1,14 @@
 .review-candles {
   min-width: 0;
-  padding: 8px 12px 4px;
+  padding: var(--space-md) var(--space-lg) var(--space-xs);
   background: var(--surface);
-  font-size: 12px;
+  font-size: var(--font-caption);
 }
 
 .candle-detail {
   display: flex;
   flex-wrap: wrap;
-  gap: 3px 14px;
+  gap: var(--space-tight) 14px;
   color: var(--muted);
 }
 
@@ -20,7 +20,7 @@
   position: relative;
   --plot-height: 144px;
   height: var(--plot-height);
-  margin: 16px 0 27px 55px;
+  margin: var(--space-xl) 0 27px 55px;
 }
 
 .candle-tick {

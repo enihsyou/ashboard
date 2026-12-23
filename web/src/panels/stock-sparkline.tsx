@@ -1,7 +1,7 @@
 import { memo, use, useLayoutEffect, useState } from 'react'
 import { Sparkline } from '../charts'
 import { usePlotSize } from '../charts/usePlotSize'
-import { DashboardPausedAt } from '../dashboard-pause'
+import { DashboardCapabilities } from '../dashboard-view'
 import { loadMessage } from '../data-status'
 import { subscribeChart, type StockView } from '../stock-series'
 
@@ -16,7 +16,7 @@ export const StockSparkline = memo(function StockSparkline({ source, name, symbo
   live: boolean
   className: string
 }) {
-  const paused = use(DashboardPausedAt) !== undefined
+  const { liveQuotes } = use(DashboardCapabilities)
   const { ref: container, width } = usePlotSize()
   const [history, setHistory] = useState<StockView>()
   const state = history?.state ?? 'loading'
@@ -24,13 +24,13 @@ export const StockSparkline = memo(function StockSparkline({ source, name, symbo
   const [visible, setVisible] = useState(false)
 
   useLayoutEffect(() => {
-    if (paused || narrow || !container.current || !tradeDate) return
+    if (!liveQuotes || narrow || !container.current || !tradeDate) return
     const observer = new IntersectionObserver(([entry]) => setVisible(!!entry?.isIntersecting))
     observer.observe(container.current)
     return () => observer.disconnect()
-  }, [paused, tradeDate, narrow, container])
+  }, [liveQuotes, tradeDate, narrow, container])
 
-  const day = visible && !paused && !narrow && tradeDate
+  const day = visible && liveQuotes && !narrow && tradeDate
   useLayoutEffect(() => {
     if (day) return subscribeChart(day, source, symbol, live, setHistory)
   }, [day, source, symbol, live])

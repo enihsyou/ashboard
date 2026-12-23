@@ -1,15 +1,17 @@
 .dashboard-frame {
-  width: min(100%, 2460px);
+  width: min(100%, var(--dashboard-max));
   margin-inline: auto;
   container: dashboard-frame / inline-size;
 }
 
 .dashboard-frame[data-layout='tv'] {
-  width: 1920px;
-  height: 460px;
+  width: var(--tv-width);
+  height: var(--tv-height);
   /* Safari before 26 needs a unitless ratio without typed division. */
-  zoom: min(tan(atan2(min(100vw, 2460px), 1920px)), tan(atan2(100svh, 460px)));
-  zoom: min(calc(min(100vw, 2460px) / 1920px), calc(100svh / 460px));
+  zoom: min(tan(atan2(min(100vw, var(--dashboard-max)), var(--tv-width))), tan(atan2(100svh, var(--tv-height))));
+  @supports (zoom: calc(1px / 1px)) {
+    zoom: min(calc(min(100vw, var(--dashboard-max)) / var(--tv-width)), calc(100svh / var(--tv-height)));
+  }
   container-type: size;
 }
 
@@ -34,7 +36,7 @@
   inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
   z-index: 3;
-  padding: 12px 20px;
+  padding: var(--space-lg) 20px;
   white-space: nowrap;
   background: var(--surface);
   color: var(--muted);
@@ -53,7 +55,7 @@
 .header-dock .market-clock {
   border: 0;
   border-radius: 0;
-  padding: 8px 12px;
+  padding: var(--space-md) var(--space-lg);
 }
 
 .index-meta, .panel-title {
@@ -73,8 +75,8 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
-  gap: 5px;
-  padding: 8px 11px 7px;
+  gap: var(--space-inset);
+  padding: var(--space-md) 11px 7px;
   background: var(--surface);
 }
 
@@ -85,8 +87,8 @@
 .index-quote-column h2 {
   display: flex;
   align-items: center;
-  margin-bottom: 5px;
-  font-size: 14px;
+  margin-bottom: var(--space-inset);
+  font-size: var(--font-label);
   font-weight: 530;
 }
 
@@ -118,7 +120,7 @@
   grid-template-rows: calc(var(--index-price-size) * 1.13) calc(var(--index-change-size) * 1.13);
   align-items: end;
   justify-items: start;
-  gap: 5px;
+  gap: var(--space-inset);
 }
 
 .index-tile :is(.index-price, .index-change) {
@@ -133,8 +135,8 @@
 .index-change {
   display: flex;
   align-items: baseline;
-  gap: 6px;
-  font-size: 12px;
+  gap: var(--space-sm);
+  font-size: var(--font-caption);
 }
 
 .index-tile .index-change {
@@ -152,29 +154,29 @@
   flex-direction: column;
   min-width: 0;
   min-height: 0;
-  padding: 10px 12px;
+  padding: var(--space-control) var(--space-lg);
 }
 
 .panel-title {
   justify-content: space-between;
   align-items: baseline;
-  gap: 5px 9px;
+  gap: var(--space-inset) 9px;
   min-height: 23px;
-  margin-bottom: 5px;
+  margin-bottom: var(--space-inset);
 }
 
 .panel-title h2 {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: 15px;
+  gap: var(--space-sm);
+  font-size: var(--font-body);
   font-weight: 570;
   white-space: nowrap;
 }
 
 .panel-meta {
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
   text-align: end;
 }
 
@@ -184,8 +186,8 @@
   }
 
   .index-tile {
-    gap: 3px;
-    padding: 7px 9px 5px;
+    gap: var(--space-tight);
+    padding: 7px 9px var(--space-inset);
   }
 
   .index-chart {
@@ -226,7 +228,7 @@
   }
 
   .index-tile {
-    padding: 6px 10px;
+    padding: var(--space-sm) var(--space-control);
   }
 
   .index-chart {
@@ -270,7 +272,7 @@
 }
 
 .dashboard-frame [data-loading='true'] {
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: linear-gradient(105deg, transparent 30%, var(--rule) 50%, transparent 70%)
     100% 0 / 250% 100% var(--surface-alt);
 }
@@ -282,21 +284,19 @@
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .dashboard-frame [data-loading='true'] {
-    animation: loading-sweep 1.6s ease-in-out infinite;
-  }
+.dashboard-frame [data-loading='true'] {
+  animation: loading-sweep var(--motion-highlight) ease-in-out var(--motion-repeat);
+}
 
-  .rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *), .shanghai-funding, .funding-orders,
-  .breadth-panel .primary-chart[data-ready='true'] {
-    animation: data-arrival 350ms ease-out;
-  }
+.rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *), .shanghai-funding, .funding-orders,
+.breadth-panel .primary-chart[data-ready='true'] {
+  animation: data-arrival var(--motion-arrival) ease-out;
+}
 
-  @keyframes loading-sweep {
-    to { background-position: 0 0; }
-  }
+@keyframes loading-sweep {
+  to { background-position: 0 0; }
+}
 
-  @keyframes data-arrival {
-    from { opacity: 0; }
-  }
+@keyframes data-arrival {
+  from { opacity: 0; }
 }

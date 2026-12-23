@@ -10,7 +10,7 @@
   max-height: calc(100svh - 64px);
   overflow-y: auto;
   color: var(--ink);
-  font-size: 13px;
+  font-size: var(--font-row);
 }
 
 @media (max-width: 620px) {
@@ -20,14 +20,14 @@
 .developer-title, .developer-send {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-md);
 }
-.developer-title { justify-content: space-between; margin-bottom: 8px; }
-.developer-title strong { font-size: 15px; }
+.developer-title { justify-content: space-between; margin-bottom: var(--space-md); }
+.developer-title strong { font-size: var(--font-body); }
 .developer-menu .developer-title button {
   width: 26px;
   padding: 0;
-  font-size: 20px;
+  font-size: var(--font-title);
   color: var(--muted);
   background: transparent;
 }
@@ -37,8 +37,8 @@
   border: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 8px;
-  margin-block: 12px;
+  gap: var(--space-md);
+  margin-block: var(--space-lg);
 }
 .developer-send button[type='submit'] {
   background: var(--accent);
@@ -46,14 +46,14 @@
   font-weight: 550;
 }
 .developer-menu button:disabled { opacity: .5; cursor: default; box-shadow: none; }
-.developer-menu h3 { font-size: 13px; }
-.clock-voice.developer-action { padding-block: 8px; }
+.developer-menu h3 { font-size: var(--font-row); }
+.clock-voice.developer-action { padding-block: var(--space-md); }
 .developer-menu > .developer-action:last-of-type { margin-top: 14px; padding-bottom: 0; }
 .developer-menu .developer-action > button,
 .developer-action .developer-clear > button {
   width: auto;
-  padding: 6px 10px;
-  font-size: 12px;
+  padding: var(--space-sm) var(--space-control);
+  font-size: var(--font-caption);
 }
 .developer-menu .developer-action > button {
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
@@ -63,7 +63,7 @@
 .developer-metrics {
   border-top: 1px solid var(--rule);
   margin-top: 14px;
-  padding-top: 8px;
+  padding-top: var(--space-md);
 }
 
 .developer-metrics-heading,
@@ -80,13 +80,13 @@
 }
 .developer-menu .developer-scope button {
   width: auto;
-  padding: 6px 10px;
+  padding: var(--space-sm) var(--space-control);
   margin-bottom: -1px;
   border-radius: 0;
   border-bottom: 2px solid transparent;
   background: transparent;
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
 }
 .developer-menu .developer-scope button:hover {
   box-shadow: none;
@@ -112,19 +112,19 @@
   min-height: 30px;
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding-inline: 6px;
+  gap: var(--space-inset);
+  padding-inline: var(--space-sm);
   color: var(--muted);
   background: transparent;
-  font-size: 12px;
+  font-size: var(--font-caption);
 }
 
 .developer-metric {
   min-height: 28px;
-  padding-inline: 4px;
+  padding-inline: var(--space-xs);
 }
 
-.developer-metric:not(summary) { padding-inline-end: 16px; }
+.developer-metric:not(summary) { padding-inline-end: var(--space-xl); }
 .developer-metric svg { flex: none; color: var(--accent); }
 .developer-metric strong { margin-left: auto; font-weight: 600; }
 .developer-metric-decimal { font-feature-settings: 'ss01'; }
@@ -132,7 +132,7 @@
 summary.developer-metric {
   cursor: pointer;
   list-style: none;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
 }
 
 summary.developer-metric::-webkit-details-marker { display: none; }
@@ -152,13 +152,13 @@ summary.developer-metric::after {
 
 .developer-metrics table {
   width: 100%;
-  margin: 2px 0 4px;
+  margin: var(--space-hair) 0 var(--space-xs);
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--font-caption);
   text-align: right;
 }
 
-.developer-metrics :is(th, td) { padding: 4px; border-bottom: 1px solid var(--rule); }
+.developer-metrics :is(th, td) { padding: var(--space-xs); border-bottom: 1px solid var(--rule); }
 .developer-metrics th { font-weight: 450; }
 .developer-metrics th:first-child { text-align: left; overflow-wrap: anywhere; }
 .developer-metrics td { white-space: nowrap; }
@@ -169,8 +169,8 @@ summary.developer-metric::after {
   min-height: 28px;
   background: transparent;
   color: var(--muted);
-  font-size: 20px;
-  line-height: 1;
+  font-size: var(--font-title);
+  line-height: var(--line-solid);
 }
 
 .simulation-clock {
@@ -187,9 +187,9 @@ summary.developer-metric::after {
 }
 
 .simulation-controls button {
-  padding: 4px 0;
+  padding: var(--space-xs) 0;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
   color: inherit;
   cursor: pointer;

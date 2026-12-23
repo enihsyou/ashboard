@@ -1,16 +1,16 @@
 .config-modules {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(165px, 100%), 1fr));
-  gap: 8px;
-  margin-bottom: 12px;
+  gap: var(--space-md);
+  margin-bottom: var(--space-lg);
 }
 
 .config-modules label {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 9px 10px;
-  border-radius: 6px;
+  gap: var(--space-sm);
+  padding: 9px var(--space-control);
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
   cursor: pointer;
 }
@@ -25,9 +25,9 @@
   width: 100%;
   height: clamp(130px, 35svh, 320px);
   resize: vertical;
-  padding: 12px;
+  padding: var(--space-lg);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   background: var(--surface-alt);
   color: var(--ink);
   font: 13px/1.5 ui-monospace, monospace;
@@ -41,7 +41,7 @@
 .config-receive { padding: 32px 0; text-align: center; }
 .config-receive strong {
   display: block;
-  margin: 16px 0;
+  margin: var(--space-xl) 0;
   font-size: clamp(36px, 10vw, 72px);
   font-variant-numeric: tabular-nums;
   letter-spacing: .12em;
@@ -49,28 +49,28 @@
 }
 .config-actions .config-code {
   width: 8em;
-  padding: 6px;
+  padding: var(--space-sm);
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: var(--surface-alt);
   text-align: center;
-  font-size: 16px;
+  font-size: var(--font-input);
   cursor: text;
 }
 
 @media (max-width: 500px) {
   .alert-dialog header:has(.config-modes) { flex-wrap: wrap; }
   .config-modes { order: 1; flex-basis: 100%; }
-  .config-modes button { flex: 1; padding: 8px 0; }
+  .config-modes button { flex: 1; padding: var(--space-md) 0; }
 }
 
-.config-permissions { margin: 0 0 10px; }
+.config-permissions { margin: 0 0 var(--space-control); }
 .config-actions select {
   max-width: 100%;
   color: var(--ink);
   background: var(--surface-alt);
   border: 1px solid var(--rule);
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   padding: 7px;
   font: inherit;
 }

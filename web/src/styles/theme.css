@@ -11,20 +11,87 @@
   --down: light-dark(#08794e, #56cd98);
   --warn: light-dark(#97590a, #edbd73);
   --scroll-thumb: color-mix(in srgb, var(--muted) 55%, transparent);
-  --chart-up: var(--up);
-  --chart-down: var(--down);
-  --chart-accent: var(--accent);
-  --chart-muted: var(--muted);
-  --chart-grid: var(--rule);
-  --chart-surface: var(--surface);
-  --chart-text: var(--ink);
+
+  --amber: light-dark(#95630e, #e8b865);
+  --violet: light-dark(#7652aa, #bd9af4);
+  --limit-up: light-dark(#c45316, #ff5141);
+  --limit-down: light-dark(#008080, #10bfa7);
+  --gold: light-dark(#a65d00, #ffca61);
+  --sky: light-dark(#0077b2, #57cdff);
+  --purple: light-dark(#9640ba, #df92ff);
+  --bbi-outline: light-dark(#56647a, transparent);
+  --danger-fill: light-dark(#c3323c, #c93642);
+
+  --space-hair: 2px;
+  --space-tight: 3px;
+  --space-xs: 4px;
+  --space-inset: 5px;
+  --space-sm: 6px;
+  --space-md: 8px;
+  --space-control: 10px;
+  --space-lg: 12px;
+  --space-xl: 16px;
+  --space-panel: 24px;
+
+  --radius-tick: 2px;
+  --radius-small: 4px;
+  --radius-field: 5px;
+  --radius-control: 6px;
+  --radius-card: 8px;
+  --radius-panel: 10px;
+  --radius-dialog: 12px;
+
+  --font-micro: 10px;
+  --font-tick: 11px;
+  --font-caption: 12px;
+  --font-row: 13px;
+  --font-label: 14px;
+  --font-body: 15px;
+  --font-input: 16px;
+  --font-title: 20px;
+
+  --line-solid: 1;
+  --line-body: 1.5;
+  --line-help: 1.55;
+  --line-relaxed: 1.6;
+
+  --dashboard-max: 2460px;
+  --tv-width: 1920px;
+  --tv-height: 460px;
+  --alert-lifetime: 5s;
+  --motion-duration: 1ms;
+  --motion-repeat: infinite;
+  --motion-menu: calc(100 * var(--motion-duration));
+  --motion-fast: calc(120 * var(--motion-duration));
+  --motion-toggle: calc(150 * var(--motion-duration));
+  --motion-toast: calc(180 * var(--motion-duration));
+  --motion-slide: calc(200 * var(--motion-duration));
+  --motion-bar: calc(320 * var(--motion-duration));
+  --motion-arrival: calc(350 * var(--motion-duration));
+  --motion-tint: calc(360 * var(--motion-duration));
+  --motion-clock: calc(650 * var(--motion-duration));
+  --motion-spin: calc(700 * var(--motion-duration));
+  --motion-second: calc(1000 * var(--motion-duration));
+  --motion-notice: calc(1200 * var(--motion-duration));
+  --motion-highlight: calc(1600 * var(--motion-duration));
+  --motion-hourglass: calc(2400 * var(--motion-duration));
+  --motion-row: calc(250 * var(--motion-duration));
 
   background: var(--page);
   color: var(--ink);
   font-family: 'MiSans VF', 'PingFang SC', 'Microsoft YaHei', system-ui, sans-serif;
-  font-size: 15px;
+  font-size: var(--font-body);
   font-variant-numeric: tabular-nums;
   font-synthesis: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-duration: 0ms;
+    --motion-repeat: 0;
+  }
+  /* Keep animationend as the expiry clock, without drawing the moving ring. */
+  .alert-toast circle[pathLength] { visibility: hidden; }
 }
 
 :root[data-theme='light'] {
@@ -39,10 +106,8 @@
   box-sizing: border-box;
 }
 
-.clock-time,
 .shanghai-funding,
 .funding-orders,
-.breadth-summary,
 .index-meta,
 :is(.turnover-panel, .funding-panel) .panel-title h2 strong,
 .rank-row > strong,
