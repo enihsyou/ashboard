@@ -1,6 +1,7 @@
 import logging
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
+from math import isfinite
 from threading import Condition
 
 from eltdx import ExTdxClient, MacClient, TdxClient
@@ -14,6 +15,13 @@ from ashboard.constants import (
 )
 
 log = logging.getLogger(__name__)
+
+
+def finite_metric(symbol: str, field: str, value: float | None) -> float | None:
+    if value is not None and not isfinite(value):
+        log.warning("eltdx %s invalid %s=%s", symbol, field, value)
+        return None
+    return value
 
 
 def request[T](label: str, callback: Callable[[], T]) -> T | None:

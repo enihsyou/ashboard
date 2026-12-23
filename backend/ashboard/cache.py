@@ -7,6 +7,7 @@ from pathlib import Path
 
 from pydantic import TypeAdapter
 
+from ashboard.cache_utils import atomic_write
 from ashboard.calendar import MAINLAND_MINUTES, SHANGHAI
 from ashboard.constants import SNAPSHOT_FILES, SNAPSHOT_MAX_AGE, TURNOVER_CACHE_SIZE
 from ashboard.history import MinuteLog, Minutes, cached_summary
@@ -14,6 +15,7 @@ from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.models import Feed, MarketSnapshot, TurnoverPoint
 from ashboard.series import merge_minutes
 
+log = logging.getLogger(__name__)
 CACHE_DIR = Path(os.environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))
 
 
@@ -43,13 +45,6 @@ def _restore(snapshot: MarketSnapshot) -> MarketSnapshot:
     return snapshot
 
 
-def _write_json(path: Path, data: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_suffix(".tmp")
-    temporary.write_bytes(data)
-    temporary.replace(path)
-
-
 _daily_series = TypeAdapter(tuple[date, list[TurnoverPoint]])
 
 
@@ -67,28 +62,42 @@ class TurnoverCache:
             return None
         try:
             day, points = _daily_series.validate_json(self._path.read_bytes())
-        except (OSError, ValueError):
+        except FileNotFoundError:
             return None
-        if day != trade_date or len(points) != MAINLAND_MINUTES:
+        except (OSError, ValueError) as error:
+            log.warning(
+                "Cannot read turnover cache %s for %s: %s",
+                self._path,
+                trade_date,
+                error,
+            )
             return None
-        self.remember(day, points)
-        return points
+        if day != trade_date:
+            return None
+        return points if self.remember(day, points) else None
 
-    def remember(self, day: date, points: list[TurnoverPoint]) -> None:
+    def remember(self, day: date, points: list[TurnoverPoint]) -> bool:
         if len(points) != MAINLAND_MINUTES:
-            return
+            if points:
+                log.warning(
+                    "Skipping incomplete turnover for %s: %d points", day, len(points)
+                )
+            return False
         if day not in self._days and len(self._days) >= TURNOVER_CACHE_SIZE:
             self._days.pop(next(iter(self._days)))
         self._days[day] = points
+        return True
 
     def store(self, trade_date: date, points: list[TurnoverPoint]) -> None:
-        self.remember(trade_date, points)
-        if self._path is not None:
+        if self.remember(trade_date, points) and self._path is not None:
             try:
-                _write_json(self._path, _daily_series.dump_json((trade_date, points)))
+                atomic_write(self._path, _daily_series.dump_json((trade_date, points)))
             except OSError:
-                logging.getLogger(__name__).warning(
-                    "Could not cache daily turnover", exc_info=True
+                log.warning(
+                    "Could not cache daily turnover %s for %s",
+                    self._path,
+                    trade_date,
+                    exc_info=True,
                 )
 
 
@@ -103,7 +112,8 @@ class SnapshotCache:
         for path in self.directory.glob("ashboard-????-??-??.json"):
             try:
                 trade_date = date.fromisoformat(path.stem.removeprefix("ashboard-"))
-            except ValueError:
+            except ValueError as error:
+                log.warning("Invalid snapshot filename %s: %s", path, error)
                 continue
             if trade_date <= today and today - trade_date <= SNAPSHOT_MAX_AGE:
                 files.append((trade_date, path))
@@ -111,15 +121,18 @@ class SnapshotCache:
                 try:
                     path.unlink()
                     path.with_suffix(".jsonl").unlink(missing_ok=True)
-                except OSError:
-                    pass
+                except OSError as error:
+                    log.warning("Cannot expire snapshot %s: %s", path, error)
         return sorted(files, reverse=True)
 
     def read_day(self, source: str, day: date) -> MarketSnapshot | None:
         path = self.directory / f"ashboard-{day}.json"
         try:
             snapshot = MarketSnapshot.model_validate_json(path.read_bytes())
-        except (OSError, ValueError):
+        except FileNotFoundError:
+            return None
+        except (OSError, ValueError) as error:
+            log.warning("Cannot read %s snapshot %s: %s", source, path, error)
             return None
         if snapshot.source == source and snapshot.trade_date == day:
             Minutes.read(path.with_suffix(".jsonl")).restore(snapshot)
@@ -144,7 +157,8 @@ class SnapshotCache:
             return None
         try:
             files = self._files(datetime.now(SHANGHAI).date())
-        except OSError:
+        except OSError as error:
+            log.warning("Cannot scan cache %s: %s", self.directory, error)
             return None
         for trade_date, _ in files:
             if snapshot := self.read_day(source, trade_date):
@@ -164,7 +178,7 @@ class SnapshotCache:
             if self.minutes is None or self.minutes.path != journal:
                 self.minutes = MinuteLog(journal)
             snapshot = cached_summary(snapshot, self.minutes)
-        _write_json(path, snapshot.model_dump_json(exclude_defaults=True).encode())
+        atomic_write(path, snapshot.model_dump_json(exclude_defaults=True).encode())
         for _, old in self._files(today)[SNAPSHOT_FILES:]:
             old.unlink()
             old.with_suffix(".jsonl").unlink(missing_ok=True)

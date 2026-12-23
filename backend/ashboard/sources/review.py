@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Sequence
 from datetime import date, datetime
 from typing import cast
@@ -15,7 +16,12 @@ from ashboard.calendar import (
     SHANGHAI,
     trade_minute,
 )
-from ashboard.constants import REVIEW_CLOSE_TOLERANCE, REVIEW_DAYS, REVIEW_SESSIONS
+from ashboard.constants import (
+    REVIEW_CLOSE_TOLERANCE,
+    REVIEW_DAYS,
+    REVIEW_LOOKBACK,
+    REVIEW_SESSIONS,
+)
 from ashboard.history import HISTORY_DIR, Minutes
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, SHANGHAI_INDEX, make_quote
 from ashboard.models import (
@@ -32,7 +38,11 @@ from ashboard.models import (
 from ashboard.series import merge_minutes
 from ashboard.sources.clients import market_pools, request
 from ashboard.sources.eastmoney import read_daily_market_flow
-from ashboard.sources.minute_bars import minute_price_point, normalized_bars
+from ashboard.sources.minute_bars import (
+    minute_price_point,
+    normalized_bars,
+    session_price_bars,
+)
 from ashboard.sources.quotes import (
     apply_index_ticks,
     read_index_ticks,
@@ -44,6 +54,8 @@ from ashboard.sources.totals import (
     sh_sz_bars,
     turnover_points,
 )
+
+log = logging.getLogger(__name__)
 
 
 def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
@@ -147,7 +159,7 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
                 [*symbols, *BREADTH_INDEXES],
                 kind="index",
                 period="day",
-                count=REVIEW_DAYS + 2,
+                count=REVIEW_LOOKBACK,
             ),
         )
         bars = daily[SHANGHAI_INDEX].bars
@@ -172,13 +184,24 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
         )
 
     def session(symbol: str, target: date | None) -> list[KlineBar]:
-        if target is None or symbol not in minutes:
+        if target is None:
             return []
+        if symbol not in minutes:
+            log.warning("eltdx review %s missing minutes for %s", target, symbol)
+            return []
+        bars = minutes[symbol].bars
         rows = normalized_bars(
-            b for b in minutes[symbol].bars if b.time.date() == target
+            session_price_bars(bars, target, symbol)
+            if symbol in DOMESTIC_INDEXES
+            else (b for b in bars if b.time.date() == target)
         )
         # A truncated session would understate cumulative turnover.
-        return rows if len(rows) == MAINLAND_MINUTES else []
+        if len(rows) != MAINLAND_MINUTES:
+            log.warning(
+                "eltdx review %s %s incomplete: %d minutes", target, symbol, len(rows)
+            )
+            return []
+        return rows
 
     feed = Feed(status="closed")
     unavailable = Feed(status="unavailable")
@@ -199,7 +222,7 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
                 previous=closes.get(previous) if previous else None,
                 feed=feed if last else unavailable,
                 chart_state="ready" if rows else "failed",
-                points=[minute_price_point(b, amount=b.amount) for b in rows],
+                points=[minute_price_point(b, symbol, amount=b.amount) for b in rows],
             )
         )
 

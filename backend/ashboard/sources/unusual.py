@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from bisect import bisect_left
 from collections import deque
 from collections.abc import Iterator, Sequence
@@ -18,6 +19,8 @@ from eltdx.mac.models import UnusualItem
 from ashboard.calendar import AFTERNOON
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, STOCK_SYMBOL
 from ashboard.models import Anomalies, Anomaly, Direction, Feed
+
+log = logging.getLogger(__name__)
 
 PAGE_SIZE = 600
 MAX_OFFSET = 65_535
@@ -282,7 +285,13 @@ class EventWindow:
         for market in MAINLAND_MARKETS:
             try:
                 state = self._poll_market(client, market, session, fresh)
-            except EltdxError:
+            except EltdxError as error:
+                log.warning(
+                    "eltdx anomalies market=%s date=%s failed: %s",
+                    market,
+                    session,
+                    error,
+                )
                 continue
             pages[market] = list(reversed(state.stocks))
         scopes = "".join(

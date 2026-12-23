@@ -1,14 +1,12 @@
 import logging
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime
-from http.client import HTTPException
 from math import isfinite
-from threading import Lock
 from typing import Any
 from zoneinfo import ZoneInfo
 
 from ashboard.calendar import CALENDARS, SHANGHAI, quote_status
-from ashboard.http import get_json
+from ashboard.http import PARSE_ERRORS, TRANSPORT_ERRORS, SourceChain, get_json
 from ashboard.instruments import (
     HK_INDEX,
     INDEXES,
@@ -22,7 +20,7 @@ from ashboard.models import Feed, PricePoint, Quote
 from ashboard.sources import eastmoney
 
 log = logging.getLogger(__name__)
-_apac_lock = Lock()
+_sources = SourceChain("东方财富分时")
 TOKYO = ZoneInfo("Asia/Tokyo")
 SEOUL = ZoneInfo("Asia/Seoul")
 NAVER_CHART = "https://api.stock.naver.com/chart"
@@ -42,7 +40,9 @@ def _number(value: str | int | float | None) -> float | None:
     if value is None or value == "-":
         return None
     amount = float(value)
-    return amount if isfinite(amount) else None
+    if not isfinite(amount):
+        raise ValueError(f"non-finite quote value {value}")
+    return amount
 
 
 def _minute_quote(
@@ -55,11 +55,16 @@ def _minute_quote(
     amounts: dict[datetime, float] | None = None,
 ) -> Quote:
     market = CALENDARS[instrument.session_key]
-    prices = {
-        stamp: price
-        for stamp, price in rows
-        if price is not None and price > 0 and market.contains_minute(stamp)
-    }
+    prices = {}
+    for stamp, price in rows:
+        if price is None or not market.contains_minute(stamp):
+            continue
+        if price <= 0 or not isfinite(price):
+            log.warning(
+                "%s %s %s invalid price=%s", scope, instrument.symbol, stamp, price
+            )
+            continue
+        prices[stamp] = price
     if not prices:
         return make_quote(Quote, instrument, chart_state="ready")
     as_of = max(prices)
@@ -95,7 +100,7 @@ def _naver_rows(
             .replace(tzinfo=zone)
             .astimezone(SHANGHAI)
         )
-        yield stamp, _number(row.get("currentPrice"))
+        yield stamp, _number(row["currentPrice"])
 
 
 def _primary(instrument: Instrument) -> Quote | None:
@@ -111,26 +116,35 @@ def _primary(instrument: Instrument) -> Quote | None:
         delayed=False,
         amounts=trends.amounts,
     )
-    return quote if quote.points else None
+    if not quote.points:
+        log.warning("东方财富分时 %s has no in-session prices", secid)
+        return None
+    return quote
 
 
-def read_hang_seng_tech() -> Quote | None:
-    with _apac_lock:
-        return _primary(HK_INDEX)
+def read_hang_seng_tech(fallback: Callable[[], Quote]) -> Quote:
+    return _sources.read(HK_INDEX.symbol, lambda: _primary(HK_INDEX), "eltdx", fallback)
 
 
 def read_apac_quote(symbol: str) -> Quote:
     instrument = INDEXES[symbol]
-    with _apac_lock:
-        return _primary(instrument) or _fallback_quote(instrument)
+    source = "TWSE" if instrument == TAIWAN else "NAVER"
+    return _sources.read(
+        symbol,
+        lambda: _primary(instrument),
+        source,
+        lambda: _fallback_quote(instrument, source),
+    )
 
 
-def _fallback_quote(instrument: Instrument) -> Quote:
+def _fallback_quote(instrument: Instrument, source: str) -> Quote:
     try:
         data = get_json(FALLBACK_URLS[instrument.symbol])
         if instrument is TAIWAN:
             if data["rtcode"] != "0000" or data["ch"] != "t00.tw":
-                return make_quote(Quote, instrument, chart_state="failed")
+                raise ValueError(
+                    f"unexpected TWSE response rtcode={data.get('rtcode')} ch={data.get('ch')}"
+                )
             return _minute_quote(
                 instrument,
                 "台湾证交所 MIS",
@@ -138,7 +152,7 @@ def _fallback_quote(instrument: Instrument) -> Quote:
                 (
                     (
                         datetime.fromtimestamp(int(row["t"]) / 1000, SHANGHAI),
-                        _number(row.get("c")),
+                        _number(row["c"]),
                     )
                     for row in data["ohlcArray"]
                 ),
@@ -151,16 +165,8 @@ def _fallback_quote(instrument: Instrument) -> Quote:
             _naver_rows(instrument, data),
             delayed=True,
         )
-    except (
-        HTTPException,
-        OSError,
-        EOFError,
-        ValueError,
-        KeyError,
-        IndexError,
-        TypeError,
-        AttributeError,
-    ) as error:
-        source = "TWSE TAIEX" if instrument is TAIWAN else f"NAVER {instrument.symbol}"
-        log.warning("%s minute data unavailable: %s", source, error)
+    except (*TRANSPORT_ERRORS, *PARSE_ERRORS) as error:
+        log.warning(
+            "%s %s minute data unavailable: %r", source, instrument.symbol, error
+        )
         return make_quote(Quote, instrument, chart_state="failed")

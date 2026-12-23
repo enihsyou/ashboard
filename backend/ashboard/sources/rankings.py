@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Sequence
 from datetime import datetime
 from math import isfinite
@@ -10,8 +11,10 @@ from eltdx.mac.models import MacQuoteField
 from ashboard.constants import RANKING_LIMIT, RANKING_PAGE
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, make_quote, security
 from ashboard.models import MarketUpdate, Rank, Rankings, StockQuote
-from ashboard.sources.clients import request
+from ashboard.sources.clients import finite_metric, request
 from ashboard.sources.totals import market_feed
+
+log = logging.getLogger(__name__)
 
 
 def ranking(mac: MacClient, now: datetime) -> MarketUpdate:
@@ -62,12 +65,15 @@ def rank_quotes(
 ) -> tuple[list[Rank], dict[str, StockQuote]]:
     candidates: list[tuple[MacQuoteField, float, str]] = []
     for row in rows:
-        speed = float(row.fields.get("speed_pct", 0))
-        if (
-            row.market not in MAINLAND_MARKETS
-            or not isfinite(speed)
-            or (speed <= 0 if rising else speed >= 0)
-        ):
+        if row.market not in MAINLAND_MARKETS:
+            continue
+        speed = row.fields.get("speed_pct")
+        if speed is None or not isfinite(speed) or not row.name:
+            log.warning(
+                "eltdx ranking %s missing name or invalid speed=%s", row.code, speed
+            )
+            continue
+        if (rising and speed <= 0) or (not rising and speed >= 0):
             continue
         candidates.append((row, speed, MARKET_PREFIXES[row.market] + row.code))
 
@@ -79,17 +85,15 @@ def rank_quotes(
     quotes: dict[str, StockQuote] = {}
     for row, speed, symbol in candidates[:RANKING_LIMIT]:
         turnover = row.fields.get("turnover")
-        amount = float(row.fields.get("amount", 0))
+        amount = row.fields.get("amount")
         result.append(Rank(symbol=symbol, name=row.name, speed_pct=speed))
         quotes[symbol] = make_quote(
             StockQuote,
             security(symbol, row.name),
-            last=float(row.fields.get("close", 0)),
-            previous=float(row.fields.get("pre_close", 0)),
+            last=row.fields.get("close"),
+            previous=row.fields.get("pre_close"),
             feed=feed,
-            amount=amount if isfinite(amount) else None,
-            turnover_pct=turnover
-            if turnover is not None and isfinite(turnover)
-            else None,
+            amount=finite_metric(symbol, "amount", amount),
+            turnover_pct=finite_metric(symbol, "turnover", turnover),
         )
     return result, quotes

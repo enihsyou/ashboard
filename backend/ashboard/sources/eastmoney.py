@@ -1,15 +1,13 @@
 import logging
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from http.client import HTTPException
 from math import isclose, isfinite
 from threading import Lock
-from time import monotonic
 from typing import Any
 
 from ashboard.calendar import MAINLAND, SHANGHAI, mainland_bar_time
-from ashboard.constants import DAILY_FLOW_DAYS, MINUTE, SOURCE_COOLDOWN
-from ashboard.http import get_json
+from ashboard.constants import DAILY_FLOW_DAYS, MINUTE
+from ashboard.http import MirrorJsonClient
 from ashboard.models import FlowPoint, FlowValues, Funding
 from ashboard.sources.totals import market_feed
 
@@ -40,16 +38,19 @@ DAILY_FLOW_QUERY = (
     "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56"
     "&ut=b2884a393a59ad64002292a3e90d46a5"
 )
-_flow_lock = Lock()
-_flow_cooldown_until = 0.0
-_daily_flow_lock = Lock()
-_daily_flow_cache: dict[date, FlowValues] = {}
-_daily_flow_cooldown_until = 0.0
 TRENDS_QUERY = (
     "fields1=f1,f2,f3,f4,f5,f6,f7,f8"
     "&fields2=f51,f52,f53,f54,f55,f56,f57,f58&ndays=1&iscr=0"
 )
-_cooldown_until = 0.0
+_trends = MirrorJsonClient(
+    "东方财富分时", TRENDS_ROUTES, referer=REFERER, retry_invalid=True
+)
+_flow = MirrorJsonClient("东方财富大盘资金", GUEST_ROUTES, referer=REFERER)
+_daily_flow = MirrorJsonClient(
+    "东方财富大盘日线资金", DAILY_FLOW_ROUTES, referer=REFERER
+)
+_daily_flow_lock = Lock()
+_daily_flow_cache: dict[date, FlowValues] = {}
 
 
 @dataclass(frozen=True)
@@ -59,79 +60,60 @@ class Trends:
     amounts: dict[datetime, float] = field(default_factory=dict)
 
 
-def _parse(payload: dict[str, Any]) -> Trends | None:
-    try:
-        if payload.get("rc") != 0 or not (data := payload.get("data")):
-            return None
+def _data(payload: dict[str, Any]) -> dict[str, Any]:
+    if payload["rc"] != 0 or not isinstance(payload["data"], dict):
+        raise ValueError(f"rc={payload['rc']}, expected data object")
+    return payload["data"]
+
+
+def read_trends(secid: str) -> Trends | None:
+    def parse(payload: dict[str, Any]) -> Trends:
+        data = _data(payload)
         previous = float(data["preClose"])
         if not isfinite(previous) or previous <= 0:
-            return None
+            raise ValueError(f"invalid preClose={previous}")
         rows = []
         amounts = {}
         for line in data["trends"]:
             fields = line.split(",")
             stamp, _, close, *_ = fields
             price = float(close)
-            if isfinite(price) and price > 0:
-                # Eastmoney already reports overseas markets in Beijing time.
-                minute = datetime.strptime(stamp, "%Y-%m-%d %H:%M").replace(
-                    tzinfo=SHANGHAI
-                )
-                rows.append((minute, price))
-                if (
-                    data.get("code") == "HSTECH"
-                    and len(fields) > 6
-                    and fields[6] != "-"
-                ):
-                    amount = float(fields[6])
-                    if isfinite(amount) and amount >= 0:
-                        amounts[minute] = amount
+            if not isfinite(price) or price <= 0:
+                log.warning("东方财富分时 %s %s invalid price=%s", secid, stamp, price)
+                continue
+            # Eastmoney already reports overseas markets in Beijing time.
+            minute = datetime.strptime(stamp, "%Y-%m-%d %H:%M").replace(tzinfo=SHANGHAI)
+            rows.append((minute, price))
+            if data.get("code") == "HSTECH" and len(fields) > 6 and fields[6] != "-":
+                amount = float(fields[6])
+                if isfinite(amount) and amount >= 0:
+                    amounts[minute] = amount
+                else:
+                    log.warning(
+                        "东方财富分时 %s %s invalid amount=%s", secid, stamp, amount
+                    )
         if not rows:
-            return None
+            raise ValueError("no valid prices")
         return Trends(previous, rows, amounts)
-    except (
-        ValueError,
-        KeyError,
-        TypeError,
-        AttributeError,
-        OverflowError,
-    ):
-        return None
+
+    return _trends.read(secid, f"?{TRENDS_QUERY}&secid={secid}", parse)
 
 
-def read_trends(secid: str) -> Trends | None:
-    global _cooldown_until
-    if _cooldown_until:
-        if monotonic() < _cooldown_until:
-            return None
-        _cooldown_until = 0
-        log.warning("东方财富分时冷却结束，恢复请求")
-
-    suffix = f"?{TRENDS_QUERY}&secid={secid}"
-    errors: list[BaseException] = []
-    for route in TRENDS_ROUTES:
-        try:
-            payload = get_json(f"{route}{suffix}", referer=REFERER)
-        except (OSError, EOFError, HTTPException) as error:
-            errors.append(error)
-            continue
-        except ValueError:
-            continue
-        trends = _parse(payload)
-        if trends is not None:
-            return trends
-    if errors:
-        _cooldown_until = monotonic() + SOURCE_COOLDOWN
-        log.warning("东方财富分时全部路径不可用，暂停请求 5 分钟：%s", errors[-1])
-    return None
+def _flow_rows(payload: dict[str, Any]) -> list[str]:
+    rows = _data(payload)["klines"]
+    if not isinstance(rows, list):
+        raise ValueError("expected klines array")
+    return rows
 
 
-def _parse_flow_values(fields: list[str]) -> FlowValues | None:
+def _flow_values(fields: list[str]) -> FlowValues:
     main, small, medium, large, super_large = map(float, fields)
-    if not all(map(isfinite, (main, small, medium, large, super_large))) or not isclose(
-        main, large + super_large, rel_tol=0, abs_tol=FLOW_TOLERANCE
-    ):
-        return None
+    if not all(map(isfinite, (main, small, medium, large, super_large))):
+        raise ValueError(f"non-finite flow values {fields}")
+    if not isclose(main, large + super_large, rel_tol=0, abs_tol=FLOW_TOLERANCE):
+        raise ValueError(
+            f"main net {main} differs from large {large} + super large {super_large}"
+        )
     return FlowValues(
         main_net=main,
         small_net=small,
@@ -141,118 +123,52 @@ def _parse_flow_values(fields: list[str]) -> FlowValues | None:
     )
 
 
-def _parse_flow(
-    payload: dict[str, Any], trade_date: date, now: datetime
-) -> Funding | None:
-    try:
-        if payload.get("rc") != 0 or not (data := payload.get("data")):
-            return None
-        rows = data["klines"]
-        if not isinstance(rows, list):
-            return None
-        amounts: dict[datetime, FlowPoint] = {}
-        for row in rows:
-            raw_time, *fields = row.split(",")
-            stamp = datetime.strptime(raw_time, "%Y-%m-%d %H:%M").replace(
-                tzinfo=SHANGHAI
-            )
-            stamp = mainland_bar_time(stamp)
-            if stamp is None or stamp.date() != trade_date or stamp > now + MINUTE:
-                continue
-            values = _parse_flow_values(fields)
-            if values is None:
-                return None
-            amounts[stamp] = FlowPoint(
-                time=stamp.strftime("%H:%M"),
-                **values.model_dump(),
-            )
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return None
-
-    stamps = sorted(amounts)
-    feed = market_feed(now, stamps[-1] if stamps else None)
-    if not stamps:
-        return Funding(feed=feed, source="东方财富")
-    return Funding(
-        feed=feed,
-        source="东方财富",
-        current=FlowValues(**amounts[stamps[-1]].model_dump(exclude={"time"})),
-        points=[amounts[stamp] for stamp in stamps],
-    )
-
-
-def _parse_daily_flow(
-    payload: dict[str, Any], now: datetime
-) -> dict[date, FlowValues] | None:
-    try:
-        if payload.get("rc") != 0 or not (data := payload.get("data")):
-            return None
-        rows = data["klines"]
-        if not isinstance(rows, list):
-            return None
-        days: dict[date, FlowValues] = {}
-        for row in rows:
-            raw_day, *fields = row.split(",")
-            day = date.fromisoformat(raw_day)
-            if not MAINLAND.is_closed_day(day, now):
-                continue
-            values = _parse_flow_values(fields)
-            if values is None:
-                return None
-            days[day] = values
-    except (AttributeError, KeyError, TypeError, ValueError):
-        return None
-    return days
-
-
 def read_market_flow(trade_date: date, now: datetime) -> Funding | None:
-    global _flow_cooldown_until
-    with _flow_lock:
-        if monotonic() < _flow_cooldown_until:
-            return None
-        for route in GUEST_ROUTES:
-            try:
-                payload = get_json(f"{route}/{FLOW_QUERY}", referer=REFERER)
-            except (OSError, EOFError, HTTPException) as error:
-                if route == GUEST_ROUTES[-1]:
-                    _flow_cooldown_until = monotonic() + SOURCE_COOLDOWN
-                    log.warning(
-                        "东方财富大盘资金全部路径不可用，暂停请求 5 分钟：%s", error
-                    )
-                continue
-            except ValueError:
-                return None
-            return _parse_flow(payload, trade_date, now)
-    return None
+    def parse(payload: dict[str, Any]) -> Funding:
+        amounts: dict[datetime, FlowValues] = {}
+        for row in _flow_rows(payload):
+            raw_time, *fields = row.split(",")
+            stamp = mainland_bar_time(
+                datetime.strptime(raw_time, "%Y-%m-%d %H:%M").replace(tzinfo=SHANGHAI)
+            )
+            if (
+                stamp is not None
+                and stamp.date() == trade_date
+                and stamp <= now + MINUTE
+            ):
+                amounts[stamp] = _flow_values(fields)
+        last = max(amounts, default=None)
+        return Funding(
+            feed=market_feed(now, last),
+            source="东方财富",
+            current=amounts[last] if last else None,
+            points=[
+                FlowPoint(time=stamp.strftime("%H:%M"), **amounts[stamp].model_dump())
+                for stamp in sorted(amounts)
+            ],
+        )
+
+    return _flow.read(str(trade_date), f"/{FLOW_QUERY}", parse)
 
 
 def read_daily_market_flow(trade_date: date, now: datetime) -> FlowValues | None:
-    global _daily_flow_cooldown_until
+    def parse(payload: dict[str, Any]) -> dict[date, FlowValues]:
+        days = {}
+        for row in _flow_rows(payload):
+            raw_day, *fields = row.split(",")
+            day = date.fromisoformat(raw_day)
+            if MAINLAND.is_closed_day(day, now):
+                days[day] = _flow_values(fields)
+        return days
+
     with _daily_flow_lock:
         if (cached := _daily_flow_cache.get(trade_date)) is not None:
             return cached
-        if monotonic() < _daily_flow_cooldown_until:
+        days = _daily_flow.read(str(trade_date), f"/{DAILY_FLOW_QUERY}", parse)
+        if days is None:
             return None
-        for route in DAILY_FLOW_ROUTES:
-            try:
-                payload = get_json(f"{route}/{DAILY_FLOW_QUERY}", referer=REFERER)
-            except (OSError, EOFError, HTTPException) as error:
-                if route == DAILY_FLOW_ROUTES[-1]:
-                    _daily_flow_cooldown_until = monotonic() + SOURCE_COOLDOWN
-                    log.warning(
-                        "东方财富大盘日线资金全部路径不可用，暂停请求 5 分钟：%s",
-                        error,
-                    )
-                continue
-            except ValueError:
-                return None
-            days = _parse_daily_flow(payload, now)
-            if days is None:
-                return None
-            _daily_flow_cache.clear()
-            _daily_flow_cache.update(days)
-            result = _daily_flow_cache.get(trade_date)
-            if result is None:
-                _daily_flow_cooldown_until = monotonic() + SOURCE_COOLDOWN
-            return result
-    return None
+        _daily_flow_cache.clear()
+        _daily_flow_cache.update(days)
+        if trade_date not in days:
+            _daily_flow.pause(str(trade_date), "requested close absent")
+        return days.get(trade_date)

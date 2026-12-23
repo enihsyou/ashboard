@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
 from datetime import date, datetime, time
 from math import isfinite
@@ -41,6 +42,8 @@ from ashboard.sources.minute_bars import (
 )
 from ashboard.sources.totals import market_feed
 
+log = logging.getLogger(__name__)
+
 HK_VENUE = 27
 
 
@@ -56,28 +59,35 @@ def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart
     return mac.get_tick_chart(*index_code(symbol), date=int(session.strftime("%Y%m%d")))
 
 
-def price_points(data: MinuteSeries | None) -> list[PricePoint]:
+def price_points(data: MinuteSeries | None, symbol: str) -> list[PricePoint]:
     if data is None:
         return []
-    return coalesce_series(
-        (
-            PricePoint(time=label, price=point.price)
-            for point in data.points
-            if isfinite(point.price)
-            and point.price > 0
-            and (label := mainland_label(point.time_label))
-        ),
-        key=lambda p: p.time,
-    )
+    result = []
+    for point in data.points:
+        if not isfinite(point.price) or point.price <= 0:
+            log.warning(
+                "eltdx %s %s invalid price=%s", symbol, point.time_label, point.price
+            )
+            continue
+        if label := mainland_label(point.time_label):
+            result.append(PricePoint(time=label, price=point.price))
+    return coalesce_series(result, key=lambda p: p.time)
 
 
 def read_snapshots(
     client: TdxClient, symbols: Sequence[str], label: str
 ) -> Sequence[QuoteSnapshot]:
     rows = request(
-        label, lambda: client.quotes.get_snapshots(symbols, on_missing="skip")
+        label,
+        lambda: cast(
+            Sequence[QuoteSnapshot],
+            client.quotes.get_snapshots(symbols, on_missing="skip"),
+        ),
     )
-    return cast(Sequence[QuoteSnapshot], rows or ())
+    if rows is not None and len(rows) < len(symbols):
+        missing = set(symbols).difference(row.full_code for row in rows)
+        log.warning("eltdx %s missing quotes for %s", label, sorted(missing))
+    return rows or ()
 
 
 def quote_from_snapshot[T: Quote](
@@ -166,19 +176,14 @@ def domestic_charts(
             session = bars[-1].time.date()
             # For these indices TDX's minute volume is a scaled turnover field.
             points = [
-                minute_price_point(
-                    bar,
-                    amount=bar.amount
-                    if isfinite(bar.amount) and bar.amount >= 0
-                    else None,
-                )
-                for bar in session_price_bars(bars, session)
+                minute_price_point(bar, symbol, amount=bar.amount)
+                for bar in session_price_bars(bars, session, symbol)
             ]
         if symbol == SHANGHAI_INDEX or not points:
             minutes = read_minutes(client, symbol)
             loaded = loaded or minutes is not None
             if not points:
-                points = price_points(minutes)
+                points = price_points(minutes, symbol)
                 session = minutes.trading_date if minutes is not None else None
             if symbol == SHANGHAI_INDEX and minutes is not None:
                 # The index uses the protocol's average-price field for 上证领先.
@@ -219,6 +224,8 @@ def hang_seng_tech(
     symbol = HK_INDEX.symbol
     quote = request(symbol, lambda: client.get_instrument_quote(HK_VENUE, symbol))
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
+        if quote is not None:
+            log.warning("eltdx %s invalid price=%s", symbol, quote.price)
         return make_quote(
             Quote,
             HK_INDEX,

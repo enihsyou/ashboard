@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Iterable, Iterator
 from dataclasses import replace
 from datetime import date, datetime
@@ -20,11 +21,19 @@ from ashboard.sources.totals import (
     sh_sz_bars,
 )
 
+log = logging.getLogger(__name__)
 
-def session_price_bars(bars: Iterable[KlineBar], day: date) -> Iterator[KlineBar]:
+
+def session_price_bars(
+    bars: Iterable[KlineBar], day: date, symbol: str
+) -> Iterator[KlineBar]:
     for bar in bars:
-        if bar.time.date() == day and isfinite(bar.close) and bar.close > 0:
-            yield bar
+        if bar.time.date() != day:
+            continue
+        if not isfinite(bar.close) or bar.close <= 0:
+            log.warning("eltdx %s %s invalid close=%s", symbol, bar.time, bar.close)
+            continue
+        yield bar
 
 
 def normalized_bars(bars: Iterable[KlineBar]) -> list[KlineBar]:
@@ -37,7 +46,12 @@ def normalized_bars(bars: Iterable[KlineBar]) -> list[KlineBar]:
     return coalesce_series(valid(), key=lambda bar: bar.time)
 
 
-def minute_price_point(bar: KlineBar, *, amount: float | None = None) -> PricePoint:
+def minute_price_point(
+    bar: KlineBar, symbol: str, *, amount: float | None = None
+) -> PricePoint:
+    if amount is not None and (not isfinite(amount) or amount < 0):
+        log.warning("eltdx %s %s invalid amount=%s", symbol, bar.time, amount)
+        amount = None
     label = bar.time.strftime("%H:%M")
     point = PricePoint(time=label, price=bar.close, amount=amount)
     if isfinite(bar.high) and bar.high >= bar.close:
@@ -63,6 +77,10 @@ def read_market_bars(
         ),
     )
     if any(symbol not in series for symbol in MARKET_INDEXES):
+        log.warning(
+            "eltdx missing market bars for %s",
+            sorted(set(MARKET_INDEXES) - series.keys()),
+        )
         return []
     boards = [normalized_bars(series[symbol].bars) for symbol in MARKET_INDEXES]
     if target is None:

@@ -60,8 +60,10 @@ class StockSeries:
             if series is None:
                 return None
             fresh = (
-                minute_price_point(bar)
-                for bar in session_price_bars(normalized_bars(series.bars), day)
+                minute_price_point(bar, self.symbol)
+                for bar in session_price_bars(
+                    normalized_bars(series.bars), day, self.symbol
+                )
             )
             self._points = merge_minutes(previous, fresh)
             self._day, self._updated = day, monotonic()
@@ -114,7 +116,7 @@ class StockSeries:
     def _read_bars(self, period: str, count: int) -> KlineSeries | None:
         with self.pools.tdx.borrow() as client:
             return request(
-                f"stock {period} bars",
+                f"{self.symbol} {period} bars",
                 lambda: cast(
                     KlineSeries,
                     client.bars.get(

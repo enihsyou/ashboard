@@ -47,7 +47,7 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("ashboard.sources.overseas.datetime", wraps=datetime) as clock,
             patch(
-                "ashboard.sources.eastmoney.get_json",
+                "ashboard.http.get_json",
                 side_effect=[{"rc": 0, "data": data}, {"rc": 102}, {"rc": 102}],
             ),
             patch("ashboard.sources.overseas.get_json", side_effect=TimeoutError()),

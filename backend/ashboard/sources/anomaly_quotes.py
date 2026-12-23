@@ -1,11 +1,11 @@
 from itertools import batched
-from math import isfinite
 
 from eltdx import TdxClient
 
 from ashboard.constants import QUOTE_BATCH
 from ashboard.instruments import security
 from ashboard.models import Anomalies, Feed, StockQuote
+from ashboard.sources.clients import finite_metric
 from ashboard.sources.quotes import quote_from_snapshot, read_snapshots
 
 
@@ -31,6 +31,6 @@ def stock_quotes(
                 row,
                 security(symbol, names[symbol]),
                 feed,
-                amount=row.amount if isfinite(row.amount) else None,
+                amount=finite_metric(symbol, "amount", row.amount),
             )
     return quotes

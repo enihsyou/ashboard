@@ -7,7 +7,6 @@ from concurrent.futures import ThreadPoolExecutor
 from contextlib import aclosing
 from datetime import date, datetime
 from functools import partial
-from math import isfinite
 from pathlib import Path
 from time import monotonic
 
@@ -61,7 +60,7 @@ from ashboard.sources.anomaly_quotes import (
     anomaly_stock_names,
     stock_quotes,
 )
-from ashboard.sources.clients import MarketPools, request
+from ashboard.sources.clients import MarketPools, finite_metric, request
 from ashboard.sources.eastmoney import read_market_flow
 from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.market_history import MarketHistory
@@ -86,10 +85,7 @@ from ashboard.sources.totals import (
 from ashboard.sources.unusual import EventWindow, latest_event_time, read_stock_history
 
 log = logging.getLogger("uvicorn.error")
-
-
-def _finite(value: float | None) -> float | None:
-    return value if value is not None and isfinite(value) else None
+source_log = logging.getLogger(__name__)
 
 
 class EltdxSource:
@@ -180,6 +176,9 @@ class EltdxSource:
                 market_feed(now),
             )
         if not quotes:
+            source_log.warning(
+                "eltdx returned no index quotes for %s", DOMESTIC_INDEXES
+            )
             return None
         update = MarketUpdate(index_quotes=quotes)
         update._read_failed = len(quotes) < len(DOMESTIC_INDEXES) or any(
@@ -244,11 +243,15 @@ class EltdxSource:
         return MarketUpdate(
             index_funding={
                 MARKET_PREFIXES[row.market] + row.code: IndexFunding(
-                    main_net=_finite(
-                        row.fields.get(FieldBit.MAIN_NET_AMOUNT.field_name)
+                    main_net=finite_metric(
+                        row.code,
+                        FieldBit.MAIN_NET_AMOUNT.field_name,
+                        row.fields.get(FieldBit.MAIN_NET_AMOUNT.field_name),
                     ),
-                    main_buy_net=_finite(
-                        row.fields.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name)
+                    main_buy_net=finite_metric(
+                        row.code,
+                        FieldBit.MAIN_BUY_NET_AMOUNT.field_name,
+                        row.fields.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name),
                     ),
                 )
                 for row in quotes
@@ -271,6 +274,11 @@ class EltdxSource:
             )
         quotes = {"sh" + row.code: row for row in rows or []}
         if not all(key in quotes and quotes[key].high_price for key in BREADTH_INDEXES):
+            source_log.warning(
+                "eltdx incomplete breadth counts for %s, received %s",
+                BREADTH_INDEXES,
+                list(quotes),
+            )
             return None
         boards = [quotes[key] for key in BREADTH_INDEXES]
         up = round(sum(row.last_price for row in boards))
@@ -281,6 +289,9 @@ class EltdxSource:
             limit_up = sum(round(quotes[key].last_price) for key in LIMIT_INDEXES)
             limit_down = sum(round(quotes[key].open_price) for key in LIMIT_INDEXES)
         if min(up, down, flat) < 0 or not (up or down or flat):
+            source_log.warning(
+                "eltdx invalid breadth up=%d down=%d flat=%d", up, down, flat
+            )
             return None
         return MarketUpdate(
             breadth_counts=BreadthCounts(
@@ -327,11 +338,19 @@ class EltdxSource:
             rows = request("stock list", client.helpers.latest_stock_list)
         if rows is None:
             return None
-        return [
-            {"symbol": row.full_code, "name": row.name}
-            for row in rows
-            if row.market_id in MAINLAND_MARKETS
-        ]
+        result = []
+        for row in rows:
+            if row.market_id not in MAINLAND_MARKETS:
+                continue
+            if not row.name:
+                source_log.warning(
+                    "eltdx stock catalog: missing name for %s", row.full_code
+                )
+                continue
+            result.append({"symbol": row.full_code, "name": row.name})
+        if not result:
+            source_log.warning("eltdx stock catalog returned no named securities")
+        return result
 
     def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
         cached = self.turnovers.load(trade_date)
@@ -361,14 +380,16 @@ class EltdxSource:
         return MarketUpdate(index_charts=charts) if charts else None
 
     def _hong_kong(self) -> MarketUpdate:
-        if quote := read_hang_seng_tech():
-            return MarketUpdate(hong_kong=quote)
-        with self.pools.external.borrow("Hong Kong") as client:
-            quote = hang_seng_tech(client, self._hk_bars)
-            update = MarketUpdate(hong_kong=quote)
-            if quote.chart_state == "failed":
-                update._read_failed = True
-                self.pools.external.release("Hong Kong")
+        def fallback() -> Quote:
+            with self.pools.external.borrow("Hong Kong") as client:
+                quote = hang_seng_tech(client, self._hk_bars)
+                if quote.chart_state == "failed":
+                    self.pools.external.release("Hong Kong")
+                return quote
+
+        quote = read_hang_seng_tech(fallback)
+        update = MarketUpdate(hong_kong=quote)
+        update._read_failed = quote.chart_state == "failed"
         return update
 
     def read_distribution(self) -> BreadthDistribution:
@@ -435,6 +456,11 @@ class EltdxSource:
             events = self.events.read(mac, trade_date, now, closed=closed)
         # MAC event rows carry a time but no date and may still end at yesterday's close.
         if events.feed.as_of and events.feed.as_of > datetime.now(SHANGHAI) + MINUTE:
+            source_log.warning(
+                "eltdx future anomaly timestamp %s for %s",
+                events.feed.as_of,
+                trade_date,
+            )
             return None
         with self.pools.tdx.borrow("anomalies") as client:
             quotes = stock_quotes(client, anomaly_stock_names(events), feed)
