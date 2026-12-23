@@ -15,7 +15,7 @@ export const breakoutColumns = [
 ] as const
 export const columns = [...breakoutColumns, { kind: 'flip', label: '涨跌' }, { kind: 'anomaly', label: '异动' }, { kind: 'custom', label: '自定义' }] as const
 type Kind = typeof columns[number]['kind']
-type Target = { symbol: string; etfName?: string }
+type Target = Pick<Rule, 'symbol' | 'stockName' | 'etfName'>
 export type Cell = Target & { kind: Kind; checked: boolean; partial: boolean; periods?: Period[]; rowSpan?: number; label?: string }
 
 function columnFor({ kind }: Rule) {
@@ -33,11 +33,13 @@ export function batchGroups(watchlist: WatchStock[], rules: Rule[], anomalies: b
   ]
   return groups.filter(group => group.targets.length).map(({ title, targets }) => ({
     title,
-    rows: targets.map(({ symbol, name }) => {
+    rows: targets.map(target => {
+      const { symbol, name } = target
+      const security = 'kind' in target ? target.kind : undefined
       const saved = rules.filter(rule => rule.symbol === symbol)
       const cells: Cell[] = []
       for (const { kind } of columns) {
-        if (kind === 'anomaly' && (title !== '个股' || !anomalies)) continue
+        if (kind === 'anomaly' && (security !== 'stock' || !anomalies)) continue
         if (kind === 'flip' && symbol === 'down') continue
         if (kind === 'flip' && symbol === 'up') {
           const items = rules.filter(rule => rule.symbol === 'breadth' && rule.kind === 'flip')
@@ -50,7 +52,8 @@ export function batchGroups(watchlist: WatchStock[], rules: Rule[], anomalies: b
         const items = saved.filter(rule => columnFor(rule) === kind)
         if (kind === 'custom' && !items.length) continue
         const checked = items.length ? items.every(rule => rule.enabled) : kind === 'anomaly'
-        cells.push({ symbol, etfName: title === 'ETF' ? name : undefined, kind, checked, periods: items[0]?.periods,
+        cells.push({ symbol, kind, checked, periods: items[0]?.periods,
+          ...(security === 'stock' && { stockName: name }), ...(security === 'etf' && { etfName: name }),
           partial: !checked && items.some(rule => rule.enabled) })
       }
       return { symbol, name, cells }
@@ -73,11 +76,11 @@ export function setAlerts(rules: Rule[], targets: (Target & { kind: Kind })[], e
     if (!enabled && (kind === 'flip' || (!rule.periods && (kind === 'newHigh' || kind === 'newLow')))) continue
     next.push(rule.enabled === enabled ? rule : { ...rule, enabled })
   }
-  for (const { symbol, etfName, kind } of changes.values()) {
+  for (const { symbol, stockName, etfName, kind } of changes.values()) {
     if (kind === 'custom' || (kind === 'anomaly' ? enabled : !enabled)) continue
     next.push({
       id: kind + '-' + symbol, symbol, kind, enabled, threshold: 0, minutes: kind === 'anomaly' ? 1 : breakoutMinutes,
-      ...(etfName && { etfName }),
+      ...(stockName && { stockName }), ...(etfName && { etfName }),
     })
   }
   return next

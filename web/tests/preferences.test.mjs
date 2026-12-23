@@ -2,6 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { etfRule } from '../src/etf.ts'
 import { preferences } from '../src/preferences.ts'
+import { configModules, parseConfig } from '../src/config-transfer.ts'
+import { credentialStore } from '../src/config-socket.ts'
 
 test.beforeEach(t => {
   const storage = new Map()
@@ -10,38 +12,72 @@ test.beforeEach(t => {
     value: {
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key),
     },
   })
   t.after(() => { delete globalThis.localStorage })
 })
 
-test('speech defaults to enabled and respects a saved mute', () => {
-  assert.equal(preferences.alerts.read().voice, true)
-  preferences.alerts.write({ voice: false, speed: 1.25, rules: [] })
-  assert.equal(preferences.alerts.read().voice, false)
-})
-
-test('stored ETF rules keep the global speech setting and drop individual mute flags', () => {
-  const rule = etfRule('sh510300', '沪深300ETF华泰柏瑞')
-  for (const voice of [true, false]) {
-    preferences.alerts.write({ voice, speed: 1.25, rules: [{ ...rule, enabled: false }] })
-    assert.deepEqual(preferences.alerts.read(), { voice, speed: 1.25, rules: [rule] })
+test('every module persists in its own versioned envelope, including muted speech and ETF rules', () => {
+  const settings = {
+    theme: 'light', layout: 'tv', hiddenAnomalies: ['主力买入', '尾盘打压'],
+    watchlist: [{ symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }],
+    rules: [etfRule('sh510300', '沪深300ETF')], speech: { voice: false, speed: 1.25 },
+    stockIndicators: { ma: false, bbi: true },
+  }
+  assert.equal(preferences.speech.read().voice, true)
+  for (const key of configModules) {
+    preferences[key].write(settings[key])
+    assert.deepEqual(JSON.parse(localStorage.getItem('ashboard:' + key)), { version: 1, data: settings[key] })
+    assert.deepEqual(preferences[key].read(), settings[key])
   }
 })
 
-test('anomaly types start fully selected and remember excluded labels', () => {
-  assert.deepEqual(preferences.hiddenAnomalies.read(), [])
-  preferences.hiddenAnomalies.write(['主力买入', '主力买入', '尾盘打压', '过期类型'])
-  assert.deepEqual(preferences.hiddenAnomalies.read(), ['主力买入', '尾盘打压'])
-  preferences.hiddenAnomalies.write([])
-  assert.deepEqual(preferences.hiddenAnomalies.read(), [])
+test('local and remote modules reject the same bad data, with local fallback limited to that module', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const invalid = {
+    theme: 'sepia', layout: 'wide', hiddenAnomalies: ['主力买入', '主力买入'],
+    watchlist: [{ symbol: 'sh510300', name: '沪深300ETF' }],
+    rules: [etfRule('sh600000', '浦发银行')], speech: { voice: false, speed: 12 },
+    stockIndicators: { ma: 'true', bbi: true },
+  }
+  for (const [key, data] of Object.entries(invalid)) {
+    const fallback = preferences[key].read()
+    localStorage.setItem('ashboard:' + key, JSON.stringify({ version: 1, data }))
+    assert.deepEqual(preferences[key].read(), fallback)
+    assert.throws(() => parseConfig(JSON.stringify({ version: 3, [key]: data })))
+  }
+  assert.equal(warn.mock.callCount(), configModules.length)
 })
 
-test('saved watchlists retain ETF precision when upgraded from code and name pairs', () => {
-  const items = [{ symbol: 'sh510300', name: '沪深300ETF' }, { symbol: 'sz000001', name: '平安银行' }]
-  localStorage.setItem('ashboard:watchlist', JSON.stringify(items))
-  const upgraded = preferences.watchlist.read()
-  assert.deepEqual(upgraded.map(item => item.kind), ['etf', 'stock'])
-  preferences.watchlist.write(upgraded)
-  assert.deepEqual(preferences.watchlist.read(), upgraded)
+test('invalid storage versions, raw unversioned values and corrupt JSON warn and use defaults', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const key = 'ashboard:theme'
+  for (const raw of ['{', '"dark"', '{"version":0,"data":"dark"}', '{"version":"1","data":"light"}']) {
+    localStorage.setItem(key, raw)
+    assert.equal(preferences.theme.read(), 'system')
+  }
+  assert.equal(warn.mock.callCount(), 4)
+  preferences.theme.write('dark')
+  assert.equal(preferences.theme.read(), 'dark')
+})
+
+test('screen and sender credentials require 64 hex digits and can be revoked', t => {
+  t.mock.method(console, 'warn', () => {})
+  const store = credentialStore('test:sender')
+  store.write('z'.repeat(64))
+  assert.equal(store.read(), '')
+  store.write('a'.repeat(64))
+  assert.equal(store.read(), 'a'.repeat(64))
+  store.remove()
+  assert.equal(store.read(), '')
+})
+
+test('restricted storage cannot interrupt reading, writing or revoking', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked') } })
+  assert.equal(preferences.layout.read(), 'auto')
+  preferences.layout.write('tv')
+  preferences.layout.remove()
+  assert.equal(warn.mock.callCount(), 3)
 })

@@ -18,7 +18,7 @@ export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[],
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
-  const [settings, setSettings] = useState(preferences.alerts.read)
+  const [settings, setSettings] = useState(() => ({ ...preferences.speech.read(), rules: preferences.rules.read() }))
   const { rules, speed, voice } = settings
   const [toasts, setToasts] = useState<Toast[]>([])
   const [alertHistory, setAlertHistory] = useState(readAlertHistory)
@@ -27,7 +27,8 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
   const sequence = useRef(0)
   const [player] = useState(() => new SpeechPlayer())
   useEffect(() => () => player.dispose(), [player])
-  useEffect(() => { preferences.alerts.write(settings) }, [settings])
+  useEffect(() => { preferences.rules.write(rules) }, [rules])
+  useEffect(() => { preferences.speech.write({ voice, speed }) }, [voice, speed])
   useEffect(() => { player.setSpeed(speed) }, [player, speed])
   useEffect(() => {
     if (!voice) return player.stop()

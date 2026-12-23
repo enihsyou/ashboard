@@ -1,102 +1,18 @@
-import { anomalyLabels } from './anomaly-types.ts'
-import { normalizeRules, type Rule } from './alert-engine.ts'
-import type { Layout, Theme } from './panels/market-header'
-import { watchCategory, type WatchStock } from './stock-catalog.ts'
+import { validModule, type Config, type Module } from './config-transfer.ts'
+import { createStore } from './storage.ts'
 
-const keys = {
-  theme: 'ashboard:theme',
-  layout: 'ashboard:layout',
-  hiddenAnomalies: 'ashboard:hidden-anomalies',
-  watchlist: 'ashboard:watchlist',
-  alerts: 'ashboard:alerts:v1',
-  stockIndicators: 'ashboard:stock-indicators',
-}
-
-type AlertSettings = { voice: boolean; speed: number; rules: Rule[] }
-const defaultAlerts: AlertSettings = {
-  voice: true, speed: 1.2, rules: [],
+function preference<K extends Module>(key: K, fallback: Config[K]) {
+  return createStore<Config[K]>({ key: 'ashboard:' + key, version: 1, fallback, validate: validModule[key] })
 }
 
 export const defaultStockIndicators = { ma: true, bbi: false }
 
 export const preferences = {
-  theme: {
-    read(): Theme {
-      const saved = localStorage.getItem(keys.theme)
-      return saved === 'light' || saved === 'dark' ? saved : 'system'
-    },
-    write(value: Theme) {
-      localStorage.setItem(keys.theme, value)
-    },
-  },
-  layout: {
-    read(): Layout {
-      return localStorage.getItem(keys.layout) === 'tv' ? 'tv' : 'auto'
-    },
-    write(value: Layout) {
-      localStorage.setItem(keys.layout, value)
-    },
-  },
-  hiddenAnomalies: {
-    read(): string[] {
-      try {
-        const saved: unknown = JSON.parse(localStorage.getItem(keys.hiddenAnomalies) ?? '[]')
-        return Array.isArray(saved) ? anomalyLabels.filter(label => saved.includes(label)) : []
-      } catch {
-        return []
-      }
-    },
-    write(value: string[]) {
-      localStorage.setItem(keys.hiddenAnomalies, JSON.stringify(value))
-    },
-  },
-  watchlist: {
-    read(): WatchStock[] {
-      try {
-        const saved: unknown = JSON.parse(localStorage.getItem(keys.watchlist) ?? '[]')
-        return Array.isArray(saved) ? saved.filter((item): item is WatchStock =>
-          item && typeof item.symbol === 'string' && typeof item.name === 'string').map(({ symbol, name, kind }) => ({
-            symbol, name, kind: kind ?? (watchCategory(symbol) === 'ETF' ? 'etf' : 'stock'),
-          })) : []
-      } catch {
-        return []
-      }
-    },
-    write(value: WatchStock[]) {
-      localStorage.setItem(keys.watchlist, JSON.stringify(value))
-    },
-  },
-  alerts: {
-    read(): AlertSettings {
-      try {
-        const saved = JSON.parse(localStorage.getItem(keys.alerts) ?? 'null')
-        if (Array.isArray(saved?.rules) && typeof saved.voice === 'boolean' &&
-          typeof saved.speed === 'number' && saved.speed >= .75 && saved.speed <= 2.5) {
-          const rules = (saved.rules as Rule[]).flatMap((rule): Rule[] => rule.kind === 'move'
-            ? [{ ...rule, kind: 'rise' }, { ...rule, id: rule.id + '-fall', kind: 'fall' }]
-            : [rule])
-          return { voice: saved.voice, speed: saved.speed, rules: normalizeRules(rules) }
-        }
-      } catch {
-        return defaultAlerts
-      }
-      return defaultAlerts
-    },
-    write(value: AlertSettings) {
-      localStorage.setItem(keys.alerts, JSON.stringify(value))
-    },
-  },
-  stockIndicators: {
-    read(): typeof defaultStockIndicators {
-      try {
-        const saved = JSON.parse(localStorage.getItem(keys.stockIndicators) ?? 'null')
-        return { ma: saved?.ma !== false, bbi: saved?.bbi === true }
-      } catch {
-        return defaultStockIndicators
-      }
-    },
-    write(value: typeof defaultStockIndicators) {
-      localStorage.setItem(keys.stockIndicators, JSON.stringify(value))
-    },
-  },
+  theme: preference('theme', 'system'),
+  layout: preference('layout', 'auto'),
+  hiddenAnomalies: preference('hiddenAnomalies', []),
+  watchlist: preference('watchlist', []),
+  rules: preference('rules', []),
+  speech: preference('speech', { voice: true, speed: 1.2 }),
+  stockIndicators: preference('stockIndicators', defaultStockIndicators),
 }

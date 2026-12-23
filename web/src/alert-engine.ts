@@ -19,24 +19,13 @@ type BaseRule = {
 export type EtfRule = BaseRule & { kind: 'etf'; enabled?: never; name: string; multiplier: number }
 export type Rule = EtfRule | BaseRule & {
   enabled: boolean
-  kind: 'newHigh' | 'newLow' | 'flip' | 'anomaly' | 'move' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
+  kind: 'newHigh' | 'newLow' | 'flip' | 'anomaly' | 'rise' | 'fall' | 'flow' | 'gain' | 'loss' | 'above' | 'below'
 }
 export const breakoutMinutes = 1
 // Intraday extremes pile up right after the open. Keep them on screen without speaking.
 export const quietMinutesAfterOpen = 10
 // Merge waiting stock/ETF intraday breakouts with the same label when backlog hits this count.
 export const intradayMergeThreshold = 5
-
-export function normalizeRules(rules: Rule[]) {
-  for (const rule of rules) {
-    if (rule.kind === 'etf') delete rule.enabled
-    if (breakout(rule) || rule.kind === 'flip') {
-      rule.minutes = breakoutMinutes
-      if (rule.kind === 'flip' || isMarketIndicator(rule.symbol)) delete rule.periods
-    }
-  }
-  return rules
-}
 
 export type QuietReason = '开盘静默' | '幅度过小' | '合并播报'
 
@@ -119,7 +108,7 @@ type State = {
 }
 
 export function priceSpeed(rule: Rule) {
-  return rule.kind === 'rise' || rule.kind === 'fall' || rule.kind === 'move'
+  return rule.kind === 'rise' || rule.kind === 'fall'
 }
 
 export function breakout(rule: Rule) {
@@ -170,11 +159,7 @@ function measure(rule: Rule, state: State, elapsed: number, value: number, pct?:
     if (at <= elapsed) include(at, point.price, point)
     if (!start && point.opening_price != null) include(0, point.opening_price, point)
   }
-  const rise = (value - low) / low * 100
-  const fall = (value - high) / high * 100
-  if (rule.kind === 'rise') return rise
-  if (rule.kind === 'fall') return fall
-  return rise >= -fall ? rise : fall
+  return rule.kind === 'rise' ? (value - low) / low * 100 : (value - high) / high * 100
 }
 
 function historicalValue(history: History | undefined, start: number) {
@@ -195,8 +180,7 @@ function thresholdDirection({ kind, threshold }: Rule, value: number): Direction
     case 'rise': return reached(value, threshold) ? 'up' : undefined
     case 'loss':
     case 'fall': return reached(-value, threshold) ? 'down' : undefined
-    case 'flow':
-    case 'move': return reached(Math.abs(value), threshold) ? value > 0 ? 'up' : 'down' : undefined
+    case 'flow': return reached(Math.abs(value), threshold) ? value > 0 ? 'up' : 'down' : undefined
   }
 }
 

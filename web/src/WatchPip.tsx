@@ -1,4 +1,6 @@
 import { Switch } from './Switch'
+import { validModule } from './config-transfer'
+import { createStore, isObject } from './storage'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { HelpIcon } from './HelpIcon'
@@ -10,7 +12,6 @@ import { createPipSession } from './pip-session'
 import type { WatchStock } from './stock-catalog'
 import './styles/watch-pip.css'
 
-const key = 'ashboard:watch-pip'
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
 function pipScheme(theme: Theme) {
@@ -18,20 +19,15 @@ function pipScheme(theme: Theme) {
   return theme
 }
 
-function readSettings(): PipSettings {
-  try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null')
-    if (Number.isInteger(saved?.limit) && saved.limit >= pipLimit.min && saved.limit <= pipLimit.max && saved.slots &&
-      (saved.order == null || Array.isArray(saved.order) && saved.order.every((s: unknown) => typeof s === 'string')) &&
-      (saved.extras == null || Array.isArray(saved.extras) && saved.extras.every((s: WatchStock) =>
-        typeof s.name === 'string' && /^(sh|sz)\d{6}$/.test(s.symbol))) &&
-      Object.values(saved.slots).every(slot => slot === 'pin' || slot === 'hide' ||
-        (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0))) return saved
-  } catch {
-    // Discard malformed local preferences.
-  }
-  return { limit: 4, slots: {} }
-}
+const pipSettings = createStore<PipSettings>({
+  key: 'ashboard:watch-pip', version: 1, fallback: { limit: 4, slots: {} },
+  validate: (saved): saved is PipSettings => isObject(saved) && typeof saved.limit === 'number' &&
+    Number.isInteger(saved.limit) && saved.limit >= pipLimit.min && saved.limit <= pipLimit.max &&
+    (saved.order === undefined || Array.isArray(saved.order) && saved.order.every(s => typeof s === 'string')) &&
+    (saved.extras === undefined || validModule.watchlist(saved.extras)) &&
+    isObject(saved.slots) && Object.values(saved.slots).every(slot => slot === 'pin' || slot === 'hide' ||
+      (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0)),
+})
 
 export type PipSource = {
   stocks: WatchStock[]
@@ -43,7 +39,7 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
   grouping: boolean; setGrouping: (open: boolean) => void; supported: boolean
   open: boolean; theme: Theme; onStart: () => void
 }) {
-  const [settings, setSettings] = useState(readSettings)
+  const [settings, setSettings] = useState(pipSettings.read)
   const [active, setActive] = useState(false)
   const [error, setError] = useState('')
   const [help, setHelp] = useState(false)
@@ -143,7 +139,7 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
 
   function save(next: PipSettings) {
     setSettings(next)
-    localStorage.setItem(key, JSON.stringify(next))
+    pipSettings.write(next)
   }
 
   // React fires onChange on every input. Native change commits the drag on release.
