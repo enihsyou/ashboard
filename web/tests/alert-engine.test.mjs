@@ -980,7 +980,7 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:15', 3000), quote('09:31:15', 10)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:20', 3001), quote('09:31:20', 10.01)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:30', 2998), quote('09:31:30', 9.98)), [])
-  // Holding across zero until cooldown expires triggers a flip above previous close.
+  // Reaching the minimum step triggers a flip after only 10 seconds across zero.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:50', 3002), quote('09:31:50', 10.02)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:32:00', 3003), quote('09:32:00', 10.03)), [
     { name: '平安银行', stockSymbol: stock.symbol, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
@@ -1014,9 +1014,46 @@ test('market funding and breadth flip alerts announce net inflow sign changes an
     { name: '主力净流入', direction: 'up', event: '转正，1.25 亿', speech: '主力净流入转正！' },
     { name: '涨跌家数', direction: 'up', event: '上涨家数反超，涨 2620 跌 2480', speech: '上涨家数反超！' },
   ])
-  // After 1 minute, reversing back announces negative inflow and declining stocks overtaking.
-  assert.deepEqual(evaluate(80, -0.8e8, 2400, 2700), [
-    { name: '主力净流入', direction: 'down', event: '转负，-0.80 亿', speech: '主力净流入转负！' },
+  // Small reversals need a full minute on the opposite side.
+  assert.deepEqual(evaluate(21, -0.8e8, 2490, 2510), [])
+  assert.deepEqual(evaluate(79, -0.8e8, 2490, 2510), [])
+  // Large moves trigger immediately, even before the minute is up.
+  assert.deepEqual(evaluate(80, -3e8, 2487, 2513).map(n => n.direction), ['down', 'down'])
+  assert.deepEqual(evaluate(81, 1e8, 2510, 2490), [])
+  assert.deepEqual(evaluate(140, 1e8, 2510, 2490), [])
+  assert.deepEqual(evaluate(141, 1e8, 2510, 2490).map(n => n.direction), ['up', 'up'])
+  assert.deepEqual(evaluate(142, -3e8, 2400, 2700), [
+    { name: '主力净流入', direction: 'down', event: '转负，-3.00 亿', speech: '主力净流入转负！' },
     { name: '涨跌家数', direction: 'down', event: '下跌家数反超，涨 2400 跌 2700', speech: '下跌家数反超！' },
   ])
+})
+
+test('flip timing restarts at flat or on return, and a full step bypasses the wait', () => {
+  const engine = new AlertEngine()
+  const evaluate = (seconds, price) => engine.evaluate([{ ...rule, kind: 'flip' }], [stock], snapshot(seconds), [
+    { ...stock, price, previous_close: 10, points: [], feed: { status: 'live', as_of: iso(seconds) } },
+  ]).map(n => n.direction)
+  const alerts = []
+  for (let seconds = 0; seconds <= 300; seconds += 15) {
+    for (const direction of evaluate(seconds, seconds % 30 ? 9.99 : 10.01)) alerts.push([seconds, direction])
+  }
+  assert.deepEqual(alerts, [[15, 'down']])
+  assert.deepEqual(evaluate(359, 10), [])
+  assert.deepEqual(evaluate(360, 10.01), [])
+  assert.deepEqual(evaluate(419, 10.02), [])
+  assert.deepEqual(evaluate(420, 10.01), ['up'])
+  assert.deepEqual(evaluate(421, 9.98), [])
+  assert.deepEqual(evaluate(422, 9.97), ['down'])
+})
+
+test('ETF flips use a 0.2% step even with only percentage changes', () => {
+  const engine = new AlertEngine()
+  const etf = { ...rule, kind: 'flip', symbol: 'sh510300', etfName: '沪深300ETF' }
+  const evaluate = (seconds, pct) => engine.evaluate([etf], [], snapshot(seconds), [
+    { symbol: etf.symbol, price: 5, change_pct: pct, points: [], feed: { status: 'live', as_of: iso(seconds) } },
+  ]).map(n => n.direction)
+  assert.deepEqual(evaluate(0, -0.01), [])
+  assert.deepEqual(evaluate(1, 0.01), ['up'])
+  assert.deepEqual(evaluate(2, -0.19), [])
+  assert.deepEqual(evaluate(3, -0.2), ['down'])
 })

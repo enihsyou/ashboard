@@ -1,4 +1,4 @@
-import { breakoutLabel, isMarketIndicator, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
+import { breakoutLabel, isBreadthTarget, isMarketIndicator, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
 import { anomalyType, intradayAnomalyPrefix } from './anomaly-types.ts'
 import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
@@ -107,7 +107,7 @@ type State = {
   at?: number
   lastBar?: number
   extreme?: { value: number; anchor: number; reported: number; pending?: { base: number; value: number } }
-  flip?: { side: Direction; reportedAt?: number }
+  flip?: { side: Direction; reported: boolean; oppositeSince?: number }
   ready?: ReadyBreakout
   quote?: Quote
   samples: Sample[]
@@ -305,12 +305,12 @@ function breadthObservation(symbol: 'up' | 'down', breadth: MarketSnapshot['brea
 function breadthFlipObservation(breadth: MarketSnapshot['breadth']): Observation | undefined {
   const { feed, points, up, down } = breadth
   if (up == null || down == null) return
-  return { feed, points, current: up - down, breadth: { up, down }, name: '涨跌家数' }
+  return { feed, points, current: up - down, total: up + down + (breadth.flat ?? 0), breadth: { up, down }, name: '涨跌家数' }
 }
 
-function minBreakoutStep(rule: Rule, observation: Observation, base: number) {
+function minAlertStep(rule: Rule, observation: Observation, base: number) {
   if (rule.symbol === '*') return 3e8
-  if (rule.symbol === 'up' || rule.symbol === 'down') return (observation.total || Math.abs(base)) * 0.005
+  if (isBreadthTarget(rule.symbol)) return (observation.total || Math.abs(base)) * 0.005
   const ratio = rule.etfName || isEtfSymbol(rule.symbol) ? 0.002
     : observation.stockSymbol ? 0.003
     : 0.001
@@ -429,7 +429,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   // Only a fresh breakout can bypass the step, never a late settlement of an earlier move.
   const freshAfterGap = livePeriod === 1 && elapsed - extreme.anchor >= 2 * intradayInterval
   const smallStep = period === 1 && !state.ready && !freshAfterGap
-    && !reached(sign * (extreme.value - extreme.reported), minBreakoutStep(rule, observation, extreme.reported))
+    && !reached(sign * (extreme.value - extreme.reported), minAlertStep(rule, observation, extreme.reported))
   const quiet: QuietReason | undefined = openQuiet ? '开盘静默' : smallStep ? '幅度过小' : undefined
   if (pace && period === 1 && !quiet) {
     // Hold audible intraday alerts in the waiting pool so each settles with fresh prices right before prefetch.
@@ -454,17 +454,23 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
     : observation.quote?.change_pct
   if (signed == null) return
   state.at = at
-  // Flat ticks (zero) keep the last known side without triggering a flip.
-  if (Math.abs(signed) < 1e-9) return
+  const flip = state.flip
   const side: Direction = signed > 0 ? 'up' : 'down'
-  if (!state.flip) {
-    state.flip = { side }
+  if (Math.abs(signed) < 1e-9 || flip?.side === side) {
+    if (flip) delete flip.oppositeSince
     return
   }
-  if (state.flip.side === side) return
-  // Keep the previously reported side during cooldown so brief bounces across zero stay silent.
-  if (state.flip.reportedAt != null && elapsed - state.flip.reportedAt < minute) return
-  state.flip = { side, reportedAt: elapsed }
+  if (!flip) {
+    state.flip = { side, reported: false }
+    return
+  }
+  if (flip.reported) {
+    flip.oppositeSince ??= elapsed
+    // Without a previous close, signed is already in percentage points.
+    const step = minAlertStep(rule, observation, observation.quote?.previous_close ?? 100)
+    if (elapsed - flip.oppositeSince < minute && !reached(Math.abs(signed), step)) return
+  }
+  state.flip = { side, reported: true }
   const up = side === 'up'
   const { name, stockSymbol } = observation
   if (rule.symbol === '*') {
