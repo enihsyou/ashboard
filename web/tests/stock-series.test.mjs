@@ -8,7 +8,7 @@ const chart = { kind: 'price', symbol, trade_date: day, cursor: 'first', points:
 const quote = (time, price) => ({ symbol, kind: 'stock', price, previous_close: 9, feed: { as_of: day + 'T' + time + '+08:00' } })
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
-function setup(t, responses) {
+function setup(t, responses, code = symbol) {
   globalThis.window = globalThis
   t.after(() => { delete globalThis.window })
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse(day + 'T10:00:00+08:00') })
@@ -20,7 +20,7 @@ function setup(t, responses) {
     const response = responses.shift()
     return response ? Response.json(url.startsWith('/api/series?') ? { [response.symbol]: response } : response) : new Response(null, { status: 503 })
   })
-  return { series: stockSeries(day, symbol), urls }
+  return { series: stockSeries(day, code), urls }
 }
 
 test('subscribers share pending and completed data, refresh once and stop when hidden', async t => {
@@ -183,8 +183,7 @@ test('a visible ranking without chart metadata shares a dated request and keeps 
   const { series, urls } = setup(t, [chart])
   const views = []
   series.receive(quote('10:00:03', 12), true)
-  const ranked = { ...quote('09:59:59', 10), amount: 500, turnover_pct: 2,
-    points: [], chart_feed: null }
+  const ranked = { ...quote('09:59:59', 10), amount: 500, turnover_pct: 2 }
   series.receive(ranked)
   const stop = series.subscribe('live', view => views.push(view))
   assert.deepEqual(views.at(-1).points, [])
@@ -195,7 +194,7 @@ test('a visible ranking without chart metadata shares a dated request and keeps 
   assert.deepEqual(views.at(-1).points.map(p => p.price), [10, 12])
   assert.deepEqual(await series.read(), chart.points)
   assert.deepEqual(urls, [`/api/series?date=${day}&symbols=${symbol}`])
-  series.receive({ ...quote('10:00:05', 13), points: [], amount: 600, turnover_pct: 3 })
+  series.receive({ ...quote('10:00:05', 13), amount: 600, turnover_pct: 3 })
   assert.equal(series.liveQuote.price, 12)
   assert.equal(series.receive(quote('10:00:04', 12.5), true), true)
   assert.equal(series.liveQuote.price, 12.5)
@@ -330,3 +329,24 @@ test('on-demand chart revisions wake only active subscriptions without echoing t
   t.mock.timers.tick(0)
   assert.equal(urls.length, 2)
 })
+
+for (const kind of ['price', 'etf']) {
+  test(kind + ' ignores a shorter full response but accepts a same-minute correction using the retained cursor', async t => {
+    const code = kind === 'price' ? symbol : 'sh510300'
+    const line = kind === 'price' ? chart : {
+      symbol: code, kind, trade_date: day, cursor: 'first', means: [1, 2],
+      points: [{ index: 120, price: 10, amount: 5, volume_lots: 1 }],
+    }
+    const { series, urls } = setup(t, [
+      line, { ...line, cursor: 'lagging', points: [] },
+      { ...line, replace_from: 0, cursor: 'revised', points: [{ ...line.points[0], price: 11 }] },
+    ], code)
+    const first = await series.read()
+    assert.equal(first[0].time, kind === 'price' ? '10:00' : '13:01')
+    t.mock.timers.tick(30_000)
+    assert.equal(await series.read(), first)
+    t.mock.timers.tick(30_000)
+    assert.equal((await series.read())[0].price, 11)
+    assert.match(urls[2], /cursors=first$/)
+  })
+}
