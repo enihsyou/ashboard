@@ -1,5 +1,5 @@
 import { beginPipSlide, startTiming } from './performance-sample.ts'
-import { loadQuotes, stockSeries, subscribeQuotes, type StockView } from './stock-series.ts'
+import { loadQuotes, stockSeries, subscribeView, type StockView } from './stock-series.ts'
 import { drawPip, slideDuration, type PipQuote, type PipRoll, type PipScheme } from './pip-canvas.ts'
 import type { pipPages } from './pip-pages'
 
@@ -71,6 +71,10 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     const { pinned, pages } = layout
     const next = pages.length > 1 ? pages[(index + 1) % pages.length]! : []
     const visible = new Set([...pinned, ...pages[index]!, ...next].map(stock => stock.symbol))
+    if (live) {
+      stopQuotes?.()
+      stopQuotes = subscribeView(day, { source: 'pip', symbols: [...pinned, ...pages.flat()].map(item => item.symbol), visible })
+    }
     for (const [symbol, unsubscribe] of subscriptions) {
       if (visible.has(symbol)) continue
       unsubscribe()
@@ -78,7 +82,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     }
     for (const symbol of visible) {
       if (!subscriptions.has(symbol)) {
-        subscriptions.set(symbol, stockSeries(day, symbol).subscribe(live ? 'live' : 'once', display))
+        subscriptions.set(symbol, stockSeries(day, symbol).subscribe(live ? 'passive' : 'once', display))
       }
     }
     // Give the stream's initial batch a chance to arrive before requesting missing quotes.
@@ -99,14 +103,10 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     scheme = nextScheme
     if (layout === next) return draw()
     layout = next
-    const { pinned, pages } = layout
+    const { pages } = layout
     index = Math.min(index, pages.length - 1)
     slideStart = undefined
     clearInterval(rotate)
-    if (live) {
-      stopQuotes?.()
-      stopQuotes = subscribeQuotes(day, [...pinned, ...pages.flat()].map(stock => stock.symbol))
-    }
     prepare()
     draw()
     if (pages.length > 1) rotate = window.setInterval(() => {

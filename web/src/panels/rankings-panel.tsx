@@ -29,7 +29,7 @@ function RankRow({
     <li className="rank-row" tabIndex={active ? 0 : -1} onFocus={onFocus} aria-describedby={detailsId}>
       <span className="neutral" aria-hidden="true">{rank}</span>
       <StockName tabIndex={-1} symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
-      <StockSparkline key={day + quote.symbol} className="rank-chart" tradeDate={day} live={live} symbol={quote.symbol} name={quote.name} />
+      <StockSparkline source="rankings" key={day + quote.symbol} className="rank-chart" tradeDate={day} live={live} symbol={quote.symbol} name={quote.name} />
       <strong className={`rank-speed ${tone(quote.speed_pct)}`}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(current?.change_pct)}`}>{formatDelta(current?.change_pct, '%')}</span>
       <QuoteDetails id={detailsId} className="rank-detail" quote={current} />

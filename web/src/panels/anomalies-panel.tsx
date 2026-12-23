@@ -246,7 +246,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
             <StockName tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {replay ? <div className="anomaly-chart">{!!quote?.points?.length &&
               <Sparkline preset="compact" points={quote.points} previousClose={quote.previous_close} label={name + '分时'} session="mainland" />}
-            </div> : <StockSparkline className="anomaly-chart" key={data.trade_date + item.symbol} name={name}
+            </div> : <StockSparkline source="anomalies" className="anomaly-chart" key={data.trade_date + item.symbol} name={name}
               symbol={item.symbol} tradeDate={data.trade_date} live={phase === 'open'} />}
             <AnomalyChange item={item} fallback={quote} day={replay ? undefined : data.trade_date}
               detailsId={detailsId} detailStyle={detailStyle} />
