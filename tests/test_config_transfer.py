@@ -1,102 +1,167 @@
+import hashlib
+import hmac
 import unittest
 from unittest.mock import patch
 
-from fastapi import HTTPException
+from fastapi import FastAPI, WebSocketDisconnect
+from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketTestSession
 
 from ashboard.api import transfer
 
+WS = "/api/config/ws"
+SEND = "/api/config/send"
+SCREENS = "/api/config/screens"
+SECRET = "a" * 64
+TRUSTED = {"mode": "trusted", "secret": SECRET, "name": "客厅电视"}
+TEXT = '{"version":3,"layout":"tv"}'
 
-class ConfigTransferTest(unittest.IsolatedAsyncioTestCase):
-    async def asyncSetUp(self):
+
+class ConfigTransferTest(unittest.TestCase):
+    def setUp(self):
+        app = FastAPI()
+        app.include_router(transfer.router)
+        self.client = self.enterContext(TestClient(app))
         self.addCleanup(transfer.failures.clear)
 
-    async def receiver(self):
-        stream = transfer.events("temporary")
-        self.addAsyncCleanup(stream.aclose)
-        code = (await anext(stream)).raw_data
-        assert code is not None
-        self.assertRegex(code, r"^[0-9]{6}$")
-        return stream, transfer.Transfer(
-            code=code, config='{"version":1,"layout":"tv"}'
-        )
+    def temporary(self, socket: WebSocketTestSession):
+        socket.send_json({"mode": "temporary"})
+        message = socket.receive_json()
+        self.assertEqual(message["event"], "code")
+        self.assertRegex(message["data"], r"^[0-9]{6}$")
+        return {"code": message["data"], "config": TEXT}
 
-    async def test_target_and_single_use(self):
-        first, a = await self.receiver()
-        second, b = await self.receiver()
-        self.assertNotEqual(a.code, b.code)
-        b.config = '{"version":1,"watchlist":[]}'
-        await transfer.send(b)
-        with self.assertRaises(HTTPException) as error:
-            await transfer.send(b)
-        self.assertEqual(error.exception.status_code, 404)
-        await transfer.send(a)
-        self.assertEqual((await anext(first)).data, a.config)
-        self.assertEqual((await anext(second)).data, b.config)
+    def assert_closed(self, socket: WebSocketTestSession, code=1000):
+        with self.assertRaises(WebSocketDisconnect) as error:
+            socket.receive_json()
+        self.assertEqual(error.exception.code, code)
 
-    async def test_close_or_expire(self):
-        first, a = await self.receiver()
-        await first.aclose()
-        with self.assertRaises(HTTPException):
-            await transfer.send(a)
-        with patch.object(transfer, "LIFETIME", 0):
-            second, b = await self.receiver()
-            self.assertEqual((await anext(second)).event, "expired")
-        with self.assertRaises(HTTPException):
-            await transfer.send(b)
+    def test_target_and_single_use(self):
+        with (
+            self.client.websocket_connect(WS) as first,
+            self.client.websocket_connect(WS) as second,
+        ):
+            a = self.temporary(first)
+            b = self.temporary(second)
+            self.assertNotEqual(a["code"], b["code"])
+            b["config"] = '{"version":3,"watchlist":[]}'
+            self.assertEqual(self.client.post(SEND, json=b).status_code, 204)
+            self.assertEqual(self.client.post(SEND, json=b).status_code, 404)
+            self.assertEqual(self.client.post(SEND, json=a).status_code, 204)
+            for socket, message in ((first, a), (second, b)):
+                self.assertEqual(
+                    socket.receive_json(),
+                    {"event": "config", "data": message["config"]},
+                )
+                self.assert_closed(socket)
 
-    async def test_limit_incorrect_guesses(self):
-        message = transfer.Transfer(code="000000", config="{}")
-        for _ in range(10):
-            with self.assertRaises(HTTPException) as error:
-                await transfer.send(message)
-            self.assertEqual(error.exception.status_code, 404)
-        with self.assertRaises(HTTPException) as error:
-            await transfer.send(message)
-        self.assertEqual(error.exception.status_code, 429)
+    def test_close_or_expire(self):
+        with self.client.websocket_connect(WS) as socket:
+            a = self.temporary(socket)
+        self.assertFalse(transfer.receivers)
+        self.assertEqual(self.client.post(SEND, json=a).status_code, 404)
+        with (
+            patch.object(transfer, "LIFETIME", 0),
+            self.client.websocket_connect(WS) as socket,
+        ):
+            b = self.temporary(socket)
+            self.assertEqual(socket.receive_json(), {"event": "expired"})
+            self.assert_closed(socket)
+        self.assertEqual(self.client.post(SEND, json=b).status_code, 404)
 
-    async def screen(self, secret="a" * 64):
-        stream = transfer.events("trusted")
-        self.addAsyncCleanup(stream.aclose)
-        challenge = (await anext(stream)).raw_data
-        assert challenge
-        registration = transfer.Registration(
-            challenge=challenge, secret=secret, name="客厅电视"
-        )
-        key = await transfer.register(registration)
-        with self.assertRaises(HTTPException):
-            await transfer.register(registration)
-        return stream, key
+    def screen(self, socket: WebSocketTestSession, secret=SECRET):
+        socket.send_json({**TRUSTED, "secret": secret})
+        key = hashlib.sha256(bytes.fromhex(secret)).hexdigest()
+        self.assertEqual(socket.receive_json(), {"event": "registered", "data": key})
+        self.assertEqual(self.client.get(SCREENS).json(), {key: TRUSTED["name"]})
+        return f"{SCREENS}/{key}"
 
-    async def test_screen_pairing_and_reconnect(self):
-        stream, key = await self.screen()
-        self.assertEqual(await transfer.online(), {key: "客厅电视"})
-        await transfer.request_pairing(key)
-        code = (await anext(stream)).data
-        pairing = transfer.Pairing(code=code)
-        token = await transfer.pair(key, pairing)
-        self.assertEqual((await anext(stream)).event, "paired")
-        with self.assertRaises(HTTPException):
-            await transfer.pair(key, pairing)
-        await stream.aclose()
-        self.assertEqual(await transfer.online(), {})
-        message = transfer.ScreenTransfer(
-            token=token, config='{"version":1,"rules":[]}'
-        )
-        with self.assertRaises(HTTPException):
-            await transfer.send_to_screen(key, message)
-        new_stream, new_key = await self.screen()
-        self.assertEqual(new_key, key)
-        await transfer.send_to_screen(new_key, message)
-        self.assertEqual((await anext(new_stream)).data, message.config)
-        await new_stream.aclose()
-        _, rotated = await self.screen("b" * 64)
-        with self.assertRaises(HTTPException) as rejected:
-            await transfer.send_to_screen(rotated, message)
-        self.assertEqual(rejected.exception.status_code, 403)
+    def test_screen_pairing_and_reconnect(self):
+        with self.client.websocket_connect(WS) as socket:
+            path = self.screen(socket)
+            for _ in range(2):
+                self.assertEqual(self.client.post(path + "/request").status_code, 204)
+            message = socket.receive_json()
+            self.assertEqual(message["event"], "pairing")
+            self.assertRegex(message["data"], r"^[0-9]{6}$")
+            pairing = {"code": message["data"]}
+            token = self.client.post(path + "/pair", json=pairing).json()
+            self.assertEqual(
+                token,
+                hmac.digest(bytes.fromhex(SECRET), b"ashboard:send", "sha256").hex(),
+            )
+            self.assertEqual(
+                socket.receive_json(), {"event": "paired", "data": TRUSTED["name"]}
+            )
+            self.assertEqual(
+                self.client.post(path + "/pair", json=pairing).status_code, 403
+            )
+            self.assertEqual(self.client.post(path + "/request").status_code, 429)
+        self.assertEqual(self.client.get(SCREENS).json(), {})
+        body = {"token": token, "config": TEXT}
+        self.assertEqual(self.client.post(path + "/send", json=body).status_code, 404)
+        with self.client.websocket_connect(WS) as socket:
+            self.assertEqual(self.screen(socket), path)
+            for text in (TEXT, "另一份配置"):
+                body["config"] = text
+                self.assertEqual(
+                    self.client.post(path + "/send", json=body).status_code, 204
+                )
+                self.assertEqual(
+                    socket.receive_json(), {"event": "config", "data": text}
+                )
+        with self.client.websocket_connect(WS) as socket:
+            rotated = self.screen(socket, "b" * 64)
+            self.assertEqual(
+                self.client.post(rotated + "/send", json=body).status_code, 403
+            )
 
-    async def test_expired_screen_code(self):
-        stream, key = await self.screen()
-        with patch.object(transfer, "LIFETIME", 0):
-            await transfer.request_pairing(key)
-        with self.assertRaises(HTTPException):
-            await transfer.pair(key, transfer.Pairing(code=(await anext(stream)).data))
+    def test_expired_pairing_and_shared_failure_limit(self):
+        with self.client.websocket_connect(WS) as socket:
+            path = self.screen(socket)
+            with patch.object(transfer, "LIFETIME", 0):
+                self.client.post(path + "/request")
+            pairing = {"code": socket.receive_json()["data"]}
+            self.assertEqual(
+                self.client.post(path + "/pair", json=pairing).status_code, 403
+            )
+            message = {"code": "000000", "config": TEXT}
+            for _ in range(transfer.FAILURE_LIMIT - 1):
+                self.assertEqual(self.client.post(SEND, json=message).status_code, 404)
+            self.assertEqual(self.client.post(SEND, json=message).status_code, 429)
+            self.assertEqual(
+                self.client.post(path + "/pair", json=pairing).status_code, 429
+            )
+
+    def test_invalid_first_frame(self):
+        for data in (
+            None,
+            {"mode": "other"},
+            {"mode": "temporary", "secret": SECRET},
+            {"mode": "trusted"},
+            {**TRUSTED, "secret": "z" * 64},
+            {**TRUSTED, "name": "  "},
+            {**TRUSTED, "name": "x" * 33},
+        ):
+            with (
+                self.subTest(data=data),
+                self.assertLogs(transfer.log, "WARNING") as logs,
+            ):
+                with self.client.websocket_connect(WS) as socket:
+                    if data is None:
+                        socket.send_text("{")
+                    else:
+                        socket.send_json(data)
+                    self.assert_closed(socket, 1008)
+                self.assertNotIn(SECRET, str(logs.output))
+        self.assertFalse(transfer.screens)
+        self.assertFalse(transfer.receivers)
+
+    def test_first_frame_timeout(self):
+        with (
+            patch.object(transfer, "FIRST_FRAME_TIMEOUT", 0),
+            self.assertLogs(transfer.log, "WARNING") as logs,
+        ):
+            with self.client.websocket_connect(WS) as socket:
+                self.assert_closed(socket, 1008)
+        self.assertIn("超时", str(logs.output))

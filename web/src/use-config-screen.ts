@@ -1,6 +1,8 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { configModules, type Module } from './config-transfer'
-import { fetchApi, openApiStream } from './diagnostics'
+import { configEvents } from './config-socket'
+
+const pairingLifetimeMs = 120_000
 
 const params = new URLSearchParams(location.search)
 const screenKey = 'ashboard:screen'
@@ -26,15 +28,6 @@ function readSettings(): Settings {
   }
 }
 
-export function configEvents(mode: 'temporary' | 'trusted', receive: (text: string) => void) {
-  const stream = openApiStream('/api/config/events?mode=' + mode, 'code', 'expired', 'challenge', 'pairing', 'paired', 'config')
-  stream.addEventListener('config', event => {
-    if (mode === 'temporary') stream.close()
-    receive(JSON.parse(event.data))
-  })
-  return stream
-}
-
 export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => void, onPaired: () => void) {
   const [settings, setSettings] = useState(readSettings)
   const [pairing, setPairing] = useState('')
@@ -46,35 +39,31 @@ export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => 
 
   useEffect(() => {
     if (!enabled || !name.trim()) return
-    const stream = configEvents('trusted', text => receive(text))
     let timer: number
-    stream.addEventListener('challenge', async event => {
-      try {
-        const response = await fetchApi('/api/config/screens/register', {
-          method: 'POST', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ challenge: event.data, secret: secret(), name: name.trim() }),
-        })
-        if (response.ok) {
-          const key = await response.json()
-          if (stream.readyState === EventSource.OPEN) setId(key)
-        }
-      } catch {
-        setId('')
+    const close = configEvents({ mode: 'trusted', secret: secret(), name: name.trim() }, message => {
+      switch (message.event) {
+        case 'registered': setId(message.data); break
+        case 'pairing':
+          setPairing(message.data)
+          clearTimeout(timer)
+          timer = window.setTimeout(() => setPairing(''), pairingLifetimeMs)
+          break
+        case 'paired':
+          clearTimeout(timer)
+          setPairing('')
+          paired()
+          break
+        case 'config': receive(message.data); break
+        case 'rejected':
+        case 'disconnected':
+          clearTimeout(timer)
+          setId('')
+          setPairing('')
       }
     })
-    stream.addEventListener('pairing', event => {
-      setPairing(JSON.parse(event.data))
-      clearTimeout(timer)
-      timer = window.setTimeout(() => setPairing(''), 120_000)
-    })
-    stream.addEventListener('paired', () => {
-      setPairing('')
-      paired()
-    })
-    stream.onerror = () => { setId(''); setPairing('') }
     return () => {
       clearTimeout(timer)
-      stream.close()
+      close()
     }
   }, [enabled, name, generation])
 
