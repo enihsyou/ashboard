@@ -9,6 +9,19 @@ export function rulesAfterRemoval(rules: Rule[], target: WatchStock, deleteRules
   return rules.map(rule => rule.symbol === target.symbol ? { ...rule, stockName: target.name } : rule)
 }
 
+export function rulesAfterWatchlistReplace(
+  rules: Rule[],
+  previousWatchlist: WatchStock[],
+  nextWatchlist: WatchStock[],
+) {
+  const kept = new Set(nextWatchlist.map(stock => stock.symbol))
+  let next = rules
+  for (const stock of previousWatchlist) {
+    if (!kept.has(stock.symbol)) next = rulesAfterRemoval(next, stock, false)
+  }
+  return next
+}
+
 export function needsDaily(rule: Rule) {
   return !isMarketIndicator(rule.symbol) && rule.symbol !== 'breadth' && rule.periods?.some(period => period > 1)
 }

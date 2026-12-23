@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import { sharedModules, type Module } from './config-transfer'
+import { configModules, type Module } from './config-transfer'
 import { fetchApi, openApiStream } from './diagnostics'
 
 const params = new URLSearchParams(location.search)
@@ -22,7 +22,7 @@ function readSettings(): Settings {
   return {
     enabled: params.get('receive') === 'trusted' || !!saved.enabled,
     name: params.get('device')?.trim().slice(0, 32) || saved.name || '客厅电视',
-    allowed: saved.allowed ?? sharedModules,
+    allowed: saved.allowed ?? configModules,
   }
 }
 

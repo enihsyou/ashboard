@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { flushLifetime } from '../src/diagnostics.ts'
 import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market-cache.ts'
 import { readIntradayHistory, saveIntradayHistory } from '../src/intraday-history.ts'
 
@@ -64,6 +65,7 @@ test('browser cache keeps the current snapshot and its previous turnover, with a
   saveTurnover('2026-12-14', [{ total: 80 }])
   assert.equal(JSON.parse(localStorage.getItem('ashboard:snapshot:v3')).trade_date, '2026-12-14')
   assert.equal(readTurnover('2026-12-14').points[0].total, 80)
+  flushLifetime()
   Date.now.mock.mockImplementation(() => Date.parse('2026-12-22T00:00:00+08:00'))
   assert.equal(readSnapshot(), undefined)
   assert.equal(readTurnover('2026-12-14'), undefined)

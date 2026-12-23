@@ -15,7 +15,7 @@ export function swapMainIndex(indexes: typeof mainlandIndexes, position: number)
 
 export const hongKong = {
   symbol: 'HZ5017', name: '恒生科技', source: 'indexes',
-  sessions: [[570, 720], [780, 970]],
+  sessions: [[570, 720], [780, 960]],
 } as const
 export const overseasIndexes = [
   hongKong,

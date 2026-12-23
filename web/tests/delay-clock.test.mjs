@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { hongKong } from '../src/index-catalog.ts'
 import { isMarketDelayed } from '../src/presentation.ts'
 
 const time = value => Date.parse(`2026-12-${value}+08:00`)
@@ -21,9 +22,12 @@ test('隔夜和周末不累计，漏掉整个交易日仍提示', () => {
 })
 
 test('海外指数按自身交易时段判断', () => {
-  const sessions = [[570, 720], [780, 970]]
+  const { sessions } = hongKong
   assert.equal(isMarketDelayed(time('17T11:45:00'), time('17T11:43:00'), sessions), true)
   assert.equal(isMarketDelayed(time('17T13:00:10'), time('17T12:00:00'), sessions), false)
+  // 恒生科技 16:00 收盘，16:00 后不再按盘中延迟告警。
+  assert.equal(isMarketDelayed(time('17T15:59:00'), time('17T15:57:00'), sessions), true)
+  assert.equal(isMarketDelayed(time('17T16:05:00'), time('17T16:00:00'), sessions), false)
 })
 
 test('共享检查对齐三秒边界，最后一个订阅退出后停止，重新订阅时重新对齐', async t => {
