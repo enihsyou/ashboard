@@ -56,7 +56,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
   const funds = watchlist.filter(item => isEtfSymbol(item.symbol))
   const initialFund = funds.find(item => item.symbol === initialSymbol)
   const [panel, setPanel] = useState<'batch' | 'history'>()
-  const [scope, setScope] = useState<Scope>(initialSymbol === '*' ? '大盘' : initialFund ? 'ETF' : '个股')
+  const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : initialFund ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
   const [selection, setStock] = useState(initialSymbol)
   const stock = targets.get(selection) ?? targets.values().next().value
@@ -67,7 +67,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
       case 'ETF':
         return <EtfEditor funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
-        return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} symbol="*" groups={funding}
+        return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} symbol="funding" groups={funding}
           date={snapshot?.trade_date} breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
           points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
       case '指数':

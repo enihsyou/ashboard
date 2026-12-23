@@ -4,7 +4,7 @@ import { mainlandIndexes } from './index-catalog.ts'
 import { isEtfSymbol, type WatchStock } from './stock-catalog.ts'
 
 export const marketTargets = [
-  { symbol: '*', name: '主力净流入' },
+  { symbol: 'funding', name: '主力净流入' },
   { symbol: 'up', name: '上涨家数' },
   { symbol: 'down', name: '下跌家数' },
 ] as const

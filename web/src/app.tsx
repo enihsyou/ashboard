@@ -198,7 +198,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           speed={alerts.speed}
           onVoiceChange={voice => alerts.configure({ voice })}
           onSpeedChange={speed => alerts.configure({ speed })}
-          onAlerts={() => setScope('*')}
+          onAlerts={() => setScope('funding')}
           pip={review ? undefined : { stocks: watchlist, day: live?.trade_date, live: live?.phase === 'open' }}
           onTransfer={() => setTransferring(true)}
           developerMenu={<DeveloperMenu stocks={watchlist} onSend={alerts.simulate} events={anomalies?.items} quotes={events?.stock_quotes}

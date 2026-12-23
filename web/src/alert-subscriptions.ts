@@ -26,7 +26,7 @@ export function alertSubscriptions(rules: Rule[], watchlist: WatchStock[]) {
     if (rule.kind === 'anomaly') continue
     if (needsDaily(rule)) daily.add(rule.symbol)
     if (isBreadthTarget(rule.symbol)) continue
-    if (rule.symbol === '*') funding = true
+    if (rule.symbol === 'funding') funding = true
     else if (!rule.stockName && !rule.etfName && !watched.has(rule.symbol)) indexes = true
     else {
       symbols.add(rule.symbol)

@@ -65,7 +65,7 @@ export const preferences = {
     },
   },
   alerts: {
-    read(watchlist: WatchStock[]): AlertSettings {
+    read(): AlertSettings {
       try {
         const saved = JSON.parse(localStorage.getItem(keys.alerts) ?? 'null')
         if (Array.isArray(saved?.rules) && typeof saved.voice === 'boolean' &&
@@ -73,15 +73,7 @@ export const preferences = {
           const rules = (saved.rules as Rule[]).flatMap((rule): Rule[] => rule.kind === 'move'
             ? [{ ...rule, kind: 'rise' }, { ...rule, id: rule.id + '-fall', kind: 'fall' }]
             : [rule])
-          const previousDefault = rules.find(rule => rule.kind === 'anomaly' && rule.symbol === '*')
-          const stockRules = rules.filter(rule => rule !== previousDefault)
-          if (previousDefault?.enabled === false) {
-            for (const { symbol } of watchlist) {
-              if (stockRules.some(rule => rule.kind === 'anomaly' && rule.symbol === symbol)) continue
-              stockRules.push({ ...previousDefault, id: 'anomaly-' + symbol, symbol })
-            }
-          }
-          return { voice: saved.voice, speed: saved.speed, rules: normalizeRules(stockRules) }
+          return { voice: saved.voice, speed: saved.speed, rules: normalizeRules(rules) }
         }
       } catch {
         return defaultAlerts

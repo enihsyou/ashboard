@@ -16,7 +16,7 @@ export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'
 export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketSnapshot | undefined, connected: boolean, watchlist: WatchStock[], hidden: string[]) {
-  const [settings, setSettings] = useState(() => preferences.alerts.read(watchlist))
+  const [settings, setSettings] = useState(preferences.alerts.read)
   const { rules, speed, voice } = settings
   const [toasts, setToasts] = useState<Toast[]>([])
   const [alertHistory, setAlertHistory] = useState(readAlertHistory)
