@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Card } from './app'
 import { BreakoutExample } from './BreakoutExample'
+import { marketMeta } from './market-meta'
 import { SettingsDialog } from './SettingsDialog'
 import './styles/help-dialog.css'
 
@@ -71,7 +72,7 @@ export function HelpDialog({
         </Guide>}
         {!reviewing && onReview && <div className="help-entry help-delay">
           <span className="delay-clock" aria-hidden="true" />
-          <span><strong>行情延迟</strong>交易时段内，行情落后超过 1 分钟时显示小钟。午休和收盘后的时间不计入延迟。<span className="help-pointer">悬停查看数据截至时间。</span></span>
+          <span><strong>行情延迟</strong>交易时段内，行情时间落后超过 {Math.round(marketMeta.quote_delay_ms / 60_000)} 分钟时显示小钟。午休和收盘后的时间不计入延迟。<span className="help-pointer">悬停查看数据截至时间。</span></span>
         </div>}
       </div>
       {(!unavailable.rankings || !unavailable.anomalies || onLayout) && <>
@@ -119,7 +120,7 @@ export function HelpDialog({
       <details><summary>移出自选关注会影响报警吗？</summary>选择「删除自选」会保留已设置的报警，选择「删除自选与报警规则」会同时清除该标的的规则。只想让它从小窗消失，可在画中画布局中隐藏。</details>
       <details><summary>画中画为什么不轮播？</summary>置顶标的每屏都显示。若已占满小窗，可取消部分置顶或提高「同屏上限」。再检查其他标的是否已隐藏。</details>
       <details><summary>切换应用后，报警还在运行吗？</summary>看板暂停主页面图表刷新，保留报警、语音和画中画。手机系统挂起网页时，监控和播报可能中断。关闭页面会停止监控。</details>
-      <details><summary>复盘时为什么看不到涨跌速榜和异动？</summary>历史行情不含这两项数据。点击日期旁的「返回实时」即可恢复。</details>
+      <details><summary>复盘时为什么看不到涨跌速榜和市场异动？</summary>历史行情不含全市场涨跌速榜和市场异动，仅展示本浏览器保存的日内新高新低记录。点击日期旁的「返回实时」即可恢复。</details>
       <details><summary>手机改了配置，电视为什么没变？</summary>配对后仍需手动发送。在手机的「配置管理」中选择大屏，勾选要更新的内容再发送。</details>
     </div>
   </SettingsDialog>

@@ -34,3 +34,10 @@ input.app-switch:indeterminate {
   background-color: color-mix(in srgb, var(--accent) 55%, var(--surface));
   background-position: center;
 }
+
+@media (forced-colors: active) {
+  input.app-switch {
+    appearance: auto;
+    background: none;
+  }
+}

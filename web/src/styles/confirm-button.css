@@ -72,5 +72,5 @@
   background: var(--danger-fill);
   color: white;
 }
-.confirm-button .confirm-bubble button:last-child:hover { background: #ad2733; }
-.confirm-button .confirm-bubble button:last-child:active { background: #95202a; }
+.confirm-button .confirm-bubble button:last-child:hover { background: color-mix(in srgb, var(--danger-fill) 88%, black); }
+.confirm-button .confirm-bubble button:last-child:active { background: color-mix(in srgb, var(--danger-fill) 76%, black); }

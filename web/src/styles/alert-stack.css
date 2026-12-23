@@ -15,16 +15,33 @@
   margin-inline: var(--space-lg);
 }
 .alert-layer:nth-last-child(3) { margin-inline: var(--space-panel); }
-.alert-stack:is(:hover, :focus-within) .alert-layer:not(:last-child) {
+.alert-layer:not(:last-child) .alert-toast > * {
+  opacity: 0;
+  pointer-events: none;
+}
+.alert-stack:focus-within .alert-layer:not(:last-child) {
   height: auto;
   margin: 0 0 var(--space-md);
 }
-.alert-stack:is(:hover, :focus-within) circle[pathLength] {
+.alert-stack:focus-within circle[pathLength] {
   animation-play-state: paused;
 }
-.alert-stack:not(:hover, :focus-within) .alert-layer:not(:last-child) .alert-toast > * {
-  opacity: 0;
-  pointer-events: none;
+.alert-stack:focus-within .alert-layer:not(:last-child) .alert-toast > * {
+  opacity: 1;
+  pointer-events: auto;
+}
+@media (hover: hover) {
+  .alert-stack:hover .alert-layer:not(:last-child) {
+    height: auto;
+    margin: 0 0 var(--space-md);
+  }
+  .alert-stack:hover circle[pathLength] {
+    animation-play-state: paused;
+  }
+  .alert-stack:hover .alert-layer:not(:last-child) .alert-toast > * {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .alert-toast {
@@ -72,7 +89,9 @@
   line-height: 14px;
   text-align: center;
 }
-.alert-toast button:hover { color: var(--ink); }
+@media (hover: hover) {
+  .alert-toast button:hover { color: var(--ink); }
+}
 .alert-toast button svg { display: block; width: 25px; }
 .alert-toast circle[pathLength] {
   stroke: var(--signal);
