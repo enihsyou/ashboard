@@ -8,6 +8,7 @@ from datetime import date, datetime
 from math import ceil, floor, isfinite
 from statistics import fmean, median
 
+from eltdx import TdxClient
 from eltdx.models.kline import KlineBar
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
@@ -18,12 +19,14 @@ from ashboard.instruments import MAINLAND_MARKETS, price_change
 from ashboard.models import (
     MARKET_SCOPE,
     BreadthBin,
+    BreadthCounts,
     BreadthDistribution,
     BreadthDistributionStats,
     BreadthPoint,
     Feed,
     TurnoverPoint,
 )
+from ashboard.sources.clients import request
 
 log = logging.getLogger(__name__)
 
@@ -31,6 +34,41 @@ log = logging.getLogger(__name__)
 MARKET_INDEXES = ("sh880011", "sh880031", "sh880041")
 BREADTH_INDEXES = ("sh880015", "sh880035", "sh880045")
 LIMIT_INDEXES = ("sh880016", "sh880036", "sh880046")
+
+
+def breadth_counts(client: TdxClient, now: datetime) -> BreadthCounts | None:
+    # TDX encodes advances, declines and unchanged counts in last/open/low.
+    rows = request(
+        "market statistics",
+        lambda: client.quotes.legacy([*BREADTH_INDEXES, *LIMIT_INDEXES]),
+    )
+    quotes = {"sh" + row.code: row for row in rows or []}
+    if not all(key in quotes and quotes[key].high_price for key in BREADTH_INDEXES):
+        log.warning(
+            "eltdx incomplete breadth counts for %s, received %s",
+            BREADTH_INDEXES,
+            list(quotes),
+        )
+        return None
+    boards = [quotes[key] for key in BREADTH_INDEXES]
+    up = round(sum(row.last_price for row in boards))
+    down = round(sum(row.open_price for row in boards))
+    flat = round(sum(row.low_price for row in boards))
+    limit_up = limit_down = None
+    if all(key in quotes for key in LIMIT_INDEXES):
+        limit_up = sum(round(quotes[key].last_price) for key in LIMIT_INDEXES)
+        limit_down = sum(round(quotes[key].open_price) for key in LIMIT_INDEXES)
+    if min(up, down, flat) < 0 or not (up or down or flat):
+        log.warning("eltdx invalid breadth up=%d down=%d flat=%d", up, down, flat)
+        return None
+    return BreadthCounts(
+        feed=market_feed(now),
+        up=up,
+        down=down,
+        flat=flat,
+        limit_up=limit_up,
+        limit_down=limit_down,
+    )
 
 
 def sh_sz_bars(

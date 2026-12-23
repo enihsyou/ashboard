@@ -1,23 +1,11 @@
 from __future__ import annotations
 
-import asyncio
 import logging
-from collections.abc import AsyncGenerator, Callable
-from contextlib import aclosing
 from datetime import datetime
 from functools import partial
 from time import monotonic
 
-from eltdx.ex.models import ExInstrumentBar
-from eltdx.mac.bitmap import FieldBit
-
-from ashboard.calendar import (
-    AUCTION,
-    SHANGHAI,
-    continuous_open,
-    market_schedule,
-    trading_phase,
-)
+from ashboard.calendar import SHANGHAI, market_schedule, trading_phase
 from ashboard.constants import (
     ANOMALY_INTERVAL,
     FUNDING_INTERVAL,
@@ -26,94 +14,27 @@ from ashboard.constants import (
     OVERSEAS_INTERVAL,
 )
 from ashboard.history import DaySeriesLog
-from ashboard.instruments import (
-    APAC_SYMBOLS,
-    DOMESTIC_INDEXES,
-    INDEXES,
-    MARKET_PREFIXES,
-)
-from ashboard.models import (
-    Anomalies,
-    BreadthCounts,
-    Feed,
-    Funding,
-    IndexFunding,
-    IndexRead,
-    Observation,
-)
+from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
+from ashboard.models import Anomalies, Feed, Funding, IndexRead, Observation
 from ashboard.scheduler import Collector
-from ashboard.sources.anomaly_quotes import (
-    anomaly_stock_names,
-    stock_quotes,
-)
-from ashboard.sources.clients import MarketPools, finite_metric, request
+from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
+from ashboard.sources.clients import MarketPools
 from ashboard.sources.eastmoney import read_market_flow
-from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
-from ashboard.sources.market_history import MarketHistory
-from ashboard.sources.minute_bars import MinuteBars
+from ashboard.sources.live_quotes import stream_index_quotes
 from ashboard.sources.overseas import read_apac_quote, read_hang_seng_tech
 from ashboard.sources.queries import MarketQueries
 from ashboard.sources.quotes import (
     domestic_charts,
     domestic_quotes,
     hang_seng_tech,
-    index_code,
+    index_funding,
 )
 from ashboard.sources.rankings import ranking
-from ashboard.sources.totals import (
-    BREADTH_INDEXES,
-    LIMIT_INDEXES,
-    market_feed,
-)
-from ashboard.sources.unusual import EventWindow
+from ashboard.sources.session import SessionState
+from ashboard.sources.totals import breadth_counts, market_feed
 
 log = logging.getLogger("uvicorn.error")
 source_log = logging.getLogger(__name__)
-
-
-class SessionState:
-    def __init__(self) -> None:
-        self.history = MarketHistory()
-        self.logged_open: dict[str, datetime] = {}
-        self.last_funding = Funding()
-        self.hk_bars: dict[datetime, ExInstrumentBar] = {}
-        self.apac_quotes: dict[str, IndexRead] = {}
-        self.events = EventWindow()
-        self.minute_bars = MinuteBars()
-
-    def dated(
-        self, name: str, read: Callable[[], Observation | None]
-    ) -> Observation | None:
-        now = datetime.now(SHANGHAI)
-        update = read()
-        if update is None:
-            return None
-        session, _ = self.history.session_dates()
-        if session == now.date() and now.time() < AUCTION.start:
-            return None
-        if market_schedule(name, now)[0] and session != now.date():
-            return None
-        if session is not None:
-            update.trade_date = session
-        return update
-
-    def log_first_minute(self, name: str, stamp: datetime | None) -> None:
-        now = datetime.now(SHANGHAI)
-        opening = continuous_open(now)
-        if (
-            stamp
-            and stamp > opening
-            and now >= opening
-            and self.logged_open.get(name) != opening
-        ):
-            self.logged_open[name] = opening
-            log.info(
-                "%s 首个分时点 %s，时间 %s，距开盘 %.3f 秒",
-                name,
-                stamp.strftime("%H:%M"),
-                now.isoformat(),
-                (now - opening).total_seconds(),
-            )
 
 
 class EltdxSource:
@@ -129,7 +50,7 @@ class EltdxSource:
             "index quotes": Collector(
                 MAINLAND_INTERVAL,
                 partial(self.session.dated, "index quotes", self._index_quotes),
-                stream=self.stream_index_quotes,
+                stream=partial(stream_index_quotes, self.session.history),
             ),
             "breadth counts": Collector(
                 MAINLAND_INTERVAL,
@@ -191,119 +112,14 @@ class EltdxSource:
         )
         return update
 
-    async def stream_index_quotes(
-        self, stop: asyncio.Event, deadline: float
-    ) -> AsyncGenerator[Observation | None, None]:
-        started = monotonic()
-        now = datetime.now(SHANGHAI)
-        opening = continuous_open(now)
-        baseline: dict[str, float] = {}
-        activated = changed = False
-        log.info("指数订阅开始，时间 %s", now.isoformat())
-        async with aclosing(
-            live_quotes(DOMESTIC_INDEXES, deadline, stop=stop)
-        ) as updates:
-            async for records in updates:
-                now = datetime.now(SHANGHAI)
-                if not activated:
-                    log.info(
-                        "指数订阅激活，时间 %s，耗时 %.3f 秒",
-                        now.isoformat(),
-                        monotonic() - started,
-                    )
-                    activated = True
-                if not changed:
-                    for row in records:
-                        old = baseline.get(row.full_code)
-                        baseline[row.full_code] = row.last_price
-                        if now >= opening and old is not None and old != row.last_price:
-                            log.info(
-                                "指数首次变价 %s，时间 %s，距开盘 %.3f 秒",
-                                row.full_code,
-                                now.isoformat(),
-                                (now - opening).total_seconds(),
-                            )
-                            changed = True
-                            break
-                if now < opening or self.session.history.dates[0] not in (
-                    None,
-                    now.date(),
-                ):
-                    yield None
-                    continue
-                feed = market_feed(now)
-                quotes = [
-                    quote_from_refresh(row, INDEXES[row.full_code], feed)
-                    for row in records
-                ]
-                yield Observation(quotes=quotes) if quotes else None
-
     def _index_funding(self) -> Observation:
-        fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
-        codes = [index_code(symbol) for symbol in DOMESTIC_INDEXES]
         with self.pools.mac.borrow("index funding") as client:
-            quotes = request(
-                "index funding",
-                lambda: client.get_stock_quotes(codes, fields=fields),
-            )
-        if not quotes:
-            return Observation(index_funding={})
-        return Observation(
-            index_funding={
-                MARKET_PREFIXES[row.market] + row.code: IndexFunding(
-                    main_net=finite_metric(
-                        row.code,
-                        FieldBit.MAIN_NET_AMOUNT.field_name,
-                        row.fields.get(FieldBit.MAIN_NET_AMOUNT.field_name),
-                    ),
-                    main_buy_net=finite_metric(
-                        row.code,
-                        FieldBit.MAIN_BUY_NET_AMOUNT.field_name,
-                        row.fields.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name),
-                    ),
-                )
-                for row in quotes
-            }
-        )
+            return Observation(index_funding=index_funding(client))
 
     def _breadth_counts(self) -> Observation | None:
-        # TDX encodes advances, declines and unchanged counts in last/open/low.
         with self.pools.tdx.borrow("breadth counts") as client:
-            rows = request(
-                "market statistics",
-                lambda: client.quotes.legacy([*BREADTH_INDEXES, *LIMIT_INDEXES]),
-            )
-        quotes = {"sh" + row.code: row for row in rows or []}
-        if not all(key in quotes and quotes[key].high_price for key in BREADTH_INDEXES):
-            source_log.warning(
-                "eltdx incomplete breadth counts for %s, received %s",
-                BREADTH_INDEXES,
-                list(quotes),
-            )
-            return None
-        boards = [quotes[key] for key in BREADTH_INDEXES]
-        up = round(sum(row.last_price for row in boards))
-        down = round(sum(row.open_price for row in boards))
-        flat = round(sum(row.low_price for row in boards))
-        limit_up = limit_down = None
-        if all(key in quotes for key in LIMIT_INDEXES):
-            limit_up = sum(round(quotes[key].last_price) for key in LIMIT_INDEXES)
-            limit_down = sum(round(quotes[key].open_price) for key in LIMIT_INDEXES)
-        if min(up, down, flat) < 0 or not (up or down or flat):
-            source_log.warning(
-                "eltdx invalid breadth up=%d down=%d flat=%d", up, down, flat
-            )
-            return None
-        return Observation(
-            breadth=BreadthCounts(
-                feed=market_feed(datetime.now(SHANGHAI)),
-                up=up,
-                down=down,
-                flat=flat,
-                limit_up=limit_up,
-                limit_down=limit_down,
-            )
-        )
+            counts = breadth_counts(client, datetime.now(SHANGHAI))
+        return Observation(breadth=counts) if counts else None
 
     def _market_history(self) -> Observation:
         try:
