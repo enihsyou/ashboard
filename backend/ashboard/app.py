@@ -74,7 +74,7 @@ app.include_router(transfer.router)
 
 
 async def market_subscription() -> AsyncIterator[None]:
-    with market.subscribe():
+    with market.scheduler.subscribe():
         yield
 
 

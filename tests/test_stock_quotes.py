@@ -68,7 +68,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(dashboard.source, "stream_stock_quotes", updates),
+            patch.object(dashboard.source.queries, "stream_stock_quotes", updates),
         ):
             clock.now.return_value = now
             stream = dashboard.stock_quotes("sz000001,sh600000")
@@ -84,7 +84,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(dashboard.market, "snapshot", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(dashboard.source, "stream_stock_quotes") as read,
+            patch.object(dashboard.source.queries, "stream_stock_quotes") as read,
             patch.object(dashboard.asyncio, "sleep", side_effect=TimeoutError) as sleep,
         ):
             clock.now.return_value = now
@@ -98,7 +98,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
             symbol="sz000001", name="平安银行", market="深", currency="CNY", price=12
         )
         with patch.object(
-            dashboard.source, "read_stock_quotes", return_value=[quote]
+            dashboard.source.queries, "read_stock_quotes", return_value=[quote]
         ) as read:
             result = dashboard.stock_snapshots("sz000001,sh600000,sz000001")
         read.assert_called_once_with(["sz000001", "sh600000"])
@@ -140,7 +140,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         ):
             snapshots = factory.return_value.quotes.get_snapshots
             snapshots.side_effect = [TimeoutError(), [row]]
-            quotes = EltdxSource().read_stock_quotes(symbols)
+            quotes = EltdxSource().queries.read_stock_quotes(symbols)
         self.assertEqual(
             [len(call.args[0]) for call in snapshots.call_args_list], [80, 1]
         )

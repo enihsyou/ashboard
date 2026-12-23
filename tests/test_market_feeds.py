@@ -21,7 +21,8 @@ from ashboard.models import (
     PricePoint,
     Quote,
 )
-from ashboard.service import Collector, MarketService
+from ashboard.scheduler import Collector
+from ashboard.service import MarketService
 from ashboard.snapshot import merge_update
 from ashboard.sources.clients import ClientPool
 from ashboard.sources.eltdx import EltdxSource
@@ -70,7 +71,7 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_undated_feeds_publish_only_for_the_current_session(self):
         source = EltdxSource()
-        source._history.loaded.set()
+        source.session.history.loaded.set()
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
             patch.object(source, "_index_quotes", return_value=MarketUpdate()),
@@ -85,9 +86,9 @@ class MarketFeedTests(unittest.TestCase):
             ):
                 read = collectors[name].read
                 clock.now.return_value = NOW.replace(hour=9, minute=15)
-                source._history.dates = (NOW.date() - timedelta(days=1), None)
+                source.session.history.dates = (NOW.date() - timedelta(days=1), None)
                 self.assertIsNone(read())
-                source._history.dates = (NOW.date(), None)
+                source.session.history.dates = (NOW.date(), None)
                 for hour, minute in ((9, 15), (9, 27), (10, 0)):
                     clock.now.return_value = NOW.replace(hour=hour, minute=minute)
                     update = read()
@@ -96,8 +97,8 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_index_auction_uses_previous_close_only_for_zero_prices(self):
         source = EltdxSource()
-        source._history.loaded.set()
-        source._history.dates = (NOW.date(), None)
+        source.session.history.loaded.set()
+        source.session.history.dates = (NOW.date(), None)
         rows = [
             SimpleNamespace(
                 full_code="sh000001", last_price=3628.82, pre_close_price=3629.10
@@ -135,7 +136,7 @@ class MarketFeedTests(unittest.TestCase):
                 source = EltdxSource()
                 source.pools.tdx = ClientPool(lambda: cast(TdxClient, object()))
                 with (
-                    patch.object(source._minute_bars, "read", return_value=bars),
+                    patch.object(source.session.minute_bars, "read", return_value=bars),
                     patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
                 ):
                     clock.now.return_value = NOW
@@ -154,8 +155,10 @@ class MarketFeedTests(unittest.TestCase):
         source.pools.mac = ClientPool(lambda: cast(MacClient, object()))
         bar = SimpleNamespace(time=NOW, up_count=1, down_count=2, amount=100.0)
         with (
-            patch.object(source._minute_bars, "read", side_effect=[[bar], None]),
-            patch.object(source.events, "read", return_value=Anomalies()) as events,
+            patch.object(source.session.minute_bars, "read", side_effect=[[bar], None]),
+            patch.object(
+                source.session.events, "read", return_value=Anomalies()
+            ) as events,
             patch(
                 "ashboard.sources.eltdx.read_market_flow", return_value=None
             ) as funding,
@@ -179,7 +182,7 @@ class MarketFeedTests(unittest.TestCase):
         bars = [SimpleNamespace(time=NOW, amount=100, up_count=1, down_count=2)]
         with (
             patch.object(TdxClient, "from_hosts") as factory,
-            patch.object(source._minute_bars, "read", return_value=bars),
+            patch.object(source.session.minute_bars, "read", return_value=bars),
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
         ):
             clock.now.return_value = monday
@@ -197,13 +200,13 @@ class MarketFeedTests(unittest.TestCase):
 
     def test_mac_timestamps_allow_small_skew_but_skip_previous_close(self):
         source = EltdxSource()
-        source._history.loaded.set()
-        source._history.dates = (NOW.date(), None)
+        source.session.history.loaded.set()
+        source.session.history.dates = (NOW.date(), None)
         source.pools.tdx = ClientPool(lambda: Mock())
         source.pools.mac = ClientPool[MacClient](lambda: Mock(), limit=4)
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
-            patch.object(source.events, "read") as events,
+            patch.object(source.session.events, "read") as events,
         ):
             clock.now.return_value = NOW
             events.return_value = Anomalies(feed=Feed(as_of=NOW + timedelta(seconds=2)))
@@ -364,7 +367,7 @@ class MarketFeedTests(unittest.TestCase):
         source = EltdxSource()
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
-            patch.object(source._history, "session_dates") as dates,
+            patch.object(source.session.history, "session_dates") as dates,
             patch("ashboard.sources.eltdx.domestic_charts", return_value=[]) as charts,
         ):
             for minute in (15, 25, 30):
@@ -438,14 +441,14 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
         ]
         with (
             patch.object(TdxClient, "from_hosts"),
-            patch("ashboard.sources.eltdx.QuoteApi") as api,
+            patch("ashboard.sources.queries.QuoteApi") as api,
         ):
             api.return_value.list_by_category.side_effect = (
                 lambda *args, start, **kwargs: SimpleNamespace(
                     records=rows if start == 0 else [rows[0]] * 80
                 )
             )
-            result = EltdxSource().read_distribution()
+            result = EltdxSource().queries.read_distribution()
         self.assertEqual(len(result.bins), 23)
         self.assertEqual(sum(b.count for b in result.bins), 80)
         self.assertEqual(result.bins[10].count, 80)
@@ -457,7 +460,7 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
             patch.object(charts, "monotonic", return_value=121) as clock,
             patch.object(charts, "market") as market,
             patch.object(charts, "distribution_lock", asyncio.Lock()),
-            patch.object(charts.source, "read_distribution") as read,
+            patch.object(charts.source.queries, "read_distribution") as read,
         ):
             market.snapshot.phase = "open"
             first, second = await asyncio.gather(
@@ -503,7 +506,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     )
                 ]
                 revision = market.revision
-                await market._accept("index charts", source._index_charts())
+                await market.scheduler._accept("index charts", source._index_charts())
                 self.assertGreater(market.revision, revision)
                 self.assertEqual(
                     market.snapshot.indexes[0].points,
@@ -550,7 +553,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         )
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
-            patch.object(source._minute_bars, "read", return_value=bars),
+            patch.object(source.session.minute_bars, "read", return_value=bars),
         ):
             clock.now.return_value = monday.replace(minute=14)
             await market._publish(source._market_history())
@@ -567,7 +570,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             bars.append(placeholder)
             await market._publish(source._market_history())
             self.assertEqual(
-                source._history.session_dates(), (monday.date(), NOW.date())
+                source.session.history.session_dates(), (monday.date(), NOW.date())
             )
             self.assertEqual(market.snapshot.trade_date, date(2026, 12, 14))
             self.assertEqual(market.snapshot.phase, "closed")
@@ -585,7 +588,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             clock.now.return_value = monday
             await market._publish(source._market_history())
             self.assertEqual(market.snapshot.phase, "preopen")
-            self.assertIsNone(source._history.last_minute)
+            self.assertIsNone(source.session.history.last_minute)
             self.assertEqual(market.snapshot.turnover.points, [])
             self.assertEqual(market.snapshot.breadth.points, [])
             bars.remove(placeholder)
@@ -631,7 +634,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             stop = asyncio.Event()
             service = MarketService(source, "test")
             with (
-                patch("ashboard.service.datetime", wraps=datetime) as clock,
+                patch("ashboard.scheduler.datetime", wraps=datetime) as clock,
                 patch("ashboard.sources.eltdx.datetime", clock),
                 self.assertLogs("uvicorn.error", "INFO") as logs,
             ):
@@ -672,9 +675,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 with (
                     patch("ashboard.sources.eltdx.live_quotes", batches),
                     patch.object(source, "_index_quotes", snapshot),
-                    patch("ashboard.service.asyncio.wait_for", advance),
+                    patch("ashboard.scheduler.asyncio.wait_for", advance),
                 ):
-                    await service._collect(
+                    await service.scheduler._collect(
                         stop,
                         "index quotes",
                         source.collectors()["index quotes"],
@@ -697,7 +700,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 opening + timedelta(minutes=1),
                 opening + timedelta(minutes=1),
             ):
-                source._log_first_minute("上证指数", stamp)
+                source.session.log_first_minute("上证指数", stamp)
         self.assertEqual(len(logs.output), 1)
         self.assertIn("13:01", logs.output[0])
         self.assertIn("距开盘 4.000 秒", logs.output[0])
@@ -714,7 +717,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         ):
             stop = asyncio.Event()
             with (
-                patch("ashboard.service.datetime", wraps=datetime) as clock,
+                patch("ashboard.scheduler.datetime", wraps=datetime) as clock,
                 patch("ashboard.sources.clients.MacClient") as mac,
                 patch("eltdx.TdxClient.from_hosts") as factory,
             ):
@@ -738,8 +741,8 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(clock.now.return_value, opening)
                     stop.set()
 
-                with patch("ashboard.service.asyncio.wait_for", wait_for_open):
-                    await service._collect(stop, name, Collector(5, read))
+                with patch("ashboard.scheduler.asyncio.wait_for", wait_for_open):
+                    await service.scheduler._collect(stop, name, Collector(5, read))
                 self.assertEqual(factory.return_value.close.call_count, int(use_tdx))
                 self.assertEqual(mac.return_value.close.call_count, int(use_mac))
 
@@ -774,9 +777,10 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 stop.set()
             return update
 
-        with patch("ashboard.service.market_schedule", return_value=(True, 3600)):
+        with patch("ashboard.scheduler.market_schedule", return_value=(True, 3600)):
             await asyncio.wait_for(
-                service._collect(stop, "index charts", Collector(0.01, read)), timeout=2
+                service.scheduler._collect(stop, "index charts", Collector(0.01, read)),
+                timeout=2,
             )
         revision, replay = await service.after(0)
         self.assertEqual(revision, 2)

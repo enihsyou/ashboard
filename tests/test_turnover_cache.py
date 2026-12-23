@@ -92,27 +92,29 @@ class TurnoverCacheTests(unittest.TestCase):
         directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
         source = EltdxSource(cache_dir=directory)
         with patch.object(TdxClient, "from_hosts", return_value=client):
-            points = source.read_turnover(earlier)
+            points = source.queries.read_turnover(earlier)
         assert points is not None
         self.assertTrue(client.closed)
         self.assertEqual(points[-1].total, 2880)
         self.assertEqual(
             [(p.time, p.total) for p in points[:2]], [("09:31", 12), ("09:32", 24)]
         )
-        self.assertIs(source.read_turnover(earlier), points)
+        self.assertIs(source.queries.read_turnover(earlier), points)
         self.assertEqual(client.calls, [(list(MARKET_INDEXES), 500)])
         restarted = EltdxSource(cache_dir=directory)
         with patch.object(TdxClient, "from_hosts", side_effect=AssertionError):
-            self.assertEqual(restarted.read_turnover(earlier), points)
+            self.assertEqual(restarted.queries.read_turnover(earlier), points)
 
     def test_daily_turnover_rejects_a_truncated_or_missing_day(self):
         stamp = datetime(2026, 12, 11, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
         client = BarsClient([Minute(stamp, 10)])
         source = EltdxSource()
         with patch.object(TdxClient, "from_hosts", return_value=client):
-            self.assertIsNone(source.read_turnover(stamp.date()))
-            self.assertIsNone(source.read_turnover(stamp.date() - timedelta(days=1)))
-        self.assertIsNone(source.turnovers.load(stamp.date()))
+            self.assertIsNone(source.queries.read_turnover(stamp.date()))
+            self.assertIsNone(
+                source.queries.read_turnover(stamp.date() - timedelta(days=1))
+            )
+        self.assertIsNone(source.queries.turnovers.load(stamp.date()))
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
         now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)
@@ -161,23 +163,26 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         with patch(
             "ashboard.sources.stock_series.monotonic", side_effect=[0, 3, 3, 5.99]
         ):
-            first = await source.stocks.get("sh600519").minutes(stamp.date())
+            first = await source.queries.stocks.get("sh600519").minutes(stamp.date())
             assert first is not None
             self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(client.calls, [("sh600519", 240)])
             client.rows[-1] = SimpleNamespace(
                 time=stamp + timedelta(minutes=1), high=3, low=2, close=3
             )
-            refreshed = await source.stocks.get("sh600519").minutes(stamp.date())
+            refreshed = await source.queries.stocks.get("sh600519").minutes(
+                stamp.date()
+            )
             assert refreshed is not None
             self.assertEqual([point.price for point in refreshed], [1, 3])
             self.assertEqual(refreshed[0].opening_price, 0.9)
             self.assertIs(
-                await source.stocks.get("sh600519").minutes(stamp.date()), refreshed
+                await source.queries.stocks.get("sh600519").minutes(stamp.date()),
+                refreshed,
             )
             self.assertEqual(len(client.calls), 2)
 
-        prior = await source.stocks.get("sh600519").minutes(
+        prior = await source.queries.stocks.get("sh600519").minutes(
             stamp.date() - timedelta(days=1)
         )
         assert prior is not None

@@ -5,7 +5,8 @@ from unittest.mock import patch
 
 from ashboard.calendar import SHANGHAI
 from ashboard.models import Feed, PricePoint, Quote
-from ashboard.service import Collector, MarketService
+from ashboard.scheduler import Collector
+from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 
 
@@ -100,11 +101,11 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             patch(
                 "ashboard.sources.eltdx.read_apac_quote", side_effect=upstream
             ) as fetch,
-            patch("ashboard.service.market_schedule", return_value=(False, 3600)),
+            patch("ashboard.scheduler.market_schedule", return_value=(False, 3600)),
         ):
             read()  # Populate the cache before the closed-session refresh fails.
             task = asyncio.create_task(
-                service._collect(stop, "N225", Collector(0.01, read))
+                service.scheduler._collect(stop, "N225", Collector(0.01, read))
             )
             try:
                 _, update = await asyncio.wait_for(service.after(0), timeout=2)
@@ -132,10 +133,10 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
                     chart_state="failed",
                 ),
             ) as fetch,
-            patch("ashboard.service.market_schedule", return_value=(False, 3600)),
+            patch("ashboard.scheduler.market_schedule", return_value=(False, 3600)),
         ):
             task = asyncio.create_task(
-                service._collect(stop, "N225", Collector(0.01, read))
+                service.scheduler._collect(stop, "N225", Collector(0.01, read))
             )
             await asyncio.sleep(0.45)
             stop.set()
@@ -163,7 +164,7 @@ class ApacEmptyFallbackTests(unittest.TestCase):
             chart_state="ready",
         )
         source = EltdxSource()
-        source._apac_quotes["TWII"] = cached
+        source.session.apac_quotes["TWII"] = cached
         with patch("ashboard.sources.eltdx.read_apac_quote", return_value=empty):
             update = source._apac("TWII")
         apac = update.apac

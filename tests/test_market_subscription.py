@@ -8,7 +8,8 @@ from unittest.mock import patch
 from ashboard.app import app, events
 from ashboard.calendar import SHANGHAI
 from ashboard.models import BreadthCounts, MarketUpdate, Quote
-from ashboard.service import Collector, MarketService
+from ashboard.scheduler import Collector
+from ashboard.service import MarketService
 
 
 class SampleSource:
@@ -44,7 +45,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(patch("ashboard.app.market", self.market))
         self.enterContext(patch("ashboard.app.source", self.source))
         self.enterContext(
-            patch("ashboard.service.market_schedule", return_value=(True, 3600))
+            patch("ashboard.scheduler.market_schedule", return_value=(True, 3600))
         )
         self.addAsyncCleanup(self.market.close)
         self.addCleanup(self.source.release.set)
@@ -136,9 +137,9 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         async with app.router.lifespan_context(app):
             await asyncio.wait_for(self.source.started.get(), 1)
             await asyncio.wait_for(self.market.after(0), 1)
-            await asyncio.wait_for(self.market._warmed.wait(), 1)
-            assert self.market._worker is not None
-            await asyncio.wait_for(asyncio.shield(self.market._worker), 1)
+            await asyncio.wait_for(self.market.scheduler._warmed.wait(), 1)
+            assert self.market.scheduler._worker is not None
+            await asyncio.wait_for(asyncio.shield(self.market.scheduler._worker), 1)
             await self.request("/api/snapshot", receive, send)
             self.assertEqual(messages[0]["status"], 404)
             self.assertEqual(self.market.snapshot.trade_date, date(2026, 12, 11))
@@ -149,14 +150,14 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(first.startswith(b"event: snapshot"))
         await asyncio.wait_for(self.source.started.get(), 1)
         await asyncio.wait_for(self.market.after(0), 1)
-        worker = self.market._worker
+        worker = self.market.scheduler._worker
         assert worker is not None
 
         second, disconnect_second = await self.connect(block_send=True)
         self.assertIn(b"2026-12-11", second)
         await disconnect_first()
         self.assertFalse(worker.done())
-        self.assertIs(self.market._worker, worker)
+        self.assertIs(self.market.scheduler._worker, worker)
         self.assertTrue(self.source.started.empty())
 
         await disconnect_second()
@@ -171,7 +172,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await disconnect()
 
     async def test_reconnect_reuses_closed_snapshot_until_next_session(self):
-        with patch("ashboard.service.market_schedule", return_value=(False, 7200)):
+        with patch("ashboard.scheduler.market_schedule", return_value=(False, 7200)):
             await self.market.warmup()
             await self.market.close()
             await self.source.started.get()
@@ -182,19 +183,19 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             await disconnect()
             await self.market.close()
 
-        self.market._resume_at["index quotes"] = (
+        self.market.scheduler._resume_at["index quotes"] = (
             asyncio.get_running_loop().time() + 0.02
         )
-        with self.market.subscribe():
+        with self.market.scheduler.subscribe():
             await asyncio.wait_for(self.source.started.get(), 1)
 
     async def test_market_break_releases_client_while_still_subscribed(self):
-        with patch("ashboard.service.market_schedule", return_value=(False, 7200)):
-            with self.market.subscribe():
+        with patch("ashboard.scheduler.market_schedule", return_value=(False, 7200)):
+            with self.market.scheduler.subscribe():
                 name = await asyncio.wait_for(self.source.released.get(), 1)
                 self.assertEqual(name, "index quotes")
-                assert self.market._worker is not None
-                self.assertFalse(self.market._worker.done())
+                assert self.market.scheduler._worker is not None
+                self.assertFalse(self.market.scheduler._worker.done())
 
     async def test_market_open_stream_publishes_index_quote_and_stops_on_disconnect(
         self,
@@ -216,7 +217,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(market.close)
         with (
             patch("ashboard.app.market", market),
-            patch("ashboard.service.datetime", wraps=datetime) as clock,
+            patch("ashboard.scheduler.datetime", wraps=datetime) as clock,
         ):
             clock.now.return_value = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)
             _, disconnect = await self.connect()
@@ -230,12 +231,12 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.source.release.clear()
         async with app.router.lifespan_context(app):
             await asyncio.wait_for(self.source.started.get(), 1)
-            worker = self.market._worker
+            worker = self.market.scheduler._worker
             assert worker is not None
             _, disconnect = await self.connect()
-            self.assertIs(self.market._worker, worker)
+            self.assertIs(self.market.scheduler._worker, worker)
             self.source.release.set()
-            await asyncio.wait_for(self.market._warmed.wait(), 1)
+            await asyncio.wait_for(self.market.scheduler._warmed.wait(), 1)
             await asyncio.wait_for(self.market.after(0), 1)
             self.assertFalse(worker.done())
             self.assertTrue(self.source.started.empty())
@@ -245,11 +246,11 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.source.release.clear()
         _, disconnect = await self.connect()
         await asyncio.wait_for(self.source.started.get(), 1)
-        worker = self.market._worker
+        worker = self.market.scheduler._worker
         await disconnect()
 
         _, disconnect_again = await self.connect()
-        self.assertIs(self.market._worker, worker)
+        self.assertIs(self.market.scheduler._worker, worker)
         self.assertTrue(self.source.started.empty())
         self.source.release.set()
         await asyncio.wait_for(self.source.started.get(), 1)

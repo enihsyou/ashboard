@@ -52,7 +52,7 @@ async def breadth_distribution() -> BreadthDistribution:
             if phase == cached_phase and now < until:
                 return result
         with upstream():
-            result = await asyncio.to_thread(source.read_distribution)
+            result = await asyncio.to_thread(source.queries.read_distribution)
         distribution_cache = phase, now + DISTRIBUTION_TTL, result
         return result
 
@@ -69,7 +69,7 @@ def review_candles(response: Response) -> list[Candle]:
 
 @router.get("/review/{trade_date}")
 async def review_snapshot(trade_date: date, response: Response) -> MarketSnapshot:
-    result = await review_day(trade_date, source.turnovers)
+    result = await review_day(trade_date, source.queries.turnovers)
     response.headers["Cache-Control"] = "no-store"
     return summary(result)
 
@@ -129,7 +129,7 @@ async def market_chart(
     data = market.snapshot
     # A closed-day review can have a more complete leading line than the live snapshot.
     if review or data.trade_date != trade_date:
-        data = await review_day(trade_date, source.turnovers)
+        data = await review_day(trade_date, source.queries.turnovers)
     if symbol == "breadth":
         return BreadthIntraday(trade_date=trade_date, points=data.breadth.points)
     quote = next((q for q in data.indexes if q.symbol == symbol), None)
@@ -160,7 +160,9 @@ async def anomaly_history(
         require_session(trade_date)
         if market.snapshot.anomalies.trade_date != trade_date:
             raise HTTPException(status_code=404)
-        page = await asyncio.to_thread(source.read_anomaly_history, trade_date, offsets)
+        page = await asyncio.to_thread(
+            source.queries.read_anomaly_history, trade_date, offsets
+        )
     return available(page)
 
 
@@ -181,12 +183,12 @@ async def turnover(
     elif not review and trade_date == snapshot.previous_trade_date:
         async with turnover_lock:
             points = available(
-                await asyncio.to_thread(source.read_turnover, trade_date)
+                await asyncio.to_thread(source.queries.read_turnover, trade_date)
             )
     else:
-        points = await asyncio.to_thread(source.turnovers.load, trade_date)
+        points = await asyncio.to_thread(source.queries.turnovers.load, trade_date)
         if points is None:
-            archived = await review_day(trade_date, source.turnovers)
+            archived = await review_day(trade_date, source.queries.turnovers)
             points = archived.turnover.points
     if not points:
         raise HTTPException(status_code=404)

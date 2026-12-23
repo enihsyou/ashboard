@@ -22,7 +22,8 @@ from ashboard.models import (
     Rankings,
     StockQuote,
 )
-from ashboard.service import Collector, MarketService
+from ashboard.scheduler import Collector
+from ashboard.service import MarketService
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -264,7 +265,7 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             service = MarketService(BlockingSource(), "test", cache_dir=path)
-            with service.subscribe():
+            with service.scheduler.subscribe():
                 self.assertTrue(await asyncio.to_thread(started.wait, 1))
                 await service._publish(MarketUpdate(trade_date=today))
                 await service._publish(
