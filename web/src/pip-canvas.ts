@@ -1,5 +1,5 @@
 import { pipDrawingStats } from './performance-sample.ts'
-import { digitChanges, rollDuration } from './number-roll.ts'
+import { marketDigitChanges, marketRollDuration, sampleDigitRoll } from './number-roll.ts'
 import type { Quote } from './contract'
 import type { WatchStock } from './stock-catalog'
 import { formatDelta, formatPrice } from './presentation.ts'
@@ -9,6 +9,8 @@ import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSes
 const width = 390
 const rowHeight = 36
 const numberLeft = 184
+const digitClipHalf = 13
+const digitTravel = digitClipHalf * 2
 const flashHold = 1000
 const flashFadeOut = 272
 const flashDuration = flashHold + flashFadeOut
@@ -101,8 +103,8 @@ export type PipRoll = { before: PipQuote; start: number }
 function drawNumber(ctx: CanvasRenderingContext2D, text: string, previous: string, x: number, y: number,
   maxWidth: number, direction: number, elapsed: number) {
   const changes = direction && previous !== text && previous !== '—' && text !== '—'
-    ? digitChanges(previous, text) : []
-  const moving = changes.length > 0 && elapsed < rollDuration + changes.at(-1)!.delay
+    ? marketDigitChanges(previous, text) : []
+  const moving = changes.length > 0 && elapsed < marketRollDuration + changes.at(-1)!.delay
   const natural = ctx.measureText(text).width
   const fit = Math.min(1, maxWidth / natural)
   ctx.save()
@@ -118,11 +120,12 @@ function drawNumber(ctx: CanvasRenderingContext2D, text: string, previous: strin
       if (right <= left) return
       ctx.save()
       ctx.beginPath()
-      ctx.rect(left, y - 13, right - left, 26)
+      ctx.rect(left, y - digitClipHalf, right - left, digitTravel)
       ctx.clip()
       ctx.fillText(text, x, y)
       ctx.restore()
     }
+    const baseAlpha = ctx.globalAlpha
     let index = 0
     let left = x - natural
     for (let i = 0; i < text.length; i++) {
@@ -131,14 +134,20 @@ function drawNumber(ctx: CanvasRenderingContext2D, text: string, previous: strin
       const change = changes.pop()!
       const start = x - ctx.measureText(text.slice(i)).width
       const right = x - ctx.measureText(text.slice(i + 1)).width
-      const t = Math.max(0, Math.min(1, (elapsed - change.delay) / rollDuration))
-      const offset = direction * 26 * (1 - t) ** 2
+      const { progress, enterAlpha, exitAlpha } = sampleDigitRoll(elapsed, change.delay)
+      const offset = direction * digitTravel * (1 - progress)
       ctx.save()
       ctx.beginPath()
-      ctx.rect(start, y - 13, right - start, 26)
+      ctx.rect(start, y - digitClipHalf, right - start, digitTravel)
       ctx.clip()
-      ctx.fillText(change.before, right, y + offset - direction * 26)
-      ctx.fillText(text, x, y + offset)
+      if (change.before && exitAlpha > 0) {
+        ctx.globalAlpha = baseAlpha * exitAlpha
+        ctx.fillText(change.before, right, y + offset - direction * digitTravel)
+      }
+      if (enterAlpha > 0) {
+        ctx.globalAlpha = baseAlpha * enterAlpha
+        ctx.fillText(text, x, y + offset)
+      }
       ctx.restore()
       fixedPart(left, start)
       left = right

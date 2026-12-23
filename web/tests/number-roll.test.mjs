@@ -3,10 +3,18 @@ import test from 'node:test'
 import {
   createMarketNumberPlugin,
   createNumberRoll,
-  digitChanges,
+  enterOpacityRatio,
+  evaluateSpring,
+  exitOpacityRatio,
+  marketDigitChanges,
+  marketMaxStaggerRank,
+  marketRollDuration,
+  marketSpring,
   marketStagger,
   parseMarketNumber,
   rollDirection,
+  sampleDigitRoll,
+  springDuration,
 } from '../src/number-roll.ts'
 
 function fakeElement() {
@@ -22,14 +30,69 @@ function fakeElement() {
   }
 }
 
-test('digitChanges aligns from the right for canvas rolling', () => {
-  assert.deepEqual(digitChanges('9.99', '10.00'), [
+test('marketDigitChanges aligns from the right with 18 ms stagger capped at 5 ranks', () => {
+  assert.deepEqual(marketDigitChanges('9.99', '10.00'), [
     { index: 3, before: '9', delay: 0 },
-    { index: 2, before: '9', delay: 32 },
-    { index: 1, before: '9', delay: 64 },
-    { index: 0, before: '', delay: 96 },
+    { index: 2, before: '9', delay: marketStagger },
+    { index: 1, before: '9', delay: 2 * marketStagger },
+    { index: 0, before: '', delay: 3 * marketStagger },
   ])
-  assert.deepEqual(digitChanges('1199', '1200').map(change => change.delay), [0, 32, 64])
+  assert.deepEqual(marketDigitChanges('1199', '1200').map(change => change.delay), [
+    0,
+    marketStagger,
+    2 * marketStagger,
+  ])
+  assert.deepEqual(marketDigitChanges('123456.78', '234567.89').map(change => change.delay), [
+    0,
+    marketStagger,
+    2 * marketStagger,
+    3 * marketStagger,
+    4 * marketStagger,
+    marketMaxStaggerRank * marketStagger,
+    marketMaxStaggerRank * marketStagger,
+    marketMaxStaggerRank * marketStagger,
+  ])
+})
+
+test('closed-form spring evaluation and sampling match marketSpring physics and fade ratios', () => {
+  assert.equal(evaluateSpring(-10), 0)
+  assert.equal(evaluateSpring(0), 0)
+  // Underdamped marketSpring rises quickly, slightly overshoots 1, and settles at marketRollDuration.
+  const mid = evaluateSpring(100)
+  const peak = evaluateSpring(280)
+  const settled = evaluateSpring(marketRollDuration)
+  assert.ok(mid > 0.5 && mid < 0.75)
+  assert.ok(peak > 1.01 && peak < 1.03)
+  assert.ok(Math.abs(settled - 1) <= 0.001)
+  assert.equal(marketRollDuration, springDuration(marketSpring))
+  assert.equal(marketRollDuration, 467)
+
+  // Critically damped and overdamped regimes converge monotonically without overshoot.
+  const critical = { stiffness: 100, damping: 20, mass: 1 }
+  const overdamped = { stiffness: 100, damping: 30, mass: 1 }
+  assert.ok(evaluateSpring(200, critical) > 0 && evaluateSpring(200, critical) < 1)
+  assert.ok(Math.abs(evaluateSpring(springDuration(critical), critical) - 1) <= 0.001)
+  assert.ok(evaluateSpring(200, overdamped) > 0 && evaluateSpring(200, overdamped) < 1)
+  assert.ok(Math.abs(evaluateSpring(springDuration(overdamped), overdamped) - 1) <= 0.001)
+
+  // Before delay, old digit holds at full opacity and new digit waits invisible.
+  assert.deepEqual(sampleDigitRoll(10, marketStagger), { progress: 0, enterAlpha: 0, exitAlpha: 1 })
+  // Halfway through enter fade and exit fade.
+  const entering = sampleDigitRoll(marketStagger + marketRollDuration * enterOpacityRatio * 0.5, marketStagger)
+  assert.ok(Math.abs(entering.enterAlpha - 0.5) < 1e-6)
+  assert.ok(entering.exitAlpha > 0.5 && entering.exitAlpha < 1)
+  const afterEnterFade = sampleDigitRoll(marketStagger + marketRollDuration * enterOpacityRatio, marketStagger)
+  assert.equal(afterEnterFade.enterAlpha, 1)
+  assert.ok(afterEnterFade.exitAlpha > 0)
+  const afterExitFade = sampleDigitRoll(marketStagger + marketRollDuration * exitOpacityRatio, marketStagger)
+  assert.equal(afterExitFade.enterAlpha, 1)
+  assert.equal(afterExitFade.exitAlpha, 0)
+  // After settlement, values clamp cleanly.
+  assert.deepEqual(sampleDigitRoll(marketStagger + marketRollDuration, marketStagger), {
+    progress: 1,
+    enterAlpha: 1,
+    exitAlpha: 0,
+  })
 })
 
 test('parseMarketNumber and rollDirection handle Chinese turnover units', () => {
@@ -71,6 +134,7 @@ test('market plugin claims unit suffixes, disables group shrink, and staggers ri
   assert.equal(enterMover.animations[0].keyframes[0].transform, 'translate(0px, 28px)')
   assert.equal(enterMover.animations[0].options.delay, 2 * marketStagger)
   assert.equal(enterMover.animations[1].keyframes[0].opacity, 0)
+  assert.equal(enterMover.animations[1].options.duration, 400 * enterOpacityRatio)
 
   const exitBox = fakeElement()
   const exitMover = fakeElement()
@@ -89,6 +153,7 @@ test('market plugin claims unit suffixes, disables group shrink, and staggers ri
   assert.equal(exitMover.animations[0].keyframes.transform, 'translate(0px, 28px)')
   assert.equal(exitMover.animations[0].options.delay, 0)
   assert.equal(exitMover.animations[1].keyframes.opacity, 0)
+  assert.equal(exitMover.animations[1].options.duration, 400 * exitOpacityRatio)
 })
 
 test('createNumberRoll tracks direction, skips unchanged text, and resets across gaps', () => {

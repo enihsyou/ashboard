@@ -3,6 +3,7 @@ import test from 'node:test'
 import { pipPages, pipStocks, movePip, restorePip } from '../src/pip-pages.ts'
 import { createPipSession } from '../src/pip-session.ts'
 import { drawPip, slideDuration } from '../src/pip-canvas.ts'
+import { marketRollDuration, marketStagger, sampleDigitRoll } from '../src/number-roll.ts'
 
 import { startPerformanceSample, stopPerformanceSample, getPerformanceSample } from '../src/performance-sample.ts'
 
@@ -28,6 +29,7 @@ test('one pinned row fills a one-row window and hidden stocks never create a bla
 
 function recordingCanvas() {
   const labels = []
+  const draws = []
   const strokes = []
   const paths = []
   const backgrounds = []
@@ -56,10 +58,14 @@ function recordingCanvas() {
     stroke(path) { if (path) paths.push(path); strokes.push([this.dash, this.lineWidth, this.strokeStyle]) },
     translate(x, y) { this.x += x; this.y += y },
     measureText(text) { return { width: text.length * 10 } },
-    fillText(text, x, y) { labels.push([text, this.x + x * this.scaleX, this.y + y]) },
+    fillText(text, x, y) {
+      const entry = [text, this.x + x * this.scaleX, this.y + y]
+      labels.push(entry)
+      draws.push({ text, x: entry[1], y: entry[2], alpha: this.globalAlpha })
+    },
   }
   const canvas = { getContext: () => context }
-  return { canvas, labels, strokes, paths, baselines, backgrounds, flashes }
+  return { canvas, context, labels, draws, strokes, paths, baselines, backgrounds, flashes }
 }
 
 test('rows leave in order, pins stay live and a short page settles without a second draw', () => {
@@ -110,7 +116,7 @@ test('stock and ETF prices keep their right edges during entry, rolling and sett
         [[price, 248], ['—', 318], [index ? '+1.23' : '+1.234', 380]])
     }
     rolls.set(symbol, { before: { price: 123.44, points: [] }, start: 0 })
-    for (const now of [95, 300]) {
+    for (const now of [95, marketRollDuration + 100]) {
       labels.length = 0
       drawPip(canvas, layout, quotes, 1 - index, 'dark', 0, rolls, now)
       const prices = labels.filter(([text]) => text === price)
@@ -209,11 +215,11 @@ test('a late intraday response preserves the live price and closing cancels queu
   assert.equal(backgrounds.length, previous + 1)
   t.mock.timers.tick(35)
   assert.equal(getPerformanceSample().pipFrames.priceAnimation.count, 2)
-  t.mock.timers.tick(170)
+  t.mock.timers.tick(450)
   stopPerformanceSample()
   const { pipFrames, pipDrawing } = getPerformanceSample()
   assert.equal(pipFrames.priceAnimation.count, 2)
-  assert.equal(pipFrames.priceAnimation.activeMs, 205)
+  assert.equal(pipFrames.priceAnimation.activeMs, 485)
   assert.equal(pipFrames.priceAnimation.pixels + pipFrames.other.pixels, pipDrawing.pixels)
   assert.equal(labels.at(-3)[0], '12.00')
   const heldFrames = backgrounds.length
@@ -231,32 +237,83 @@ test('a late intraday response preserves the live price and closing cancels queu
   assert.equal(labels.length, finalLabels)
 })
 
-test('price changes roll only changed digits and briefly tint the full row in the tick direction', () => {
+test('price changes roll only changed digits with spring motion, fade and row direction tint', () => {
   const layout = pipPages(stocks.slice(0, 1), { limit: 1, slots: {} })
   for (const direction of [-1, 1]) {
-    const { canvas, labels, flashes } = recordingCanvas()
+    const { canvas, context, labels, draws, flashes } = recordingCanvas()
     const before = { price: 10.12, points: [] }
+    const nextPrice = (10.12 + direction * .01).toFixed(2)
     const quotes = new Map([['A', { price: 10.12 + direction * .01, change: -1, points: [] }]])
     const rolls = new Map([['A', { before, start: 0 }]])
+    // At t=0: old digit sits at rest with full opacity; entering digit starts hidden; fixed prefix stays at y=20.
     assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 0), 0)
-    assert.deepEqual(labels[1], ['2', 248, 20])
-    assert.equal(labels[2][2], 20 + direction * 26)
-    assert.equal(labels[3][2], 20)
+    assert.equal(context.globalAlpha, 1)
+    assert.deepEqual(draws[1], { text: '2', x: 248, y: 20, alpha: 1 })
+    assert.deepEqual(draws[2], { text: nextPrice, x: 248, y: 20, alpha: 1 })
     assert.deepEqual(flashes[0], {
       axis: [0, 0, 390, 0], rect: [0, 3, 390, 35], alpha: .16,
       stops: [[0, 'transparent'], [1, direction > 0 ? '#ff777e' : '#56cd98']],
     })
-    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 190), 810)
-    assert.deepEqual(labels.slice(-3).map(([text, , y]) => [text, y]), [[(10.12 + direction * .01).toFixed(2), 20], ['—', 20], ['-1.00', 20]])
-    assert.equal(flashes[1].alpha, .16)
+
+    // Mid-roll: spring displacement and linear enter/exit opacity fade apply only to the changed digit.
+    draws.length = 0
+    const midTime = 60
+    const mid = sampleDigitRoll(midTime, 0)
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, midTime), 0)
+    assert.equal(context.globalAlpha, 1)
+    const oldDigit = draws.find(item => item.text === '2')
+    const newDigit = draws.find(item => item.text === nextPrice && item.y !== 20)
+    const fixedPrefix = draws.find(item => item.text === nextPrice && item.y === 20)
+    assert.ok(oldDigit && newDigit && fixedPrefix)
+    const expectedOffset = direction * 26 * (1 - mid.progress)
+    assert.ok(Math.abs(oldDigit.y - (20 + expectedOffset - direction * 26)) < 1e-6)
+    assert.ok(Math.abs(oldDigit.alpha - mid.exitAlpha) < 1e-6)
+    assert.ok(Math.abs(newDigit.y - (20 + expectedOffset)) < 1e-6)
+    assert.ok(Math.abs(newDigit.alpha - mid.enterAlpha) < 1e-6)
+    assert.equal(fixedPrefix.alpha, 1)
+
+    // Near overshoot (~280 ms): old digit has already faded out; new digit slightly overshoots target y.
+    draws.length = 0
+    const overshootTime = 280
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, overshootTime), 0)
+    assert.equal(draws.some(item => item.text === '2'), false)
+    const overshooting = draws.find(item => item.text === nextPrice && item.y !== 20)
+    assert.ok(overshooting)
+    assert.equal(overshooting.alpha, 1)
+    assert.ok(direction > 0 ? overshooting.y < 20 : overshooting.y > 20)
+
+    // At marketRollDuration, motion settles and flash holds until 1000 ms.
+    assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, marketRollDuration), 1000 - marketRollDuration)
+    assert.deepEqual(labels.slice(-3).map(([text, , y]) => [text, y]), [[nextPrice, 20], ['—', 20], ['-1.00', 20]])
+    assert.equal(flashes.at(-1).alpha, .16)
     assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 1000), 0)
-    assert.equal(flashes[2].alpha, .16)
+    assert.equal(flashes.at(-1).alpha, .16)
     assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 1136), 0)
-    assert.equal(flashes[3].alpha, .08)
+    assert.equal(flashes.at(-1).alpha, .08)
     assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 1272), undefined)
-    assert.equal(flashes.length, 4)
     assert.equal(rolls.size, 0)
   }
+})
+
+test('multi-digit PiP rolls stagger right to left by 18 ms and stay active until the leftmost digit settles', () => {
+  const layout = pipPages(stocks.slice(0, 1), { limit: 1, slots: {} })
+  const { canvas, context, draws } = recordingCanvas()
+  const before = { price: 9.99, points: [] }
+  const quotes = new Map([['A', { price: 10.00, points: [] }]])
+  const rolls = new Map([['A', { before, start: 0 }]])
+  // 9.99 -> 10.00 changes 4 digits with delays 0, 18, 36, 54 ms.
+  const totalDuration = marketRollDuration + 3 * marketStagger
+  // At 10 ms, only the rightmost changed digit has started moving; the other 2 previous '9's sit at y=20.
+  assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 10), 0)
+  assert.equal(context.globalAlpha, 1)
+  const oldNines = draws.filter(item => item.text === '9')
+  assert.equal(oldNines.length, 3)
+  assert.equal(oldNines[0].y, 20)
+  assert.equal(oldNines[1].y, 20)
+  assert.ok(oldNines[2].y < 20)
+  // Still moving 1 ms before the leftmost digit finishes, then settles at totalDuration.
+  assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, totalDuration - 1), 0)
+  assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, totalDuration), 1000 - totalDuration)
 })
 
 test('changing rows after close keeps loaded prices on the very next frame', async t => {
@@ -297,7 +354,7 @@ test('a tick repaints one row, then just its digits until the background fades',
   draw(26)
   assert.deepEqual(labels.filter(([text]) => /^[A-G]$/.test(text)).map(([text]) => text), ['A'])
   assert.deepEqual(flashes.map(f => f.rect[0]), [0, 184])
-  assert.equal(draw(210), 800)
+  assert.equal(draw(10 + marketRollDuration), 1000 - marketRollDuration)
   assert.equal(draw(610), 400)
   draw(1100)
   assert.equal(flashes.at(-1).rect[0], 0)
