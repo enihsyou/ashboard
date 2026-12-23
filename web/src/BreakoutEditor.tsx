@@ -1,3 +1,4 @@
+import { linearScale, relaxPositions } from './charts/kernel'
 import { breadthFlip, capabilities, type Target } from './target-catalog'
 import { hundredMillion } from './alert-constants'
 import { priceDecimals } from './stock-catalog'
@@ -148,6 +149,9 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
   </div>
 }
 
+const labelInset = 7
+const labelSpacing = 17
+
 type BreakoutLine = { price: number; label: string; color: string; origin: number }
 
 function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes }: {
@@ -171,8 +175,10 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
   const right = width - left - 50
   const positions = minutes && timePositions(minutes, 'mainland')
   const { duration, morningMinutes, close } = tradingSessions.mainland
-  const dx = (right - left) / (positions ? duration : candles.length)
-  const x = (i: number) => left + (positions ? Math.min(duration, Math.max(0, positions[i]!)) : i + 0.5) * dx
+  const columns = positions ? duration : candles.length
+  const dx = (right - left) / columns
+  const position = linearScale(0, columns, left, right)
+  const x = (i: number) => position(positions ? Math.min(duration, Math.max(0, positions[i]!)) : i + 0.5)
   const scale = priceScale(low / factor, high / factor, decimals, priceHeight,
     factor !== 1 ? -Infinity : minutes ? 0 : undefined)
   const y = (value: number) => scale.y(value / factor)
@@ -181,13 +187,7 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
     const offset = event.clientY - event.currentTarget.getBoundingClientRect().top
     if (offset >= 0 && offset <= priceHeight) setCursorPrice(Number(scale.price(offset)) * factor)
   }
-  const marks = lines.map(line => ({ ...line, cy: y(line.price) }))
-  marks.sort((a, b) => b.price - a.price)
-  // Fan out labels near equal prices without moving their actual trigger lines.
-  let edge = -10
-  for (const mark of marks) edge = mark.cy = Math.max(edge + 17, mark.cy)
-  edge = priceHeight + 10
-  for (let i = marks.length - 1; i >= 0; i--) edge = marks[i]!.cy = Math.min(edge - 17, marks[i]!.cy)
+  const labels = relaxPositions(lines.map(line => y(line.price)), labelInset, priceHeight - labelInset, labelSpacing)
   const cursor = cursorPrice == null ? undefined : y(cursorPrice)
   return <div ref={ref} className="breakout-chart">
     {width > 0 && <svg width="100%" height="238" role="img" aria-label={minutes ? '今日分时与日内高低点' : '日 K 与突破价'} onPointerMove={move} onPointerDown={move}>
@@ -202,7 +202,7 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
         <polyline points={minutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
           stroke="var(--accent)" strokeWidth="1.5" fill="none" />
         <text x={left} y="232">{barTime(0)}</text>
-        <text x={left + morningMinutes * dx} y="232" textAnchor="middle">{barTime(morningMinutes)}</text>
+        <text x={position(morningMinutes)} y="232" textAnchor="middle">{barTime(morningMinutes)}</text>
         <text x={right} y="232" textAnchor="end">{close}</text>
       </>}
       {candles.map(({ date, open, close, low, high, volume_lots }, i) => {
@@ -218,7 +218,8 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
         </g>
       })}
       {!minutes && <line x1={left} x2={right} y1={y(current)} y2={y(current)} stroke="var(--accent)" strokeDasharray="4 3" />}
-      {marks.map(({ price, label, origin, color, cy }) => {
+      {lines.map(({ price, label, origin, color }, i) => {
+        const cy = labels[i]!
         const py = y(price)
         const start = x(origin)
         return <g key={label} color={color}>

@@ -12,7 +12,8 @@ import {
   type TimedPoint,
   type TradingSession,
 } from "./geometry";
-import { createSeriesHistory, sameValues } from "./series-history";
+import { diffSeriesPoints } from "./kernel";
+import { createSeriesHistory } from "./series-history";
 import { plotFrame, plotTimeAxis } from "./plot-layout";
 import { plotPresets, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
@@ -86,9 +87,9 @@ function bar({ values, colors, positions, origin, pixels, zero, scale, width }: 
 const HistoryBars = memo(function HistoryBars(props: BarProps) {
   return props.values.slice(0, -1).map((_, index) => bar(props, index));
 }, (a, b) => a.origin === b.origin && a.pixels === b.pixels && a.width === b.width &&
-  a.zero === b.zero && a.scale === b.scale && sameValues(a.positions, b.positions) &&
-  a.values.length === b.values.length && a.values.every((value, i) =>
-    i === a.values.length - 1 || (value === b.values[i] && a.colors?.[i] === b.colors?.[i])));
+  a.zero === b.zero && a.scale === b.scale && diffSeriesPoints(a.positions, b.positions) === "same" &&
+  diffSeriesPoints(a.values, b.values) !== "rebuild" &&
+  diffSeriesPoints(a.colors ?? [], b.colors ?? []) !== "rebuild");
 
 function Bars(props: BarProps) {
   return <><HistoryBars {...props} />{bar(props, props.values.length - 1)}</>;

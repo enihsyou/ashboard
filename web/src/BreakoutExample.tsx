@@ -1,10 +1,13 @@
+import { linearScale } from './charts/kernel'
 import { useRef, useState, type PointerEvent } from 'react'
 import { previewBreakouts } from './alert-engine'
 
 const example = [0, 1, 1, 3, 5, 4, 3, 2, 1, 2, 2, 4, 5, 4, 4, 5, 6, 4, 3, 1, 2, 4, 5, 6, 7]
 const last = example.length - 1
-const x = (i: number) => i / last * 100 + '%'
-const y = (cents: number) => (10 - cents) * 5 + '%'
+const tickPercent = linearScale(0, last, 0, 100)
+const pricePercent = linearScale(10, -10, 0, 100)
+const x = (i: number) => tickPercent(i) + '%'
+const y = (cents: number) => pricePercent(cents) + '%'
 const price = (cents: number) => ((1000 + cents) / 100).toFixed(2)
 const time = (i: number) => '10:0' + Math.floor(i / 4) + ':' + String(i % 4 * 15).padStart(2, '0')
 
@@ -29,9 +32,9 @@ export function BreakoutExample() {
     pen.current = tick
     setLine(old => {
       const next = old.slice()
-      // Interpolate across ticks skipped by a fast stroke in either direction.
+      const stroke = linearScale(from, tick, old[from]!, cents)
       for (let i = Math.max(1, Math.min(from, tick)); i <= Math.max(from, tick); i++) {
-        next[i] = from === tick ? cents : Math.round(old[from]! + (cents - old[from]!) * (i - from) / (tick - from))
+        next[i] = from === tick ? cents : Math.round(stroke(i))
       }
       return next
     })

@@ -1,3 +1,4 @@
+import { linearScale } from "./kernel.ts";
 import { plotPresets, type PlotStyle } from "./plot-presets.ts";
 import {
   beijingTime, chartDomain, labelEdgeInset, marketTimeLayout, timePositions, tradingSessions,
@@ -120,7 +121,7 @@ export function plotFrame({
   const bottom = plotEnd - stripHeight;
 
   const pixelsPerMinute = (right - left) / Math.max(1, axis.to - axis.from);
-  const xPosition = (minute: number) => left + (minute - axis.from) * pixelsPerMinute;
+  const xPosition = linearScale(axis.from, Math.max(axis.from + 1, axis.to), left, right);
   const x = (index: number) => xPosition(axis.positions[index] ?? axis.from);
 
   const positive = Math.max(0, ...barValues);
@@ -147,7 +148,7 @@ export function plotFrame({
       high += extra;
     }
   }
-  const y = (value: number) => top + (high - value) / (high - low) * (bottom - top);
+  const y = linearScale(high, low, top, bottom);
 
   const barZero = reference !== undefined && peak > 0 ? y(reference) : undefined;
   const barScale = (bottom - top) * barRatio;

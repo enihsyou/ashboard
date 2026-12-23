@@ -37,7 +37,7 @@ export function beijingTime(minute: number): string {
   return `${hours}:${minutes}`;
 }
 
-export function outsideMainlandHours(from: number, to: number): [number, number][] {
+function outsideMainlandHours(from: number, to: number): [number, number][] {
   const dimmed: [number, number][] = [];
   let cursor = from;
   for (let day = Math.floor(from / minutesPerDay) * minutesPerDay; day < to; day += minutesPerDay) {
