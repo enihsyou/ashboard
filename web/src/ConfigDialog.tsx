@@ -1,7 +1,7 @@
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
-import { configLabels as labels, configModules as modules, sharedModules, parseConfig, serializeConfig, type Transfer, type Config, type Module } from './config-transfer'
+import { configLabels as labels, configModules as modules, parseConfig, serializeConfig, type Transfer, type Config, type Module } from './config-transfer'
 import { copy } from './copy'
 import { SendConfig } from './SendConfig'
 import { configEvents, type useConfigScreen } from './use-config-screen'
@@ -71,7 +71,7 @@ type Props = {
   onReceive: (text: string, allowed: Module[]) => void
   current: Config
   onClose: () => void
-  onImport: (config: Transfer) => void
+  onImport: (config: Transfer) => Promise<void> | void
 }
 
 export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: Props) {
@@ -81,7 +81,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const importing = mode === '导入'
   const sending = mode === '发送'
   const receiving = mode === '接收'
-  const [outgoing, setOutgoing] = useState(sharedModules)
+  const [outgoing, setOutgoing] = useState(modules)
   const [input, setInput] = useState('')
   const [parsed, setParsed] = useState<Transfer>({})
   const [error, setError] = useState('')
@@ -191,7 +191,10 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
               event.target.value = ''
             }} />
           <button onClick={() => file.current?.click()}>选择文件</button>
-          <button className="alert-save" disabled={!selected.length} onClick={() => onImport(config)}>确认导入</button>
+          <button className="alert-save" disabled={!selected.length} onClick={() => {
+            setError('')
+            void Promise.resolve(onImport(config)).catch(e => setError((e as Error).message))
+          }}>确认导入</button>
         </> : <>
           <small role="status">{message || '拖入文件可切换到导入'}</small>
           <button disabled={!text} onClick={() => download(text)}>下载文件</button>

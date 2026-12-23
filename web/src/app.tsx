@@ -31,7 +31,7 @@ import { RankingsPanel } from './panels/rankings-panel'
 import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import type { WatchStock } from './stock-catalog'
-import { rulesAfterRemoval } from './alert-subscriptions'
+import { rulesAfterRemoval, rulesAfterWatchlistReplace } from './alert-subscriptions'
 import { preferences } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
 import { recordPageActivity } from './performance-sample'
@@ -143,12 +143,13 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   }
 
   async function importConfig(input: Transfer) {
-    const { theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators } = await resolveConfig(input)
+    const { theme, layout, watchlist: nextWatchlist, hiddenAnomalies, rules, speech, stockIndicators } = await resolveConfig(input)
     if (theme) setTheme(theme)
     if (layout) setLayout(layout)
-    if (watchlist) setWatchlist(watchlist)
+    if (nextWatchlist) setWatchlist(nextWatchlist)
     if (hiddenAnomalies) setHidden(hiddenAnomalies)
-    if (rules || speech) alerts.configure({ ...speech, rules: rules ?? alerts.rules })
+    const nextRules = rules ?? (nextWatchlist ? rulesAfterWatchlistReplace(alerts.rules, watchlist, nextWatchlist) : undefined)
+    if (nextRules || speech) alerts.configure({ ...speech, ...(nextRules && { rules: nextRules }) })
     if (stockIndicators) preferences.stockIndicators.write(stockIndicators)
     setTransferring(false)
   }

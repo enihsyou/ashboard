@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alertSubscriptions, rulesAfterRemoval } from '../src/alert-subscriptions.ts'
+import { alertSubscriptions, rulesAfterRemoval, rulesAfterWatchlistReplace } from '../src/alert-subscriptions.ts'
 import { AlertEngine, anomalyNotice, noticeText, previewBreakouts, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
@@ -442,6 +442,31 @@ test('removing a watch can keep live alerts or delete only that symbol’s rules
   assert.deepEqual(evaluate(0, 9), [])
   assert.deepEqual(evaluate(1, 11).map(noticeText), [noticeText(anomalyNotice(event(1))), '平安银行，股价上穿10元，现价11.00元'])
   assert.deepEqual(engine.evaluate([saved[0]], [], snapshot(2, [event(2)]), []), [])
+})
+
+test('replacing watchlist without replacing rules preserves stock attribution so rules are not treated as indexes', () => {
+  const other = { symbol: 'sh600000', name: '浦发银行' }
+  const fund = { symbol: 'sh510300', name: '沪深300ETF' }
+  const stockRule = { id: 'stock-above', kind: 'above', symbol: stock.symbol, enabled: true, minutes: 1, threshold: 10 }
+  const keptRule = { id: 'other-above', kind: 'above', symbol: other.symbol, enabled: true, minutes: 1, threshold: 8 }
+  const fundRule = { id: 'fund-above', kind: 'above', symbol: fund.symbol, etfName: fund.name, enabled: true, minutes: 1, threshold: 4 }
+  const indexRule = { id: 'idx-above', kind: 'above', symbol: 'sh000001', enabled: true, minutes: 1, threshold: 3500 }
+
+  const previousWatchlist = [stock, other, fund]
+  const nextWatchlist = [other]
+  const nextRules = rulesAfterWatchlistReplace([stockRule, keptRule, fundRule], previousWatchlist, nextWatchlist)
+
+  assert.equal(nextRules[0].stockName, stock.name)
+  assert.equal(nextRules[1].stockName, undefined)
+  assert.equal(nextRules[2].etfName, fund.name)
+  const plan = alertSubscriptions(nextRules, nextWatchlist)
+  assert.equal(plan.indexes, false)
+  assert.deepEqual(plan.symbols, [fund.symbol, other.symbol, stock.symbol])
+
+  const withIndex = rulesAfterWatchlistReplace([stockRule, indexRule], [stock], [])
+  assert.equal(withIndex[0].stockName, stock.name)
+  assert.equal(withIndex[1].stockName, undefined)
+  assert.equal(alertSubscriptions(withIndex, []).indexes, true)
 })
 
 const highRule = { ...rule, kind: 'newHigh', minutes: 1, threshold: 0 }

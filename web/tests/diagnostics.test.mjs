@@ -3,7 +3,7 @@ import test from 'node:test'
 import { observePageActivity } from '../src/page-activity.ts'
 import { fetchIntraday } from '../src/intraday.ts'
 import { diagnosticReport } from '../src/diagnostic-report.ts'
-import { fetchApi, getDiagnostics, openApiStream, recordCacheLookup, resetLifetime } from '../src/diagnostics.ts'
+import { fetchApi, flushLifetime, getDiagnostics, lifetimeFlushMs, openApiStream, recordCacheLookup, resetLifetime } from '../src/diagnostics.ts'
 import {
   getPerformanceSample, measureWork, recordPageActivity, recordStreamTraffic, startPerformanceSample, startTiming, stopPerformanceSample,
 } from '../src/performance-sample.ts'
@@ -80,6 +80,7 @@ test('a new page restores lifetime pushes, including resets, separately from the
   market.dispatchEvent(new MessageEvent('update'))
   first.recordCacheLookup('snapshot', true)
   first.recordCacheLookup('snapshot', false)
+  first.flushLifetime()
   clearMarketCache()
   const second = await import('../src/diagnostics.ts?second')
   assert.deepEqual(second.getDiagnostics().page.caches.snapshot, { lookups: 0, hits: 0 })
@@ -93,8 +94,94 @@ test('a new page restores lifetime pushes, including resets, separately from the
   const third = await import('../src/diagnostics.ts?third')
   assert.deepEqual(third.getDiagnostics().lifetime.streamEvents, {})
   market.dispatchEvent(new MessageEvent('update'))
+  first.flushLifetime()
   assert.equal(first.getDiagnostics().lifetime.streamEvents['GET /api/events · update'], 1)
   assert.equal(first.getDiagnostics().page.streamEvents['GET /api/events · update'], 3)
+})
+
+test('SSE bursts accumulate in memory and flush on throttle, pagehide, hidden visibilitychange and cross-tab sync', async t => {
+  const entries = mockStorage(t)
+  let reads = 0
+  let writes = 0
+  const baseStorage = globalThis.localStorage
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
+    getItem(key) { reads++; return baseStorage.getItem(key) },
+    setItem(key, value) { writes++; baseStorage.setItem(key, value) },
+    removeItem(key) { baseStorage.removeItem(key) },
+  } })
+  const originalWindow = globalThis.window
+  const originalDocument = globalThis.document
+  const originalEventSource = globalThis.EventSource
+  const win = new EventTarget()
+  const doc = new EventTarget()
+  doc.visibilityState = 'visible'
+  doc.hidden = false
+  globalThis.window = win
+  globalThis.document = doc
+  globalThis.EventSource = class extends EventTarget {}
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  t.after(() => {
+    globalThis.window = originalWindow
+    globalThis.document = originalDocument
+    globalThis.EventSource = originalEventSource
+  })
+
+  const mod = await import('../src/diagnostics.ts?throttled')
+  reads = 0
+  writes = 0
+  const stream = mod.openApiStream('/api/events', 'update')
+  for (let i = 0; i < 20; i++) stream.dispatchEvent(new MessageEvent('update'))
+  // Zero synchronous localStorage I/O during burst; in-memory counts update immediately.
+  assert.equal(reads, 0)
+  assert.equal(writes, 0)
+  assert.equal(mod.getDiagnostics().page.streamEvents['GET /api/events · update'], 20)
+  assert.equal(mod.getDiagnostics().lifetime.streamEvents['GET /api/events · update'], 20)
+  assert.equal(entries.has('ashboard:diagnostics:v1'), false)
+
+  // Throttled timer flushes once after lifetimeFlushMs.
+  t.mock.timers.tick(lifetimeFlushMs - 1)
+  assert.equal(writes, 0)
+  t.mock.timers.tick(1)
+  assert.equal(reads, 1)
+  assert.equal(writes, 1)
+  assert.equal(JSON.parse(entries.get('ashboard:diagnostics:v1')).streamEvents['GET /api/events · update'], 20)
+
+  // Visible visibilitychange does not flush; hidden visibilitychange flushes immediately.
+  stream.dispatchEvent(new MessageEvent('update'))
+  doc.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(writes, 1)
+  doc.visibilityState = 'hidden'
+  doc.hidden = true
+  doc.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(writes, 2)
+  assert.equal(JSON.parse(entries.get('ashboard:diagnostics:v1')).streamEvents['GET /api/events · update'], 21)
+
+  // pagehide flushes immediately without waiting for the throttle timer.
+  stream.dispatchEvent(new MessageEvent('update'))
+  win.dispatchEvent(new Event('pagehide'))
+  assert.equal(writes, 3)
+  assert.equal(JSON.parse(entries.get('ashboard:diagnostics:v1')).streamEvents['GET /api/events · update'], 22)
+
+  // Cross-tab storage event merges remote totals with local unflushed delta.
+  stream.dispatchEvent(new MessageEvent('update'))
+  stream.dispatchEvent(new MessageEvent('update'))
+  const remote = JSON.parse(entries.get('ashboard:diagnostics:v1'))
+  remote.streamEvents['GET /api/events · update'] = 30
+  entries.set('ashboard:diagnostics:v1', JSON.stringify(remote))
+  const storageEvent = new Event('storage')
+  storageEvent.key = 'ashboard:diagnostics:v1'
+  win.dispatchEvent(storageEvent)
+  assert.equal(mod.getDiagnostics().lifetime.streamEvents['GET /api/events · update'], 32)
+  t.mock.timers.tick(lifetimeFlushMs)
+  assert.equal(JSON.parse(entries.get('ashboard:diagnostics:v1')).streamEvents['GET /api/events · update'], 32)
+
+  // resetLifetime cancels any pending flush and immediately persists empty counts.
+  stream.dispatchEvent(new MessageEvent('update'))
+  mod.resetLifetime()
+  const writesAfterReset = writes
+  assert.deepEqual(JSON.parse(entries.get('ashboard:diagnostics:v1')).streamEvents, {})
+  t.mock.timers.tick(lifetimeFlushMs * 2)
+  assert.equal(writes, writesAfterReset)
 })
 
 test('clearing lifetime preserves current cache reads and occupied bytes', t => {
@@ -190,6 +277,7 @@ test('performance sampling tracks requests, SSE, drawing and cache activity only
   assert.deepEqual(result.work.get('画中画 Canvas'), { count: 1, totalMs: 5, maxMs: 5 })
   assert.deepEqual(result.canvas, { width: 780, height: 296 })
   assert.deepEqual(result.caches.get('snapshot'), { reads: 1, hits: 1 })
+  flushLifetime()
   assert.equal(JSON.parse(entries.get('ashboard:diagnostics:v1')).work, undefined)
 
   startPerformanceSample()

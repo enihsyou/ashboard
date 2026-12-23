@@ -114,7 +114,7 @@ function parseRule(value: unknown): SavedRule {
   if (!finite(minutes) || !Number.isInteger(minutes) || minutes < 1 || minutes > 60) throw error
   if (kind === 'flow' && symbol === undefined) return { kind, threshold, minutes, ...state }
   if ((kind === 'rise' || kind === 'fall') && typeof symbol === 'string' && target) return { kind, symbol, threshold, minutes, ...state }
-  if (kind === 'etf' && typeof symbol === 'string' && /^(sh|sz)\d{6}$/.test(symbol) &&
+  if (kind === 'etf' && typeof symbol === 'string' && isEtfSymbol(symbol) &&
       finite(multiplier) && multiplier > 0) return { kind, symbol, threshold, minutes, multiplier }
   throw error
 }
@@ -186,7 +186,6 @@ export const configLabels = {
 }
 export type Module = keyof Config
 export const configModules = Object.keys(configLabels) as Module[]
-export const sharedModules: Module[] = ['watchlist', 'hiddenAnomalies', 'rules', 'stockIndicators']
 
 export function receivedConfig(text: string, allowed: Module[]): Transfer {
   const config = parseConfig(text)
@@ -195,13 +194,25 @@ export function receivedConfig(text: string, allowed: Module[]): Transfer {
 
 export async function resolveConfig({ watchlist, rules, ...settings }: Transfer): Promise<Partial<Config>> {
   const targets = [...watchlist ?? [], ...(rules ?? []).flatMap(rule => rule.kind === 'flow' ? [] : [rule.symbol])]
+  const needsStocks = targets.some(isStockSymbol)
+  const needsFunds = targets.some(isEtfSymbol) || (rules?.some(rule => rule.kind === 'etf') ?? false)
   const [stocks, funds] = await Promise.all([
-    targets.some(isStockSymbol) ? loadCatalog() : undefined,
-    targets.some(isEtfSymbol) || rules?.some(rule => rule.kind === 'etf')
-      ? fetchJson<Record<string, string>>('/api/etfs').catch(() => undefined) : undefined,
+    needsStocks ? loadCatalog() : undefined,
+    needsFunds ? fetchJson<Record<string, string>>('/api/etfs').catch(() => undefined) : undefined,
   ])
+  if (needsStocks && !stocks) throw new Error('无法加载股票名录，请稍后重试')
+  if (needsFunds && !funds) throw new Error('无法加载 ETF 名录，请稍后重试')
   const names = new Map(stocks?.map(stock => [stock.symbol, stock.name]))
-  const nameOf = (symbol: string) => funds?.[symbol] || names.get(symbol) || symbol.slice(2)
+  function nameOf(symbol: string) {
+    if (isEtfSymbol(symbol)) {
+      const name = funds?.[symbol]
+      if (!name) throw new Error(`未找到 ETF ${symbol}`)
+      return name
+    }
+    const name = names.get(symbol)
+    if (!name) throw new Error(`未找到股票 ${symbol}`)
+    return name
+  }
   const config: Partial<Config> = settings
   if (watchlist) config.watchlist = watchlist.map(symbol => ({ symbol, name: nameOf(symbol) }))
   if (rules) config.rules = rules.map((rule, index): Rule => {

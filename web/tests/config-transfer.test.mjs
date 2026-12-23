@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { parseConfig, resolveConfig, receivedConfig, serializeConfig, sharedModules } from '../src/config-transfer.ts'
+import { configModules, parseConfig, resolveConfig, receivedConfig, serializeConfig } from '../src/config-transfer.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', addedAt: '2026-12-11T03:12:15.000Z' }
 const rule = { id: '1', kind: 'rise', symbol: stock.symbol, threshold: 2, minutes: 5, enabled: true }
@@ -39,7 +39,9 @@ test('configuration round-trips in readable JSON, including stock order and aler
     { kind: 'anomaly', symbol: 'sz000001', enabled: false },
   ])
   const parsed = parseConfig(text)
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? {} : [stock]))
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs'
+    ? { sh510300: '沪深300ETF' }
+    : [stock, { symbol: 'sz000001', name: '平安银行' }]))
   const restored = await resolveConfig(parsed)
   assert.equal(restored.rules[6].symbol, 'funding')
   assert.equal(serializeConfig(restored), text)
@@ -63,7 +65,7 @@ test('imports resolve detached alerts and ETF names from current catalogs', asyn
     { kind: 'above', symbol, threshold: 4 },
     { kind: 'etf', symbol, minutes: 5, multiplier: 2, threshold: 1 },
   ] })
-  const config = await resolveConfig(receivedConfig(text, sharedModules))
+  const config = await resolveConfig(receivedConfig(text, configModules))
   assert.deepEqual(config.watchlist, [{ symbol, name }])
   assert.equal(config.rules[0].stockName, stock.name)
   assert.equal(config.rules[1].etfName, name)
@@ -134,10 +136,77 @@ test('volume, anomaly and breakout rules require unique symbols per kind', () =>
   assert.throws(() => parseConfig(serializeConfig({ rules: [...rules, { ...etf, id: '4' }] })), /ETF 的放量规则重复/)
 })
 
+test('ETF volume rules reject non-ETF stock codes and accept valid ETF symbols', () => {
+  for (const symbol of ['sh600519', 'sz000001', 'sz300750', 'sh999999']) {
+    assert.throws(() => parseConfig(JSON.stringify({
+      version: 2,
+      rules: [{ kind: 'etf', symbol, threshold: 1, minutes: 5, multiplier: 2 }],
+    })), /报警规则/)
+  }
+  for (const symbol of ['sh510300', 'sz159241']) {
+    const parsed = parseConfig(JSON.stringify({
+      version: 2,
+      rules: [{ kind: 'etf', symbol, threshold: 1, minutes: 5, multiplier: 2 }],
+    }))
+    assert.equal(parsed.rules[0].symbol, symbol)
+  }
+})
+
+test('resolveConfig fails loudly when catalogs fail to load or lack an imported symbol', async t => {
+  const baseDay = Date.parse('2026-12-20T10:00:00+08:00')
+  let dayOffset = 0
+  t.mock.method(Date, 'now', () => baseDay + dayOffset * 86_400_000)
+
+  // /api/stocks failure rejects instead of falling back to bare 6-digit codes.
+  dayOffset++
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, { status: 503 }))
+  await assert.rejects(
+    resolveConfig(parseConfig(JSON.stringify({ version: 2, watchlist: ['sh600000'] }))),
+    /无法加载股票名录/,
+  )
+
+  // /api/etfs failure rejects instead of falling back to bare 6-digit codes.
+  dayOffset++
+  t.mock.method(globalThis, 'fetch', async url => url === '/api/etfs'
+    ? new Response(null, { status: 503 })
+    : Response.json([stock]))
+  await assert.rejects(
+    resolveConfig(parseConfig(JSON.stringify({ version: 2, watchlist: ['sh510300'] }))),
+    /无法加载 ETF 名录/,
+  )
+  await assert.rejects(
+    resolveConfig(parseConfig(JSON.stringify({
+      version: 2,
+      rules: [{ kind: 'etf', symbol: 'sh510300', threshold: 1, minutes: 5, multiplier: 2 }],
+    }))),
+    /无法加载 ETF 名录/,
+  )
+
+  // Missing stock or ETF in loaded catalogs rejects explicitly.
+  dayOffset++
+  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? {} : [stock]))
+  await assert.rejects(
+    resolveConfig(parseConfig(JSON.stringify({ version: 2, watchlist: ['sz000001'] }))),
+    /未找到股票 sz000001/,
+  )
+  await assert.rejects(
+    resolveConfig(parseConfig(JSON.stringify({ version: 2, watchlist: ['sh510300'] }))),
+    /未找到 ETF sh510300/,
+  )
+})
+
 test('automatic receipt replaces only permitted modules and validates before applying', () => {
-  const text = serializeConfig({ theme: 'light', layout: 'auto', rules: [], watchlist: [stock], speech: { voice: false, speed: 1 } })
-  assert.deepEqual(receivedConfig(text, sharedModules), { watchlist: [stock.symbol], rules: [] })
-  assert.deepEqual(receivedConfig(text, ['theme', 'stockIndicators']), { theme: 'light' })
+  const text = serializeConfig({
+    theme: 'light', layout: 'auto', rules: [], watchlist: [stock],
+    hiddenAnomalies: ['主力买入'], speech: { voice: false, speed: 1 }, stockIndicators: { ma: true, bbi: false },
+  })
+  assert.deepEqual(configModules, ['theme', 'layout', 'watchlist', 'hiddenAnomalies', 'rules', 'speech', 'stockIndicators'])
+  assert.deepEqual(receivedConfig(text, configModules), {
+    theme: 'light', layout: 'auto', watchlist: [stock.symbol], hiddenAnomalies: ['主力买入'],
+    rules: [], speech: { voice: false, speed: 1 }, stockIndicators: { ma: true, bbi: false },
+  })
+  assert.deepEqual(receivedConfig(text, ['watchlist', 'rules']), { watchlist: [stock.symbol], rules: [] })
+  assert.deepEqual(receivedConfig(text, ['theme', 'stockIndicators']), { theme: 'light', stockIndicators: { ma: true, bbi: false } })
   assert.deepEqual(receivedConfig(text, []), {})
-  assert.throws(() => receivedConfig('{"version":2,"watchlist":[],"rules":false}', sharedModules))
+  assert.throws(() => receivedConfig('{"version":2,"watchlist":[],"rules":false}', configModules))
 })
