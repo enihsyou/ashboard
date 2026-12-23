@@ -22,7 +22,7 @@ from ashboard.models import (
     Rankings,
     StockQuote,
 )
-from ashboard.service import MarketService
+from ashboard.service import Collector, MarketService
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -247,6 +247,43 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             await service.close()
             restored = MarketService(EmptySource(), "test", cache_dir=path)
             self.assertEqual(restored.snapshot.breadth.up, 10)
+
+    async def test_close_flushes_before_slow_collector_finishes(self):
+        today = datetime.now(SHANGHAI).date()
+        started, release = Event(), Event()
+
+        class BlockingSource(EmptySource):
+            def collectors(self):
+                def read():
+                    started.set()
+                    release.wait(3)
+                    return None
+
+                return {"slow": Collector(5, read)}
+
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)
+            service = MarketService(BlockingSource(), "test", cache_dir=path)
+            with service.subscribe():
+                self.assertTrue(await asyncio.to_thread(started.wait, 1))
+                await service._publish(MarketUpdate(trade_date=today.isoformat()))
+                await service._publish(
+                    MarketUpdate(breadth_counts=BreadthCounts(up=20, down=10))
+                )
+            closing = asyncio.create_task(service.close())
+            try:
+                saved = None
+                for _ in range(50):
+                    saved = SnapshotCache(path).read_day("test", today)
+                    if saved and saved.breadth.up == 20:
+                        break
+                    await asyncio.sleep(0.02)
+                assert saved is not None
+                self.assertEqual(saved.breadth.up, 20)
+                self.assertFalse(closing.done())
+            finally:
+                release.set()
+                await closing
 
     async def test_hong_kong_failure_keeps_last_quote(self):
         service = MarketService(EmptySource(), "test")

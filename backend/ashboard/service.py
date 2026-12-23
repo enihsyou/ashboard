@@ -161,6 +161,7 @@ class MarketService:
 
     async def close(self) -> None:
         self._stop.set()
+        await self.flush_cache()
         if self._worker is not None:
             await self._worker
             self._worker = None
