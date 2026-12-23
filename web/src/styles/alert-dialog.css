@@ -340,17 +340,6 @@
   .alert-history li > span { grid-column: 1 / -1; }
 }
 
-.etf-picker .alert-stock-picker { flex-basis: 13em; }
-.etf-picker input {
-  width: 100%;
-  padding: var(--space-sm);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  cursor: text;
-}
-.etf-picker .alert-stock-picker-list [role='option'] { grid-template-columns: minmax(0, 1fr) 7ch; }
-.etf-picker .alert-stock-picker-list [role='option']:has(small) { grid-template-columns: minmax(0, 1fr) 7ch auto; }
 .etf-picker ~ .alert-editor .alert-fields { margin-top: var(--space-control); }
 .etf-plot { display: flex; height: 164px; margin-top: var(--space-control); }
 .etf-plot > small { margin: auto; }

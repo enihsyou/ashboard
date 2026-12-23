@@ -1,0 +1,104 @@
+import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import type { SecurityRef } from './contract'
+import { OverlayScrollbar } from './OverlayScrollbar'
+import type { useSecuritySearch } from './use-security-search'
+import './styles/security-picker.css'
+
+export function SecurityPicker({ label, search, onSelect, value, count, inputRef, onQuery, inline = false }: {
+  label: string
+  search: ReturnType<typeof useSecuritySearch>
+  onSelect: (security: SecurityRef) => void
+  value?: SecurityRef
+  count?: (symbol: string) => number
+  inputRef?: RefObject<HTMLInputElement | null>
+  onQuery?: (query: string) => void
+  inline?: boolean
+}) {
+  const { query, choices, existing, failed, retry, empty } = search
+  const id = useId()
+  const localInput = useRef<HTMLInputElement>(null)
+  const input = inputRef ?? localInput
+  const list = useRef<HTMLDivElement>(null)
+  const [focused, focus] = useState(false)
+  const [highlighted, highlight] = useState(-1)
+  const active = existing ? 0 : highlighted < choices.length ? highlighted : -1
+  const open = (inline || focused) && !!choices.length
+
+  useEffect(() => {
+    if (!inline && open && active >= 0) list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
+  }, [active, open, inline])
+
+  function change(text: string) {
+    search.setQuery(text)
+    onQuery?.(text)
+    highlight(-1)
+  }
+
+  function choose(item: SecurityRef) {
+    change('')
+    onSelect(item)
+    if (inline) input.current?.focus()
+    if (value) focus(false)
+  }
+
+  const total = value && count?.(value.symbol)
+  const selected = value && value.name + ' ' + value.symbol.slice(2) + (total ? ' (' + total + ')' : '')
+  return <div className="security-picker" data-inline={inline} data-selected={!!value}>
+    <input ref={input} role="combobox" autoComplete="off" value={query} aria-label={label}
+      placeholder={selected ?? '输入代码或名称'} aria-autocomplete="list" aria-expanded={open}
+      aria-controls={open ? id : undefined} aria-activedescendant={open && choices[active] ? id + '-' + active : undefined}
+      onFocus={() => {
+        focus(true)
+        if (value) highlight(choices.indexOf(value))
+      }}
+      onClick={() => focus(true)}
+      onBlur={() => { focus(false); highlight(-1); if (value) change('') }}
+      onChange={event => { change(event.target.value); focus(true) }}
+      onKeyDown={event => {
+        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+        const { key } = event
+        if (key === 'Escape' && !inline && (open || query)) {
+          event.preventDefault()
+          event.stopPropagation()
+          change('')
+          focus(false)
+        } else if (choices.length && (key === 'ArrowDown' || key === 'ArrowUp')) {
+          event.preventDefault()
+          focus(true)
+          if (inline) list.current?.querySelector('button')?.focus()
+          else highlight(key === 'ArrowDown' ? Math.min(active + 1, choices.length - 1)
+            : active < 0 ? choices.length - 1 : Math.max(0, active - 1))
+        } else if (open && !query && (key === 'Home' || key === 'End')) {
+          event.preventDefault()
+          highlight(key === 'Home' ? 0 : choices.length - 1)
+        } else if (key === 'Enter' && open) {
+          event.preventDefault()
+          choose(choices[active] ?? choices[0]!)
+        }
+      }} />
+    {open && <div className="security-options" id={id} role="listbox" aria-label={label} ref={list}
+      onMouseDown={event => event.preventDefault()}
+      onKeyDown={event => {
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+        event.preventDefault()
+        const row = (event.target as HTMLElement).closest('button')
+        const next = event.key === 'ArrowDown' ? row?.nextElementSibling : row?.previousElementSibling
+        if (next instanceof HTMLButtonElement) next.focus()
+        else if (event.key === 'ArrowUp') input.current?.focus()
+      }}>
+      {choices.map((item, index) => {
+        const rules = count?.(item.symbol)
+        return <button type="button" key={item.symbol} id={id + '-' + index} role="option" tabIndex={inline ? 0 : -1}
+          aria-selected={value ? value.symbol === item.symbol : active === index} data-active={active === index}
+          onPointerMove={inline ? undefined : () => highlight(index)} onClick={() => choose(item)}>
+          <span className="stock-name-text">{item.name}</span>
+          <span className="security-code">{item.kind === 'etf' && inline && <small>ETF </small>}{item.symbol.slice(2)}</span>
+          {existing ? <small>已添加</small> : !!rules && <small>({rules})</small>}
+        </button>
+      })}
+      {!inline && <OverlayScrollbar />}
+    </div>}
+    {failed ? <button type="button" className="security-retry" onClick={retry}>部分名录查询失败，点击重试</button>
+      : empty && (inline || focused) && <small role="status">没有匹配项</small>}
+  </div>
+}

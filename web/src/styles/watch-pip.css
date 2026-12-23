@@ -50,15 +50,7 @@
   100% { color: var(--ink); }
 }
 
-.pip-search { display: flex; flex-wrap: wrap; gap: var(--space-md); margin-bottom: var(--space-lg); }
-.pip-search input {
-  width: 100%;
-  padding: var(--space-md) var(--space-lg);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-card);
-  background: var(--surface);
-  cursor: text;
-}
+.pip-search { margin-bottom: var(--space-lg); }
 .pip-board { display: grid; gap: var(--space-lg); }
 .pip-board section {
   min-width: 0;

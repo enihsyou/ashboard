@@ -1,3 +1,4 @@
+import type { SecurityRef } from './contract'
 import { useEffect, useMemo, useState } from 'react'
 import { dashboardCapabilities } from './dashboard-view'
 import { analyzeEtfs, etfOverlay, type EtfAnalysis } from './etf'
@@ -6,7 +7,6 @@ import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import { canReplay, replaySnapshot, replayTimes } from './replay'
 import { createSimulation, type SimulatedMarket } from './simulated-market'
-import type { WatchStock } from './stock-catalog'
 import { replayStocks } from './stock-series'
 import { useAlerts } from './use-alerts'
 import { useEtfs } from './use-etfs'
@@ -21,7 +21,7 @@ type Display =
 
 export type DashboardView = ReturnType<typeof useDashboardView>
 
-export function useDashboardView(review: MarketView | undefined, watchlist: WatchStock[], hidden: string[], suspended: boolean) {
+export function useDashboardView(review: MarketView | undefined, watchlist: SecurityRef[], hidden: string[], suspended: boolean) {
   const [display, setDisplay] = useState<Display>()
   const [previousReview, setPreviousReview] = useState(review)
   if (previousReview !== review) {

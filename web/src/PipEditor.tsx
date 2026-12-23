@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from './Icon'
+import type { SecurityRef } from './contract'
+import { useEffect, useRef, useState } from 'react'
 import { drawPip, type PipQuote, type PipScheme } from './pip-canvas'
 import { loadQuotes, stockSeries } from './stock-series'
 import { SettingsDialog } from './SettingsDialog'
 import { movePip, pipZones, restorePip, type PipSettings, type PipZone } from './pip-pages'
-import { stockSuggestions, type WatchStock } from './stock-catalog'
-import { useJson } from './use-json'
-import { etfCatalog } from './etf'
+import { SecurityPicker } from './SecurityPicker'
+import { useSecuritySearch } from './use-security-search'
 
 const icons = {
   pin: 'M15 3l6 6-3 1-4 5v4l-9-9h4l5-4zM9 15l-6 6',
@@ -18,13 +19,13 @@ const icons = {
   grip: 'M9 5h.1M15 5h.1M9 12h.1M15 12h.1M9 19h.1M15 19h.1',
 }
 
-function Icon({ name }: { name: keyof typeof icons }) {
-  return <svg viewBox="0 0 24 24" aria-hidden="true"><path d={icons[name]} /></svg>
+function PipIcon({ name }: { name: keyof typeof icons }) {
+  return <Icon><path d={icons[name]} /></Icon>
 }
 
 type Preview = { day?: string | null; scheme: PipScheme }
 
-function PipRow({ day, scheme, stock }: Preview & { stock: WatchStock }) {
+function PipRow({ day, scheme, stock }: Preview & { stock: SecurityRef }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const { symbol, name } = stock
   useEffect(() => {
@@ -58,16 +59,12 @@ function touchTarget(event: React.PointerEvent) {
 }
 
 export function PipEditor({ watchlist, stocks, settings, save, onClose, day, scheme }: Preview & {
-  watchlist: WatchStock[]; stocks: WatchStock[]; settings: PipSettings; save: (next: PipSettings) => void; onClose: () => void
+  watchlist: SecurityRef[]; stocks: SecurityRef[]; settings: PipSettings; save: (next: PipSettings) => void; onClose: () => void
 }) {
   const ghost = useRef<{ row: HTMLElement; x: number; y: number } | null>(null)
-  const [query, search] = useState('')
+  const search = useSecuritySearch({ exclude: stocks })
   const [drag, setDrag] = useState('')
   const [over, setOver] = useState<string>()
-  const { data: catalog } = useJson<WatchStock[]>('/api/catalog?kind=etf')
-  const { data: shares } = useJson<WatchStock[]>(query.trim() ? '/api/catalog?kind=stock&q=' + encodeURIComponent(query.trim()) : undefined)
-  const funds = useMemo(() => etfCatalog(catalog), [catalog])
-  const choices = [...stockSuggestions(funds, stocks, query), ...stockSuggestions(shares ?? [], stocks, query)]
   const zones = pipZones(stocks, settings)
   const { extras = [], slots } = settings
   useEffect(() => {
@@ -112,19 +109,14 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
   }
   return <SettingsDialog title="画中画布局" onClose={onClose} controls={<span>每屏 {settings.limit} 只</span>}>
     <div className="pip-search">
-      <input type="search" placeholder="添加股票或 ETF，输入代码或名称" aria-label="添加股票或 ETF"
-        value={query} onChange={event => search(event.target.value)} />
-      {choices.map(stock => <button key={stock.symbol} onClick={() => {
-        save({ ...settings, extras: [...extras, stock], slots: { ...slots, [stock.symbol]: 0 } })
-        search('')
-      }}>＋ {stock.name} {stock.symbol.slice(2)}</button>)}
-      {catalog === null && <small>ETF 名录暂不可用，可搜索主力宽基</small>}
+      <SecurityPicker label="添加股票或 ETF" search={search} inline onSelect={stock =>
+        save({ ...settings, extras: [...extras, stock], slots: { ...slots, [stock.symbol]: 0 } })} />
     </div>
     <div className="pip-board">
       {[...zones].map(([zone, items]) => {
         const [icon, label] = heading(zone, items.length)
         return <section key={zone} data-empty={!items.length} {...drop(zone)}>
-          <strong><Icon name={icon} />{label}</strong>
+          <strong><PipIcon name={icon} />{label}</strong>
           {items.map(stock => {
             const { name, symbol } = stock
             const pin = zone === 'pin' ? '取消置顶' : '置顶'
@@ -171,14 +163,14 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
                 const hit = touchTarget(event)
                 const to = hit?.zone
                 if (to) save(movePip(stocks, settings, symbol, to === 'hide' || to === 'pin' ? to : Number(to), hit?.symbol))
-              }}><Icon name="grip" /></span>
+              }}><PipIcon name="grip" /></span>
               <PipRow {...{ stock, day, scheme }} />
               <small>{symbol.slice(2)}</small>
               <button title={pin} aria-label={pin + name} aria-pressed={zone === 'pin'}
                 disabled={zone !== 'pin' && zones.get('pin')!.length >= settings.limit}
-                onClick={() => toggle('pin')}><Icon name="pin" /></button>
+                onClick={() => toggle('pin')}><PipIcon name="pin" /></button>
               <button title={hide} aria-label={hide + name} onClick={() => toggle('hide')}>
-                <Icon name={zone === 'hide' ? 'show' : 'hide'} />
+                <PipIcon name={zone === 'hide' ? 'show' : 'hide'} />
               </button>
               {!watchlist.some(item => item.symbol === symbol) ? <button className="alert-remove"
                 title="移除" aria-label={'移除' + name} onClick={() => {
@@ -186,7 +178,7 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
                   delete next[symbol]
                   save({ ...settings, slots: next, extras: extras.filter(item => item.symbol !== symbol),
                     order: settings.order?.filter(code => code !== symbol) })
-                }}><Icon name="remove" /></button> : <span className="pip-spacer" />}
+                }}><PipIcon name="remove" /></button> : <span className="pip-spacer" />}
             </div>
           })}
         </section>

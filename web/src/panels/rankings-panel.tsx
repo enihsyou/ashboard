@@ -2,12 +2,11 @@ import { StockName } from '../StockChart'
 import { memo, useId, useState } from 'react'
 import { useStockView } from '../use-stock-view'
 import { StockSparkline } from './stock-sparkline'
-import type { LoadState, Rank, Rankings } from '../contract'
+import type { SecurityRef, LoadState, Rank, Rankings } from '../contract'
 import { copy } from '../copy'
 import { feedLabel, formatDelta, tone } from '../presentation'
 import { QuoteDetails } from './quote-details'
 import { Empty, OpeningEmpty, Panel } from './shared'
-import type { WatchStock } from './watchlist'
 
 const groupSize = 5
 
@@ -57,7 +56,7 @@ function RankGroup({
   direction: 'positive' | 'negative'
   rows?: Rank[]
   state?: LoadState
-  watchlist: WatchStock[]
+  watchlist: SecurityRef[]
 }) {
   const reversed = direction === 'negative'
   const displayed = rows?.slice(0, groupSize) ?? []
@@ -79,7 +78,7 @@ function RankGroup({
   )
 }
 
-export const RankingsPanel = memo(function RankingsPanel({ data, watchlist, day, live }: { live: boolean; day?: string | null; data?: Rankings; watchlist: WatchStock[] }) {
+export const RankingsPanel = memo(function RankingsPanel({ data, watchlist, day, live }: { live: boolean; day?: string | null; data?: Rankings; watchlist: SecurityRef[] }) {
   const [position, setPosition] = useState(0)
   const rising = Math.min(groupSize, data?.rising.length ?? 0)
   const count = rising + Math.min(groupSize, data?.falling.length ?? 0)

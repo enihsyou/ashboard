@@ -1,3 +1,4 @@
+import type { SecurityRef } from './contract'
 import { dashboardKey } from './keyboard-nav'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { AlertHistory } from './AlertHistory'
@@ -28,7 +29,6 @@ import { MarketIndexes } from './panels/market-indexes'
 import { RankingsPanel } from './panels/rankings-panel'
 import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
-import type { WatchStock } from './stock-catalog'
 import { speechLimit } from './alert-constants'
 import { preferences } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
@@ -122,7 +122,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     preferences.theme.write(theme)
   }, [theme])
 
-  function removeWatch(target: WatchStock, deleteRules: boolean) {
+  function removeWatch(target: SecurityRef, deleteRules: boolean) {
     if (deleteRules) alerts.configure({ rules: alerts.rules.filter(rule => rule.target.symbol !== target.symbol) })
     setWatchlist(watchlist.filter(stock => stock.symbol !== target.symbol))
   }

@@ -1,15 +1,15 @@
+import { HelpIcon } from './Icon'
+import type { SecurityRef } from './contract'
 import { Switch } from './Switch'
 import { validModule } from './config-transfer'
 import { createStore, isObject } from './storage'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { HelpIcon } from './HelpIcon'
 import type { Theme } from './panels/market-header'
 import { PipEditor } from './PipEditor'
 import { drawPip, sizePipCanvas } from './pip-canvas'
 import { pipLimit, pipPages, pipStocks, type PipSettings } from './pip-pages'
 import { createPipSession } from './pip-session'
-import type { WatchStock } from './stock-catalog'
 import './styles/watch-pip.css'
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
@@ -30,7 +30,7 @@ const pipSettings = createStore<PipSettings>({
 })
 
 export type PipSource = {
-  stocks: WatchStock[]
+  stocks: SecurityRef[]
   day?: string | null
   live: boolean
 }

@@ -1,7 +1,7 @@
 import { pipDrawingStats } from './performance-sample.ts'
 import { marketDigitChanges, marketRollDuration, sampleDigitRoll } from './number-roll.ts'
-import type { Quote, PricePoint } from './contract'
-import { priceDecimals, type WatchStock } from './stock-catalog.ts'
+import type { SecurityRef, Quote, PricePoint } from './contract'
+import { priceDecimals } from './stock-catalog.ts'
 import { formatDelta, formatPrice } from './presentation.ts'
 import type { pipPages } from './pip-pages'
 import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSessions } from './charts/geometry.ts'
@@ -226,7 +226,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
   }
   ctx.textBaseline = 'middle'
   ctx.font = '400 15px "MiSans VF", "PingFang SC", system-ui, sans-serif'
-  function drawRows(stocks: WatchStock[], start: number, sliding = false) {
+  function drawRows(stocks: SecurityRef[], start: number, sliding = false) {
     ctx.save()
     stocks.forEach(({ symbol, name, kind }, i) => {
       const y = 2 + (start + i + .5) * rowHeight

@@ -1,3 +1,4 @@
+import { Icon } from '../Icon'
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { anomalyGroups, anomalyLabels, availableTypes, icons } from '../anomaly-types'
@@ -47,10 +48,9 @@ export function AnomalyTypeDialog({ hidden, onChange, stock, disabled = [], onCl
         const locked = disabled.includes(label)
         const selected = !locked && !hidden.includes(label)
         return <label key={label}>
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-            strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <Icon>
             <path d={icons[icon]} />
-          </svg>
+          </Icon>
           <span>{label}<small>{description}</small></span>
           <input type="checkbox" disabled={locked} checked={selected} onChange={() => onChange(selected
             ? [...hidden, label] : hidden.filter(item => item !== label))} />

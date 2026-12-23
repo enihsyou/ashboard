@@ -1,15 +1,15 @@
+import { Icon } from '../Icon'
+import type { SecurityRef } from '../contract'
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { availableTypes } from '../anomaly-types'
 import type { Rule } from '../alert-book'
 import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
 import { RemoveWatchButton, StockName } from '../StockChart'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
-import { etfCatalog } from '../etf'
-import { useJson } from '../use-json'
-import { watchCategory, addWatchStock, fetchStocks, loadCatalog, watchResults, type WatchStock } from '../stock-catalog'
-
-export type { WatchStock } from '../stock-catalog'
+import { SecurityPicker } from '../SecurityPicker'
+import { useSecuritySearch } from '../use-security-search'
+import { watchCategory, addWatchStock } from '../stock-catalog'
 
 const categories = ['全部', '证券', 'ETF'] as const
 
@@ -29,7 +29,7 @@ function WatchName({ name }: { name: string }) {
   return <span className="watch-name stock-name-text" title={name} ref={fitWatchName}><span>{name}</span></span>
 }
 
-function WatchCode({ symbol, kind }: WatchStock) {
+function WatchCode({ symbol, kind }: SecurityRef) {
   return <span className="watch-code">{kind === 'etf' &&
     <svg role="img" aria-label="ETF" width="18" height="18" viewBox="0 0 20 20">
       <rect width="20" height="20" rx="4" fill="currentColor" opacity=".14" />
@@ -40,21 +40,17 @@ function WatchCode({ symbol, kind }: WatchStock) {
 
 export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: {
   filter: AnomalyFilterProps
-  stocks: WatchStock[]
+  stocks: SecurityRef[]
   anomalyRules: ReadonlyMap<string, Rule>
   onAlerts: (symbol: string) => void
-  onChange: (stocks: WatchStock[]) => void
+  onChange: (stocks: SecurityRef[]) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [query, setQuery] = useState('')
   const [filterTab, setFilterTab] = useState<typeof categories[number]>('全部')
   const [inferred, setInferred] = useState<ReturnType<typeof watchCategory>>()
   const category = inferred ?? filterTab
-  const { data: funds, retry: retryFunds } = useJson<WatchStock[]>(open ? '/api/catalog?kind=etf' : undefined)
-  const etfs = useMemo(() => etfCatalog(funds), [funds])
-  const [catalog, setCatalog] = useState<WatchStock[]>()
-  const [remote, setRemote] = useState<{ term: string; rows: WatchStock[] | null }>()
-  const [retry, setRetry] = useState(0)
+  const search = useSecuritySearch({ enabled: open, exclude: stocks, category })
+  const { selected, query } = search
   const input = useRef<HTMLInputElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const container = useRef<HTMLDivElement>(null)
@@ -62,66 +58,29 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
   usePopoverDismiss(open, container, () => setOpen(false))
 
   useEffect(() => {
-    if (!open) return
-    input.current?.focus()
-    let active = true
-    void loadCatalog().then((rows) => {
-      if (active) setCatalog(rows)
-    })
-    return () => { active = false }
+    if (open) input.current?.focus()
   }, [open])
 
-  const term = query.trim().toLowerCase()
-  useEffect(() => {
-    if (!open || !term || catalog || category === 'ETF') return
-    const controller = new AbortController()
-    const timer = window.setTimeout(() => {
-      void fetchStocks(controller.signal, term, stocks.length)
-        .then((rows) => setRemote({ term, rows }))
-        .catch(() => {
-          if (!controller.signal.aborted) setRemote({ term, rows: null })
-        })
-    }, 100)
-    return () => {
-      window.clearTimeout(timer)
-      controller.abort()
-    }
-  }, [open, category, term, catalog, stocks.length, retry])
-
-  const rows = catalog ?? (remote?.term === term ? remote.rows : undefined)
-  const { selected, suggestions } = watchResults(stocks, rows ?? [], etfs, category, term)
-  const failed = (category !== 'ETF' && rows === null) || (category !== '证券' && funds === null)
-  const ready = (category === 'ETF' || rows !== undefined) && (category === '证券' || funds !== undefined)
-
-  function add(stock: WatchStock) {
+  function add(stock: SecurityRef) {
     onChange(addWatchStock(stocks, stock))
-    setQuery('')
-    setInferred(undefined)
     if (filterTab !== '全部') setFilterTab(category)
   }
 
   return <div className="watchlist" ref={container} onBlur={event => {
     if (event.relatedTarget?.closest('.dashboard-frame') && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
   }} onKeyDown={(event) => {
-    if (open && event.key === 'Escape') {
+    if (open && event.key === 'Escape' && !event.nativeEvent.isComposing) {
       event.preventDefault()
       setOpen(false)
       toggle.current?.focus()
     }
   }}>
     <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置异动类型和自选关注" aria-expanded={open}
-      onClick={() => {
-        if (!open) {
-          setCatalog(undefined)
-          setRemote(undefined)
-        }
-        setOpen(!open)
-      }}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
-        strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      onClick={() => setOpen(!open)}>
+      <Icon size={17}>
         <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
         <circle cx="9" cy="7" r="2.5" /><circle cx="15" cy="17" r="2.5" />
-      </svg>
+      </Icon>
     </button>
     <div className="watchlist-popover" data-open={open} inert={!open}>
       <AnomalyFilter {...filter} onOpen={() => {
@@ -133,40 +92,9 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
           <button type="button" key={item} aria-pressed={category === item}
             onClick={() => { setFilterTab(item); setInferred(undefined); input.current?.focus() }}>{item}</button>)}</div>
       </div>
-      <input ref={input} aria-label="自选关注搜索" autoComplete="off" onKeyDown={(event) => {
-        if (event.nativeEvent.isComposing) return
-        if (event.key === 'ArrowDown') container.current?.querySelector<HTMLButtonElement>('.watchlist-results button')?.focus()
-        if (event.key === 'Enter' && suggestions[0]) add(suggestions[0])
-      }} placeholder="输入代码或名称" value={query}
-        onChange={({ target }) => {
-          setQuery(target.value)
-          setInferred(watchCategory(target.value))
-        }} />
-      {term && failed ? <button className="watchlist-retry" type="button" onClick={() => {
-        setRemote(undefined)
-        if (funds === null) retryFunds()
-        setRetry(retry + 1)
-      }}>部分名录查询失败，点击重试</button>
-        : ready && term && !suggestions.length && !selected.length ? <span className="watchlist-hint">没有匹配项</span> : null}
-      {suggestions.length > 0 && (
-        <ul className="watchlist-results" onKeyDown={(event) => {
-          if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-          event.preventDefault()
-          const row = (event.target as HTMLElement).closest('li')
-          const next = event.key === 'ArrowDown' ? row?.nextElementSibling : row?.previousElementSibling
-          if (next) next.querySelector('button')?.focus()
-          else if (event.key === 'ArrowUp') input.current?.focus()
-        }}>
-          {suggestions.map((stock) => (
-            <li key={stock.symbol}>
-              <button type="button" onClick={() => add(stock)}>
-                <WatchName name={stock.name} /><WatchCode {...stock} />
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {term && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}
+      <SecurityPicker label="自选关注搜索" inline inputRef={input} search={search} onSelect={add}
+        onQuery={text => setInferred(watchCategory(text))} />
+      {query.trim() && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}
       <ul className="watchlist-selected">{selected.map(stock => {
         const etf = stock.kind === 'etf'
         const rule = anomalyRules.get(stock.symbol)
@@ -182,11 +110,10 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
             toggle.current?.focus()
             onAlerts(stock.symbol)
           }}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-              strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <Icon size={16}>
               {muted ? <path d="M12 4a5 5 0 0 0-6 5c0 5-2 5-2 8h16c0-2-2-3-2-7M10 20a2.5 2.5 0 0 0 4 0M15 2h6l-6 6h6" />
                 : <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0" />}
-            </svg>
+            </Icon>
           </button>
           <RemoveWatchButton target={stock}>×</RemoveWatchButton>
         </li>

@@ -1,8 +1,8 @@
 import { hundredMillion, speechLimit, volumeDefaults, volumeTolerance } from './alert-constants.ts'
 import type { EtfRule, Rule } from './alert-book'
 import type { Notice } from './alert-notice'
-import { stockSuggestions, type WatchStock } from './stock-catalog.ts'
-import type { EtfSeries } from './contract'
+import { stockSuggestions } from './stock-catalog.ts'
+import type { SecurityRef, EtfSeries } from './contract'
 import { barTime, tradingSessions } from './charts/geometry.ts'
 
 const presets: Record<string, { name: string } & typeof volumeDefaults> = {
@@ -24,7 +24,7 @@ export function etfRule(symbol: string, name: string): EtfRule {
   return { id: 'etf-' + symbol, kind: 'etf', target: { symbol, name, kind: 'etf' }, minutes, multiplier, threshold }
 }
 
-export function etfCatalog(catalog?: WatchStock[] | null) {
+export function etfCatalog(catalog?: SecurityRef[] | null) {
   const funds = new Map(catalog?.map(row => [row.symbol, row]))
   for (const [symbol, { name }] of Object.entries(presets)) {
     if (!funds.has(symbol)) funds.set(symbol, { symbol, name, kind: 'etf' })
@@ -32,7 +32,7 @@ export function etfCatalog(catalog?: WatchStock[] | null) {
   return [...funds.values()]
 }
 
-export function etfSuggestions(rows: WatchStock[], configured: EtfRule[], query: string) {
+export function etfSuggestions(rows: SecurityRef[], configured: EtfRule[], query: string) {
   const term = query.trim().toLowerCase()
   const existing = configured.find(rule => rule.target.symbol === term || rule.target.symbol.slice(2) === term)
   return { existing, choices: existing ? [existing.target] : stockSuggestions(rows, configured.map(rule => rule.target), term) }
