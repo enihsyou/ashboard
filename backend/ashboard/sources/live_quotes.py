@@ -1,13 +1,22 @@
 import asyncio
+import logging
 from collections.abc import AsyncGenerator, Sequence
+from contextlib import aclosing
+from datetime import datetime
 from math import ceil
+from time import monotonic
 
 from eltdx.models.quote import QuoteRefreshRecord
 
+from ashboard.calendar import SHANGHAI, continuous_open
 from ashboard.constants import STREAM_STOP_CHECK, SUBSCRIPTION_BATCH
-from ashboard.instruments import Instrument, make_quote
-from ashboard.models import Feed, Quote, StockQuote
+from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, Instrument, make_quote
+from ashboard.models import Feed, Observation, Quote
 from ashboard.sources.clients import tdx_client
+from ashboard.sources.market_history import MarketHistory
+from ashboard.sources.totals import market_feed
+
+log = logging.getLogger("uvicorn.error")
 
 
 async def live_quotes(
@@ -60,13 +69,56 @@ async def live_quotes(
         await asyncio.shield(finish())
 
 
-def quote_from_refresh(
-    row: QuoteRefreshRecord, instrument: Instrument, feed: Feed
-) -> Quote:
+def quote_from_refresh[T: Quote](
+    quote_type: type[T], row: QuoteRefreshRecord, instrument: Instrument, feed: Feed
+) -> T:
     return make_quote(
-        Quote if instrument.kind == "index" else StockQuote,
+        quote_type,
         instrument,
         last=row.last_price,
         previous=row.last_close_price,
         feed=feed,
     )
+
+
+async def stream_index_quotes(
+    history: MarketHistory, stop: asyncio.Event, deadline: float
+) -> AsyncGenerator[Observation | None, None]:
+    started = monotonic()
+    now = datetime.now(SHANGHAI)
+    opening = continuous_open(now)
+    baseline: dict[str, float] = {}
+    activated = changed = False
+    log.info("指数订阅开始，时间 %s", now.isoformat())
+    async with aclosing(live_quotes(DOMESTIC_INDEXES, deadline, stop=stop)) as updates:
+        async for records in updates:
+            now = datetime.now(SHANGHAI)
+            if not activated:
+                log.info(
+                    "指数订阅激活，时间 %s，耗时 %.3f 秒",
+                    now.isoformat(),
+                    monotonic() - started,
+                )
+                activated = True
+            if not changed:
+                for row in records:
+                    old = baseline.get(row.full_code)
+                    baseline[row.full_code] = row.last_price
+                    if now >= opening and old is not None and old != row.last_price:
+                        log.info(
+                            "指数首次变价 %s，时间 %s，距开盘 %.3f 秒",
+                            row.full_code,
+                            now.isoformat(),
+                            (now - opening).total_seconds(),
+                        )
+                        changed = True
+                        break
+            if now < opening or history.dates[0] not in (None, now.date()):
+                yield None
+                continue
+            feed = market_feed(now)
+            quotes = [
+                quote_from_refresh(Quote, row, INDEXES[row.full_code], feed)
+                for row in records
+            ]
+            yield Observation(quotes=quotes) if quotes else None

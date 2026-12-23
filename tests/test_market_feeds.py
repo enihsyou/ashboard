@@ -75,6 +75,7 @@ class MarketFeedTests(unittest.TestCase):
         source.session.history.loaded.set()
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch("ashboard.sources.session.datetime", clock),
             patch.object(source, "_index_quotes", return_value=Observation()),
             patch.object(source, "_index_funding", return_value=Observation()),
             patch.object(source, "_breadth_counts", return_value=Observation()),
@@ -112,7 +113,10 @@ class MarketFeedTests(unittest.TestCase):
             quotes=SimpleNamespace(get_snapshots=lambda *_a, **_kw: rows)
         )
         source.pools.tdx = ClientPool(lambda: cast(TdxClient, client))
-        with patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock:
+        with (
+            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch("ashboard.sources.session.datetime", clock),
+        ):
             clock.now.return_value = NOW.replace(hour=9, minute=15)
             collectors = source.collectors()
             quotes = collectors["index quotes"]
@@ -185,6 +189,7 @@ class MarketFeedTests(unittest.TestCase):
             patch.object(TdxClient, "from_hosts") as factory,
             patch.object(source.session.minute_bars, "read", return_value=bars),
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch("ashboard.sources.session.datetime", clock),
         ):
             clock.now.return_value = monday
             self.assertEqual(source._market_history().trade_date, date(2026, 12, 11))
@@ -405,9 +410,7 @@ class MarketFeedTests(unittest.TestCase):
         mac = SimpleNamespace(get_tick_chart=lambda *_args, **_kwargs: None)
         source = EltdxSource()
         source.pools.tdx = ClientPool(lambda: cast(TdxClient, client))
-        with (
-            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
-        ):
+        with patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock:
             clock.now.return_value = NOW
             quotes = source._index_quotes()
         charts = domestic_charts(
@@ -649,7 +652,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             service = MarketService(source, "test")
             with (
                 patch("ashboard.scheduler.datetime", wraps=datetime) as clock,
-                patch("ashboard.sources.eltdx.datetime", clock),
+                patch("ashboard.sources.live_quotes.datetime", clock),
                 self.assertLogs("uvicorn.error", "INFO") as logs,
             ):
                 clock.now.return_value = opening - timedelta(seconds=31)
@@ -687,7 +690,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     stop.set()
 
                 with (
-                    patch("ashboard.sources.eltdx.live_quotes", batches),
+                    patch("ashboard.sources.live_quotes.live_quotes", batches),
                     patch.object(source, "_index_quotes", snapshot),
                     patch("ashboard.scheduler.asyncio.wait_for", advance),
                 ):
@@ -705,7 +708,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         source = EltdxSource()
         opening = NOW.replace(hour=13, minute=0)
         with (
-            patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
+            patch("ashboard.sources.session.datetime", wraps=datetime) as clock,
             self.assertLogs("uvicorn.error", "INFO") as logs,
         ):
             clock.now.return_value = opening + timedelta(seconds=4)

@@ -9,9 +9,7 @@ from datetime import date, datetime
 from eltdx.api.quotes import QuoteApi
 from eltdx.models.quote import CategoryQuoteRecord
 
-from ashboard.calendar import (
-    SHANGHAI,
-)
+from ashboard.calendar import SHANGHAI
 from ashboard.constants import (
     DISTRIBUTION_LIMIT,
     DISTRIBUTION_PAGE,
@@ -19,11 +17,7 @@ from ashboard.constants import (
     TURNOVER_BARS,
 )
 from ashboard.history import DaySeriesLog
-from ashboard.instruments import (
-    MAINLAND_MARKETS,
-    make_quote,
-    security,
-)
+from ashboard.instruments import MAINLAND_MARKETS, security
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -32,12 +26,9 @@ from ashboard.models import (
     StockQuote,
     TurnoverPoint,
 )
-from ashboard.sources.anomaly_quotes import (
-    anomaly_stock_names,
-    stock_quotes,
-)
+from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
 from ashboard.sources.clients import MarketPools, request
-from ashboard.sources.live_quotes import live_quotes
+from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.minute_bars import read_market_bars
 from ashboard.sources.stock_series import StockSeriesPool
 from ashboard.sources.totals import (
@@ -49,8 +40,7 @@ from ashboard.sources.totals import (
 )
 from ashboard.sources.unusual import latest_event_time, read_stock_history
 
-log = logging.getLogger("uvicorn.error")
-source_log = logging.getLogger(__name__)
+log = logging.getLogger(__name__)
 
 
 class MarketQueries:
@@ -78,15 +68,13 @@ class MarketQueries:
             if row.market_id not in MAINLAND_MARKETS:
                 continue
             if not row.name:
-                source_log.warning(
-                    "eltdx stock catalog: missing name for %s", row.full_code
-                )
+                log.warning("eltdx stock catalog: missing name for %s", row.full_code)
                 continue
             result.append(
                 SecurityRef(symbol=row.full_code, name=row.name, kind="stock")
             )
         if not result:
-            source_log.warning("eltdx stock catalog returned no named securities")
+            log.warning("eltdx stock catalog returned no named securities")
         return result
 
     def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
@@ -157,12 +145,8 @@ class MarketQueries:
                 now = datetime.now(SHANGHAI)
                 feed = market_feed(now, now)
                 yield [
-                    make_quote(
-                        StockQuote,
-                        security(row.full_code, row.full_code),
-                        last=row.last_price,
-                        previous=row.last_close_price,
-                        feed=feed,
+                    quote_from_refresh(
+                        StockQuote, row, security(row.full_code, row.full_code), feed
                     )
                     for row in records
                 ]

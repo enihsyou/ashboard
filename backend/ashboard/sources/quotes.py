@@ -8,6 +8,7 @@ from typing import cast
 
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.ex.models import ExInstrumentBar
+from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.models import MacTickChart
 from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
@@ -27,14 +28,15 @@ from ashboard.instruments import (
     DOMESTIC_INDEXES,
     HK_INDEX,
     INDEXES,
+    MARKET_PREFIXES,
     SHANGHAI_INDEX,
     Instrument,
     make_quote,
     price_decimals,
 )
-from ashboard.models import Feed, IndexRead, PricePoint, Quote
+from ashboard.models import Feed, IndexFunding, IndexRead, PricePoint, Quote
 from ashboard.series import coalesce_series
-from ashboard.sources.clients import request
+from ashboard.sources.clients import finite_metric, request
 from ashboard.sources.minute_bars import (
     MinuteBars,
     minute_price_point,
@@ -107,6 +109,32 @@ def quote_from_snapshot[T: Quote](
         feed=feed,
         **kwargs,
     )
+
+
+def index_funding(client: MacClient) -> dict[str, IndexFunding]:
+    fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
+    codes = [index_code(symbol) for symbol in DOMESTIC_INDEXES]
+    quotes = request(
+        "index funding",
+        lambda: client.get_stock_quotes(codes, fields=fields),
+    )
+    if not quotes:
+        return {}
+    return {
+        MARKET_PREFIXES[row.market] + row.code: IndexFunding(
+            main_net=finite_metric(
+                row.code,
+                FieldBit.MAIN_NET_AMOUNT.field_name,
+                row.fields.get(FieldBit.MAIN_NET_AMOUNT.field_name),
+            ),
+            main_buy_net=finite_metric(
+                row.code,
+                FieldBit.MAIN_BUY_NET_AMOUNT.field_name,
+                row.fields.get(FieldBit.MAIN_BUY_NET_AMOUNT.field_name),
+            ),
+        )
+        for row in quotes
+    }
 
 
 def domestic_quotes(client: TdxClient, feed: Feed) -> list[Quote]:
