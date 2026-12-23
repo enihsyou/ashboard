@@ -59,21 +59,32 @@
 }
 
 @media (max-width: 500px) {
+  .alert-dialog:has(.config-modules) header { gap: var(--space-hair); padding-inline: var(--space-inset); }
   .alert-dialog header:has(.config-modes) { flex-wrap: wrap; }
   .config-modes { order: 1; flex-basis: 100%; }
   .config-modes button { flex: 1; padding: var(--space-md) 0; }
 }
 
 .config-permissions { margin: 0 0 var(--space-control); }
-.config-actions select {
-  max-width: 100%;
-  color: var(--ink);
-  background: var(--surface-alt);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-control);
-  padding: 7px;
-  font: inherit;
+.config-targets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-bottom: var(--space-control);
 }
+.config-targets button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-sm) var(--space-control);
+  background: var(--surface-alt);
+}
+.config-targets button[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  font-weight: 580;
+}
+.config-targets button[aria-pressed='true'] small { color: inherit; opacity: .8; }
 .screen-pairing {
   position: fixed;
   z-index: 40;

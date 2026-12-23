@@ -56,8 +56,10 @@
   white-space: nowrap;
 }
 
-.alert-dialog button:hover { background: var(--rule); color: var(--ink); }
-.alert-dialog .alert-remove:hover { color: var(--up); }
+@media (hover: hover) {
+  :where(.alert-dialog) button:enabled:hover { background: var(--rule); color: var(--ink); }
+  .alert-dialog .alert-remove:enabled:hover { color: var(--up); }
+}
 .alert-dialog .alert-close { font-size: 22px; line-height: var(--line-solid); width: 32px; }
 .alert-body { padding: 14px 18px var(--space-xl); }
 .alert-rule { padding: var(--space-lg) 0; }
@@ -96,12 +98,41 @@
   min-height: 38px;
 }
 
-.alert-dialog :is(button, input[type='checkbox']):focus-visible,
 .alert-direction label:has(:focus-visible),
 .alert-number:focus-within,
 .alert-window:focus-within {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
+}
+
+.alert-check {
+  flex: none;
+  display: inline-grid;
+  place-items: center;
+  width: 13px;
+  height: 13px;
+  border: 1.5px solid color-mix(in srgb, currentColor 45%, var(--rule));
+  border-radius: var(--radius-small);
+  transition: background-color var(--motion-fast) ease-out, border-color var(--motion-fast) ease-out;
+}
+.alert-check::after {
+  content: '';
+  width: 9px;
+  height: 9px;
+  background: var(--surface);
+  mask: var(--icon-check) no-repeat center / contain;
+  scale: 0;
+  transition: scale var(--motion-toggle) ease-out;
+}
+[aria-pressed='true'] > .alert-check {
+  border-color: currentColor;
+  background: currentColor;
+}
+[aria-pressed='true'] > .alert-check::after {
+  scale: 1;
+}
+@media (forced-colors: active) {
+  .alert-check::after { background: Canvas; }
 }
 
 .alert-number, .alert-window {
@@ -180,15 +211,23 @@
   gap: var(--space-sm);
   padding-left: var(--space-xs);
 }
-.alert-pair[data-group='speed'] .alert-threshold button { flex: 0 0 calc(2em + 16px); }
+.alert-pair[data-group='speed'] .alert-threshold button { flex: 0 0 auto; }
 .alert-threshold button {
-  padding: var(--space-inset) var(--space-md);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  padding: var(--space-inset) var(--space-sm);
   font-weight: 550;
 }
-.alert-threshold button[aria-pressed='true'],
-.alert-threshold button:hover {
+.alert-threshold button[aria-pressed='true'] {
   color: var(--side);
   background: color-mix(in srgb, var(--side) 10%, var(--surface));
+}
+@media (hover: hover) {
+  .alert-threshold button:hover {
+    color: var(--side);
+    background: color-mix(in srgb, var(--side) 10%, var(--surface));
+  }
 }
 .alert-threshold:has(:disabled) { --side: var(--muted); background: transparent; }
 .alert-threshold:has(:disabled) .alert-number { opacity: .6; }
@@ -294,17 +333,24 @@
 @media (max-width: 560px) {
   .alert-fields { flex-wrap: wrap; }
   .alert-fields .alert-window { flex-basis: 100%; justify-content: center; }
-  .alert-fields .alert-threshold { flex-wrap: wrap; padding: var(--space-sm) var(--space-md); row-gap: 0; }
-  .alert-threshold .alert-number { flex-basis: 100%; }
   .alert-direction { flex: 1.35; font-size: var(--font-row); }
 }
 
 @media (max-width: 500px) {
   .alert-types { gap: var(--space-xs); }
   .alert-types button { padding: var(--space-sm); font-size: var(--font-caption); }
+  .alert-pair { grid-template-columns: minmax(0, 1fr) 28px minmax(0, 1fr); gap: var(--space-xs); }
+  .alert-pair .alert-link { width: 28px; height: 28px; }
+  .alert-fields .alert-threshold { gap: var(--space-xs); padding: 0 var(--space-md) 0 var(--space-xs); }
+  .alert-threshold button { padding: var(--space-xs) var(--space-inset); }
   .alert-dialog .alert-card { gap: var(--space-sm); }
   .alert-card .alert-plot-mini { width: 62px; }
   .alert-target select { flex-basis: 100%; }
+}
+
+@media (max-width: 350px) {
+  .alert-pair { grid-template-columns: minmax(0, 1fr); }
+  .alert-pair .alert-link { grid-area: auto; justify-self: center; }
 }
 
 .alert-dialog :is(.alert-batch-trigger, .alert-history-trigger) {
@@ -364,9 +410,6 @@
 .etf-rules .alert-card { grid-column: 1 / 4; }
 .etf-rules strong { overflow: hidden; text-overflow: ellipsis; }
 .alert-dialog .alert-card[aria-pressed=true] { color: var(--accent); }
-@media (max-width: 500px) {
-  .alert-dialog:has(.config-modules) header { gap: var(--space-hair); padding-inline: var(--space-inset); }
-}
 @media (max-width: 560px) {
   .alert-dialog header:has(.alert-history-trigger) { flex-wrap: wrap; }
   .alert-editor { scroll-margin-top: 116px; }
