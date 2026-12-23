@@ -6,7 +6,6 @@ import type { Anomaly } from './contract'
 import { intradayHistory } from './intraday-history'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
-import { measureWork } from './performance-sample'
 import { useEtfs } from './use-etfs'
 import type { SubscriptionPlan } from './subscription-plan'
 
@@ -28,9 +27,9 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     if (!session.current || !snapshot) return
     const { engine, sources } = session.current
     const inputs = sources.inputs(day, plan)
-    const result = measureWork('报警规则计算', () => engine.evaluate(plan.book, snapshot, {
+    const result = engine.evaluate(plan.book, snapshot, {
       ...inputs, now: marketNow(), hidden, alerts,
-    }))
+    })
     scheduler.accept(result)
     const items = result.anomalies
     if (day && items.length) {

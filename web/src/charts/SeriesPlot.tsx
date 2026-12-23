@@ -12,12 +12,11 @@ import {
   type TimedPoint,
   type TradingSession,
 } from "./geometry";
-import { diffSeriesPoints } from "./kernel";
+import { diffSeriesPoints, linearScale } from "./kernel";
 import { createSeriesHistory } from "./series-history";
 import { plotFrame, plotTimeAxis } from "./plot-layout";
 import { plotPresets, type PlotPreset } from "./plot-presets";
 import { usePlotSize } from "./usePlotSize";
-import { measureWork } from "../performance-sample";
 
 type SeriesColor = "limit-up" | "limit-down" | "up" | "down" | "accent" | "muted" | "amber" | "violet";
 
@@ -102,14 +101,14 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
   useLayoutEffect(() => {
     const number = label.current!;
     const rect = background.current!;
-    const fitBackground = () => measureWork("图表极值标签布局", () => {
+    const fitBackground = () => {
       const bounds = number.getBBox();
       const horizontalPadding = 1.5;
       rect.setAttribute("x", String(bounds.x - horizontalPadding));
       rect.setAttribute("y", String(bounds.y));
       rect.setAttribute("width", String(bounds.width + 2 * horizontalPadding));
       rect.setAttribute("height", String(bounds.height));
-    });
+    };
     fitBackground();
     document.fonts.addEventListener("loadingdone", fitBackground);
     return () => document.fonts.removeEventListener("loadingdone", fitBackground);
@@ -125,7 +124,6 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
   );
 }
 
-const plotNames = { full: "完整分时图", spark: "分时迷你图", compact: "紧凑分时图" };
 const minViewportSize = 10;
 const sideLabelGap = 5;
 const timeLabelBottomInset = 4;
@@ -158,7 +156,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   });
   // Overlay lines share the plot rectangle without contributing to its layout or domain.
   const [low, high] = chartDomain(overlay);
-  const overlayY = (value: number) => top + (high - value) / (high - low) * (bottom - top);
+  const overlayY = linearScale(high, low, top, bottom);
   const projection = [left, right, top, bottom, axis.from, axis.to];
   const extremeLabels = placeExtrema(
     extrema.map(value => ({
@@ -248,7 +246,7 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const histories = useMemo(() => new Array<ReturnType<typeof createSeriesHistory>>(), []);
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
   const { x, top, left, right, from, to, positions, plotEnd, visible, className, content, labels } = useMemo(
-    () => measureWork(plotNames[props.preset], () => renderSeries(props, width, height, histories)), [props, width, height, histories],
+    () => renderSeries(props, width, height, histories), [props, width, height, histories],
   );
   const lastIndex = points.length - 1;
   const { active: inspection, handlers } = useInspection({

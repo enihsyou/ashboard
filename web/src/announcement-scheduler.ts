@@ -1,3 +1,4 @@
+import { recordAlertCount } from './telemetry.ts'
 import { AudioPlayer } from './audio-player.ts'
 import { intradayMergeThreshold, speechLimit } from './alert-constants.ts'
 import type { Detection, IntradayCandidate } from './alert-engine'
@@ -114,6 +115,7 @@ export class AnnouncementScheduler {
     this.output.notices(incoming)
     const at = marketNow()
     if (record) {
+      recordAlertCount(incoming.length)
       this.history = recordAlerts(this.history, incoming, at, item => audible ? item.quiet : '语音已关闭')
       this.output.history(this.history)
     }

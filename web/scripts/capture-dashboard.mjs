@@ -6,9 +6,10 @@ import { join } from 'node:path'
 // Keep example stocks, preferences and cache writes local to this document.
 function setPreferences({ layout, theme, watchlist }) {
   if (window !== window.top) return
-  const values = new Map([['ashboard:layout', layout], ['ashboard:theme', theme]])
-  if (watchlist) values.set('ashboard:watchlist', JSON.stringify([
-    { symbol: 'sh600519', name: '贵州茅台' }, { symbol: 'sz000001', name: '平安银行' },
+  const encode = data => JSON.stringify({ version: 1, data })
+  const values = new Map([['ashboard:layout', encode(layout)], ['ashboard:theme', encode(theme)]])
+  if (watchlist) values.set('ashboard:watchlist', encode([
+    { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' }, { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
   ]))
   Storage.prototype.getItem = key => values.get(key) ?? null
   Storage.prototype.setItem = (key, value) => values.set(key, String(value))

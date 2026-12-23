@@ -1,5 +1,5 @@
 import type { Anomaly, Direction, SecurityRef } from './contract'
-import { ruleSpecs, type Rule } from './alert-book.ts'
+import type { ruleSpecs, Rule } from './alert-book.ts'
 import { speechLimit } from './alert-constants.ts'
 import { priceDecimals } from './stock-catalog.ts'
 
@@ -42,16 +42,20 @@ export function anomalyNotice(item: Anomaly, pct?: number | null): Notice {
   }
 }
 
-export function spokenAlert(rule: Rule, name: string, direction: Direction, security: boolean) {
-  if (rule.kind === 'flow') return direction === 'up' ? '主力资金快速流入！' : '主力资金快速流出！'
-  const spec = ruleSpecs[rule.kind]
+type Spec = typeof ruleSpecs[Rule['kind']]
+
+export function thresholdNotice(rule: Rule, spec: Spec, value: number, direction: Direction,
+  { name, security }: Pick<Notice, 'name' | 'security'>): Notice {
+  const event = noticeEvent(rule, spec, value)
+  if (spec.editor === 'flow') {
+    return { name, security, direction, event, speech: direction === 'up' ? '主力资金快速流入！' : '主力资金快速流出！' }
+  }
   if (!('speech' in spec)) throw new Error('非阈值规则')
-  return shortSpeech(name, rule.target.symbol, (security ? '，' : '') + spec.speech)
+  const speech = shortSpeech(name, rule.target.symbol, (security ? '，' : '') + spec.speech)
+  return { name, security, direction, event, speech }
 }
 
-export function noticeEvent(rule: Rule, value: number) {
-  const { kind, target, minutes, threshold } = rule
-  const spec = ruleSpecs[kind]
+function noticeEvent({ target, minutes, threshold }: Rule, spec: Spec, value: number) {
   if (spec.editor === 'flow') {
     return `近${minutes}分钟平均每分钟${value > 0 ? '增加' : '减少'}${Math.abs(value).toFixed(2)}亿元`
   }

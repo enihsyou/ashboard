@@ -5,8 +5,7 @@ import { clockSample, marketNow } from './market-time.ts'
 import { barTime, beijingTime, minuteOfDay, mainlandHours } from './charts/geometry.ts'
 import type { MarketView } from './market-sync'
 import type { AnomalyPage, PriceSeries, EtfSeries, PricePoint, StockCandle, StockQuote } from './contract'
-import { measureWork } from './performance-sample.ts'
-import { openApiStream, recordCacheLookup } from './diagnostics.ts'
+import { openApiStream, recordCacheLookup } from './telemetry.ts'
 import { fetchJson } from './fetch-json.ts'
 import { fetchLine } from './intraday.ts'
 
@@ -111,7 +110,7 @@ function syncSubscriptions() {
   stream = source
   source.onmessage = event => {
     if (stream !== source) return
-    const quotes = measureWork('SSE JSON 解析', () => JSON.parse(event.data) as StockQuote[])
+    const quotes = JSON.parse(event.data) as StockQuote[]
     const changed: string[] = []
     for (const quote of quotes) {
       const entry = stockSeries(session, quote.symbol)
@@ -272,7 +271,7 @@ class StockSeries {
       this.queued = undefined
       this.lastAttempt = now
       this.next = Infinity
-      this.pending = fetchLine(this.symbol, this.day, { source: '个股', previous: this.chart })
+      this.pending = fetchLine(this.symbol, this.day, { previous: this.chart })
         .then(chart => {
           if (chart.kind !== 'price' && chart.kind !== 'etf') return
           this.setChart(chart)

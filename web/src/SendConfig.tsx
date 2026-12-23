@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { fetchApi } from './diagnostics'
+import { fetchApi } from './telemetry'
 import { credentialStore } from './config-socket'
 
 function senderToken(key: string) {

@@ -9,7 +9,6 @@ from ashboard.constants import (
     PREWARM,
     QUOTE_DELAY,
     REVISION_BARS,
-    SETTLEMENT_DELAY,
 )
 from ashboard.instruments import HK_INDEX, INDEXES, SessionKey
 from ashboard.models import Availability, MarketPhase
@@ -72,15 +71,6 @@ class MarketClock:
     def contains_minute(self, stamp: datetime) -> bool:
         # The final print belongs to the chart even when new trades have stopped.
         return any(s.start <= stamp.time() <= s.end for s in self.continuous)
-
-    def settled(self, day: date, now: datetime, label: str) -> bool:
-        if day != now.date():
-            return day < now.date()
-        return any(
-            label <= s.end.strftime("%H:%M")
-            and now >= datetime.combine(day, s.end, SHANGHAI) + SETTLEMENT_DELAY
-            for s in self.continuous
-        )
 
     def completed_count(self, day: date, now: datetime) -> int:
         if day != now.date():
