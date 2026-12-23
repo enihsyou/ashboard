@@ -69,6 +69,7 @@
   .alert-dialog header:has(.config-modes) { flex-wrap: wrap; }
   .config-modes { order: 1; flex-basis: 100%; }
   .config-modes button { flex: 1; padding: var(--space-md) 0; }
+  .config-actions small { flex-basis: 100%; }
 }
 
 .config-permissions { margin: 0 0 var(--space-control); }
