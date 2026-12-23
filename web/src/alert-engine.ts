@@ -42,6 +42,7 @@ export type QuietReason = '开盘静默' | '幅度过小' | '合并播报'
 export type Notice = {
   tag?: '回放' | '测试'
   episode?: string
+  speechKey?: string
   name: string
   stockSymbol?: string
   event: string
@@ -53,6 +54,10 @@ export type Notice = {
 
 export function noticeText(notice: Notice) {
   return notice.name + '，' + notice.event
+}
+
+export function noticeSpeechKey(notice: Notice) {
+  return notice.speechKey ?? notice.episode ?? notice.stockSymbol ?? notice.name
 }
 
 const minute = 60_000
@@ -318,7 +323,7 @@ function minAlertStep(rule: Rule, observation: Observation, base: number) {
 }
 
 function buildBreakoutNotice(rule: Rule, observation: Observation, period: Period, current: number,
-  deferred?: { base: number; value: number }, quiet?: QuietReason, speechOverride?: string) {
+  deferred?: { base: number; value: number }, quiet?: QuietReason, speechOverride?: string, speechKey?: string) {
   const high = rule.kind === 'newHigh'
   const retraced = deferred ? (deferred.value - current) / (deferred.value - deferred.base) : 0
   const reversal = reached(retraced, 0.5)
@@ -339,6 +344,7 @@ function buildBreakoutNotice(rule: Rule, observation: Observation, period: Perio
   const notice: Notice = {
     name, stockSymbol, direction, event: label + '，' + value,
     speech: speechOverride ?? shortSpeech(name, rule.symbol, '，' + label),
+    ...(speechKey && { speechKey }),
     ...(quiet && { quiet }),
   }
   return { label, notice }
@@ -591,7 +597,7 @@ export class AlertEngine {
     }
     if (!pool.length) return []
     const out: TimedNotice[] = []
-    const commit = (state: State, speechOverride?: string, quiet?: QuietReason, atOverride?: number) => {
+    const commit = (state: State, speechOverride?: string, quiet?: QuietReason, atOverride?: number, speechKey?: string) => {
       const ready = state.ready!
       const extreme = state.extreme!
       const pending = extreme.pending!
@@ -599,7 +605,9 @@ export class AlertEngine {
       extreme.reported = extreme.value
       delete extreme.pending
       delete state.ready
-      const { notice } = buildBreakoutNotice(ready.rule, ready.observation, 1, ready.current, pending, quiet, speechOverride)
+      const { notice } = buildBreakoutNotice(
+        ready.rule, ready.observation, 1, ready.current, pending, quiet, speechOverride, speechKey,
+      )
       out.push({ at: atOverride ?? ready.at, notice })
     }
     if (!Number.isFinite(limit)) {
@@ -644,7 +652,13 @@ export class AlertEngine {
         const lead = members[0]!.state
         const batchAt = Math.max(...members.map(item => item.state.ready!.at))
         for (const item of members.slice(1)) commit(item.state, undefined, '合并播报', batchAt)
-        commit(lead, mergedBreakoutSpeech(lead.ready!.observation.name, members.length, label), undefined, batchAt)
+        commit(
+          lead,
+          mergedBreakoutSpeech(lead.ready!.observation.name, members.length, label),
+          undefined,
+          batchAt,
+          `merged:${label}:${batchAt}`,
+        )
         const settled = new Set(members.map(item => item.state))
         for (let i = pool.length - 1; i >= 0; i--) if (settled.has(pool[i]!)) pool.splice(i, 1)
         remaining--
