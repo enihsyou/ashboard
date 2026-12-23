@@ -38,9 +38,9 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    // 后端开发服务器；/api 下的请求（含 SSE）转发过去
+    // 后端开发服务器；/api 下的请求（含 SSE 和 WebSocket）转发过去
     proxy: {
-      '/api': 'http://127.0.0.1:8000',
+      '/api': { target: 'http://127.0.0.1:8000', ws: true },
     },
   },
 })

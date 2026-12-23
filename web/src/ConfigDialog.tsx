@@ -4,7 +4,8 @@ import { SettingsDialog } from './SettingsDialog'
 import { configLabels as labels, configModules as modules, parseConfig, serializeConfig, type Transfer, type Config, type Module } from './config-transfer'
 import { copy } from './copy'
 import { SendConfig } from './SendConfig'
-import { configEvents, type useConfigScreen } from './use-config-screen'
+import type { useConfigScreen } from './use-config-screen'
+import { configEvents } from './config-socket'
 import './styles/config-dialog.css'
 
 function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Transfer | Config) {
@@ -41,17 +42,15 @@ function ReceiveConfig({ onReceive }: { onReceive: (text: string) => void }) {
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
   const receive = useEffectEvent(onReceive)
-  useEffect(() => {
-    const stream = configEvents('temporary', text => receive(text))
-    function stop(reason: string) {
-      stream.close()
-      setError(reason)
+  useEffect(() => configEvents({ mode: 'temporary' }, message => {
+    switch (message.event) {
+      case 'code': setCode(message.data); break
+      case 'config': receive(message.data); break
+      case 'expired': setError('接收码已过期'); break
+      case 'rejected': setError('接收请求被拒绝'); break
+      case 'disconnected': setCode('')
     }
-    stream.addEventListener('code', event => setCode(event.data))
-    stream.addEventListener('expired', () => stop('接收码已过期'))
-    stream.onerror = () => stop('接收连接已断开')
-    return () => stream.close()
-  }, [attempt])
+  }), [attempt])
 
   return <div className="config-receive" role="status">
     {error ? <>{error} <button className="alert-save" onClick={() => {

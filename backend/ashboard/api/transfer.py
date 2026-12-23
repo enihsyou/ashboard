@@ -3,17 +3,17 @@
 import asyncio
 import hashlib
 import hmac
+import logging
 import secrets
 from collections import deque
-from collections.abc import AsyncGenerator
 from dataclasses import dataclass, field
 from time import monotonic
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
-from fastapi.sse import EventSourceResponse, ServerSentEvent
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, HTTPException, WebSocket, WebSocketDisconnect, status
+from pydantic import BaseModel, Field, StringConstraints, TypeAdapter, ValidationError
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/config")
 failures: deque[float] = deque()
 LIFETIME = 120
@@ -23,7 +23,7 @@ PAIRING_COOLDOWN = 10
 EVENT_QUEUE_SIZE = 8
 CONFIG_MAX_LENGTH = 262144
 NAME_MAX_LENGTH = 32
-CHALLENGE_BYTES = 32
+FIRST_FRAME_TIMEOUT = 10
 CODE_SPACE = 1_000_000
 
 
@@ -32,7 +32,7 @@ ConfigText = Annotated[str, Field(min_length=1, max_length=CONFIG_MAX_LENGTH)]
 Key = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
-class Transfer(BaseModel):
+class CodeDelivery(BaseModel):
     code: Code
     config: ConfigText
 
@@ -47,7 +47,7 @@ def check_limit() -> None:
 
 
 @router.post("/send", status_code=204)
-async def send(transfer: Transfer) -> None:
+async def send(transfer: CodeDelivery) -> None:
     check_limit()
     delivery = receivers.pop(transfer.code, None)
     if delivery is None or monotonic() >= delivery.expires:
@@ -58,10 +58,9 @@ async def send(transfer: Transfer) -> None:
 
 @dataclass
 class Receiver:
-    events: asyncio.Queue[ServerSentEvent] = field(
+    events: asyncio.Queue[dict[str, str]] = field(
         default_factory=lambda: asyncio.Queue(EVENT_QUEUE_SIZE)
     )
-    key: str = ""
     name: str = ""
     token: str = ""
     code: str = ""
@@ -70,18 +69,29 @@ class Receiver:
     def emit(self, event: str, data: str) -> None:
         if self.events.full():
             raise HTTPException(429, "大屏繁忙，请稍后重试")
-        self.events.put_nowait(ServerSentEvent(event=event, data=data))
+        self.events.put_nowait({"event": event, "data": data})
 
 
 receivers: dict[str, Receiver] = {}
-pending: dict[str, Receiver] = {}
 screens: dict[str, Receiver] = {}
 
 
-class Registration(BaseModel):
-    challenge: Key
+class Temporary(BaseModel, extra="forbid"):
+    mode: Literal["temporary"]
+
+
+class Trusted(BaseModel, extra="forbid"):
+    mode: Literal["trusted"]
     secret: Key
-    name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
+    name: Annotated[
+        str,
+        StringConstraints(
+            strip_whitespace=True, min_length=1, max_length=NAME_MAX_LENGTH
+        ),
+    ]
+
+
+first_frame = TypeAdapter(Annotated[Temporary | Trusted, Field(discriminator="mode")])
 
 
 class Pairing(BaseModel):
@@ -93,56 +103,75 @@ class ScreenTransfer(BaseModel):
     config: ConfigText
 
 
-@router.get("/events", response_class=EventSourceResponse)
-async def events(
-    mode: Literal["temporary", "trusted"],
-) -> AsyncGenerator[ServerSentEvent, None]:
-    screen = Receiver()
-    if mode == "temporary":
-        while (code := f"{secrets.randbelow(CODE_SPACE):06d}") in receivers:
-            pass
-        screen.expires = monotonic() + LIFETIME
-        receivers[code] = screen
-        try:
-            yield ServerSentEvent(event="code", raw_data=code)
-            try:
-                yield await asyncio.wait_for(
-                    screen.events.get(), screen.expires - monotonic()
-                )
-            except TimeoutError:
-                yield ServerSentEvent(event="expired", raw_data="expired")
-        finally:
-            if receivers.get(code) is screen:
-                del receivers[code]
+@router.websocket("/ws")
+async def receive_config(socket: WebSocket) -> None:
+    await socket.accept()
+    try:
+        frame = await asyncio.wait_for(socket.receive(), FIRST_FRAME_TIMEOUT)
+        if frame["type"] == "websocket.disconnect":
+            return
+        request = first_frame.validate_json(frame.get("text") or "")
+    except (TimeoutError, ValidationError) as error:
+        reason = (
+            "配置接收首帧超时"
+            if isinstance(error, TimeoutError)
+            else "配置接收首帧无效"
+        )
+        log.warning("%s，连接已拒绝", reason)
+        await socket.close(status.WS_1008_POLICY_VIOLATION, reason)
         return
 
-    # EventSource cannot send a POST body. Bind this stream once without putting
-    # the persistent screen secret in the URL or access log.
-    challenge = secrets.token_hex(CHALLENGE_BYTES)
-    pending[challenge] = screen
+    screen = Receiver()
+    if isinstance(request, Temporary):
+        registry = receivers
+        while (key := f"{secrets.randbelow(CODE_SPACE):06d}") in receivers:
+            pass
+        screen.expires = monotonic() + LIFETIME
+        event = "code"
+    else:
+        registry = screens
+        # A public ID or sender token must not allow screen impersonation.
+        secret = bytes.fromhex(request.secret)
+        key = hashlib.sha256(secret).hexdigest()
+        screen.token = hmac.digest(secret, b"ashboard:send", "sha256").hex()
+        screen.name = request.name
+        event = "registered"
+
+    registry[key] = screen
     try:
-        yield ServerSentEvent(event="challenge", raw_data=challenge)
-        while True:
-            yield await screen.events.get()
+        async with asyncio.TaskGroup() as tasks:
+            await socket.send_json({"event": event, "data": key})
+            # A quiet screen still needs to notice a disconnect immediately.
+            incoming = tasks.create_task(socket.receive())
+            while True:
+                outgoing = tasks.create_task(screen.events.get())
+                temporary = isinstance(request, Temporary)
+                done, _ = await asyncio.wait(
+                    (incoming, outgoing),
+                    timeout=screen.expires - monotonic() if temporary else None,
+                    return_when=asyncio.FIRST_COMPLETED,
+                )
+                if incoming in done:
+                    outgoing.cancel()
+                    if incoming.result()["type"] != "websocket.disconnect":
+                        await socket.close(
+                            status.WS_1008_POLICY_VIOLATION, "请勿重复注册"
+                        )
+                    break
+                if outgoing in done:
+                    await socket.send_json(outgoing.result())
+                else:
+                    outgoing.cancel()
+                    await socket.send_json({"event": "expired"})
+                if temporary:
+                    incoming.cancel()
+                    await socket.close()
+                    break
+    except* WebSocketDisconnect:
+        pass
     finally:
-        pending.pop(challenge, None)
-        if screens.get(screen.key) is screen:
-            del screens[screen.key]
-
-
-@router.post("/screens/register")
-async def register(body: Registration) -> str:
-    screen = pending.pop(body.challenge, None)
-    if screen is None:
-        raise HTTPException(404, "接收连接已断开")
-    # Knowing a public screen ID or a sender token must not allow impersonation.
-    secret = bytes.fromhex(body.secret)
-    key = hashlib.sha256(secret).hexdigest()
-    screen.token = hmac.digest(secret, b"ashboard:send", "sha256").hex()
-    screen.key = key
-    screen.name = body.name
-    screens[key] = screen
-    return key
+        if registry.get(key) is screen:
+            del registry[key]
 
 
 @router.get("/screens")

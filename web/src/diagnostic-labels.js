@@ -9,10 +9,8 @@ export const endpointLabels = {
   'GET /api/stock-quotes/events': '个股报价订阅',
   'GET /api/stock-quotes': '个股报价快照',
   'GET /api/anomalies/{trade_date}/history': '历史异动',
-  'GET /api/config/events': '配置接收订阅',
   'POST /api/config/send': '通过接收码发送配置',
   'GET /api/config/screens': '获取大屏列表',
-  'POST /api/config/screens/register': '注册大屏',
   'POST /api/config/screens/{key}/request': '请求大屏配对',
   'POST /api/config/screens/{key}/pair': '确认大屏配对',
   'POST /api/config/screens/{key}/send': '向大屏发送配置',
@@ -20,12 +18,6 @@ export const endpointLabels = {
 }
 
 export const streamEventLabels = {
-  'GET /api/config/events · code': '接收码推送',
-  'GET /api/config/events · config': '收到配置',
-  'GET /api/config/events · expired': '接收码过期',
-  'GET /api/config/events · challenge': '大屏注册验证',
-  'GET /api/config/events · pairing': '大屏配对码推送',
-  'GET /api/config/events · paired': '大屏配对成功',
   'GET /api/events · clock': '服务端校时',
   'GET /api/events · snapshot': '行情快照推送',
   'GET /api/events · alerts': '异动补充提醒',
