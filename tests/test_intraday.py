@@ -217,7 +217,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
                 api.intraday("sh000001", self.day, Response(), review=True),
                 api.intraday("breadth", self.day, Response(), review=True),
             )
-        read.assert_called_once_with(self.day, api.source.turnovers)
+        read.assert_called_once_with(self.day, api.source.queries.turnovers)
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(summary.indexes[0].points, [])
         assert price.kind == "price"

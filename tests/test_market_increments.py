@@ -11,7 +11,8 @@ from ashboard.models import (
     PricePoint,
     Quote,
 )
-from ashboard.service import MarketService, _CollectionSchedule
+from ashboard.scheduler import _CollectionSchedule
+from ashboard.service import MarketService
 from ashboard.snapshot import merge_update
 from ashboard.sources.eltdx import EltdxSource
 
@@ -101,7 +102,7 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
 class CollectionScheduleTests(unittest.TestCase):
     def test_closed_retries_reset_and_respect_session_boundaries(self):
         schedule = _CollectionSchedule("N225", 60)
-        with patch("ashboard.service.market_schedule", return_value=(False, 600)):
+        with patch("ashboard.scheduler.market_schedule", return_value=(False, 600)):
             self.assertEqual(
                 [schedule.delay(1, 601, True) for _ in range(4)], [59, 59, 59, 600]
             )
@@ -109,5 +110,5 @@ class CollectionScheduleTests(unittest.TestCase):
             self.assertEqual(schedule.delay(1, 601, True), 59)
             self.assertEqual(schedule.delay(2, 1, True), 0)
             self.assertEqual(_CollectionSchedule("KS11", 60).delay(1, 601, True), 600)
-        with patch("ashboard.service.market_schedule", return_value=(True, 3)):
+        with patch("ashboard.scheduler.market_schedule", return_value=(True, 3)):
             self.assertEqual(schedule.delay(1, 4, True), 3)

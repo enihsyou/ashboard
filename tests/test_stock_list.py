@@ -34,7 +34,7 @@ class StockListTests(unittest.TestCase):
             patch.object(dashboard, "stock_list", None),
             patch.object(dashboard, "stock_list_date", None),
             patch.object(
-                dashboard.source, "read_stock_list", return_value=rows
+                dashboard.source.queries, "read_stock_list", return_value=rows
             ) as read,
         ):
             self.assertEqual(asyncio.run(dashboard.stocks()), rows)
@@ -49,7 +49,8 @@ class StockListTests(unittest.TestCase):
         client = StockClient()
         self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
         self.assertEqual(
-            source.read_stock_list(), [{"symbol": "sz000001", "name": "平安银行"}]
+            source.queries.read_stock_list(),
+            [{"symbol": "sz000001", "name": "平安银行"}],
         )
         self.assertTrue(client.closed)
 
@@ -61,7 +62,7 @@ class StockListTests(unittest.TestCase):
         self.addCleanup(setattr, dashboard, "stock_list_date", saved_date)
         rows = [{"symbol": "sh600000", "name": "浦发银行"}]
         with patch.object(
-            dashboard.source, "read_stock_list", side_effect=[None, [], rows]
+            dashboard.source.queries, "read_stock_list", side_effect=[None, [], rows]
         ) as read:
             for _ in range(2):
                 with self.assertRaises(HTTPException) as error:

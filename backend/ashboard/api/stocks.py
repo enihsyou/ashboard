@@ -32,7 +32,7 @@ async def stock_catalog() -> list[dict[str, str]]:
     async with stock_list_lock:
         today = datetime.now(SHANGHAI).date()
         if stock_list is None or stock_list_date != today:
-            rows = await asyncio.to_thread(source.read_stock_list)
+            rows = await asyncio.to_thread(source.queries.read_stock_list)
             if not rows:
                 raise HTTPException(status_code=503)
             stock_list, stock_list_date = rows, today
@@ -64,7 +64,7 @@ def require_symbol(symbol: str) -> None:
 async def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
     if symbol not in DOMESTIC_INDEXES:
         require_symbol(symbol)
-    rows = available(await source.stocks.get(symbol).candles())
+    rows = available(await source.queries.stocks.get(symbol).candles())
     if not rows:
         raise HTTPException(status_code=404)
     response.headers["Cache-Control"] = "no-store"
@@ -82,7 +82,7 @@ StockSymbols = Annotated[
 
 @router.get("/stock-quotes")
 def stock_snapshots(symbols: StockSymbols) -> list[Quote]:
-    return source.read_stock_quotes(list(dict.fromkeys(symbols.split(","))))
+    return source.queries.read_stock_quotes(list(dict.fromkeys(symbols.split(","))))
 
 
 @router.get("/stock-quotes/events", response_class=EventSourceResponse)
@@ -99,7 +99,7 @@ async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent,
         ):
             try:
                 async with aclosing(
-                    source.stream_stock_quotes(codes, loop.time() + boundary)
+                    source.queries.stream_stock_quotes(codes, loop.time() + boundary)
                 ) as updates:
                     async for quotes in updates:
                         if quotes:
@@ -119,7 +119,7 @@ async def stock_chart(
 ) -> PriceIntraday:
     require_symbol(symbol)
     require_session(trade_date)
-    points = available(await source.stocks.get(symbol).minutes(trade_date))
+    points = available(await source.queries.stocks.get(symbol).minutes(trade_date))
     response.headers["Cache-Control"] = "no-store"
     quote = market.snapshot.stock_quotes.get(symbol)
     return PriceIntraday(

@@ -3,7 +3,7 @@ from unittest.mock import Mock, patch
 
 from pydantic import MISSING
 
-from ashboard.service import _CollectionSchedule
+from ashboard.scheduler import _CollectionSchedule
 from ashboard.sources.eltdx import EltdxSource
 
 
@@ -27,7 +27,7 @@ class HongKongRetryTests(unittest.TestCase):
         self.assertEqual(update.hong_kong.symbol, "HZ5017")
         client.close.assert_called_once()
         schedule = _CollectionSchedule("Hong Kong", collector.interval)
-        with patch("ashboard.service.market_schedule", return_value=(False, 3600)):
+        with patch("ashboard.scheduler.market_schedule", return_value=(False, 3600)):
             self.assertEqual(
                 [schedule.delay(3, 3603, update._read_failed) for _ in range(4)],
                 [27, 27, 27, 3600],
