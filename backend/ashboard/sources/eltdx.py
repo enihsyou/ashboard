@@ -109,7 +109,7 @@ class EltdxSource:
             if market_schedule(name, now)[0] and session != now.date():
                 return None
             if session is not None:
-                update.trade_date = session.isoformat()
+                update.trade_date = session
             return update
 
         return {

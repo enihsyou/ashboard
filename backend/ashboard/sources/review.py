@@ -227,8 +227,8 @@ def review(day: date, turnovers: TurnoverCache) -> MarketSnapshot | None:
     snapshot = MarketSnapshot(
         source="eltdx",
         generated_at=now,
-        trade_date=day.isoformat(),
-        previous_trade_date=previous.isoformat() if previous else None,
+        trade_date=day,
+        previous_trade_date=previous,
         phase="closed",
         indexes=quotes,
         breadth=Breadth(

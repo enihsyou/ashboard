@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from threading import Event
 from unittest.mock import Mock, patch
 
@@ -29,7 +29,7 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
             clock.now.return_value = NOW
             await service._publish(
                 MarketUpdate(
-                    trade_date="2026-12-17",
+                    trade_date=date(2026, 12, 17),
                     breadth_points=[point("10:15"), point("10:16")],
                 )
             )
@@ -60,11 +60,11 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertIs(service._limit_task, task)
             fetch.assert_called_once()
-            await service._publish(MarketUpdate(trade_date="2026-12-18"))
+            await service._publish(MarketUpdate(trade_date=date(2026, 12, 18)))
             self.assertEqual(service._limits.values, {})
 
     def test_lunch_and_missing_minutes(self):
-        history = LimitHistory("2026-12-17", [])
+        history = LimitHistory(date(2026, 12, 17), [])
         counts = MarketUpdate(breadth_counts=BreadthCounts(limit_up=9, limit_down=1))
         history.apply(counts, [], NOW.replace(hour=11, minute=29))
         history.apply(counts, [], NOW.replace(hour=12))

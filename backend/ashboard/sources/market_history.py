@@ -38,7 +38,7 @@ class MarketHistory:
             session == day
             and MAINLAND.auction.start <= now.time() < MAINLAND.auction.end
         ):
-            return MarketUpdate(trade_date=day.isoformat(), phase="preopen")
+            return MarketUpdate(trade_date=day, phase="preopen")
         bars = request(
             "market minute bars",
             lambda: minute_bars.read(client, count=241),
@@ -48,8 +48,8 @@ class MarketHistory:
         latest = bars[-1].time.date() if bars else None
         if session is not None and (latest is None or latest < session):
             return MarketUpdate(
-                trade_date=session.isoformat(),
-                previous_trade_date=prior.isoformat() if prior else None,
+                trade_date=session,
+                previous_trade_date=prior,
                 phase=trading_phase(now, self.last_minute),
             )
         if not bars:
@@ -77,8 +77,8 @@ class MarketHistory:
         counts = [] if first and not (bar.up_count or bar.down_count) else today
         self.last_minute = stamp if amounts else None
         update = MarketUpdate(
-            trade_date=stamp.date().isoformat(),
-            previous_trade_date=previous_date.isoformat() if previous_date else None,
+            trade_date=stamp.date(),
+            previous_trade_date=previous_date,
             phase=trading_phase(now, self.last_minute),
         )
         if counts:

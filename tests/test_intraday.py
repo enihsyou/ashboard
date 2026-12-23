@@ -1,7 +1,7 @@
 import asyncio
 import json
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 from unittest.mock import patch
 
 from fastapi import HTTPException, Response
@@ -49,7 +49,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         self.data = MarketSnapshot(
             source="test",
             generated_at=now,
-            trade_date=self.day.isoformat(),
+            trade_date=self.day,
             indexes=[
                 self.quote,
                 Quote(
@@ -66,6 +66,16 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
             ),
         )
         self.enterContext(patch.object(api.market, "snapshot", self.data))
+
+    def test_dates_stay_typed_until_json_serialization(self):
+        update = MarketUpdate(trade_date=self.day, previous_trade_date=None)
+        self.data.anomalies.trade_date = self.day
+        for model in (self.data, self.data.anomalies, update):
+            self.assertIsInstance(model.model_dump()["trade_date"], date)
+            raw = model.model_dump_json()
+            self.assertEqual(json.loads(raw)["trade_date"], self.day.isoformat())
+            self.assertEqual(type(model).model_validate_json(raw).trade_date, self.day)
+        self.assertIsNone(json.loads(update.model_dump_json())["previous_trade_date"])
 
     async def test_snapshot_and_stream_leave_series_to_dated_endpoint(self):
         summary = intraday.summary(self.data)
@@ -92,7 +102,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
             TurnoverPoint(time="09:32", total=120, minute=20),
         ]
         self.data.turnover = Turnover(feed=Feed(status="live"), points=points)
-        self.data.previous_trade_date = "2026-12-10"
+        self.data.previous_trade_date = date(2026, 12, 10)
         stream = events()
         self.addAsyncCleanup(stream.aclose)
         self.assertEqual((await anext(stream)).event, "clock")
@@ -174,7 +184,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         with patch.object(intraday, "_cursor_key", b"restarted"):
             self.assertIsNone((await read(chart.cursor)).replace_from)
         self.day = self.day.replace(day=10)
-        self.data.trade_date = self.day.isoformat()
+        self.data.trade_date = self.day
         self.assertIsNone((await read(chart.cursor)).replace_from)
 
     def test_same_minute_correction_notifies_only_changed_charts(self):

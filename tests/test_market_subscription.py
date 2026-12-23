@@ -1,7 +1,7 @@
 import asyncio
 import json
 import unittest
-from datetime import datetime
+from datetime import date, datetime
 from threading import Event
 from unittest.mock import patch
 
@@ -34,7 +34,7 @@ class SampleSource:
         self.loop.call_soon_threadsafe(self.started.put_nowait, None)
         if not self.release.wait(3):
             raise TimeoutError("test did not release collector")
-        return MarketUpdate(trade_date="2026-12-11")
+        return MarketUpdate(trade_date=date(2026, 12, 11))
 
 
 class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
@@ -109,7 +109,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(catch_up["breadth_counts"]["up"], 12)
 
     async def test_stream_replaces_snapshot_when_trading_date_changes(self):
-        await self.market._publish(MarketUpdate(trade_date="2026-12-11"))
+        await self.market._publish(MarketUpdate(trade_date=date(2026, 12, 11)))
         stream = events()
         self.addAsyncCleanup(stream.aclose)
         with patch("ashboard.app.time_ns", return_value=1797210840123000000):
@@ -119,7 +119,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await anext(stream)).event, "snapshot")
         await self.market._publish(MarketUpdate(phase="closed"))
         self.assertEqual((await anext(stream)).event, "update")
-        await self.market._publish(MarketUpdate(trade_date="2026-12-14"))
+        await self.market._publish(MarketUpdate(trade_date=date(2026, 12, 14)))
         reset = await anext(stream)
         self.assertEqual(reset.event, "snapshot")
         self.assertEqual(reset.raw_data, self.market.snapshot.model_dump_json())
@@ -141,7 +141,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             await asyncio.wait_for(asyncio.shield(self.market._worker), 1)
             await self.request("/api/snapshot", receive, send)
             self.assertEqual(messages[0]["status"], 404)
-            self.assertEqual(self.market.snapshot.trade_date, "2026-12-11")
+            self.assertEqual(self.market.snapshot.trade_date, date(2026, 12, 11))
             self.assertTrue(self.source.started.empty())
 
     async def test_clients_share_collection_and_last_disconnect_pauses_it(self):

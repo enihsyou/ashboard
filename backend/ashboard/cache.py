@@ -118,7 +118,7 @@ class SnapshotCache:
             snapshot = MarketSnapshot.model_validate_json(path.read_bytes())
         except (OSError, ValueError):
             return None
-        if snapshot.source == source and snapshot.trade_date == day.isoformat():
+        if snapshot.source == source and snapshot.trade_date == day:
             Minutes.read(path.with_suffix(".jsonl")).restore(snapshot)
             if self.history_dir:
                 Minutes.read(self.history_dir / f"{day}.jsonl").restore(snapshot)
@@ -151,11 +151,11 @@ class SnapshotCache:
     def store(self, snapshot: MarketSnapshot) -> None:
         if snapshot.trade_date is None:
             return
-        trade_date = date.fromisoformat(snapshot.trade_date)
+        trade_date = snapshot.trade_date
         today = datetime.now(SHANGHAI).date()
         if trade_date > today or today - trade_date > timedelta(days=7):
             return
-        path = self.directory / f"ashboard-{trade_date.isoformat()}.json"
+        path = self.directory / f"ashboard-{trade_date}.json"
         if self.history_dir:
             journal = path.with_suffix(".jsonl")
             if self.minutes is None or self.minutes.path != journal:

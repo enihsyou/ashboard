@@ -90,7 +90,7 @@ async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent,
         if (
             active
             and market.snapshot.phase == "open"
-            and market.snapshot.trade_date == now.date().isoformat()
+            and market.snapshot.trade_date == now.date()
         ):
             try:
                 async with aclosing(

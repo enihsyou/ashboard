@@ -84,7 +84,7 @@ def etf_intraday(
 ) -> dict[str, EtfDay]:
     codes = symbols.split(",")
     previous = dict(zip(codes, cursors.split(","), strict=False))
-    historical = market.snapshot.trade_date != trade_date.isoformat()
+    historical = market.snapshot.trade_date != trade_date
     with upstream():
         days = etf_days(trade_date, codes, historical)
     if historical:
@@ -118,7 +118,7 @@ async def market_chart(
 ) -> PriceIntraday | BreadthIntraday:
     data = market.snapshot
     # A closed-day review can have a more complete leading line than the live snapshot.
-    if review or data.trade_date != trade_date.isoformat():
+    if review or data.trade_date != trade_date:
         data = await review_day(trade_date, source.turnovers)
     if symbol == "breadth":
         return BreadthIntraday(trade_date=trade_date, points=data.breadth.points)
@@ -148,7 +148,7 @@ async def anomaly_history(
         raise HTTPException(status_code=422)
     async with anomaly_history_lock:
         require_session(trade_date)
-        if market.snapshot.anomalies.trade_date != trade_date.isoformat():
+        if market.snapshot.anomalies.trade_date != trade_date:
             raise HTTPException(status_code=404)
         page = await asyncio.to_thread(source.read_anomaly_history, trade_date, offsets)
     return available(page)
@@ -163,13 +163,12 @@ async def turnover(
 ) -> TurnoverIntraday:
     response.headers["Cache-Control"] = "no-store"
     snapshot = market.snapshot
-    day = trade_date.isoformat()
-    if not review and day == snapshot.trade_date:
+    if not review and trade_date == snapshot.trade_date:
         observed = snapshot.turnover.feed.as_of
         if observed and observed.date() != trade_date:
             raise HTTPException(status_code=404)
         points = snapshot.turnover.points
-    elif not review and day == snapshot.previous_trade_date:
+    elif not review and trade_date == snapshot.previous_trade_date:
         async with turnover_lock:
             points = available(
                 await asyncio.to_thread(source.read_turnover, trade_date)
