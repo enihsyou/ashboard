@@ -1,7 +1,8 @@
 import type { SecurityRef } from './contract'
 import { SecurityPicker } from './SecurityPicker'
 import { useSecuritySearch } from './use-security-search'
-import { useMemo, useRef, useState, type Ref } from 'react'
+import { use, useMemo, useRef, useState, type Ref } from 'react'
+import { DashboardCapabilities } from './dashboard-view'
 import { volumeReferenceDays, windowMinutes } from './alert-constants'
 import { isRule, ruleSpecs, type EtfRule, type Rule } from './alert-book'
 import { addPresets, analyzeEtf, etfRule, type EtfAnalysis, type EtfData } from './etf'
@@ -114,7 +115,8 @@ function EtfForm({ ref, date, analysis, saved, rule, onSave }: Pick<Props, 'date
   const valid = isRule(draft)
   const { symbol } = rule.target
   const current = analysis.bySymbol.get(symbol)
-  const { data: preview } = useJson<EtfData>(date && !current ? seriesUrl(date, [symbol]) : undefined)
+  const { historicalEmptyState: review } = use(DashboardCapabilities)
+  const { data: preview } = useJson<EtfData>(date && !current ? seriesUrl(date, [symbol], [], review) : undefined)
   const day = current?.data ?? preview?.[symbol]
   const plot = useMemo(() => {
     if (!valid || !day) return

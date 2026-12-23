@@ -58,6 +58,12 @@
   cursor: text;
 }
 
+@media (any-pointer: coarse) {
+  .config-text {
+    font-size: var(--font-input);
+  }
+}
+
 @media (max-width: 500px) {
   .alert-dialog:has(.config-modules) header { gap: var(--space-hair); padding-inline: var(--space-inset); }
   .alert-dialog header:has(.config-modes) { flex-wrap: wrap; }

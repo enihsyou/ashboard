@@ -9,7 +9,7 @@
   cursor: text;
 }
 
-.security-picker[data-selected=true] input:not(:focus)::placeholder {
+.security-picker[data-selected=true] input:is(:not(:focus), [aria-expanded='false'])::placeholder {
   color: var(--ink);
   opacity: 1;
   font-weight: 600;

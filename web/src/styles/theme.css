@@ -141,6 +141,11 @@ button, select {
   :where(button:enabled, a[href], summary, [role='button'], label:has(input[type='radio'], select)):active {
     opacity: .7;
   }
+
+  input:not([type='checkbox'], [type='radio'], [type='range']),
+  textarea {
+    font-size: var(--font-input);
+  }
 }
 
 :focus-visible {

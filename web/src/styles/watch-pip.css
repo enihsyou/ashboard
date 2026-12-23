@@ -14,8 +14,8 @@
   display: grid;
   place-items: center;
   position: relative;
-  width: 40px;
-  height: 40px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 7px;
@@ -34,7 +34,6 @@
   stroke-linejoin: round;
 }
 
-.clock-voice .pip-icon { width: 28px; height: 28px; }
 .clock-voice .pip-help { margin-left: -8px; margin-right: auto; }
 .pip-instructions { color: var(--muted); line-height: var(--line-help); }
 .pip-instructions p { margin: var(--space-md) 0; }
@@ -43,8 +42,10 @@
   color: var(--ink);
   line-height: var(--line-body);
 }
-.pip-notice[data-flash='true'] { color: var(--up); }
-.pip-notice[data-flash='true'] { animation: pip-notice-flash var(--motion-notice) ease-out forwards; }
+.pip-notice[data-flash='true'] {
+  color: var(--up);
+  animation: pip-notice-flash var(--motion-notice) ease-out forwards;
+}
 @keyframes pip-notice-flash {
   0%, 45% { color: var(--up); }
   100% { color: var(--ink); }

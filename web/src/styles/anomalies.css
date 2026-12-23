@@ -195,7 +195,7 @@
 }
 .watchlist-selected .stock-watch { --arrow: 10px; }
 .watchlist-selected .confirm-bubble { max-width: min(240px, 75vw - 36px); }
-.watchlist-selected li > button:not(.stock-name), .watchlist-selected .stock-watch > button {
+:where(.watchlist-selected li > button:not(.stock-name), .watchlist-selected .stock-watch > button) {
   display: grid;
   place-items: center;
   padding: var(--space-hair);
@@ -211,8 +211,21 @@
 .watch-code { display: inline-flex; align-items: center; gap: var(--space-xs); flex: none; color: var(--muted); font-size: var(--font-caption); }
 .watch-code svg { color: var(--accent); }
 .watchlist-selected { margin-top: var(--space-sm); }
-.watchlist-selected li > button[data-custom='true'],
-.watchlist-selected button:hover { color: var(--accent); }
+.watchlist-selected li > button[data-custom='true'] { color: var(--accent); }
+@media (hover: hover) {
+  .watchlist-selected button:hover { color: var(--accent); }
+}
+@media (any-pointer: coarse) {
+  .anomaly-pause,
+  .watchlist-toggle {
+    width: 32px;
+    height: 28px;
+  }
+  :where(.watchlist-selected li > button:not(.stock-name), .watchlist-selected .stock-watch > button) {
+    min-width: 32px;
+    min-height: 32px;
+  }
+}
 .dashboard-frame .watched-name, .anomaly-list li .stock-name.watched-name { color: var(--accent); font-weight: 650; }
 .anomaly-list .watched-anomaly {
   border-radius: var(--radius-small);
@@ -230,6 +243,11 @@
 
 .anomaly-list.sample-list { flex: none; color: var(--accent); }
 
+.anomaly-filter-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
 .anomaly-filter {
   display: flex;
   align-items: center;

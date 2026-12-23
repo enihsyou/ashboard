@@ -41,7 +41,7 @@
   inset: 0 0 -27px;
   display: flex;
   overflow: hidden;
-  touch-action: none;
+  touch-action: pan-y pinch-zoom;
   user-select: none;
 }
 

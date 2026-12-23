@@ -99,6 +99,13 @@ select:focus-visible,
   select option::checkmark { order: 1; margin-left: auto; }
 }
 
+@media (any-pointer: coarse) {
+  .developer-fields input,
+  .security-picker input {
+    font-size: var(--font-input);
+  }
+}
+
 @media (forced-colors: active) {
   select { appearance: auto; background-image: none; }
   select::picker(select) { appearance: auto; }

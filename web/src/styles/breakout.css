@@ -36,9 +36,11 @@
   .alert-dialog .breakout-options button:hover { box-shadow: inset 0 0 0 1px currentColor; }
 }
 .alert-plot-results.breakout-notice {
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   grid-template-rows: minmax(2em, auto);
   column-gap: var(--space-sm);
+}
+.alert-plot-results.breakout-notice > strong {
   white-space: nowrap;
 }
 .breakout-options.breakout-flip { grid-template-columns: 1fr; }
@@ -49,7 +51,15 @@
   .breakout-options { gap: var(--space-xs); grid-template-columns: 30px repeat(4, minmax(0, 1fr)); }
   .alert-dialog .breakout-options button { flex-direction: column; gap: var(--space-tight); font-size: var(--font-caption); padding: var(--space-xs) 0; }
   .alert-dialog .breakout-flip button { flex-direction: row; gap: var(--space-sm); padding: 0 var(--space-lg); }
-  .alert-plot-results.breakout-notice { column-gap: var(--space-xs); }
+  .alert-plot-results.breakout-notice {
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: var(--space-hair);
+    column-gap: var(--space-xs);
+  }
+  .alert-plot-results.breakout-notice > :last-child {
+    grid-column: 1 / -1;
+    justify-self: end;
+  }
   .breakout-intraday { grid-template-columns: 1fr 1fr; }
   .breakout-intraday .breakout-options:last-child { grid-column: 1 / -1; }
 }
