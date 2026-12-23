@@ -3,7 +3,8 @@ import test from 'node:test'
 import { AlertBook } from '../src/alert-book.ts'
 import { indexTargets, marketTargets, breadthFlip } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
-import { AlertEngine, anomalyNotice, noticeText, previewBreakouts, previewRule } from '../src/alert-engine.ts'
+import { anomalyNotice, noticeText } from '../src/alert-notice.ts'
+import { AlertEngine, previewBreakouts, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行', kind: 'stock' }
@@ -14,8 +15,14 @@ const planFor = (rules, watch) => subscriptionPlan(new AlertBook(rules, watch))
 function createEngine() {
   const engine = new AlertEngine()
   return {
-    evaluate: (rules, watchlist, ...args) => engine.evaluate(new AlertBook(rules, watchlist), ...args),
-    drainIntraday: limit => engine.drainIntraday(limit),
+    evaluate(rules, watchlist, snapshot, quotes, history, hidden, daily, anomalies, alerts) {
+      const result = engine.evaluate(new AlertBook(rules, watchlist), snapshot, {
+        now: Date.parse(snapshot.generated_at), quotes, history, hidden, daily, alerts,
+      })
+      anomalies?.push(...result.anomalies)
+      for (const item of result.candidates) item.settle()
+      return [...result.immediate, ...result.candidates].sort((a, b) => a.at - b.at).map(item => item.notice)
+    },
   }
 }
 
@@ -353,7 +360,7 @@ test('an alert outside the visible page is delivered once without replaying the 
   const engine = createEngine()
   const evaluate = at => {
     const snap = snapshot(at, [event(at, { symbol: 'unwatched' })])
-    return engine.evaluate([], [stock], snap, [], undefined, [], undefined, undefined, Infinity, [event(at)])
+    return engine.evaluate([], [stock], snap, [], undefined, [], undefined, undefined, [event(at)])
   }
   assert.deepEqual(evaluate(0), [])
   assert.deepEqual(evaluate(1), [anomalyNotice(event(1))])
@@ -364,7 +371,7 @@ test('a visible and an overflow anomaly arriving before the same render each pro
   const engine = createEngine()
   engine.evaluate([], [stock], snapshot(0), [])
   const snap = snapshot(2, [event(2)])
-  const evaluate = () => engine.evaluate([], [stock], snap, [], undefined, [], undefined, undefined, Infinity, [event(1)])
+  const evaluate = () => engine.evaluate([], [stock], snap, [], undefined, [], undefined, undefined, [event(1)])
   assert.equal(evaluate().length, 2)
   assert.deepEqual(evaluate(), [])
 })
@@ -885,114 +892,27 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
   assert.deepEqual(evalMulti(120, 100.06).map(n => [n.speech, n.quiet]), [['平安银行，5日新高！', undefined]])
 })
 
-test('paced intraday breakouts release one at a time with fresh prices and staggered cooldowns', () => {
-  const engine = createEngine()
-  const stocks = [
-    { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
-    { symbol: 'sz300750', name: '宁德时代', kind: 'stock' },
-    { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
-  ]
-  const rules = stocks.map(item => ({ ...highRule, id: item.symbol, target: item }))
-  const history = new Map(stocks.map(s => [s.symbol, [{ time: '10:00', price: 100 }]]))
-  const quote = (item, at, price) => ({
-    ...item, price, feed: { state: 'live', as_of: iso(at) },
+test('detection emits unsettled candidates and uses an explicit clock independently of snapshot age', () => {
+  const engine = new AlertEngine()
+  const book = new AlertBook([highRule], [])
+  const staleSnapshot = snapshot(-600)
+  const history = new Map([[stock.symbol, [{ time: '10:00', price: 100 }]]])
+  const detect = (at, price) => engine.evaluate(book, staleSnapshot, {
+    now: Date.parse(iso(at)), history,
+    quotes: [{ ...stock, price, feed: { state: 'live', as_of: iso(at) } }],
   })
-  // Seed baseline at t=0.
-  assert.deepEqual(engine.evaluate(rules, stocks, snapshot(0), stocks.map(s => quote(s, 0, 100)),
-    history, [], undefined, undefined, 1), [])
-  // All three break out at t=120: only the first releases when limit is 1.
-  const first = engine.evaluate(rules, stocks, snapshot(120), stocks.map(s => quote(s, 120, 101)),
-    history, [], undefined, undefined, 1)
-  assert.deepEqual(first.map(n => [n.name, n.event, n.speech]), [['平安银行', '日内新高，101', '平安银行，日内新高！']])
-  // While slot is busy (limit=0), 宁德时代 pulls back to 100.4 (新高未稳) and 贵州茅台 pushes to 102.
-  assert.deepEqual(engine.evaluate(rules, stocks, snapshot(122), [
-    quote(stocks[0], 120, 101), quote(stocks[1], 122, 100.4), quote(stocks[2], 122, 102),
-  ], history, [], undefined, undefined, 0), [])
-  // Draining settles 宁德时代 with its freshest retraced price, then 贵州茅台 with 102.
-  assert.deepEqual(engine.drainIntraday(1).map(n => [n.name, n.event, n.speech]), [
-    ['宁德时代', '新高未稳，101，现价 100.4', '宁德时代，新高未稳！'],
-  ])
-  assert.deepEqual(engine.drainIntraday(1).map(n => [n.name, n.event, n.speech]), [
-    ['贵州茅台', '日内新高，102', '贵州茅台，日内新高！'],
-  ])
-  assert.deepEqual(engine.drainIntraday(1), [])
-  // Next window is staggered: 平安银行 anchored at 120 expires at 240, while 宁德时代 anchored at 122 waits until 242.
-  assert.deepEqual(engine.evaluate(rules, stocks, snapshot(240), [
-    quote(stocks[0], 240, 102), quote(stocks[1], 240, 102), quote(stocks[2], 240, 103),
-  ], history, [], undefined, undefined, 1).map(n => n.name), ['平安银行'])
-  assert.deepEqual(engine.drainIntraday(1), [])
-  assert.deepEqual(engine.evaluate(rules, stocks, snapshot(242), [
-    quote(stocks[0], 240, 102), quote(stocks[1], 242, 102), quote(stocks[2], 242, 103),
-  ], history, [], undefined, undefined, 1).map(n => n.name), ['宁德时代'])
-})
-
-test('higher-priority anomalies and macro breakouts go ahead of waiting stocks, and five or more same-label stocks merge', () => {
-  const engine = createEngine()
-  const stocks = [
-    { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
-    { symbol: 'sz000002', name: '万科A', kind: 'stock' },
-    { symbol: 'sz300750', name: '宁德时代', kind: 'stock' },
-    { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
-    { symbol: 'sh601318', name: '中国平安', kind: 'stock' },
-  ]
-  const rules = [
-    ...stocks.map(item => ({ ...highRule, id: item.symbol, target: item })),
-    { ...highRule, id: 'idx', target: targets.get('sh000001') },
-  ]
-  const history = new Map(stocks.map(s => [s.symbol, [{ time: '10:00', price: 100 }]]))
-  const quote = (item, at, price) => ({
-    ...item, price, feed: { state: 'live', as_of: iso(at) },
-  })
-  const snap = (at, indexPrice, anomalies) => ({
-    ...snapshot(at, anomalies),
-    quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: indexPrice, points: [{ time: '10:00', price: 3000 }], feed: { state: 'live' } } },
-  })
-  // Seed baseline.
-  assert.deepEqual(engine.evaluate(rules, stocks, snap(0, 3000, []), stocks.map(s => quote(s, 0, 100)),
-    history, [], undefined, undefined, 1), [])
-  // All 5 stocks (宁德时代 leads with +3%) + 上证指数 + a live anomaly arrive at t=120.
-  const anomaly = { id: 'a1', symbol: 'sz000001', name: '平安银行', time: '10:02:00', kind: 'stock', direction: 'up', label: '快速拉升', value: null }
-  const first = engine.evaluate(rules, stocks, snap(120, 3010, [anomaly]), [
-    quote(stocks[0], 120, 101), quote(stocks[1], 120, 101), quote(stocks[2], 120, 103),
-    quote(stocks[3], 120, 102), quote(stocks[4], 120, 101),
-  ], history, [], undefined, undefined, 1)
-  // Anomaly goes first; intraday breakouts wait for the next prefetch slot.
-  assert.deepEqual(first.map(n => n.speech), ['平安银行，快速拉升！'])
-  // First drain releases macro index ahead of stocks and never merges it with stocks.
-  assert.deepEqual(engine.drainIntraday(1).map(n => [n.name, n.speech, n.quiet]), [
-    ['上证指数', '上证指数，日内新高！', undefined],
-  ])
-  // Next drain merges the 5 waiting stocks into one summary led by 宁德时代 (largest move), placed last.
-  const merged = engine.drainIntraday(1)
-  assert.equal(merged.length, 5)
-  assert.deepEqual(merged.slice(0, 4).map(n => n.quiet), ['合并播报', '合并播报', '合并播报', '合并播报'])
-  assert.deepEqual([merged[4].name, merged[4].speech, merged[4].quiet], ['宁德时代', '宁德时代等5只日内新高！', undefined])
-  assert.match(merged[4].speechKey ?? '', /^merged:日内新高:\d+$/)
-  assert.notEqual(merged[4].speechKey, merged[4].security?.symbol)
-  assert.ok(merged.slice(0, 4).every(n => n.speechKey === undefined))
-  assert.deepEqual(engine.drainIntraday(1), [])
-
-  // Long lead names fall back within the 20-character speech limit; voice-off drain flushes individually.
-  const longEngine = createEngine()
-  const longStocks = Array.from({ length: 5 }, (_, i) => ({
-    symbol: `sh51030${i}`, kind: 'etf', name: i === 0 ? '沪深300增强策略ETF龙头' : `宽基ETF${i}`,
-  }))
-  const etfHistory = new Map(longStocks.map(s => [s.symbol, [{ time: '10:00', price: 1 }]]))
-  const longRules = longStocks.map(item => ({ ...highRule, id: item.symbol, target: item }))
-  longEngine.evaluate(longRules, [], snapshot(0), longStocks.map(s => quote(s, 0, 1)), etfHistory, [], undefined, undefined, 0)
-  longEngine.evaluate(longRules, [], snapshot(120), longStocks.map((s, i) => quote(s, 120, i === 0 ? 1.05 : 1.01)),
-    etfHistory, [], undefined, undefined, 0)
-  const fallback = longEngine.drainIntraday(1)
-  assert.equal(fallback.at(-1).speech, '5只标的日内新高！')
-  assert.ok([...fallback.at(-1).speech].length <= 20)
-
-  // Unbounded drain (voice turned off) flushes all waiting stocks individually without merging.
-  const mutedEngine = createEngine()
-  mutedEngine.evaluate(longRules, [], snapshot(0), longStocks.map(s => quote(s, 0, 1)), etfHistory, [], undefined, undefined, 0)
-  mutedEngine.evaluate(longRules, [], snapshot(120), longStocks.map(s => quote(s, 120, 1.01)), etfHistory, [], undefined, undefined, 0)
-  const flushed = mutedEngine.drainIntraday(Infinity)
-  assert.equal(flushed.length, 5)
-  assert.ok(flushed.every(n => !n.quiet))
+  assert.deepEqual(detect(0, 100), { immediate: [], candidates: [], anomalies: [] })
+  const first = detect(120, 101)
+  assert.equal(first.immediate.length, 0)
+  assert.equal(first.candidates[0].label, '日内新高')
+  assert.equal(first.anomalies[0].label, '当日新高')
+  const revised = detect(122, 100.4).candidates[0]
+  assert.equal(revised.notice.event, '新高未稳，101，现价 100.4')
+  assert.equal(revised.dueAt, first.candidates[0].dueAt)
+  first.candidates[0].settle()
+  revised.settle()
+  assert.equal(detect(240, 102).candidates.length, 0)
+  assert.equal(detect(242, 102).candidates.length, 1)
 })
 
 test('flip alerts trigger immediately across zero without open silence, ignore flat ticks, debounce bounces and survive lunch', () => {

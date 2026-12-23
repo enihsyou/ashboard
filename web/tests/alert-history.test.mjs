@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { anomalyNotice, noticeText } from '../src/alert-engine.ts'
+import { anomalyNotice, noticeText } from '../src/alert-notice.ts'
 import { addWatchStock } from '../src/stock-catalog.ts'
 import { etfNotice, etfRule } from '../src/etf.ts'
 import { serializeConfig, parseConfig } from '../src/config-transfer.ts'
