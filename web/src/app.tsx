@@ -119,7 +119,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   useEffect(() => {
     selectCharts.current?.(suspended ? alerts.plan.charts : undefined)
   }, [selectCharts, suspended, alerts.plan])
-  const view = useDashboardView(stream, review, alerts.rules, alerts.etfs)
+  const view = useDashboardView(stream, review, alerts.etfs)
   const { snapshot, simulation, replay, etfs, frame, seek } = view
   const anomalyRules = alerts.plan.book.anomalies
   const [transferring, setTransferring] = useState(false)
@@ -273,7 +273,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         </div>}
         <DisplayOnly suspended={suspended}>
           {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
-          {scope && <AlertDialog etfs={alerts.etfs.data} hidden={hidden} snapshot={simulation ? live : snapshot}
+          {scope && <AlertDialog etfs={alerts.etfs} hidden={hidden} snapshot={simulation ? live : snapshot}
             initialSymbol={scope} rules={alerts.rules} book={alerts.plan.book} history={alerts.alertHistory}
             onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
         </DisplayOnly>

@@ -1,8 +1,7 @@
 import type { MarketView } from './market-sync'
 import type { Quote, PricePoint } from './contract'
 import { mainlandHours, minuteOfDay, beijingTime, morningClose, afternoonClose } from './charts/geometry.ts'
-import { etfNotice, etfTime, overlay, type EtfData, type EtfOverlay } from './etf.ts'
-import type { Rule } from './alert-book'
+import { etfNotice, type EtfOverlay } from './etf.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 
 function* replayMinutes(source: MarketView) {
@@ -58,13 +57,6 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
       [symbol, { ...quoteAt(quote), amount: null, turnover_pct: null }])),
     anomalies: { ...anomalies, history_cursor: null, items: anomalies.items.filter(item => item.time <= time + ':00') },
   }
-}
-
-export function replayEtfs(data: EtfData, rules: Rule[], time: string) {
-  // Truncate the source too so the detail chart cannot show bars beyond the replay cursor.
-  const days = Object.fromEntries(Object.entries(data).map(([symbol, day]) =>
-    [symbol, { ...day, points: day.points.filter(point => etfTime(point.index) <= time) }]))
-  return overlay(rules.filter(rule => rule.kind === 'etf'), days)
 }
 
 export function replayNotices(etfs: EtfOverlay, time: string) {

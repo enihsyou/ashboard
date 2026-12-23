@@ -11,7 +11,6 @@ import { preferences } from './preferences'
 import { formatMarketTime } from './presentation'
 import type { WatchStock } from './stock-catalog'
 import { subscriptionPlan } from './subscription-plan'
-import { useEtfs } from './use-etfs'
 import { useMarketAlerts } from './use-market-alerts'
 
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'> & { changePct?: number | null }
@@ -43,8 +42,7 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     return () => document.removeEventListener('click', unlock, true)
   }, [scheduler, voice])
 
-  const etfs = useEtfs(snapshot, connected, plan, notices => scheduler.publish(notices))
-  const intradayAnomalies = useMarketAlerts(snapshot, connected, plan, hidden, scheduler, alertListenerRef)
+  const { etfs, intradayAnomalies } = useMarketAlerts(snapshot, connected, plan, hidden, scheduler, alertListenerRef)
 
   function simulate(source: Simulation) {
     scheduler.unlock()

@@ -10,8 +10,9 @@ import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
 import {
   anomalyLifetime, breakoutMinutes, dayMs, epsilon, flipConfirmation, hundredMillion, intradayInterval,
   maxClockLead, minimumStep, minute, quietAfterOpen, retracement, shanghaiOffset,
-  thresholdCooldown, waiveMinimumAfter,
+  thresholdCooldown, volumeLifetime, waiveMinimumAfter,
 } from './alert-constants.ts'
+import { etfNotice, type EtfAnalysis } from './etf.ts'
 import { marketMeta } from './market-meta.ts'
 
 const onBreak = (clock: number) => clock > morningClose && clock < reopen
@@ -438,6 +439,26 @@ export class AlertEngine {
   private states = new Map<string, State>()
   private seen = new Set<string>()
   private previous?: MarketView['anomalies']
+  private volumeBars = new Map<string, number>()
+
+  evaluateEtfs(analysis: EtfAnalysis | undefined, date: string, now: number) {
+    const notices: Notice[] = []
+    const next = new Map<string, number>()
+    for (const { rule, data, windows, episodes } of analysis?.bySymbol.values() ?? []) {
+      if (!data.means.length) continue
+      const key = [date, rule.target.symbol, rule.minutes, rule.threshold, rule.multiplier].join('/')
+      const previous = this.volumeBars.get(key)
+      const latest = windows.at(-1)
+      next.set(key, Math.max(previous ?? -1, latest?.index ?? -1))
+      // Initial, revised and gap-filled snapshots only establish the baseline.
+      if (!latest || previous !== latest.index - 1 || episodes.at(-1)?.start !== latest) continue
+      const age = now - Date.parse(date + 'T' + latest.time + ':00+08:00')
+      if (age < 0 || age >= volumeLifetime) continue
+      notices.push({ ...etfNotice(rule, latest), episode: date + rule.target.symbol + latest.time })
+    }
+    this.volumeBars = next
+    return notices
+  }
 
   evaluate(book: AlertBook, snapshot: MarketView, inputs: Inputs): Detection {
     const { now, quotes = [], history, hidden = [], daily, alerts = [], rules = book.active } = inputs
