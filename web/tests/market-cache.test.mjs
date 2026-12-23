@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flushLifetime } from '../src/diagnostics.ts'
 import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market-cache.ts'
-import { readIntradayHistory, saveIntradayHistory } from '../src/intraday-history.ts'
+import { intradayHistory } from '../src/intraday-history.ts'
+import { DatedLog } from '../src/storage.ts'
 
 test.beforeEach((t) => {
   const entries = new Map()
@@ -17,59 +18,111 @@ test.beforeEach((t) => {
   t.mock.method(Date, 'now', () => Date.parse('2026-12-14T09:30:00+08:00'))
 })
 
-test('clearing market data removes both history formats and preserves preferences and statistics', () => {
-  const trade_date = '2026-12-14'
+const feed = { state: 'live', as_of: null, scope: null }
+const friday = {
+  source: 'test', generated_at: '2026-12-11T15:00:00+08:00', phase: 'closed',
+  trade_date: '2026-12-11', previous_trade_date: '2026-12-10',
+  quotes: {}, charts: {}, stocks: {}, index_funding: {}, breadth: { feed, up: 1800 }, funding: { feed },
+  anomalies: { feed, items: [] }, rankings: { feed, rising: [], falling: [] },
+}
+const point = { time: '09:31', total: 50, minute: 50, minute_change: null }
+
+test('clearing market data removes dated histories but leaves preferences and statistics intact', () => {
+  const tradeDate = friday.trade_date
   localStorage.setItem('ashboard:watchlist', '[]')
   localStorage.setItem('ashboard:theme', 'dark')
-  saveSnapshot({ trade_date, quotes: {}, charts: {}, stocks: {}, breadth: {}, funding: {}, anomalies: {} })
-  saveTurnover(trade_date, [{ total: 50 }])
-  const historyKeys = ['ashboard:alert-history:v1', 'ashboard:intraday-anomalies',
-    'ashboard:alert-history:v1:2026-12-14', 'ashboard:intraday-anomalies:2026-12-14']
+  saveSnapshot(friday)
+  saveTurnover(tradeDate, [point])
+  const historyKeys = ['ashboard:alert-history:2026-12-11', 'ashboard:intraday-anomalies:2026-12-14']
   for (const key of historyKeys) localStorage.setItem(key, '{}')
-  localStorage.setItem('ashboard:diagnostics:v1', '{}')
+  localStorage.setItem('ashboard:diagnostics', '{}')
   clearMarketCache()
   assert.equal(readSnapshot(), undefined)
-  assert.equal(readTurnover(trade_date), undefined)
+  assert.equal(readTurnover(tradeDate), undefined)
   assert.equal(localStorage.getItem('ashboard:watchlist'), '[]')
   assert.equal(localStorage.getItem('ashboard:theme'), 'dark')
   for (const key of historyKeys) assert.equal(localStorage.getItem(key), null)
-  assert.ok(localStorage.getItem('ashboard:diagnostics:v1'))
+  assert.ok(localStorage.getItem('ashboard:diagnostics'))
 })
 
-test('intraday history keeps separate dates, restores legacy rows, and has no row cap', () => {
+test('date buckets prune by trading date, including late backfills, without touching unrelated keys', () => {
+  const log = DatedLog({ prefix: 'test:history', maxDays: 2, validate: Array.isArray })
+  localStorage.setItem('test:history:metadata', 'untouched')
+  localStorage.setItem('test:history-other:2026-12-11', 'untouched')
+  assert.throws(() => log.write('2026-99-99', [1]), /日期无效/)
+  log.write('2026-12-11', [1])
+  log.write('2026-12-14', [2])
+  log.write('2026-12-15', [3])
+  log.write('2026-12-10', [0])
+  log.write('2026-12-14', [4])
+  assert.equal(log.read('2026-12-11'), undefined)
+  assert.equal(log.read('2026-12-10'), undefined)
+  assert.deepEqual(log.dates(), ['2026-12-15', '2026-12-14'])
+  assert.deepEqual(log.read('2026-12-14'), [4])
+  assert.deepEqual(log.read('2026-12-15'), [3])
+  log.clear()
+  assert.deepEqual(log.dates(), [])
+  assert.equal(localStorage.getItem('test:history:metadata'), 'untouched')
+  assert.equal(localStorage.getItem('test:history-other:2026-12-11'), 'untouched')
+})
+
+test('intraday history isolates invalid dates and stores more than 100 rows per day', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
   const older = '2026-12-11'
   const newer = '2026-12-14'
   const item = { id: 'intraday-high', symbol: 'sz000001', name: '平安银行', time: '10:00:06',
     kind: 'stock', label: '当日新高', direction: 'up', value: '12.34' }
-  localStorage.setItem('ashboard:intraday-anomalies', JSON.stringify({ date: older, items: [item, null] }))
-  assert.deepEqual(readIntradayHistory(older), [item])
-  assert.equal(readIntradayHistory(newer), undefined)
-  const items = Array.from({ length: 101 }, (_, i) => ({ ...item, id: `intraday-high-${i}` }))
-  saveIntradayHistory(newer, [...items, { id: 'unrelated' }])
-  assert.deepEqual(readIntradayHistory(newer), items)
-  assert.deepEqual(readIntradayHistory(older), [item])
+  intradayHistory.write(older, [item])
+  assert.deepEqual(intradayHistory.read(older), [item])
+  assert.equal(intradayHistory.read(newer), undefined)
+  const items = Array.from({ length: 101 }, (_, i) => ({ ...item, id: 'intraday-high-' + i }))
+  intradayHistory.write(newer, items)
+  assert.deepEqual(intradayHistory.read(newer), items)
+  intradayHistory.write(newer, [{ ...item, direction: 'down' }])
+  assert.equal(intradayHistory.read(newer), undefined)
   localStorage.setItem('ashboard:intraday-anomalies:' + newer, '{')
-  assert.equal(readIntradayHistory(newer), undefined)
-  assert.deepEqual(readIntradayHistory(older), [item])
+  assert.equal(intradayHistory.read(newer), undefined)
+  assert.deepEqual(intradayHistory.read(older), [item])
+  assert.equal(warn.mock.callCount(), 2)
 })
 
-test('browser cache keeps the current snapshot and its previous turnover, with a bounded lifetime', () => {
-  const friday = { trade_date: '2026-12-11', quotes: {}, charts: {}, stocks: {}, breadth: { up: 1800 }, funding: {}, anomalies: {} }
+test('snapshot and turnover keep one trading date each and expire after eight calendar days', () => {
   saveSnapshot(friday)
   saveSnapshot({ trade_date: null })
   assert.deepEqual(readSnapshot(), friday)
-  saveTurnover(friday.trade_date, [{ total: 50 }])
+  saveTurnover(friday.trade_date, [point])
   assert.equal(readTurnover(friday.trade_date).points[0].total, 50)
   assert.equal(readTurnover('2026-12-14'), undefined)
   saveSnapshot({ ...friday, trade_date: '2026-12-14' })
-  saveTurnover('2026-12-14', [{ total: 80 }])
-  assert.equal(JSON.parse(localStorage.getItem('ashboard:snapshot:v3')).trade_date, '2026-12-14')
+  saveTurnover('2026-12-14', [{ ...point, total: 80 }])
+  assert.equal(localStorage.getItem('ashboard:snapshot:2026-12-11'), null)
+  assert.equal(localStorage.getItem('ashboard:previousTurnover:2026-12-11'), null)
+  assert.equal(readSnapshot().trade_date, '2026-12-14')
   assert.equal(readTurnover('2026-12-14').points[0].total, 80)
   flushLifetime()
   Date.now.mock.mockImplementation(() => Date.parse('2026-12-22T00:00:00+08:00'))
   assert.equal(readSnapshot(), undefined)
   assert.equal(readTurnover('2026-12-14'), undefined)
-  assert.equal(localStorage.getItem('ashboard:snapshot:v3'), null)
-  assert.equal(localStorage.getItem('ashboard:turnover:v1'), null)
-  assert.ok(localStorage.getItem('ashboard:diagnostics:v1'))
+  assert.equal(localStorage.getItem('ashboard:snapshot:2026-12-14'), null)
+  assert.equal(localStorage.getItem('ashboard:previousTurnover:2026-12-14'), null)
+  assert.ok(localStorage.getItem('ashboard:diagnostics'))
+})
+
+test('malformed cache buckets cannot seed the dashboard', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  saveSnapshot({ ...friday, rankings: null })
+  saveTurnover(friday.trade_date, [{ ...point, total: 'invalid' }])
+  assert.equal(readSnapshot(), undefined)
+  assert.equal(readTurnover(friday.trade_date), undefined)
+  assert.equal(warn.mock.callCount(), 2)
+})
+
+test('missing storage does not interrupt market updates or cache clearing', t => {
+  t.mock.method(console, 'warn', () => {})
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked') } })
+  saveSnapshot(friday)
+  saveTurnover(friday.trade_date, [point])
+  assert.equal(readSnapshot(), undefined)
+  assert.equal(readTurnover(friday.trade_date), undefined)
+  clearMarketCache()
 })

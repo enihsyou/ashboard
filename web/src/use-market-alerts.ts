@@ -5,7 +5,7 @@ import { alertSubscriptions, needsDaily } from './alert-subscriptions'
 import type { MarketView } from './market-sync'
 import type { Anomaly, Quote, PricePoint } from './contract'
 import { measureWork } from './performance-sample'
-import { readIntradayHistory, saveIntradayHistory } from './intraday-history'
+import { intradayHistory } from './intraday-history'
 import { stockSeries, subscribeQuotes } from './stock-series'
 import type { WatchStock } from './stock-catalog'
 
@@ -18,7 +18,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   const ranges = useRef(new Map<string, DailyRanges | undefined>())
   const loaded = useRef(new Set<Rule>())
   const tradeDate = snapshot?.trade_date
-  const savedIntraday = useMemo(() => tradeDate ? readIntradayHistory(tradeDate) : undefined, [tradeDate])
+  const savedIntraday = useMemo(() => tradeDate ? intradayHistory.read(tradeDate) : undefined, [tradeDate])
   const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
   const day = connected && snapshot?.phase === 'open' ? tradeDate : undefined
   const { symbols } = plan
@@ -59,7 +59,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   }, [alertListenerRef])
 
   useEffect(() => {
-    if (intraday) saveIntradayHistory(intraday.date, intraday.items)
+    if (intraday) intradayHistory.write(intraday.date, intraday.items)
   }, [intraday])
 
   useEffect(() => {

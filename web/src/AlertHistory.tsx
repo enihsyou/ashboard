@@ -16,11 +16,11 @@ export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onCl
   const [visibleCount, setVisibleCount] = useState(pageSize)
   return <SettingsDialog title="报警历史" controls={null} onClose={onClose}>
     {entries.length ? <ol className="alert-history">
-      {entries.slice(0, visibleCount).map(({ id, at, name, stockSymbol, event, announced, status }) => <li key={id}>
+      {entries.slice(0, visibleCount).map(({ id, at, name, stockSymbol, kind, event, status }) => <li key={id}>
         <time dateTime={new Date(at).toISOString()}>{stamp.format(at)}</time>
-        {stockSymbol ? <StockName symbol={stockSymbol} name={name} /> : <strong className="stock-name-text">{name}</strong>}
-        <span>{event}<small data-status={status && speechErrors.has(status) ? 'error' : status && speechWarnings.has(status) ? 'warning' : status === '已播报' || (!status && announced) ? 'success' : undefined}>
-          {status === '同标的已排队' ? '跳过播报（同标的语音未播完）' : status ?? (announced ? '已播报' : '未记录结果')}
+        {stockSymbol ? <StockName symbol={stockSymbol} kind={kind} name={name} /> : <strong className="stock-name-text">{name}</strong>}
+        <span>{event}<small data-status={status && speechErrors.has(status) ? 'error' : status && speechWarnings.has(status) ? 'warning' : status === '已播报' ? 'success' : undefined}>
+          {status === '同标的已排队' ? '跳过播报（同标的语音未播完）' : status ?? '未记录结果'}
         </small></span>
       </li>)}
       {visibleCount < entries.length && <li><button type="button" onClick={() => setVisibleCount(count => count + pageSize)}>加载更多</button></li>}

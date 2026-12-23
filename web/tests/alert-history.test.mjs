@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { anomalyNotice, noticeText } from '../src/alert-engine.ts'
+import { serializeConfig, parseConfig } from '../src/config-transfer.ts'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alert-history.ts'
 
 const at = Date.parse('2026-12-14T10:00:00+08:00')
@@ -14,6 +15,7 @@ test.beforeEach(t => {
     key: index => [...storage.keys()][index] ?? null,
     getItem: key => storage.get(key),
     setItem: (key, value) => storage.set(key, value),
+    removeItem: key => storage.delete(key),
   } })
   t.after(() => { delete globalThis.localStorage })
 })
@@ -27,6 +29,15 @@ test('restores the latest visible toast text first with only stocks linked', () 
   assert.equal(rows[1].at, at)
   assert.equal('speech' in rows[1], false)
   assert.equal(anomalyNotice({ symbol: 'test', name: '自定义', label: '快涨' }).stockSymbol, undefined)
+})
+
+test('a saved ETF remains eligible for the watchlist when reopened from alert history', () => {
+  const fund = { ...stock, stockSymbol: 'sh510300', name: '沪深300ETF' }
+  recordAlerts([], [fund], at, '已播报', new Set([fund.stockSymbol]))
+  const [{ stockSymbol: symbol, kind, name }] = readAlertHistory()
+  assert.equal(kind, 'etf')
+  const watchlist = [{ symbol, kind, name }]
+  assert.deepEqual(parseConfig(serializeConfig({ watchlist })), { watchlist })
 })
 
 test('simulation tags stay out of the toast body but identify tests in history', () => {
@@ -54,20 +65,22 @@ test('retains more than 100 entries and keeps older Beijing dates in separate bu
   assert.equal(restored.length, 103)
   assert.equal(restored[0].at, nextDay)
   assert.equal(restored.at(-1).at, at)
-  assert.equal(JSON.parse(localStorage.getItem('ashboard:alert-history:v1:2026-12-15')).length, 1)
+  assert.equal(JSON.parse(localStorage.getItem('ashboard:alert-history:2026-12-15')).data.length, 1)
   assert.equal(setSpeechStatus(restored, at, stock.id, '已播报').at(-1).status, '已播报')
 })
 
-test('loads existing undated history and prefers a dated copy after a status update', () => {
-  const legacy = { id: `${at}-1`, at, name: stock.name, event: stock.event }
-  localStorage.setItem('ashboard:alert-history:v1', JSON.stringify([legacy]))
-  localStorage.setItem('ashboard:alert-history:v1:2026-12-13', '{')
-  assert.deepEqual(readAlertHistory(), [legacy])
-  setSpeechStatus(readAlertHistory(), at, 1, '已播报')
-  assert.deepEqual(readAlertHistory(), [{ ...legacy, status: '已播报' }])
+test('a broken day or unknown speech status does not hide other dates', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const rows = recordAlerts([], [stock], at)
+  localStorage.setItem('ashboard:alert-history:2026-12-13', '{')
+  localStorage.setItem('ashboard:alert-history:2026-12-12',
+    JSON.stringify({ version: 1, data: [{ ...rows[0], status: 'unknown' }] }))
+  assert.deepEqual(readAlertHistory(), rows)
+  assert.equal(warn.mock.callCount(), 2)
 })
 
-test('blocked storage leaves the in-memory history available', () => {
+test('blocked storage leaves the in-memory history available', t => {
+  t.mock.method(console, 'warn', () => {})
   localStorage.setItem = () => { throw new Error('quota') }
   const rows = recordAlerts([], [stock], at)
   assert.equal(rows[0].stockSymbol, 'sz000001')

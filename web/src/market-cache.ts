@@ -1,79 +1,75 @@
-import { marketNow } from './market-time.ts'
+import { alertHistory } from './alert-history.ts'
 import type { MarketState, TurnoverPoint } from './contract'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from './diagnostics.ts'
-import { startTiming } from './performance-sample.ts'
-import { alertHistoryKey, datedHistoryKeys, intradayHistoryKey } from './history-storage.ts'
+import { intradayHistory } from './intraday-history.ts'
+import { marketNow } from './market-time.ts'
+import { measureWork } from './performance-sample.ts'
+import { DatedLog, isObject } from './storage.ts'
 
-const keys = {
-  snapshot: 'ashboard:snapshot:v3',
-  previousTurnover: 'ashboard:turnover:v1',
-}
-type MarketCacheKind = keyof typeof keys
-const day = 86_400_000
+const cacheLifetimeMs = 8 * 86_400_000
 
-// Each series is keyed to its own trading date.
-function read<T extends { trade_date: string | null }>(kind: MarketCacheKind): T | undefined {
-  const finish = startTiming('work', '行情缓存读取')
-  try {
-    const key = keys[kind]
-    const saved = localStorage.getItem(key)
-    setCacheBytes(kind, saved ? payloadBytes(saved) : 0)
-    if (!saved) return
-    const value = JSON.parse(saved) as T
-    const age = marketNow() - Date.parse(value.trade_date + 'T00:00:00+08:00')
-    if (age >= 0 && age < 8 * day) return value
-    localStorage.removeItem(key)
+function marketCache<T>(kind: 'snapshot' | 'previousTurnover', validate: (value: unknown) => value is T) {
+  const log = DatedLog<T>({ prefix: 'ashboard:' + kind, maxDays: 1, validate })
+  function clear() {
+    log.clear()
     setCacheBytes(kind, 0)
-  } catch {
-    // Storage can be unavailable or contain an incomplete entry.
-  } finally {
-    finish?.()
+  }
+  return {
+    clear,
+    read() {
+      return measureWork('行情缓存读取', () => {
+        const cached = log.latest()
+        setCacheBytes(kind, cached ? payloadBytes(cached.raw) : 0)
+        if (!cached) return
+        const age = marketNow() - Date.parse(cached.date + 'T00:00:00+08:00')
+        if (age >= 0 && age < cacheLifetimeMs) return cached
+        clear()
+      })
+    },
+    write(date: string, data: T) {
+      measureWork('行情缓存写入', () => {
+        const raw = log.write(date, data)
+        if (raw) setCacheBytes(kind, payloadBytes(raw))
+      })
+    },
   }
 }
 
-function save(kind: MarketCacheKind, value: unknown) {
-  const finish = startTiming('work', '行情缓存写入')
-  try {
-    const serialized = JSON.stringify(value)
-    localStorage.setItem(keys[kind], serialized)
-    setCacheBytes(kind, payloadBytes(serialized))
-  } catch {
-    // A full browser cache must not interrupt the live stream.
-  } finally {
-    finish?.()
-  }
-}
+const snapshots = marketCache('snapshot', (value): value is MarketState => isObject(value) &&
+  typeof value.trade_date === 'string' && typeof value.generated_at === 'string' && typeof value.source === 'string' &&
+  isObject(value.quotes) && isObject(value.charts) && isObject(value.stocks) && isObject(value.index_funding) &&
+  isObject(value.breadth) && isObject(value.breadth.feed) && isObject(value.funding) && isObject(value.funding.feed) &&
+  isObject(value.anomalies) && Array.isArray(value.anomalies.items) && isObject(value.rankings) &&
+  Array.isArray(value.rankings.rising) && Array.isArray(value.rankings.falling))
+const turnover = marketCache('previousTurnover', (value): value is TurnoverPoint[] => Array.isArray(value) &&
+  value.every(point => isObject(point) && typeof point.time === 'string' && Number.isFinite(point.total) &&
+    Number.isFinite(point.minute) && (point.minute_change === null || Number.isFinite(point.minute_change))))
 
 export function clearMarketCache() {
-  for (const kind of Object.keys(keys) as MarketCacheKind[]) {
-    localStorage.removeItem(keys[kind])
-    setCacheBytes(kind, 0)
-  }
-  for (const prefix of [alertHistoryKey, intradayHistoryKey]) {
-    for (const key of [prefix, ...datedHistoryKeys(prefix)]) localStorage.removeItem(key)
-  }
+  snapshots.clear()
+  turnover.clear()
+  alertHistory.clear()
+  intradayHistory.clear()
 }
 
 export function readSnapshot() {
-  const snapshot = read<MarketState>('snapshot')
-  const valid = !!(snapshot?.breadth && snapshot.anomalies && snapshot.quotes && snapshot.charts && snapshot.stocks)
+  const cached = snapshots.read()
+  const valid = !!cached && cached.data.trade_date === cached.date
   recordCacheLookup('snapshot', valid)
-  if (valid) return snapshot
+  if (valid) return cached.data
 }
 
 export function saveSnapshot(snapshot: MarketState) {
-  if (snapshot.trade_date) save('snapshot', snapshot)
+  if (snapshot.trade_date) snapshots.write(snapshot.trade_date, snapshot)
 }
 
 export function readTurnover(tradeDate?: string | null) {
-  const cached = read<{ trade_date: string; points: TurnoverPoint[] }>('previousTurnover')
-  const valid = !!(cached && cached.trade_date === tradeDate && Array.isArray(cached.points))
+  const cached = turnover.read()
+  const valid = !!cached && cached.date === tradeDate
   recordCacheLookup('previousTurnover', valid)
-  if (valid) {
-    return { date: cached.trade_date, points: cached.points }
-  }
+  if (valid) return { date: cached.date, points: cached.data }
 }
 
 export function saveTurnover(tradeDate: string, points: TurnoverPoint[]) {
-  if (points.length) save('previousTurnover', { trade_date: tradeDate, points })
+  if (points.length) turnover.write(tradeDate, points)
 }
