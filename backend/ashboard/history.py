@@ -47,9 +47,14 @@ class Minutes(BaseModel):
     @model_validator(mode="after")
     def validate_times(self) -> Self:
         # An invalid time in a damaged file must not break startup or review.
-        for point in self.funding:
-            time.fromisoformat(point.time)
+        for symbol in self.overseas.keys() | self.trends.keys():
+            if symbol not in INDEXES:
+                raise ValueError(f"Unknown index {symbol}")
         for points in [
+            self.funding,
+            self.breadth,
+            self.turnover,
+            *self.prices.values(),
             *self.trends.values(),
             *(q.points for q in self.overseas.values()),
         ]:
@@ -73,19 +78,27 @@ class Minutes(BaseModel):
             if symbol in self.overseas:
                 quote = self.overseas[symbol]
                 quote.points = merge_minutes(quote.points, more)
+            else:
+                log.warning(
+                    "History missing base quote for %s, ignored %d minutes",
+                    symbol,
+                    len(more),
+                )
 
     @classmethod
     def read(cls, path: Path) -> "Minutes":
         data = cls()
         try:
             with path.open("rb") as file:
-                for line in file:
+                for number, line in enumerate(file, 1):
                     try:
                         data.extend(cls.model_validate_json(line))
-                    except ValidationError:
-                        continue
+                    except ValidationError as error:
+                        log.warning(
+                            "Invalid history %s line %d: %s", path, number, error
+                        )
         except FileNotFoundError:
-            pass
+            return data
         except OSError:
             log.warning("Cannot read %s", path, exc_info=True)
         return data

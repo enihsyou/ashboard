@@ -1,5 +1,6 @@
 """One market service shared by the stream and all on-demand routes."""
 
+import logging
 from collections.abc import Generator
 from contextlib import contextmanager
 from datetime import date
@@ -41,5 +42,8 @@ def available[T](value: T | None) -> T:
 def upstream() -> Generator[None, None, None]:
     try:
         yield
-    except (EltdxError, OSError) as error:
+    except (EltdxError, OSError, ValueError) as error:
+        logging.getLogger(__name__).warning(
+            "eltdx upstream error: %s", error, exc_info=True
+        )
         raise HTTPException(status_code=503) from error

@@ -13,6 +13,7 @@ from urllib.request import Request
 
 from pydantic import MISSING
 
+from ashboard import http
 from ashboard.calendar import SHANGHAI
 from ashboard.http import USER_AGENT
 from ashboard.instruments import APAC_SYMBOLS
@@ -46,7 +47,7 @@ def payload(price: float = 58744.18, previous: float = 57564.61) -> dict:
 
 class EastmoneyTests(TestCase):
     def setUp(self) -> None:
-        self.enterContext(patch.object(eastmoney, "_cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney._trends, "cooldown_until", 0))
 
     def test_current_close_and_request(self):
         with patch("ashboard.http.urlopen", return_value=Response(payload())) as fetch:
@@ -77,7 +78,7 @@ class EastmoneyTests(TestCase):
         )
         source = EltdxSource()
         with (
-            patch.object(eastmoney, "get_json", return_value=data) as fetch,
+            patch.object(http, "get_json", return_value=data) as fetch,
             patch.object(source.pools.external, "borrow") as borrow,
         ):
             quote = source._hong_kong().hong_kong
@@ -90,9 +91,32 @@ class EastmoneyTests(TestCase):
         self.assertEqual(quote.feed.scope, "东方财富")
         borrow.assert_not_called()
 
+    def test_hong_kong_keeps_its_own_afternoon_open_and_close(self):
+        data = payload(102, 100)
+        data["data"].update(
+            code="HSTECH",
+            trends=[
+                f"2026-12-14 {stamp},0,{price},0,0,0,1,0"
+                for stamp, price in [
+                    ("09:29", 1),
+                    ("12:00", 100),
+                    ("12:30", 2),
+                    ("13:00", 101),
+                    ("16:00", 102),
+                    ("16:01", 3),
+                ]
+            ],
+        )
+        with patch.object(http, "get_json", return_value=data):
+            quote = EltdxSource()._hong_kong().hong_kong
+        assert quote is not MISSING
+        self.assertEqual([p.time for p in quote.points], ["12:00", "13:00", "16:00"])
+        self.assertEqual(quote.price, 102)
+        self.assertEqual(quote.change_pct, 2)
+
     def test_second_route_succeeds_after_connection_error(self):
         with patch.object(
-            eastmoney,
+            http,
             "get_json",
             side_effect=[URLError(ConnectionResetError()), payload()],
         ) as fetch:
@@ -102,7 +126,7 @@ class EastmoneyTests(TestCase):
         first, second = (call.args[0] for call in fetch.call_args_list)
         self.assertIn("push2.eastmoney.com/webguest", first)
         self.assertIn("pushguest.eastmoney.com/webguest", second)
-        self.assertEqual(eastmoney._cooldown_until, 0)
+        self.assertEqual(eastmoney._trends.cooldown_until, 0)
 
     def test_previous_session_before_and_after_open(self):
         data = {
@@ -111,7 +135,7 @@ class EastmoneyTests(TestCase):
             "trends": ["2026-12-11 13:30,200,200.01,0,0,0,0,0"],
         }
         with (
-            patch.object(eastmoney, "get_json", return_value={"rc": 0, "data": data}),
+            patch.object(http, "get_json", return_value={"rc": 0, "data": data}),
             patch("ashboard.sources.overseas.datetime", wraps=datetime) as clock,
         ):
             for hour, expected in [(8, "closed"), (9, "delayed")]:
@@ -140,23 +164,26 @@ class EastmoneyTests(TestCase):
         for response in bad:
             with (
                 self.subTest(response=response),
-                patch.object(eastmoney, "get_json", return_value=response) as fetch,
+                self.assertLogs(http.log, "WARNING") as logs,
+                patch.object(http, "get_json", return_value=response) as fetch,
             ):
                 self.assertIsNone(eastmoney.read_trends("100.KS11"))
+                self.assertIn("100.KS11", logs.output[0])
+                self.assertIn("invalid response", logs.output[0])
                 self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
-                self.assertEqual(eastmoney._cooldown_until, 0)
+                self.assertEqual(eastmoney._trends.cooldown_until, 0)
 
     def test_shared_cooldown(self):
         error = RemoteDisconnected("closed")
         with (
-            patch.object(eastmoney, "_cooldown_until", 0),
-            patch.object(eastmoney, "monotonic", return_value=10) as now,
-            patch.object(eastmoney, "get_json", side_effect=error) as fetch,
+            patch.object(eastmoney._trends, "cooldown_until", 0),
+            patch.object(http, "monotonic", return_value=10) as now,
+            patch.object(http, "get_json", side_effect=error) as fetch,
             patch(
                 "ashboard.sources.overseas.get_json",
                 return_value={"priceInfos": [], "rtcode": "0001"},
             ) as fallback,
-            self.assertLogs(eastmoney.log, "WARNING") as logs,
+            self.assertLogs(http.log, "WARNING") as logs,
         ):
             read_apac_quote("N225")
             self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
@@ -169,7 +196,12 @@ class EastmoneyTests(TestCase):
             fetch.side_effect = [payload()]
             read_apac_quote("KS11")
             self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES) + 1)
-            self.assertEqual(len(logs.records), 2)
+            self.assertTrue(
+                any(
+                    "cooldown=300s" in line and "100.N225" in line
+                    for line in logs.output
+                )
+            )
 
     def test_all_http_requests_are_serial(self):
         start = Barrier(3)
@@ -209,8 +241,8 @@ class MarketFlowTests(TestCase):
     ]
 
     def setUp(self):
-        self.enterContext(patch.object(eastmoney, "_flow_cooldown_until", 0))
-        self.enterContext(patch.object(eastmoney, "_cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney._flow, "cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney._trends, "cooldown_until", 0))
 
     def read(self):
         return eastmoney.read_market_flow(self.now.date(), self.now)
@@ -249,6 +281,21 @@ class MarketFlowTests(TestCase):
                 point.main_net, point.large_net + point.super_large_net
             )
 
+    def test_flow_coalesces_the_lunch_alias_and_ignores_recess(self):
+        now = self.now.replace(hour=13, minute=1)
+        rows = [
+            f"2026-12-14 {stamp},{value},0,0,0,{value}"
+            for stamp, value in [("11:30", 1), ("12:01", 2), ("13:00", 3), ("13:01", 4)]
+        ]
+        with patch.object(
+            http, "get_json", return_value={"rc": 0, "data": {"klines": rows}}
+        ):
+            flow = eastmoney.read_market_flow(now.date(), now)
+        assert flow
+        self.assertEqual(
+            [(p.time, p.main_net) for p in flow.points], [("11:30", 3), ("13:01", 4)]
+        )
+
     def test_future_flow_does_not_supersede_the_current_minute(self):
         rows = [
             *self.rows,
@@ -256,7 +303,7 @@ class MarketFlowTests(TestCase):
             "2026-12-14 10:08,100,-80,-20,30,70",
         ]
         with patch.object(
-            eastmoney, "get_json", return_value={"rc": 0, "data": {"klines": rows}}
+            http, "get_json", return_value={"rc": 0, "data": {"klines": rows}}
         ):
             flow = self.read()
         assert flow
@@ -264,7 +311,7 @@ class MarketFlowTests(TestCase):
 
     def test_flow_fallback_and_empty_session(self):
         with patch.object(
-            eastmoney,
+            http,
             "get_json",
             side_effect=[
                 RemoteDisconnected("closed"),
@@ -279,28 +326,40 @@ class MarketFlowTests(TestCase):
         first, second = (call.args[0] for call in fetch.call_args_list)
         self.assertIn("push2.eastmoney.com", first)
         self.assertEqual(second, first.replace("push2.", "pushguest."))
-        self.assertEqual(eastmoney._flow_cooldown_until, 0)
+        self.assertEqual(eastmoney._flow.cooldown_until, 0)
 
     def test_flow_invalid_payload_does_not_retry_or_cool_down(self):
         for result in [
             {"rc": 102},
             {"rc": 0, "data": None},
             {"rc": 0, "data": {"klines": ["bad"]}},
+            {"rc": 0, "data": {"klines": ["2026-12-14 09:31,nan,2,3,4,5"]}},
+            {
+                "rc": 0,
+                "data": {
+                    "klines": [
+                        "2026-12-14 09:31,9000000000.01,2,3,4000000000,5000000000"
+                    ]
+                },
+            },
             {"rc": 0, "data": {"klines": ["2026-12-14 09:31,1,2,3,4,5"]}},
         ]:
             with (
                 self.subTest(result=result),
-                patch.object(eastmoney, "get_json", return_value=result) as fetch,
+                self.assertLogs(http.log, "WARNING") as logs,
+                patch.object(http, "get_json", return_value=result) as fetch,
             ):
                 self.assertIsNone(self.read())
+                self.assertIn("东方财富大盘资金", logs.output[0])
+                self.assertIn("2026-12-14", logs.output[0])
                 fetch.assert_called_once()
-                self.assertEqual(eastmoney._flow_cooldown_until, 0)
+                self.assertEqual(eastmoney._flow.cooldown_until, 0)
 
     def test_flow_cooldown_is_independent(self):
         with (
-            patch.object(eastmoney, "monotonic", return_value=10) as clock,
+            patch.object(http, "monotonic", return_value=10) as clock,
             patch.object(
-                eastmoney,
+                http,
                 "get_json",
                 side_effect=[
                     OSError(),
@@ -308,10 +367,10 @@ class MarketFlowTests(TestCase):
                     {"rc": 0, "data": {"klines": self.rows}},
                 ],
             ) as fetch,
-            self.assertLogs(eastmoney.log, "WARNING"),
+            self.assertLogs(http.log, "WARNING"),
         ):
             self.assertIsNone(self.read())
-            self.assertEqual(eastmoney._cooldown_until, 0)
+            self.assertEqual(eastmoney._trends.cooldown_until, 0)
             clock.return_value = 309
             self.assertIsNone(self.read())
             self.assertEqual(fetch.call_count, 2)
@@ -334,7 +393,7 @@ class MarketFlowTests(TestCase):
             return self.read()
 
         with (
-            patch.object(eastmoney, "get_json", side_effect=fetch),
+            patch.object(http, "get_json", side_effect=fetch),
             ThreadPoolExecutor(3) as pool,
         ):
             self.assertTrue(all(pool.map(collect, range(3))))
@@ -347,16 +406,16 @@ class DailyMarketFlowTests(TestCase):
     ]
 
     def setUp(self):
-        self.enterContext(patch.object(eastmoney, "_daily_flow_cooldown_until", 0))
-        self.enterContext(patch.object(eastmoney, "_flow_cooldown_until", 0))
-        self.enterContext(patch.object(eastmoney, "_cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney._daily_flow, "cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney._flow, "cooldown_until", 0))
+        self.enterContext(patch.object(eastmoney._trends, "cooldown_until", 0))
         self.enterContext(patch.dict(eastmoney._daily_flow_cache, {}, clear=True))
 
     def test_daily_flow_caches_settled_days_and_skips_intraday_today(self):
         morning = datetime(2026, 12, 14, 10, 30, tzinfo=SHANGHAI)
         closed = datetime(2026, 12, 14, 15, 5, tzinfo=SHANGHAI)
         with patch.object(
-            eastmoney,
+            http,
             "get_json",
             return_value={"rc": 0, "data": {"klines": self.rows}},
         ) as fetch:
@@ -382,7 +441,7 @@ class DailyMarketFlowTests(TestCase):
     def test_daily_flow_fallback_and_independent_cooldown(self):
         now = datetime(2026, 12, 14, 16, 0, tzinfo=SHANGHAI)
         with patch.object(
-            eastmoney,
+            http,
             "get_json",
             side_effect=[
                 RemoteDisconnected("closed"),
@@ -395,13 +454,13 @@ class DailyMarketFlowTests(TestCase):
         first, second = (call.args[0] for call in fetch.call_args_list)
         self.assertIn("https://push2his.eastmoney.com/", first)
         self.assertIn("https://33.push2his.eastmoney.com/", second)
-        self.assertEqual(eastmoney._daily_flow_cooldown_until, 0)
+        self.assertEqual(eastmoney._daily_flow.cooldown_until, 0)
 
         eastmoney._daily_flow_cache.clear()
         with (
-            patch.object(eastmoney, "monotonic", return_value=10) as clock,
+            patch.object(http, "monotonic", return_value=10) as clock,
             patch.object(
-                eastmoney,
+                http,
                 "get_json",
                 side_effect=[
                     OSError(),
@@ -409,11 +468,11 @@ class DailyMarketFlowTests(TestCase):
                     {"rc": 0, "data": {"klines": self.rows}},
                 ],
             ) as fetch,
-            self.assertLogs(eastmoney.log, "WARNING"),
+            self.assertLogs(http.log, "WARNING"),
         ):
             self.assertIsNone(eastmoney.read_daily_market_flow(date(2026, 12, 11), now))
-            self.assertEqual(eastmoney._flow_cooldown_until, 0)
-            self.assertEqual(eastmoney._cooldown_until, 0)
+            self.assertEqual(eastmoney._flow.cooldown_until, 0)
+            self.assertEqual(eastmoney._trends.cooldown_until, 0)
             clock.return_value = 309
             self.assertIsNone(eastmoney.read_daily_market_flow(date(2026, 12, 11), now))
             self.assertEqual(fetch.call_count, 2)

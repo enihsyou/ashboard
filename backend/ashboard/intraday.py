@@ -1,10 +1,10 @@
 """Separate the public chart transport from the collector's complete snapshots."""
 
 import asyncio
+import logging
 from datetime import date, datetime
 from hashlib import blake2s
 from secrets import token_bytes
-from time import monotonic
 
 from eltdx.exceptions import EltdxError
 from fastapi import HTTPException
@@ -12,6 +12,7 @@ from pydantic import MISSING
 from pydantic_core import to_json
 
 from ashboard.cache import TurnoverCache
+from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import (
     CURSOR_DIGEST_BYTES,
@@ -32,8 +33,7 @@ from ashboard.models import (
 )
 from ashboard.sources.review import review
 
-_reviews: dict[date, tuple[float, MarketSnapshot]] = {}
-_review_lock = asyncio.Lock()
+_reviews = SingleFlightCache[date, MarketSnapshot](REVIEW_CACHE_SIZE)
 _cursor_key = token_bytes(CURSOR_KEY_BYTES)
 
 
@@ -92,24 +92,24 @@ def complete(snapshot: MarketSnapshot) -> bool:
 
 
 async def review_day(day: date, turnovers: TurnoverCache) -> MarketSnapshot:
-    # A review and its chart requests share one batch of dated bars.
-    async with _review_lock:
-        cached = _reviews.get(day)
-        if cached and monotonic() < cached[0]:
-            return cached[1]
-        try:
-            result = await asyncio.to_thread(review, day, turnovers)
-        except (EltdxError, OSError, ValueError, KeyError, IndexError) as error:
-            raise HTTPException(status_code=503) from error
+    def load() -> MarketSnapshot:
+        result = review(day, turnovers)
         if result is None:
             raise HTTPException(status_code=404)
-        if day not in _reviews and len(_reviews) >= REVIEW_CACHE_SIZE:
-            _reviews.pop(next(iter(_reviews)))
-        _reviews[day] = (
-            monotonic() + (REVIEW_TTL if complete(result) else PARTIAL_REVIEW_TTL),
-            result,
-        )
         return result
+
+    try:
+        return await asyncio.to_thread(
+            _reviews.get,
+            day,
+            load,
+            ttl=lambda result: REVIEW_TTL if complete(result) else PARTIAL_REVIEW_TTL,
+        )
+    except (EltdxError, OSError, ValueError, KeyError, IndexError) as error:
+        logging.getLogger(__name__).warning(
+            "eltdx review failed for %s: %s", day, error
+        )
+        raise HTTPException(status_code=503) from error
 
 
 def without_points(quote: Quote) -> Quote:

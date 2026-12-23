@@ -7,7 +7,7 @@ from threading import Event
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
-from ashboard.cache import SnapshotCache
+from ashboard.cache import SnapshotCache, TurnoverCache
 from ashboard.models import (
     Anomalies,
     Anomaly,
@@ -311,6 +311,23 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(service.snapshot.indexes[0], quote)
         _, replay = await service.after(1)
         self.assertNotIn("hong_kong", replay.model_fields_set)
+
+    def test_cache_miss_is_quiet_but_invalid_files_name_the_source_and_day(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        day = datetime.now(SHANGHAI).date()
+        snapshots = SnapshotCache(directory)
+        turnover = TurnoverCache(directory)
+        with self.assertNoLogs("ashboard.cache", "WARNING"):
+            self.assertIsNone(snapshots.read_day("eltdx", day))
+            self.assertIsNone(turnover.load(day))
+        (directory / f"ashboard-{day}.json").write_bytes(b"{")
+        (directory / "turnover.json").write_bytes(b"[")
+        with self.assertLogs("ashboard.cache", "WARNING") as logs:
+            self.assertIsNone(snapshots.read_day("eltdx", day))
+            self.assertIsNone(turnover.load(day))
+        self.assertIn("eltdx", logs.output[0])
+        self.assertIn(str(day), logs.output[0])
+        self.assertIn("turnover.json", logs.output[1])
 
     def test_expiry_and_two_date_retention(self):
         today = datetime.now(SHANGHAI).date()

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import replace
@@ -24,6 +25,8 @@ from ashboard.models import (
     TurnoverPoint,
 )
 
+log = logging.getLogger(__name__)
+
 # Main boards (Shanghai and Shenzhen), ChiNext and STAR Market.
 MARKET_INDEXES = ("sh880011", "sh880031", "sh880041")
 BREADTH_INDEXES = ("sh880015", "sh880035", "sh880045")
@@ -45,6 +48,13 @@ def sh_sz_bars(
         if not all(stamp in rows for rows in by_time):
             break
         bars = [rows[stamp] for rows in by_time]
+        if any(not isfinite(bar.amount) or bar.amount < 0 for bar in bars):
+            log.warning(
+                "eltdx invalid board turnover at %s: %s",
+                stamp,
+                dict(zip(MARKET_INDEXES, [bar.amount for bar in bars], strict=True)),
+            )
+            break
         up = [b.up_count for b in bars if b.up_count is not None]
         down = [b.down_count for b in bars if b.down_count is not None]
         result.append(
@@ -62,11 +72,17 @@ def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
     # TDX encodes sealed stocks in the price and average fields, with 0.01 for zero.
     boards = [series[symbol].points for symbol in LIMIT_INDEXES if symbol in series]
     if len(boards) != len(LIMIT_INDEXES):
+        log.warning(
+            "eltdx limit counts missing %s", sorted(set(LIMIT_INDEXES) - series.keys())
+        )
         return []
     result = []
     for rows in zip(*boards):
         labels = {mainland_label(row.time_label) for row in rows}
         if len(labels) != 1:
+            log.warning(
+                "eltdx limit minutes misaligned for %s: %s", LIMIT_INDEXES, labels
+            )
             break
         label = labels.pop()
         if label is None:
@@ -133,6 +149,12 @@ def percent_distribution(
             continue
         _, pct = price_change(last, previous, "stock")
         if not isfinite(pct):
+            log.warning(
+                "eltdx %s invalid distribution quote %s / %s",
+                quote.full_code,
+                last,
+                previous,
+            )
             continue
         changes.append(pct)
         limit = DISTRIBUTION_EDGE + 1

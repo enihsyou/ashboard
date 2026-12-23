@@ -10,6 +10,7 @@ from pydantic import MISSING
 from ashboard import intraday
 from ashboard.api import charts as api
 from ashboard.app import events
+from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI
 from ashboard.models import (
     Breadth,
@@ -137,7 +138,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_turnover_does_not_substitute_another_day_for_missing_data(self):
         with (
-            patch.object(intraday, "_reviews", {}),
+            patch.object(intraday, "_reviews", SingleFlightCache(1)),
             patch.object(intraday, "review", return_value=None),
         ):
             with self.assertRaises(HTTPException) as error:
@@ -208,7 +209,7 @@ class IntradayTests(unittest.IsolatedAsyncioTestCase):
         archived.indexes[0].points[0].leading_value = 3020
         response = Response()
         with (
-            patch.object(intraday, "_reviews", {}),
+            patch.object(intraday, "_reviews", SingleFlightCache(1)),
             patch.object(intraday, "review", return_value=archived) as read,
         ):
             summary, price, breadth = await asyncio.gather(

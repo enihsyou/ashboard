@@ -118,8 +118,11 @@ class HistoryTests(unittest.TestCase):
         with self.path.open("ab") as f:
             f.write(b'{"funding":[')
         close = self.now.replace(hour=15, minute=1)
-        restarted.record(self.data, close)
-        self.assertEqual(Minutes.read(self.path).funding, self.data.funding.points)
+        with self.assertLogs("ashboard.history", "WARNING") as logs:
+            restarted.record(self.data, close)
+            self.assertEqual(Minutes.read(self.path).funding, self.data.funding.points)
+        self.assertIn(str(self.path), logs.output[0])
+        self.assertIn("line 3", logs.output[0])
         self.path.write_bytes(b"")
         restarted.record(self.data, close)
         self.assertEqual(Minutes.read(self.path).funding, self.data.funding.points)

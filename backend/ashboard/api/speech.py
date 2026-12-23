@@ -1,11 +1,10 @@
 import asyncio
 import json
+import logging
 from collections import OrderedDict
 from collections.abc import AsyncIterator
-from contextlib import suppress
 from hashlib import sha256
 from pathlib import Path
-from tempfile import NamedTemporaryFile
 
 import aiohttp
 from fastapi import APIRouter, HTTPException, Response
@@ -14,7 +13,9 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.config import Config
 
 from ashboard.cache import CACHE_DIR
+from ashboard.cache_utils import atomic_write
 
+log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
 MODEL = "speech-2.8-turbo"
 MINIMAX_VOICE = "male-qn-jingying"
@@ -75,14 +76,6 @@ async def minimax_audio(text: str, voice: Voice) -> AsyncIterator[bytes]:
             raise ValueError("Incomplete MiniMax stream")
 
 
-def save_audio(path: Path, audio: bytes) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    # Publish only complete files, even when several workers share the volume.
-    with NamedTemporaryFile(dir=path.parent, delete=False) as temp:
-        temp.write(audio)
-    Path(temp.name).replace(path)
-
-
 class Synthesis:
     """Each listener starts at chunk zero, including listeners joining mid-stream."""
 
@@ -97,12 +90,17 @@ class Synthesis:
         digest = sha256(f"{voice.description()}\0{text}".encode()).hexdigest()
         path = speech_dir / f"{digest}.mp3"
         try:
-            with suppress(OSError):
+            try:
                 audio = await asyncio.to_thread(path.read_bytes)
-                if audio:
-                    self.chunks.append(audio)
-                    remember(key, audio)
-                    return
+            except FileNotFoundError:
+                audio = None
+            except OSError as error:
+                log.warning("Cannot read speech cache %s: %s", path, error)
+                audio = None
+            if audio:
+                self.chunks.append(audio)
+                remember(key, audio)
+                return
             async with asyncio.timeout(SPEECH_TIMEOUT):
                 async for chunk in minimax_audio(text, voice):
                     if chunk:
@@ -112,13 +110,16 @@ class Synthesis:
                 raise ValueError("Empty speech stream")
             audio = b"".join(self.chunks)
             remember(key, audio)
-            with suppress(OSError):
-                await asyncio.to_thread(save_audio, path, audio)
+            try:
+                await asyncio.to_thread(atomic_write, path, audio)
+            except OSError as error:
+                log.warning("Cannot write speech cache %s: %s", path, error)
         except (
             aiohttp.ClientError,
             TimeoutError,
             ValueError,
-        ):
+        ) as error:
+            log.warning("MiniMax synthesis failed: %s", error)
             self.failed = True
         finally:
             pending.pop(key, None)
