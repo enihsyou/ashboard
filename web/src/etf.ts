@@ -1,4 +1,4 @@
-import { hundredMillion, speechLimit, volumeDefaults, volumeLifetime, volumeTolerance } from './alert-constants.ts'
+import { hundredMillion, speechLimit, volumeDefaults, volumeTolerance } from './alert-constants.ts'
 import type { EtfRule, Rule } from './alert-book'
 import type { Notice } from './alert-notice'
 import { stockSuggestions, type WatchStock } from './stock-catalog.ts'
@@ -63,110 +63,120 @@ export function ratioLabel(point: Window) {
   return point.ratio === null ? '同期均额为零' : '同期 ' + point.ratio.toFixed(1) + ' 倍'
 }
 
-export function signal(rule: EtfRule, data: EtfSeries) {
+function appendBand(bands: EtfBand[], index: number, count: number) {
+  const { morningMinutes, duration } = tradingSessions.mainland
+  const last = bands.at(-1)
+  // Minute-end labels are centred in their inspection cells.
+  const start = index + .5
+  const end = Math.min(index < morningMinutes ? morningMinutes : duration, index + 1.5)
+  if (last && last.end === start && last.count === count && index !== morningMinutes) last.end = end
+  else bands.push({ start, end, count })
+}
+
+export function analyzeEtf(rule: EtfRule, data: EtfSeries) {
   const windows: Window[] = []
   const episodes: Episode[] = []
-  let active: Episode | undefined
+  const hits: EtfHit[] = []
+  const bands: EtfBand[] = []
+  const result = { rule, data, windows, episodes, hits, bands }
+  if (!data.means.length) return result
+
   const { minutes } = rule
-  if (!data.means.length) return { windows, episodes }
-  let amount = 0, mean = 0, length = 0
+  const floor = rule.threshold * hundredMillion
+  const minima: number[] = []
+  let head = 0, amount = 0, mean = 0, length = 0
+  let active: Episode | undefined
   for (const [i, bar] of data.points.entries()) {
-    const { index } = bar
+    const { index, amount: turnover } = bar
     if (data.points[i - 1]?.index !== index - 1) {
-      amount = mean = length = 0
+      amount = mean = length = head = minima.length = 0
       active = undefined
     }
-    amount += bar.amount
+    amount += turnover
     mean += data.means[index]!
     if (length < minutes) length++
     else {
       amount -= data.points[i - minutes]!.amount
       mean -= data.means[index - minutes]!
+      if (minima[head] === i - minutes) head++
     }
+    // Increasing deque of bar positions, so each minute enters and leaves at most once.
+    while (minima.length > head && data.points[minima.at(-1)!]!.amount >= turnover) minima.pop()
+    minima.push(i)
+    const minimum = data.points[minima[head]!]!.amount
     const threshold = rule.multiplier * mean
-    let minimum = bar.amount
-    for (let j = i + 1 - length; j < i; j++) minimum = Math.min(minimum, data.points[j]!.amount)
-    const point = { minutes: length, time: etfTime(index), index, amount, minimum, threshold, ratio: mean > 0 ? amount / mean : null,
-      hit: minimum > rule.threshold * hundredMillion && amount >= threshold - volumeTolerance }
+    const point = { minutes: length, time: etfTime(index), index, amount, minimum, threshold,
+      ratio: mean > 0 ? amount / mean : null, hit: minimum > floor && amount >= threshold - volumeTolerance }
     windows.push(point)
-    if (!point.hit) active = undefined
-    else if (active) active.end = point
+    if (!point.hit) {
+      active = undefined
+      continue
+    }
+    if (active) active.end = point
     else {
       active = { start: point, end: point }
       episodes.push(active)
     }
+    hits.push({ point, episode: active, rule, data })
+    appendBand(bands, index, 1)
   }
-  return { windows, episodes }
+  return result
 }
 
-export function overlay(rules: EtfRule[], data: EtfData) {
+type Analysis = ReturnType<typeof analyzeEtf>
+
+export function etfOverlay(analyses: Iterable<Analysis>, until?: string) {
   const hits = new Map<string, EtfHit[]>()
-  for (const rule of rules) {
-    const day = data[rule.target.symbol]
-    if (!day) continue
-    const { episodes, windows } = signal(rule, day)
-    if (!episodes.length) continue
-    const byIndex = new Map(windows.filter(point => point.hit).map(point => [point.index, point]))
-    for (const episode of episodes) {
-      for (let i = episode.start.index; i <= episode.end.index; i++) {
-        const point = byIndex.get(i)!
-        const list = hits.get(point.time) ?? []
-        list.push({ point, episode, rule, data: day })
-        hits.set(point.time, list)
+  for (const analysis of analyses) {
+    if (!analysis.hits.length) continue
+    const { windows, data } = analysis
+    // Clip both the detail plot and the current episode without recomputing any windows.
+    let length = windows.length
+    if (until) {
+      let start = 0
+      while (start < length) {
+        const middle = Math.floor((start + length) / 2)
+        if (windows[middle]!.time <= until) start = middle + 1
+        else length = middle
       }
+    }
+    if (!length) continue
+    const visible = length === windows.length ? data : { ...data, points: data.points.slice(0, length) }
+    const end = windows[length - 1]!
+    for (const hit of analysis.hits) {
+      if (hit.point.index > end.index) break
+      const list = hits.get(hit.point.time) ?? []
+      const episode = hit.episode.end.index > end.index ? { start: hit.episode.start, end } : hit.episode
+      list.push(visible === data ? hit : { ...hit, episode, data: visible })
+      hits.set(hit.point.time, list)
     }
   }
   const bands: EtfBand[] = []
-  const { morningMinutes, duration } = tradingSessions.mainland
-  for (let i = 0; i < duration && hits.size; i++) {
+  for (let i = 0; i < tradingSessions.mainland.duration && hits.size; i++) {
     const count = hits.get(etfTime(i))?.length
-    if (!count) continue
-    const last = bands.at(-1)
-    // Minute-end labels are centred in their inspection cells.
-    const start = i + .5
-    const end = Math.min(i < morningMinutes ? morningMinutes : duration, i + 1.5)
-    if (last && last.end === start && last.count === count && i !== morningMinutes) last.end = end
-    else bands.push({ start, end, count })
+    if (count) appendBand(bands, i, count)
   }
   return { hits, bands }
 }
 
-export type EtfOverlay = ReturnType<typeof overlay>
+export type EtfOverlay = ReturnType<typeof etfOverlay>
+
+export function analyzeEtfs(rules: EtfRule[], data: EtfData) {
+  const bySymbol = new Map<string, Analysis>()
+  for (const rule of rules) {
+    const { symbol } = rule.target
+    const day = data[symbol]
+    if (day) bySymbol.set(symbol, analyzeEtf(rule, day))
+  }
+  return { rules, data, bySymbol, ...etfOverlay(bySymbol.values()) }
+}
+
+export type EtfAnalysis = ReturnType<typeof analyzeEtfs>
 
 export function etfNotice(rule: EtfRule, point: Window, prefix = ''): Notice {
   return {
     name: rule.target.name, security: rule.target, direction: 'neutral',
     event: '近' + point.minutes + '分钟成交' + (point.amount / hundredMillion).toFixed(2) + '亿元，' + ratioLabel(point),
     speech: prefix + ([...rule.target.name].length <= speechLimit - '，明显放量'.length - prefix.length ? rule.target.name : rule.target.symbol.slice(2)) + '，明显放量',
-  }
-}
-
-export class EtfAnnouncements {
-  private seen = new Map<string, number>()
-
-  update(rules: EtfRule[], data: EtfData, date: string, now: number, events = overlay(rules, data)): Notice[] {
-    const notices: Notice[] = []
-    const next = new Map<string, number>()
-    for (const rule of rules) {
-      const day = data[rule.target.symbol]
-      const bar = day?.points.at(-1)
-      if (!day?.means.length) continue
-      const key = [date, rule.target.symbol, rule.minutes, rule.threshold, rule.multiplier].join('/')
-      const last = this.seen.get(key)
-      next.set(key, Math.max(last ?? -1, bar?.index ?? -1))
-      // Initial, revised and gap-filled snapshots only establish the baseline.
-      if (!bar || last !== bar.index - 1) continue
-      const hit = events.hits.get(etfTime(bar.index))?.find(hit => hit.rule === rule)
-      if (!hit || hit.episode.start.index !== bar.index) continue
-      const { episode } = hit
-      const age = now - Date.parse(date + 'T' + episode.end.time + ':00+08:00')
-      if (age < 0 || age >= volumeLifetime) continue
-      notices.push({
-        ...etfNotice(rule, episode.start),
-        episode: date + rule.target.symbol + episode.start.time,
-      })
-    }
-    this.seen = next
-    return notices
   }
 }

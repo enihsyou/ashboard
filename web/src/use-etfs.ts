@@ -1,63 +1,28 @@
-import { marketNow } from './market-time.ts'
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { analyzeEtfs, type EtfAnalysis, type EtfData } from './etf'
+import { watchEtfMinutes } from './etf-minutes'
 import type { MarketView } from './market-sync'
-import type { Notice } from './alert-notice'
 import type { SubscriptionPlan } from './subscription-plan'
-import { EtfAnnouncements, overlay, type EtfData } from './etf'
-import { fetchSeries } from './intraday'
-import { tradingMinute, tradingSessions } from './charts/geometry'
 
 export function useEtfs(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
-  notify: (notices: Notice[]) => void) {
+  detect: (analysis?: EtfAnalysis) => void) {
   const [result, setResult] = useState<{ date: string; data: EtfData }>()
   const date = snapshot?.trade_date
-  const { etfSymbols: symbols, book: { volumes: configured } } = plan
-  const announcements = useRef(new EtfAnnouncements())
+  const phase = snapshot?.phase
+  const { etfSymbols: symbols, book: { volumes } } = plan
   const data = result?.date === date ? result?.data : undefined
   const currentData = useEffectEvent(() => data ?? {})
-  // Wait for closed bars, using the existing market stream as the only clock.
-  const tick = snapshot?.phase === 'open'
-    ? Math.floor((Date.parse(snapshot.generated_at) - 3000) / 60_000) : snapshot?.phase
-  useEffect(() => { announcements.current = new EtfAnnouncements() }, [connected, date])
+  const reset = useEffectEvent(() => detect())
   useEffect(() => {
-    if (!symbols || !date) return
-    const controller = new AbortController()
-    const groups: string[][] = []
-    const codes = symbols.split(',')
-    while (codes.length) groups.push(codes.splice(0, 64))
-    let retry: number | undefined
-    async function load() {
-      const base = currentData()
-      const batches = await Promise.all(groups.map(group =>
-        fetchSeries(date!, group, { signal: controller.signal, previous: base, source: 'ETF' })))
-      if (controller.signal.aborted) return
-      const data: EtfData = {}
-      for (const batch of batches) for (const [key, line] of Object.entries(batch)) {
-        if (line.kind === 'etf') data[key] = line
-      }
-      setResult({ date: date!, data })
-      // A session close or a slow publisher can trail the first fetch after :00.
-      if (!connected || retry !== undefined) return
-      const minutes = (marketNow() / 60_000 + 480) % 1440
-      const expected = Math.min(tradingSessions.mainland.duration, Math.max(0, Math.floor(tradingMinute(minutes))))
-      if (expected && Object.values(data).some(day => (day.points.at(-1)?.index ?? -1) + 1 < expected)) {
-        retry = window.setTimeout(refresh, 8000)
-      }
-    }
-    function refresh() {
-      void load().catch(() => { if (!controller.signal.aborted) announcements.current = new EtfAnnouncements() })
-    }
-    refresh()
-    return () => {
-      controller.abort()
-      window.clearTimeout(retry)
-    }
-  }, [date, symbols, tick, connected])
-  const events = useMemo(() => overlay(configured, data ?? {}), [configured, data])
-  const announce = useEffectEvent(() => {
-    if (connected && date && data) notify(announcements.current.update(configured, data, date, marketNow(), events))
-  })
-  // Reuse the chart's computed episodes. Editing thresholds alone must not announce old bars.
-  useEffect(() => { announce() }, [data])
-  return { data, events }
+    if (!symbols || !date) return reset()
+    return watchEtfMinutes(date, symbols, connected, phase === 'open', currentData(), fresh => {
+      if (fresh) setResult({ date, data: fresh })
+      else reset()
+    })
+  }, [date, symbols, phase, connected])
+  const events = useMemo(() => analyzeEtfs(volumes, data ?? {}), [volumes, data])
+  const announce = useEffectEvent(() => detect(events))
+  // A draft change or a reconnect must not advance the baseline on a cached bar.
+  useEffect(() => { if (data) announce() }, [data])
+  return events
 }

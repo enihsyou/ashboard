@@ -8,7 +8,7 @@ import { AnomalyTypeDialog } from './panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
 import { EtfEditor } from './EtfEditor'
-import type { EtfData } from './etf'
+import type { EtfAnalysis } from './etf'
 import { QuoteRules, RulePanel } from './RulePanel'
 import { flow, quoteGroups } from './alert-rules'
 import { AlertStockPicker } from './AlertStockPicker'
@@ -26,7 +26,7 @@ const indexes = quoteGroups('index')
 const funding = [flow]
 
 type Props = {
-  etfs?: EtfData
+  etfs: EtfAnalysis
   snapshot?: MarketView
   rules: Rule[]
   book: AlertBook
@@ -63,7 +63,7 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol
   function content() {
     switch (scope) {
       case 'ETF':
-        return <EtfEditor configured={book.volumes} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} data={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
+        return <EtfEditor configured={book.volumes} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} analysis={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
         return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} target={catalog.market[0]} groups={funding}
           date={snapshot?.trade_date} breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
@@ -150,7 +150,7 @@ function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched
   const { count, total } = availableTypes(hidden, excluded)
   function updateAnomaly(enabled: boolean, excludedTypes: string[]) {
     const remaining = rules.filter(rule => rule !== anomaly)
-    if (watched ? !enabled || excludedTypes.length : enabled) {
+    if (enabled !== watched || excludedTypes.length) {
       remaining.push({
         id: anomaly?.id ?? 'anomaly-' + symbol, target, kind: 'anomaly', enabled, excludedTypes, threshold: 0, minutes: breakoutMinutes,
       })

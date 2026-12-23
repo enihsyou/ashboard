@@ -1,6 +1,6 @@
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { speechLimit } from '../alert-constants'
+import { simulationBurst, speechLimit } from '../alert-constants'
 import type { MarketView } from '../market-sync'
 import type { Anomaly } from '../contract'
 import { clearMarketCache } from '../market-cache'
@@ -154,7 +154,7 @@ function Simulator({ events, quotes, stocks, onSend }: Props) {
     setSending(false)
   }
 
-  function send(count: 1 | 3) {
+  function send(count: 1 | typeof simulationBurst.count) {
     if (sending || !ready) return
     onSelect?.()
     onSend(item)
@@ -166,7 +166,7 @@ function Simulator({ events, quotes, stocks, onSend }: Props) {
     timer.current = window.setInterval(() => {
       onSend(item)
       if (--remaining === 0) stop()
-    }, 1000)
+    }, simulationBurst.interval)
   }
 
   return <form className="clock-suboptions" aria-labelledby="anomaly-simulator-title" onSubmit={event => {
@@ -184,7 +184,9 @@ function Simulator({ events, quotes, stocks, onSend }: Props) {
     {error && <small role="alert">{error}</small>}
     <div className="developer-send">
       <button type="submit" disabled={!ready || sending}>发送一次</button>
-      <button type="button" disabled={!ready && !sending} onClick={sending ? stop : () => send(3)}>{sending ? '停止连发' : '连发 3 次'}</button>
+      <button type="button" disabled={!ready && !sending} onClick={sending ? stop : () => send(simulationBurst.count)}>
+        {sending ? '停止连发' : `连发 ${simulationBurst.count} 次`}
+      </button>
     </div>
   </form>
 }

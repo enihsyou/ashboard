@@ -7,6 +7,7 @@ import { intradayHistory } from './intraday-history'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import { measureWork } from './performance-sample'
+import { useEtfs } from './use-etfs'
 import type { SubscriptionPlan } from './subscription-plan'
 
 export function useMarketAlerts(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
@@ -18,6 +19,9 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   useEffect(() => {
     session.current = connected && tradeDate ? { engine: new AlertEngine(), sources: new AlertSources() } : undefined
   }, [connected, tradeDate])
+  const etfs = useEtfs(snapshot, connected, plan, analysis => {
+    if (session.current && tradeDate) scheduler.publish(session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow()))
+  })
   const saved = useMemo(() => tradeDate ? intradayHistory.read(tradeDate) : undefined, [tradeDate])
   const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
   const evaluate = useEffectEvent((alerts?: Anomaly[]) => {
@@ -59,5 +63,5 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     if (session.current) evaluate()
     else scheduler.clear()
   }, [connected, tradeDate, plan, scheduler, snapshot?.phase, indexes, funding, breadth, snapshot?.anomalies])
-  return intraday?.date === tradeDate ? intraday?.items : saved
+  return { etfs, intradayAnomalies: intraday?.date === tradeDate ? intraday?.items : saved }
 }

@@ -11,7 +11,7 @@ function isBreadthTarget(symbol: string) {
   return symbol === 'up' || symbol === 'down' || symbol === 'breadth'
 }
 
-export type FlipSide = 'up' | 'down'
+type FlipSide = 'up' | 'down'
 
 const flipLabels: Record<string, Record<FlipSide, string>> = {
   funding: { up: '转正', down: '转负' },
