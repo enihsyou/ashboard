@@ -5,8 +5,8 @@ import { fetchJson } from './fetch-json.ts'
 
 export type WatchStock = SecurityRef
 
-export function priceDecimals(kind: SecurityRef['kind'] | 'index') {
-  return kind === 'etf' ? 3 : 2
+export function priceDecimals(kind: SecurityRef['kind'] | 'index' | 'funding' | 'breadth') {
+  return kind === 'breadth' ? 0 : kind === 'etf' ? 3 : 2
 }
 
 export function watchCategory(query: string) {

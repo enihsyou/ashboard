@@ -1,11 +1,25 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { alertSubscriptions, rulesAfterRemoval, rulesAfterWatchlistReplace } from '../src/alert-subscriptions.ts'
+import { AlertBook } from '../src/alert-book.ts'
+import { indexTargets, marketTargets, breadthFlip } from '../src/target-catalog.ts'
+import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { AlertEngine, anomalyNotice, noticeText, previewBreakouts, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行', kind: 'stock' }
-const rule = { id: 'test', kind: 'anomaly', symbol: stock.symbol, enabled: true, minutes: 1, threshold: 1 }
+const targets = new Map([stock, ...indexTargets, ...marketTargets, breadthFlip].map(target => [target.symbol, target]))
+const fundTarget = { symbol: 'sh510300', kind: 'etf', name: '沪深300ETF' }
+const planFor = (rules, watch) => subscriptionPlan(new AlertBook(rules, watch))
+
+function createEngine() {
+  const engine = new AlertEngine()
+  return {
+    evaluate: (rules, watchlist, ...args) => engine.evaluate(new AlertBook(rules, watchlist), ...args),
+    drainIntraday: limit => engine.drainIntraday(limit),
+  }
+}
+
+const rule = { id: 'test', kind: 'anomaly', target: stock, enabled: true, minutes: 1, threshold: 1 }
 const iso = seconds => new Date(Date.parse(date + 'T10:00:00+08:00') + seconds * 1000).toISOString()
 const time = seconds => new Date(Date.parse(iso(seconds)) + 8 * 3600_000).toISOString().slice(11, 19)
 const event = (seconds, fields) => ({
@@ -17,7 +31,7 @@ const snapshot = (seconds, items = []) => ({
 })
 
 test('only fresh watched stock events speak, once per event ID even within a minute', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const evaluate = (at, items) => engine.evaluate([], [stock], snapshot(at, items), [])
   assert.deepEqual(evaluate(0, [event(0)]), [])
   assert.deepEqual(evaluate(1, [event(1, { symbol: 'other' }), event(0)]), [])
@@ -28,13 +42,13 @@ test('only fresh watched stock events speak, once per event ID even within a min
   const down = event(4, { direction: 'down', label: '急速下跌' })
   const current = snapshot(4, [down])
   current.stocks[stock.symbol] = { change_pct: -1.2 }
-  assert.deepEqual(engine.evaluate([], [stock], current, []), [{ anomaly: true, direction: 'down', speech: '平安银行，急速下跌！', name: stock.name, stockSymbol: stock.symbol, event: '急速下跌，今日下跌1.20%' }])
+  assert.deepEqual(engine.evaluate([], [stock], current, []), [{ anomaly: true, direction: 'down', speech: '平安银行，急速下跌！', name: stock.name, security: stock, event: '急速下跌，今日下跌1.20%' }])
   assert.deepEqual(evaluate(62, [event(62), event(2), event(-30)]), [anomalyNotice(event(62))])
 })
 
 test('adding a stock, disabling alerts, and loading an initial page do not replay existing events', () => {
-  const engine = new AlertEngine()
-  const disabled = { ...rule, id: 'stock', symbol: stock.symbol, enabled: false }
+  const engine = createEngine()
+  const disabled = { ...rule, id: 'stock', enabled: false }
   const loading = snapshot(0)
   loading.anomalies.feed.state = 'loading'
   assert.deepEqual(engine.evaluate([rule], [stock], loading, []), [])
@@ -52,9 +66,9 @@ test('adding a stock, disabling alerts, and loading an initial page do not repla
 })
 
 test('price and day thresholds trigger on entry, rearm after cooldown and reset across a break', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const rules = ['above', 'below', 'gain', 'loss'].map(kind => ({
-    ...rule, id: kind, kind, symbol: stock.symbol, threshold: kind === 'above' || kind === 'below' ? 10 : 3,
+    ...rule, id: kind, kind, threshold: kind === 'above' || kind === 'below' ? 10 : 3,
   }))
   const evaluate = (at, price, pct, phase = 'open') => engine.evaluate(rules, [stock], { ...snapshot(at), phase }, [
     { symbol: stock.symbol, name: stock.symbol, price, change_pct: pct, feed: { state: 'live', as_of: iso(at) } },
@@ -70,16 +84,16 @@ test('price and day thresholds trigger on entry, rearm after cooldown and reset 
 })
 
 test('index and stock rolling windows use distinct samples and reject stale and missing data', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const index = { symbol: 'sh000001', name: '上证指数', feed: { state: 'partial', as_of: null } }
   const rules = [stock, index].flatMap(({ symbol }) => ['rise', 'fall'].map(kind =>
-    ({ ...rule, id: symbol + kind, kind, symbol })))
+    ({ ...rule, id: symbol + kind, kind, target: targets.get(symbol) })))
   const evaluate = (at, price, stamp = at) => engine.evaluate(rules, [stock],
     { ...snapshot(at), quotes: { [index.symbol]: { ...index, price } } },
     [{ ...stock, price, feed: { state: 'live', as_of: iso(stamp) } }])
   assert.deepEqual(evaluate(0, 100), [])
   const notices = evaluate(45, 102)
-  assert.deepEqual(notices.map(n => n.stockSymbol), [stock.symbol, undefined])
+  assert.deepEqual(notices.map(n => n.security?.symbol), [stock.symbol, undefined])
   assert.deepEqual(notices.map(noticeText), ['平安银行，近1分钟上涨2.00%', '上证指数，近1分钟上涨2.00%'])
   assert.deepEqual(evaluate(61, 103), [])
   assert.deepEqual(evaluate(120, 99, -20).map(n => n.direction), ['down'])
@@ -87,8 +101,8 @@ test('index and stock rolling windows use distinct samples and reject stale and 
 })
 
 test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp', () => {
-  const engine = new AlertEngine()
-  const flow = { ...rule, kind: 'flow', minutes: 2, threshold: 2 }
+  const engine = createEngine()
+  const flow = { ...rule, kind: 'flow', target: marketTargets[0], minutes: 2, threshold: 2 }
   const evaluate = (at, amount, status = 'live') => engine.evaluate([flow], [], {
     ...snapshot(at), funding: {
       feed: { state: status, as_of: iso(at) }, current: { main_net: amount * 1e8 },
@@ -96,15 +110,15 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
     },
   }, [])
   assert.deepEqual(evaluate(0, 0), [])
-  assert.deepEqual(evaluate(60, 6), [{ speech: '主力资金快速流入！', name: '主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
+  assert.deepEqual(evaluate(60, 6), [{ speech: '主力资金快速流入！', name: '主力净流入', security: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
   assert.deepEqual(evaluate(120, 8), [])
   assert.deepEqual(evaluate(180, -8, 'delayed'), [])
-  assert.deepEqual(evaluate(240, -3), [{ speech: '主力资金快速流出！', name: '主力净流入', stockSymbol: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
+  assert.deepEqual(evaluate(240, -3), [{ speech: '主力资金快速流出！', name: '主力净流入', security: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
 })
 
 test('a new trading day or a modified rule takes a fresh baseline', () => {
-  const engine = new AlertEngine()
-  const gain = { ...rule, kind: 'gain', symbol: stock.symbol, threshold: 2 }
+  const engine = createEngine()
+  const gain = { ...rule, kind: 'gain', threshold: 2 }
   const evaluate = (at, pct, active, day = date) => {
     const stamp = iso(at).replace(date, day)
     return engine.evaluate([active], [stock], { ...snapshot(at), generated_at: stamp, trade_date: day }, [
@@ -119,10 +133,10 @@ test('a new trading day or a modified rule takes a fresh baseline', () => {
 })
 
 test('index alerts use points for crossings and independent daily percentage thresholds', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const index = { symbol: 'sh000001', name: '上证指数', feed: { state: 'live' } }
   const rules = Object.entries({ above: 3500, below: 3450, gain: 1, loss: 2 }).map(([kind, threshold]) =>
-    ({ ...rule, id: kind, kind, symbol: index.symbol, threshold }))
+    ({ ...rule, id: kind, kind, target: targets.get(index.symbol), threshold }))
   const evaluate = (at, price, pct) => engine.evaluate(rules, [], {
     ...snapshot(at), quotes: { [index.symbol]: { ...index, price, change_pct: pct } },
   }, []).map(noticeText)
@@ -133,11 +147,11 @@ test('index alerts use points for crossings and independent daily percentage thr
 })
 
 test('stock and index minute rises and falls use separate limits and switches', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const index = { symbol: 'sh000001', name: '上证指数', feed: { state: 'live' } }
   const rules = [stock, index].flatMap(({ symbol }) => [
-    { ...rule, id: symbol + 'rise', kind: 'rise', symbol, threshold: 2, enabled: symbol === stock.symbol },
-    { ...rule, id: symbol + 'fall', kind: 'fall', symbol, threshold: 3 },
+    { ...rule, id: symbol + 'rise', kind: 'rise', target: targets.get(symbol), threshold: 2, enabled: symbol === stock.symbol },
+    { ...rule, id: symbol + 'fall', kind: 'fall', target: targets.get(symbol), threshold: 3 },
   ])
   const evaluate = (at, price) => engine.evaluate(rules, [stock], {
     ...snapshot(at), quotes: { [index.symbol]: { ...index, price } },
@@ -167,7 +181,7 @@ test('speed preview uses the selected lookback for both the line and the alert',
 })
 
 const rise = { ...rule, kind: 'rise', minutes: 30 }
-const flow = { ...rule, kind: 'flow', symbol: 'funding', minutes: 30, threshold: 2 }
+const flow = { ...rule, kind: 'flow', target: targets.get('funding'), minutes: 30, threshold: 2 }
 const index = { symbol: 'sz399006', name: '创业板指', feed: { state: 'live' } }
 const atTime = (time, day = date) => ({
   ...snapshot(0), trade_date: day, generated_at: day + 'T' + time + ':00+08:00',
@@ -204,8 +218,8 @@ test('the window counts trading minutes across lunch, including the first aftern
 })
 
 test('live speed alerts can fire before the window fills and restart each morning', () => {
-  const engine = new AlertEngine()
-  const evaluate = (time, price, day) => engine.evaluate([{ ...rise, symbol: index.symbol }], [], {
+  const engine = createEngine()
+  const evaluate = (time, price, day) => engine.evaluate([{ ...rise, target: targets.get(index.symbol) }], [], {
     ...atTime(time, day), quotes: { [index.symbol]: { ...index, price } },
   }, []).map(n => n.direction)
   assert.deepEqual(evaluate('09:30', 3000), [])
@@ -216,8 +230,8 @@ test('live speed alerts can fire before the window fills and restart each mornin
 })
 
 test('live windows survive the break without waiting for another 30 minutes', () => {
-  const engine = new AlertEngine()
-  const rules = [{ ...rise, symbol: index.symbol }]
+  const engine = createEngine()
+  const rules = [{ ...rise, target: targets.get(index.symbol) }]
   const evaluate = (time, price) => engine.evaluate(rules, [], {
     ...atTime(time), quotes: { [index.symbol]: { ...index, price } },
   }, []).map(n => n.direction)
@@ -228,8 +242,8 @@ test('live windows survive the break without waiting for another 30 minutes', ()
 })
 
 test('intraday history seeds stock and index windows without replaying past crossings', () => {
-  const engine = new AlertEngine()
-  const rules = [rise, { ...rise, id: 'index', symbol: index.symbol }]
+  const engine = createEngine()
+  const rules = [rise, { ...rise, id: 'index', target: targets.get(index.symbol) }]
   const history = new Map([[stock.symbol, [{ time: '10:00', price: 100 }, { time: '10:01', price: 100 }]]])
   const points = ['10:00', '10:01', '10:02', '10:03'].map(time => ({ time, price: 200 }))
   const evaluate = (time, stockPrice, indexPrice) => {
@@ -255,7 +269,7 @@ test('flow uses elapsed minutes from zero at the open and a full trading window 
     { time: '09:35', value: 2, hit: true },
     { time: '13:15', value: -2, hit: true },
   ])
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const history = []
   const evaluate = ({ time, value }) => {
     const snap = atTime(time)
@@ -277,8 +291,8 @@ test('the first one-minute candle supplies the opening trade for preview and liv
     { time: '09:31', value: 1, hit: true },
     { time: '09:32', value: 2, hit: false },
   ])
-  const engine = new AlertEngine()
-  const evaluate = (time, price) => engine.evaluate([{ ...rise, symbol: index.symbol }], [], {
+  const engine = createEngine()
+  const evaluate = (time, price) => engine.evaluate([{ ...rise, target: targets.get(index.symbol) }], [], {
     ...atTime(time), quotes: { [index.symbol]: { ...index, price, points: [{ time: '09:31', price: 100.8, opening_price: 100 }] } },
   }, [])
   assert.deepEqual(evaluate('09:31', 100.8), [])
@@ -286,9 +300,9 @@ test('the first one-minute candle supplies the opening trade for preview and liv
 })
 
 test('late intraday data establishes the initial direction without replaying a crossing', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const points = ['10:00', '10:01', '10:02', '10:03'].map(time => ({ time, price: 100 }))
-  const evaluate = (time, price, history = points) => engine.evaluate([{ ...rise, symbol: index.symbol }], [], {
+  const evaluate = (time, price, history = points) => engine.evaluate([{ ...rise, target: targets.get(index.symbol) }], [], {
     ...atTime(time), quotes: { [index.symbol]: { ...index, price, points: history } },
   }, [])
   assert.deepEqual(evaluate('10:30', 102, []), [])
@@ -299,7 +313,7 @@ test('late intraday data establishes the initial direction without replaying a c
 })
 
 test('hidden anomalies are consumed silently without suppressing fresh events after reselecting', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const evaluate = (at, items, hidden) => engine.evaluate([], [stock], snapshot(at, items), [], undefined, hidden)
   evaluate(0, [], [])
   const hidden = event(1)
@@ -310,7 +324,7 @@ test('hidden anomalies are consumed silently without suppressing fresh events af
 })
 
 test('only watched stocks alert and a stock exclusion does not silence another stock', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const other = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
   const filtered = { ...rule, excludedTypes: ['主力买入'] }
   const evaluate = (at, items, rules = [filtered], hidden = []) =>
@@ -336,7 +350,7 @@ test('speech preserves the event within twenty characters without shortening the
 })
 
 test('an alert outside the visible page is delivered once without replaying the initial batch', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const evaluate = at => {
     const snap = snapshot(at, [event(at, { symbol: 'unwatched' })])
     return engine.evaluate([], [stock], snap, [], undefined, [], undefined, undefined, Infinity, [event(at)])
@@ -347,7 +361,7 @@ test('an alert outside the visible page is delivered once without replaying the 
 })
 
 test('a visible and an overflow anomaly arriving before the same render each produce one notice', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   engine.evaluate([], [stock], snapshot(0), [])
   const snap = snapshot(2, [event(2)])
   const evaluate = () => engine.evaluate([], [stock], snap, [], undefined, [], undefined, undefined, Infinity, [event(1)])
@@ -359,17 +373,17 @@ test('only enabled stock price rules subscribe and each stock shares one history
   const rise = { ...rule, kind: 'rise' }
   const fall = { ...rule, kind: 'fall' }
   const other = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
-  const above = { ...rule, symbol: other.symbol, kind: 'above' }
+  const above = { ...rule, target: other, kind: 'above' }
   const muted = { ...rule, enabled: false }
-  const disabled = { ...rise, enabled: false, symbol: other.symbol }
-  const plan = alertSubscriptions([muted, rise, above, fall, disabled, { kind: 'etf', symbol: 'sh510300' }], [stock, other])
+  const disabled = { ...rise, enabled: false, target: other }
+  const plan = planFor([muted, rise, above, fall, disabled, { kind: 'etf', target: fundTarget }], [stock, other])
   assert.deepEqual(plan.symbols, ['sh600000', 'sz000001'])
   assert.deepEqual(plan.history, new Map([[stock.symbol, [rise, fall]]]))
-  assert.deepEqual(plan.rules, [muted, rise, above, fall])
+  assert.deepEqual(plan.book.active, [rise, above, fall])
   assert.equal(plan.indexes, false)
   assert.equal(plan.funding, false)
 
-  const market = alertSubscriptions([flow, { ...rise, symbol: index.symbol }], [stock])
+  const market = planFor([flow, { ...rise, target: targets.get(index.symbol) }], [stock])
   assert.deepEqual(market.symbols, [])
   assert.equal(market.history.size, 0)
   assert.equal(market.indexes, true)
@@ -377,7 +391,7 @@ test('only enabled stock price rules subscribe and each stock shares one history
 })
 
 test('a future tick cannot advance the price alert baseline', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const above = { ...rule, kind: 'above', threshold: 10 }
   const evaluate = (now, stamp, price) => engine.evaluate([above], [stock], snapshot(now), [
     { ...stock, price, feed: { state: 'live', as_of: iso(stamp) } },
@@ -395,7 +409,7 @@ test('a pullback from a minute high triggers both four and five minute alerts', 
     const hits = previewRule(fall, points).filter(p => p.hit)
     assert.deepEqual(hits.map(p => p.time), ['10:35'])
     assert.equal(hits[0].value.toFixed(2), '-1.18')
-    const engine = new AlertEngine()
+    const engine = createEngine()
     const history = new Map([[stock.symbol, points.map(({ time, value, high }) => ({ time, price: value, high }))]])
     const evaluate = (time, price) => {
       const snap = atTime(time)
@@ -417,14 +431,14 @@ test('a candle low expires at the left boundary while its close remains', () => 
 
 test('ETF quote rules subscribe independently of stocks and volume alerts and ignore anomalies', () => {
   const symbol = 'sh510300'
-  const fund = { ...rule, symbol, etfName: '沪深300ETF', kind: 'above', threshold: 4.071 }
+  const fund = { ...rule, target: fundTarget, kind: 'above', threshold: 4.071 }
   const daily = { ...fund, id: 'daily', kind: 'gain', threshold: 1 }
   const speed = { ...fund, id: 'speed', kind: 'rise' }
-  const plan = alertSubscriptions([fund, daily, speed, { kind: 'etf', symbol }], [])
+  const plan = planFor([fund, daily, speed, { kind: 'etf', target: fundTarget }], [])
   assert.deepEqual(plan.symbols, [symbol])
   assert.deepEqual(plan.history.get(symbol), [speed])
   assert.equal(plan.indexes, false)
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const evaluate = (at, price, change_pct) => engine.evaluate([fund, daily], [],
     snapshot(at, [event(at, { symbol })]), [{ symbol, price, change_pct, feed: { state: 'live', as_of: iso(at) } }])
   assert.deepEqual(evaluate(0, 4.07, 0.99), [])
@@ -434,18 +448,18 @@ test('ETF quote rules subscribe independently of stocks and volume alerts and ig
 test('removing a watch can keep live alerts or delete only that symbol’s rules', () => {
   const above = { ...rule, id: 'above', kind: 'above', threshold: 10 }
   const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
-  const volume = { ...fund, kind: 'etf', id: 'volume' }
-  const price = { ...above, id: 'fund', symbol: fund.symbol, etfName: fund.name }
+  const volume = { target: fund, kind: 'etf', id: 'volume' }
+  const price = { ...above, id: 'fund', target: fund }
   const rules = [above, rule, volume, price]
-  assert.deepEqual(rulesAfterRemoval(rules, stock, true), [volume, price])
-  assert.deepEqual(rulesAfterRemoval(rules, fund, true), [above, rule])
-  assert.deepEqual(rulesAfterRemoval(rules, fund, false), rules)
-  const saved = rulesAfterRemoval([above, rule], stock, false)
-  const plan = alertSubscriptions(saved, [])
+  const book = new AlertBook(rules, [])
+  assert.deepEqual(book.bySymbol.get(fund.symbol), [volume, price])
+  const saved = book.bySymbol.get(stock.symbol)
+  assert.deepEqual(saved, [above, rule])
+  const plan = planFor(saved, [])
   assert.deepEqual(plan.symbols, [stock.symbol])
   assert.equal(plan.indexes, false)
-  const engine = new AlertEngine()
-  const evaluate = (at, value) => engine.evaluate(plan.rules, [], snapshot(at, [event(at)]), [
+  const engine = createEngine()
+  const evaluate = (at, value) => engine.evaluate(saved, [], snapshot(at, [event(at)]), [
     { ...stock, price: value, feed: { state: 'live', as_of: iso(at) } },
   ])
   assert.deepEqual(evaluate(0, 9), [])
@@ -456,33 +470,26 @@ test('removing a watch can keep live alerts or delete only that symbol’s rules
 test('replacing watchlist without replacing rules preserves stock attribution so rules are not treated as indexes', () => {
   const other = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
   const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
-  const stockRule = { id: 'stock-above', kind: 'above', symbol: stock.symbol, enabled: true, minutes: 1, threshold: 10 }
-  const keptRule = { id: 'other-above', kind: 'above', symbol: other.symbol, enabled: true, minutes: 1, threshold: 8 }
-  const fundRule = { id: 'fund-above', kind: 'above', symbol: fund.symbol, etfName: fund.name, enabled: true, minutes: 1, threshold: 4 }
-  const indexRule = { id: 'idx-above', kind: 'above', symbol: 'sh000001', enabled: true, minutes: 1, threshold: 3500 }
+  const stockRule = { id: 'stock-above', kind: 'above', target: stock, enabled: true, minutes: 1, threshold: 10 }
+  const keptRule = { id: 'other-above', kind: 'above', target: other, enabled: true, minutes: 1, threshold: 8 }
+  const fundRule = { id: 'fund-above', kind: 'above', target: fund, enabled: true, minutes: 1, threshold: 4 }
+  const indexRule = { id: 'idx-above', kind: 'above', target: targets.get('sh000001'), enabled: true, minutes: 1, threshold: 3500 }
 
-  const previousWatchlist = [stock, other, fund]
-  const nextWatchlist = [other]
-  const nextRules = rulesAfterWatchlistReplace([stockRule, keptRule, fundRule], previousWatchlist, nextWatchlist)
-
-  assert.equal(nextRules[0].stockName, stock.name)
-  assert.equal(nextRules[1].stockName, undefined)
-  assert.equal(nextRules[2].etfName, fund.name)
-  const plan = alertSubscriptions(nextRules, nextWatchlist)
+  const nextRules = [stockRule, keptRule, fundRule]
+  const plan = planFor(nextRules, [other])
+  assert.deepEqual([...plan.book.catalog.securities.values()], [other, stock, fund])
   assert.equal(plan.indexes, false)
   assert.deepEqual(plan.symbols, [fund.symbol, other.symbol, stock.symbol])
 
-  const withIndex = rulesAfterWatchlistReplace([stockRule, indexRule], [stock], [])
-  assert.equal(withIndex[0].stockName, stock.name)
-  assert.equal(withIndex[1].stockName, undefined)
-  assert.equal(alertSubscriptions(withIndex, []).indexes, true)
+  const withIndex = [stockRule, indexRule]
+  assert.equal(planFor(withIndex, []).indexes, true)
 })
 
 const highRule = { ...rule, kind: 'newHigh', minutes: 1, threshold: 0 }
 
 test('continuous funding highs update the record without postponing the next alert', () => {
-  const engine = new AlertEngine()
-  const evaluate = (at, value) => engine.evaluate([{ ...highRule, symbol: 'funding' }], [], {
+  const engine = createEngine()
+  const evaluate = (at, value) => engine.evaluate([{ ...highRule, target: targets.get('funding') }], [], {
     ...snapshot(at), funding: {
       feed: { state: 'live', as_of: iso(at) }, current: { main_net: value * 1e8 },
       points: [{ time: '09:59', main_net: -5e8 }],
@@ -507,7 +514,7 @@ test('intraday extremes are held until two trading minutes and reversals retrace
     ['newLow', -1, '日内新低', 'down', '新低未稳', 'up'],
   ]) {
     for (const [swing, remaining, reversal] of [[0.4, 0.2, true], [0.4, 0.21, false], [2, 0.9, true], [2, 1.01, false]]) {
-      const engine = new AlertEngine()
+      const engine = createEngine()
       const rules = [{ ...highRule, kind }]
       const price = move => 100 + sign * move
       const evaluate = (at, move) => engine.evaluate(rules, [stock], snapshot(at), [
@@ -519,7 +526,7 @@ test('intraday extremes are held until two trading minutes and reversals retrace
       assert.deepEqual(evaluate(180, swing), [])
       assert.deepEqual(evaluate(239, remaining), [])
       const event = reversal ? reversalLabel : label
-      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, stockSymbol: stock.symbol,
+      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, security: stock,
         event: `${event}，${price(swing)}，现价 ${price(remaining)}`, speech: `平安银行，${event}！`,
         direction: reversal ? reversalDirection : direction }])
       assert.deepEqual(evaluate(241, swing + 0.1), []) // the deferred alert restarted the interval
@@ -531,7 +538,7 @@ test('intraday extremes are held until two trading minutes and reversals retrace
 })
 
 test('a completed bar inside the interval can report a high missed by live quotes', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const anomalies = []
   const evaluate = (at, price, points) => engine.evaluate([highRule], [stock], snapshot(at), [
     { ...stock, price, feed: { state: 'live', as_of: iso(at) } },
@@ -548,7 +555,7 @@ test('a completed bar inside the interval can report a high missed by live quote
 })
 
 test('new stock highs and lows enter the list immediately while notices keep their cooldown', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const rules = [{ ...highRule, periods: [1, 5] }, { ...highRule, id: 'low', kind: 'newLow', periods: [1] }]
   const anomalies = []
   const evaluate = (at, price) => engine.evaluate(rules, [stock], snapshot(at), [
@@ -573,8 +580,8 @@ test('new stock highs and lows enter the list immediately while notices keep the
 })
 
 test('continuous index lows can alert every two trading minutes without a rebound', () => {
-  const engine = new AlertEngine()
-  const rules = [{ ...highRule, kind: 'newLow', symbol: 'sh000001' }]
+  const engine = createEngine()
+  const rules = [{ ...highRule, kind: 'newLow', target: targets.get('sh000001') }]
   const evaluate = at => engine.evaluate(rules, [], {
     ...snapshot(at), quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: 4000 - at,
       points: [{ time: '10:00', price: 4000 }], feed: { state: 'live' } } },
@@ -585,12 +592,12 @@ test('continuous index lows can alert every two trading minutes without a reboun
 })
 
 test('breadth sides track independent records and do not replay earlier breaks', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const rules = [
-    { ...highRule, id: 'up-high', symbol: 'up' },
-    { ...highRule, id: 'up-low', kind: 'newLow', symbol: 'up' },
-    { ...highRule, id: 'down-high', symbol: 'down' },
-    { ...highRule, id: 'down-low', kind: 'newLow', symbol: 'down' },
+    { ...highRule, id: 'up-high', target: targets.get('up') },
+    { ...highRule, id: 'up-low', kind: 'newLow', target: targets.get('up') },
+    { ...highRule, id: 'down-high', target: targets.get('down') },
+    { ...highRule, id: 'down-low', kind: 'newLow', target: targets.get('down') },
   ]
   const evaluate = (at, up, down) => engine.evaluate(rules, [], {
     ...snapshot(at), breadth: { up, down, feed: { state: 'live', as_of: iso(at) },
@@ -609,10 +616,10 @@ test('breadth sides track independent records and do not replay earlier breaks',
 
 test('stock and ETF highs use minute highs, survive lunch and exclude the recess', () => {
   for (const target of [stock, { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }]) {
-    const engine = new AlertEngine()
-    const rules = [{ ...highRule, symbol: target.symbol, etfName: target === stock ? undefined : target.name }]
+    const engine = createEngine()
+    const rules = [{ ...highRule, target }]
     const watch = target === stock ? [stock] : []
-    assert.deepEqual(alertSubscriptions(rules, watch).history.get(target.symbol), rules)
+    assert.deepEqual(planFor(rules, watch).history.get(target.symbol), rules)
     const history = new Map([[target.symbol, [{ time: '11:29', price: 10, high: 11 }]]])
     const evaluate = (at, price) => engine.evaluate(rules, watch, snapshot(at), [
       { ...target, price, feed: { state: 'live', as_of: iso(at) } },
@@ -620,13 +627,13 @@ test('stock and ETF highs use minute highs, survive lunch and exclude the recess
     assert.deepEqual(evaluate(5400, 10.5), [])
     engine.evaluate(rules, watch, { ...snapshot(5500), phase: 'break' }, [])
     assert.deepEqual(evaluate(10800, 11.05), [])
-    assert.equal(evaluate(10860, 11.1)[0].stockSymbol, target.symbol)
+    assert.equal(evaluate(10860, 11.1)[0].security?.symbol, target.symbol)
   }
 })
 
 test('index waits for the chart and uses the earlier intraday low', () => {
-  const engine = new AlertEngine()
-  const rules = [{ ...highRule, kind: 'newLow', symbol: 'sh000001' }]
+  const engine = createEngine()
+  const rules = [{ ...highRule, kind: 'newLow', target: targets.get('sh000001') }]
   const evaluate = (at, price, points) => engine.evaluate(rules, [], {
     ...snapshot(at), quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price, points, feed: { state: 'live' } } },
   }, [])
@@ -638,8 +645,8 @@ test('index waits for the chart and uses the earlier intraday low', () => {
 })
 
 test('a live funding point already on the chart still announces once, and the next day starts fresh', () => {
-  const engine = new AlertEngine()
-  const rules = [{ ...highRule, symbol: 'funding' }]
+  const engine = createEngine()
+  const rules = [{ ...highRule, target: targets.get('funding') }]
   const evaluate = (at, value, day = date) => {
     const stamp = iso(at).replace(date, day)
     return engine.evaluate(rules, [], {
@@ -658,7 +665,7 @@ test('a live funding point already on the chart still announces once, and the ne
 })
 
 test('a multi-day low supersedes shorter alerts immediately, then respects the same-period interval', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const rules = [{ ...highRule, kind: 'newLow', periods: [1, 5, 10] }]
   const daily = new Map([[stock.symbol, { 5: { low: 7.94 }, 10: { low: 7.93 } }]])
   const evaluate = (at, price) => engine.evaluate(rules, [stock], snapshot(at), [
@@ -676,9 +683,9 @@ test('a multi-day low supersedes shorter alerts immediately, then respects the s
 })
 
 test('one ETF tick clearing every high emits only the longest enabled notice', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const symbol = 'sh510300'
-  const rules = [{ ...highRule, symbol, etfName: '沪深300ETF', periods: [1, 5, 10, 20] }]
+  const rules = [{ ...highRule, target: fundTarget, periods: [1, 5, 10, 20] }]
   const daily = new Map([[symbol, { 5: { high: 4.025 }, 10: { high: 4.031 }, 20: { high: 4.031 } }]])
   const evaluate = (at, price) => engine.evaluate(rules, [], snapshot(at), [
     { symbol, price, feed: { state: 'live', as_of: iso(at) } },
@@ -688,10 +695,10 @@ test('one ETF tick clearing every high emits only the longest enabled notice', (
 })
 
 test('only the index uses daily records while funding and breadth stay intraday', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const levels = [['sh000001', 4000], ['funding', -2e8], ['up', 3200], ['down', 2200]]
-  const rules = levels.map(([symbol]) => ({ ...highRule, symbol, periods: [1, 5, 20] }))
-  const plan = alertSubscriptions(rules, [])
+  const rules = levels.map(([symbol]) => ({ ...highRule, target: targets.get(symbol), periods: [1, 5, 20] }))
+  const plan = planFor(rules, [])
   assert.deepEqual(plan.symbols, [])
   assert.equal(plan.history.size, 0)
   assert.deepEqual([...plan.daily], ['sh000001'])
@@ -714,7 +721,7 @@ test('only the index uses daily records while funding and breadth stay intraday'
 })
 
 test('intraday extremes stay quiet for ten minutes after the open while the list keeps recording', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const anomalies = []
   const evaluate = (time, price) => engine.evaluate([highRule], [stock], atTime(time), [
     { ...stock, price, feed: { state: 'live', as_of: `${date}T${time}:00+08:00` } },
@@ -731,7 +738,7 @@ test('intraday extremes stay quiet for ten minutes after the open while the list
 })
 
 test('a multi-day extreme still speaks inside the quiet window', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const rules = [{ ...highRule, periods: [1, 5] }]
   const evaluate = (time, price) => engine.evaluate(rules, [stock], atTime(time), [
     { ...stock, price, feed: { state: 'live', as_of: `${date}T${time}:00+08:00` } },
@@ -746,7 +753,7 @@ test('intraday retracements distinguish a full return from twice the breakout on
     ['newLow', -1, '探低回升', '触底反弹', 'up'],
   ]) {
     for (const [remaining, label] of [[0, full], [-1.99, full], [-2, twice], [-2.01, twice]]) {
-      const engine = new AlertEngine()
+      const engine = createEngine()
       const rules = [{ ...highRule, kind }]
       const price = move => 100 + sign * move
       const evaluate = (at, move) => engine.evaluate(rules, [stock], snapshot(at), [
@@ -757,7 +764,7 @@ test('intraday retracements distinguish a full return from twice the breakout on
       assert.deepEqual(evaluate(150, 0.2), [])
       assert.deepEqual(evaluate(180, 2), [])
       assert.deepEqual(evaluate(239, remaining), [])
-      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, stockSymbol: stock.symbol,
+      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, security: stock,
         event: `${label}，${price(2)}，现价 ${price(remaining)}`, speech: `平安银行，${label}！`, direction }])
       assert.deepEqual(evaluate(241, 1), [])
     }
@@ -783,7 +790,7 @@ test('a one-cent high is quiet at two minutes and eligible after four', () => {
 })
 
 test('help chart shows a retraced breakout, a muted cent and a fresh high after four minutes', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const evaluate = (at, price) => engine.evaluate([highRule], [stock], snapshot(at), [
     { ...stock, price, feed: { state: 'live', as_of: iso(at) } },
   ], new Map([[stock.symbol, [{ time: '10:00', price: 9.9 }]]]))
@@ -805,7 +812,7 @@ test('help chart shows a retraced breakout, a muted cent and a fresh high after 
 
 test('small moves preserve the last report time and price until a new extreme qualifies', () => {
   for (const [kind, sign, label] of [['newHigh', 1, '日内新高'], ['newLow', -1, '日内新低']]) {
-    const engine = new AlertEngine()
+    const engine = createEngine()
     const price = cents => (1000 + sign * cents) / 100
     const evaluate = (at, cents) => engine.evaluate([{ ...highRule, kind }], [stock], snapshot(at), [
       { ...stock, price: price(cents), feed: { state: 'live', as_of: iso(at) } },
@@ -826,7 +833,7 @@ test('small moves preserve the last report time and price until a new extreme qu
 })
 
 test('a late quote cannot revive a small breakout from the first two minutes', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const evaluate = (at, price) => engine.evaluate([highRule], [stock], snapshot(at), [
     { ...stock, price, feed: { state: 'live', as_of: iso(at) } },
   ], new Map([[stock.symbol, [{ time: '10:00', price: 10 }]]]))
@@ -842,24 +849,24 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
     // Stock: 0.3% of 100 = 0.30
     ['stock', [highRule], [stock], (at, v) => [snapshot(at), [{ ...stock, price: v, feed: { state: 'live', as_of: iso(at) } }], new Map([[stock.symbol, [{ time: '10:00', price: 100 }]]])], 100, 100.29, 100.3],
     // ETF: 0.2% of 4 = 0.008
-    ['etf', [{ ...highRule, symbol: 'sh510300', etfName: '沪深300ETF' }], [], (at, v) => [snapshot(at), [{ symbol: 'sh510300', price: v, feed: { state: 'live', as_of: iso(at) } }], new Map([['sh510300', [{ time: '10:00', price: 4 }]]])], 4, 4.007, 4.008],
+    ['etf', [{ ...highRule, target: fundTarget }], [], (at, v) => [snapshot(at), [{ symbol: 'sh510300', price: v, feed: { state: 'live', as_of: iso(at) } }], new Map([['sh510300', [{ time: '10:00', price: 4 }]]])], 4, 4.007, 4.008],
     // Index: 0.1% of 3000 = 3
-    ['index', [{ ...highRule, symbol: 'sh000001' }], [], (at, v) => [{ ...snapshot(at), quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: v, points: [{ time: '10:00', price: 3000 }], feed: { state: 'live' } } } }, []], 3000, 3002.9, 3003],
+    ['index', [{ ...highRule, target: targets.get('sh000001') }], [], (at, v) => [{ ...snapshot(at), quotes: { sh000001: { target: targets.get('sh000001'), name: '上证指数', price: v, points: [{ time: '10:00', price: 3000 }], feed: { state: 'live' } } } }, []], 3000, 3002.9, 3003],
     // Funding: 3e8 (3 亿)
-    ['funding', [{ ...highRule, symbol: 'funding' }], [], (at, v) => [{ ...snapshot(at), funding: { feed: { state: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] } }, []], -4e8, -1.1e8, -1e8],
+    ['funding', [{ ...highRule, target: targets.get('funding') }], [], (at, v) => [{ ...snapshot(at), funding: { feed: { state: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] } }, []], -4e8, -1.1e8, -1e8],
     // Breadth: 0.5% of total (3000 + 2000 + 200 = 5200 -> 26 家)
-    ['breadth', [{ ...highRule, symbol: 'up' }], [], (at, v) => [{ ...snapshot(at), breadth: { up: v, down: 5000 - v, flat: 200, feed: { state: 'live', as_of: iso(at) }, points: [{ time: '10:00', up: 3000, down: 2000 }] } }, []], 3000, 3025, 3026],
+    ['breadth', [{ ...highRule, target: targets.get('up') }], [], (at, v) => [{ ...snapshot(at), breadth: { up: v, down: 5000 - v, flat: 200, feed: { state: 'live', as_of: iso(at) }, points: [{ time: '10:00', up: 3000, down: 2000 }] } }, []], 3000, 3025, 3026],
   ]
   for (const [label, rules, watch, build, base, small, exact] of cases) {
-    const first = new AlertEngine()
+    const first = createEngine()
     first.evaluate(rules, watch, ...build(0, base))
     assert.equal(first.evaluate(rules, watch, ...build(120, small))[0].quiet, '幅度过小', `${label} below step`)
-    const second = new AlertEngine()
+    const second = createEngine()
     second.evaluate(rules, watch, ...build(0, base))
     assert.equal(second.evaluate(rules, watch, ...build(120, exact))[0].quiet, undefined, `${label} at step`)
   }
   // Opening silence establishes the baseline for the following four trading minutes.
-  const openEngine = new AlertEngine()
+  const openEngine = createEngine()
   const evalOpen = (clock, price) => openEngine.evaluate([highRule], [stock], atTime(clock), [
     { ...stock, price, feed: { state: 'live', as_of: `${date}T${clock}:00+08:00` } },
   ], new Map([[stock.symbol, [{ time: '09:31', price: 100 }]]]))
@@ -868,7 +875,7 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
   assert.equal(evalOpen('09:41', 100.1)[0].quiet, '幅度过小')
   assert.equal(evalOpen('09:43', 100.15)[0].quiet, undefined)
   // A multi-day breakout is never muted for small step.
-  const multi = new AlertEngine()
+  const multi = createEngine()
   const multiRules = [{ ...highRule, periods: [1, 5] }]
   const daily = new Map([[stock.symbol, { 5: { high: 100.05 } }]])
   const evalMulti = (at, price) => multi.evaluate(multiRules, [stock], snapshot(at), [
@@ -879,13 +886,13 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
 })
 
 test('paced intraday breakouts release one at a time with fresh prices and staggered cooldowns', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const stocks = [
     { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
-    { symbol: 'sz300750', name: '宁德时代' },
-    { symbol: 'sh600519', name: '贵州茅台' },
+    { symbol: 'sz300750', name: '宁德时代', kind: 'stock' },
+    { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
   ]
-  const rules = stocks.map(item => ({ ...highRule, id: item.symbol, symbol: item.symbol, stockName: item.name }))
+  const rules = stocks.map(item => ({ ...highRule, id: item.symbol, target: item }))
   const history = new Map(stocks.map(s => [s.symbol, [{ time: '10:00', price: 100 }]]))
   const quote = (item, at, price) => ({
     ...item, price, feed: { state: 'live', as_of: iso(at) },
@@ -920,17 +927,17 @@ test('paced intraday breakouts release one at a time with fresh prices and stagg
 })
 
 test('higher-priority anomalies and macro breakouts go ahead of waiting stocks, and five or more same-label stocks merge', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const stocks = [
     { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
-    { symbol: 'sz000002', name: '万科A' },
-    { symbol: 'sz300750', name: '宁德时代' },
-    { symbol: 'sh600519', name: '贵州茅台' },
-    { symbol: 'sh601318', name: '中国平安' },
+    { symbol: 'sz000002', name: '万科A', kind: 'stock' },
+    { symbol: 'sz300750', name: '宁德时代', kind: 'stock' },
+    { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
+    { symbol: 'sh601318', name: '中国平安', kind: 'stock' },
   ]
   const rules = [
-    ...stocks.map(item => ({ ...highRule, id: item.symbol, symbol: item.symbol, stockName: item.name })),
-    { ...highRule, id: 'idx', symbol: 'sh000001' },
+    ...stocks.map(item => ({ ...highRule, id: item.symbol, target: item })),
+    { ...highRule, id: 'idx', target: targets.get('sh000001') },
   ]
   const history = new Map(stocks.map(s => [s.symbol, [{ time: '10:00', price: 100 }]]))
   const quote = (item, at, price) => ({
@@ -961,17 +968,17 @@ test('higher-priority anomalies and macro breakouts go ahead of waiting stocks, 
   assert.deepEqual(merged.slice(0, 4).map(n => n.quiet), ['合并播报', '合并播报', '合并播报', '合并播报'])
   assert.deepEqual([merged[4].name, merged[4].speech, merged[4].quiet], ['宁德时代', '宁德时代等5只日内新高！', undefined])
   assert.match(merged[4].speechKey ?? '', /^merged:日内新高:\d+$/)
-  assert.notEqual(merged[4].speechKey, merged[4].stockSymbol)
+  assert.notEqual(merged[4].speechKey, merged[4].security?.symbol)
   assert.ok(merged.slice(0, 4).every(n => n.speechKey === undefined))
   assert.deepEqual(engine.drainIntraday(1), [])
 
   // Long lead names fall back within the 20-character speech limit; voice-off drain flushes individually.
-  const longEngine = new AlertEngine()
+  const longEngine = createEngine()
   const longStocks = Array.from({ length: 5 }, (_, i) => ({
-    symbol: `sh51030${i}`, name: i === 0 ? '沪深300增强策略ETF龙头' : `宽基ETF${i}`,
+    symbol: `sh51030${i}`, kind: 'etf', name: i === 0 ? '沪深300增强策略ETF龙头' : `宽基ETF${i}`,
   }))
   const etfHistory = new Map(longStocks.map(s => [s.symbol, [{ time: '10:00', price: 1 }]]))
-  const longRules = longStocks.map(item => ({ ...highRule, id: item.symbol, symbol: item.symbol, etfName: item.name }))
+  const longRules = longStocks.map(item => ({ ...highRule, id: item.symbol, target: item }))
   longEngine.evaluate(longRules, [], snapshot(0), longStocks.map(s => quote(s, 0, 1)), etfHistory, [], undefined, undefined, 0)
   longEngine.evaluate(longRules, [], snapshot(120), longStocks.map((s, i) => quote(s, 120, i === 0 ? 1.05 : 1.01)),
     etfHistory, [], undefined, undefined, 0)
@@ -980,7 +987,7 @@ test('higher-priority anomalies and macro breakouts go ahead of waiting stocks, 
   assert.ok([...fallback.at(-1).speech].length <= 20)
 
   // Unbounded drain (voice turned off) flushes all waiting stocks individually without merging.
-  const mutedEngine = new AlertEngine()
+  const mutedEngine = createEngine()
   mutedEngine.evaluate(longRules, [], snapshot(0), longStocks.map(s => quote(s, 0, 1)), etfHistory, [], undefined, undefined, 0)
   mutedEngine.evaluate(longRules, [], snapshot(120), longStocks.map(s => quote(s, 120, 1.01)), etfHistory, [], undefined, undefined, 0)
   const flushed = mutedEngine.drainIntraday(Infinity)
@@ -989,10 +996,10 @@ test('higher-priority anomalies and macro breakouts go ahead of waiting stocks, 
 })
 
 test('flip alerts trigger immediately across zero without open silence, ignore flat ticks, debounce bounces and survive lunch', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const rules = [
-    { ...highRule, id: 'stock-flip', kind: 'flip', symbol: stock.symbol },
-    { ...highRule, id: 'index-flip', kind: 'flip', symbol: 'sh000001' },
+    { ...highRule, id: 'stock-flip', kind: 'flip', target: stock },
+    { ...highRule, id: 'index-flip', kind: 'flip', target: targets.get('sh000001') },
   ]
   const atTime = clock => Date.parse(`${date}T${clock}+08:00`)
   const snap = (clock, indexPrice, phase = 'open') => ({
@@ -1009,8 +1016,8 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:10', 3005), quote('09:30:10', 10.05)), [])
   // Crossing below previous close within the first 10 minutes speaks immediately (no open silence).
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:00', 2999), quote('09:31:00', 9.99)), [
-    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
-    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
+    { name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
+    { name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
   ])
   // Flat tick and brief bounce across zero within 1 minute stay silent when returning below.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:15', 3000), quote('09:31:15', 10)), [])
@@ -1019,22 +1026,22 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   // Reaching the minimum step triggers a flip after only 10 seconds across zero.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:50', 3002), quote('09:31:50', 10.02)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:32:00', 3003), quote('09:32:00', 10.03)), [
-    { name: '平安银行', stockSymbol: stock.symbol, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
-    { name: '上证指数', stockSymbol: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
+    { name: '平安银行', security: stock, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
+    { name: '上证指数', security: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
   ])
   // State survives lunch break so an afternoon gap below previous close flips immediately.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('11:35:00', 3003, 'break'), quote('11:35:00', 10.03)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('13:00:05', 2995), quote('13:00:05', 9.95)), [
-    { name: '平安银行', stockSymbol: stock.symbol, direction: 'down', event: '由涨转跌，9.95', speech: '平安银行，由涨转跌！' },
-    { name: '上证指数', stockSymbol: undefined, direction: 'down', event: '由涨转跌，2995', speech: '上证指数，由涨转跌！' },
+    { name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.95', speech: '平安银行，由涨转跌！' },
+    { name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2995', speech: '上证指数，由涨转跌！' },
   ])
 })
 
 test('market funding and breadth flip alerts announce net inflow sign changes and breadth crossovers', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const rules = [
-    { ...highRule, id: 'funding-flip', kind: 'flip', symbol: 'funding' },
-    { ...highRule, id: 'breadth-flip', kind: 'flip', symbol: 'breadth' },
+    { ...highRule, id: 'funding-flip', kind: 'flip', target: targets.get('funding') },
+    { ...highRule, id: 'breadth-flip', kind: 'flip', target: targets.get('breadth') },
   ]
   const evaluate = (seconds, mainNet, up, down) => engine.evaluate(rules, [], {
     ...snapshot(seconds),
@@ -1065,7 +1072,7 @@ test('market funding and breadth flip alerts announce net inflow sign changes an
 })
 
 test('flip timing restarts at flat or on return, and a full step bypasses the wait', () => {
-  const engine = new AlertEngine()
+  const engine = createEngine()
   const evaluate = (seconds, price) => engine.evaluate([{ ...rule, kind: 'flip' }], [stock], snapshot(seconds), [
     { ...stock, price, previous_close: 10, points: [], feed: { state: 'live', as_of: iso(seconds) } },
   ]).map(n => n.direction)
@@ -1083,10 +1090,10 @@ test('flip timing restarts at flat or on return, and a full step bypasses the wa
 })
 
 test('ETF flips use a 0.2% step even with only percentage changes', () => {
-  const engine = new AlertEngine()
-  const etf = { ...rule, kind: 'flip', symbol: 'sh510300', etfName: '沪深300ETF' }
+  const engine = createEngine()
+  const etf = { ...rule, kind: 'flip', target: fundTarget }
   const evaluate = (seconds, pct) => engine.evaluate([etf], [], snapshot(seconds), [
-    { symbol: etf.symbol, price: 5, change_pct: pct, points: [], feed: { state: 'live', as_of: iso(seconds) } },
+    { symbol: etf.target.symbol, price: 5, change_pct: pct, points: [], feed: { state: 'live', as_of: iso(seconds) } },
   ]).map(n => n.direction)
   assert.deepEqual(evaluate(0, -0.01), [])
   assert.deepEqual(evaluate(1, 0.01), ['up'])

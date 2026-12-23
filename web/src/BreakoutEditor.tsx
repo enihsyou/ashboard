@@ -1,7 +1,9 @@
+import { breadthFlip, capabilities, type Target } from './target-catalog'
+import { hundredMillion } from './alert-constants'
 import { priceDecimals } from './stock-catalog'
 import { useMemo, useState, type PointerEvent } from 'react'
 import { breakoutColumns, setAlerts, togglePeriod } from './alert-batch'
-import type { Rule } from './alert-engine'
+import type { Rule } from './alert-book'
 import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, flipPreview, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
 import { barTime, timePositions, tradingSessions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
@@ -12,11 +14,9 @@ import { useResource } from './use-json'
 import './styles/breakout.css'
 
 type Props = {
-  symbol: string
-  flipSymbol?: string
+  target: Target
   flipLevel?: number
   unit?: string
-  etfName?: string
   date?: string | null
   price?: number
   previousClose?: number | null
@@ -27,12 +27,14 @@ type Props = {
   onChange: (rules: Rule[]) => void
 }
 
-export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = '元', etfName, date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
-  const { data, retry } = useResource(intraday ? undefined : symbol, readCandles)
+export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
+  const { symbol, kind } = target
+  const flip = kind === 'breadth' ? breadthFlip : target
+  const market = !capabilities(target).supportsDailyBreakout
+  const { data, retry } = useResource(market ? undefined : symbol, readCandles)
   const [cursorPrice, setCursorPrice] = useState<number>()
-  const market = !!intraday
-  const factor = unit === '亿' ? 1e8 : 1
-  const decimals = unit === '家' ? 0 : priceDecimals(etfName ? 'etf' : 'stock')
+  const factor = unit === '亿' ? hundredMillion : 1
+  const decimals = priceDecimals(kind)
   const format = (value: number) => (value / factor).toFixed(decimals)
   const current = price ?? intraday?.at(-1)?.value ?? data?.at(-1)?.close
   const minutes = useMemo(() => {
@@ -42,13 +44,13 @@ export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = 
   }, [intraday, current, asOf])
   const candles = useMemo(() => {
     if (market) return []
-    const candles = data?.slice(-20) ?? []
+    const candles = data?.slice(-periods.at(-1)!) ?? []
     const last = candles.at(-1)
     // Quotes and minute extremes can advance between two reads of the forming candle.
     if (date && (!last || date > last.date) && price != null) {
       const open = points?.[0]?.opening_price ?? points?.[0]?.value ?? points?.[0]?.price ?? price
       candles.push({ date, open, high: open, low: open, close: price, volume_lots: 0, amount: 0 })
-      if (candles.length > 20) candles.shift()
+      if (candles.length > periods.at(-1)!) candles.shift()
     }
     if (!candles.length || current == null) return []
     const today = { ...candles.at(-1)! }
@@ -69,13 +71,13 @@ export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = 
   const today = values ? { high: Math.max(...values), low: Math.min(...values), date } : candles.at(-1)
   const ranges = dailyRanges(candles.slice(0, -1))
   const tracks = breakoutColumns.map(({ kind, label }) => {
-    const saved = rules.find(rule => rule.symbol === symbol && rule.kind === kind)
+    const saved = rules.find(rule => rule.target.symbol === symbol && rule.kind === kind)
     const selected: Period[] = saved?.enabled ? saved.periods ?? [1] : []
     const high = kind === 'newHigh'
     const record = high ? today?.high : today?.low
     return { kind, label, selected, high, record, color: high !== (symbol === 'down') ? 'var(--up)' : 'var(--down)' }
   })
-  const flipChecked = !!rules.find(rule => rule.symbol === flipSymbol && rule.kind === 'flip')?.enabled
+  const flipChecked = !!rules.find(rule => rule.target.symbol === flip.symbol && rule.kind === 'flip')?.enabled
   const preview = cursorPrice ?? current
   const base = market ? undefined : previousClose ?? candles.at(-2)?.close
   const flipRef = market ? flipLevel : base
@@ -103,7 +105,7 @@ export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = 
           origin: values ? values.indexOf(level) : breakoutOrigin(candles, period, high, level),
         })
         return <button key={period} aria-pressed={checked} aria-label={periodLabel(period) + label}
-          onClick={() => onChange(togglePeriod(rules, { symbol, etfName }, kind, period))}>
+          onClick={() => onChange(togglePeriod(rules, target, kind, period))}>
           <i aria-hidden="true" />{market && <span>{label}</span>}{level == null ? '—' : format(level)}
         </button>
       })}
@@ -113,14 +115,14 @@ export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = 
   if (flipChecked && flipRef != null) {
     lines.push({
       price: flipRef,
-      label: flipSymbol === 'funding' ? '零轴' : flipSymbol === 'breadth' ? '反超' : '昨收',
+      label: flip.symbol === 'funding' ? '零轴' : flip.symbol === 'breadth' ? '反超' : '昨收',
       color: 'var(--accent)',
       origin: market ? 0 : Math.max(0, candles.length - 2),
     })
   }
   const flipControl = <div className={`breakout-options${market ? '' : ' breakout-flip'}`} style={{ color: 'var(--accent)' }}>
     <button aria-pressed={flipChecked} aria-label="涨跌"
-      onClick={() => onChange(setAlerts(rules, [{ symbol: flipSymbol, etfName, kind: 'flip' }], !flipChecked))}>
+      onClick={() => onChange(setAlerts(rules, [{ target: flip, kind: 'flip' }], !flipChecked))}>
       <i aria-hidden="true" /><span>涨跌</span>
       {flipRef != null && <>{market ? '' : '昨收 '}{format(flipRef)}</>}
     </button>

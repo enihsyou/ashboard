@@ -28,7 +28,7 @@ test('every module persists in its own versioned envelope, including muted speec
   assert.equal(preferences.speech.read().voice, true)
   for (const key of configModules) {
     preferences[key].write(settings[key])
-    assert.deepEqual(JSON.parse(localStorage.getItem('ashboard:' + key)), { version: 1, data: settings[key] })
+    assert.deepEqual(JSON.parse(localStorage.getItem('ashboard:' + key)), { version: key === 'rules' ? 2 : 1, data: settings[key] })
     assert.deepEqual(preferences[key].read(), settings[key])
   }
 })
@@ -43,9 +43,9 @@ test('local and remote modules reject the same bad data, with local fallback lim
   }
   for (const [key, data] of Object.entries(invalid)) {
     const fallback = preferences[key].read()
-    localStorage.setItem('ashboard:' + key, JSON.stringify({ version: 1, data }))
+    localStorage.setItem('ashboard:' + key, JSON.stringify({ version: key === 'rules' ? 2 : 1, data }))
     assert.deepEqual(preferences[key].read(), fallback)
-    assert.throws(() => parseConfig(JSON.stringify({ version: 3, [key]: data })))
+    assert.throws(() => parseConfig(JSON.stringify({ version: 4, [key]: data })))
   }
   assert.equal(warn.mock.callCount(), configModules.length)
 })

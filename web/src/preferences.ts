@@ -1,8 +1,9 @@
+import { speechSpeed } from './alert-constants.ts'
 import { validModule, type Config, type Module } from './config-transfer.ts'
 import { createStore } from './storage.ts'
 
-function preference<K extends Module>(key: K, fallback: Config[K]) {
-  return createStore<Config[K]>({ key: 'ashboard:' + key, version: 1, fallback, validate: validModule[key] })
+function preference<K extends Module>(key: K, fallback: Config[K], version = 1) {
+  return createStore<Config[K]>({ key: 'ashboard:' + key, version, fallback, validate: validModule[key] })
 }
 
 export const defaultStockIndicators = { ma: true, bbi: false }
@@ -12,7 +13,7 @@ export const preferences = {
   layout: preference('layout', 'auto'),
   hiddenAnomalies: preference('hiddenAnomalies', []),
   watchlist: preference('watchlist', []),
-  rules: preference('rules', []),
-  speech: preference('speech', { voice: true, speed: 1.2 }),
+  rules: preference('rules', [], 2),
+  speech: preference('speech', { voice: true, speed: speechSpeed.initial }),
   stockIndicators: preference('stockIndicators', defaultStockIndicators),
 }

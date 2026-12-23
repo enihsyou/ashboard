@@ -1,12 +1,14 @@
-import type { Rule } from './alert-engine'
+import { ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
+import { priceDecimals } from './stock-catalog.ts'
 
-export type Kind = Exclude<Rule['kind'], 'newHigh' | 'newLow' | 'flip' | 'anomaly' | 'etf'>
+export type Kind = { [K in RuleKind]: typeof ruleSpecs[K]['batch'] extends 'custom' ? K : never }[RuleKind]
+
 export type ThresholdRule = Rule & { kind: Kind }
 export type Group = {
   id: 'price' | 'daily' | 'speed' | 'flow'
   decimals?: number
   title: string
-  kinds: readonly [Kind, ...Kind[]]
+  kinds: readonly Kind[]
   unit: string
   windowed: boolean
   paired: boolean
@@ -14,6 +16,10 @@ export type Group = {
   initial: (price?: number) => string
   invalid: string
   previewTitle: (minutes: number) => string
+}
+
+function groupKinds(group: Group['id']) {
+  return ruleKinds.filter((kind): kind is Kind => ruleSpecs[kind].editor === group)
 }
 
 const replayTitle = () => '分时回放'
@@ -26,24 +32,27 @@ const relative = {
 
 const daily: Group = {
   ...relative,
-  id: 'daily', title: '涨跌幅', kinds: ['gain', 'loss'], unit: '%',
+  id: 'daily', title: '涨跌幅', kinds: groupKinds('daily'), unit: '%',
   windowed: false, paired: true,
 }
 const speed: Group = {
   ...relative,
   previewTitle: minutes => `近 ${minutes} 分钟涨跌幅`,
-  id: 'speed', title: '涨跌速', kinds: ['rise', 'fall'], unit: '%',
+  id: 'speed', title: '涨跌速', kinds: groupKinds('speed'), unit: '%',
   windowed: true, paired: true,
 }
 export const flow: Group = {
   ...relative,
-  id: 'flow', title: '净流速', kinds: ['flow'], unit: '亿/分钟',
+  id: 'flow', title: ruleSpecs.flow.label, kinds: groupKinds('flow'), unit: '亿/分钟',
   windowed: true, paired: false, axis: { baseline: 0, suffix: '', bars: true },
 }
-export function quoteGroups(title: string, unit: string, decimals = 2): Group[] {
+export function quoteGroups(kind: 'index' | 'stock' | 'etf'): Group[] {
+  const decimals = priceDecimals(kind)
+  const title = kind === 'index' ? '点位穿越' : '价格穿越'
+  const unit = kind === 'index' ? '点' : '元'
   return [
     {
-      id: 'price', title, decimals, kinds: ['above', 'below'], unit, windowed: false, paired: false,
+      id: 'price', title, decimals, kinds: groupKinds('price'), unit, windowed: false, paired: false,
       axis: { suffix: '' }, initial: price => price?.toFixed(decimals) ?? '',
       invalid: '请输入穿越阈值', previewTitle: replayTitle,
     },
@@ -51,21 +60,8 @@ export function quoteGroups(title: string, unit: string, decimals = 2): Group[] 
   ]
 }
 
-// A lower price is still positive. Only percentage losses and outflows invert the axis.
-const up = { down: false, sign: 1, color: 'var(--up)' }
-const down = { down: true, sign: -1, color: 'var(--down)' }
-export const directions = {
-  above: { label: '上穿', limits: [up] },
-  below: { label: '下穿', limits: [{ ...down, sign: 1 }] },
-  gain: { label: '当日涨幅', limits: [up] },
-  loss: { label: '当日跌幅', limits: [down] },
-  rise: { label: '涨幅', limits: [up] },
-  fall: { label: '跌幅', limits: [down] },
-  flow: { label: flow.title, limits: [up, down] },
-} satisfies Record<Kind, { label: string; limits: typeof up[] }>
-
 export function limits({ kind, threshold }: ThresholdRule) {
-  return directions[kind].limits.map(side => ({
+  return ruleSpecs[kind].limits.map(side => ({
     kind, ...side, value: threshold * side.sign,
   }))
 }
@@ -77,7 +73,7 @@ export type Fields = { mode: 'pair'; linked: boolean; inputs: Field[] }
 export function initialFields(group: Group, editing?: ThresholdRule): Fields {
   if (editing) return { mode: 'single', inputs: [{ kind: editing.kind, active: true, text: String(editing.threshold) }] }
   if (group.paired) return { mode: 'pair', linked: true, inputs: group.kinds.map(kind => ({ kind, active: true })) }
-  return { mode: 'single', inputs: [{ kind: group.kinds[0], active: true }] }
+  return { mode: 'single', inputs: [{ kind: group.kinds[0]!, active: true }] }
 }
 
 export function changeThreshold(fields: Fields, kind: Kind, text: string): Fields {
@@ -99,8 +95,8 @@ export function toggleLink(fields: Extract<Fields, { mode: 'pair' }>): Fields {
 export function draftError(group: Group, draft: ThresholdRule[]) {
   if (!draft.length) return '请选择报警方向'
   const { minutes } = draft[0]!
-  if (group.windowed && (!Number.isInteger(minutes) || minutes < 1 || minutes > 60)) return '请填写有效的报警条件'
-  if (draft.some(rule => !(rule.threshold > 0))) return group.invalid
+  if (group.windowed && !validWindow(minutes)) return '请填写有效的报警条件'
+  if (draft.some(rule => !ruleSpecs[rule.kind].validate(rule))) return group.invalid
 }
 
 function belongsTo(rule: Rule, group: Group): rule is ThresholdRule {
@@ -110,7 +106,7 @@ function belongsTo(rule: Rule, group: Group): rule is ThresholdRule {
 export function rulesForTarget(rules: Rule[], symbol: string, groups: Group[]) {
   const rows: { rule: ThresholdRule; group: Group }[] = []
   for (const rule of rules) {
-    if (rule.symbol !== symbol) continue
+    if (rule.target.symbol !== symbol) continue
     for (const group of groups) {
       if (!belongsTo(rule, group)) continue
       rows.push({ rule, group })

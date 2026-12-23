@@ -2,7 +2,7 @@ import type { MarketView } from './market-sync'
 import type { Quote, PricePoint } from './contract'
 import { mainlandHours, minuteOfDay, beijingTime, morningClose, afternoonClose } from './charts/geometry.ts'
 import { etfNotice, etfTime, overlay, type EtfData, type EtfOverlay } from './etf.ts'
-import type { Rule } from './alert-engine'
+import type { Rule } from './alert-book'
 import { mainlandIndexes } from './index-catalog.ts'
 
 function* replayMinutes(source: MarketView) {
@@ -73,6 +73,6 @@ export function replayNotices(etfs: EtfOverlay, time: string) {
     .map(({ rule, point }) => ({
       ...etfNotice(rule, point, '回放，'),
       tag: '回放' as const,
-      name: `${time} · ${rule.name}`,
+      name: `${time} · ${rule.target.name}`,
     }))
 }

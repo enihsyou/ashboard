@@ -1,17 +1,17 @@
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { MarketView } from './market-sync'
-import type { Notice, Rule } from './alert-engine'
+import type { Notice } from './alert-engine'
+import type { SubscriptionPlan } from './subscription-plan'
 import { EtfAnnouncements, overlay, type EtfData } from './etf'
 import { fetchSeries } from './intraday'
 import { tradingMinute, tradingSessions } from './charts/geometry'
 
-export function useEtfs(snapshot: MarketView | undefined, connected: boolean, rules: Rule[],
+export function useEtfs(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
   notify: (notices: Notice[]) => void) {
   const [result, setResult] = useState<{ date: string; data: EtfData }>()
   const date = snapshot?.trade_date
-  const configured = useMemo(() => rules.filter(rule => rule.kind === 'etf'), [rules])
-  const symbols = useMemo(() => configured.map(rule => rule.symbol).sort().join(','), [configured])
+  const { etfSymbols: symbols, book: { volumes: configured } } = plan
   const announcements = useRef(new EtfAnnouncements())
   const data = result?.date === date ? result?.data : undefined
   const currentData = useEffectEvent(() => data ?? {})

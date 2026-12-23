@@ -1,20 +1,19 @@
 import { batchGroups, columns, setAlerts, type Cell } from './alert-batch'
 import { periodLabel } from './breakout'
-import type { Rule } from './alert-engine'
+import type { AlertBook, Rule } from './alert-book'
 import { SettingsDialog } from './SettingsDialog'
-import type { WatchStock } from './stock-catalog'
 import { Switch } from './Switch'
 
 type Props = {
   rules: Rule[]
-  watchlist: WatchStock[]
+  book: AlertBook
   anomalies: boolean
   onChange: (rules: Rule[]) => void
   onClose: () => void
 }
 
-export function AlertBatch({ rules, watchlist, anomalies, onChange, onClose }: Props) {
-  const groups = batchGroups(watchlist, rules, anomalies)
+export function AlertBatch({ rules, book, anomalies, onChange, onClose }: Props) {
+  const groups = batchGroups(book, anomalies)
   const all = groups.flatMap(group => group.rows.flatMap(row => row.cells))
   const visible = columns.filter(column => all.some(cell => cell.kind === column.kind))
 

@@ -1,9 +1,11 @@
-import type { EtfRule, Notice, Rule } from './alert-engine'
+import { hundredMillion, speechLimit, volumeDefaults, volumeLifetime, volumeTolerance } from './alert-constants.ts'
+import type { EtfRule, Rule } from './alert-book'
+import type { Notice } from './alert-engine'
 import { stockSuggestions, type WatchStock } from './stock-catalog.ts'
 import type { EtfSeries } from './contract'
 import { barTime, tradingSessions } from './charts/geometry.ts'
 
-export const presets: Record<string, Pick<EtfRule, 'name' | 'minutes' | 'multiplier' | 'threshold'>> = {
+const presets: Record<string, { name: string } & typeof volumeDefaults> = {
   sh510300: { name: '沪深300ETF华泰柏瑞', minutes: 3, multiplier: 5, threshold: 1.5 },
   sh510310: { name: '沪深300ETF易方达', minutes: 4, multiplier: 5, threshold: 0.8 },
   sh510330: { name: '沪深300ETF华夏', minutes: 4, multiplier: 5, threshold: 0.5 },
@@ -18,8 +20,8 @@ export const presets: Record<string, Pick<EtfRule, 'name' | 'minutes' | 'multipl
 }
 
 export function etfRule(symbol: string, name: string): EtfRule {
-  const { minutes, multiplier, threshold } = presets[symbol] ?? { minutes: 3, multiplier: 5, threshold: 1 }
-  return { id: 'etf-' + symbol, kind: 'etf', symbol, name, minutes, multiplier, threshold }
+  const { minutes, multiplier, threshold } = presets[symbol] ?? volumeDefaults
+  return { id: 'etf-' + symbol, kind: 'etf', target: { symbol, name, kind: 'etf' }, minutes, multiplier, threshold }
 }
 
 export function etfCatalog(catalog?: WatchStock[] | null) {
@@ -32,13 +34,13 @@ export function etfCatalog(catalog?: WatchStock[] | null) {
 
 export function etfSuggestions(rows: WatchStock[], configured: EtfRule[], query: string) {
   const term = query.trim().toLowerCase()
-  const existing = configured.find(rule => rule.symbol === term || rule.symbol.slice(2) === term)
-  return { existing, choices: existing ? [existing] : stockSuggestions(rows, configured, term) }
+  const existing = configured.find(rule => rule.target.symbol === term || rule.target.symbol.slice(2) === term)
+  return { existing, choices: existing ? [existing.target] : stockSuggestions(rows, configured.map(rule => rule.target), term) }
 }
 
 export function addPresets(rules: Rule[]) {
   const missing = Object.entries(presets).filter(([symbol]) =>
-    !rules.some(rule => rule.kind === 'etf' && rule.symbol === symbol))
+    !rules.some(rule => rule.kind === 'etf' && rule.target.symbol === symbol))
   return [...rules, ...missing.map(([symbol, { name }]) => etfRule(symbol, name))]
 }
 
@@ -52,8 +54,8 @@ export const etfTime = (index: number) => barTime(index + 1)
 
 export function formatEtfLots(lots: number) {
   if (lots < 1e4) return lots.toFixed(0) + ' 手'
-  const inYi = lots >= 1e8
-  const value = lots / (inYi ? 1e8 : 1e4)
+  const inYi = lots >= hundredMillion
+  const value = lots / (inYi ? hundredMillion : 1e4)
   return Number(value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2)) + (inYi ? ' 亿手' : ' 万手')
 }
 
@@ -85,7 +87,7 @@ export function signal(rule: EtfRule, data: EtfSeries) {
     let minimum = bar.amount
     for (let j = i + 1 - length; j < i; j++) minimum = Math.min(minimum, data.points[j]!.amount)
     const point = { minutes: length, time: etfTime(index), index, amount, minimum, threshold, ratio: mean > 0 ? amount / mean : null,
-      hit: minimum > rule.threshold * 1e8 && amount >= threshold - 1e-4 }
+      hit: minimum > rule.threshold * hundredMillion && amount >= threshold - volumeTolerance }
     windows.push(point)
     if (!point.hit) active = undefined
     else if (active) active.end = point
@@ -100,7 +102,7 @@ export function signal(rule: EtfRule, data: EtfSeries) {
 export function overlay(rules: EtfRule[], data: EtfData) {
   const hits = new Map<string, EtfHit[]>()
   for (const rule of rules) {
-    const day = data[rule.symbol]
+    const day = data[rule.target.symbol]
     if (!day) continue
     const { episodes, windows } = signal(rule, day)
     if (!episodes.length) continue
@@ -133,9 +135,9 @@ export type EtfOverlay = ReturnType<typeof overlay>
 
 export function etfNotice(rule: EtfRule, point: Window, prefix = ''): Notice {
   return {
-    name: rule.name, direction: 'neutral',
-    event: '近' + point.minutes + '分钟成交' + (point.amount / 1e8).toFixed(2) + '亿元，' + ratioLabel(point),
-    speech: prefix + ([...rule.name].length <= 15 - prefix.length ? rule.name : rule.symbol.slice(2)) + '，明显放量',
+    name: rule.target.name, security: rule.target, direction: 'neutral',
+    event: '近' + point.minutes + '分钟成交' + (point.amount / hundredMillion).toFixed(2) + '亿元，' + ratioLabel(point),
+    speech: prefix + ([...rule.target.name].length <= speechLimit - '，明显放量'.length - prefix.length ? rule.target.name : rule.target.symbol.slice(2)) + '，明显放量',
   }
 }
 
@@ -146,10 +148,10 @@ export class EtfAnnouncements {
     const notices: Notice[] = []
     const next = new Map<string, number>()
     for (const rule of rules) {
-      const day = data[rule.symbol]
+      const day = data[rule.target.symbol]
       const bar = day?.points.at(-1)
       if (!day?.means.length) continue
-      const key = [date, rule.symbol, rule.minutes, rule.threshold, rule.multiplier].join('/')
+      const key = [date, rule.target.symbol, rule.minutes, rule.threshold, rule.multiplier].join('/')
       const last = this.seen.get(key)
       next.set(key, Math.max(last ?? -1, bar?.index ?? -1))
       // Initial, revised and gap-filled snapshots only establish the baseline.
@@ -158,10 +160,10 @@ export class EtfAnnouncements {
       if (!hit || hit.episode.start.index !== bar.index) continue
       const { episode } = hit
       const age = now - Date.parse(date + 'T' + episode.end.time + ':00+08:00')
-      if (age < 0 || age >= 60_000) continue
+      if (age < 0 || age >= volumeLifetime) continue
       notices.push({
         ...etfNotice(rule, episode.start),
-        episode: date + rule.symbol + episode.start.time,
+        episode: date + rule.target.symbol + episode.start.time,
       })
     }
     this.seen = next

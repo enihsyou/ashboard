@@ -1,0 +1,39 @@
+import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
+import { capabilities, isSecurityTarget } from './target-catalog.ts'
+
+export function needsDaily(rule: Rule) {
+  return ruleSpecs[rule.kind].daily && capabilities(rule.target).supportsDailyBreakout &&
+    rule.periods?.some(period => period > 1)
+}
+
+export function subscriptionPlan(book: AlertBook) {
+  const symbols = new Set<string>()
+  const daily = new Set<string>()
+  const history = new Map<string, Rule[]>()
+  const charts = new Set<string>()
+  let indexes = false
+  let funding = false
+  let breadth = false
+  for (const rule of book.active) {
+    const { target } = rule
+    const { symbol, kind } = target
+    const spec = ruleSpecs[rule.kind]
+    if (needsDaily(rule)) daily.add(symbol)
+    if (isSecurityTarget(target)) {
+      symbols.add(symbol)
+      if (!spec.history) continue
+      const group = history.get(symbol) ?? []
+      group.push(rule)
+      history.set(symbol, group)
+    } else {
+      if (kind === 'funding') funding = true
+      else if (kind === 'breadth') breadth = true
+      else indexes = true
+      if (spec.history) charts.add(kind === 'breadth' ? kind : symbol)
+    }
+  }
+  const etfSymbols = book.volumes.map(rule => rule.target.symbol).sort().join(',')
+  return { book, symbols: [...symbols].sort(), history, daily, indexes, funding, breadth, charts, etfSymbols }
+}
+
+export type SubscriptionPlan = ReturnType<typeof subscriptionPlan>

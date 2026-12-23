@@ -1,6 +1,6 @@
 import { marketNow } from './market-time.ts'
 import { useMemo, useState } from 'react'
-import type { Rule } from './alert-engine'
+import type { Rule } from './alert-book'
 import type { MarketView } from './market-sync'
 import type { EtfData, EtfOverlay } from './etf'
 import { canReplay, replayEtfs, replaySnapshot, replayTimes } from './replay'

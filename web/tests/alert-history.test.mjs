@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { anomalyNotice, noticeText } from '../src/alert-engine.ts'
+import { addWatchStock } from '../src/stock-catalog.ts'
+import { etfNotice, etfRule } from '../src/etf.ts'
 import { serializeConfig, parseConfig } from '../src/config-transfer.ts'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alert-history.ts'
 
@@ -28,15 +30,16 @@ test('restores the latest visible toast text first with only stocks linked', () 
   assert.deepEqual(rows.map(row => row.stockSymbol), [undefined, 'sz000001'])
   assert.equal(rows[1].at, at)
   assert.equal('speech' in rows[1], false)
-  assert.equal(anomalyNotice({ symbol: 'test', name: '自定义', label: '快涨' }).stockSymbol, undefined)
+  assert.equal(anomalyNotice({ symbol: 'test', name: '自定义', label: '快涨' }).security, undefined)
 })
 
 test('a saved ETF remains eligible for the watchlist when reopened from alert history', () => {
-  const fund = { ...stock, stockSymbol: 'sh510300', name: '沪深300ETF' }
-  recordAlerts([], [fund], at, '已播报', new Set([fund.stockSymbol]))
-  const [{ stockSymbol: symbol, kind, name }] = readAlertHistory()
-  assert.equal(kind, 'etf')
-  const watchlist = [{ symbol, kind, name }]
+  const security = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
+  const fund = { ...etfNotice(etfRule(security.symbol, security.name), { minutes: 3, amount: 1e9, ratio: 5 }), id: 2 }
+  recordAlerts([], [stock, fund], at, '已播报')
+  const watchlist = readAlertHistory().reduce((list, { stockSymbol: symbol, kind, name }) =>
+    addWatchStock(list, { symbol, kind, name }), [])
+  assert.deepEqual(watchlist, [security, stock.security])
   assert.deepEqual(parseConfig(serializeConfig({ watchlist })), { watchlist })
 })
 

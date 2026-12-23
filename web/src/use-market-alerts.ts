@@ -1,18 +1,19 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { AlertEngine, needsHistory, type Notice, type Rule } from './alert-engine'
-import { dailyRanges, isBreadthTarget, type DailyRanges } from './breakout'
-import { alertSubscriptions, needsDaily } from './alert-subscriptions'
+import { AlertEngine, type Notice } from './alert-engine'
+import { ruleSpecs, type Rule } from './alert-book'
+import { dailyRetryDelay } from './alert-constants'
+import { dailyRanges, type DailyRanges } from './breakout'
+import { needsDaily, type SubscriptionPlan } from './subscription-plan'
 import type { MarketView } from './market-sync'
 import type { Anomaly, Quote, PricePoint } from './contract'
 import { measureWork } from './performance-sample'
 import { intradayHistory } from './intraday-history'
 import { stockSeries, subscribeQuotes } from './stock-series'
-import type { WatchStock } from './stock-catalog'
 
-export function useMarketAlerts(snapshot: MarketView | undefined, connected: boolean, rules: Rule[],
-  watchlist: WatchStock[], hidden: string[], notify: (notices: Notice[]) => void, intradayLimit: () => number,
+export function useMarketAlerts(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
+  hidden: string[], notify: (notices: Notice[]) => void, intradayLimit: () => number,
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
-  const plan = useMemo(() => alertSubscriptions(rules, watchlist), [rules, watchlist])
+  const { book } = plan
   const engine = useRef<AlertEngine | null>(null)
   const initialized = useRef(new Set<string>())
   const ranges = useRef(new Map<string, DailyRanges | undefined>())
@@ -25,11 +26,11 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   const evaluate = useEffectEvent((alerts?: Anomaly[]) => {
     if (!connected || !snapshot) return
     const current = engine.current ??= new AlertEngine()
-    const ready = plan.history.size || plan.daily.size ? plan.rules.filter(rule => {
-      if (needsHistory(rule) && plan.history.has(rule.symbol) && !loaded.current.has(rule)) return false
+    const ready = plan.history.size || plan.daily.size ? book.active.filter(rule => {
+      if (ruleSpecs[rule.kind].history && plan.history.has(rule.target.symbol) && !loaded.current.has(rule)) return false
       // Wait for the initial daily read before deciding which period wins.
-      return !needsDaily(rule) || ranges.current.has(rule.symbol)
-    }) : plan.rules
+      return !needsDaily(rule) || ranges.current.has(rule.target.symbol)
+    }) : book.active
     const prices: Quote[] = []
     const history = new Map<string, PricePoint[]>()
     if (day) for (const symbol of symbols) {
@@ -39,7 +40,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     }
     const items: Anomaly[] = []
     notify(measureWork('报警规则计算', () =>
-      current.evaluate(ready, watchlist, snapshot, prices, history, hidden, ranges.current, items, intradayLimit(), alerts)))
+      current.evaluate(book, snapshot, prices, history, hidden, ranges.current, items, intradayLimit(), alerts, ready)))
     if (day && items.length) {
       items.reverse()
       setIntraday(previous => {
@@ -77,7 +78,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     const controller = new AbortController()
     const subscriptions: (() => void)[] = []
     const { signal } = controller
-    loaded.current = new Set(plan.rules.filter(rule => loaded.current.has(rule)))
+    loaded.current = new Set(book.active.filter(rule => loaded.current.has(rule)))
     // MarketSyncEngine supplies index and indicator history.
     for (const symbol of plan.daily) {
       if (ranges.current.get(symbol)) continue
@@ -88,7 +89,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
         if (signal.aborted) return
         // A failed read releases intraday alerts while the missing daily data retries.
         ranges.current.set(symbol, rows && dailyRanges(rows))
-        if (!rows) retry = window.setTimeout(load, 30_000)
+        if (!rows) retry = window.setTimeout(load, dailyRetryDelay)
         evaluate()
       }
       subscriptions.push(() => clearTimeout(retry))
@@ -111,13 +112,13 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
       controller.abort()
       for (const unsubscribe of subscriptions) unsubscribe()
     }
-  }, [day, plan])
+  }, [day, plan, book])
   useEffect(() => {
     if (day && symbols.length) return subscribeQuotes(day, symbols, () => evaluate())
   }, [symbols, day])
   // Only the feeds used by active rules should wake the engine.
   const indexes = plan.indexes ? snapshot?.quotes : undefined
-  const breadth = plan.rules.some(rule => isBreadthTarget(rule.symbol)) ? snapshot?.breadth : undefined
+  const breadth = plan.breadth ? snapshot?.breadth : undefined
   const funding = plan.funding ? snapshot?.funding : undefined
   // Keep the latest anomaly page as a baseline even before the first stock is added.
   const anomalies = snapshot?.anomalies

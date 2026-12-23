@@ -1,8 +1,9 @@
 import { OverlayScrollbar } from './OverlayScrollbar'
 import { useEffect, useId, useMemo, useRef, useState, type Ref } from 'react'
-import type { EtfRule, Rule } from './alert-engine'
+import { windowMinutes } from './alert-constants'
+import { isRule, ruleSpecs, type EtfRule, type Rule } from './alert-book'
 import { addPresets, etfRule, etfSuggestions, overlay, etfCatalog, signal, type EtfData } from './etf'
-import { priceDecimals, type WatchStock } from './stock-catalog'
+import type { WatchStock } from './stock-catalog'
 import { seriesUrl } from './intraday'
 import { useJson } from './use-json'
 import { SeriesPlot } from './charts/SeriesPlot'
@@ -12,7 +13,7 @@ import { BreakoutEditor } from './BreakoutEditor'
 import { QuoteRules } from './RulePanel'
 import { useQuoteView } from './use-quote-view'
 
-const groups = quoteGroups('价格穿越', '元', priceDecimals('etf'))
+const groups = quoteGroups('etf')
 
 type Props = {
   live: boolean
@@ -22,26 +23,22 @@ type Props = {
   onChange: (rules: Rule[]) => void
 }
 
-export function EtfEditor({ funds, initialFund, live, rules, onChange, data, date }: Props & {
+export function EtfEditor({ configured, funds, initialFund, live, rules, onChange, data, date }: Props & {
+  configured: EtfRule[]
   funds: WatchStock[]
   initialFund?: WatchStock
 }) {
   const editor = useRef<HTMLFormElement>(null)
-  const configured = rules.filter(rule => rule.kind === 'etf')
   const { data: catalog } = useJson<WatchStock[]>('/api/catalog?kind=etf')
   const [group, setGroup] = useState<Group | 'breakout' | undefined>(groups[0])
   const targets = new Map(funds.map(item => [item.symbol, item]))
-  for (const rule of rules) {
-    if (rule.kind === 'etf') targets.set(rule.symbol, rule)
-    else if (rule.etfName) targets.set(rule.symbol, { symbol: rule.symbol, name: rule.etfName, kind: 'etf' })
-  }
-  const [selected, select] = useState<WatchStock | undefined>(initialFund ?? configured[0] ?? targets.values().next().value)
+  const [selected, select] = useState<WatchStock | undefined>(initialFund ?? configured[0]?.target ?? targets.values().next().value)
   const [query, search] = useState('')
   const [focused, setFocused] = useState(false)
   const [highlighted, setHighlighted] = useState(-1)
   const list = useRef<HTMLDivElement>(null)
   const id = useId()
-  const saved = configured.find(rule => rule.symbol === selected?.symbol)
+  const saved = configured.find(rule => rule.target.symbol === selected?.symbol)
   const rows = useMemo(() => etfCatalog(catalog), [catalog])
   const { existing, choices } = etfSuggestions(rows, group ? [] : configured, focused ? query : '')
   const active = existing ? 0 : highlighted
@@ -71,7 +68,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => setGroup(tab)}>{tab.title}</button>)}
       <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>涨跌平</button>
-      <button aria-pressed={!group} onClick={() => setGroup(undefined)}>放量</button>
+      <button aria-pressed={!group} onClick={() => setGroup(undefined)}>{ruleSpecs.etf.label}</button>
     </div>
     <div className="alert-target etf-picker">
       <div className="alert-stock-picker">
@@ -120,7 +117,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
           {!selected && <option value="">请搜索并选择 ETF</option>}
           {selected && !targets.has(selected.symbol) && <option value={selected.symbol}>{selected.name} {selected.symbol.slice(2)}</option>}
           {[...targets.values()].map(({ symbol, name }) => <option key={symbol} value={symbol}>
-            {name} {symbol.slice(2)} ({rules.filter(r => r.symbol === symbol && (group === 'breakout' ? r.kind === 'newHigh' || r.kind === 'newLow' || r.kind === 'flip' : group.kinds.some(k => k === r.kind))).length})
+            {name} {symbol.slice(2)} ({rules.filter(r => r.target.symbol === symbol && ruleSpecs[r.kind].editor === (group === 'breakout' ? group : group.id)).length})
           </option>)}
         </select>
       </div>
@@ -131,12 +128,12 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
         rule={saved ?? etfRule(selected.symbol, selected.name)}
         onSave={next => onChange(saved ? rules.map(rule => rule === saved ? next : rule) : [...rules, next])} />}
       <ul className="etf-rules">{configured.map(rule => <li className="alert-rule" key={rule.id}>
-        <button className="alert-card" aria-pressed={selected?.symbol === rule.symbol} onClick={() => choose(rule)}>
-          <strong title={rule.name}>{rule.name}</strong>
-          <span className="alert-stock-picker-code">{rule.symbol.slice(2)}</span>
+        <button className="alert-card" aria-pressed={selected?.symbol === rule.target.symbol} onClick={() => choose(rule.target)}>
+          <strong title={rule.target.name}>{rule.target.name}</strong>
+          <span className="alert-stock-picker-code">{rule.target.symbol.slice(2)}</span>
           <small>{rule.minutes} 分钟 · {rule.multiplier} 倍 · 每分钟 &gt; {rule.threshold} 亿</small>
         </button>
-        <button className="alert-remove" aria-label={'删除 ' + rule.name + ' ' + rule.symbol.slice(2)} onClick={() => {
+        <button className="alert-remove" aria-label={'删除 ' + rule.target.name + ' ' + rule.target.symbol.slice(2)} onClick={() => {
           if (saved === rule) select(undefined)
           onChange(rules.filter(item => item !== rule))
         }}>删除</button>
@@ -146,11 +143,11 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, data, dat
 }
 
 function EtfQuoteRules({ target, group, date, live, rules, onChange }: Props & { target: WatchStock; group: Group | 'breakout' }) {
-  const { symbol, name } = target
+  const { symbol } = target
   const { quote, loading } = useQuoteView(date, symbol, live)
-  if (group === 'breakout') return <BreakoutEditor key={symbol} symbol={symbol} etfName={name}
+  if (group === 'breakout') return <BreakoutEditor key={symbol} target={target}
     price={quote?.price ?? undefined} previousClose={quote?.previous_close} points={quote?.points} {...{ date, rules, onChange }} />
-  return <QuoteRules key={group.id} symbol={symbol} etfName={name} groups={[group]}
+  return <QuoteRules key={group.id} target={target} groups={[group]}
     {...{ rules, date, loading, quote, onChange }} />
 }
 
@@ -164,18 +161,18 @@ function EtfForm({ ref, date, data, saved, rule, onSave }: Pick<Props, 'date' | 
   const [multiple, setMultiple] = useState(String(rule.multiplier))
   const [floor, setFloor] = useState(String(rule.threshold))
   const draft = { ...rule, minutes: +minutes, threshold: +floor, multiplier: +multiple }
-  const valid = Number.isInteger(+minutes) && +minutes >= 1 && +minutes <= 60 && +floor > 0 && +multiple > 0
-  const { data: preview } = useJson<EtfData>(date && !data?.[rule.symbol]
-    ? seriesUrl(date, [rule.symbol]) : undefined)
-  const day = data?.[rule.symbol] ?? preview?.[rule.symbol]
+  const valid = isRule(draft)
+  const { data: preview } = useJson<EtfData>(date && !data?.[rule.target.symbol]
+    ? seriesUrl(date, [rule.target.symbol]) : undefined)
+  const day = data?.[rule.target.symbol] ?? preview?.[rule.target.symbol]
   const plot = day && valid ? signal(draft, day) : undefined
-  return <form ref={ref} tabIndex={-1} aria-label={rule.name + '放量规则'} className="alert-editor" onSubmit={event => {
+  return <form ref={ref} tabIndex={-1} aria-label={rule.target.name + '放量规则'} className="alert-editor" onSubmit={event => {
     event.preventDefault()
     if (valid) onSave(draft)
   }}>
-    <strong>{rule.name} {rule.symbol.slice(2)}</strong>
+    <strong>{rule.target.name} {rule.target.symbol.slice(2)}</strong>
     <div className="alert-fields">
-      <label className="alert-window">近<input type="number" min="1" max="60" required
+      <label className="alert-window">近<input type="number" min={windowMinutes.min} max={windowMinutes.max} required
         value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>
       <label className="alert-number">20 日同期均额<input type="number" step="any" min="0" required
         value={multiple} onChange={event => setMultiple(event.target.value)} />倍</label>
@@ -184,7 +181,7 @@ function EtfForm({ ref, date, data, saved, rule, onSave }: Pick<Props, 'date' | 
     </div>
     <div className="etf-plot">
       {day && plot?.windows.length ? <SeriesPlot preset="full" label="ETF 放量预览" session="mainland" points={plot.windows}
-        format={formatAmount} reference={0} bands={overlay([draft], { [rule.symbol]: day }).bands}
+        format={formatAmount} reference={0} bands={overlay([draft], { [rule.target.symbol]: day }).bands}
         detail={point => [{ name: '单分钟最低', value: formatAmount(point.minimum) }]}
         series={[{ label: '滚动成交额', color: 'accent', value: point => point.amount, showExtrema: true },
           { label: '同期倍数线', color: 'amber', value: point => point.threshold, dashed: true }]} />

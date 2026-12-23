@@ -1,3 +1,4 @@
+import { speechSpeed } from '../alert-constants'
 import { Switch } from '../Switch'
 import type { Card } from '../app'
 import { OverlayScrollbar } from '../OverlayScrollbar'
@@ -202,7 +203,7 @@ export function MarketHeader({
         <div className="clock-suboptions" role="group" aria-labelledby="voice-title" aria-disabled={!voice}>
           <label className="clock-speed">
             语速
-            <input type="range" min={0.75} max={2.5} step={0.05} value={speed} disabled={!voice}
+            <input type="range" min={speechSpeed.min} max={speechSpeed.max} step={speechSpeed.step} value={speed} disabled={!voice}
               aria-label="播报语速" aria-valuetext={`${speed} 倍`}
               onChange={(event) => onSpeedChange(event.currentTarget.valueAsNumber)} />
             <span>{speed.toFixed(2)}×</span>
