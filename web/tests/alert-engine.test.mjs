@@ -346,7 +346,7 @@ test('an alert outside the visible page is delivered once without replaying the 
   assert.deepEqual(evaluate(1), [])
 })
 
-test('a visible and an overflow anomaly arriving before the same render are each announced once', () => {
+test('a visible and an overflow anomaly arriving before the same render each produce one notice', () => {
   const engine = new AlertEngine()
   engine.evaluate([], [stock], snapshot(0), [])
   const snap = snapshot(2, [event(2)])

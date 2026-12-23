@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
+import { createStore, isObject } from './storage.ts'
 import { measureWork, recordSampleCache, recordStreamTraffic, startTiming } from './performance-sample.ts'
 
-const storageKey = 'ashboard:diagnostics:v1'
+const storageKey = 'ashboard:diagnostics'
 export const lifetimeFlushMs = 2000
 const encoder = new TextEncoder()
 const emptyCache = { lookups: 0, hits: 0 }
@@ -25,24 +26,23 @@ function emptyCounts() {
 type Counts = ReturnType<typeof emptyCounts>
 type CacheKind = keyof Counts['caches']
 
-function readLifetime(): { ok: true; value?: Counts } | { ok: false } {
-  let saved: string | null
-  try {
-    saved = localStorage.getItem(storageKey)
-  } catch {
-    // Storage may be unavailable in restricted contexts.
-    return { ok: false }
-  }
-  if (!saved) return { ok: true }
-  try {
-    const value = JSON.parse(saved)
-    if (value?.requests && value.streamEvents && typeof value.announcements === 'number'
-      && Object.keys(emptyCounts().caches).every(key => value.caches?.[key])) return { ok: true, value }
-  } catch {
-    // Corrupted entry; treat as empty so the next flush recovers cleanly.
-  }
-  return { ok: true }
+function counters(value: unknown) {
+  return isObject(value) && Object.values(value).every(Number.isSafeInteger)
 }
+
+const cacheKeys = Object.keys(emptyCounts().caches)
+const lifetimeStore = createStore<Counts>({
+  key: storageKey, version: 1, fallback: emptyCounts(),
+  validate(value): value is Counts {
+    if (!isObject(value) || !counters(value.requests) || !counters(value.streamEvents) ||
+        !Number.isSafeInteger(value.announcements)) return false
+    const caches = value.caches
+    return isObject(caches) && Object.keys(caches).length === cacheKeys.length && cacheKeys.every(key => {
+      const cache = caches[key]
+      return isObject(cache) && Number.isSafeInteger(cache.lookups) && Number.isSafeInteger(cache.hits)
+    })
+  },
+})
 
 function mergeRecord(base: Record<string, number>, delta: Record<string, number>) {
   const keys = Object.keys(delta)
@@ -71,8 +71,7 @@ function mergeCounts(base: Counts, delta: Counts): Counts {
   }
 }
 
-function createStore() {
-  const initial = readLifetime()
+function initialDiagnostics() {
   return {
     listeners: new Set<() => void>(),
     notificationQueued: false,
@@ -81,7 +80,7 @@ function createStore() {
     flushTimer: undefined as ReturnType<typeof setTimeout> | undefined,
     snapshot: {
       page: emptyCounts(),
-      lifetime: (initial.ok && initial.value) || emptyCounts(),
+      lifetime: lifetimeStore.read(),
       bytes: {} as Partial<Record<CacheKind, number>>,
     },
   }
@@ -89,7 +88,7 @@ function createStore() {
 
 // A player preserved by Fast Refresh can still call writers from the previous module.
 const hotData = import.meta.hot?.data
-const store = (hotData?.diagnostics as ReturnType<typeof createStore> | undefined) ?? createStore()
+const store = (hotData?.diagnostics as ReturnType<typeof initialDiagnostics> | undefined) ?? initialDiagnostics()
 if (hotData) hotData.diagnostics = store
 
 export function getDiagnostics() {
@@ -129,25 +128,18 @@ function clearFlushTimer() {
 }
 
 function writeLifetime(lifetime: Counts) {
-  try {
-    measureWork('运行统计写入', () => localStorage.setItem(storageKey, JSON.stringify(lifetime)))
-    return true
-  } catch {
-    // Keep counting in memory when storage is disabled or full.
-    return false
-  }
+  return measureWork('运行统计写入', () => lifetimeStore.write(lifetime))
 }
 
 export function flushLifetime() {
   clearFlushTimer()
   if (!store.dirty) return
-  const pending = store.pending
+  const saved = lifetimeStore.load()
+  if (!saved) return
+  const lifetime = mergeCounts(saved.data, store.pending)
+  if (!writeLifetime(lifetime)) return
   store.pending = emptyCounts()
   store.dirty = false
-  const stored = readLifetime()
-  if (!stored.ok) return
-  const lifetime = mergeCounts(stored.value ?? emptyCounts(), pending)
-  if (!writeLifetime(lifetime)) return
   publish({ ...store.snapshot, lifetime })
 }
 
@@ -168,10 +160,9 @@ function record(update: (counts: Counts) => Counts) {
 
 function syncLifetime(event: StorageEvent) {
   if (event.key !== storageKey && event.key !== null) return
-  const stored = readLifetime()
-  if (!stored.ok) return
-  const saved = stored.value ?? emptyCounts()
-  const lifetime = store.dirty ? mergeCounts(saved, store.pending) : saved
+  const saved = lifetimeStore.load()
+  if (!saved) return
+  const lifetime = store.dirty ? mergeCounts(saved.data, store.pending) : saved.data
   publish({ ...store.snapshot, lifetime })
 }
 

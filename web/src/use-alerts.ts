@@ -1,5 +1,5 @@
 import { marketNow } from './market-time.ts'
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from './alert-history'
 import { anomalyNotice, noticeSpeechKey, type Notice } from './alert-engine'
 import type { MarketView } from './market-sync'
@@ -20,6 +20,10 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
   const [settings, setSettings] = useState(() => ({ ...preferences.speech.read(), rules: preferences.rules.read() }))
   const { rules, speed, voice } = settings
+  const etfSymbols = useMemo(() => new Set([
+    ...watchlist.filter(item => item.kind === 'etf').map(item => item.symbol),
+    ...rules.filter(rule => rule.etfName || rule.kind === 'etf').map(rule => rule.symbol),
+  ]), [watchlist, rules])
   const [toasts, setToasts] = useState<Toast[]>([])
   const [alertHistory, setAlertHistory] = useState(readAlertHistory)
   const latestHistory = useRef(alertHistory)
@@ -44,7 +48,7 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     const at = marketNow()
     if (record) {
       latestHistory.current = recordAlerts(latestHistory.current, incoming, at,
-        notice => !audible ? '语音已关闭' : notice.quiet)
+        notice => !audible ? '语音已关闭' : notice.quiet, etfSymbols)
       setAlertHistory(latestHistory.current)
     }
     if (!audible) return

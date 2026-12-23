@@ -37,7 +37,7 @@ function named(value: unknown): value is string {
   return typeof value === 'string' && !!value.trim()
 }
 
-function isSecurity(value: unknown): value is SecurityRef {
+export function isSecurity(value: unknown): value is SecurityRef {
   if (!isObject(value) || Object.keys(value).length !== 3 || !named(value.name) || typeof value.symbol !== 'string') return false
   return value.kind === 'stock' ? stockCode.test(value.symbol) : value.kind === 'etf' && etfCode.test(value.symbol)
 }

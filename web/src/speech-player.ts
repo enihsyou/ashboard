@@ -44,8 +44,11 @@ async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<
   }
 }
 
-export type SpeechStatus = '已播报' | '语音已关闭' | '开盘静默' | '幅度过小' | '合并播报' | '同标的已排队' | '手动取消' | '新异动替换'
-  | '浏览器拦截' | '语音请求失败' | '语音服务异常' | '音频为空' | '音频播放失败' | '页面已关闭'
+export const speechStatuses = [
+  '已播报', '语音已关闭', '开盘静默', '幅度过小', '合并播报', '同标的已排队', '手动取消', '新异动替换',
+  '浏览器拦截', '语音请求失败', '语音服务异常', '音频为空', '音频播放失败', '页面已关闭',
+] as const
+export type SpeechStatus = typeof speechStatuses[number]
 
 type Announcement = {
   id: number
