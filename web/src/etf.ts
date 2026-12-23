@@ -1,6 +1,6 @@
 import { hundredMillion, speechLimit, volumeDefaults, volumeLifetime, volumeTolerance } from './alert-constants.ts'
 import type { EtfRule, Rule } from './alert-book'
-import type { Notice } from './alert-engine'
+import type { Notice } from './alert-notice'
 import { stockSuggestions, type WatchStock } from './stock-catalog.ts'
 import type { EtfSeries } from './contract'
 import { barTime, tradingSessions } from './charts/geometry.ts'

@@ -1,7 +1,7 @@
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { MarketView } from './market-sync'
-import type { Notice } from './alert-engine'
+import type { Notice } from './alert-notice'
 import type { SubscriptionPlan } from './subscription-plan'
 import { EtfAnnouncements, overlay, type EtfData } from './etf'
 import { fetchSeries } from './intraday'

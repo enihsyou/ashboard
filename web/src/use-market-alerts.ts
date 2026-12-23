@@ -1,5 +1,7 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { AlertEngine, type Notice } from './alert-engine'
+import { AlertEngine } from './alert-engine'
+import type { AnnouncementScheduler } from './announcement-scheduler'
+import { marketNow } from './market-time'
 import { ruleSpecs, type Rule } from './alert-book'
 import { dailyRetryDelay } from './alert-constants'
 import { dailyRanges, type DailyRanges } from './breakout'
@@ -11,7 +13,7 @@ import { intradayHistory } from './intraday-history'
 import { stockSeries, subscribeQuotes } from './stock-series'
 
 export function useMarketAlerts(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
-  hidden: string[], notify: (notices: Notice[]) => void, intradayLimit: () => number,
+  hidden: string[], scheduler: AnnouncementScheduler,
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
   const { book } = plan
   const engine = useRef<AlertEngine | null>(null)
@@ -38,9 +40,11 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
       if (entry.liveQuote) prices.push(entry.liveQuote)
       if (plan.history.has(symbol)) history.set(symbol, entry.officialPoints)
     }
-    const items: Anomaly[] = []
-    notify(measureWork('报警规则计算', () =>
-      current.evaluate(book, snapshot, prices, history, hidden, ranges.current, items, intradayLimit(), alerts, ready)))
+    const result = measureWork('报警规则计算', () => current.evaluate(book, snapshot, {
+      now: marketNow(), quotes: prices, history, hidden, daily: ranges.current, alerts, rules: ready,
+    }))
+    scheduler.accept(result)
+    const items = result.anomalies
     if (day && items.length) {
       items.reverse()
       setIntraday(previous => {
@@ -123,12 +127,10 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   // Keep the latest anomaly page as a baseline even before the first stock is added.
   const anomalies = snapshot?.anomalies
   useEffect(() => {
-    if (!connected) engine.current = null
-    else evaluate()
-  }, [connected, plan, snapshot?.trade_date, snapshot?.phase, indexes, funding, breadth, anomalies])
-  const drain = (limit: number) => {
-    const notices = engine.current?.drainIntraday(limit)
-    if (notices?.length) notify(notices)
-  }
-  return { items: intraday?.date === tradeDate ? intraday?.items : savedIntraday, drain }
+    if (!connected) {
+      engine.current = null
+      scheduler.clear()
+    } else evaluate()
+  }, [connected, plan, scheduler, snapshot?.trade_date, snapshot?.phase, indexes, funding, breadth, anomalies])
+  return intraday?.date === tradeDate ? intraday?.items : savedIntraday
 }

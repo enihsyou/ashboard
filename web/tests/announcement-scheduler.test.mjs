@@ -1,0 +1,194 @@
+import assert from 'node:assert/strict'
+import test from 'node:test'
+import { AlertBook } from '../src/alert-book.ts'
+import { anomalyNotice } from '../src/alert-notice.ts'
+import { AlertEngine } from '../src/alert-engine.ts'
+import { AnnouncementScheduler, noticeSpeechKey } from '../src/announcement-scheduler.ts'
+import { indexTargets } from '../src/target-catalog.ts'
+
+const tick = () => new Promise(resolve => setImmediate(resolve))
+const date = '2026-12-15'
+const start = Date.parse(date + 'T10:00:00+08:00')
+const stocks = [
+  { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
+  { symbol: 'sh600000', name: '浦发银行', kind: 'stock' },
+  { symbol: 'sz300750', name: '宁德时代', kind: 'stock' },
+  { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
+  { symbol: 'sz002594', name: '比亚迪', kind: 'stock' },
+]
+const high = target => ({ id: target.symbol, kind: 'newHigh', target, enabled: true, minutes: 1, threshold: 0 })
+const anomaly = (i, label) => anomalyNotice({ ...stocks[i], label, direction: 'up' })
+
+function setup(t, targets = stocks, extra = []) {
+  const original = globalThis.Audio
+  t.after(() => { globalThis.Audio = original })
+  const audio = {
+    plays: 0,
+    async play() { this.plays++ },
+    pause() {},
+    async end() { this.onended(); await tick() },
+  }
+  globalThis.Audio = class { constructor() { return audio } }
+  const requests = []
+  t.mock.method(globalThis, 'fetch', (url, options) => new Promise(resolve => {
+    assert.equal(url, '/api/speech')
+    requests.push({
+      text: JSON.parse(options.body).text, signal: options.signal,
+      async finish() { resolve(new Response('mp3')); await tick() },
+    })
+  }))
+  const batches = [], errors = []
+  let rows = []
+  const scheduler = new AnnouncementScheduler([], {
+    notices: items => batches.push(items),
+    history: entries => { rows = entries },
+    failure: (id, message) => errors.push([id, message]),
+  })
+  scheduler.configure(true, 1.2)
+  t.after(() => scheduler.dispose())
+  const book = new AlertBook([...targets.map(high), ...extra], targets)
+  const engine = new AlertEngine()
+  const history = new Map(targets.map(item => [item.symbol, [{ time: '10:00', price: 100 }]]))
+  function evaluate(at, prices, items = []) {
+    const now = start + at * 1000
+    const feed = { state: 'live', as_of: new Date(now).toISOString() }
+    const index = indexTargets[0]
+    const snapshot = {
+      trade_date: date, phase: 'open', stocks: {}, anomalies: { trade_date: date, items, feed },
+      quotes: { [index.symbol]: { ...index, price: at ? 3010 : 3000, points: [{ time: '10:00', price: 3000 }], feed } },
+    }
+    const quotes = targets.map((item, i) => ({ ...item, price: prices[i] ?? 100, feed }))
+    scheduler.accept(engine.evaluate(book, snapshot, { now, history, quotes }))
+  }
+  evaluate(0, [])
+  return { scheduler, evaluate, audio, requests, batches, errors, history: () => rows }
+}
+
+test('merged 5-stock intraday breakout speech is not dropped when the lead stock already has active speech queued', async t => {
+  const lead = { ...high(stocks[2]), id: 'lead-above', kind: 'above', threshold: 102 }
+  const { evaluate, scheduler, audio, requests, batches, history } = setup(t, stocks, [lead])
+  evaluate(120, [101, 101, 103, 102, 101])
+  assert.deepEqual(requests.map(r => r.text), ['宁德时代，突破目标位！'])
+  assert.equal(noticeSpeechKey(batches[0][0]), 'sz300750')
+  await requests[0].finish()
+  assert.equal(audio.plays, 1)
+  assert.equal(requests[1].text, '宁德时代等5只日内新高！')
+  const group = batches[1]
+  assert.equal(group.length, 5)
+  assert.equal(group.at(-1).security.symbol, 'sz300750')
+  assert.equal(noticeSpeechKey(group.at(-1)), 'merged:日内新高:' + (start + 120_000))
+  assert.ok(group.slice(0, 4).every(item => item.quiet === '合并播报' && item.speechKey === undefined))
+  assert.deepEqual(history().map(row => row.status), [undefined, ...Array(4).fill('合并播报'), '已播报'])
+  scheduler.publish([{ ...batches[0][0], speech: '宁德时代，涨幅达标！' }])
+  assert.equal(history()[0].status, '同标的已排队')
+  assert.equal(requests.length, 2)
+  await requests[1].finish()
+  assert.equal(audio.plays, 1)
+  await audio.end()
+  assert.equal(audio.plays, 2)
+  assert.deepEqual(history().map(row => row.status), ['同标的已排队', '已播报', ...Array(4).fill('合并播报'), '已播报'])
+})
+
+test('live anomalies and macro breakouts precede five waiting securities and never enter the merge', async t => {
+  const { evaluate, audio, requests } = setup(t, stocks, [high(indexTargets[0])])
+  const event = { ...stocks[0], id: 'a1', time: '10:02:00', direction: 'up', label: '快速拉升', value: null }
+  evaluate(120, [101, 101, 103, 102, 101], [event])
+  assert.deepEqual(requests.map(r => r.text), ['平安银行，快速拉升！'])
+  await requests[0].finish()
+  assert.equal(requests[1].text, indexTargets[0].name + '，日内新高！')
+  await requests[1].finish()
+  await audio.end()
+  assert.equal(requests[2].text, '宁德时代等5只日内新高！')
+})
+
+test('each slot settles one pending breakout at its latest price and starts its own cooldown', async t => {
+  const { evaluate, audio, requests, batches } = setup(t, stocks.slice(0, 3))
+  evaluate(120, [101, 101, 101])
+  evaluate(122, [101, 100.4, 102])
+  assert.equal(batches.length, 1)
+  await requests[0].finish()
+  assert.equal(batches[1][0].event, '新高未稳，101，现价 100.4')
+  assert.equal(batches[1][0].name, '浦发银行')
+  await requests[1].finish()
+  await audio.end()
+  assert.equal(batches[2][0].event, '日内新高，102')
+  await requests[2].finish()
+  await audio.end()
+  await audio.end()
+  evaluate(240, [102, 102, 103])
+  assert.deepEqual(batches.slice(3).flat().map(n => n.name), ['平安银行'])
+  await tick() // The leader reuses cached speech and opens the next slot on play().
+  evaluate(242, [102, 102, 103])
+  assert.equal(batches[4][0].name, '浦发银行')
+})
+
+test('a long ETF name falls back to a short summary and muting releases the entire pool individually', t => {
+  const funds = stocks.map((_, i) => ({
+    symbol: 'sh51030' + i, kind: 'etf', name: i ? '宽基ETF' + i : '沪深300增强策略ETF龙头',
+  }))
+  const { scheduler, evaluate, requests, history } = setup(t, funds)
+  evaluate(120, [105, 101, 101, 101, 101])
+  assert.equal(requests[0].text, '5只标的日内新高！')
+  evaluate(240, [106, 102, 102, 102, 102])
+  scheduler.configure(false, 1)
+  assert.equal(requests.length, 1)
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(history().length, 10)
+  assert.ok(history().slice(0, 5).every(row => row.status === '语音已关闭' && row.kind === 'etf'))
+})
+
+for (const i of [0, 1]) {
+  test(`new anomalies from ${stocks[i].symbol} replace grouped backlog after the current sentence`, async t => {
+    const { scheduler, requests, history, audio } = setup(t)
+    scheduler.publish(['甲', '乙', '丙', '丁'].map(label => anomaly(0, label)))
+    await requests[0].finish()
+    await requests[1].finish()
+    await audio.end()
+    scheduler.publish([anomaly(i, '快速拉升'), anomaly(i, '高位回落')])
+    assert.deepEqual(history().map(row => row.status), [undefined, undefined, '新异动替换', '新异动替换', '已播报', '已播报'])
+    assert.ok(requests.slice(2, 4).every(item => item.signal.aborted))
+    for (const id of [4, 5]) {
+      await requests[id].finish()
+      await audio.end()
+    }
+    assert.equal(audio.plays, 4)
+    assert.ok(history().slice(0, 2).every(row => row.status === '已播报'))
+  })
+}
+
+test('separate anomaly batches form a group while ETF episodes, replay and config speech survive replacement', async t => {
+  const { scheduler, requests, history, audio } = setup(t)
+  scheduler.publish([anomaly(0, '甲')])
+  await requests[0].finish()
+  scheduler.publish([anomaly(0, '乙')])
+  const normal = { name: 'ETF', direction: 'neutral', event: '放量', speech: '放量' }
+  scheduler.publish([{ ...normal, episode: 'first' }, { ...normal, episode: 'second' }])
+  scheduler.publish([{ ...normal, tag: '回放' }, normal], { record: false })
+  scheduler.publish([anomaly(1, '丙')])
+  assert.equal(requests[1].signal.aborted, true)
+  assert.equal(history().length, 5)
+  for (const request of requests.slice(2)) {
+    assert.equal(request.signal.aborted, false)
+    await request.finish()
+    await audio.end()
+  }
+  assert.equal(audio.plays, 6)
+  assert.deepEqual(history().map(row => row.status), ['已播报', '已播报', '已播报', '新异动替换', '已播报'])
+})
+
+test('autoplay rejection pauses the pool and unlocking resumes without replaying the blocked item', async t => {
+  const { evaluate, scheduler, audio, requests, history, errors } = setup(t, stocks.slice(0, 2))
+  const play = audio.play
+  audio.play = async () => { throw new DOMException('blocked', 'NotAllowedError') }
+  evaluate(120, [102, 101])
+  await requests[0].finish()
+  assert.equal(requests.length, 1)
+  assert.equal(history()[0].status, '浏览器拦截')
+  assert.match(errors[0][1], /轻点看板/)
+  audio.play = play
+  scheduler.unlock()
+  await tick()
+  assert.equal(requests[1].text, '浦发银行，日内新高！')
+  await requests[1].finish()
+  assert.deepEqual(history().map(row => row.status), ['已播报', '浏览器拦截'])
+})

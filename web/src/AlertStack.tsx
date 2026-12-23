@@ -1,4 +1,4 @@
-import { noticeText } from './alert-engine'
+import { noticeText } from './alert-notice'
 import type { Toast } from './use-alerts'
 
 export function AlertStack({ toasts, dismiss, expire }: {
