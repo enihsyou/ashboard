@@ -66,7 +66,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
         onClick={() => select(tab)}>{tab.title}</button>)}
       <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>涨跌平</button>
     </div>}
-    {group === 'breakout' ? symbol === '*'
+    {group === 'breakout' ? symbol === 'funding'
       ? <MarketBreakout {...source} onChange={onChange} />
       : <BreakoutEditor {...source} unit={groups[0]!.unit} onChange={onChange} /> :
     <div ref={editor} className="alert-editor">
@@ -190,15 +190,15 @@ function RuleEditor({ symbol, etfName, group, editing, rules, points, loading, p
 }
 
 function MarketBreakout({ breadth, fundingTime, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
-  const [target, setTarget] = useState<'*' | 'up' | 'down'>('*')
-  const funding = target === '*'
+  const [target, setTarget] = useState<'funding' | 'up' | 'down'>('funding')
+  const funding = target === 'funding'
   const flipLevel = funding ? 0 : (target === 'up' ? breadth?.down : breadth?.up) ?? undefined
   return <>
     <div className="alert-types">
       {marketTargets.map(({ symbol, name }) => <button key={symbol} aria-pressed={target === symbol}
         onClick={() => setTarget(symbol)}>{name}</button>)}
     </div>
-    <BreakoutEditor {...props} key={target} symbol={target} flipSymbol={funding ? '*' : 'breadth'} flipLevel={flipLevel}
+    <BreakoutEditor {...props} key={target} symbol={target} flipSymbol={funding ? 'funding' : 'breadth'} flipLevel={flipLevel}
       unit={funding ? '亿' : '家'}
       price={funding ? price : breadth?.[target] ?? undefined}
       asOf={funding ? fundingTime : breadth?.feed.as_of}

@@ -107,7 +107,7 @@ function parseRule(value: unknown): SavedRule {
     return { kind, symbol, ...state, periods: days }
   }
   if (kind === 'flip' && typeof symbol === 'string' &&
-      (target || symbol === '*' || symbol === 'breadth')) return { kind, symbol, ...state }
+      (target || symbol === 'funding' || symbol === 'breadth')) return { kind, symbol, ...state }
   if (!finite(threshold) || threshold <= 0) throw error
   if ((kind === 'above' || kind === 'below' || kind === 'gain' || kind === 'loss') &&
       typeof symbol === 'string' && target) return { kind, symbol, threshold, ...state }
@@ -206,7 +206,7 @@ export async function resolveConfig({ watchlist, rules, ...settings }: Transfer)
   if (watchlist) config.watchlist = watchlist.map(symbol => ({ symbol, name: nameOf(symbol) }))
   if (rules) config.rules = rules.map((rule, index): Rule => {
     if (rule.kind === 'etf') return { ...rule, id: 'etf-' + rule.symbol, name: nameOf(rule.symbol) }
-    const symbol = rule.kind === 'flow' ? '*' : rule.symbol
+    const symbol = rule.kind === 'flow' ? 'funding' : rule.symbol
     const target = isEtfSymbol(symbol) ? { etfName: nameOf(symbol) } : isStockSymbol(symbol) ? { stockName: nameOf(symbol) } : {}
     // The imported list replaces all rules. Its position distinguishes multiple thresholds on one target.
     return {

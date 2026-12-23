@@ -1,4 +1,4 @@
-import { breakoutLabel, isBreadthTarget, isMarketIndicator, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
+import { breakoutLabel, flipLabel, isBreadthTarget, isMarketIndicator, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
 import { anomalyType, intradayAnomalyPrefix } from './anomaly-types.ts'
 import type { Anomaly, Direction, MarketSnapshot, Quote } from './contract'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
@@ -309,7 +309,7 @@ function breadthFlipObservation(breadth: MarketSnapshot['breadth']): Observation
 }
 
 function minAlertStep(rule: Rule, observation: Observation, base: number) {
-  if (rule.symbol === '*') return 3e8
+  if (rule.symbol === 'funding') return 3e8
   if (isBreadthTarget(rule.symbol)) return (observation.total || Math.abs(base)) * 0.005
   const ratio = rule.etfName || isEtfSymbol(rule.symbol) ? 0.002
     : observation.stockSymbol ? 0.003
@@ -326,7 +326,7 @@ function buildBreakoutNotice(rule: Rule, observation: Observation, period: Perio
     : reached(retraced, 1) ? (high ? '冲高回落' : '探低回升')
     : reversal ? (high ? '新高未稳' : '新低未稳')
     : breakoutLabel(period, high)
-  const format = (value: number) => rule.symbol === '*' ? (value / 1e8).toFixed(2) + ' 亿'
+  const format = (value: number) => rule.symbol === 'funding' ? (value / 1e8).toFixed(2) + ' 亿'
     : rule.symbol === 'up' || rule.symbol === 'down' ? value + ' 家' : String(value)
   const latest = isMarketIndicator(rule.symbol) ? '现值' : '现价'
   const value = deferred && deferred.value !== current
@@ -449,13 +449,13 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
 }
 
 function evaluateFlip(rule: Rule, state: State, observation: Observation, at: number, elapsed: number): TimedNotice | undefined {
-  const signed = rule.symbol === '*' || rule.symbol === 'breadth' ? observation.current
+  const signed = rule.symbol === 'funding' || rule.symbol === 'breadth' ? observation.current
     : observation.quote?.previous_close != null ? observation.current - observation.quote.previous_close
     : observation.quote?.change_pct
   if (signed == null) return
   state.at = at
   const flip = state.flip
-  const side: Direction = signed > 0 ? 'up' : 'down'
+  const side = signed > 0 ? 'up' : 'down'
   if (Math.abs(signed) < 1e-9 || flip?.side === side) {
     if (flip) delete flip.oppositeSince
     return
@@ -471,23 +471,20 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
     if (elapsed - flip.oppositeSince < minute && !reached(Math.abs(signed), step)) return
   }
   state.flip = { side, reported: true }
-  const up = side === 'up'
+  const label = flipLabel(rule.symbol, side)
   const { name, stockSymbol } = observation
-  if (rule.symbol === '*') {
-    const label = up ? '转正' : '转负'
+  if (rule.symbol === 'funding') {
     return { at, notice: {
       name, direction: side, event: `${label}，${(observation.current / 1e8).toFixed(2)} 亿`,
       speech: `主力净流入${label}！`,
     } }
   }
   if (rule.symbol === 'breadth') {
-    const label = up ? '上涨家数反超' : '下跌家数反超'
     return { at, notice: {
       name, direction: side, event: `${label}，涨 ${observation.breadth!.up} 跌 ${observation.breadth!.down}`,
       speech: `${label}！`,
     } }
   }
-  const label = up ? '由跌转涨' : '由涨转跌'
   return { at, notice: {
     name, stockSymbol, direction: side, event: `${label}，${observation.current}`,
     speech: shortSpeech(name, rule.symbol, '，' + label),
@@ -563,7 +560,7 @@ export class AlertEngine {
       const key = JSON.stringify(rule)
       const state: State = this.states.get(key) ?? { samples: [], last: {} }
       next.set(key, state)
-      const observation = rule.kind === 'flow' || rule.symbol === '*'
+      const observation = rule.kind === 'flow' || rule.symbol === 'funding'
         ? fundingObservation(snapshot.funding)
         : rule.symbol === 'breadth'
         ? breadthFlipObservation(snapshot.breadth)

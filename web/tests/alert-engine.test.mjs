@@ -166,7 +166,7 @@ test('speed preview uses the selected lookback for both the line and the alert',
 })
 
 const rise = { ...rule, kind: 'rise', minutes: 30 }
-const flow = { ...rule, kind: 'flow', symbol: '*', minutes: 30, threshold: 2 }
+const flow = { ...rule, kind: 'flow', symbol: 'funding', minutes: 30, threshold: 2 }
 const index = { symbol: 'sz399006', name: '创业板指', feed: { status: 'live' } }
 const atTime = (time, day = date) => ({
   ...snapshot(0), trade_date: day, generated_at: day + 'T' + time + ':00+08:00',
@@ -448,7 +448,7 @@ const highRule = { ...rule, kind: 'newHigh', minutes: 1, threshold: 0 }
 
 test('continuous funding highs update the record without postponing the next alert', () => {
   const engine = new AlertEngine()
-  const evaluate = (at, value) => engine.evaluate([{ ...highRule, symbol: '*' }], [], {
+  const evaluate = (at, value) => engine.evaluate([{ ...highRule, symbol: 'funding' }], [], {
     ...snapshot(at), funding: {
       feed: { status: 'live', as_of: iso(at) }, current: { main_net: value * 1e8 },
       points: [{ time: '09:59', main_net: -5e8 }],
@@ -607,7 +607,7 @@ test('index waits for the chart and uses the earlier intraday low', () => {
 
 test('a live funding point already on the chart still announces once, and the next day starts fresh', () => {
   const engine = new AlertEngine()
-  const rules = [{ ...highRule, symbol: '*' }]
+  const rules = [{ ...highRule, symbol: 'funding' }]
   const evaluate = (at, value, day = date) => {
     const stamp = iso(at).replace(date, day)
     return engine.evaluate(rules, [], {
@@ -657,7 +657,7 @@ test('one ETF tick clearing every high emits only the longest enabled notice', (
 
 test('only the index uses daily records while funding and breadth stay intraday', () => {
   const engine = new AlertEngine()
-  const levels = [['sh000001', 4000], ['*', -2e8], ['up', 3200], ['down', 2200]]
+  const levels = [['sh000001', 4000], ['funding', -2e8], ['up', 3200], ['down', 2200]]
   const rules = levels.map(([symbol]) => ({ ...highRule, symbol, periods: [1, 5, 20] }))
   const plan = alertSubscriptions(rules, [])
   assert.deepEqual(plan.symbols, [])
@@ -816,7 +816,7 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
     // Index: 0.1% of 3000 = 3
     ['index', [{ ...highRule, symbol: 'sh000001' }], [], (at, v) => [{ ...snapshot(at), indexes: [{ symbol: 'sh000001', name: '上证指数', price: v, points: [{ time: '10:00', price: 3000 }], feed: { status: 'live' } }] }, []], 3000, 3002.9, 3003],
     // Funding: 3e8 (3 亿)
-    ['funding', [{ ...highRule, symbol: '*' }], [], (at, v) => [{ ...snapshot(at), funding: { feed: { status: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] } }, []], -4e8, -1.1e8, -1e8],
+    ['funding', [{ ...highRule, symbol: 'funding' }], [], (at, v) => [{ ...snapshot(at), funding: { feed: { status: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] } }, []], -4e8, -1.1e8, -1e8],
     // Breadth: 0.5% of total (3000 + 2000 + 200 = 5200 -> 26 家)
     ['breadth', [{ ...highRule, symbol: 'up' }], [], (at, v) => [{ ...snapshot(at), breadth: { up: v, down: 5000 - v, flat: 200, feed: { status: 'live', as_of: iso(at) }, points: [{ time: '10:00', up: 3000, down: 2000 }] } }, []], 3000, 3025, 3026],
   ]
@@ -997,7 +997,7 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
 test('market funding and breadth flip alerts announce net inflow sign changes and breadth crossovers', () => {
   const engine = new AlertEngine()
   const rules = [
-    { ...highRule, id: 'funding-flip', kind: 'flip', symbol: '*' },
+    { ...highRule, id: 'funding-flip', kind: 'flip', symbol: 'funding' },
     { ...highRule, id: 'breadth-flip', kind: 'flip', symbol: 'breadth' },
   ]
   const evaluate = (seconds, mainNet, up, down) => engine.evaluate(rules, [], {

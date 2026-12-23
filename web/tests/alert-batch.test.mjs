@@ -44,7 +44,7 @@ test('flip column merges market breadth across up and down rows and round-trips 
   assert.deepEqual(upFlip, { symbol: 'breadth', kind: 'flip', checked: false, partial: false, rowSpan: 2, label: '涨跌家数' })
   assert.equal(market[2].cells.find(cell => cell.kind === 'flip'), undefined)
   const flips = cells([]).filter(cell => cell.kind === 'flip')
-  // Market (* + breadth) + 4 indexes + 1 stock + 1 ETF = 8 flip targets.
+  // Market (funding + breadth) + 4 indexes + 1 stock + 1 ETF = 8 flip targets.
   assert.equal(flips.length, 8)
   const rules = setAlerts([], flips, true)
   assert.equal(rules.length, 8)
@@ -85,7 +85,7 @@ test('anomalies retain type filters and respect the watchlist default and global
 })
 
 test('market rules return to intraday and index periods survive batch toggles and transfer', async () => {
-  const rules = ['*', 'up', 'down', 'sh000001'].flatMap(symbol => [
+  const rules = ['funding', 'up', 'down', 'sh000001'].flatMap(symbol => [
     { ...threshold, symbol, kind: 'newHigh', periods: [1, 20] },
     { ...threshold, symbol, kind: 'newLow', periods: [5, 10] },
   ])

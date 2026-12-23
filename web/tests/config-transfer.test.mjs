@@ -16,7 +16,7 @@ test('configuration round-trips in readable JSON, including stock order and aler
       { ...rule, id: 'fundHigh', symbol: 'sh510300', kind: 'newHigh', threshold: 0, minutes: 1, etfName: '沪深300ETF' },
       { ...rule, id: 'fund', symbol: 'sh510300', kind: 'above', threshold: 4.071, etfName: '沪深300ETF' },
       rule, { ...rule, id: '2', symbol: 'sh000001', kind: 'above', threshold: 3800 },
-      { ...rule, id: '3', symbol: '*', kind: 'flow' },
+      { ...rule, id: '3', symbol: 'funding', kind: 'flow' },
       { ...rule, id: '4', kind: 'anomaly', threshold: 0, enabled: false, excludedTypes: ['高位回落'] },
       { ...rule, id: '5', symbol: 'sz000001', kind: 'anomaly', threshold: 0, enabled: false },
     ],
@@ -41,7 +41,7 @@ test('configuration round-trips in readable JSON, including stock order and aler
   const parsed = parseConfig(text)
   t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/etfs' ? {} : [stock]))
   const restored = await resolveConfig(parsed)
-  assert.equal(restored.rules[6].symbol, '*')
+  assert.equal(restored.rules[6].symbol, 'funding')
   assert.equal(serializeConfig(restored), text)
 })
 
@@ -117,7 +117,8 @@ test('invalid documents and malformed modules reject the whole import', () => {
   ]) assert.throws(() => parseConfig(JSON.stringify({ version: 2, theme: 'dark', ...invalid })), Error)
   for (const change of [
     { kind: 'unknown' }, { threshold: 0 }, { minutes: 61 }, { minutes: 2.5 }, { enabled: 1 },
-    { symbol: '*' }, { kind: 'flow' }, { symbol: 'sh999999' },
+    { symbol: 'funding' }, { kind: 'flip', symbol: '*' }, { kind: 'newHigh', symbol: '*' },
+    { kind: 'flow' }, { symbol: 'sh999999' },
     { kind: 'flip', symbol: 'up' }, { kind: 'newHigh', symbol: 'breadth' },
   ]) assert.throws(() => parseConfig(JSON.stringify({ version: 2, rules: [{ ...rule, ...change }] })), /报警规则/)
 })

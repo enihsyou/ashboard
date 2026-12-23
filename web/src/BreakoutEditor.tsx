@@ -1,7 +1,7 @@
 import { useMemo, useState, type PointerEvent } from 'react'
 import { breakoutColumns, setAlerts, togglePeriod } from './alert-batch'
 import type { Rule } from './alert-engine'
-import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
+import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, flipPreview, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
 import { timePositions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
 import type { StockCandle } from './contract'
@@ -24,22 +24,6 @@ type Props = {
   points?: { high?: number | null; low?: number | null; value?: number; price?: number; opening_price?: number | null }[]
   rules: Rule[]
   onChange: (rules: Rule[]) => void
-}
-
-function flipPreview(symbol: string, current: number, preview: number, level: number) {
-  if (symbol === '*') {
-    if (preview > level && current <= level) return { label: '转正', color: 'var(--up)' }
-    if (preview < level && current >= level) return { label: '转负', color: 'var(--down)' }
-    return
-  }
-  if (symbol === 'up' || symbol === 'down') {
-    const up = symbol === 'up'
-    if (preview > level && current <= level) return { label: up ? '上涨家数反超' : '下跌家数反超', color: up ? 'var(--up)' : 'var(--down)' }
-    if (preview < level && current >= level) return { label: up ? '下跌家数反超' : '上涨家数反超', color: up ? 'var(--down)' : 'var(--up)' }
-    return
-  }
-  if (preview > level && current <= level) return { label: '由跌转涨', color: 'var(--up)' }
-  if (preview < level && current >= level) return { label: '由涨转跌', color: 'var(--down)' }
 }
 
 export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = '元', etfName, date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
@@ -128,7 +112,7 @@ export function BreakoutEditor({ symbol, flipSymbol = symbol, flipLevel, unit = 
   if (flipChecked && flipRef != null) {
     lines.push({
       price: flipRef,
-      label: symbol === '*' ? '零轴' : symbol === 'up' || symbol === 'down' ? '反超' : '昨收',
+      label: flipSymbol === 'funding' ? '零轴' : flipSymbol === 'breadth' ? '反超' : '昨收',
       color: 'var(--accent)',
       origin: market ? 0 : Math.max(0, candles.length - 2),
     })
