@@ -1,3 +1,12 @@
+import { createStore } from './storage.ts'
+
+export function credentialStore(key: string) {
+  return createStore<string>({
+    key, version: 1, fallback: '',
+    validate: (value): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value),
+  })
+}
+
 const reconnectMs = 3000
 
 type Connection = { mode: 'temporary' } | { mode: 'trusted'; secret: string; name: string }

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react'
 import { fetchApi } from './diagnostics'
+import { credentialStore } from './config-socket'
+
+function senderToken(key: string) {
+  return credentialStore('ashboard:sender:' + key)
+}
 
 export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
   const [screens, setScreens] = useState<Record<string, string>>({})
@@ -8,8 +13,8 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
   const [pairing, setPairing] = useState(false)
   const [sending, setSending] = useState(false)
   const [result, setResult] = useState('')
-  const storageKey = 'ashboard:sender:' + target
-  const token = target && localStorage.getItem(storageKey)
+  const [tokens, setTokens] = useState<Record<string, string>>({})
+  const token = tokens[target]
 
   useEffect(() => {
     const controller = new AbortController()
@@ -18,6 +23,7 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
       .then(devices => {
         delete devices[ownId]
         setScreens(devices)
+        setTokens(Object.fromEntries(Object.keys(devices).map(key => [key, senderToken(key).read()])))
       })
       .catch(() => { if (!controller.signal.aborted) setResult('无法获取在线大屏') })
     return () => controller.abort()
@@ -43,12 +49,17 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
         method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
       })
       if (!response.ok) {
-        if (response.status === 403 && token) localStorage.removeItem(storageKey)
+        if (response.status === 403 && token) {
+          senderToken(target).remove()
+          setTokens({ ...tokens, [target]: '' })
+        }
         setResult(response.status === 422 ? '请检查接收码或分批发送' : (await response.json()).detail)
       } else if (action === 'request') {
         setPairing(true)
       } else if (action === 'pair') {
-        localStorage.setItem(storageKey, await response.json())
+        const paired = await response.json()
+        senderToken(target).write(paired)
+        setTokens({ ...tokens, [target]: paired })
         setPairing(false)
         setCode('')
         setResult('配对成功')
@@ -70,7 +81,7 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
     <select aria-label="发送到" value={target} onChange={event => select(event.target.value)} disabled={sending}>
       <option value="">使用接收码</option>
       {Object.entries(screens).map(([key, name]) => <option key={key} value={key}>
-        {name}{localStorage.getItem('ashboard:sender:' + key) ? ' · 已配对' : ''}
+        {name}{tokens[key] ? ' · 已配对' : ''}
       </option>)}
     </select>
     <small role="status">{result || (pairing ? '输入大屏上的配对码' : !target ? '在对方设备上打开「接收」' : '')}</small>

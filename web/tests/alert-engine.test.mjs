@@ -72,7 +72,8 @@ test('price and day thresholds trigger on entry, rearm after cooldown and reset 
 test('index and stock rolling windows use distinct samples and reject stale and missing data', () => {
   const engine = new AlertEngine()
   const index = { symbol: 'sh000001', name: '上证指数', feed: { state: 'partial', as_of: null } }
-  const rules = [stock, index].map(({ symbol }) => ({ ...rule, id: symbol, kind: 'move', symbol }))
+  const rules = [stock, index].flatMap(({ symbol }) => ['rise', 'fall'].map(kind =>
+    ({ ...rule, id: symbol + kind, kind, symbol })))
   const evaluate = (at, price, stamp = at) => engine.evaluate(rules, [stock],
     { ...snapshot(at), quotes: { [index.symbol]: { ...index, price } } },
     [{ ...stock, price, feed: { state: 'live', as_of: iso(stamp) } }])
@@ -355,16 +356,16 @@ test('a visible and an overflow anomaly arriving before the same render are each
 })
 
 test('only enabled stock price rules subscribe and each stock shares one history request', () => {
-  const move = { ...rule, kind: 'move' }
+  const rise = { ...rule, kind: 'rise' }
   const fall = { ...rule, kind: 'fall' }
   const other = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
   const above = { ...rule, symbol: other.symbol, kind: 'above' }
   const muted = { ...rule, enabled: false }
-  const disabled = { ...move, enabled: false, symbol: other.symbol }
-  const plan = alertSubscriptions([muted, move, above, fall, disabled, { kind: 'etf', symbol: 'sh510300' }], [stock, other])
+  const disabled = { ...rise, enabled: false, symbol: other.symbol }
+  const plan = alertSubscriptions([muted, rise, above, fall, disabled, { kind: 'etf', symbol: 'sh510300' }], [stock, other])
   assert.deepEqual(plan.symbols, ['sh600000', 'sz000001'])
-  assert.deepEqual(plan.history, new Map([[stock.symbol, [move, fall]]]))
-  assert.deepEqual(plan.rules, [muted, move, above, fall])
+  assert.deepEqual(plan.history, new Map([[stock.symbol, [rise, fall]]]))
+  assert.deepEqual(plan.rules, [muted, rise, above, fall])
   assert.equal(plan.indexes, false)
   assert.equal(plan.funding, false)
 

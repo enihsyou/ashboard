@@ -1,30 +1,39 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { configModules, type Module } from './config-transfer'
-import { configEvents } from './config-socket'
+import { configEvents, credentialStore } from './config-socket'
+import { createStore, isObject } from './storage'
 
 const pairingLifetimeMs = 120_000
 
 const params = new URLSearchParams(location.search)
-const screenKey = 'ashboard:screen'
-const secretKey = 'ashboard:screen-secret'
+const nameLimit = 32
+const screenSecret = credentialStore('ashboard:screen-secret')
 
 function secret() {
-  const saved = localStorage.getItem(secretKey)
+  const saved = screenSecret.read()
   if (saved) return saved
   const bytes = crypto.getRandomValues(new Uint8Array(32))
   const value = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')
-  localStorage.setItem(secretKey, value)
+  screenSecret.write(value)
   return value
 }
 
 type Settings = { enabled: boolean; name: string; allowed: Module[] }
 
+const screenSettings = createStore<Settings>({
+  key: 'ashboard:screen', version: 1,
+  fallback: { enabled: false, name: '客厅电视', allowed: configModules },
+  validate: (value): value is Settings => isObject(value) && typeof value.enabled === 'boolean' &&
+    typeof value.name === 'string' && value.name.length <= nameLimit && Array.isArray(value.allowed) &&
+    value.allowed.every(key => configModules.includes(key)) && new Set(value.allowed).size === value.allowed.length,
+})
+
 function readSettings(): Settings {
-  const saved = JSON.parse(localStorage.getItem(screenKey) ?? '{}')
+  const saved = screenSettings.read()
   return {
-    enabled: params.get('receive') === 'trusted' || !!saved.enabled,
-    name: params.get('device')?.trim().slice(0, 32) || saved.name || '客厅电视',
-    allowed: saved.allowed ?? configModules,
+    enabled: params.get('receive') === 'trusted' || saved.enabled,
+    name: params.get('device')?.trim().slice(0, nameLimit) || saved.name,
+    allowed: saved.allowed,
   }
 }
 
@@ -76,10 +85,10 @@ export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => 
       }
       const next = { ...settings, ...change }
       setSettings(next)
-      localStorage.setItem(screenKey, JSON.stringify(next))
+      screenSettings.write(next)
     },
     revoke() {
-      localStorage.removeItem(secretKey)
+      screenSecret.remove()
       setId('')
       setPairing('')
       setGeneration(value => value + 1)

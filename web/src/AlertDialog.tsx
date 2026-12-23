@@ -88,8 +88,8 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, watchlist, initialS
             <AlertStockPicker value={stock.symbol} options={targetOptions([...targets.values()], rules)} onChange={setStock} />
           </div>
           <StockRules rules={rules} snapshot={snapshot} symbol={stock.symbol} hidden={hidden} target={stock}
-            watched={watched.has(stock.symbol)} onChange={next => onChange(watched.has(stock.symbol) ? next :
-              next.map(rule => rule.symbol === stock.symbol ? { ...rule, stockName: stock.name } : rule))} />
+            watched={watched.has(stock.symbol)} onChange={next => onChange(next.map(rule =>
+              rule.symbol === stock.symbol ? { ...rule, stockName: stock.name } : rule))} />
         </>
     }
   }

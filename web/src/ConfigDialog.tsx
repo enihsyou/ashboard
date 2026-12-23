@@ -1,14 +1,14 @@
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
-import { configLabels as labels, configModules as modules, parseConfig, serializeConfig, type Transfer, type Config, type Module } from './config-transfer'
+import { configLabels as labels, configModules as modules, parseConfig, serializeConfig, type Config, type Module } from './config-transfer'
 import { copy } from './copy'
 import { SendConfig } from './SendConfig'
 import type { useConfigScreen } from './use-config-screen'
 import { configEvents } from './config-socket'
 import './styles/config-dialog.css'
 
-function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Transfer | Config) {
+function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
   return {
     theme: theme && copy.controls.themes[theme],
     layout: layout && copy.controls.modes[layout],
@@ -70,7 +70,7 @@ type Props = {
   onReceive: (text: string, allowed: Module[]) => void
   current: Config
   onClose: () => void
-  onImport: (config: Transfer) => Promise<void> | void
+  onImport: (config: Partial<Config>) => void
 }
 
 export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: Props) {
@@ -82,7 +82,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const receiving = mode === '接收'
   const [outgoing, setOutgoing] = useState(modules)
   const [input, setInput] = useState('')
-  const [parsed, setParsed] = useState<Transfer>({})
+  const [parsed, setParsed] = useState<Partial<Config>>({})
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [included, setIncluded] = useState(modules)
@@ -92,7 +92,15 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const checked = importing ? restore : sending ? outgoing : receiving ? screen.allowed : included
   const selected = modules.filter(key => key in source && checked.includes(key))
   const config = Object.fromEntries(selected.map(key => [key, source[key]]))
-  const text = importing ? input : selected.length ? serializeConfig(config) : ''
+  let text = importing ? input : ''
+  let exportError = ''
+  if (!importing && !receiving && selected.length) {
+    try {
+      text = serializeConfig(config)
+    } catch (e) {
+      exportError = (e as Error).message
+    }
+  }
 
   function readText(value: string) {
     setInput(value)
@@ -176,6 +184,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
         : <p>请先选择允许覆盖的模块</p>)}
       {screen.enabled && screen.pairing && <div className="config-receive">配对码<strong>{screen.pairing}</strong></div>}
     </>}
+    {exportError && <small role="alert">{exportError}</small>}
     {sending && <SendConfig text={text} ownId={screen.id} />}
     {(importing || mode === '导出') && <>
       <textarea className="config-text" ref={area} aria-label={importing ? '导入配置文本' : '导出配置文本'}
@@ -190,10 +199,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
               event.target.value = ''
             }} />
           <button onClick={() => file.current?.click()}>选择文件</button>
-          <button className="alert-save" disabled={!selected.length} onClick={() => {
-            setError('')
-            void Promise.resolve(onImport(config)).catch(e => setError((e as Error).message))
-          }}>确认导入</button>
+          <button className="alert-save" disabled={!selected.length} onClick={() => onImport(config)}>确认导入</button>
         </> : <>
           <small role="status">{message || '拖入文件可切换到导入'}</small>
           <button disabled={!text} onClick={() => download(text)}>下载文件</button>

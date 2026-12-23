@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { batchGroups, setAlerts } from '../src/alert-batch.ts'
-import { normalizeRules } from '../src/alert-engine.ts'
 import { alertSubscriptions } from '../src/alert-subscriptions.ts'
-import { parseConfig, resolveConfig, serializeConfig } from '../src/config-transfer.ts'
+import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
 const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
@@ -11,15 +10,14 @@ const watch = [stock, fund]
 const threshold = { id: 'a', symbol: stock.symbol, kind: 'above', enabled: true, threshold: 12, minutes: 1 }
 const cells = rules => batchGroups(watch, rules, true).flatMap(group => group.rows.flatMap(row => row.cells))
 
-test('bulk high column adds one rule per target, with live ETF and stock subscriptions', async t => {
+test('bulk high column adds one rule per target, with live ETF and stock subscriptions', () => {
   const high = cells([]).filter(cell => cell.kind === 'newHigh')
   const rules = setAlerts([], high, true)
   assert.equal(rules.length, 9)
   assert.equal(rules.find(rule => rule.symbol === fund.symbol).etfName, fund.name)
   assert.deepEqual(alertSubscriptions(rules, watch).symbols, [fund.symbol, stock.symbol])
   assert.deepEqual(setAlerts(rules, high, true), rules)
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/catalog?kind=etf' ? [fund] : [stock]))
-  const restored = await resolveConfig(parseConfig(serializeConfig({ rules })))
+  const restored = parseConfig(serializeConfig({ rules }))
   assert.deepEqual(alertSubscriptions(restored.rules, []).symbols, [fund.symbol, stock.symbol])
   assert.equal(restored.rules.find(rule => rule.symbol === fund.symbol).etfName, fund.name)
   assert.equal(serializeConfig(restored), serializeConfig({ rules }))
@@ -37,7 +35,7 @@ test('batch and single toggles share the same saved state and respect group boun
   assert.deepEqual(batchGroups([], [], true).map(group => group.title), ['大盘', '指数'])
 })
 
-test('flip column merges market breadth across up and down rows and round-trips cleanly', async t => {
+test('flip column merges market breadth across up and down rows and round-trips cleanly', () => {
   const groups = batchGroups(watch, [], true)
   const market = groups[0].rows
   const upFlip = market[1].cells.find(cell => cell.kind === 'flip')
@@ -54,8 +52,7 @@ test('flip column merges market breadth across up and down rows and round-trips 
   assert.equal(plan.indexes, true)
   assert.deepEqual(plan.symbols, [fund.symbol, stock.symbol])
   assert.equal(plan.history.size, 0)
-  t.mock.method(globalThis, 'fetch', async url => Response.json(url === '/api/catalog?kind=etf' ? [fund] : [stock]))
-  const restored = await resolveConfig(parseConfig(serializeConfig({ rules })))
+  const restored = parseConfig(serializeConfig({ rules }))
   assert.equal(serializeConfig(restored), serializeConfig({ rules }))
   assert.deepEqual(setAlerts(rules, flips, false), [])
 })
@@ -84,18 +81,16 @@ test('anomalies retain type filters and respect the watchlist default and global
     row.cells.some(cell => cell.kind === 'anomaly')), false)
 })
 
-test('market rules return to intraday and index periods survive batch toggles and transfer', async () => {
-  const rules = ['funding', 'up', 'down', 'sh000001'].flatMap(symbol => [
-    { ...threshold, symbol, kind: 'newHigh', periods: [1, 20] },
-    { ...threshold, symbol, kind: 'newLow', periods: [5, 10] },
-  ])
-  const imported = parseConfig(serializeConfig({ rules })).rules
-  normalizeRules(rules)
-  assert.deepEqual(rules.map(rule => rule.periods), imported.map(rule => rule.periods))
+test('market rules stay intraday and index periods survive batch toggles and transfer', () => {
+  const market = cells([]).filter(cell => ['newHigh', 'newLow'].includes(cell.kind) &&
+    ['funding', 'up', 'down', 'sh000001'].includes(cell.symbol))
+  const rules = setAlerts([], market, true).map(rule => rule.symbol === 'sh000001'
+    ? { ...rule, periods: rule.kind === 'newHigh' ? [1, 20] : [5, 10] } : rule)
+  assert.deepEqual(parseConfig(serializeConfig({ rules })).rules, rules)
   const high = cells(rules).filter(cell => cell.kind === 'newHigh' && cell.checked)
   assert.equal(high.length, 4)
   const paused = setAlerts(rules, high, false)
-  const restored = await resolveConfig(parseConfig(serializeConfig({ rules: paused })))
+  const restored = parseConfig(serializeConfig({ rules: paused }))
   const saved = cells(restored.rules).filter(cell => cell.periods)
   assert.equal(saved.length, 2)
   for (const cell of saved) {
