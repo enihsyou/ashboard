@@ -10,8 +10,8 @@ from fastapi import Response
 
 from ashboard.api import stocks as dashboard
 from ashboard.api.charts import intraday
+from ashboard.calendar import SHANGHAI
 from ashboard.models import MarketSnapshot, PricePoint
-from ashboard.schedule import SHANGHAI
 from ashboard.sources.eltdx import EltdxSource
 
 

@@ -6,6 +6,13 @@ from threading import Condition
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.exceptions import EltdxError
 
+from ashboard.constants import (
+    EXTERNAL_POOL_LIMIT,
+    MAC_POOL_LIMIT,
+    TDX_POOL_SIZE,
+    TDX_TIMEOUT,
+)
+
 log = logging.getLogger(__name__)
 
 
@@ -18,7 +25,9 @@ def request[T](label: str, callback: Callable[[], T]) -> T | None:
 
 
 def tdx_client(*, pool_size: int | None = None) -> TdxClient:
-    return TdxClient.from_hosts(timeout=3, pool_size=pool_size, probe_hosts=False)
+    return TdxClient.from_hosts(
+        timeout=TDX_TIMEOUT, pool_size=pool_size, probe_hosts=False
+    )
 
 
 class ClientPool[T: (TdxClient, MacClient, ExTdxClient)]:
@@ -82,9 +91,13 @@ class ClientPool[T: (TdxClient, MacClient, ExTdxClient)]:
 
 class MarketPools:
     def __init__(self) -> None:
-        self.tdx = ClientPool(lambda: tdx_client(pool_size=6))
-        self.mac = ClientPool(lambda: MacClient(timeout=3), limit=4)
-        self.external = ClientPool(lambda: ExTdxClient(timeout=3), limit=1)
+        self.tdx = ClientPool(lambda: tdx_client(pool_size=TDX_POOL_SIZE))
+        self.mac = ClientPool(
+            lambda: MacClient(timeout=TDX_TIMEOUT), limit=MAC_POOL_LIMIT
+        )
+        self.external = ClientPool(
+            lambda: ExTdxClient(timeout=TDX_TIMEOUT), limit=EXTERNAL_POOL_LIMIT
+        )
 
     def release(self, name: str | None = None) -> None:
         for pool in (self.tdx, self.mac, self.external):

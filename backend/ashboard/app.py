@@ -17,10 +17,11 @@ from fastapi.staticfiles import StaticFiles
 from ashboard.api import charts, speech, stocks, transfer
 from ashboard.api.shared import market, source
 from ashboard.cache import CACHE_DIR
+from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.closing import run_closing
+from ashboard.constants import CLOCK_INTERVAL
 from ashboard.intraday import notification, summary
 from ashboard.models import MarketSnapshot, MarketUpdate
-from ashboard.schedule import SHANGHAI, market_schedule
 
 
 @asynccontextmanager
@@ -107,7 +108,7 @@ encoder = EventEncoder()
 async def events() -> AsyncGenerator[ServerSentEvent, None]:
     loop = asyncio.get_running_loop()
     # Restored snapshots keep their original generated_at, even during long breaks.
-    deadline = loop.time() + 60
+    deadline = loop.time() + CLOCK_INTERVAL
     yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
     revision = market.revision
     while True:
@@ -117,7 +118,7 @@ async def events() -> AsyncGenerator[ServerSentEvent, None]:
         )
         while True:
             if loop.time() >= deadline:
-                deadline = loop.time() + 60
+                deadline = loop.time() + CLOCK_INTERVAL
                 yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
             try:
                 async with asyncio.timeout_at(deadline):

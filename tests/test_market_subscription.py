@@ -6,8 +6,8 @@ from threading import Event
 from unittest.mock import patch
 
 from ashboard.app import app, events
+from ashboard.calendar import SHANGHAI
 from ashboard.models import BreadthCounts, MarketUpdate, Quote
-from ashboard.schedule import SHANGHAI
 from ashboard.service import Collector, MarketService
 
 

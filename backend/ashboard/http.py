@@ -4,6 +4,8 @@ from importlib.metadata import version
 from typing import Any
 from urllib.request import Request, urlopen
 
+from ashboard.constants import HTTP_TIMEOUT
+
 USER_AGENT = f"ashboard/{version('ashboard')}"
 
 
@@ -18,7 +20,7 @@ def get_json(url: str, *, referer: str | None = None) -> dict[str, Any]:
     )
     if referer:
         request.add_header("Referer", referer)
-    with urlopen(request, timeout=10) as response:
+    with urlopen(request, timeout=HTTP_TIMEOUT) as response:
         if response.headers.get("Content-Encoding") == "gzip":
             with gzip.GzipFile(fileobj=response) as body:
                 return json.load(body)

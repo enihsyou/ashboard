@@ -3,9 +3,9 @@ from datetime import date, datetime, timedelta
 from threading import Event
 from unittest.mock import Mock, patch
 
+from ashboard.calendar import SHANGHAI
 from ashboard.limits import LimitHistory
 from ashboard.models import BreadthCounts, BreadthPoint, MarketUpdate
-from ashboard.schedule import SHANGHAI
 from ashboard.service import MarketService
 
 NOW = datetime(2026, 12, 17, 10, 15, 30, tzinfo=SHANGHAI)
@@ -69,7 +69,7 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
         history.apply(counts, [], NOW.replace(hour=11, minute=29))
         history.apply(counts, [], NOW.replace(hour=12))
         self.assertEqual(history.values, {"11:30": (9, 1)})
-        update = MarketUpdate(breadth_points=[point("13:00"), point("13:01")])
+        update = MarketUpdate(breadth_points=[point("11:30"), point("13:01")])
         self.assertFalse(history.apply(update, [], NOW.replace(hour=13, minute=0)))
         assert isinstance(update.breadth_points, list)
         self.assertEqual(update.breadth_points[0].limit_up, 9)

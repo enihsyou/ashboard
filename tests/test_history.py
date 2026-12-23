@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from ashboard.cache import SnapshotCache
+from ashboard.calendar import SHANGHAI
 from ashboard.closing import deadlines, finish
 from ashboard.history import HistoryArchive, Minutes
 from ashboard.models import (
@@ -17,7 +18,7 @@ from ashboard.models import (
     Quote,
     TurnoverPoint,
 )
-from ashboard.schedule import SHANGHAI
+from ashboard.series import coalesce_series, prefer_present
 
 
 class HistoryTests(unittest.TestCase):
@@ -61,6 +62,45 @@ class HistoryTests(unittest.TestCase):
         self.data.turnover.points = [
             TurnoverPoint(time=t, total=20, minute=1) for t in ("10:00", "10:02")
         ]
+
+    def test_revisions_have_explicit_null_policy_and_keep_prior_snapshot(self):
+        prior = PricePoint(time="09:31", price=100, momentum=2, leading_value=90)
+        changed = PricePoint(time="09:31", price=101, momentum=0)
+        tail = PricePoint(time="09:32", price=102)
+        merged = coalesce_series(
+            [prior, tail], [changed], key=lambda p: p.time, merge=prefer_present
+        )
+        self.assertEqual(
+            merged,
+            [PricePoint(time="09:31", price=101, momentum=0, leading_value=90), tail],
+        )
+        self.assertEqual(
+            coalesce_series([prior], [changed], key=lambda p: p.time), [changed]
+        )
+        self.assertIsNone(changed.leading_value)
+        self.assertEqual(prior.momentum, 2)
+
+    def test_corrections_survive_restart_without_duplicate_appends(self):
+        cache = SnapshotCache(self.root / "cache", self.archive.directory)
+        self.archive.record(self.data, self.now)
+        cache.store(self.data)
+        self.data.funding.points[0].main_net = 8
+        self.data.indexes[0].points[0].momentum = -3
+        self.data.indexes[0].points[0].price = 102
+        self.data.breadth.points[0].up = 0
+        self.data.turnover.points[0].total = 42
+        self.archive.record(self.data, self.now)
+        cache.store(self.data)
+        before = self.path.read_bytes()
+        restarted = HistoryArchive(self.archive.directory)
+        restarted.record(self.data, self.now)
+        self.assertEqual(self.path.read_bytes(), before)
+        restored = SnapshotCache(cache.directory, self.archive.directory).load("eltdx")
+        assert restored
+        self.assertEqual(restored.indexes[0].points, self.data.indexes[0].points)
+        self.assertEqual(restored.funding.points, self.data.funding.points)
+        self.assertEqual(restored.breadth.points, self.data.breadth.points)
+        self.assertEqual(restored.turnover.points, self.data.turnover.points)
 
     def test_incremental_restart_holes_and_file_loss(self):
         self.archive.record(self.data, self.now)

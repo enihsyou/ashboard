@@ -11,17 +11,25 @@ from typing import Protocol
 from pydantic import MISSING
 
 from ashboard.cache import SnapshotCache
-from ashboard.history import HistoryArchive
-from ashboard.increments import LatestChanges
-from ashboard.limits import LimitHistory
-from ashboard.models import BreadthPoint, MarketSnapshot, MarketUpdate
-from ashboard.schedule import (
+from ashboard.calendar import (
     MAINLAND_FEEDS,
-    PREWARM,
+    SATURDAY,
     SHANGHAI,
     continuous_open,
     market_schedule,
 )
+from ashboard.constants import (
+    CLOSED_RETRIES,
+    LIMIT_RETRY,
+    MIN_POLL_DELAY,
+    PREWARM,
+    SNAPSHOT_INTERVAL,
+)
+from ashboard.history import HistoryArchive
+from ashboard.increments import LatestChanges
+from ashboard.instruments import NIKKEI
+from ashboard.limits import LimitHistory
+from ashboard.models import BreadthPoint, MarketSnapshot, MarketUpdate
 from ashboard.snapshot import merge_update
 
 log = logging.getLogger(__name__)
@@ -57,7 +65,7 @@ class _CollectionSchedule:
 
     def window(self, now: datetime, streaming: bool) -> tuple[bool, bool, float]:
         active, boundary = market_schedule(self.name, now, prewarm=True)
-        if self.name not in MAINLAND_FEEDS or now.weekday() >= 5:
+        if self.name not in MAINLAND_FEEDS or now.weekday() >= SATURDAY:
             return active, False, boundary
         opening = continuous_open(now)
         warming = opening - PREWARM <= now < opening
@@ -75,13 +83,18 @@ class _CollectionSchedule:
         now = datetime.now(SHANGHAI)
         active, boundary = market_schedule(self.name, now, prewarm=True)
         interval_delay = min(
-            max(0.1, self.interval - elapsed), boundary, until_boundary - elapsed
+            max(MIN_POLL_DELAY, self.interval - elapsed),
+            boundary,
+            until_boundary - elapsed,
         )
         if active or not failed:
             self.closed_retries = 0
             if not active:
                 return boundary
-        elif self.closed_retries < 3 and self.name in {"N225", "Hong Kong"}:
+        elif self.closed_retries < CLOSED_RETRIES and self.name in {
+            NIKKEI.symbol,
+            "Hong Kong",
+        }:
             self.closed_retries += 1
         else:
             return boundary
@@ -304,7 +317,7 @@ class MarketService:
                     and monotonic() >= self._retry_limits_at
                     and (self._limit_task is None or self._limit_task.done())
                 ):
-                    self._retry_limits_at = monotonic() + 30
+                    self._retry_limits_at = monotonic() + LIMIT_RETRY
                     self._limit_task = asyncio.create_task(
                         self._fill_limits(self._limits)
                     )
@@ -326,7 +339,7 @@ class MarketService:
             )
         if not self._cache_lock.locked() and (
             self._cache_written_at is None
-            or monotonic() - self._cache_written_at >= 300
+            or monotonic() - self._cache_written_at >= SNAPSHOT_INTERVAL
         ):
             await self.flush_cache()
 

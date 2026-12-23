@@ -1,11 +1,78 @@
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
-from ashboard.schedule import MAINLAND_FEEDS, market_schedule
+from ashboard.calendar import (
+    CALENDARS,
+    HONG_KONG,
+    MAINLAND,
+    MAINLAND_FEEDS,
+    SHANGHAI,
+    bar_index,
+    mainland_label,
+    market_schedule,
+    quote_status,
+    trade_minute,
+    trading_phase,
+)
+from ashboard.constants import QUOTE_DELAY
 
 
 class MarketScheduleTests(unittest.TestCase):
+    def test_clock_export_and_session_boundaries(self):
+        self.assertEqual(
+            {k: clock.sessions_minutes() for k, clock in CALENDARS.items()},
+            {
+                "CN": [(570, 690), (780, 900)],
+                "HK": [(570, 720), (780, 960)],
+                "JP": [(480, 630), (690, 870)],
+                "KR": [(480, 870)],
+                "TW": [(540, 810)],
+            },
+        )
+        self.assertEqual(MAINLAND.sessions_minutes(include_auction=True)[0], (555, 565))
+        day = datetime(2026, 12, 14, tzinfo=SHANGHAI)
+        for market in CALENDARS.values():
+            for session in market.continuous:
+                start = datetime.combine(day, session.start, SHANGHAI)
+                end = datetime.combine(day, session.end, SHANGHAI)
+                self.assertEqual(trading_phase(start, start, market), "open")
+                self.assertEqual(
+                    trading_phase(end, start, market),
+                    "break" if end.time() != market.close else "closed",
+                )
+                self.assertTrue(market.contains_minute(end))
+                self.assertFalse(market.contains_minute(end + timedelta(minutes=1)))
+                self.assertEqual(quote_status(end, end, market), "closed")
+                self.assertEqual(quote_status(start, None, market), "partial")
+                self.assertEqual(
+                    quote_status(start + QUOTE_DELAY, start, market), "live"
+                )
+                self.assertEqual(
+                    quote_status(
+                        start + QUOTE_DELAY + timedelta(seconds=1), start, market
+                    ),
+                    "delayed",
+                )
+                self.assertEqual(
+                    quote_status(start, start, market, delayed=True), "delayed"
+                )
+                self.assertEqual(
+                    quote_status(start - timedelta(days=1), start, market), "closed"
+                )
+        self.assertEqual(trading_phase(day.replace(hour=9, minute=25), None), "preopen")
+
+    def test_bar_ends_and_ticks_have_distinct_lunch_semantics(self):
+        start = datetime(2026, 12, 14, 13, tzinfo=SHANGHAI)
+        self.assertEqual(mainland_label("13:00"), "11:30")
+        self.assertEqual(bar_index(start), 119)
+        self.assertEqual(bar_index(start.replace(minute=1)), 120)
+        self.assertIsNone(bar_index(start.replace(hour=12)))
+        self.assertTrue(HONG_KONG.contains_minute(start))
+        self.assertEqual(trade_minute(780), "13:01")
+        self.assertEqual(trade_minute(690), "11:30")
+        self.assertIsNone(trade_minute(720))
+
     def test_mainland_lunch_and_weekend(self):
         zone = ZoneInfo("Asia/Shanghai")
         self.assertEqual(

@@ -1,0 +1,250 @@
+"""Fixed market hours in Beijing time. Dated data confirms actual trading days."""
+
+from dataclasses import dataclass
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
+
+from ashboard.constants import (
+    MINUTE,
+    PREWARM,
+    QUOTE_DELAY,
+    REVISION_BARS,
+    SETTLEMENT_DELAY,
+)
+from ashboard.instruments import HK_INDEX, INDEXES, SessionKey
+from ashboard.models import Availability, MarketPhase
+
+SHANGHAI = ZoneInfo("Asia/Shanghai")
+SATURDAY = 5
+DAY = timedelta(days=1)
+
+
+def minute_of_day(clock: time) -> int:
+    return clock.hour * 60 + clock.minute
+
+
+def minute_label(minute: int) -> str:
+    return f"{minute // 60:02}:{minute % 60:02}"
+
+
+@dataclass(frozen=True)
+class TradingSession:
+    start: time
+    end: time
+
+    @property
+    def minutes(self) -> tuple[int, int]:
+        return minute_of_day(self.start), minute_of_day(self.end)
+
+
+@dataclass(frozen=True)
+class MarketClock:
+    continuous: tuple[TradingSession, ...]
+    auction: TradingSession | None = None
+
+    @property
+    def sessions(self) -> tuple[TradingSession, ...]:
+        return (self.auction, *self.continuous) if self.auction else self.continuous
+
+    @property
+    def close(self) -> time:
+        return self.continuous[-1].end
+
+    @property
+    def duration(self) -> int:
+        return sum(end - start for start, end in self.sessions_minutes())
+
+    def sessions_minutes(
+        self, *, include_auction: bool = False
+    ) -> list[tuple[int, int]]:
+        return [
+            s.minutes for s in (self.sessions if include_auction else self.continuous)
+        ]
+
+    def is_open(self, now: datetime) -> bool:
+        return now.weekday() < SATURDAY and any(
+            s.start <= now.time() < s.end for s in self.continuous
+        )
+
+    def is_closed_day(self, day: date, now: datetime) -> bool:
+        return day < now.date() or (day == now.date() and now.time() >= self.close)
+
+    def contains_minute(self, stamp: datetime) -> bool:
+        # The final print belongs to the chart even when new trades have stopped.
+        return any(s.start <= stamp.time() <= s.end for s in self.continuous)
+
+    def settled(self, day: date, now: datetime, label: str) -> bool:
+        if day != now.date():
+            return day < now.date()
+        return any(
+            label <= s.end.strftime("%H:%M")
+            and now >= datetime.combine(day, s.end, SHANGHAI) + SETTLEMENT_DELAY
+            for s in self.continuous
+        )
+
+    def completed_count(self, day: date, now: datetime) -> int:
+        if day != now.date():
+            return self.duration if day < now.date() else 0
+        minute = minute_of_day(now.time())
+        return sum(
+            max(0, min(end, minute) - start) for start, end in self.sessions_minutes()
+        )
+
+
+AUCTION = TradingSession(time(9, 15), time(9, 25))
+MORNING = TradingSession(time(9, 30), time(11, 30))
+AFTERNOON = TradingSession(time(13), time(15))
+MAINLAND = MarketClock((MORNING, AFTERNOON), AUCTION)
+HONG_KONG = MarketClock(
+    (TradingSession(time(9, 30), time(12)), TradingSession(time(13), time(16)))
+)
+CALENDARS: dict[SessionKey, MarketClock] = {
+    "CN": MAINLAND,
+    "HK": HONG_KONG,
+    "JP": MarketClock(
+        (
+            TradingSession(time(8), time(10, 30)),
+            TradingSession(time(11, 30), time(14, 30)),
+        )
+    ),
+    "KR": MarketClock((TradingSession(time(8), time(14, 30)),)),
+    "TW": MarketClock((TradingSession(time(9), time(13, 30)),)),
+}
+MAINLAND_MINUTES = MAINLAND.duration
+FIRST_BAR = minute_label(minute_of_day(MORNING.start) + 1)
+CLOSING_AUCTION_GAP = minute_label(minute_of_day(MAINLAND.close) - 1)
+LAST_CONTINUOUS_PRINT = minute_label(minute_of_day(MAINLAND.close) - 2)
+MAINLAND_FEEDS = {
+    "index quotes",
+    "index charts",
+    "market history",
+    "breadth counts",
+    "index funding",
+}
+# These feeds keep their connection between the opening auction and continuous trading.
+OPENING_SESSIONS = (TradingSession(AUCTION.start, MORNING.end), AFTERNOON)
+
+
+def _bar_end(clock: time) -> time | None:
+    # Only end-stamped mainland bars alias the morning close to the next open.
+    if clock == AFTERNOON.start:
+        return MORNING.end
+    return clock if any(s.start < clock <= s.end for s in MAINLAND.continuous) else None
+
+
+def mainland_bar_time(stamp: datetime) -> datetime | None:
+    clock = _bar_end(stamp.time())
+    if clock is None:
+        return None
+    return (
+        stamp
+        if clock == stamp.time()
+        else datetime.combine(stamp.date(), clock, stamp.tzinfo)
+    )
+
+
+def mainland_label(label: str) -> str | None:
+    clock = _bar_end(time.fromisoformat(label))
+    return clock.strftime("%H:%M") if clock else None
+
+
+def bar_index(stamp: datetime) -> int | None:
+    normalized = mainland_bar_time(stamp)
+    return (
+        MAINLAND.completed_count(stamp.date(), normalized) - 1 if normalized else None
+    )
+
+
+def trade_minute(minute: int) -> str | None:
+    # Ticks use minute starts, except for the final print at each session end.
+    for start, end in MAINLAND.sessions_minutes():
+        if start <= minute <= end:
+            return minute_label(min(minute + 1, end))
+    return None
+
+
+def minute_bar_count(
+    last: datetime, now: datetime, limit: int, market: MarketClock = MAINLAND
+) -> int:
+    if last.date() != now.date():
+        return limit
+    elapsed = market.completed_count(last.date(), now) - market.completed_count(
+        last.date(), last
+    )
+    return min(limit, max(0, elapsed) + REVISION_BARS)
+
+
+def continuous_open(now: datetime) -> datetime:
+    start = MORNING.start if now.time() < MORNING.end else AFTERNOON.start
+    return datetime.combine(now.date(), start, SHANGHAI)
+
+
+def next_weekday(day: date) -> date:
+    while day.weekday() >= SATURDAY:
+        day += DAY
+    return day
+
+
+def market_schedule(
+    name: str, now: datetime, *, prewarm: bool = False
+) -> tuple[bool, float]:
+    local = now.astimezone(SHANGHAI)
+    if name in MAINLAND_FEEDS:
+        sessions = OPENING_SESSIONS
+    else:
+        index = HK_INDEX if name == "Hong Kong" else INDEXES.get(name)
+        sessions = CALENDARS[index.session_key].sessions if index else MAINLAND.sessions
+    day = next_weekday(local.date())
+    while True:
+        for session in sessions:
+            end = datetime.combine(day, session.end, SHANGHAI)
+            if local >= end:
+                continue
+            start = datetime.combine(day, session.start, SHANGHAI)
+            if local >= start:
+                return True, (end - local).total_seconds()
+            if prewarm:
+                if (
+                    name == "market history"
+                    and session.start == AUCTION.start
+                    and local < start - MINUTE
+                ):
+                    start -= MINUTE
+                if (
+                    name in MAINLAND_FEEDS
+                    and session == AFTERNOON
+                    and local < start - PREWARM
+                ):
+                    start -= PREWARM
+            return False, (start - local).total_seconds()
+        day = next_weekday(day + DAY)
+
+
+def trading_phase(
+    now: datetime, last_minute: datetime | None, market: MarketClock = MAINLAND
+) -> MarketPhase:
+    now = now.astimezone(SHANGHAI)
+    if (
+        now.weekday() >= SATURDAY
+        or not market.sessions[0].start <= now.time() < market.close
+    ):
+        return "closed"
+    if now.time() < market.continuous[0].start:
+        return "preopen"
+    if last_minute is None or last_minute.astimezone(SHANGHAI).date() != now.date():
+        return "unknown"
+    return "open" if market.is_open(now) else "break"
+
+
+def quote_status(
+    now: datetime,
+    observed: datetime | None,
+    market: MarketClock = MAINLAND,
+    *,
+    delayed: bool = False,
+) -> Availability:
+    if not market.is_open(now.astimezone(SHANGHAI)):
+        return "closed"
+    if observed is None:
+        return "partial"
+    return "delayed" if delayed or now - observed > QUOTE_DELAY else "live"

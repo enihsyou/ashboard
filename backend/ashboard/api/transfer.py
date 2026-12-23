@@ -17,10 +17,18 @@ from pydantic import BaseModel, Field
 router = APIRouter(prefix="/api/config")
 failures: deque[float] = deque()
 LIFETIME = 120
+FAILURE_WINDOW = 60
+FAILURE_LIMIT = 10
+PAIRING_COOLDOWN = 10
+EVENT_QUEUE_SIZE = 8
+CONFIG_MAX_LENGTH = 262144
+NAME_MAX_LENGTH = 32
+CHALLENGE_BYTES = 32
+CODE_SPACE = 1_000_000
 
 
 Code = Annotated[str, Field(pattern=r"^[0-9]{6}$")]
-ConfigText = Annotated[str, Field(min_length=1, max_length=262144)]
+ConfigText = Annotated[str, Field(min_length=1, max_length=CONFIG_MAX_LENGTH)]
 Key = Annotated[str, Field(pattern=r"^[a-f0-9]{64}$")]
 
 
@@ -32,9 +40,9 @@ class Transfer(BaseModel):
 def check_limit() -> None:
     # A guess targets every open code, so limit misses across the whole instance.
     now = monotonic()
-    while failures and now - failures[0] >= 60:
+    while failures and now - failures[0] >= FAILURE_WINDOW:
         failures.popleft()
-    if len(failures) >= 10:
+    if len(failures) >= FAILURE_LIMIT:
         raise HTTPException(429, "尝试过于频繁，请稍后重试")
 
 
@@ -51,7 +59,7 @@ async def send(transfer: Transfer) -> None:
 @dataclass
 class Receiver:
     events: asyncio.Queue[ServerSentEvent] = field(
-        default_factory=lambda: asyncio.Queue(8)
+        default_factory=lambda: asyncio.Queue(EVENT_QUEUE_SIZE)
     )
     key: str = ""
     name: str = ""
@@ -73,7 +81,7 @@ screens: dict[str, Receiver] = {}
 class Registration(BaseModel):
     challenge: Key
     secret: Key
-    name: str = Field(min_length=1, max_length=32)
+    name: str = Field(min_length=1, max_length=NAME_MAX_LENGTH)
 
 
 class Pairing(BaseModel):
@@ -91,7 +99,7 @@ async def events(
 ) -> AsyncGenerator[ServerSentEvent, None]:
     screen = Receiver()
     if mode == "temporary":
-        while (code := f"{secrets.randbelow(1000000):06d}") in receivers:
+        while (code := f"{secrets.randbelow(CODE_SPACE):06d}") in receivers:
             pass
         screen.expires = monotonic() + LIFETIME
         receivers[code] = screen
@@ -110,7 +118,7 @@ async def events(
 
     # EventSource cannot send a POST body. Bind this stream once without putting
     # the persistent screen secret in the URL or access log.
-    challenge = secrets.token_hex(32)
+    challenge = secrets.token_hex(CHALLENGE_BYTES)
     pending[challenge] = screen
     try:
         yield ServerSentEvent(event="challenge", raw_data=challenge)
@@ -156,7 +164,7 @@ async def request_pairing(key: str) -> None:
         if screen.code:
             return
         raise HTTPException(429, "配对请求过于频繁，请稍后重试")
-    code = f"{secrets.randbelow(1000000):06d}"
+    code = f"{secrets.randbelow(CODE_SPACE):06d}"
     screen.emit("pairing", code)
     screen.code = code
     screen.expires = now + LIFETIME
@@ -171,7 +179,7 @@ async def pair(key: str, body: Pairing) -> str:
         raise HTTPException(403, "配对码无效或已过期")
     screen.emit("paired", screen.name)
     screen.code = ""
-    screen.expires = monotonic() + 10
+    screen.expires = monotonic() + PAIRING_COOLDOWN
     return screen.token
 
 

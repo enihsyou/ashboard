@@ -10,6 +10,7 @@ from pydantic import MISSING
 from ashboard import intraday
 from ashboard.api import charts as api
 from ashboard.app import events
+from ashboard.calendar import SHANGHAI
 from ashboard.models import (
     Breadth,
     BreadthIntraday,
@@ -25,7 +26,6 @@ from ashboard.models import (
     Turnover,
     TurnoverPoint,
 )
-from ashboard.schedule import SHANGHAI
 
 
 class IntradayTests(unittest.IsolatedAsyncioTestCase):

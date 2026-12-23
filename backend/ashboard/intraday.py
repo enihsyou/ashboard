@@ -12,6 +12,15 @@ from pydantic import MISSING
 from pydantic_core import to_json
 
 from ashboard.cache import TurnoverCache
+from ashboard.calendar import SHANGHAI
+from ashboard.constants import (
+    CURSOR_DIGEST_BYTES,
+    CURSOR_KEY_BYTES,
+    PARTIAL_REVIEW_TTL,
+    REVIEW_CACHE_SIZE,
+    REVIEW_TTL,
+)
+from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.models import (
     BreadthIntraday,
     EtfDay,
@@ -21,13 +30,11 @@ from ashboard.models import (
     Quote,
     TurnoverIntraday,
 )
-from ashboard.schedule import SHANGHAI
-from ashboard.sources.quotes import INDEXES
 from ashboard.sources.review import review
 
 _reviews: dict[date, tuple[float, MarketSnapshot]] = {}
 _review_lock = asyncio.Lock()
-_cursor_key = token_bytes(16)
+_cursor_key = token_bytes(CURSOR_KEY_BYTES)
 
 
 def with_cursor[T: PriceIntraday | BreadthIntraday | TurnoverIntraday](
@@ -49,7 +56,9 @@ def _delta[T: PriceIntraday | BreadthIntraday | TurnoverIntraday | EtfDay](
     # The last minute can still change. Only fingerprint points the client keeps.
     def fingerprint(count: int) -> str:
         prefix = to_json((identity, chart.points[:count]))
-        digest = blake2s(prefix, key=_cursor_key, digest_size=12).hexdigest()
+        digest = blake2s(
+            prefix, key=_cursor_key, digest_size=CURSOR_DIGEST_BYTES
+        ).hexdigest()
         return f"{count}.{digest}"
 
     last = max(0, len(chart.points) - 1)
@@ -77,7 +86,7 @@ def complete(snapshot: MarketSnapshot) -> bool:
         and all(
             quote.points and all(p.leading_value is not None for p in quote.points)
             for quote in snapshot.indexes
-            if quote.symbol in INDEXES
+            if quote.symbol in DOMESTIC_INDEXES
         )
     )
 
@@ -94,14 +103,21 @@ async def review_day(day: date, turnovers: TurnoverCache) -> MarketSnapshot:
             raise HTTPException(status_code=503) from error
         if result is None:
             raise HTTPException(status_code=404)
-        if day not in _reviews and len(_reviews) >= 8:
+        if day not in _reviews and len(_reviews) >= REVIEW_CACHE_SIZE:
             _reviews.pop(next(iter(_reviews)))
-        _reviews[day] = monotonic() + (3600 if complete(result) else 30), result
+        _reviews[day] = (
+            monotonic() + (REVIEW_TTL if complete(result) else PARTIAL_REVIEW_TTL),
+            result,
+        )
         return result
 
 
 def without_points(quote: Quote) -> Quote:
-    return quote.model_copy(update={"points": []}) if quote.symbol in INDEXES else quote
+    return (
+        quote.model_copy(update={"points": []})
+        if quote.symbol in DOMESTIC_INDEXES
+        else quote
+    )
 
 
 def summary(snapshot: MarketSnapshot) -> MarketSnapshot:

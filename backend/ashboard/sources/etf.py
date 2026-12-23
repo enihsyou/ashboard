@@ -1,7 +1,7 @@
 """On-demand, shared ETF minutes for the dashboard and the alert editor."""
 
 from collections import defaultdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from threading import Lock
 from typing import cast
 
@@ -9,14 +9,24 @@ from eltdx import TdxClient
 from eltdx.mac import Category, PresetField, SortOrder, SortType
 from eltdx.models.kline import KlineBar, KlineSeries
 
+from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, SHANGHAI, bar_index
+from ashboard.constants import (
+    ETF_CACHE_SIZE,
+    ETF_CATALOG_LIMIT,
+    ETF_COMPLETE_TTL,
+    ETF_HISTORY_DAYS,
+    ETF_PAGE,
+    ETF_RETRY,
+    MINUTE,
+    REVIEW_DAYS,
+    REVIEW_SESSIONS,
+    REVISION_BARS,
+)
+from ashboard.instruments import MARKET_PREFIXES, SHANGHAI_INDEX
 from ashboard.models import EtfDay, EtfMinute
-from ashboard.schedule import SHANGHAI
+from ashboard.series import coalesce_series
 from ashboard.sources.clients import market_pools
-from ashboard.sources.review import DAYS, MINUTES
-from ashboard.sources.totals import MARKET_PREFIXES
 
-HISTORY = 20
-PAGE = 800
 _lock = Lock()
 _catalog_lock = Lock()
 _catalog: dict[str, str] = {}
@@ -32,7 +42,7 @@ def catalog() -> dict[str, str]:
             with market_pools.mac.borrow() as client:
                 rows = client.get_stock_quotes_list(
                     Category.ETF,
-                    count=3000,
+                    count=ETF_CATALOG_LIMIT,
                     sort_type=SortType.CODE,
                     sort_order=SortOrder.ASC,
                     fields=PresetField.NONE,
@@ -47,76 +57,70 @@ def catalog() -> dict[str, str]:
         return _catalog
 
 
-def minute_index(bar: KlineBar) -> int | None:
-    clock = bar.time.hour * 60 + bar.time.minute
-    if clock == 780:  # TDX sometimes timestamps the 11:30 close at 13:00.
-        return 119
-    if 570 < clock <= 690:
-        return clock - 571
-    if 780 < clock <= 900:
-        return clock - 661
-    return None
-
-
-def completed_count(day: date, now: datetime) -> int:
-    if day != now.date():
-        return MINUTES if day < now.date() else 0
-    clock = now.hour * 60 + now.minute
-    return sum(max(0, min(120, clock - start)) for start in (570, 780))
-
-
 def summarize(
     rows: list[KlineBar], day: date, now: datetime, previous: EtfDay | None = None
 ) -> EtfDay:
     history: dict[date, dict[int, float]] = defaultdict(dict)
-    current = {p.index: p for p in previous.points} if previous else {}
-    completed = completed_count(day, now)
+    current = []
+    completed = MAINLAND.completed_count(day, now)
     for bar in rows:
         stamp = bar.time.date()
-        minute = minute_index(bar)
+        minute = bar_index(bar.time)
         if minute is None or stamp > day:
             continue
         if stamp < day:
             history[stamp][minute] = bar.amount
         elif minute < completed:
-            current[minute] = EtfMinute(
-                index=minute,
-                amount=bar.amount,
-                price=bar.close,
-                volume_lots=bar.volume_lots,
+            current.append(
+                EtfMinute(
+                    index=minute,
+                    amount=bar.amount,
+                    price=bar.close,
+                    volume_lots=bar.volume_lots,
+                )
             )
     if previous:
         means = previous.means
     else:
-        complete = [history[d] for d in sorted(history) if len(history[d]) == MINUTES][
-            -HISTORY:
-        ]
+        complete = [
+            history[d] for d in sorted(history) if len(history[d]) == MAINLAND_MINUTES
+        ][-ETF_HISTORY_DAYS:]
         # Summing minute means gives exactly the mean of any same-time window.
         means = (
-            [sum(session[i] for session in complete) / HISTORY for i in range(MINUTES)]
-            if len(complete) == HISTORY
+            [
+                sum(session[i] for session in complete) / ETF_HISTORY_DAYS
+                for i in range(MAINLAND_MINUTES)
+            ]
+            if len(complete) == ETF_HISTORY_DAYS
             else []
         )
-    return EtfDay(points=[current[i] for i in sorted(current)], means=means)
+    return EtfDay(
+        points=coalesce_series(
+            previous.points if previous else [], current, key=lambda p: p.index
+        ),
+        means=means,
+    )
 
 
 def _historical_offset(client: TdxClient, day: date) -> int | None:
     daily = cast(
         KlineSeries,
-        client.bars.get("sh000001", kind="index", period="day", count=DAYS + 2),
+        client.bars.get(
+            SHANGHAI_INDEX, kind="index", period="day", count=REVIEW_DAYS + 2
+        ),
     )
     dates = [bar.time.date() for bar in daily.bars]
     if day not in dates:
         return None
     # The most recent trading day may still be incomplete.
-    return max(0, sum(stamp > day for stamp in dates) - 1) * MINUTES
+    return max(0, sum(stamp > day for stamp in dates) - 1) * MAINLAND_MINUTES
 
 
 def _minute_bars(
     client: TdxClient, codes: list[str], offset: int, count: int
 ) -> dict[str, list[KlineBar]]:
     rows: dict[str, list[KlineBar]] = defaultdict(list)
-    for start in range(0, count, PAGE):
+    for start in range(0, count, ETF_PAGE):
         batch = cast(
             dict[str, KlineSeries],
             client.bars.get(
@@ -124,7 +128,7 @@ def _minute_bars(
                 kind="stock",
                 period="1min",
                 start=offset + start,
-                count=min(PAGE, count - start),
+                count=min(ETF_PAGE, count - start),
             ),
         )
         for symbol, series in batch.items():
@@ -134,10 +138,10 @@ def _minute_bars(
 
 def _expires_at(data: EtfDay, completed: int, now: datetime) -> datetime:
     if completed and (not data.points or data.points[-1].index < completed - 1):
-        return now + timedelta(seconds=5)
-    if len(data.points) == MINUTES:
-        return now + timedelta(hours=12)
-    return now.replace(second=0, microsecond=0) + timedelta(minutes=1)
+        return now + ETF_RETRY
+    if len(data.points) == MAINLAND_MINUTES:
+        return now + ETF_COMPLETE_TTL
+    return now.replace(second=0, microsecond=0) + MINUTE
 
 
 def load(
@@ -146,7 +150,7 @@ def load(
     result: dict[str, EtfDay] = {}
     cold: list[str] = []
     warm: dict[str, EtfDay] = {}
-    completed = completed_count(day, now)
+    completed = MAINLAND.completed_count(day, now)
     for symbol in symbols:
         cached = _cache.get((day, symbol))
         if cached and cached[0] > now:
@@ -164,15 +168,18 @@ def load(
             return {}
         # Include the previous close and the forming bar. Fill any missed minutes.
         start_count = min((len(data.points) for data in warm.values()), default=0)
-        refresh = min(MINUTES, max(2, completed - start_count + 2))
-        for codes, count in ((cold, (HISTORY + 3) * MINUTES), (list(warm), refresh)):
+        refresh = min(MAINLAND_MINUTES, max(0, completed - start_count) + REVISION_BARS)
+        for codes, count in (
+            (cold, (ETF_HISTORY_DAYS + REVIEW_SESSIONS) * MAINLAND_MINUTES),
+            (list(warm), refresh),
+        ):
             if not codes:
                 continue
             rows = _minute_bars(client, codes, offset, count)
             for symbol, bars in rows.items():
                 key = (day, symbol)
                 data = summarize(bars, day, now, warm.get(symbol))
-                if key not in _cache and len(_cache) >= 256:
+                if key not in _cache and len(_cache) >= ETF_CACHE_SIZE:
                     _cache.pop(next(iter(_cache)))
                 _cache[key] = _expires_at(data, completed, now), data
                 result[symbol] = data

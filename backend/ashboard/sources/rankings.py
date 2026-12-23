@@ -7,10 +7,11 @@ from eltdx.mac.bitmap import FieldBit, PresetField
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.mac.models import MacQuoteField
 
+from ashboard.constants import RANKING_LIMIT, RANKING_PAGE
+from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, make_quote, security
 from ashboard.models import MarketUpdate, Rank, Rankings, StockQuote
 from ashboard.sources.clients import request
-from ashboard.sources.quotes import make_quote
-from ashboard.sources.totals import MAINLAND_MARKETS, MARKET_PREFIXES, market_feed
+from ashboard.sources.totals import market_feed
 
 
 def ranking(mac: MacClient, now: datetime) -> MarketUpdate:
@@ -22,7 +23,7 @@ def ranking(mac: MacClient, now: datetime) -> MarketUpdate:
             label,
             lambda order=order: mac.get_stock_quotes_list(
                 Category.A,
-                count=10,
+                count=RANKING_PAGE,
                 sort_type=SortType.SPEED_PCT,
                 sort_order=order,
                 fields=fields,
@@ -76,23 +77,19 @@ def rank_quotes(
     feed = market_feed(now, now)
     result: list[Rank] = []
     quotes: dict[str, StockQuote] = {}
-    for row, speed, symbol in candidates[:5]:
+    for row, speed, symbol in candidates[:RANKING_LIMIT]:
         turnover = row.fields.get("turnover")
         amount = float(row.fields.get("amount", 0))
-        result.append(Rank(symbol=symbol, name=row.name or row.code, speed_pct=speed))
+        result.append(Rank(symbol=symbol, name=row.name, speed_pct=speed))
         quotes[symbol] = make_quote(
             StockQuote,
-            symbol,
-            row.name or row.code,
-            MAINLAND_MARKETS[row.market],
+            security(symbol, row.name),
             last=float(row.fields.get("close", 0)),
             previous=float(row.fields.get("pre_close", 0)),
-            points=[],
             feed=feed,
             amount=amount if isfinite(amount) else None,
             turnover_pct=turnover
             if turnover is not None and isfinite(turnover)
             else None,
-            currency="CNY",
         )
     return result, quotes

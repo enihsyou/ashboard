@@ -1,0 +1,110 @@
+"""Instrument identity, quotation precision and changes across live and saved data."""
+
+import logging
+from dataclasses import dataclass
+from math import isfinite
+from re import fullmatch
+from typing import Literal
+
+from ashboard.models import Quote
+
+log = logging.getLogger(__name__)
+Kind = Literal["index", "stock", "etf"]
+SessionKey = Literal["CN", "HK", "JP", "KR", "TW"]
+
+
+@dataclass(frozen=True)
+class Instrument:
+    symbol: str
+    name: str
+    market: str
+    currency: str = "CNY"
+    session_key: SessionKey = "CN"
+    kind: Kind = "index"
+
+
+SHANGHAI_INDEX = "sh000001"
+HK_INDEX = Instrument("HZ5017", "恒生科技", "港", "HKD", "HK")
+NIKKEI = Instrument("N225", "日经 225", "JP", "JPY", "JP")
+KOSPI = Instrument("KS11", "韩国 KOSPI", "KR", "KRW", "KR")
+TAIWAN = Instrument("TWII", "台湾加权", "TW", "TWD", "TW")
+INDEXES = {
+    item.symbol: item
+    for item in (
+        Instrument(SHANGHAI_INDEX, "上证指数", "沪"),
+        Instrument("sz399001", "深证成指", "深"),
+        Instrument("sz399006", "创业板指", "深"),
+        Instrument("sh000688", "科创50", "沪"),
+        HK_INDEX,
+        NIKKEI,
+        KOSPI,
+        TAIWAN,
+    )
+}
+DOMESTIC_INDEXES = tuple(i.symbol for i in INDEXES.values() if i.session_key == "CN")
+APAC_SYMBOLS = tuple(
+    i.symbol for i in INDEXES.values() if i.session_key not in ("CN", "HK")
+)
+
+MAINLAND_MARKETS = {0: "深", 1: "沪"}
+MARKET_PREFIXES = {0: "sz", 1: "sh"}
+EXCHANGES = {
+    prefix: MAINLAND_MARKETS[market] for market, prefix in MARKET_PREFIXES.items()
+}
+STOCK_SYMBOL = r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4})"
+ETF_SYMBOL = r"sh5[123568][0-9]{4}|sz15[89][0-9]{3}"
+QUOTE_SYMBOL = rf"(?:{STOCK_SYMBOL}|{ETF_SYMBOL})"
+
+
+def security(symbol: str, name: str) -> Instrument:
+    if fullmatch(STOCK_SYMBOL, symbol):
+        kind = "stock"
+    elif fullmatch(ETF_SYMBOL, symbol):
+        kind = "etf"
+    else:
+        raise ValueError(f"Unknown security {symbol}")
+    return Instrument(symbol, name, EXCHANGES[symbol[:2]], kind=kind)
+
+
+def price_decimals(kind: Kind) -> int:
+    return 3 if kind == "etf" else 2
+
+
+def price_change(price: float, previous: float, kind: Kind) -> tuple[float, float]:
+    decimals = price_decimals(kind)
+    change = round(price - previous, decimals)
+    return change, round(change * 100 / previous, decimals)
+
+
+def make_quote[T: Quote](
+    quote_type: type[T],
+    instrument: Instrument,
+    *,
+    last: float | None = None,
+    previous: float | None = None,
+    **kwargs,
+) -> T:
+    def valid(field: str, value: float | None) -> float | None:
+        if value is not None and (not isfinite(value) or value <= 0):
+            log.warning("Invalid quote for %s: %s=%s", instrument.symbol, field, value)
+            return None
+        return value
+
+    last = valid("price", last)
+    previous = valid("previous_close", previous)
+    change, pct = (
+        price_change(last, previous, instrument.kind)
+        if last is not None and previous is not None
+        else (None, None)
+    )
+    return quote_type(
+        symbol=instrument.symbol,
+        name=instrument.name,
+        market=instrument.market,
+        currency=instrument.currency,
+        price=last,
+        previous_close=previous,
+        change=change,
+        change_pct=pct,
+        **kwargs,
+    )

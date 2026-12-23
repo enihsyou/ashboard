@@ -12,9 +12,14 @@ from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ashboard.api.shared import available, market, require_session, source
+from ashboard.calendar import SHANGHAI, market_schedule
+from ashboard.constants import (
+    STOCK_SEARCH_LIMIT,
+    STOCK_STREAM_RETRY,
+    STOCK_SYMBOLS_MAX_LENGTH,
+)
+from ashboard.instruments import DOMESTIC_INDEXES, QUOTE_SYMBOL
 from ashboard.models import PriceIntraday, Quote, StockCandle
-from ashboard.schedule import SHANGHAI, market_schedule
-from ashboard.sources.quotes import INDEXES
 
 router = APIRouter(prefix="/api")
 stock_list_lock = asyncio.Lock()
@@ -36,7 +41,7 @@ async def stock_catalog() -> list[dict[str, str]]:
 
 @router.get("/stocks")
 async def stocks(
-    q: str | None = None, limit: Annotated[int, Query(ge=1)] = 8
+    q: str | None = None, limit: Annotated[int, Query(ge=1)] = STOCK_SEARCH_LIMIT
 ) -> list[dict[str, str]]:
     rows = await stock_catalog()
     if not q:
@@ -50,19 +55,15 @@ async def stocks(
     return list(islice(matches, limit))
 
 
-STOCK_SYMBOL = r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4})"
-QUOTE_SYMBOL = rf"(?:{STOCK_SYMBOL}|sh5[123568][0-9]{{4}}|sz15[89][0-9]{{3}})"
-
-
-def require_symbol(symbol: str, pattern: str) -> None:
-    if not fullmatch(pattern, symbol):
+def require_symbol(symbol: str) -> None:
+    if not fullmatch(QUOTE_SYMBOL, symbol):
         raise HTTPException(status_code=404)
 
 
 @router.get("/stocks/{symbol}/candles")
 async def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
-    if symbol not in INDEXES:
-        require_symbol(symbol, QUOTE_SYMBOL)
+    if symbol not in DOMESTIC_INDEXES:
+        require_symbol(symbol)
     rows = available(await source.stocks.get(symbol).candles())
     if not rows:
         raise HTTPException(status_code=404)
@@ -71,7 +72,11 @@ async def stock_candles(symbol: str, response: Response) -> list[StockCandle]:
 
 
 StockSymbols = Annotated[
-    str, Query(max_length=7200, pattern=rf"^{QUOTE_SYMBOL}(,{QUOTE_SYMBOL})*$")
+    str,
+    Query(
+        max_length=STOCK_SYMBOLS_MAX_LENGTH,
+        pattern=rf"^{QUOTE_SYMBOL}(,{QUOTE_SYMBOL})*$",
+    ),
 ]
 
 
@@ -106,13 +111,13 @@ async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent,
             else:
                 continue
             active, boundary = market_schedule("stock quotes", datetime.now(SHANGHAI))
-        await asyncio.sleep(min(15, boundary) if active else boundary)
+        await asyncio.sleep(min(STOCK_STREAM_RETRY, boundary) if active else boundary)
 
 
 async def stock_chart(
     symbol: str, trade_date: date, response: Response
 ) -> PriceIntraday:
-    require_symbol(symbol, QUOTE_SYMBOL)
+    require_symbol(symbol)
     require_session(trade_date)
     points = available(await source.stocks.get(symbol).minutes(trade_date))
     response.headers["Cache-Control"] = "no-store"

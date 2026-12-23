@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Sequence
 from dataclasses import replace
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from math import ceil, floor, isfinite
 from statistics import fmean, median
 
@@ -11,6 +11,9 @@ from eltdx.models.kline import KlineBar
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
 
+from ashboard.calendar import mainland_label, quote_status
+from ashboard.constants import DISTRIBUTION_EDGE, MINUTE
+from ashboard.instruments import MAINLAND_MARKETS, price_change
 from ashboard.models import (
     MARKET_SCOPE,
     BreadthBin,
@@ -20,14 +23,11 @@ from ashboard.models import (
     Feed,
     TurnoverPoint,
 )
-from ashboard.schedule import MAINLAND, quote_status
 
 # Main boards (Shanghai and Shenzhen), ChiNext and STAR Market.
 MARKET_INDEXES = ("sh880011", "sh880031", "sh880041")
 BREADTH_INDEXES = ("sh880015", "sh880035", "sh880045")
 LIMIT_INDEXES = ("sh880016", "sh880036", "sh880046")
-MAINLAND_MARKETS = {0: "深", 1: "沪"}
-MARKET_PREFIXES = {0: "sz", 1: "sh"}
 
 
 def sh_sz_bars(
@@ -51,8 +51,8 @@ def sh_sz_bars(
             replace(
                 bars[0],
                 amount=sum(b.amount for b in bars),
-                up_count=sum(up) if len(up) == 3 else None,
-                down_count=sum(down) if len(down) == 3 else None,
+                up_count=sum(up) if len(up) == len(bars) else None,
+                down_count=sum(down) if len(down) == len(bars) else None,
             )
         )
     return result
@@ -65,13 +65,17 @@ def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
         return []
     result = []
     for rows in zip(*boards):
-        if len({row.time_label for row in rows}) != 1:
+        labels = {mainland_label(row.time_label) for row in rows}
+        if len(labels) != 1:
             break
+        label = labels.pop()
+        if label is None:
+            continue
         declines = [row.avg_price for row in rows if row.avg_price is not None]
         if len(declines) == len(rows):
             result.append(
                 BreadthPoint(
-                    time=rows[0].time_label,
+                    time=label,
                     up=sum(round(row.price) for row in rows),
                     down=sum(round(value) for value in declines),
                 )
@@ -98,7 +102,7 @@ def turnover_points(today: Sequence[KlineBar]) -> list[TurnoverPoint]:
         previous_bar = today[index - 1] if index else None
         minute_change = (
             bar.amount - previous_bar.amount
-            if previous_bar and bar.time - previous_bar.time == timedelta(minutes=1)
+            if previous_bar and bar.time - previous_bar.time == MINUTE
             else None
         )
         points.append(
@@ -127,42 +131,50 @@ def percent_distribution(
         has_open_amount = quote.open_amount > 0
         if previous <= 0 or last <= 0 or not (traded or has_open_amount):
             continue
-        pct = round((last / previous - 1) * 100, 5)
+        _, pct = price_change(last, previous, "stock")
         if not isfinite(pct):
             continue
         changes.append(pct)
-        if pct > 10:
-            bucket = 11
-        elif pct < -10:
-            bucket = -11
-        else:
-            bucket = ceil(pct) if pct > 0 else floor(pct)
-        counts[bucket] += 1
+        limit = DISTRIBUTION_EDGE + 1
+        bucket = ceil(pct) if pct > 0 else floor(pct)
+        counts[max(-limit, min(limit, bucket))] += 1
 
+    edge = DISTRIBUTION_EDGE
     bins = [
-        BreadthBin(label=">+10%", range="(+10%, +∞)", count=counts[11], direction="up")
+        BreadthBin(
+            label=f">+{edge}%",
+            range=f"(+{edge}%, +∞)",
+            count=counts[edge + 1],
+            direction="up",
+        )
     ]
-    for edge in range(10, 0, -1):
-        interval = f"({edge - 1:+d}%, +{edge}%]"
+    for level in range(edge, 0, -1):
         bins.append(
             BreadthBin(
-                label=f"+{edge}%", range=interval, count=counts[edge], direction="up"
+                label=f"+{level}%",
+                range=f"({level - 1:+d}%, +{level}%]",
+                count=counts[level],
+                direction="up",
             )
         )
-
     bins.append(
         BreadthBin(label="0%", range="0%", count=counts[0], direction="neutral")
     )
-    for edge in range(-1, -11, -1):
-        interval = f"[{edge}%, {edge + 1}%)"
+    for level in range(-1, -edge - 1, -1):
         bins.append(
             BreadthBin(
-                label=f"{edge}%", range=interval, count=counts[edge], direction="down"
+                label=f"{level}%",
+                range=f"[{level}%, {level + 1}%)",
+                count=counts[level],
+                direction="down",
             )
         )
     bins.append(
         BreadthBin(
-            label="<-10%", range="(-∞, -10%)", count=counts[-11], direction="down"
+            label=f"<-{edge}%",
+            range=f"(-∞, -{edge}%)",
+            count=counts[-edge - 1],
+            direction="down",
         )
     )
     stats = (
@@ -186,7 +198,7 @@ def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[Kline
 def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
     # The opening auction is collected but does not count as live continuous trading.
     return Feed(
-        status=quote_status(now, observed, MAINLAND.continuous),
+        status=quote_status(now, observed),
         scope=MARKET_SCOPE,
         as_of=observed,
     )

@@ -7,8 +7,8 @@ from unittest.mock import Mock, patch
 from eltdx import MacClient
 from eltdx.mac.models import UnusualItem
 
+from ashboard.calendar import SHANGHAI
 from ashboard.models import Anomalies, Feed
-from ashboard.schedule import SHANGHAI
 from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
 from ashboard.sources.unusual import (
     EventWindow,

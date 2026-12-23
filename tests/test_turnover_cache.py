@@ -9,9 +9,11 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from eltdx import TdxClient
+from eltdx.models.kline import KlineBar
 
+from ashboard.calendar import minute_bar_count
 from ashboard.sources.eltdx import EltdxSource
-from ashboard.sources.minute_bars import MinuteBars, minute_bar_count
+from ashboard.sources.minute_bars import MinuteBars, normalized_bars
 from ashboard.sources.totals import MARKET_INDEXES
 
 
@@ -48,6 +50,21 @@ class BarsClient:
 
 
 class TurnoverCacheTests(unittest.TestCase):
+    def test_duplicate_lunch_close_is_revised_once_before_aggregation(self):
+        end = datetime(2026, 12, 14, 11, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
+        bars = [
+            Minute(end, 10),
+            Minute(end.replace(hour=12), 50),
+            Minute(end.replace(hour=13, minute=0), 20),
+            Minute(end.replace(hour=13, minute=1), 30),
+        ]
+        normalized = normalized_bars(cast(list[KlineBar], bars))
+        self.assertEqual(
+            [(b.time, b.amount) for b in normalized],
+            [(end, 20), (end.replace(hour=13, minute=1), 30)],
+        )
+        self.assertEqual(bars[2].time.hour, 13)
+
     def test_previous_session_is_loaded_separately_and_cached(self):
         today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         earlier = today - timedelta(days=1)
@@ -99,6 +116,7 @@ class TurnoverCacheTests(unittest.TestCase):
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
         now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)
+        now = now.replace(hour=10, minute=0)
         first = SimpleNamespace(time=now - timedelta(minutes=3), close=1)
         last = SimpleNamespace(time=now - timedelta(minutes=1), close=2)
         client = BarsClient([first, last])

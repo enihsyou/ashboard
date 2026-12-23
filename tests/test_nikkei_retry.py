@@ -3,8 +3,8 @@ import unittest
 from datetime import datetime
 from unittest.mock import patch
 
+from ashboard.calendar import SHANGHAI
 from ashboard.models import Feed, PricePoint, Quote
-from ashboard.schedule import SHANGHAI
 from ashboard.service import Collector, MarketService
 from ashboard.sources.eltdx import EltdxSource
 

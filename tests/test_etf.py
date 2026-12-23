@@ -3,8 +3,8 @@ from unittest import TestCase
 
 from eltdx.models.kline import KlineBar
 
+from ashboard.calendar import SHANGHAI
 from ashboard.intraday import etf_delta
-from ashboard.schedule import SHANGHAI
 from ashboard.sources.etf import summarize
 
 
