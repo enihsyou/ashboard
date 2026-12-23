@@ -21,6 +21,7 @@
   --purple: light-dark(#9640ba, #df92ff);
   --bbi-outline: light-dark(#56647a, transparent);
   --danger-fill: light-dark(#c3323c, #c93642);
+  --icon-check: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2.5 6.2 5 8.7 9.5 3.6'/%3E%3C/svg%3E");
 
   --space-hair: 2px;
   --space-tight: 3px;

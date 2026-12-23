@@ -59,8 +59,8 @@ const extreme = {
 export const ruleSpecs = {
   above: { ...threshold, editor: 'price', label: '上穿', limits: [up], speech: '突破目标位' },
   below: { ...threshold, editor: 'price', label: '下穿', limits: [{ ...down, sign: 1 }], speech: '跌破目标位' },
-  gain: { ...threshold, editor: 'daily', label: '当日涨幅', limits: [up], speech: '涨幅达标' },
-  loss: { ...threshold, editor: 'daily', label: '当日跌幅', limits: [down], speech: '跌幅达标' },
+  gain: { ...threshold, editor: 'daily', label: '日涨幅', limits: [up], speech: '涨幅达标' },
+  loss: { ...threshold, editor: 'daily', label: '日跌幅', limits: [down], speech: '跌幅达标' },
   rise: { ...threshold, editor: 'speed', history: true, label: '涨幅', limits: [up], speech: '快速拉升' },
   fall: { ...threshold, editor: 'speed', history: true, label: '跌幅', limits: [down], speech: '快速下跌' },
   flow: { ...threshold, editor: 'flow', history: true, label: '净流速', limits: [up, down],

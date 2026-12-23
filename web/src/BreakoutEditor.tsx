@@ -107,7 +107,7 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
         })
         return <button key={period} aria-pressed={checked} aria-label={periodLabel(period) + label}
           onClick={() => onChange(togglePeriod(rules, target, kind, period))}>
-          <i aria-hidden="true" />{market && <span>{label}</span>}{level == null ? '—' : format(level)}
+          <i className="alert-check" aria-hidden="true" />{market && <span>{label}</span>}{level == null ? '—' : format(level)}
         </button>
       })}
     </div>
@@ -124,7 +124,7 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
   const flipControl = <div className={`breakout-options${market ? '' : ' breakout-flip'}`} style={{ color: 'var(--accent)' }}>
     <button aria-pressed={flipChecked} aria-label="涨跌"
       onClick={() => onChange(setAlerts(rules, [{ target: flip, kind: 'flip' }], !flipChecked))}>
-      <i aria-hidden="true" /><span>涨跌</span>
+      <i className="alert-check" aria-hidden="true" /><span>涨跌</span>
       {flipRef != null && <>{market ? '' : '昨收 '}{format(flipRef)}</>}
     </button>
   </div>

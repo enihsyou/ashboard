@@ -39,6 +39,11 @@
   align-items: center;
 }
 
+.market-clock[data-brand='true'] {
+  .clock-display { opacity: 0; }
+  .clock-brand { opacity: 1; }
+}
+
 @media (hover: hover), (pointer: fine), (pointer: none) {
   .market-clock:has(.clock-brand) {
     .review-trigger {
@@ -205,9 +210,8 @@
 }
 
 .clock-options fieldset input:focus-visible + span {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--ink);
   outline-offset: -2px;
-  outline-color: var(--ink);
 }
 
 @media (hover: hover) {

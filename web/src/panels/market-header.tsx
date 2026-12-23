@@ -72,15 +72,20 @@ export function MarketHeader({
   const [media, setMedia] = useState(false)
   const [help, setHelp] = useState(false)
   const [choosing, setChoosing] = useState(false)
+  const [brand, setBrand] = useState(false)
+  const clockRef = useRef<HTMLDivElement>(null)
   const reviewTrigger = useRef<HTMLButtonElement>(null)
   const choices = useRef<HTMLDivElement>(null)
   usePopoverDismiss(choosing, choices, () => setChoosing(false), reviewTrigger)
+  const showBrand = brand && !reviewDate && !playback
+  usePopoverDismiss(showBrand, clockRef, () => setBrand(false))
   const headerRef = useRef<HTMLElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   usePopoverDismiss(open, headerRef, () => setOpen(false), buttonRef)
 
   function toggleReview() {
+    setBrand(false)
     setOpen(false)
     setChoosing(!choosing)
   }
@@ -102,8 +107,10 @@ export function MarketHeader({
         }
       }}
     >
-      <div className="market-clock">
-        {playback ?? <span className="clock-display">
+      <div className="market-clock" ref={clockRef} data-brand={showBrand}>
+        {playback ?? <span className="clock-display" onPointerUp={event => {
+          if (event.pointerType !== 'mouse' && !reviewDate) setBrand(value => !value)
+        }}>
           {reviewDate ? <>
             <time className="clock-time review-date" dateTime={reviewDate}>{reviewDate}</time>
             <button className="review-return" aria-label="返回实时" onClick={onExit}>返回<span>实时</span></button>
@@ -137,7 +144,7 @@ export function MarketHeader({
             aria-label="看板设置"
             aria-controls="clock-options"
             aria-expanded={open}
-            onClick={() => { setMedia(false); setOpen(!open) }}
+            onClick={() => { setBrand(false); setMedia(false); setOpen(!open) }}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
               strokeWidth="1.7" strokeLinejoin="round" aria-hidden="true">

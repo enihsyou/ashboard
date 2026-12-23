@@ -24,7 +24,7 @@
   align-items: center;
   gap: var(--space-sm);
   min-height: 36px;
-  border-radius: 24px;
+  border-radius: var(--radius-card);
   background: var(--surface);
   font-weight: 550;
 }
@@ -32,18 +32,9 @@
   color: inherit;
   background: color-mix(in srgb, currentColor 11%, var(--surface));
 }
-.alert-dialog .breakout-options button:hover { box-shadow: inset 0 0 0 1px currentColor; }
-.breakout-options i {
-  display: grid;
-  place-items: center;
-  width: 13px;
-  height: 13px;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  font: 10px/1 sans-serif;
+@media (hover: hover) {
+  .alert-dialog .breakout-options button:hover { box-shadow: inset 0 0 0 1px currentColor; }
 }
-.breakout-options [aria-pressed=true] i { background: currentColor; }
-.breakout-options [aria-pressed=true] i::after { content: '✓'; color: var(--surface); }
 .alert-plot-results.breakout-notice {
   grid-template-columns: auto 1fr auto;
   grid-template-rows: minmax(2em, auto);

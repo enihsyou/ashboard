@@ -129,6 +129,7 @@ function Thresholds({ fields, group, value, onChange }: {
     {inputs.map(input => <div key={input.kind} className="alert-threshold">
       <button type="button" aria-pressed={input.active} title={(input.active ? '停用' : '启用') + ruleSpecs[input.kind].label}
         onClick={() => onChange(toggleDirection(fields, input.kind))}>
+        <i className="alert-check" aria-hidden="true" />
         {ruleSpecs[input.kind].label}
       </button>
       {threshold(input)}
