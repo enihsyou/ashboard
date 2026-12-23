@@ -1,4 +1,5 @@
-import { memo } from 'react'
+import { DashboardCapabilities } from '../dashboard-view'
+import { memo, use } from 'react'
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { PlottedQuote as Quote } from '../market-sync'
 import type { IndexFunding, PricePoint } from '../contract'
@@ -16,10 +17,9 @@ const priceSeries: Series<PricePoint> = {
 
 const momentum = (point: PricePoint) => point.momentum
 
-export function MainIndexPanel({ name, leadingLabel, quote, funding, reviewing }: {
+export function MainIndexPanel({ name, leadingLabel, quote, funding }: {
   name: string
   leadingLabel: string
-  reviewing: boolean
   quote?: Quote
   funding?: IndexFunding | null
 }) {
@@ -47,17 +47,16 @@ export function MainIndexPanel({ name, leadingLabel, quote, funding, reviewing }
         )}
       </>}
     >
-      <IndexChart name={name} leadingLabel={leadingLabel} reviewing={reviewing}
+      <IndexChart name={name} leadingLabel={leadingLabel}
         points={quote?.points} close={quote?.previous_close} chartState={quote?.chart_state} />
     </Panel>
   )
 }
 
 // Quote ticks update the header independently of the minute series.
-const IndexChart = memo(function IndexChart({ name, leadingLabel, reviewing, points = [], close, chartState }: {
+const IndexChart = memo(function IndexChart({ name, leadingLabel, points = [], close, chartState }: {
   name: string
   leadingLabel: string
-  reviewing: boolean
   points?: PricePoint[]
   close?: Quote['previous_close']
   chartState?: Quote['chart_state']
@@ -71,7 +70,7 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, reviewing, poi
   const change = close ? (price: number) => formatDelta(((price - close) / close) * 100, '%') : undefined
   const hasLeading = points.some((point) => point.leading_value != null)
   const hasBars = points.some((point) => point.amount != null)
-  return reviewing && !points.length
+  return use(DashboardCapabilities).historicalEmptyState && !points.length
     ? <div className="empty-state">{copy.status.historyUnavailable}</div>
     : <SeriesPlot
         preset="full"

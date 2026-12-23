@@ -6,8 +6,8 @@ import { readSnapshot, saveSnapshot } from './market-cache'
 import { finishStockSession, receiveSeriesRevision, receiveStockQuotes } from './stock-series'
 import { measureWork } from './performance-sample'
 
-export function useMarketStream(enabled: boolean) {
-  const [initial] = useState(() => enabled ? readSnapshot() : undefined)
+export function useMarketStream() {
+  const [initial] = useState(readSnapshot)
   const [snapshot, setSnapshot] = useState(() => initial && projectMarket(initial))
   const [connection, setConnection] = useState<Connection>('connecting')
 
@@ -15,7 +15,6 @@ export function useMarketStream(enabled: boolean) {
   const selectCharts = useRef<((symbols?: Set<string>) => void) | undefined>(undefined)
 
   useEffect(() => {
-    if (!enabled) return
     if (initial?.trade_date) receiveStockQuotes(initial.trade_date, initial.stocks)
     let pending: MarketState | undefined
     let timer: number | undefined
@@ -56,7 +55,7 @@ export function useMarketStream(enabled: boolean) {
       window.removeEventListener('pagehide', flush)
       flush()
     }
-  }, [enabled, initial])
+  }, [initial])
 
   return { snapshot, connection, selectCharts, alertListenerRef }
 }

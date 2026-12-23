@@ -12,12 +12,12 @@
   height: 10px;
   overflow: clip;
   overflow-clip-margin: 12px;
-  margin-inline: 12px;
+  margin-inline: var(--space-lg);
 }
-.alert-layer:nth-last-child(3) { margin-inline: 24px; }
+.alert-layer:nth-last-child(3) { margin-inline: var(--space-panel); }
 .alert-stack:is(:hover, :focus-within) .alert-layer:not(:last-child) {
   height: auto;
-  margin: 0 0 8px;
+  margin: 0 0 var(--space-md);
 }
 .alert-stack:is(:hover, :focus-within) circle[pathLength] {
   animation-play-state: paused;
@@ -31,14 +31,14 @@
   --signal: var(--accent);
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: var(--space-lg);
   padding: 14px 40px 14px 15px;
   position: relative;
   border: 1px solid color-mix(in srgb, var(--signal) 28%, var(--rule));
-  border-radius: 12px;
+  border-radius: var(--radius-dialog);
   background: color-mix(in srgb, var(--signal) 5%, var(--surface));
   box-shadow: 0 6px 24px #0002;
-  line-height: 1.5;
+  line-height: var(--line-body);
   font-weight: 550;
 }
 .alert-toast[data-direction='up'] { --signal: var(--up); }
@@ -53,7 +53,7 @@
 .alert-toast button {
   position: absolute;
   inset: 5px 5px auto auto;
-  padding: 3px;
+  padding: var(--space-tight);
   background: none;
   border: none;
   cursor: pointer;
@@ -65,10 +65,10 @@
   left: -12px;
   width: 28px;
   transform: rotate(-30deg);
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--accent) 14%, var(--surface));
   color: var(--accent);
-  font-size: 10px;
+  font-size: var(--font-micro);
   line-height: 14px;
   text-align: center;
 }
@@ -77,11 +77,9 @@
 .alert-toast circle[pathLength] {
   stroke: var(--signal);
   stroke-dasharray: 100;
-  animation: alert-countdown 5s linear forwards;
+  animation: alert-countdown var(--alert-lifetime) linear forwards;
 }
 @keyframes alert-countdown { to { stroke-dashoffset: 100; } }
-@media (prefers-reduced-motion: no-preference) {
-  .alert-layer { transition: height .2s ease-out, margin .2s ease-out; }
-  .alert-toast { animation: alert-arrive .18s ease-out; }
-}
+.alert-layer { transition: height var(--motion-slide) ease-out, margin var(--motion-slide) ease-out; }
+.alert-toast { animation: alert-arrive var(--motion-toast) ease-out; }
 @keyframes alert-arrive { from { transform: translateY(8px); opacity: 0; } }

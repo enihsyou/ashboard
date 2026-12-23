@@ -28,7 +28,7 @@
   position: absolute;
   inset: 2px 3px 2px auto;
   width: 4px;
-  border-radius: 4px;
+  border-radius: var(--radius-small);
   background: var(--scroll-thumb);
 }
 .overlay-scrollbar.scrolling > span,
@@ -42,10 +42,8 @@
 .overlay-scrollbar > span:hover::before { width: 6px; background: var(--muted); }
 .overlay-scrollbar > span:active::before { width: 6px; background: var(--accent); }
 
-@media (prefers-reduced-motion: no-preference) {
-  .overlay-scrollbar > span { transition: opacity 200ms; }
-  .overlay-scrollbar > span::before { transition: width 120ms, background-color 120ms; }
-}
+.overlay-scrollbar > span { transition: opacity var(--motion-slide); }
+.overlay-scrollbar > span::before { transition: width var(--motion-fast), background-color var(--motion-fast); }
 @media (forced-colors: active) {
   [aria-hidden].overlay-scrollbar { display: none; }
 }

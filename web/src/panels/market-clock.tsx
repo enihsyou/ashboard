@@ -1,5 +1,5 @@
 import type { Connection } from '../market-stream'
-import { useDashboardTime } from '../dashboard-pause'
+import { useDashboardTime } from '../dashboard-view'
 import { formatMarketTime } from '../presentation'
 import { marketSession, marketWarning } from '../market-session'
 import { useCountdownSound } from '../use-countdown-sound'

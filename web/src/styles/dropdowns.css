@@ -4,7 +4,7 @@
 .developer-menu,
 .watchlist-popover {
   border: 1px solid var(--rule);
-  border-radius: 10px;
+  border-radius: var(--radius-panel);
   background: var(--surface);
   box-shadow: 0 8px 24px #0002, 0 2px 5px #0001;
 }
@@ -14,9 +14,9 @@ select,
 .watchlist-popover input {
   min-width: 0;
   min-height: 36px;
-  padding: 0 10px;
+  padding: 0 var(--space-control);
   border: 1px solid var(--rule);
-  border-radius: 8px;
+  border-radius: var(--radius-card);
   color: var(--ink);
   background: var(--surface);
   font: inherit;
@@ -49,15 +49,15 @@ select:focus-visible,
 }
 
 .watchlist-results {
-  margin-top: 6px;
-  padding-bottom: 6px;
+  margin-top: var(--space-sm);
+  padding-bottom: var(--space-sm);
   border-bottom: 1px solid var(--rule);
 }
 
 .watchlist-results button {
-  padding: 7px 8px;
+  padding: 7px var(--space-md);
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--radius-control);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
@@ -74,7 +74,7 @@ select:focus-visible,
   select, select::picker(select) { appearance: base-select; }
   select {
     align-items: center;
-    padding-right: 12px;
+    padding-right: var(--space-lg);
     background-image: none;
   }
   select:open { border-color: var(--accent); }
@@ -90,11 +90,11 @@ select:focus-visible,
   }
   select:open::picker-icon { transform: translateY(2px) rotate(225deg); }
   select::picker(select) {
-    margin-block: 4px;
-    padding: 4px;
+    margin-block: var(--space-xs);
+    padding: var(--space-xs);
     max-height: min(320px, 45svh);
     border: 1px solid var(--rule);
-    border-radius: 10px;
+    border-radius: var(--radius-panel);
     color: var(--ink);
     background: var(--surface);
     box-shadow: 0 8px 24px #0002, 0 2px 5px #0001;
@@ -102,8 +102,8 @@ select:focus-visible,
     scrollbar-color: var(--scroll-thumb) transparent;
   }
   select option {
-    padding: 8px 10px;
-    border-radius: 6px;
+    padding: var(--space-md) var(--space-control);
+    border-radius: var(--radius-control);
     font-weight: 450;
     cursor: pointer;
   }

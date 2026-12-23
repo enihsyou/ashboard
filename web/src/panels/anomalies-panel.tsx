@@ -10,7 +10,7 @@ import { StockSparkline } from './stock-sparkline'
 import type { MarketView } from '../market-sync'
 import type { Anomalies, Anomaly, StockQuote } from '../contract'
 import { copy } from '../copy'
-import { DashboardPausedAt } from '../dashboard-pause'
+import { DashboardCapabilities } from '../dashboard-view'
 import { fetchAnomalyPage } from '../stock-series'
 import { useStockView } from '../use-stock-view'
 import { formatDelta, tone } from '../presentation'
@@ -39,7 +39,7 @@ function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   </>
 }
 
-export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause, replay }: {
+export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
   filter: AnomalyFilterProps
   sample?: Anomaly
   onAlerts: (symbol: string) => void
@@ -52,9 +52,8 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
   anomalyRules: ReadonlyMap<string, Rule>
   onWatchlistChange: (stocks: WatchStock[]) => void
   onTogglePause?: () => void
-  replay: boolean
 }) {
-  const paused = use(DashboardPausedAt) !== undefined
+  const { paused } = use(DashboardCapabilities)
   const pauseLabel = paused ? '恢复看板更新' : '暂停看板更新'
   const listData = useMemo(() => intradayItems?.length
     ? { items: intradayItems.concat(data?.items ?? []), trade_date: tradeDate ?? null, history_cursor: data?.history_cursor ?? null }
@@ -78,7 +77,7 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
         </li>
       </ol>}
       {listData?.items.length
-        ? <AnomalyList quotes={quotes} hidden={filter.hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} replay={replay} paused={!!onTogglePause && paused} />
+        ? <AnomalyList quotes={quotes} hidden={filter.hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )
@@ -92,21 +91,28 @@ function visibleAnomaly(list: HTMLOListElement) {
   }
 }
 
-const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, watchlist, paused, replay }: {
-  replay: boolean
+const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, watchlist }: {
   hidden: string[]
   quotes?: MarketView['stocks']
   data: Pick<Anomalies, 'items' | 'trade_date' | 'history_cursor'>
   phase?: MarketView['phase']
   watchlist: WatchStock[]
-  paused: boolean
 }) {
+  const { paused, snapshotQuotes } = use(DashboardCapabilities)
   const list = useRef<HTMLOListElement>(null)
   const detailsId = useId()
   const [focusedId, setFocusedId] = useState<string>()
   const [details, setDetails] = useState<{ id: Anomaly['id']; style: CSSProperties }>()
   const anchor = useRef<ReturnType<typeof visibleAnomaly>>(undefined)
-  const previousIds = useRef<Set<string | undefined> | undefined>(undefined)
+  const [arrival, setArrival] = useState(() => ({ items: data.items, fresh: new Set<string>() }))
+  if (arrival.items !== data.items) {
+    const previous = new Set(arrival.items.map(item => item.id))
+    const fresh = new Set<string>()
+    if (!paused && !snapshotQuotes) {
+      for (const { id } of data.items) if (!previous.has(id)) fresh.add(id)
+    }
+    setArrival({ items: data.items, fresh })
+  }
   const loadingPage = useRef(false)
   const [history, setHistory] = useState<(Pick<Anomalies, 'items' | 'history_cursor'> & {
     quotes?: MarketView['stocks']
@@ -181,31 +187,6 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     anchor.current = visibleAnomaly(element)
   }, [data.items, history, paused])
 
-  useLayoutEffect(() => {
-    const previous = previousIds.current
-    previousIds.current = new Set(data.items.map((item) => item.id))
-    if (paused || !previous || matchMedia('(prefers-reduced-motion: reduce)').matches) return
-
-    if (data.items.every((item) => previous.has(item.id))) return
-    const rows = list.current?.querySelectorAll<HTMLLIElement>('[data-event-id]')
-    for (const row of Array.from(rows ?? [])) {
-      if (!previousIds.current.has(row.dataset.eventId) || previous.has(row.dataset.eventId)) continue
-      if (row.classList.contains('watched-anomaly')) {
-        // The last frame inherits the persistent highlight from the row.
-        row.animate([
-          { backgroundColor: 'transparent', boxShadow: 'none' },
-          { offset: .2, backgroundColor: 'color-mix(in srgb, var(--accent) 26%, transparent)' },
-          {},
-        ], { duration: 1600, easing: 'ease-out' })
-        continue
-      }
-      row.animate([
-        { opacity: .7, backgroundColor: 'color-mix(in srgb, var(--event-ink) 10%, transparent)' },
-        { opacity: 1, backgroundColor: 'transparent' },
-      ], { duration: 260, easing: 'ease-out' })
-    }
-  }, [data.items, paused])
-
   return (
     <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={copy.anomalies.title} tabIndex={-1}
       onScroll={({ currentTarget }) => {
@@ -224,7 +205,8 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
         const detailStyle = details?.id === item.id ? details.style : undefined
         return (
-          <li key={item.id} data-event-id={item.id} tabIndex={item === active ? 0 : -1} aria-describedby={detailStyle ? detailsId : undefined}
+          <li key={item.id} data-event-id={item.id} data-new={arrival.fresh.has(item.id) || undefined}
+            tabIndex={item === active ? 0 : -1} aria-describedby={detailStyle ? detailsId : undefined}
             className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}
             onPointerOver={event => {
               if (event.pointerType !== 'mouse') return
@@ -244,11 +226,11 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
             onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
             <time dateTime={item.time}>{item.time}</time>
             <StockName tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
-            {replay ? <div className="anomaly-chart">{!!quote?.points?.length &&
+            {snapshotQuotes ? <div className="anomaly-chart">{!!quote?.points?.length &&
               <Sparkline preset="compact" points={quote.points} previousClose={quote.previous_close} label={name + '分时'} session="mainland" />}
             </div> : <StockSparkline source="anomalies" className="anomaly-chart" key={data.trade_date + item.symbol} name={name}
               symbol={item.symbol} tradeDate={data.trade_date} live={phase === 'open'} />}
-            <AnomalyChange item={item} fallback={quote} day={replay ? undefined : data.trade_date}
+            <AnomalyChange item={item} fallback={quote} day={snapshotQuotes ? undefined : data.trade_date}
               detailsId={detailsId} detailStyle={detailStyle} />
             <span className="anomaly-type">{item.label}</span>
           </li>

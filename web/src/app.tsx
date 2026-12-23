@@ -4,7 +4,7 @@ import { AlertHistory } from './AlertHistory'
 import { StockCharts } from './StockChart'
 import { Activity, memo, useEffect, useLayoutEffect, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './index-catalog'
-import { useDashboardView } from './use-dashboard-view'
+import { useDashboardView, type DashboardView } from './use-dashboard-view'
 import { SimulationControls } from './SimulationControls'
 import { ReplayControls } from './ReplayControls'
 import { replayNotices } from './replay'
@@ -18,9 +18,7 @@ import { useConfigScreen } from './use-config-screen'
 import { ConfigDialog } from './ConfigDialog'
 import { AlertStack } from './AlertStack'
 import './styles/alert-stack.css'
-import { useAlerts } from './use-alerts'
-import { StreamFailed } from './data-status'
-import { DashboardPausedAt } from './dashboard-pause'
+import { DashboardCapabilities, DashboardPausedAt } from './dashboard-view'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
 import { DeveloperMenu } from './panels/developer-menu'
@@ -35,7 +33,6 @@ import { speechLimit } from './alert-constants'
 import { preferences } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
 import { recordPageActivity } from './performance-sample'
-import { useMarketStream } from './use-market-stream'
 
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
 
@@ -51,7 +48,7 @@ export function App() {
   const [review, setReview] = useState<MarketView>()
   const [reviewButton, setReviewButton] = useState<HTMLButtonElement>()
   return <>
-    <Dashboard key={review?.trade_date ?? 'live'} review={review}
+    <Dashboard review={review}
       reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
     {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
     {reviewButton && <Review anchor={reviewButton} selected={review?.trade_date ?? undefined} onClose={() => setReviewButton(undefined)}
@@ -66,19 +63,20 @@ function Unavailable({ title, message = copy.status.historyUnavailable }: { titl
   return <Panel title={title}><div className="empty-state">{message}</div></Panel>
 }
 
-function unavailableCards(review: MarketView | undefined, view: ReturnType<typeof useDashboardView>) {
+function unavailableCards({ capabilities, source, snapshot, intradayItems }: DashboardView) {
   const cards: Partial<Record<Card, React.ReactElement>> = {}
-  if (view.simulation) {
+  if (!capabilities.showMarketEvents) {
     cards.rankings = <Unavailable title={copy.rates.title} message="模拟分时不含个股排行" />
     cards.anomalies = <Unavailable title={copy.anomalies.title} message="模拟分时不含个股异动" />
     return cards
   }
-  if (review || view.replay) cards.rankings = <Unavailable title={copy.rates.title} />
-  if (!review) return cards
+  if (!capabilities.showRankings) cards.rankings = <Unavailable title={copy.rates.title} />
+  if (!capabilities.historicalEmptyState || !source) return cards
+  if (!intradayItems?.length) cards.anomalies = <Unavailable title={copy.anomalies.title} />
 
-  if (!review.funding.points.length && (view.replay || !review.funding.current)) cards.funding = <Unavailable title="主力净流入" />
-  if (!review.breadth.points.length) cards.breadth = <Unavailable title={copy.breadth.title} />
-  if (!review.turnover.points.length) cards.turnover = <Unavailable title={copy.turnoverAndCapital.title} />
+  if (!source.funding.points.length && !snapshot?.funding.current) cards.funding = <Unavailable title="主力净流入" />
+  if (!source.breadth.points.length) cards.breadth = <Unavailable title={copy.breadth.title} />
+  if (!source.turnover.points.length) cards.turnover = <Unavailable title={copy.turnoverAndCapital.title} />
   return cards
 }
 
@@ -107,20 +105,13 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const [layout, setLayout] = usePreference(preferences.layout)
   const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
-  const stream = useMarketStream(!review)
-  const live = stream.snapshot
-  const alerts = useAlerts(review ?? live, stream.connection === 'connected', watchlist, hidden, stream.alertListenerRef)
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity((state, event) => {
     recordPageActivity(state, event)
     setActivity(state)
   }), [])
-  const { selectCharts } = stream
-  useEffect(() => {
-    selectCharts.current?.(suspended ? alerts.plan.charts : undefined)
-  }, [selectCharts, suspended, alerts.plan])
-  const view = useDashboardView(stream, review, alerts.etfs)
-  const { snapshot, simulation, replay, etfs, frame, seek } = view
+  const view = useDashboardView(review, watchlist, hidden, suspended)
+  const { capabilities, alerts, live, snapshot, simulation, replay, etfs, frame, seek, events, anomalies } = view
   const anomalyRules = alerts.plan.book.anomalies
   const [transferring, setTransferring] = useState(false)
   const [historyOpen, setHistoryOpen] = useState(false)
@@ -131,9 +122,6 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     preferences.theme.write(theme)
   }, [theme])
 
-  const events = replay ? snapshot : review ?? live
-  const anomalies = events?.anomalies.trade_date && events.anomalies.trade_date !== events.trade_date
-    ? undefined : events?.anomalies
   function removeWatch(target: WatchStock, deleteRules: boolean) {
     if (deleteRules) alerts.configure({ rules: alerts.rules.filter(rule => rule.target.symbol !== target.symbol) })
     setWatchlist(watchlist.filter(stock => stock.symbol !== target.symbol))
@@ -171,7 +159,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
 
   const screen = useConfigScreen(receiveConfig, () => notifyConfig('配对成功', '已允许此设备发送配置'))
 
-  const unavailable = unavailableCards(review, view)
+  const unavailable = unavailableCards(view)
   const cards: Record<Card, React.ReactNode> = {
     overview: (
       <div className="header-dock">
@@ -179,7 +167,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           unavailable={unavailable}
           onHistory={() => setHistoryOpen(true)}
           connection={view.connection}
-          reviewDate={review?.trade_date}
+          reviewDate={view.reviewDate}
           reviewOpen={reviewOpen}
           onReplay={view.startReplay}
           playback={simulation ? <span className="clock-display simulation-clock">
@@ -196,7 +184,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onVoiceChange={voice => alerts.configure({ voice })}
           onSpeedChange={speed => alerts.configure({ speed })}
           onAlerts={() => setScope('funding')}
-          pip={review ? undefined : { stocks: watchlist, day: live?.trade_date, live: live?.phase === 'open' }}
+          pip={{ stocks: watchlist, day: live?.trade_date, live: capabilities.pipLive }}
           onTransfer={() => setTransferring(true)}
           developerMenu={<DeveloperMenu stocks={watchlist.filter(stock => stock.kind === 'stock')} onSend={alerts.simulate} events={anomalies?.items} quotes={events?.stocks}
             onSimulateMarket={view.startSimulation} />}
@@ -206,7 +194,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onLayoutChange={setLayout}
         />
         <DisplayOnly suspended={suspended}>
-          <MarketIndexes snapshot={snapshot} reviewing={!!review} indexes={indexes.slice(1)}
+          <MarketIndexes key={view.reviewDate} snapshot={snapshot} indexes={indexes.slice(1)}
             controls={simulation && <SimulationControls snapshot={simulation} onChange={view.simulate} />}
             onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))} />
         </DisplayOnly>
@@ -218,74 +206,70 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         name={mainIndex.name}
         leadingLabel={mainIndex.leadingLabel}
         quote={snapshot?.quotes[mainIndex.symbol]}
-        reviewing={!!review}
         funding={snapshot?.index_funding?.[mainIndex.symbol]}
       />
     ),
     breadth: unavailable.breadth ?? <BreadthPanel key={snapshot?.trade_date} data={snapshot?.breadth}
-      showFlat={(!review && !replay) || (review ?? replay?.source)?.breadth.flat != null} live={!review && !replay && !simulation}
-      polling={snapshot?.phase === 'preopen' || snapshot?.phase === 'open'} />,
-    funding: unavailable.funding ?? <FundingPanel key={snapshot?.trade_date} data={snapshot?.funding} tradeDate={snapshot?.trade_date} reviewing={!!review} />,
-    rankings: unavailable.rankings ?? <RankingsPanel live={snapshot?.phase === 'open'} day={review || replay || simulation ? undefined : snapshot?.trade_date} data={snapshot?.rankings} watchlist={watchlist} />,
+      showFlat={!view.source || view.source.breadth.flat != null} interactiveCharts={capabilities.interactiveCharts}
+      polling={capabilities.liveQuotes && (snapshot?.phase === 'preopen' || snapshot?.phase === 'open')} />,
+    funding: unavailable.funding ?? <FundingPanel key={snapshot?.trade_date} data={snapshot?.funding} tradeDate={snapshot?.trade_date} />,
+    rankings: unavailable.rankings ?? <RankingsPanel live={snapshot?.phase === 'open'} day={snapshot?.trade_date} data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: unavailable.turnover ?? (
-      <TurnoverPanel key={snapshot?.trade_date} etfs={simulation ? undefined : etfs} turnover={snapshot?.turnover}
+      <TurnoverPanel key={snapshot?.trade_date} etfs={capabilities.showEtfs ? etfs : undefined} turnover={snapshot?.turnover}
         tradeDate={snapshot?.trade_date} previousDate={snapshot?.previous_trade_date} comparisonPoints={simulation?.comparisonPoints}
         phase={snapshot?.phase} />
     ),
-    anomalies: unavailable.anomalies ?? (review && (replay || !alerts.intradayAnomalies?.length) ? (
-      <Unavailable title={copy.anomalies.title} />
-    ) : (
+    anomalies: unavailable.anomalies ?? (
       <AnomaliesPanel
         filter={{ hidden, onChange: setHidden }}
-        data={review ? undefined : anomalies} quotes={events?.stocks}
-        intradayItems={replay ? undefined : alerts.intradayAnomalies}
+        data={anomalies} quotes={events?.stocks}
+        intradayItems={view.intradayItems}
         tradeDate={events?.trade_date}
-        key={replay ? 'replay' : 'live'}
-        replay={!!replay}
+        key={capabilities.snapshotQuotes ? 'snapshot' : 'stream'}
         phase={events?.phase}
-        onTogglePause={replay || review ? undefined : view.togglePause}
+        onTogglePause={view.togglePause}
         watchlist={watchlist}
         anomalyRules={anomalyRules}
         sample={alerts.sample}
         onAlerts={setScope}
         onWatchlistChange={setWatchlist}
       />
-    )),
+    ),
   }
 
   return (
-    <DashboardPausedAt value={view.pausedAt}>
-      <StockCharts watchlist={watchlist} onChange={setWatchlist} onRemove={removeWatch}
-        hasRules={symbol => alerts.plan.book.bySymbol.has(symbol)}>
-        <main className="dashboard-frame" data-layout={layout}>
-          <StreamFailed value={!simulation && view.connection === 'reconnecting'}>
-            <div className="dashboard-grid" key={simulation ? 'simulation' : 'market'}>
+    <DashboardCapabilities value={capabilities}>
+      <DashboardPausedAt value={view.pausedAt}>
+        <StockCharts watchlist={watchlist} onChange={setWatchlist} onRemove={removeWatch}
+          hasRules={symbol => alerts.plan.book.bySymbol.has(symbol)}>
+          <main className="dashboard-frame" data-layout={layout}>
+            <div className="dashboard-grid">
               {Object.entries(cards).map(([card, content]) => (
                 <div className="dashboard-card" id={card} key={card} tabIndex={card === 'mainIndex' ? -1 : undefined} style={{ gridArea: card }}>
                   {card === 'overview' ? content : <DisplayOnly suspended={suspended}>{content}</DisplayOnly>}
                 </div>
               ))}
             </div>
-          </StreamFailed>
-        </main>
-        {suspended && <div className="power-saving-status" role="status">
-          {pip ? '画中画节能模式中' : '节能模式中'}
+          </main>
+          {suspended && <div className="power-saving-status" role="status">
+            {pip ? '画中画节能模式中' : '节能模式中'}
+          </div>}
+          <DisplayOnly suspended={suspended}>
+            {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
+            {scope && <AlertDialog etfs={view.funds} hidden={hidden} snapshot={view.editorSnapshot}
+              initialSymbol={scope} rules={alerts.rules} book={alerts.plan.book} history={alerts.alertHistory}
+              onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
+          </DisplayOnly>
+        </StockCharts>
+        {transferring && <ConfigDialog screen={screen} onReceive={receiveConfig} current={{
+          theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
+          stockIndicators: preferences.stockIndicators.read(),
+        }} onClose={() => setTransferring(false)} onImport={importConfig} />}
+        {screen.pairing && <div className="screen-pairing" role="status">
+          {screen.name} · 配对码<strong>{screen.pairing}</strong>
         </div>}
-        <DisplayOnly suspended={suspended}>
-          {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
-          {scope && <AlertDialog etfs={alerts.etfs} hidden={hidden} snapshot={simulation ? live : snapshot}
-            initialSymbol={scope} rules={alerts.rules} book={alerts.plan.book} history={alerts.alertHistory}
-            onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
-        </DisplayOnly>
-      </StockCharts>
-      {transferring && <ConfigDialog screen={screen} onReceive={receiveConfig} current={{
-        theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
-        stockIndicators: preferences.stockIndicators.read(),
-      }} onClose={() => setTransferring(false)} onImport={importConfig} />}
-      {screen.pairing && <div className="screen-pairing" role="status">
-        {screen.name} · 配对码<strong>{screen.pairing}</strong>
-      </div>}
-      <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
-    </DashboardPausedAt>
+        <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
+      </DashboardPausedAt>
+    </DashboardCapabilities>
   )
 }

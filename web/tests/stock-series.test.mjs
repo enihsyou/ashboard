@@ -3,7 +3,7 @@ import test from 'node:test'
 import { AlertBook } from '../src/alert-book.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { AlertSources } from '../src/alert-sources.ts'
-import { receiveSeriesRevision, finishStockSession, stockSeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
+import { subscribeChart, receiveSeriesRevision, finishStockSession, stockSeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -391,4 +391,18 @@ test('visible rows share one read with the alert baseline and release after the 
   series.receive(quote('10:01:00', 14))
   t.mock.timers.tick(0)
   assert.equal(urls.length, 2)
+})
+
+test('复盘查看另一日分时不切走实盘报警和画中画的共享行情池', async t => {
+  const historyDay = '2026-12-10'
+  const { series, urls } = setup(t, [{ ...chart, trade_date: historyDay }])
+  series.receive(quote('10:00:00', 12), true)
+  let historical
+  const stop = subscribeChart(historyDay, 'history', symbol, false, view => { historical = view })
+  await flush()
+  assert.equal(historical.points[0].price, 10)
+  assert.equal(stockSeries(day, symbol), series)
+  assert.equal(series.liveQuote.price, 12)
+  assert.deepEqual(urls, ['/api/series?date=' + historyDay + '&symbols=' + symbol])
+  stop()
 })

@@ -21,10 +21,10 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
   )
 }
 
-export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, polling }: {
+export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interactiveCharts, polling }: {
   data?: Breadth
   showFlat: boolean
-  live: boolean
+  interactiveCharts: boolean
   polling: boolean
 }) {
   const { points = [], up, down, flat, feed, points_state } = data ?? {}
@@ -49,7 +49,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
   const distributionId = useId()
   const triggerRef = useRef<HTMLButtonElement>(null)
   const distributionRef = useRef<HTMLDivElement>(null)
-  const interactive = live && !!data
+  const interactive = interactiveCharts && !!data
   const [hoverLimits, setHoverLimits] = useState(false)
   const [pinnedLimits, setPinnedLimits] = useState(false)
   const showLimits = hoverLimits || pinnedLimits
@@ -159,7 +159,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, live, p
         ) : <div className="breadth-summary">{counts}</div>}
         <div id={distributionId} className="primary-chart" ref={distributionRef} data-ready={!!chart}
           onDoubleClick={open && cached && total ? toggleArea : undefined}>
-          {chart ?? (live && !open ? <OpeningEmpty>{empty}</OpeningEmpty> : empty)}
+          {chart ?? (interactiveCharts && !open ? <OpeningEmpty>{empty}</OpeningEmpty> : empty)}
         </div>
       </div>
     </Panel>

@@ -1,5 +1,6 @@
 import { ignoreKey } from '../keyboard-nav'
-import type { ReactNode } from 'react'
+import { DashboardCapabilities } from '../dashboard-view'
+import { use, type ReactNode } from 'react'
 import { overseasIndexes, type mainlandIndexes } from '../index-catalog'
 import { copy } from '../copy'
 import { QuoteSparkline } from '../charts'
@@ -9,14 +10,14 @@ import { DelayClock } from './delay-clock'
 import { IndexQuote } from './index-quote'
 import { OverseasCarousel } from './overseas-carousel'
 
-export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls }: {
+export function MarketIndexes({ snapshot, indexes, onSelect, controls }: {
   controls?: ReactNode
-  reviewing?: boolean
   snapshot?: MarketView
   indexes: typeof mainlandIndexes
   onSelect: (position: number) => void
 }) {
-  const missingOverseas = reviewing && !overseasIndexes.some(m => snapshot?.quotes[m.symbol])
+  const { historicalEmptyState } = use(DashboardCapabilities)
+  const missingOverseas = historicalEmptyState && !overseasIndexes.some(m => snapshot?.quotes[m.symbol])
   return (
     <section className="index-grid" aria-label="核心指数">
       {indexes.map(({ symbol, name }, position) => {
@@ -41,7 +42,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
               <IndexQuote quote={quote} fitRows />
             </div>
             <div className="index-chart">
-              {reviewing && !quote?.points.length
+              {historicalEmptyState && !quote?.points.length
                 ? <div className="empty-state">{copy.status.historyUnavailable}</div>
                 : <QuoteSparkline key={symbol} preset="spark" quote={quote} label={`${name}分时`} session="mainland" />}
             </div>
@@ -56,7 +57,7 @@ export function MarketIndexes({ snapshot, reviewing, indexes, onSelect, controls
           </div>
           <div className="index-chart empty-state">{copy.status.historyUnavailable}</div>
         </article>
-      ) : <OverseasCarousel snapshot={snapshot} reviewing={reviewing} />)}
+      ) : <OverseasCarousel snapshot={snapshot} />)}
     </section>
   )
 }

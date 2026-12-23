@@ -11,7 +11,7 @@
   width: 28px;
   height: 28px;
   padding: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-field);
   font-size: 21px;
 }
 
@@ -24,11 +24,11 @@
   position: absolute;
   top: calc(100% + 6px);
   right: 0;
-  padding: 5px 8px;
-  border-radius: 5px;
+  padding: var(--space-inset) var(--space-md);
+  border-radius: var(--radius-field);
   color: var(--surface);
   background: var(--ink);
-  font-size: 12px;
+  font-size: var(--font-caption);
   white-space: nowrap;
   visibility: hidden;
   pointer-events: none;
@@ -54,7 +54,7 @@
   max-height: calc(100svh - var(--review-top) - 12px);
   padding: 0;
   border: 1px solid var(--rule);
-  border-radius: 12px;
+  border-radius: var(--radius-dialog);
   background: var(--surface);
   color: var(--ink);
   box-shadow: 0 12px 42px #0003;
@@ -71,24 +71,24 @@
 .review-dialog header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 12px;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
   border-bottom: 1px solid var(--rule);
-  font-size: 12px;
+  font-size: var(--font-caption);
   color: var(--muted);
 }
 
 .review-dialog h2 {
   margin-right: auto;
-  font-size: 15px;
+  font-size: var(--font-body);
   font-weight: 570;
   color: var(--ink);
 }
 
 .review-dialog header span button, .review-return {
   color: var(--accent);
-  font-size: 12px;
-  padding: 4px 0;
+  font-size: var(--font-caption);
+  padding: var(--space-xs) 0;
   white-space: nowrap;
 }
 
@@ -102,9 +102,9 @@
   flex: 1;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-sm);
   color: var(--muted);
-  font-size: 12px;
+  font-size: var(--font-caption);
 }
 
 .breadth-summary:has(> span:nth-child(2):last-child) {
@@ -116,7 +116,7 @@
   top: calc(100% + 8px);
   right: 0;
   min-width: max-content;
-  padding: 5px;
+  padding: var(--space-inset);
   background: var(--surface);
   border: 1px solid var(--rule);
   border-radius: 9px;
@@ -125,30 +125,30 @@
 
 .review-choices button, .replay-controls button {
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--radius-field);
   background: transparent;
   color: var(--ink);
   cursor: pointer;
-  font-size: 13px;
+  font-size: var(--font-row);
 }
 
-.review-choices button { display: block; width: 100%; padding: 8px 12px; }
+.review-choices button { display: block; width: 100%; padding: var(--space-md) var(--space-lg); }
 .review-choices button:disabled { color: var(--muted); opacity: .6; cursor: default; }
 .review-choices button:enabled:hover, .replay-controls button:hover { background: var(--surface-alt); color: var(--accent); }
 
 .replay-controls {
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: var(--space-xs);
   color: var(--accent);
-  font-size: 14px;
+  font-size: var(--font-label);
   font-weight: 600;
 }
 
-.replay-controls button { flex: none; padding: 4px; }
+.replay-controls button { flex: none; padding: var(--space-xs); }
 .replay-controls button:first-child { width: 2em; padding-inline: 0; text-align: center; }
 .replay-controls input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
 @container clock (width < 220px) {
-  .replay-controls { gap: 2px; font-size: 12px; }
-  .replay-controls button { padding-inline: 2px; font-size: 12px; }
+  .replay-controls { gap: var(--space-hair); font-size: var(--font-caption); }
+  .replay-controls button { padding-inline: var(--space-hair); font-size: var(--font-caption); }
 }
