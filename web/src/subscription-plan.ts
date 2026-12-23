@@ -6,8 +6,13 @@ export function needsDaily(rule: Rule) {
     rule.periods?.some(period => period > 1)
 }
 
-export function subscriptionPlan(book: AlertBook) {
+export type ViewDemand =
+  | { source: 'rankings' | 'anomalies' | 'watchlist'; symbol: string }
+  | { source: 'pip'; symbols: string[]; visible: Iterable<string> }
+
+export function subscriptionPlan(book: AlertBook, views: Iterable<ViewDemand> = []) {
   const symbols = new Set<string>()
+  const series = new Set<string>()
   const daily = new Set<string>()
   const history = new Map<string, Rule[]>()
   const charts = new Set<string>()
@@ -22,6 +27,7 @@ export function subscriptionPlan(book: AlertBook) {
     if (isSecurityTarget(target)) {
       symbols.add(symbol)
       if (!spec.history) continue
+      series.add(symbol)
       const group = history.get(symbol) ?? []
       group.push(rule)
       history.set(symbol, group)
@@ -32,8 +38,18 @@ export function subscriptionPlan(book: AlertBook) {
       if (spec.history) charts.add(kind === 'breadth' ? kind : symbol)
     }
   }
+  // Rankings and anomalies already receive public quotes. Only visible charts need minute history.
+  for (const view of views) {
+    if (view.source === 'pip') {
+      for (const symbol of view.symbols) symbols.add(symbol)
+      for (const symbol of view.visible) series.add(symbol)
+    } else {
+      series.add(view.symbol)
+      if (view.source === 'watchlist') symbols.add(view.symbol)
+    }
+  }
   const etfSymbols = book.volumes.map(rule => rule.target.symbol).sort().join(',')
-  return { book, symbols: [...symbols].sort(), history, daily, indexes, funding, breadth, charts, etfSymbols }
+  return { book, symbols: [...symbols].sort(), history, daily, series, indexes, funding, breadth, charts, etfSymbols }
 }
 
 export type SubscriptionPlan = ReturnType<typeof subscriptionPlan>

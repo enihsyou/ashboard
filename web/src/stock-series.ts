@@ -1,3 +1,6 @@
+import { AlertBook } from './alert-book.ts'
+import { maxClockLead } from './alert-constants.ts'
+import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from './subscription-plan.ts'
 import { clockSample, marketNow } from './market-time.ts'
 import { barTime, beijingTime, minuteOfDay, mainlandHours } from './charts/geometry.ts'
 import type { MarketView } from './market-sync'
@@ -12,7 +15,11 @@ const minimum = 5_000
 const pool = new Map<string, StockSeries>()
 let session = ''
 
-const requests = new Set<{ symbols: Set<string>; notify?: () => void }>()
+const emptyBook = new AlertBook([], [])
+const views = new Set<ViewDemand>()
+const liveSeries = new Map<string, () => void>()
+let alerts: { plan: SubscriptionPlan; symbols: Set<string>; notify: () => void } | undefined
+let syncPending = false
 let stream: EventSource | undefined
 let streamVersion = 0
 let codes = ''
@@ -21,7 +28,9 @@ function selectDay(day: string) {
   if (day !== session) {
     for (const entry of pool.values()) entry.stop()
     pool.clear()
-    requests.clear()
+    views.clear()
+    alerts = undefined
+    liveSeries.clear()
     stream?.close()
     stream = undefined
     codes = ''
@@ -73,10 +82,25 @@ export function replayStocks(snapshot: MarketView) {
     [symbol, { ...quote, points: session === snapshot.trade_date ? pool.get(symbol)?.officialPoints ?? [] : [] }]))
 }
 
-function syncStream() {
-  const union = new Set<string>()
-  for (const request of requests) for (const symbol of request.symbols) union.add(symbol)
-  const next = [...union].sort().join(',')
+// Reconcile once after all same-turn mounts and unmounts, including PiP page turns.
+function scheduleSync() {
+  if (syncPending) return
+  syncPending = true
+  queueMicrotask(syncSubscriptions)
+}
+
+function syncSubscriptions() {
+  syncPending = false
+  const { symbols, series } = subscriptionPlan(alerts?.plan.book ?? emptyBook, views)
+  for (const [symbol, stop] of liveSeries) {
+    if (series.has(symbol)) continue
+    stop()
+    liveSeries.delete(symbol)
+  }
+  for (const symbol of series) {
+    if (!liveSeries.has(symbol)) liveSeries.set(symbol, currentStockSeries(symbol).subscribe('live', () => {}))
+  }
+  const next = symbols.join(',')
   if (next === codes) return
   codes = next
   streamVersion++
@@ -94,21 +118,29 @@ function syncStream() {
       if (entry.receive(quote, true)) changed.push(quote.symbol)
     }
     // Evaluate alerts once per batch, including ticks with an unchanged price.
-    for (const request of requests) {
-      if (request.notify && changed.some(symbol => request.symbols.has(symbol))) request.notify()
-    }
+    const request = alerts
+    if (request && changed.some(symbol => request.symbols.has(symbol))) request.notify()
   }
 }
 
-export function subscribeQuotes(day: string, symbols: string[], notify?: () => void) {
+export function subscribeAlertPlan(day: string, plan: SubscriptionPlan, notify: () => void) {
   selectDay(day)
-  const request = { symbols: new Set(symbols), notify }
-  requests.add(request)
-  // Coalesce teardown and registration when React replaces a subscription.
-  queueMicrotask(syncStream)
+  const request = { plan, symbols: new Set(plan.symbols), notify }
+  alerts = request
+  scheduleSync()
   return () => {
-    requests.delete(request)
-    queueMicrotask(syncStream)
+    if (alerts === request) alerts = undefined
+    scheduleSync()
+  }
+}
+
+export function subscribeView(day: string, view: ViewDemand) {
+  selectDay(day)
+  views.add(view)
+  scheduleSync()
+  return () => {
+    views.delete(view)
+    scheduleSync()
   }
 }
 
@@ -121,6 +153,17 @@ export interface StockView {
 }
 
 type Listener = (view: StockView) => void
+
+export function subscribeChart(day: string, source: 'rankings' | 'anomalies' | 'watchlist',
+  symbol: string, live: boolean, listener: Listener) {
+  const stop = stockSeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
+  if (!live) return stop
+  const leave = subscribeView(day, { source, symbol })
+  return () => {
+    stop()
+    leave()
+  }
+}
 
 class StockSeries {
   readonly day: string
@@ -266,7 +309,7 @@ class StockSeries {
     if (quote === previous) return false
     const state = this.chart ? 'ready' : this.view.state
     const stamp = quote.feed?.as_of
-    if (stamp && clockSample() && Date.parse(stamp) > marketNow() + 60_000) return false
+    if (stamp && clockSample() && Date.parse(stamp) > marketNow() + maxClockLead) return false
     const updated = !live && (!this.metricsAt || (stamp && stamp >= this.metricsAt))
     if (updated) this.metricsAt = stamp
     // Display snapshots and personalized alert ticks have independent clocks.

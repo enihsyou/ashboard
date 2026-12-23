@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { receiveSeriesRevision, finishStockSession, stockSeries, loadQuotes, subscribeQuotes, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
+import { AlertBook } from '../src/alert-book.ts'
+import { subscriptionPlan } from '../src/subscription-plan.ts'
+import { AlertSources } from '../src/alert-sources.ts'
+import { receiveSeriesRevision, finishStockSession, stockSeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -140,8 +143,10 @@ test('alerts and PiP share one stream and alerts continue after PiP closes witho
   }
   t.after(() => { globalThis.EventSource = original })
   const prices = []
-  const stopAlerts = subscribeQuotes(day, [symbol], () => prices.push(series.liveQuote.price))
-  const stopPip = subscribeQuotes(day, ['sz000001', symbol])
+  const target = { symbol, name: '浦发银行', kind: 'stock' }
+  const plan = subscriptionPlan(new AlertBook([{ id: 'a', kind: 'above', target, threshold: 10, minutes: 1, enabled: true }], []))
+  const stopAlerts = subscribeAlertPlan(day, plan, () => prices.push(series.liveQuote.price))
+  const stopPip = subscribeView(day, { source: 'pip', symbols: ['sz000001', symbol], visible: [] })
   await flush()
   assert.equal(streams.length, 1)
   const [both] = streams
@@ -150,7 +155,7 @@ test('alerts and PiP share one stream and alerts continue after PiP closes witho
   assert.deepEqual(prices, [])
   both.send(quote('10:00:01', 11), { ...quote('10:00:01', 7), symbol: 'sz000001' })
   assert.equal(series.view.quote.price, 11)
-  const stopExtra = subscribeQuotes(day, [symbol])
+  const stopExtra = subscribeView(day, { source: 'pip', symbols: [symbol], visible: [] })
   await flush()
   assert.equal(streams.length, 1)
   stopExtra()
@@ -170,7 +175,7 @@ test('alerts and PiP share one stream and alerts continue after PiP closes witho
   assert.equal(alerts.closed, true)
   assert.equal(series.view.quote.price, 12)
   assert.equal(series.liveQuote, undefined)
-  const resume = subscribeQuotes(day, [symbol])
+  const resume = subscribeView(day, { source: 'pip', symbols: [symbol], visible: [] })
   await flush()
   assert.equal(series.liveQuote, undefined)
   streams.at(-1).send(quote('10:00:10', 13))
@@ -350,3 +355,40 @@ for (const kind of ['price', 'etf']) {
     assert.match(urls[2], /cursors=first$/)
   })
 }
+
+test('visible rows share one read with the alert baseline and release after the final source leaves', async t => {
+  const { series, urls } = setup(t, [chart, chart])
+  const original = globalThis.EventSource
+  globalThis.EventSource = class extends EventTarget { close() {} }
+  t.after(() => { globalThis.EventSource = original })
+  const ranks = subscribeView(day, { source: 'rankings', symbol })
+  const anomalies = subscribeView(day, { source: 'anomalies', symbol })
+  await flush()
+  assert.equal(urls.length, 1)
+  const target = { symbol, name: '浦发银行', kind: 'stock' }
+  const high = { id: 'high', kind: 'newHigh', target, enabled: true, threshold: 0, minutes: 1 }
+  const plan = subscriptionPlan(new AlertBook([high], []))
+  const sources = new AlertSources()
+  let evaluations = 0
+  const stop = sources.observe(day, plan, () => { evaluations++ })
+  assert.deepEqual(sources.inputs(day, plan).rules, [])
+  await flush()
+  assert.equal(evaluations, 1)
+  assert.deepEqual(sources.inputs(day, plan).rules, [high])
+  assert.deepEqual(sources.inputs(day, plan).history.get(symbol), chart.points)
+  assert.equal(urls.length, 1)
+  ranks()
+  anomalies()
+  await flush()
+  t.mock.timers.tick(5000)
+  receiveSeriesRevision(day, symbol)
+  t.mock.timers.tick(0)
+  await flush()
+  assert.equal(urls.length, 2)
+  stop()
+  await flush()
+  t.mock.timers.tick(5000)
+  series.receive(quote('10:01:00', 14))
+  t.mock.timers.tick(0)
+  assert.equal(urls.length, 2)
+})

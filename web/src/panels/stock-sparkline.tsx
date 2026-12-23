@@ -3,12 +3,13 @@ import { Sparkline } from '../charts'
 import { usePlotSize } from '../charts/usePlotSize'
 import { DashboardPausedAt } from '../dashboard-pause'
 import { loadMessage } from '../data-status'
-import { stockSeries, type StockView } from '../stock-series'
+import { subscribeChart, type StockView } from '../stock-series'
 
 // 窄于这个宽度的分时小图读不出形状，不显示也不请求。
 const minSparklineWidth = 24
 
-export const StockSparkline = memo(function StockSparkline({ name, symbol, tradeDate, live, className }: {
+export const StockSparkline = memo(function StockSparkline({ source, name, symbol, tradeDate, live, className }: {
+  source: 'rankings' | 'anomalies'
   name: string
   symbol: string
   tradeDate?: string | null
@@ -31,8 +32,8 @@ export const StockSparkline = memo(function StockSparkline({ name, symbol, trade
 
   const day = visible && !paused && !narrow && tradeDate
   useLayoutEffect(() => {
-    if (day) return stockSeries(day, symbol).subscribe(live ? 'live' : 'once', setHistory)
-  }, [day, symbol, live])
+    if (day) return subscribeChart(day, source, symbol, live, setHistory)
+  }, [day, source, symbol, live])
 
   return (
     <div ref={container} className={className}>
