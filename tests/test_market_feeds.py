@@ -1,4 +1,5 @@
 import asyncio
+import struct
 import unittest
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
@@ -7,7 +8,9 @@ from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from eltdx import MacClient, TdxClient
-from eltdx.mac.models import MacQuoteField
+from eltdx.exceptions import ProtocolError
+from eltdx.mac.commands import KlineOffsetCmd
+from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
 
@@ -26,9 +29,15 @@ from ashboard.models import (
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
 from ashboard.sources.clients import ClientPool
+from ashboard.sources.clients import MacClient as CheckedMacClient
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
-from ashboard.sources.quotes import domestic_charts, hang_seng_tech
+from ashboard.sources.quotes import (
+    domestic_charts,
+    hang_seng_tech,
+    index_funding,
+    read_index_ticks,
+)
 from ashboard.sources.rankings import rank_quotes
 from ashboard.sources.totals import (
     LIMIT_INDEXES,
@@ -69,6 +78,138 @@ class MarketFeedTests(unittest.TestCase):
                 second.close.assert_called_once()
                 first.close.assert_not_called()
             first.close.assert_called_once()
+
+    def test_mac_pool_discards_exclusive_client_after_exception(self):
+        first, second = Mock(), Mock()
+        pool = ClientPool[MacClient](
+            cast(Mock, Mock(side_effect=[first, second])), limit=2
+        )
+        with self.assertRaises(ValueError):
+            with pool.borrow("anomalies"):
+                raise ValueError("hour must be in 0..23")
+        first.close.assert_called_once()
+        with pool.borrow("anomalies") as borrowed:
+            self.assertIs(borrowed, second)
+        pool.release()
+        second.close.assert_called_once()
+
+    def test_mac_client_fails_over_on_setup_timeout_and_method_mismatch(self):
+        def frame(msg_id: int, body: bytes) -> bytes:
+            header = struct.pack(
+                "<IIIHH", 7654321, 0, msg_id << 16, len(body), len(body)
+            )
+            return header + body
+
+        setup_replies = [
+            frame(0x000D, b"ok"),
+            frame(0x000D, b"ok"),
+            frame(0x0FDB, b"ok"),
+        ]
+
+        class FakeSocket:
+            def __init__(self, responses: list[bytes | Exception]) -> None:
+                self._responses = list(responses)
+                self._buf = bytearray()
+                self.closed = False
+
+            def settimeout(self, value: float | None) -> None:
+                pass
+
+            def connect(self, address: tuple[str, int]) -> None:
+                pass
+
+            def sendall(self, data: bytes) -> None:
+                item = self._responses.pop(0)
+                if isinstance(item, Exception):
+                    raise item
+                self._buf.extend(item)
+
+            def recv(self, bufsize: int) -> bytes:
+                if not self._buf:
+                    item = self._responses.pop(0)
+                    if isinstance(item, Exception):
+                        raise item
+                    self._buf.extend(item)
+                chunk = bytes(self._buf[:bufsize])
+                del self._buf[:bufsize]
+                return chunk
+
+            def close(self) -> None:
+                self.closed = True
+
+        # 1st host times out during setup; 2nd returns mismatched MSG_ID; 3rd succeeds.
+        sockets = [
+            FakeSocket([setup_replies[0], TimeoutError("setup timed out")]),
+            FakeSocket([*setup_replies, frame(0x1237, b"\x00\x00")]),
+            FakeSocket(
+                [
+                    *setup_replies,
+                    frame(
+                        KlineOffsetCmd.MSG_ID,
+                        struct.pack(">I", 1) + struct.pack("<I", 2),
+                    ),
+                ]
+            ),
+        ]
+        created: list[FakeSocket] = []
+
+        def factory(_family: int, _type: int) -> FakeSocket:
+            sock = sockets.pop(0)
+            created.append(sock)
+            return sock
+
+        client = CheckedMacClient(
+            hosts=["10.0.0.1", "10.0.0.2", "10.0.0.3"],
+            timeout=1.0,
+            socket_factory=factory,
+        )
+        info = client.get_kline_offset(0, 1)
+        self.assertEqual((info.total, info.returned), (1, 2))
+        self.assertEqual(len(created), 3)
+        self.assertTrue(created[0].closed)
+        self.assertTrue(created[1].closed)
+        self.assertFalse(created[2].closed)
+        client.close()
+        self.assertTrue(created[2].closed)
+
+    def test_mac_client_closes_connection_on_parse_error(self):
+        client = CheckedMacClient(hosts=["10.0.0.1"], timeout=1.0)
+        conn = Mock()
+        conn.execute.side_effect = ValueError("hour must be in 0..23")
+        client._conn = conn
+        with self.assertRaises(ValueError):
+            client._execute(KlineOffsetCmd(0, 1))
+        conn.close.assert_called_once()
+        self.assertIsNone(client._conn)
+
+    def test_read_index_ticks_rejects_mismatched_symbol_and_closes_client(self):
+        mac = Mock(spec=MacClient)
+        mac.get_tick_chart.return_value = MacTickChart(
+            market=1,
+            code="000001",
+            name="上证指数",
+            pre_close=3578.0,
+            open=3577.0,
+            high=3585.0,
+            low=3568.0,
+            close=3575.0,
+            vol=100,
+            amount=1000.0,
+            turnover=0.0,
+            avg=3590.0,
+            charts=[],
+        )
+        with self.assertRaises(ProtocolError):
+            read_index_ticks(mac, "sz399001", date(2026, 12, 24))
+        mac.close.assert_called_once()
+
+    def test_index_funding_rejects_corrupted_market_rows_and_closes_client(self):
+        mac = Mock(spec=MacClient)
+        mac.get_stock_quotes.return_value = [
+            MacQuoteField(309, "000000", "", {"main_net_amount": 1.0})
+        ]
+        self.assertEqual(index_funding(mac), {})
+        mac.close.assert_called_once()
 
     def test_undated_feeds_publish_only_for_the_current_session(self):
         source = EltdxSource()

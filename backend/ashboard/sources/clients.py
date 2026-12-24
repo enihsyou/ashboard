@@ -3,9 +3,19 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from math import isfinite
 from threading import Condition
+from typing import Any
 
-from eltdx import ExTdxClient, MacClient, TdxClient
-from eltdx.exceptions import EltdxError
+from eltdx import ExTdxClient, TdxClient
+from eltdx import MacClient as BaseMacClient
+from eltdx.exceptions import (
+    ConnectionClosedError,
+    EltdxError,
+    ResponseTimeoutError,
+    TransportError,
+)
+from eltdx.mac.codec import HEADER_SIZE, decompress_mac_body, parse_mac_header
+from eltdx.mac.commands import BaseCommand
+from eltdx.mac.transport import MacConnection
 
 from ashboard.constants import (
     EXTERNAL_POOL_LIMIT,
@@ -15,6 +25,91 @@ from ashboard.constants import (
 )
 
 log = logging.getLogger(__name__)
+
+
+class _MacConnection(MacConnection):
+    """Fail fast on setup timeouts and frame-command mismatches to prevent TCP stream desync."""
+
+    def _send_setup(self) -> None:
+        for cmd_bytes in self._setup_commands:
+            assert self._sock is not None
+            try:
+                self._sock.sendall(cmd_bytes)
+                hdr = parse_mac_header(self._recv_exact(HEADER_SIZE))
+                if hdr.zipsize > 0:
+                    self._recv_exact(hdr.zipsize)
+            except TimeoutError as exc:
+                raise ResponseTimeoutError(f"握手超时: {exc}") from exc
+            except OSError as exc:
+                raise ConnectionClosedError(f"握手通信错误: {exc}") from exc
+
+    def execute[R](self, cmd: BaseCommand[R]) -> R:
+        if self._sock is None:
+            raise TransportError("未连接，请先调用 connect()")
+        request_bytes = cmd.build_request()
+        try:
+            self._sock.sendall(request_bytes)
+            header = parse_mac_header(self._recv_exact(HEADER_SIZE))
+            raw_body = self._recv_exact(header.zipsize)
+        except TimeoutError as exc:
+            raise ResponseTimeoutError(f"请求超时: {exc}") from exc
+        except OSError as exc:
+            raise ConnectionClosedError(f"通信错误: {exc}") from exc
+        expected = getattr(cmd, "MSG_ID", None)
+        actual = header.method >> 16
+        if expected is not None and actual != expected:
+            raise TransportError(
+                f"MAC 响应命令不匹配: expected={expected:#06x}, actual={actual:#06x}"
+            )
+        return cmd.parse_response(decompress_mac_body(header, raw_body))
+
+
+class MacClient(BaseMacClient):
+    """Close MAC sockets on any execution failure so poisoned connections cannot stay in the pool."""
+
+    def connect(self) -> None:
+        last_exc: TransportError | None = None
+        for offset in range(len(self._hosts)):
+            idx = (self._host_index + offset) % len(self._hosts)
+            conn = _MacConnection(
+                self._hosts[idx],
+                self._port,
+                self._timeout,
+                socket_factory=self._socket_factory,
+            )
+            try:
+                conn.connect()
+            except TransportError as exc:
+                last_exc = exc
+                conn.close()
+                continue
+            previous = self._conn
+            self._host_index = idx
+            self._conn = conn
+            if previous is not None and previous is not conn:
+                previous.close()
+            return
+        raise last_exc or TransportError("无可用 MAC 服务器")
+
+    def _execute(self, cmd: Any) -> Any:
+        if self._conn is None:
+            self.connect()
+        assert self._conn is not None
+        try:
+            return self._conn.execute(cmd)
+        except TransportError:
+            self.close()
+            self._host_index = (self._host_index + 1) % len(self._hosts)
+            self.connect()
+            assert self._conn is not None
+            try:
+                return self._conn.execute(cmd)
+            except Exception:
+                self.close()
+                raise
+        except Exception:
+            self.close()
+            raise
 
 
 def finite_metric(symbol: str, field: str, value: float | None) -> float | None:
@@ -38,7 +133,7 @@ def tdx_client(*, pool_size: int | None = None) -> TdxClient:
     )
 
 
-class ClientPool[T: (TdxClient, MacClient, ExTdxClient)]:
+class ClientPool[T: (TdxClient, BaseMacClient, ExTdxClient)]:
     """Named collectors keep connections warm. Anonymous reads only borrow them."""
 
     def __init__(self, factory: Callable[[], T], *, limit: int | None = None):
@@ -65,15 +160,21 @@ class ClientPool[T: (TdxClient, MacClient, ExTdxClient)]:
             self._active += 1
             if name is not None:
                 self._owners.add(name)
+        broken = False
         try:
             yield client
+        except Exception:
+            broken = self._limit is not None
+            raise
         finally:
             with self._condition:
                 self._active -= 1
-                if self._limit is not None:
+                if self._limit is not None and not broken:
                     self._idle.append(client)
                 self._condition.notify()
                 expired = self._drain_unused()
+            if broken:
+                request("close", client.close)
             for item in expired:
                 request("close", item.close)
 
