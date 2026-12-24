@@ -48,6 +48,42 @@ DOWN_WORDS = (
     "盘中弱势",
 )
 AUCTION_ACTIONS = {0x01: "对倒", 0x02: "拉升", 0x03: "打压"}
+KNOWN_LIMIT_SUBTYPES = frozenset({0x01, 0x02, 0x04, 0x05})
+UNKNOWN_LOG_LIMIT = 2000
+_logged_unknown: set[tuple[int, str, time, int, bytes]] = set()
+
+
+def _is_unknown_unusual(item: UnusualItem, payload: bytes) -> bool:
+    if item.unusual_type == 0x14:
+        return len(payload) < 10 or payload[1] not in KNOWN_LIMIT_SUBTYPES
+    if item.unusual_type == 0x15:
+        return len(payload) < 9 or payload[0] not in AUCTION_ACTIONS
+    if item.unusual_type in (0x10, 0x16, 0x1D, 0x1E):
+        return False
+    return not item.desc or item.desc.startswith("异动类型")
+
+
+def _log_unknown_unusual(
+    item: UnusualItem, payload: bytes, label: str, value: str
+) -> None:
+    key = (item.market, item.code, item.time, item.unusual_type, payload)
+    if key in _logged_unknown:
+        return
+    if len(_logged_unknown) >= UNKNOWN_LOG_LIMIT:
+        _logged_unknown.clear()
+    _logged_unknown.add(key)
+    log.warning(
+        "unknown unusual market=%s code=%s name=%s time=%s index=%s type=%#04x label=%s value=%s payload=%s",
+        item.market,
+        item.code,
+        item.name,
+        item.time.isoformat(),
+        item.index,
+        item.unusual_type,
+        label,
+        value,
+        payload.hex(),
+    )
 
 
 def describe_unusual(item: UnusualItem, body: bytes, offset: int) -> tuple[str, str]:
@@ -78,7 +114,11 @@ class MarketUnusualCmd(UnusualCmd):
         rows = super().parse_response(body)
         # Two bytes for the count, then 32 bytes per row with the payload at byte 15.
         for index, row in enumerate(rows):
-            label, value = describe_unusual(row, body, 2 + index * 32 + 15)
+            offset = 2 + index * 32 + 15
+            payload = body[offset : offset + 13]
+            label, value = describe_unusual(row, body, offset)
+            if _is_unknown_unusual(row, payload):
+                _log_unknown_unusual(row, payload, label, value)
             if (label, value) != (row.desc, row.value):
                 rows[index] = replace(row, desc=label, value=value)
         return rows
