@@ -48,7 +48,7 @@ type Inputs = {
 type State = {
   at?: number
   lastBar?: number
-  extreme?: { value: number; anchor: number; reported: number; pending?: { base: number; value: number } }
+  extreme?: { value: number; anchor: number; reported: number; time?: string; pending?: { base: number; value: number } }
   flip?: { side: Direction; reported: boolean; oppositeSince?: number }
   candidate?: IntradayCandidate
   quote?: Quote
@@ -266,6 +266,15 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   const initial = state.at == null
   const selected = observation.quote && rule.periods ? rule.periods : [1] as const
   const stockAnomalies = security?.kind === 'stock' && selected.includes(1) ? anomalies : undefined
+  function emitStockAnomaly(extreme: NonNullable<State['extreme']>) {
+    if (!stockAnomalies || !security) return
+    const timeLabel = extreme.time ?? formatMarketTime(new Date(at).toISOString())
+    stockAnomalies.push({
+      id: `${intradayAnomalyPrefix}${security.symbol}-${rule.kind}-${timeLabel}-${extreme.value}`,
+      symbol: security.symbol, name, time: timeLabel, kind: 'stock', value: String(extreme.value),
+      direction: high ? 'up' : 'down', label: high ? '当日新高' : '当日新低',
+    })
+  }
   function record(value: number, time: number, live = false, barTime?: string) {
     const extreme = state.extreme
     if (extreme && sign * value <= sign * extreme.value) return
@@ -276,14 +285,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
 
     const previous = extreme.value
     extreme.value = value
-    if (stockAnomalies && security) {
-      const timeLabel = barTime ?? formatMarketTime(new Date(at).toISOString())
-      stockAnomalies.push({
-        id: `${intradayAnomalyPrefix}${security.symbol}-${rule.kind}-${timeLabel}-${value}`,
-        symbol: security.symbol, name, time: timeLabel, kind: 'stock', value: String(value),
-        direction: high ? 'up' : 'down', label: high ? '当日新高' : '当日新低',
-      })
-    }
+    extreme.time = barTime ?? formatMarketTime(new Date(at).toISOString())
     const inInterval = time >= extreme.anchor && time - extreme.anchor < intradayInterval
     if (!live && !inInterval) return
     const period = winningPeriod(selected, high, value, previous, observation.ranges)
@@ -330,6 +332,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     && !reached(sign * (extreme.value - extreme.reported), minAlertStep(rule, observation, extreme.reported))
   const quiet: Notice['quiet'] | undefined = openQuiet ? '开盘静默' : smallStep ? '幅度过小' : undefined
   if (period === 1 && !quiet) {
+    if (!state.candidate) emitStockAnomaly(extreme)
     extreme.pending = { base: pending?.base ?? extreme.reported, value: extreme.value }
     const candidate: IntradayCandidate = {
       ...buildBreakoutNotice(rule, observation, period, current, extreme.pending),
@@ -348,6 +351,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     return
   }
 
+  if (!smallStep) emitStockAnomaly(extreme)
   if (quiet !== '幅度过小') {
     extreme.anchor = elapsed
     extreme.reported = extreme.value

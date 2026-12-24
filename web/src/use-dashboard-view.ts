@@ -2,7 +2,7 @@ import type { SecurityRef } from './contract'
 import { useEffect, useMemo, useState } from 'react'
 import { dashboardCapabilities } from './dashboard-view'
 import { analyzeEtfs, etfOverlay, type EtfAnalysis } from './etf'
-import { intradayHistory } from './intraday-history'
+import { readIntradayAnomalies } from './intraday-history'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import { canReplay, replaySnapshot, replayTimes } from './replay'
@@ -57,7 +57,7 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
   const snapshot = pause ? pause.snapshot : simulation ?? playback?.snapshot ?? review ?? live
   const source = review ?? replay?.source
   const playable = review ?? (live?.trade_date === beijingDate.format(marketNow()) ? live : undefined)
-  const saved = useMemo(() => review?.trade_date ? intradayHistory.read(review.trade_date) : undefined, [review])
+  const saved = useMemo(() => review?.trade_date ? readIntradayAnomalies(review.trade_date) : undefined, [review])
   // Keep incoming rows above the reader's scroll anchor while the rest of the board is paused.
   const events = pause ? live : snapshot
   const anomalies = events?.anomalies

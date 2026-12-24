@@ -3,7 +3,7 @@ import { AlertEngine } from './alert-engine'
 import { AlertSources } from './alert-sources'
 import type { AnnouncementScheduler } from './announcement-scheduler'
 import type { Anomaly } from './contract'
-import { intradayHistory } from './intraday-history'
+import { compactIntradayAnomalies, intradayHistory, readIntradayAnomalies } from './intraday-history'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import { useEtfs } from './use-etfs'
@@ -21,7 +21,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   const etfs = useEtfs(snapshot, connected ? 'live' : 'offline', plan, analysis => {
     if (session.current && tradeDate) scheduler.publish(session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow()))
   })
-  const saved = useMemo(() => tradeDate ? intradayHistory.read(tradeDate) : undefined, [tradeDate])
+  const saved = useMemo(() => tradeDate ? readIntradayAnomalies(tradeDate) : undefined, [tradeDate])
   const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
   const evaluate = useEffectEvent((alerts?: Anomaly[]) => {
     if (!session.current || !snapshot) return
@@ -33,12 +33,11 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     scheduler.accept(result)
     const items = result.anomalies
     if (day && items.length) {
-      items.reverse()
       setIntraday(previous => {
-        const byId = new Map(items.map(item => [item.id, item]))
-        const existing = previous?.date === day ? previous.items : saved
-        for (const item of existing ?? []) if (!byId.has(item.id)) byId.set(item.id, item)
-        const recent = [...byId.values()].sort((left, right) => right.time.localeCompare(left.time))
+        const existing = previous?.date === day ? previous.items : saved ?? []
+        const recent = compactIntradayAnomalies([...existing, ...items])
+        if (recent.length === existing.length &&
+            recent.every((item, index) => item.id === existing[index]!.id)) return previous
         return { date: day, items: recent }
       })
     }

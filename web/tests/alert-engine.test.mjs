@@ -561,29 +561,56 @@ test('a completed bar inside the interval can report a high missed by live quote
   ])
 })
 
-test('new stock highs and lows enter the list immediately while notices keep their cooldown', () => {
+test('stock intraday anomalies share cooldown and minimum step without per-tick flooding', () => {
   const engine = createEngine()
   const rules = [{ ...highRule, periods: [1, 5] }, { ...highRule, id: 'low', kind: 'newLow', periods: [1] }]
   const anomalies = []
-  const evaluate = (at, price) => engine.evaluate(rules, [stock], snapshot(at), [
+  const evaluate = (at, price, extraPoints = []) => engine.evaluate(rules, [stock], snapshot(at), [
     { ...stock, price, feed: { state: 'live', as_of: iso(at) } },
-  ], new Map([[stock.symbol, [{ time: '09:59', price: 100, high: 101, low: 99 }]]]), [], new Map([[stock.symbol, { 5: { high: 102, low: 98 } }]]), anomalies)
+  ], new Map([[stock.symbol, [{ time: '09:59', price: 100, high: 101, low: 99 }, ...extraPoints]]]),
+    [], new Map([[stock.symbol, { 5: { high: 102, low: 98 } }]]), anomalies)
 
   assert.deepEqual(evaluate(0, 100), [])
   assert.deepEqual(anomalies, [])
+  // Within the 2-minute window since 09:59, ordinary ticks do not flood the list.
   assert.deepEqual(evaluate(10, 101.5), [])
   assert.deepEqual(evaluate(20, 102), [])
-  assert.deepEqual(evaluate(30, 102), [])
+  // Crossing the 5-day high promotes immediately and emits one list entry.
   assert.equal(evaluate(40, 103)[0].speech, '平安银行，5日新高！')
+  // Repeated lows inside the window emit once when the window matures, not on every tick or bar close.
   assert.deepEqual(evaluate(50, 98), [])
   assert.deepEqual(evaluate(55, 97), [])
+  assert.equal(evaluate(60, 96.9, [{ time: '10:00', price: 97, low: 96.9 }])[0].speech, '平安银行，日内新低！')
+  assert.deepEqual(evaluate(65, 96.85), [])
+  // Reaching 2 minutes with a tiny 0.1% step is suppressed; a 0.3%+ break emits the next entry.
+  assert.equal(evaluate(180, 96.8)[0].quiet, '幅度过小')
+  assert.equal(evaluate(190, 96.5)[0].speech, '平安银行，日内新低！')
   assert.deepEqual(anomalies.map(({ symbol, time, label, direction, value }) => [symbol, time, label, direction, value]), [
-    [stock.symbol, '10:00:10', '当日新高', 'up', '101.5'],
-    [stock.symbol, '10:00:20', '当日新高', 'up', '102'],
     [stock.symbol, '10:00:40', '当日新高', 'up', '103'],
-    [stock.symbol, '10:00:50', '当日新低', 'down', '98'],
-    [stock.symbol, '10:00:55', '当日新低', 'down', '97'],
+    [stock.symbol, '10:00:00', '当日新低', 'down', '96.9'],
+    [stock.symbol, '10:03:10', '当日新低', 'down', '96.5'],
   ])
+})
+
+test('deferred intraday candidate emits only one stock anomaly while waiting to settle', () => {
+  const engine = new AlertEngine()
+  const book = new AlertBook([{ ...highRule, kind: 'newLow' }], [stock])
+  const history = new Map([[stock.symbol, [{ time: '09:55', price: 100, low: 100 }]]])
+  const detect = (at, price) => engine.evaluate(book, snapshot(at), {
+    now: Date.parse(iso(at)), history,
+    quotes: [{ ...stock, price, feed: { state: 'live', as_of: iso(at) } }],
+  })
+  assert.deepEqual(detect(0, 100).anomalies, [])
+  const first = detect(10, 99.9)
+  assert.equal(first.candidates.length, 1)
+  assert.equal(first.anomalies.length, 1)
+  const second = detect(12, 99.8)
+  const third = detect(15, 99.7)
+  assert.equal(second.candidates.length, 1)
+  assert.deepEqual(second.anomalies, [])
+  assert.deepEqual(third.anomalies, [])
+  third.candidates[0].settle()
+  assert.deepEqual(detect(20, 99.5).anomalies, [])
 })
 
 test('continuous index lows can alert every two trading minutes without a rebound', () => {
