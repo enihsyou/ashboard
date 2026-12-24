@@ -8,6 +8,7 @@ from typing import cast
 
 from eltdx import ExTdxClient, MacClient, TdxClient
 from eltdx.ex.models import ExInstrumentBar
+from eltdx.exceptions import ProtocolError
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.models import MacTickChart
 from eltdx.models import QuoteSnapshot
@@ -57,8 +58,15 @@ def index_code(symbol: str) -> tuple[int, str]:
     return (1 if symbol.startswith("sh") else 0, symbol[2:])
 
 
-def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart:
-    return mac.get_tick_chart(*index_code(symbol), date=int(session.strftime("%Y%m%d")))
+def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart | None:
+    market, code = index_code(symbol)
+    chart = mac.get_tick_chart(market, code, date=int(session.strftime("%Y%m%d")))
+    if chart is not None and (chart.market, chart.code) != (market, code):
+        request("close", mac.close)
+        raise ProtocolError(
+            f"MAC tick_chart symbol mismatch: expected={(market, code)}, actual={(chart.market, chart.code)}"
+        )
+    return chart
 
 
 def price_points(data: MinuteSeries | None, symbol: str) -> list[PricePoint]:
@@ -119,6 +127,14 @@ def index_funding(client: MacClient) -> dict[str, IndexFunding]:
         lambda: client.get_stock_quotes(codes, fields=fields),
     )
     if not quotes:
+        return {}
+    expected = set(codes)
+    if any((row.market, row.code) not in expected for row in quotes):
+        log.warning(
+            "eltdx index funding symbol mismatch: %s",
+            [(row.market, row.code) for row in quotes],
+        )
+        request("close", client.close)
         return {}
     return {
         MARKET_PREFIXES[row.market] + row.code: IndexFunding(
