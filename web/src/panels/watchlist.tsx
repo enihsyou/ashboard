@@ -4,6 +4,7 @@ import { OverlayScrollbar } from '../OverlayScrollbar'
 import { availableTypes } from '../anomaly-types'
 import type { Rule } from '../alert-book'
 import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
+import { WatchlistImport } from './watchlist-import'
 import { RemoveWatchButton, StockName } from '../StockChart'
 import { useEffect, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../use-popover-dismiss'
@@ -87,11 +88,16 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
         setOpen(false)
         toggle.current?.focus()
       }} />
-      <div className="watchlist-title">自选关注
-        <div role="group" aria-label="自选分类">{categories.map(item =>
-          <button type="button" key={item} aria-pressed={category === item}
-            onClick={() => { setFilterTab(item); setInferred(undefined); input.current?.focus() }}>{item}</button>)}</div>
+      <div className="watchlist-title">
+        <span>自选关注</span>
+        <WatchlistImport stocks={stocks} onChange={onChange} onOpen={() => {
+          setOpen(false)
+          toggle.current?.focus()
+        }} />
       </div>
+      <div className="watchlist-tabs" role="group" aria-label="自选分类">{categories.map(item =>
+        <button type="button" key={item} aria-pressed={category === item}
+          onClick={() => { setFilterTab(item); setInferred(undefined); input.current?.focus() }}>{item}</button>)}</div>
       <SecurityPicker label="自选关注搜索" inline inputRef={input} search={search} onSelect={add}
         onQuery={text => setInferred(watchCategory(text))} />
       {query.trim() && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}

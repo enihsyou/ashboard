@@ -19,6 +19,68 @@ export function addWatchStock(stocks: SecurityRef[], { symbol, name, kind }: Sec
   return [...stocks, { symbol, name, kind }]
 }
 
+export type WatchImportMode = 'append' | 'replace'
+
+export type WatchImportPlan = {
+  matched: SecurityRef[]
+  added: SecurityRef[]
+  existing: SecurityRef[]
+  unknown: string[]
+  next: SecurityRef[]
+}
+
+const watchCodePattern = /(?<![a-z0-9.])(?:(sh|sz|bj|hk)[._-]?)?(\d{6})(?:\.(sh|sz|bj|hk))?(?![a-z0-9]|\.\d)/gi
+
+export function planWatchImport(
+  text: string,
+  catalog: readonly SecurityRef[],
+  current: readonly SecurityRef[],
+  mode: WatchImportMode,
+): WatchImportPlan {
+  const bySymbol = new Map<string, SecurityRef>()
+  const byCode = new Map<string, SecurityRef>()
+  for (const item of catalog) {
+    const clean: SecurityRef = { symbol: item.symbol, name: item.name, kind: item.kind }
+    bySymbol.set(clean.symbol, clean)
+    byCode.set(clean.symbol.slice(2), clean)
+  }
+
+  const matched: SecurityRef[] = []
+  const seenSymbols = new Set<string>()
+  const unknown: string[] = []
+  const seenUnknown = new Set<string>()
+
+  for (const match of text.matchAll(watchCodePattern)) {
+    const raw = match[0]
+    const prefix = match[1]?.toLowerCase()
+    const code = match[2]!
+    const suffix = match[3]?.toLowerCase()
+    let found: SecurityRef | undefined
+    if (!prefix || !suffix || prefix === suffix) {
+      const market = prefix ?? suffix
+      found = market ? bySymbol.get(market + code) : byCode.get(code)
+    }
+    if (found) {
+      if (!seenSymbols.has(found.symbol)) {
+        seenSymbols.add(found.symbol)
+        matched.push(found)
+      }
+    } else {
+      const key = raw.toLowerCase()
+      if (!seenUnknown.has(key)) {
+        seenUnknown.add(key)
+        unknown.push(raw)
+      }
+    }
+  }
+
+  const watched = new Set(current.map(stock => stock.symbol))
+  const added = matched.filter(stock => !watched.has(stock.symbol))
+  const existing = matched.filter(stock => watched.has(stock.symbol))
+  const next = mode === 'replace' ? matched : [...current, ...added]
+  return { matched, added, existing, unknown, next }
+}
+
 const maxSuggestions = 8
 
 type Kind = SecurityRef['kind']
