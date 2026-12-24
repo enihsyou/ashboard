@@ -259,11 +259,7 @@
       'overview mainIndex breadth rankings anomalies'
       'overview mainIndex funding rankings anomalies'
       'overview mainIndex funding turnover anomalies';
-    grid-template-rows: 50fr 20fr 30fr;
-  }
-
-  .dashboard-frame[data-layout='tv'] .dashboard-grid {
-    grid-template-rows: 50fr 16fr 34fr;
+    grid-template-rows: 50fr 8fr 42fr;
   }
 
   .dashboard-grid .rank-detail {
