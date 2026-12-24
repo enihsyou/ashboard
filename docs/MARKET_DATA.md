@@ -62,7 +62,7 @@
 
 ## 交易日历与休市数据源
 
-以下区分**项目行为**与 **2026-12-24 实测的上游数据源口径**，供维护与独立复用参考。
+以下接口于 2026-12-24 实测。它们是东财网页使用的接口，字段变更时可从页面脚本和下方请求重新核对。
 
 ### 项目判定层级与展示规则
 
@@ -78,7 +78,7 @@
   - `XS`：字符串类型；值为 `"1"` 表示**半日市**，否则为**全天休市**。
   - `HOLIDAY`：上游说明文案中偶尔出现 `13:00` 等字样，**该文案中的 `13:00` 不可靠**，半日市判定以 `XS` 为准，不能从 `HOLIDAY` 文案解析休市时刻。
   - **覆盖与核验**：2026 年港股休市及半日市记录实测与 HKEX 官方 CSV 逐日完全一致；**不覆盖日本、韩国、台湾市场**。
-- **对比说明（东财国际 `hafoo` `tradeDate`）**：该接口只返回交易日而非休市安排，且其中 A 股通口径不识别半日市，不作为休市与半日市依据。
+- **对比说明（东财国际 `hafoo` `tradeDate`）**：[按月查询](https://emisdatacenterzp.hafoo.com.cn/operate/api/official/tradeDate?year=2026&month=12)能区分交易和休市，但港股半日市仍标为正常。A 股通也不能代表沪深交易所。
 
 可复用的年度查询示例（2026 全年）：
 
@@ -96,6 +96,20 @@ curl -G 'https://datacenter-web.eastmoney.com/api/data/v1/get' \
 
 - **上游字段**：复用 [eastmoney.py](../backend/ashboard/sources/eastmoney.py) 的 `trends2/get` 请求，在 `fields1` 中新增 `f14` 后，上游返回 `data.tradePeriods.periods` 数组，元素形如 `{"b": 202612240930, "e": 202612241200}`（北京时间 `YYYYMMDDHHMM` 整数，分别表示连续交易段起止时刻，如 2026-12-24 港股半日市仅早盘 `09:30–12:00`）。
 - **项目校验规则**：全天休市或盘前尚未刷新时，上游可能仍返回上一交易日的 `tradePeriods`。项目使用时必须确认 `periods` 属于**北京时间今天**，且与该次分时行情自身的交易日期一致；**不能仅凭昨日遗留数据断言今天休市**。
+
+[《从东财爬取分时数据》](https://zhuanlan.zhihu.com/p/653608581) 有 SSE 响应样例。下表为单独指定 `fields1` 后在 `trends2/get` 实测的响应键。可将示例中的 `fields1` 改成 `f14`，观察 `data` 下除 `trends` 外的字段。不要套用其他行情接口的同名编号。
+
+| fields1 | 响应键 | fields1 | 响应键 | fields1 | 响应键 |
+|---|---|---|---|---|---|
+| f1 | code | f8 | preClose | f15 | qtMiscType |
+| f2 | market | f9 | beticks | f16 | volUnit |
+| f3 | type | f10 | trendsTotal | f17 | hisPrePrices |
+| f4 | status | f11 | time | f18 | nameLong |
+| f5 | name | f12 | kind | f19 | ocaTrendsNum |
+| f6 | decimal | f13 | prePrice | f20 | ccaTrendsNum |
+| f7 | preSettlement | f14 | tradePeriods | f21 | nocaTrendsNum |
+
+恒生科技样本追加 `f22` 到 `f40` 没有新增响应键。未验证 `status` 枚举含义，不用它推断休市。项目按北京时间每天缓存当年和下一年已公布的休市区间，失败时沿用缓存。通过 `/api/meta` 的 `changes` 和 SSE 的 `calendar` 事件同步当日特殊时段，空时段表示全天休市。
 
 可复用的分时与时段查询示例（以恒生科技 `124.HSTECH` 为例）：
 
