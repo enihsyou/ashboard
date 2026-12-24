@@ -1,3 +1,4 @@
+import { isBatchRecipe, type BatchRecipe } from './alert-batch.ts'
 import { speechSpeed } from './alert-constants.ts'
 import { validModule, type Config, type Module } from './config-transfer.ts'
 import { createStore } from './storage.ts'
@@ -16,4 +17,7 @@ export const preferences = {
   rules: preference('rules', [], 2),
   speech: preference('speech', { voice: true, speed: speechSpeed.initial }),
   stockIndicators: preference('stockIndicators', defaultStockIndicators),
+  watchTemplate: createStore<BatchRecipe>({
+    key: 'ashboard:watchTemplate', version: 1, fallback: {}, validate: isBatchRecipe,
+  }),
 }

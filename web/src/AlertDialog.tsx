@@ -1,6 +1,7 @@
 import { Icon, HistoryIcon } from './Icon'
 import type { SecurityRef } from './contract'
 import { AlertBatch } from './AlertBatch'
+import type { BatchRecipe, BatchScopeKey } from './alert-batch'
 import { Switch } from './Switch'
 import { useId, useState } from 'react'
 import { shanghai } from './index-catalog'
@@ -19,9 +20,11 @@ import type { AlertBook, Rule } from './alert-book'
 import { breakoutMinutes } from './alert-constants'
 import type { MarketView } from './market-sync'
 import { SettingsDialog } from './SettingsDialog'
+import type { Target as AlertTarget } from './target-catalog'
 
 const scopes = ['大盘', '指数', '个股', 'ETF'] as const
 type Scope = typeof scopes[number]
+const batchScopeKey: Record<Scope, BatchScopeKey> = { 大盘: 'market', 指数: 'index', 个股: 'stock', ETF: 'etf' }
 
 const stocks = quoteGroups('stock')
 const indexes = quoteGroups('index')
@@ -35,6 +38,8 @@ type Props = {
   hidden: string[]
   history: AlertEntry[]
   initialSymbol: string
+  template: BatchRecipe
+  onTemplateChange: (template: BatchRecipe) => void
   onChange: (rules: Rule[]) => void
   onClose: () => void
 }
@@ -49,24 +54,43 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
   </span>
 }
 
-export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol, history, onChange, onClose }: Props) {
+export function AlertDialog({
+  etfs, hidden, snapshot, rules, book, initialSymbol, history, template, onTemplateChange, onChange, onClose,
+}: Props) {
   const { catalog } = book
   const securities = [...catalog.securities.values()]
   const targets = securities.filter(item => item.kind === 'stock')
   const funds = securities.filter(item => item.kind === 'etf')
-  const initialFund = funds.find(item => item.symbol === initialSymbol)
   const [panel, setPanel] = useState<'batch' | 'history'>()
-  const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : initialFund ? 'ETF' : '个股')
+  const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : funds.some(item => item.symbol === initialSymbol) ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
   const [selection, setStock] = useState(initialSymbol)
+  const [fundSelection, setFund] = useState(initialSymbol)
+  const initialFund = funds.find(item => item.symbol === fundSelection)
   const search = useSecuritySearch({ targets })
   const stock = targets.find(item => item.symbol === selection) ?? targets[0]
   const common = { rules, onChange, date: snapshot?.trade_date }
 
+  function openTarget(target: AlertTarget) {
+    setPanel(undefined)
+    if (target.kind === 'stock') {
+      setScope('个股')
+      setStock(target.symbol)
+    } else if (target.kind === 'etf') {
+      setScope('ETF')
+      setFund(target.symbol)
+    } else if (target.kind === 'index') {
+      setScope('指数')
+      setIndex(target.symbol)
+    } else {
+      setScope('大盘')
+    }
+  }
+
   function content() {
     switch (scope) {
       case 'ETF':
-        return <EtfEditor configured={book.volumes} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} analysis={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
+        return <EtfEditor key={fundSelection} configured={book.volumes} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} analysis={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
         return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} target={catalog.market[0]} groups={funding}
           date={snapshot?.trade_date} breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
@@ -123,8 +147,9 @@ export function AlertDialog({ etfs, hidden, snapshot, rules, book, initialSymbol
           <HistoryIcon />
         </button>
       </>}>
-      {panel === 'batch' && <AlertBatch rules={rules} book={book} anomalies={availableTypes(hidden).total > 0}
-        onChange={onChange} onClose={() => setPanel(undefined)} />}
+      {panel === 'batch' && <AlertBatch rules={rules} book={book} anomalyTotal={availableTypes(hidden).total}
+        initialScope={batchScopeKey[scope]} template={template} onTemplateChange={onTemplateChange}
+        onOpenTarget={openTarget} onChange={onChange} onClose={() => setPanel(undefined)} />}
       {panel === 'history' && <AlertHistory entries={history} onClose={() => setPanel(undefined)} />}
       {content()}
     </SettingsDialog>

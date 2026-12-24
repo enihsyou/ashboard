@@ -62,6 +62,17 @@ test('invalid storage versions, raw unversioned values and corrupt JSON warn and
   assert.equal(preferences.theme.read(), 'dark')
 })
 
+test('watchTemplate persists valid recipes locally and falls back on bad data', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  assert.deepEqual(preferences.watchTemplate.read(), {})
+  const recipe = { newHigh: [1, 5], gain: 4, anomaly: false }
+  preferences.watchTemplate.write(recipe)
+  assert.deepEqual(preferences.watchTemplate.read(), recipe)
+  localStorage.setItem('ashboard:watchTemplate', JSON.stringify({ version: 1, data: { gain: -3 } }))
+  assert.deepEqual(preferences.watchTemplate.read(), {})
+  assert.equal(warn.mock.callCount(), 1)
+})
+
 test('screen and sender credentials require 64 hex digits and can be revoked', t => {
   t.mock.method(console, 'warn', () => {})
   const store = credentialStore('test:sender')
