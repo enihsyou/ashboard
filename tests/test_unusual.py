@@ -228,3 +228,29 @@ class UnusualTests(unittest.TestCase):
             [item.id for item in after.items], [item.id for item in before.items]
         )
         self.assertEqual(alerts, [])
+
+    def test_unknown_unusual_protocols_log_payload_once(self):
+        cases = [
+            (0x14, 10, pack("<BBff3x", 0, 3, 10, 2), "涨跌停(涨)"),
+            (0x15, 9, pack("<Bfff", 0, 0, 61, 0), "竞价异动"),
+            (0xFF, 10, bytes(range(1, 14)), "异动类型0xff"),
+        ]
+        records = b"".join(
+            pack("<H6sxBxH2x13sxBH", 1, b"600000", kind, index, payload, hour, 2502)
+            for index, (kind, hour, payload, _) in enumerate(cases)
+        )
+        names = b",".join(["浦发银行".encode("gbk")] * len(cases))
+        body = pack("<H", len(cases)) + records + names
+
+        with patch("ashboard.sources.unusual._logged_unknown", set()):
+            with self.assertLogs("ashboard.sources.unusual", level="WARNING") as logs:
+                rows = MarketUnusualCmd(1).parse_response(body)
+                MarketUnusualCmd(1).parse_response(body)
+        self.assertEqual([row.desc for row in rows], [label for *_, label in cases])
+        self.assertEqual(len(logs.output), len(cases))
+        for message, (kind, _, payload, label) in zip(logs.output, cases, strict=True):
+            self.assertIn("600000", message)
+            self.assertIn("浦发银行", message)
+            self.assertIn(f"type={kind:#04x}", message)
+            self.assertIn(f"label={label}", message)
+            self.assertIn(f"payload={payload.hex()}", message)
