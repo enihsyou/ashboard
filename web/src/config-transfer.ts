@@ -6,7 +6,7 @@ import { copy } from './copy.ts'
 import type { Layout, Theme } from './panels/market-header'
 import { isObject } from './storage.ts'
 
-const configVersion = 4
+const configVersion = 5
 
 export type Config = {
   theme: Theme

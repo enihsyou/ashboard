@@ -6,7 +6,7 @@ import {
 } from '../src/alert-batch.ts'
 import { AlertBook, validRules } from '../src/alert-book.ts'
 import { etfRule } from '../src/etf.ts'
-import { breadthFlip } from '../src/target-catalog.ts'
+import { marketTargets } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
 
@@ -28,7 +28,7 @@ test('batchScopes groups stocks, ETFs, indexes and market with chips and detache
   assert.deepEqual(scopes.map(scope => scope.key), ['market', 'index', 'stock', 'etf'])
 
   const marketRows = scopes[0].rows
-  assert.ok(marketRows.map(row => row.target.symbol).includes(breadthFlip.symbol))
+  assert.deepEqual(marketRows.map(row => row.target.symbol), marketTargets.map(target => target.symbol))
   assert.deepEqual(marketRows[0].chips.map(chip => [chip.label, chip.value]), [['5分流速', '5亿/分']])
 
   const stockRows = scopes[2].rows
@@ -133,17 +133,20 @@ test('applyBatchRecipe supports append deduplication, replace without touching p
   assert.ok(removed20.some(rule => rule.id === priceRule.id))
 })
 
-test('applyBatchRecipe respects target capabilities for market targets and breadthFlip', () => {
+test('applyBatchRecipe respects target capabilities for market targets', () => {
   const scopes = batchScopes(new AlertBook([], []), 8)
-  const marketTargets = scopes.find(scope => scope.key === 'market').rows.map(row => row.target)
-  const rules = applyBatchRecipe([], marketTargets, {
+  const marketRows = scopes.find(scope => scope.key === 'market').rows.map(row => row.target)
+  const rules = applyBatchRecipe([], marketRows, {
     newHigh: [1, 5], newLow: [1, 20], flip: true, gain: 4, anomaly: true,
   }, 'append')
   assert.ok(validRules(rules))
-  // Market targets stay intraday (no periods key), skip unsupported gain/anomaly, and support breadth flip.
+  // Market targets stay intraday (no periods key), skip unsupported gain/anomaly, and support all three switches.
   assert.ok(rules.every(rule => !('periods' in rule)))
   assert.equal(rules.some(rule => rule.kind === 'gain' || rule.kind === 'anomaly'), false)
-  assert.ok(rules.some(rule => rule.target.symbol === 'breadth' && rule.kind === 'flip'))
+  assert.deepEqual(
+    batchScopes(new AlertBook(rules, []), 8)[0].rows[1].chips.map(chip => chip.label),
+    ['上涨新高', '上涨新低', '涨跌反超'],
+  )
   assert.equal(parseConfig(serializeConfig({ rules })).rules.length, rules.length)
 })
 

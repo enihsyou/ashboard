@@ -64,6 +64,7 @@ export function AlertDialog({
   const [panel, setPanel] = useState<'batch' | 'history'>()
   const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : funds.some(item => item.symbol === initialSymbol) ? 'ETF' : '个股')
   const [index, setIndex] = useState(shanghai.symbol)
+  const [marketFocus, setMarketFocus] = useState<{ seq: number; group?: 'breakout'; target: 'funding' | 'breadth' }>({ seq: 0, target: 'funding' })
   const [selection, setStock] = useState(initialSymbol)
   const [fundSelection, setFund] = useState(initialSymbol)
   const initialFund = funds.find(item => item.symbol === fundSelection)
@@ -82,8 +83,12 @@ export function AlertDialog({
     } else if (target.kind === 'index') {
       setScope('指数')
       setIndex(target.symbol)
+    } else if (target.kind === 'breadth') {
+      setScope('大盘')
+      setMarketFocus(prev => ({ seq: prev.seq + 1, group: 'breakout', target: 'breadth' }))
     } else {
       setScope('大盘')
+      setMarketFocus(prev => ({ seq: prev.seq + 1, target: 'funding' }))
     }
   }
 
@@ -92,7 +97,9 @@ export function AlertDialog({
       case 'ETF':
         return <EtfEditor key={fundSelection} configured={book.volumes} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} analysis={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
-        return <RulePanel key={snapshot?.trade_date} rules={rules} onChange={onChange} target={catalog.market[0]} groups={funding}
+        return <RulePanel key={`${snapshot?.trade_date ?? ''}-${marketFocus.seq}`} rules={rules} onChange={onChange}
+          target={catalog.market[0]} groups={funding}
+          initialGroup={marketFocus.group} initialMarketTarget={marketFocus.target}
           date={snapshot?.trade_date} breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
           points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
       case '指数':

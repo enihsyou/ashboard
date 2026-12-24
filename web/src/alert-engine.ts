@@ -5,7 +5,7 @@ import type { Anomaly, Direction, PricePoint, Quote, SecurityRef } from './contr
 import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from './charts/geometry.ts'
 import { formatMarketTime } from './presentation.ts'
 import { anomalyNotice, shortSpeech, thresholdNotice, type Notice } from './alert-notice.ts'
-import { breadthFlip, isSecurityTarget, marketTargets } from './target-catalog.ts'
+import { isSecurityTarget, marketTargets } from './target-catalog.ts'
 import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
 import {
   anomalyLifetime, breakoutMinutes, dayMs, epsilon, flipConfirmation, hundredMillion, intradayInterval,
@@ -190,18 +190,15 @@ function priceObservation(rule: Rule, quote?: Quote, security?: SecurityRef, his
   }
 }
 
-function breadthObservation(symbol: 'up' | 'down', breadth: MarketView['breadth']): Observation | undefined {
-  const { feed, points } = breadth
-  const current = breadth[symbol]
-  if (current == null) return
-  const total = (breadth.up ?? 0) + (breadth.down ?? 0) + (breadth.flat ?? 0)
-  return { feed, points, current, total, name: marketTargets[symbol === 'up' ? 1 : 2].name }
-}
-
-function breadthFlipObservation(breadth: MarketView['breadth']): Observation | undefined {
+function breadthObservation(breadth: MarketView['breadth']): Observation | undefined {
   const { feed, points, up, down } = breadth
-  if (up == null || down == null) return
-  return { feed, points, current: up - down, total: up + down + (breadth.flat ?? 0), breadth: { up, down }, name: breadthFlip.name }
+  if (up == null) return
+  const total = up + (down ?? 0) + (breadth.flat ?? 0)
+  return {
+    feed, points, current: up, total,
+    ...(down != null && { breadth: { up, down } }),
+    name: marketTargets[1].name,
+  }
 }
 
 function minAlertStep(rule: Rule, observation: Observation, base: number) {
@@ -220,19 +217,19 @@ function buildBreakoutNotice(rule: Rule, observation: Observation, period: Perio
     : reached(retraced, retracement.returned) ? (high ? '冲高回落' : '探低回升')
     : reversal ? (high ? '新高未稳' : '新低未稳')
     : breakoutLabel(period, high)
+  const breadth = rule.target.symbol === 'breadth'
   const format = (value: number) => rule.target.symbol === 'funding' ? (value / hundredMillion).toFixed(2) + ' 亿'
-    : rule.target.symbol === 'up' || rule.target.symbol === 'down' ? value + ' 家' : String(value)
+    : breadth ? value + ' 家' : String(value)
   const latest = observation.quote || observation.security ? '现价' : '现值'
   const value = deferred && deferred.value !== current
     ? `${format(deferred.value)}，${latest} ${format(current)}`
     : format(current)
-  // More declining stocks means weaker breadth.
-  const up = high !== (rule.target.symbol === 'down')
-  const direction = up !== reversal ? 'up' : 'down'
+  const direction = high !== reversal ? 'up' : 'down'
   const { name, security } = observation
+  const eventLabel = breadth ? '上涨' + label : label
   const notice: Notice = {
-    name, security, direction, event: label + '，' + value,
-    speech: shortSpeech(name, rule.target.symbol, '，' + label),
+    name, security, direction, event: eventLabel + '，' + value,
+    speech: shortSpeech(breadth ? '上涨家数' : name, rule.target.symbol, '，' + label),
     ...(quiet && { quiet }),
   }
   return { label, notice }
@@ -310,7 +307,7 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
       record((high ? point.high : point.low) ?? point.price, time, false, barTime)
       record(point.price, time, false, barTime)
     } else if ('main_net' in point) record(point.main_net, time)
-    else record(rule.target.symbol === 'up' ? point.up : point.down, time)
+    else record(point.up, time)
   }
   state.at = at
   const previous = state.extreme?.value
@@ -361,7 +358,9 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
 }
 
 function evaluateFlip(rule: Rule, state: State, observation: Observation, at: number, elapsed: number): TimedNotice | undefined {
-  const signed = rule.target.symbol === 'funding' || rule.target.symbol === 'breadth' ? observation.current
+  const signed = rule.target.symbol === 'funding' ? observation.current
+    : rule.target.symbol === 'breadth'
+      ? (observation.breadth ? observation.breadth.up - observation.breadth.down : undefined)
     : observation.quote?.previous_close != null ? observation.current - observation.quote.previous_close
     : observation.quote?.change_pct
   if (signed == null) return
@@ -482,9 +481,7 @@ export class AlertEngine {
         ? priceObservation(rule, snapshot.quotes[symbol], undefined, snapshot.quotes[symbol]?.points)
         : target.kind === 'funding'
         ? fundingObservation(snapshot.funding)
-        : target.symbol === 'breadth'
-        ? breadthFlipObservation(snapshot.breadth)
-        : breadthObservation(target.symbol, snapshot.breadth)
+        : breadthObservation(snapshot.breadth)
       if (observation) {
         observation.ranges = daily?.get(symbol)
         const event = evaluateObservation(rule, state, observation, now, result.anomalies)

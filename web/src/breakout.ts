@@ -8,10 +8,6 @@ export type BreakoutKind = 'newHigh' | 'newLow'
 type Range = Pick<StockCandle, 'high' | 'low'>
 export type DailyRanges = Partial<Record<typeof multiDayPeriods[number], Range>>
 
-function isBreadthTarget(symbol: string) {
-  return symbol === 'up' || symbol === 'down' || symbol === 'breadth'
-}
-
 type FlipSide = 'up' | 'down'
 
 const flipLabels: Record<string, Record<FlipSide, string>> = {
@@ -21,13 +17,12 @@ const flipLabels: Record<string, Record<FlipSide, string>> = {
 const defaultFlipLabels: Record<FlipSide, string> = { up: '由跌转涨', down: '由涨转跌' }
 
 export function flipLabel(symbol: string, side: FlipSide) {
-  return (flipLabels[isBreadthTarget(symbol) ? 'breadth' : symbol] ?? defaultFlipLabels)[side]
+  return (flipLabels[symbol] ?? defaultFlipLabels)[side]
 }
 
 export function flipPreview(symbol: string, current: number, preview: number, level: number) {
-  const k = symbol === 'down' ? -1 : 1
-  const a = (current - level) * k
-  const b = (preview - level) * k
+  const a = current - level
+  const b = preview - level
   const side: FlipSide | undefined = b > 0 && a <= 0 ? 'up' : b < 0 && a >= 0 ? 'down' : undefined
   return side && { label: flipLabel(symbol, side), color: `var(--${side})` }
 }

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { configModules, parseConfig, receivedConfig, serializeConfig } from '../src/config-transfer.ts'
 import { AlertBook } from '../src/alert-book.ts'
-import { indexTargets, marketTargets, breadthFlip } from '../src/target-catalog.ts'
+import { indexTargets, marketTargets } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { etfRule } from '../src/etf.ts'
 
@@ -13,23 +13,23 @@ const base = { id: 'index', kind: 'above', target: indexTargets[0], threshold: 3
 const rise = { ...base, id: 'rise', kind: 'rise', target: stock, threshold: 2 }
 const high = { ...rise, id: 'high', kind: 'newHigh', threshold: 0, minutes: 1, periods: [1, 5, 20] }
 const anomaly = { ...rise, id: 'anomaly', kind: 'anomaly', threshold: 0, minutes: 1, enabled: false, excludedTypes: ['高位回落'] }
-const flip = { ...base, id: 'flip', target: breadthFlip, kind: 'flip', threshold: 0, minutes: 1 }
+const flip = { ...base, id: 'flip', target: marketTargets[1], kind: 'flip', threshold: 0, minutes: 1 }
 const config = {
   theme: 'system', layout: 'tv', watchlist: [stock, fund], hiddenAnomalies: ['主力买入', '其他异动'],
   rules: [
-    { ...base, id: 'breadth', target: marketTargets[2], kind: 'newLow', threshold: 0, minutes: 1 },
+    { ...base, id: 'breadth', target: marketTargets[1], kind: 'newLow', threshold: 0, minutes: 1 },
     { ...base, id: 'fund', target: fund, threshold: 4.071 },
     { ...base, id: 'flow', target: marketTargets[0], kind: 'flow', threshold: 2 },
     base, rise, high, flip, anomaly, volume,
   ],
   speech: { voice: false, speed: 1.25 }, stockIndicators: { ma: true, bbi: false },
 }
-const document = settings => JSON.stringify({ version: 4, ...settings })
+const document = settings => JSON.stringify({ version: 5, ...settings })
 
 test('file and remote imports keep complete rules and security references synchronously without network access', t => {
   const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected catalog request'))
   const text = serializeConfig(config)
-  assert.deepEqual(JSON.parse(text), { version: 4, ...config })
+  assert.deepEqual(JSON.parse(text), { version: 5, ...config })
   assert.deepEqual(parseConfig(text), config)
   assert.deepEqual(receivedConfig(text, configModules), config)
   const detached = receivedConfig(text, ['rules'])
@@ -59,7 +59,7 @@ test('all seven modules are selectable by default and only permitted modules are
 })
 
 test('old, unsupported, malformed and empty documents are rejected before applying any module', () => {
-  for (const text of ['{', 'null', '[]', '{}', document({}), document({ extra: true }), document({ version: 3, theme: 'system' })]) {
+  for (const text of ['{', 'null', '[]', '{}', document({}), document({ extra: true }), document({ version: 4, theme: 'system' })]) {
     assert.throws(() => parseConfig(text), /JSON|配置/)
   }
   const text = document({ version: 2, theme: 'dark', watchlist: [stock.symbol] })
@@ -98,9 +98,10 @@ test('rule validation rejects missing identities, incompatible targets and inval
     { ...rise, threshold: 0 }, { ...rise, threshold: Infinity }, { ...rise, minutes: 61 }, { ...rise, minutes: 2.5 },
     { ...rise, minutes: 0 }, { ...rise, multiplier: 1 }, { ...rise, cache: 'private' }, { ...rise, periods: [1] },
     { ...base, target: marketTargets[0] }, { ...base, target: { ...base.target, symbol: 'sh999999' } }, { ...base, kind: 'flow' },
-    { ...base, name: stock.name }, { ...base, target: fund.symbol }, { ...flip, target: marketTargets[1] },
+    { ...base, name: stock.name }, { ...base, target: fund.symbol },
+    { ...flip, target: { symbol: 'up', name: '上涨家数', kind: 'breadth' } },
     { ...flip, periods: [1] }, { ...high, minutes: 3 }, { ...high, periods: [] }, { ...high, periods: [5, 5] },
-    { ...high, target: marketTargets[1] }, { ...high, target: breadthFlip },
+    { ...high, target: marketTargets[1] }, { ...high, target: { symbol: 'down', name: '下跌家数', kind: 'breadth' } },
     { ...anomaly, target: fund }, { ...anomaly, target: base.target }, { ...volume, target: { ...fund, name: '' } },
     { ...volume, multiplier: 0 }, { ...volume, multiplier: Infinity }, { ...volume, threshold: -1 },
   ]) {

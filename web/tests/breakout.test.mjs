@@ -81,17 +81,16 @@ test('market indicators allow negative net flows and whole nonnegative counts', 
   assert.equal(priceScale(0, 4000, 0, 212, 0).price(212), '0')
 })
 
-test('flip previews share labels with alerts and invert only declining breadth', () => {
+test('flip previews share labels with alerts across funding, breadth and quotes', () => {
   assert.equal(flipLabel('funding', 'up'), '转正')
   assert.equal(flipLabel('breadth', 'down'), '下跌家数反超')
   assert.deepEqual(flipPreview('funding', -1e8, 1e8, 0), { label: '转正', color: 'var(--up)' })
   assert.deepEqual(flipPreview('funding', 0, -1e8, 0), { label: '转负', color: 'var(--down)' })
   assert.equal(flipPreview('funding', 1e8, 2e8, 0), undefined)
   assert.equal(flipPreview('funding', -1e8, 0, 0), undefined)
-  assert.deepEqual(flipPreview('up', 2000, 2600, 2500), { label: '上涨家数反超', color: 'var(--up)' })
-  assert.deepEqual(flipPreview('up', 2600, 2400, 2500), { label: '下跌家数反超', color: 'var(--down)' })
-  assert.deepEqual(flipPreview('down', 2000, 2600, 2500), { label: '下跌家数反超', color: 'var(--down)' })
-  assert.deepEqual(flipPreview('down', 2600, 2400, 2500), { label: '上涨家数反超', color: 'var(--up)' })
+  assert.deepEqual(flipPreview('breadth', 2000, 2600, 2500), { label: '上涨家数反超', color: 'var(--up)' })
+  assert.deepEqual(flipPreview('breadth', 2600, 2400, 2500), { label: '下跌家数反超', color: 'var(--down)' })
+  assert.equal(flipPreview('breadth', 2600, 2500, 2500), undefined)
   assert.deepEqual(flipPreview('sh600000', 10, 10.1, 10), { label: '由跌转涨', color: 'var(--up)' })
   assert.deepEqual(flipPreview('sh600000', 10.1, 9.9, 10), { label: '由涨转跌', color: 'var(--down)' })
 })

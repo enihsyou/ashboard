@@ -14,7 +14,7 @@ export const preferences = {
   layout: preference('layout', 'auto'),
   hiddenAnomalies: preference('hiddenAnomalies', []),
   watchlist: preference('watchlist', []),
-  rules: preference('rules', [], 2),
+  rules: preference('rules', [], 3),
   speech: preference('speech', { voice: true, speed: speechSpeed.initial }),
   stockIndicators: preference('stockIndicators', defaultStockIndicators),
   watchTemplate: createStore<BatchRecipe>({

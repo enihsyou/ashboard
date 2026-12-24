@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AlertBook, isRule, ruleKinds, ruleSpecs } from '../src/alert-book.ts'
 import { priceDecimals } from '../src/stock-catalog.ts'
-import { marketTargets, breadthFlip, capabilities } from '../src/target-catalog.ts'
+import { marketTargets, capabilities } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { etfRule } from '../src/etf.ts'
 
@@ -15,11 +15,11 @@ test('catalog keeps detached securities available without opting them into watch
   assert.deepEqual([...book.catalog.watched.values()], [stock])
   assert.equal(book.catalog.indexes.length, 4)
   assert.deepEqual([...book.catalog.market, ...book.catalog.indexes, stock, etf].map(t => priceDecimals(t.kind)),
-    [2, 0, 0, 2, 2, 2, 2, 2, 3])
+    [2, 0, 2, 2, 2, 2, 2, 3])
   assert.equal(capabilities(stock).supportsAnomaly, true)
   assert.equal(capabilities(etf).supportsAnomaly, false)
   assert.equal(capabilities(etf).supportsEtfVolume, true)
-  assert.equal(capabilities(breadthFlip).supportsDailyBreakout, false)
+  assert.equal(capabilities(marketTargets[1]).supportsDailyBreakout, false)
 })
 
 test('every registered kind validates its fields and selects only its required feeds', () => {

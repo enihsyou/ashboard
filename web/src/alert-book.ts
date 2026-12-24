@@ -46,9 +46,10 @@ const toggle = {
   batch: 'toggle', unique: true, feed: 'target', history: false, daily: false, fields: ['enabled'],
   validate: (value: Params) => value.threshold === 0 && value.minutes === breakoutMinutes,
 } as const
+const always: RuleKindSpec['supports'] = () => true
 const extreme = {
   ...toggle, editor: 'breakout', history: true, daily: true, fields: ['enabled', 'periods'],
-  supports: (target: Target) => target.symbol !== 'breadth',
+  supports: always,
   validate(value: Params, target: Target) {
     const days = value.periods
     return toggle.validate(value) && (days === undefined || (capabilities(target).supportsDailyBreakout &&
@@ -67,8 +68,7 @@ export const ruleSpecs = {
     supports: target => target.kind === 'funding' },
   newHigh: { ...extreme, label: '新高' },
   newLow: { ...extreme, label: '新低' },
-  flip: { ...toggle, editor: 'breakout', label: '涨跌',
-    supports: target => target.kind !== 'breadth' || target.symbol === 'breadth' },
+  flip: { ...toggle, editor: 'breakout', label: '涨跌', supports: always },
   anomaly: { ...toggle, editor: 'anomaly', label: '异动', feed: 'anomalies', fields: ['enabled', 'excludedTypes'],
     supports: target => capabilities(target).supportsAnomaly,
     validate: value => toggle.validate(value) && (value.excludedTypes === undefined || isAnomalyList(value.excludedTypes)) },

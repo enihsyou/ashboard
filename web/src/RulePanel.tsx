@@ -28,6 +28,8 @@ type PanelProps = Source & {
   groups: Group[]
   resetKey?: string
   heading?: string
+  initialGroup?: Group | 'breakout'
+  initialMarketTarget?: 'funding' | 'breadth'
   onChange: (rules: Rule[]) => void
 }
 
@@ -39,20 +41,23 @@ export function QuoteRules({ date, quote, ...props }: Omit<PanelProps, 'points'>
     points={quote?.points.map(({ time, price, high, low, opening_price }) => ({ time, value: price, high, low, opening_price })) ?? []} />
 }
 
-export function RulePanel({ resetKey, ...props }: PanelProps) {
+export function RulePanel({ resetKey, initialGroup, ...props }: PanelProps) {
   // Switching symbols keeps the selected tab, but discards the previous symbol's draft.
-  const [group, setGroup] = useState<Group | 'breakout'>(props.groups[0]!)
+  const [group, setGroup] = useState<Group | 'breakout'>(initialGroup ?? props.groups[0]!)
   return <RuleList key={resetKey} {...props} group={group} setGroup={setGroup} />
 }
 
-function RuleList({ groups, heading, group, setGroup, onChange, ...source }: PanelProps & {
+function RuleList({ groups, heading, group, setGroup, initialMarketTarget, onChange, ...source }: PanelProps & {
   group: Group | 'breakout'; setGroup: (next: Group | 'breakout') => void
 }) {
   const { target, rules, points, previousClose } = source
   const [editingId, setEditingId] = useState<string>()
+  const [marketTarget, setMarketTarget] = useState<typeof marketTargets[number]>(() =>
+    marketTargets.find(item => item.symbol === initialMarketTarget) ?? marketTargets[0])
   const editor = useRef<HTMLDivElement>(null)
   const rows = rulesForTarget(rules, target.symbol, groups)
   const editing = rows.find(row => row.rule.id === editingId)?.rule
+  const showRules = !(group === 'breakout' && target.kind === 'funding' && marketTarget.symbol === 'breadth')
 
   function select(next: Group | 'breakout', rule?: ThresholdRule) {
     setGroup(next)
@@ -63,12 +68,12 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
   return <section aria-labelledby={heading && 'alert-stock-rules-title'}>
     {heading && <h3 className="alert-stock-rules-title" id="alert-stock-rules-title">{heading}</h3>}
     {target.kind !== 'etf' && <div className="alert-types">
-      {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
+      {groups.map(tab => <button key={tab.id} type="button" aria-pressed={group === tab}
         onClick={() => select(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>涨跌平</button>
+      <button type="button" aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>涨跌平</button>
     </div>}
     {group === 'breakout' ? target.kind === 'funding'
-      ? <MarketBreakout {...source} onChange={onChange} />
+      ? <MarketBreakout {...source} selected={marketTarget} onSelect={setMarketTarget} onChange={onChange} />
       : <BreakoutEditor {...source} unit={groups[0]!.unit} onChange={onChange} /> :
     <div ref={editor} className="alert-editor">
       <RuleEditor key={editing?.id ?? group.id} {...source} group={group} editing={editing}
@@ -78,7 +83,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
           setEditingId(undefined)
         }} />
     </div>}
-    <ul>
+    {showRules && <ul>
       {rows.map(({ rule, group: tab }) => {
         const period = tab.windowed ? '近 ' + rule.minutes + ' 分钟' : ''
         const label = ruleSpecs[rule.kind].label + ' ' + rule.threshold + ' ' + tab.unit
@@ -93,7 +98,7 @@ function RuleList({ groups, heading, group, setGroup, onChange, ...source }: Pan
             onChange={() => onChange(rules.map(item => item.id === rule.id ? { ...rule, enabled: !rule.enabled } : item))} />
         </li>
       })}
-    </ul>
+    </ul>}
   </section>
 }
 
@@ -190,20 +195,28 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
   </form>
 }
 
-function MarketBreakout({ breadth, fundingTime, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
-  const [selected, setTarget] = useState<typeof marketTargets[number]>(marketTargets[0])
+function MarketBreakout({ breadth, fundingTime, points, price, selected, onSelect, ...props }: Source & Pick<PanelProps, 'onChange'> & {
+  selected: typeof marketTargets[number]
+  onSelect: (next: typeof marketTargets[number]) => void
+}) {
   const target = selected.symbol
   const funding = target === 'funding'
-  const flipLevel = funding ? 0 : (target === 'up' ? breadth?.down : breadth?.up) ?? undefined
+  const activeTotal = breadth?.up != null && breadth?.down != null ? breadth.up + breadth.down : undefined
+  const flipLevel = funding ? 0 : activeTotal != null ? Math.round(activeTotal / 2) : undefined
   return <>
     <div className="alert-types">
-      {marketTargets.map(item => <button key={item.symbol} aria-pressed={selected === item}
-        onClick={() => setTarget(item)}>{item.name}</button>)}
+      {marketTargets.map(item => <button key={item.symbol} type="button" aria-pressed={selected === item}
+        onClick={() => onSelect(item)}>{item.name}</button>)}
     </div>
     <BreakoutEditor {...props} key={target} target={selected} flipLevel={flipLevel}
       unit={funding ? '亿' : '家'}
-      price={funding ? price : breadth?.[target] ?? undefined}
+      price={funding ? price : breadth?.up ?? undefined}
       asOf={funding ? fundingTime : breadth?.feed.as_of}
-      intraday={funding ? points : breadth?.points.map(point => ({ time: point.time, value: point[target] })) ?? []} />
+      intraday={funding ? points : breadth?.points.map(point => ({ time: point.time, value: point.up })) ?? []}
+      counterpart={funding || !breadth ? undefined : {
+        current: breadth.down ?? undefined,
+        flat: breadth.flat,
+        intraday: breadth.points.map(point => ({ time: point.time, value: point.down })),
+      }} />
   </>
 }
