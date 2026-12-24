@@ -58,6 +58,7 @@ class EastmoneyTests(TestCase):
             )
         )
         self.assertIn("secid=100.N225", request.full_url)
+        self.assertIn(",f14&fields2=", request.full_url)
         self.assertEqual(request.get_header("Referer"), "https://quote.eastmoney.com/")
         self.assertEqual(request.get_header("User-agent"), USER_AGENT)
         self.assertEqual(fetch.call_args.kwargs["timeout"], 10)

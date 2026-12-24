@@ -3,7 +3,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from ashboard.api.charts import meta
-from ashboard.calendar import SHANGHAI
+from ashboard.calendar import SHANGHAI, market_schedule, session_changes
 from ashboard.sources.eastmoney import Trends
 from ashboard.sources.overseas import read_apac_quote
 
@@ -17,6 +17,27 @@ class OverseasTests(TestCase):
         self.primary = self.enterContext(
             patch("ashboard.sources.eastmoney.read_trends", return_value=None)
         )
+
+    def test_periods_are_dated_and_bad_metadata_does_not_discard_prices(self):
+        self.enterContext(patch("ashboard.calendar.observed", {}))
+        today = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+        early = [{"b": 202612110800, "e": 202612111000}]
+        self.primary.return_value = Trends(
+            100, [(today.replace(day=10), 102)], periods=early
+        )
+        read_apac_quote("KS11")
+        self.assertNotIn("KR", session_changes(today.date()))
+        self.primary.return_value = Trends(
+            100, [(today, 102)], periods=[{"b": 202612100800, "e": 202612101000}]
+        )
+        with self.assertLogs("ashboard.sources.overseas", "WARNING"):
+            self.assertEqual(read_apac_quote("KS11").price, 102)
+        self.assertTrue(market_schedule("KS11", today)[0])
+        self.primary.return_value = Trends(100, [(today, 102)], periods=early)
+        self.assertEqual(read_apac_quote("KS11").feed.state, "closed")
+        self.assertFalse(market_schedule("KS11", today)[0])
+        self.assertEqual(session_changes(today.date())["KR"].sessions, [(480, 600)])
+        self.assertTrue(market_schedule("KS11", today.replace(day=14))[0])
 
     def test_eastmoney_live_without_fallback(self) -> None:
         stamp = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)

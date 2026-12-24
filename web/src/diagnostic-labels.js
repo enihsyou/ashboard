@@ -18,6 +18,7 @@ export const endpointLabels = {
 }
 
 export const streamEventLabels = {
+  'GET /api/events · calendar': '当日交易时段调整',
   'GET /api/events · clock': '服务端校时',
   'GET /api/events · snapshot': '行情快照推送',
   'GET /api/events · alerts': '异动补充提醒',

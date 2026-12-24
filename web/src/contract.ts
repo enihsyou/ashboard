@@ -426,6 +426,10 @@ export interface components {
         LoadState: "loading" | "failed" | "ready";
         /** MarketMeta */
         MarketMeta: {
+            /** Changes */
+            changes: {
+                [key: string]: components["schemas"]["SessionChange"];
+            };
             /** Sessions */
             sessions: {
                 [key: string]: [
@@ -735,6 +739,21 @@ export interface components {
             kind: "stock" | "etf";
         };
         Series: components["schemas"]["PriceSeries"] | components["schemas"]["BreadthSeries"] | components["schemas"]["TurnoverSeries"] | components["schemas"]["FundingSeries"] | components["schemas"]["EtfSeries"];
+        /** SessionChange */
+        SessionChange: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Sessions */
+            sessions: [
+                number,
+                number
+            ][];
+            /** Holiday */
+            holiday: string | null;
+        };
         /** StockCandle */
         StockCandle: {
             /** Volume Lots */
@@ -896,6 +915,7 @@ export type Rank = components["schemas"]["Rank"];
 export type Rankings = components["schemas"]["Rankings"];
 export type SecurityRef = components["schemas"]["SecurityRef"];
 export type Series = components["schemas"]["Series"];
+export type SessionChange = components["schemas"]["SessionChange"];
 export type StockCandle = components["schemas"]["StockCandle"];
 export type StockQuote = components["schemas"]["StockQuote"];
 export type TurnoverPoint = components["schemas"]["TurnoverPoint"];

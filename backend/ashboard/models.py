@@ -95,7 +95,14 @@ class IndexMeta(ResponseModel):
     session_key: Literal["CN", "HK", "JP", "KR", "TW"]
 
 
+class SessionChange(ResponseModel):
+    day: date
+    sessions: list[tuple[int, int]]
+    holiday: str | None
+
+
 class MarketMeta(ResponseModel):
+    changes: dict[str, SessionChange]
     sessions: dict[str, list[tuple[int, int]]]
     auction: tuple[int, int]
     closing_auction: int
