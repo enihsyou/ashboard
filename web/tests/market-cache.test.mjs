@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flushTelemetry } from '../src/telemetry.ts'
 import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market-cache.ts'
-import { intradayHistory } from '../src/intraday-history.ts'
+import { compactIntradayAnomalies, intradayHistory, readIntradayAnomalies } from '../src/intraday-history.ts'
 import { DatedLog } from '../src/storage.ts'
 
 test.beforeEach((t) => {
@@ -84,6 +84,42 @@ test('intraday history isolates invalid dates and stores more than 100 rows per 
   assert.equal(intradayHistory.read(newer), undefined)
   assert.deepEqual(intradayHistory.read(older), [item])
   assert.equal(warn.mock.callCount(), 2)
+})
+
+test('intraday anomaly compaction collapses burst repeats across reloads and lunch while rewriting legacy cache', () => {
+  const day = '2026-12-24'
+  const low = (symbol, name, time, value) => ({
+    id: `intraday-${symbol}-newLow-${time}-${value}`, symbol, name, time,
+    kind: 'stock', label: '当日新低', direction: 'down', value,
+  })
+  const high = (symbol, name, time, value) => ({
+    id: `intraday-${symbol}-newHigh-${time}-${value}`, symbol, name, time,
+    kind: 'stock', label: '当日新高', direction: 'up', value,
+  })
+  const burst = [
+    low('sh601138', '工业富联', '13:08:00', '36.35'),
+    low('sh601138', '工业富联', '13:07:02', '36.38'),
+    low('sh601138', '工业富联', '13:06:59', '36.41'),
+    low('sh601138', '工业富联', '13:06:00', '36.47'),
+    low('sz002384', '东山精密', '13:07:00', '66.54'),
+    low('sz002384', '东山精密', '13:06:30', '66.82'),
+    high('sh601138', '工业富联', '13:06:40', '37.10'),
+    low('sh601138', '工业富联', '13:01:30', '36.48'),
+    low('sh601138', '工业富联', '13:00:30', '36.49'),
+    low('sh601138', '工业富联', '11:29:30', '36.50'),
+  ]
+  intradayHistory.write(day, burst)
+  const compacted = readIntradayAnomalies(day)
+  assert.deepEqual(compacted.map(({ symbol, direction, time }) => [symbol, direction, time]), [
+    ['sh601138', 'down', '13:08:00'],
+    ['sh601138', 'up', '13:06:40'],
+    ['sz002384', 'down', '13:06:30'],
+    ['sh601138', 'down', '13:06:00'],
+    ['sh601138', 'down', '13:01:30'],
+    ['sh601138', 'down', '11:29:30'],
+  ])
+  assert.deepEqual(intradayHistory.read(day), compacted)
+  assert.deepEqual(compactIntradayAnomalies([...compacted, low('sh601138', '工业富联', '13:08:30', '36.30')]), compacted)
 })
 
 test('snapshot and turnover keep one trading date each and expire after eight calendar days', () => {
