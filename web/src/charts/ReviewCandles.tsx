@@ -1,7 +1,7 @@
 import { linearScale } from './kernel'
 import { priceDecimals } from '../stock-catalog'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { defaultStockIndicators, preferences } from '../preferences'
+import { defaultStockIndicators, readConfig, updateConfig } from '../preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
 import { seriesPath, stockChartData, zoomCandles } from './geometry'
 import './review-candles.css'
@@ -24,13 +24,13 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
   const formatPrice = etf ? (value: number | null | undefined) => value?.toFixed(priceDecimals('etf')) ?? '—' : defaultPrice
   const stock = expanded !== undefined
   const [{ ma, bbi }, setIndicators] = useState(() =>
-    stock ? preferences.stockIndicators.read() : defaultStockIndicators,
+    stock ? readConfig().stockIndicators : defaultStockIndicators,
   )
   function toggleIndicator(indicator: keyof typeof defaultStockIndicators) {
     const current = { ma, bbi }
     const next = { ...current, [indicator]: !current[indicator] }
     setIndicators(next)
-    preferences.stockIndicators.write(next)
+    updateConfig({ stockIndicators: next })
   }
 
   const { candles, indicators } = useMemo(() => {

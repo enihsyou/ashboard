@@ -58,9 +58,10 @@
 
 自选关注、报警设置和画中画共用 [SecurityPicker.tsx](../web/src/SecurityPicker.tsx) 与 [use-security-search.ts](../web/src/use-security-search.ts)。首次打开选择器时异步加载 `/api/catalog`，按北京时间当日缓存在内存中，跨日后自动刷新；全表就绪前或加载失败时，输入停顿 100 毫秒后通过同一接口的 `q`、`kind` 和 `limit` 参数检索，前端排除已选标的后最多展示 8 条。
 
-前端全部 `localStorage` 持久化都经由 [storage.ts](../web/src/storage.ts) 的版本化信封 `createStore<T>` 或按日日志 `DatedLog<T>` 读写，版本不匹配或数据校验失败时打印警告并安全回退，不保留旧格式自动迁移层：
+前端全部 `localStorage` 持久化都经由 [storage.ts](../web/src/storage.ts) 的版本化存储（键名带 `:v<N>` 后缀）或按日日志 `DatedLog<T>` 读写，版本不匹配或数据校验失败时打印警告并安全回退，不保留旧格式自动迁移层：
 
-- 偏好设置、自选关注、报警规则（存储 v3，导入导出配置 v5）和运行统计（v2）各自使用独立的 `createStore<T>`；
+- 全部可导入导出的用户配置（主题、布局、自选关注、异动类型、报警规则、自选模板、语音播报、个股指标，共 8 个模块）合并保存在单一版本键 `ashboard:config:v5` 中，内容与导入导出 JSON 完全一致；版本升级时，首次读取自动将最新旧键（如 `ashboard:config:v4`）中仍通过当前模块校验的模块移入新版，旧键原封不动留存至用户在「配置管理 → 旧版」手动清除，并支持查看原文或一键复制附带当前源码链接的转换提示交给 AI 处理；
+- 运行统计（`ashboard:diagnostics:v2`）、画中画设置、大屏接收与配对凭据等设备私有状态各自使用独立的 `createStore<T>`（键名带 `:v<N>`）；
 - 行情快照与上日成交额各保留最近 1 个有效交易日（8 天内有效），快照每 15 秒及离开页面时写入，重新打开时先显示未过期缓存，再接收服务端快照与补丁；
 - 报警历史（按北京时间日期）和个股日内新高新低记录（按交易日）使用 `DatedLog<T>`，各自保留最近 50 个有记录的日期，不限单日条数。实时列表只显示当前交易日，复盘时可查看本浏览器保留的所选日期条目。
 
@@ -128,7 +129,7 @@
 
 报警引擎在浏览器中处理实时推送，复用 `/api/events` 的指数、资金、异动以及独立的 `alerts` 溢出事件。共享池合并画中画和个股价格报警所需的股票代码，通过一条 `/api/stock-quotes/events` 连接接收报价，仅在代码集合变化时重建连接，关闭画中画后仍保留报警订阅。开盘后，后端通过通达信 `0x0547` 订阅个股报价，激活后接收主站推送并每 7 秒续期，午休、收盘和断开连接时结束上游订阅。首次连接或重连时先建立基准，历史分页和缓存快照不进入报警。异动只按事件 ID 去重，同股同类型的新事件也会触发报警。阈值规则只在进入触发区间时报警，同规则同方向冷却 60 秒。
 
-报警配置复用快照里的指数分时和主力净流入。个股与 ETF 优先复用已有报价，缺少新鲜报价时通过 `/api/stock-quotes?symbols=sz000001,sh600000` 批量获取快照；预填价格可取自分时末点。规则预览使用独立状态，和实时引擎共用阈值、越界及冷却逻辑，不触发播报。配置导入导出（v5）直接携带完整 `SecurityRef` 与 `Rule` 结构，由 [config-transfer.ts](../web/src/config-transfer.ts) 与 `alert-book.ts` 同步校验，导入时零网络请求。
+报警配置复用快照里的指数分时和主力净流入。个股与 ETF 优先复用已有报价，缺少新鲜报价时通过 `/api/stock-quotes?symbols=sz000001,sh600000` 批量获取快照；预填价格可取自分时末点。规则预览使用独立状态，和实时引擎共用阈值、越界及冷却逻辑，不触发播报。配置导入导出（v5）直接携带完整 `SecurityRef`、`Rule` 与自选模板结构，由 [config-transfer.ts](../web/src/config-transfer.ts) 与 `alert-book.ts` 同步校验，导入时零网络请求。
 
 浏览器通过 `POST /api/speech` 提交短句，后端将 MiniMax SSE 音频块转成 MP3 流，在首块到达后发送响应头。支持 MP3 MediaSource 的浏览器将分块依次追加到 SourceBuffer。播报短句与屏幕文案分开生成，行情数字变化时可复用同一音频。页面内按短句缓存最近使用的 1024 条音频，后端进程缓存 8192 条。磁盘文件名取服务、模型、音色和短句的 SHA-256，不含密钥和日期，进程重启后按需读回内存。并发请求共享一次合成，中途加入的客户端从第一块开始读取。只有完整合成才会写入缓存，命中后直接返回完整 MP3。配置通知和 ETF 分时回放共用语音队列，不写入报警历史。实盘报警和模拟异动在浏览器确认开始播放后标记「已播报」，未开始播放时记录可识别的静音、取消、去重或失败原因。语速由播放器控制。底部最多显示 3 条提示，每条显示约 5 秒。
 
@@ -200,7 +201,7 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 
 - **新增或修改数据结构 / 接口**：先改 [models.py](../backend/ashboard/models.py) 与 `api/`，再运行 `pnpm --dir web contract` 同步生成 [contract.ts](../web/src/contract.ts)（禁止手编辑）；若有新接口或 SSE 事件，同步更新 [diagnostic-labels.js](../web/src/diagnostic-labels.js)；最后修改前端消费层并运行 `pnpm --dir web check`。
 - **新增市场或指数**：先在 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py) 注册时段与标的，`/api/meta` 会自动下发给前端；接入采集器时在 [sources/](../backend/ashboard/sources) 复用 `MirrorJsonClient` / `SourceChain` 或现有连接池，并在 [scheduler.py](../backend/ashboard/scheduler.py) 注册任务。
-- **新增报警规则类型**：先在 [alert-book.ts](../web/src/alert-book.ts) 的 `ruleSpecs` 中补一条声明，让校验、唯一键、订阅规划（`subscription-plan.ts`）与批量管理自动感知，再在 [alert-engine.ts](../web/src/alert-engine.ts) 和对应编辑器补逻辑；如涉及规则字段破坏性变化，显式递增 `configVersion` 与本地存储版本号。
+- **新增报警规则类型**：先在 [alert-book.ts](../web/src/alert-book.ts) 的 `ruleSpecs` 中补一条声明，让校验、唯一键、订阅规划（`subscription-plan.ts`）与批量管理自动感知，再在 [alert-engine.ts](../web/src/alert-engine.ts) 和对应编辑器补逻辑；如涉及规则字段破坏性变化，显式递增 `configVersion`。
 - **新增图表或面板**：优先判断能否直接用 [SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx) 的既有 `preset`；需定制交互时只复用 [charts/kernel.ts](../web/src/charts/kernel.ts) 与 `theme.css` 语义令牌，并通过 `DashboardCapabilities` 消费当前视图能力。
 
 ### 禁止的反模式红线
@@ -210,7 +211,7 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 - 不在前端业务层或下游接口用代码前缀正则猜测标的是股票还是 ETF，只在输入边界校验后统一读写 `SecurityRef.kind`。
 - 不静默吞掉上游解析、网络或存储异常；失败必须带上下文记录日志，不得伪造零值或空成功状态掩盖错误。
 - 不把分钟 `points` 数组放进 SSE `snapshot` 或 `update` 补丁，也不把实时公告列表与报警溢出流重新揉回同一字段。
-- 不绕过 [storage.ts](../web/src/storage.ts) 直接调用 `localStorage`，不添加装饰性 key 后缀，也不为已废弃的旧格式保留自动迁移兼容层。
+- 不绕过 [storage.ts](../web/src/storage.ts) 直接调用 `localStorage`，不添加无语义的装饰性 key 后缀（版本键统一由 `storage.ts` 生成 `:v<N>`），也不为已废弃的旧格式保留自动迁移兼容层。
 - 不在组件层拼接 `isReview || isPaused || isReplay` 这类布尔网，也不靠 CSS `display: none` 隐藏图表却让后台继续轮询分时。
 - 不把 `/api/events`、`/api/stock-quotes/events` 与 `WS /api/config/ws` 强行抽象成一个大传输层，也不把分时、日 K、拖拽报警与画中画强行塞进一套渲染基类。
 

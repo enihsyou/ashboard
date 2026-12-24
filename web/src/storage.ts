@@ -4,16 +4,14 @@ export function isObject(value: unknown): value is Record<string, unknown> {
 
 type Validator<T> = (value: unknown) => value is T
 
-export function createStore<T>({ key, version, fallback, validate }: {
-  key: string; version: number; fallback: T; validate: Validator<T>
-}) {
+function envelopeStore<T>(storageKey: string, version: number, fallback: T, validate: Validator<T>) {
   // Read-modify-write callers must distinguish an unavailable store from an empty one.
   function load() {
     let raw: string | null
     try {
-      raw = globalThis.localStorage?.getItem(key)
+      raw = globalThis.localStorage?.getItem(storageKey)
     } catch (error) {
-      console.warn('无法读取本地数据', key, error)
+      console.warn('无法读取本地数据', storageKey, error)
       return
     }
     if (raw != null) {
@@ -23,13 +21,14 @@ export function createStore<T>({ key, version, fallback, validate }: {
         if (!validate(saved.data)) throw new Error('存储内容无效')
         return { data: saved.data, raw }
       } catch (error) {
-        console.warn('无法解析本地数据', key, error instanceof SyntaxError ? 'JSON 格式无效' : error)
+        console.warn('无法解析本地数据', storageKey, error instanceof SyntaxError ? 'JSON 格式无效' : error)
       }
     }
     return { data: fallback, raw: '' }
   }
 
   return {
+    key: storageKey,
     load,
     read(): T {
       const saved = load()
@@ -40,17 +39,102 @@ export function createStore<T>({ key, version, fallback, validate }: {
         const storage = globalThis.localStorage
         if (!storage) return
         const raw = JSON.stringify({ version, data })
-        storage.setItem(key, raw)
+        storage.setItem(storageKey, raw)
         return raw
       } catch (error) {
-        console.warn('无法写入本地数据', key, error)
+        console.warn('无法写入本地数据', storageKey, error)
       }
     },
     remove() {
       try {
-        globalThis.localStorage?.removeItem(key)
+        globalThis.localStorage?.removeItem(storageKey)
       } catch (error) {
-        console.warn('无法移除本地数据', key, error)
+        console.warn('无法移除本地数据', storageKey, error)
+      }
+    },
+  }
+}
+
+export function createStore<T>({ key, version, fallback, validate }: {
+  key: string; version: number; fallback: T; validate: Validator<T>
+}) {
+  return envelopeStore(`${key}:v${version}`, version, fallback, validate)
+}
+
+export type VersionedRawEntry = {
+  key: string
+  version: number
+  raw: string
+}
+
+export function createVersionedRawStore({ prefix, version }: { prefix: string; version: number }) {
+  const namespace = prefix + ':v'
+  const storageKey = namespace + version
+
+  function listOlder(): VersionedRawEntry[] {
+    const entries: VersionedRawEntry[] = []
+    try {
+      const storage = globalThis.localStorage
+      if (!storage) return entries
+      for (let i = 0; i < storage.length; i++) {
+        const key = storage.key(i)
+        if (!key?.startsWith(namespace)) continue
+        const suffix = key.slice(namespace.length)
+        if (!/^[1-9]\d*$/.test(suffix)) continue
+        const found = Number(suffix)
+        if (found >= version) continue
+        const raw = storage.getItem(key)
+        if (raw != null) entries.push({ key, version: found, raw })
+      }
+    } catch (error) {
+      console.warn('无法列出旧版数据', prefix, error)
+      return []
+    }
+    return entries.sort((a, b) => b.version - a.version)
+  }
+
+  return {
+    key: storageKey,
+    read(): string | null | undefined {
+      try {
+        return globalThis.localStorage?.getItem(storageKey) ?? null
+      } catch (error) {
+        console.warn('无法读取本地数据', storageKey, error)
+        return
+      }
+    },
+    write(raw: string) {
+      try {
+        const storage = globalThis.localStorage
+        if (!storage) return
+        storage.setItem(storageKey, raw)
+        return raw
+      } catch (error) {
+        console.warn('无法写入本地数据', storageKey, error)
+      }
+    },
+    remove() {
+      try {
+        globalThis.localStorage?.removeItem(storageKey)
+      } catch (error) {
+        console.warn('无法移除本地数据', storageKey, error)
+      }
+    },
+    listOlder,
+    removeKey(targetKey: string) {
+      try {
+        globalThis.localStorage?.removeItem(targetKey)
+      } catch (error) {
+        console.warn('无法移除本地数据', targetKey, error)
+      }
+    },
+    clearOlder() {
+      for (const entry of listOlder()) {
+        try {
+          globalThis.localStorage?.removeItem(entry.key)
+        } catch (error) {
+          console.warn('无法移除本地数据', entry.key, error)
+        }
       }
     },
   }
@@ -64,9 +148,7 @@ export function DatedLog<T>({ prefix, maxDays, validate }: {
 }) {
   const namespace = prefix + ':'
   const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
-  const bucket = (date: string) => createStore<T | undefined>({
-    key: namespace + date, version: 1, fallback: undefined, validate,
-  })
+  const bucket = (date: string) => envelopeStore<T | undefined>(namespace + date, 1, undefined, validate)
   let latestWrite: string | undefined
 
   function dates() {

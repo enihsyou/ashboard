@@ -63,7 +63,7 @@ if (inBrowser) {
   const { signal } = events
   window.addEventListener('pagehide', flushTelemetry, { signal })
   window.addEventListener('storage', event => {
-    if (event.key === key || event.key === null) saved = storage.read()
+    if (event.key === storage.key || event.key === null) saved = storage.read()
   }, { signal })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || document.visibilityState === 'hidden') flushTelemetry()

@@ -1,25 +1,42 @@
+import { formatRecipeSummary } from './alert-batch'
+import { ConfirmButton } from './ConfirmButton'
 import { marketNow } from './market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { SettingsDialog } from './SettingsDialog'
-import { configLabels as labels, configModules as modules, parseConfig, serializeConfig, type Config, type Module } from './config-transfer'
+import {
+  buildMigrationPrompt, configLabels as labels, configModules as modules, ConfigVersionError,
+  parseConfig, serializeConfig, type Config, type Module,
+} from './config-transfer'
 import { copy } from './copy'
+import { readLegacyConfigs, removeLegacyConfig } from './preferences'
 import { SendConfig } from './SendConfig'
 import type { useConfigScreen } from './use-config-screen'
 import { configEvents } from './config-socket'
 import './styles/config-dialog.css'
 
-function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, speech, stockIndicators }: Partial<Config>) {
+function summaries({ theme, layout, watchlist, hiddenAnomalies, rules, watchTemplate, speech, stockIndicators }: Partial<Config>) {
+  const templateItems = watchTemplate && formatRecipeSummary(watchTemplate)
   return {
     theme: theme && copy.controls.themes[theme],
     layout: layout && copy.controls.modes[layout],
     watchlist: watchlist && watchlist.length + ' 只',
     hiddenAnomalies: hiddenAnomalies && (hiddenAnomalies.length ? '已关闭 ' + hiddenAnomalies.length + ' 种' : '全部开启'),
     rules: rules && rules.length + ' 条',
+    watchTemplate: templateItems && (templateItems.length ? templateItems.length + ' 项' : '未设置'),
     speech: speech && (speech.voice ? speech.speed + '×' : '关闭'),
     stockIndicators: stockIndicators && ([
       stockIndicators.ma && 'MA', stockIndicators.bbi && 'BBI',
     ].filter(Boolean).join(' · ') || '关闭'),
   }
+}
+
+function migrationText(raw: string, sourceVersion?: number, failedModules?: readonly Module[]) {
+  const {
+    ASHBOARD_REPOSITORY_URL: repositoryUrl,
+    ASHBOARD_GIT_COMMIT: commit,
+    ASHBOARD_BUILD_VERSION: tag,
+  } = import.meta.env
+  return buildMigrationPrompt({ raw, sourceVersion, failedModules, repositoryUrl, ref: commit || tag })
 }
 
 function download(text: string) {
@@ -34,8 +51,8 @@ function download(text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-const modes = ['导出', '导入', '发送', '接收'] as const
-type Mode = typeof modes[number]
+const baseModes = ['导出', '导入', '发送', '接收'] as const
+type Mode = typeof baseModes[number] | '旧版'
 
 function ReceiveConfig({ onReceive }: { onReceive: (text: string) => void }) {
   const [code, setCode] = useState('')
@@ -76,13 +93,17 @@ type Props = {
 export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: Props) {
   const file = useRef<HTMLInputElement>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  const [legacy, setLegacy] = useState(readLegacyConfigs)
+  const [legacyKey, setLegacyKey] = useState(() => legacy[0]?.key ?? '')
   const [mode, setMode] = useState<Mode>('导出')
   const importing = mode === '导入'
   const sending = mode === '发送'
   const receiving = mode === '接收'
+  const viewingLegacy = mode === '旧版'
   const [outgoing, setOutgoing] = useState(modules)
   const [input, setInput] = useState('')
   const [parsed, setParsed] = useState<Partial<Config>>({})
+  const [mismatchVersion, setMismatchVersion] = useState<number>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
   const [included, setIncluded] = useState(modules)
@@ -92,9 +113,12 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const checked = importing ? restore : sending ? outgoing : receiving ? screen.allowed : included
   const selected = modules.filter(key => key in source && checked.includes(key))
   const config = Object.fromEntries(selected.map(key => [key, source[key]]))
+  const activeLegacy = legacy.find(item => item.key === legacyKey) ?? legacy[0]
+  const modes: readonly Mode[] = legacy.length ? [...baseModes, '旧版'] : baseModes
+  const legacyNeedsAttention = legacy.some(item => item.malformed || item.failedModules.length > 0)
   let text = importing ? input : ''
   let exportError = ''
-  if (!importing && !receiving && selected.length) {
+  if (!importing && !receiving && !viewingLegacy && selected.length) {
     try {
       text = serializeConfig(config)
     } catch (e) {
@@ -105,10 +129,13 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   function readText(value: string) {
     setInput(value)
     setError('')
+    setMessage('')
+    setMismatchVersion(undefined)
     try {
       setParsed(value.trim() ? parseConfig(value) : {})
     } catch (e) {
       setParsed({})
+      if (e instanceof ConfigVersionError) setMismatchVersion(e.version)
       setError((e as Error).message)
     }
   }
@@ -127,14 +154,31 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     }
   }
 
-  async function copyText() {
+  async function copyContent(content: string, done: string, selectFallback = false) {
     try {
-      await navigator.clipboard.writeText(text)
-      setMessage('已复制')
+      await navigator.clipboard.writeText(content)
+      setMessage(done)
     } catch {
-      area.current?.select()
-      setMessage('已选中文本，请手动复制')
+      if (selectFallback) {
+        area.current?.select()
+        setMessage('已选中文本，请手动复制')
+      } else {
+        setMessage('复制失败，请检查剪贴板权限')
+      }
     }
+  }
+
+  function deleteLegacy(key: string) {
+    removeLegacyConfig(key)
+    const remaining = readLegacyConfigs()
+    setLegacy(remaining)
+    setMessage('')
+    if (!remaining.length) {
+      setLegacyKey('')
+      setMode('导出')
+      return
+    }
+    setLegacyKey(remaining[0]!.key)
   }
 
   return <SettingsDialog title="配置管理" onClose={onClose}
@@ -149,24 +193,27 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     controls={
       <div className="alert-scopes config-modes" role="group" aria-label="配置操作">
         {modes.map(item => <button key={item} aria-pressed={mode === item}
+          data-attention={item === '旧版' && legacyNeedsAttention ? 'true' : undefined}
           onClick={() => { setMode(item); setMessage('') }}>{item}</button>)}
       </div>
     }>
-    {receiving && <p className="config-permissions">允许自动覆盖的模块</p>}
-    <div className="config-modules" role="group" aria-label={mode + '模块'}>
-      {modules.map(key => <label key={key}>
-        <input type="checkbox" checked={selected.includes(key)} disabled={!(key in source)}
-          onChange={event => {
-            const next = event.target.checked ? [...checked, key] : checked.filter(item => item !== key)
-            if (receiving) screen.update({ allowed: next })
-            else if (sending) setOutgoing(next)
-            else if (importing) setRestore(next)
-            else setIncluded(next)
-            setMessage('')
-          }} />
-        {labels[key]}<small>{details[key]}</small>
-      </label>)}
-    </div>
+    {!viewingLegacy && <>
+      {receiving && <p className="config-permissions">允许自动覆盖的模块</p>}
+      <div className="config-modules" role="group" aria-label={mode + '模块'}>
+        {modules.map(key => <label key={key}>
+          <input type="checkbox" checked={selected.includes(key)} disabled={!(key in source)}
+            onChange={event => {
+              const next = event.target.checked ? [...checked, key] : checked.filter(item => item !== key)
+              if (receiving) screen.update({ allowed: next })
+              else if (sending) setOutgoing(next)
+              else if (importing) setRestore(next)
+              else setIncluded(next)
+              setMessage('')
+            }} />
+          {labels[key]}<small>{details[key]}</small>
+        </label>)}
+      </div>
+    </>}
     {receiving && <>
       <div className="alert-actions config-actions">
         <label><input type="checkbox" checked={screen.enabled}
@@ -186,24 +233,56 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     </>}
     {exportError && <small role="alert">{exportError}</small>}
     {sending && <SendConfig text={text} ownId={screen.id} />}
+    {viewingLegacy && activeLegacy && <>
+      {legacy.length > 1 && <div className="config-targets" role="group" aria-label="旧版配置版本">
+        {legacy.map(item => <button key={item.key} type="button" aria-pressed={item.key === activeLegacy.key}
+          onClick={() => { setLegacyKey(item.key); setMessage('') }}>
+          v{item.version}
+          {(item.malformed || item.failedModules.length > 0) && <small>待转换</small>}
+        </button>)}
+      </div>}
+      <p className="config-legacy-note">
+        v{activeLegacy.version} · {activeLegacy.malformed ? '配置文本格式无效'
+          : activeLegacy.failedModules.length
+            ? '未自动沿用：' + activeLegacy.failedModules.map(key => labels[key]).join('、')
+            : '所有模块均已自动沿用'}
+      </p>
+      <textarea className="config-text" ref={area} aria-label="旧版配置原文"
+        readOnly spellCheck={false} value={activeLegacy.formatted} />
+      <div className="alert-actions config-actions">
+        <small role="status">{message || '旧版配置会保留至手动清除'}</small>
+        <ConfirmButton question={`清除本地 v${activeLegacy.version} 旧版配置？`}
+          note="仅移除浏览器中保留的旧版配置原文，不影响当前配置。" confirm="清除"
+          onConfirm={() => deleteLegacy(activeLegacy.key)}>清除</ConfirmButton>
+        <button onClick={() => copyContent(activeLegacy.formatted, '已复制旧版原文', true)}>复制原文</button>
+        <button className="alert-save" onClick={() => copyContent(
+          migrationText(activeLegacy.formatted, activeLegacy.version, activeLegacy.failedModules),
+          '已复制，可直接发给 AI 转换',
+        )}>复制给 AI 转换</button>
+      </div>
+    </>}
     {(importing || mode === '导出') && <>
       <textarea className="config-text" ref={area} aria-label={importing ? '导入配置文本' : '导出配置文本'}
         readOnly={!importing} spellCheck={false} value={text} onChange={event => readText(event.target.value)}
         placeholder={importing ? '粘贴 JSON 配置，或拖入 .json / .txt 文件' : '请选择要导出的模块'} />
       <div className="alert-actions config-actions">
         {importing ? <>
-          <small role="status" data-error={!!error}>{error || (selected.length ? '将覆盖所选模块' : '')}</small>
+          <small role="status" data-error={!!error && !message}>{message || error || (selected.length ? '将覆盖所选模块' : '')}</small>
           <input type="file" hidden ref={file} accept=".txt,.json,text/plain,application/json"
             onChange={event => {
               if (event.target.files?.length) void readFile(event.target.files)
               event.target.value = ''
             }} />
+          {mismatchVersion !== undefined && <button onClick={() => copyContent(
+            migrationText(input, mismatchVersion),
+            '已复制，可直接发给 AI 转换',
+          )}>复制给 AI 转换</button>}
           <button onClick={() => file.current?.click()}>选择文件</button>
           <button className="alert-save" disabled={!selected.length} onClick={() => onImport(config)}>确认导入</button>
         </> : <>
           <small role="status">{message || '拖入文件可切换到导入'}</small>
           <button disabled={!text} onClick={() => download(text)}>下载文件</button>
-          <button className="alert-save" disabled={!text} onClick={copyText}>复制文本</button>
+          <button className="alert-save" disabled={!text} onClick={() => copyContent(text, '已复制', true)}>复制文本</button>
         </>}
       </div>
     </>}
