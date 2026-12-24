@@ -4,7 +4,7 @@ import { hundredMillion } from './alert-constants'
 import { priceDecimals } from './stock-catalog'
 import { useMemo, useState, type PointerEvent } from 'react'
 import { breakoutColumns, setAlerts, togglePeriod } from './alert-batch'
-import type { Rule } from './alert-book'
+import { flipRuleLabel, type Rule } from './alert-book'
 import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, flipPreview, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
 import { barTime, timePositions, tradingSessions } from './charts/geometry'
 import { usePlotSize } from './charts/usePlotSize'
@@ -138,7 +138,7 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
       origin: market ? 0 : Math.max(0, candles.length - 2),
     })
   }
-  const flipText = isBreadth ? '涨跌反超' : '涨跌'
+  const flipText = flipRuleLabel(target)
   const flipControl = <div className={`breakout-options${market ? '' : ' breakout-flip'}`} style={{ color: 'var(--accent)' }}>
     <button type="button" aria-pressed={flipChecked} aria-label={flipText}
       onClick={() => onChange(setAlerts(rules, [{ target, kind: 'flip' }], !flipChecked))}>
