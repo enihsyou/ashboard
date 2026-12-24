@@ -49,7 +49,7 @@ test('only fresh watched stock events speak, once per event ID even within a min
   const down = event(4, { direction: 'down', label: '急速下跌' })
   const current = snapshot(4, [down])
   current.stocks[stock.symbol] = { change_pct: -1.2 }
-  assert.deepEqual(engine.evaluate([], [stock], current, []), [{ anomaly: true, direction: 'down', speech: '平安银行，急速下跌！', name: stock.name, security: stock, event: '急速下跌，今日下跌1.20%' }])
+  assert.deepEqual(engine.evaluate([], [stock], current, []), [{ anomaly: true, priority: 3, direction: 'down', speech: '平安银行，急速下跌！', name: stock.name, security: stock, event: '急速下跌，今日下跌1.20%' }])
   assert.deepEqual(evaluate(62, [event(62), event(2), event(-30)]), [anomalyNotice(event(62))])
 })
 
@@ -117,10 +117,10 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
     },
   }, [])
   assert.deepEqual(evaluate(0, 0), [])
-  assert.deepEqual(evaluate(60, 6), [{ speech: '主力资金快速流入！', name: '主力净流入', security: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
+  assert.deepEqual(evaluate(60, 6), [{ priority: 2, speech: '主力资金快速流入！', name: '主力净流入', security: undefined, event: '近2分钟平均每分钟增加2.50亿元', direction: 'up' }])
   assert.deepEqual(evaluate(120, 8), [])
   assert.deepEqual(evaluate(180, -8, 'delayed'), [])
-  assert.deepEqual(evaluate(240, -3), [{ speech: '主力资金快速流出！', name: '主力净流入', security: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
+  assert.deepEqual(evaluate(240, -3), [{ priority: 2, speech: '主力资金快速流出！', name: '主力净流入', security: undefined, event: '近2分钟平均每分钟减少2.00亿元', direction: 'down' }])
 })
 
 test('a new trading day or a modified rule takes a fresh baseline', () => {
@@ -533,7 +533,7 @@ test('intraday extremes are held until two trading minutes and reversals retrace
       assert.deepEqual(evaluate(180, swing), [])
       assert.deepEqual(evaluate(239, remaining), [])
       const event = reversal ? reversalLabel : label
-      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, security: stock,
+      assert.deepEqual(evaluate(240, remaining), [{ priority: 5, name: stock.name, security: stock,
         event: `${event}，${price(swing)}，现价 ${price(remaining)}`, speech: `平安银行，${event}！`,
         direction: reversal ? reversalDirection : direction }])
       assert.deepEqual(evaluate(241, swing + 0.1), []) // the deferred alert restarted the interval
@@ -765,7 +765,7 @@ test('intraday retracements distinguish a full return from twice the breakout on
       assert.deepEqual(evaluate(150, 0.2), [])
       assert.deepEqual(evaluate(180, 2), [])
       assert.deepEqual(evaluate(239, remaining), [])
-      assert.deepEqual(evaluate(240, remaining), [{ name: stock.name, security: stock,
+      assert.deepEqual(evaluate(240, remaining), [{ priority: 5, name: stock.name, security: stock,
         event: `${label}，${price(2)}，现价 ${price(remaining)}`, speech: `平安银行，${label}！`, direction }])
       assert.deepEqual(evaluate(241, 1), [])
     }
@@ -930,8 +930,8 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:10', 3005), quote('09:30:10', 10.05)), [])
   // Crossing below previous close within the first 10 minutes speaks immediately (no open silence).
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:00', 2999), quote('09:31:00', 9.99)), [
-    { name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
-    { name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
+    { priority: 0, name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
+    { priority: 0, name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
   ])
   // Flat tick and brief bounce across zero within 1 minute stay silent when returning below.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:15', 3000), quote('09:31:15', 10)), [])
@@ -940,14 +940,14 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   // Reaching the minimum step triggers a flip after only 10 seconds across zero.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:50', 3002), quote('09:31:50', 10.02)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:32:00', 3003), quote('09:32:00', 10.03)), [
-    { name: '平安银行', security: stock, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
-    { name: '上证指数', security: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
+    { priority: 0, name: '平安银行', security: stock, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
+    { priority: 0, name: '上证指数', security: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
   ])
   // State survives lunch break so an afternoon gap below previous close flips immediately.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('11:35:00', 3003, 'break'), quote('11:35:00', 10.03)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('13:00:05', 2995), quote('13:00:05', 9.95)), [
-    { name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.95', speech: '平安银行，由涨转跌！' },
-    { name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2995', speech: '上证指数，由涨转跌！' },
+    { priority: 0, name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.95', speech: '平安银行，由涨转跌！' },
+    { priority: 0, name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2995', speech: '上证指数，由涨转跌！' },
   ])
 })
 
@@ -968,8 +968,8 @@ test('market funding and breadth flip alerts announce net inflow sign changes an
   assert.deepEqual(evaluate(10, 0, 2500, 2500), [])
   // Funding turns positive and advancing stocks overtake declining stocks.
   assert.deepEqual(evaluate(20, 1.25e8, 2620, 2480), [
-    { name: '主力净流入', direction: 'up', event: '转正，1.25 亿', speech: '主力净流入转正！' },
-    { name: '涨跌家数', direction: 'up', event: '上涨家数反超，涨 2620 跌 2480', speech: '上涨家数反超！' },
+    { priority: 0, name: '主力净流入', direction: 'up', event: '转正，1.25 亿', speech: '主力净流入转正！' },
+    { priority: 0, name: '涨跌家数', direction: 'up', event: '上涨家数反超，涨 2620 跌 2480', speech: '上涨家数反超！' },
   ])
   // Small reversals need a full minute on the opposite side.
   assert.deepEqual(evaluate(21, -0.8e8, 2490, 2510), [])
@@ -980,9 +980,33 @@ test('market funding and breadth flip alerts announce net inflow sign changes an
   assert.deepEqual(evaluate(140, 1e8, 2510, 2490), [])
   assert.deepEqual(evaluate(141, 1e8, 2510, 2490).map(n => n.direction), ['up', 'up'])
   assert.deepEqual(evaluate(142, -3e8, 2400, 2700), [
-    { name: '主力净流入', direction: 'down', event: '转负，-3.00 亿', speech: '主力净流入转负！' },
-    { name: '涨跌家数', direction: 'down', event: '下跌家数反超，涨 2400 跌 2700', speech: '下跌家数反超！' },
+    { priority: 0, name: '主力净流入', direction: 'down', event: '转负，-3.00 亿', speech: '主力净流入转负！' },
+    { priority: 0, name: '涨跌家数', direction: 'down', event: '下跌家数反超，涨 2400 跌 2700', speech: '下跌家数反超！' },
   ])
+})
+
+test('alert notices carry priorities across thresholds, breakouts, flips and unknown anomalies', () => {
+  const engine = createEngine()
+  const rules = [
+    { ...rule, id: 'above', kind: 'above', threshold: 11 },
+    { ...rule, id: 'gain', kind: 'gain', threshold: 5 },
+    { ...rule, id: 'rise', kind: 'rise', threshold: 2, minutes: 1 },
+    { ...rule, id: 'flip', kind: 'flip', threshold: 0 },
+    { ...rule, id: 'multi', kind: 'newHigh', threshold: 0, minutes: 1, periods: [5] },
+  ]
+  const quote = (at, price, pct) => ({ ...stock, price, previous_close: 10, change_pct: pct, feed: { state: 'live', as_of: iso(at) } })
+  const history = new Map([[stock.symbol, [{ time: '10:00', price: 9.8 }]]])
+  const daily = new Map([[stock.symbol, { 5: { high: 10.5, low: 9.5 } }]])
+  assert.deepEqual(engine.evaluate(rules, [stock], snapshot(0, []), [quote(0, 9.8, -2)], history, [], daily), [])
+  const unknown = event(10, { label: '异动类型0xff', direction: 'neutral' })
+  const notices = engine.evaluate(rules, [stock], snapshot(10, [unknown]), [quote(10, 11.2, 12)], history, [], daily)
+  const bySpeech = new Map(notices.map(notice => [notice.speech, notice.priority]))
+  assert.equal(bySpeech.get('平安银行，突破目标位！'), 0)
+  assert.equal(bySpeech.get('平安银行，涨幅达标！'), 0)
+  assert.equal(bySpeech.get('平安银行，由跌转涨！'), 0)
+  assert.equal(bySpeech.get('平安银行，5日新高！'), 1)
+  assert.equal(bySpeech.get('平安银行，快速拉升！'), 2)
+  assert.equal(bySpeech.get('平安银行，异动类型0xff！'), 6)
 })
 
 test('flip timing restarts at flat or on return, and a full step bypasses the wait', () => {

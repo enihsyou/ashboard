@@ -17,7 +17,7 @@ const high = { ...rise, id: 'high', kind: 'newHigh', threshold: 0, minutes: 1, p
 const anomaly = { ...rise, id: 'anomaly', kind: 'anomaly', threshold: 0, minutes: 1, enabled: false, excludedTypes: ['高位回落'] }
 const flip = { ...base, id: 'flip', target: marketTargets[1], kind: 'flip', threshold: 0, minutes: 1 }
 const config = {
-  theme: 'system', layout: 'tv', watchlist: [stock, fund], hiddenAnomalies: ['主力买入', '其他异动'],
+  theme: 'system', layout: 'tv', watchlist: [stock, fund], hiddenAnomalies: ['主力买入', '大单锁盘'],
   rules: [
     { ...base, id: 'breadth', target: marketTargets[1], kind: 'newLow', threshold: 0, minutes: 1 },
     { ...base, id: 'fund', target: fund, threshold: 4.071 },
@@ -90,7 +90,7 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
     { speech: { voice: true, speed: 3 } }, { speech: { voice: false, speed: .74 } },
     { stockIndicators: { ma: 'false', bbi: true } },
   ]) assert.throws(() => parseConfig(document({ theme: 'dark', ...invalid })), /无效/)
-  for (const labels of [null, '主力买入', ['未知类型'], ['急速下跌', '急速下跌']]) {
+  for (const labels of [null, '主力买入', ['未知类型'], ['其他异动'], ['涨跌停(涨)'], ['急速下跌', '急速下跌']]) {
     assert.throws(() => parseConfig(document({ hiddenAnomalies: labels })), /异动类型/)
     assert.throws(() => parseConfig(document({ rules: [{ ...anomaly, excludedTypes: labels }] })), /报警规则/)
   }

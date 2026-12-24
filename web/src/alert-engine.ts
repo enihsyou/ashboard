@@ -1,5 +1,5 @@
 import { breakoutLabel, flipLabel, winningPeriod, type DailyRanges, type Period } from './breakout.ts'
-import { anomalyType, intradayAnomalyPrefix } from './anomaly-types.ts'
+import { availableTypes, followsAnomaly, intradayAnomalyPrefix } from './anomaly-types.ts'
 import type { MarketView } from './market-sync'
 import type { Anomaly, Direction, PricePoint, Quote, SecurityRef } from './contract'
 import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from './charts/geometry.ts'
@@ -228,6 +228,7 @@ function buildBreakoutNotice(rule: Rule, observation: Observation, period: Perio
   const { name, security } = observation
   const eventLabel = breadth ? '上涨' + label : label
   const notice: Notice = {
+    priority: period === 1 ? 5 : 1,
     name, security, direction, event: eventLabel + '，' + value,
     speech: shortSpeech(breadth ? '上涨家数' : name, rule.target.symbol, '，' + label),
     ...(quiet && { quiet }),
@@ -386,18 +387,18 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
   const { name, security } = observation
   if (rule.target.symbol === 'funding') {
     return { at, notice: {
-      name, direction: side, event: `${label}，${(observation.current / hundredMillion).toFixed(2)} 亿`,
+      priority: 0, name, direction: side, event: `${label}，${(observation.current / hundredMillion).toFixed(2)} 亿`,
       speech: `主力净流入${label}！`,
     } }
   }
   if (rule.target.symbol === 'breadth') {
     return { at, notice: {
-      name, direction: side, event: `${label}，涨 ${observation.breadth!.up} 跌 ${observation.breadth!.down}`,
+      priority: 0, name, direction: side, event: `${label}，涨 ${observation.breadth!.up} 跌 ${observation.breadth!.down}`,
       speech: `${label}！`,
     } }
   }
   return { at, notice: {
-    name, security, direction: side, event: `${label}，${observation.current}`,
+    priority: 0, name, security, direction: side, event: `${label}，${observation.current}`,
     speech: shortSpeech(name, rule.target.symbol, '，' + label),
   } }
 }
@@ -524,10 +525,10 @@ export class AlertEngine {
       const rule = book.anomalies.get(item.symbol)
       const target = book.catalog.watched.get(item.symbol) ?? rule?.target
       if (target?.kind !== 'stock') continue
-      const type = anomalyType(item.label)
       this.seen.add(item.id)
       if (!this.previous || this.previous.items.some(old => old.id === item.id) ||
-          rule?.enabled === false || hidden.includes(type) || rule?.excludedTypes?.includes(type)) continue
+          rule?.enabled === false || !followsAnomaly(item.label, hidden) ||
+          (rule?.excludedTypes && (!followsAnomaly(item.label, rule.excludedTypes) || !availableTypes(hidden, rule.excludedTypes).count))) continue
       const at = Date.parse(`${date}T${item.time}+08:00`)
       if (now - at > anomalyLifetime) continue
       notices.push({ at, notice: anomalyNotice({ ...item, name: target.name }, stocks[item.symbol]?.change_pct) })

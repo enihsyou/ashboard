@@ -192,3 +192,50 @@ test('autoplay rejection pauses the pool and unlocking resumes without replaying
   await requests[1].finish()
   assert.deepEqual(history().map(row => row.status), ['已播报', '浏览器拦截'])
 })
+
+test('anomaly replacement only drops queued alerts at or below incoming priority and never replaces level 0', async t => {
+  const { scheduler, requests, history, audio } = setup(t)
+  scheduler.publish([anomaly(0, '主力买入')])
+  await requests[0].finish()
+  scheduler.publish([
+    anomaly(0, '逼近涨停'),
+    { priority: 0, name: stocks[1].name, security: stocks[1], direction: 'up', event: '股价上穿10元', speech: '浦发银行，突破目标位！' },
+    { priority: 1, name: stocks[2].name, security: stocks[2], direction: 'up', event: '5日新高，10.5', speech: '宁德时代，5日新高！' },
+    { priority: 2, name: stocks[3].name, security: stocks[3], direction: 'up', event: '近5分钟上涨2%', speech: '贵州茅台，快速拉升！' },
+    anomaly(0, '大单托盘'),
+  ])
+  // Lower-priority anomaly (level 4) cannot replace levels 0-2, only level 5.
+  scheduler.publish([anomaly(0, '主力卖出')])
+  assert.equal(requests[1].signal.aborted, false) // 逼近涨停 (2)
+  assert.equal(requests[2].signal.aborted, false) // 价格穿越 (0)
+  assert.equal(requests[3].signal.aborted, false) // 5日新高 (1)
+  assert.equal(requests[4].signal.aborted, false) // 涨跌速 (2)
+  assert.equal(requests[5].signal.aborted, true)  // 大单托盘 (5)
+  assert.equal(requests[6].signal.aborted, false) // 新主力卖出 (4)
+  // Level 1 anomaly replaces levels 1-4 while keeping level 0 intact.
+  scheduler.publish([anomaly(0, '封涨停板')])
+  assert.equal(requests[1].signal.aborted, true)  // 逼近涨停 (2)
+  assert.equal(requests[2].signal.aborted, false) // 价格穿越 (0)
+  assert.equal(requests[3].signal.aborted, true)  // 5日新高 (1)
+  assert.equal(requests[4].signal.aborted, true)  // 涨跌速 (2)
+  assert.equal(requests[6].signal.aborted, true)  // 主力卖出 (4)
+  assert.equal(requests[7].signal.aborted, false) // 封涨停板 (1)
+  await requests[2].finish()
+  await requests[7].finish()
+  await audio.end()
+  await audio.end()
+  await audio.end()
+  assert.deepEqual(
+    history().map(row => [row.event, row.status]),
+    [
+      ['封涨停板', '已播报'],
+      ['主力卖出', '新异动替换'],
+      ['大单托盘', '新异动替换'],
+      ['近5分钟上涨2%', '新异动替换'],
+      ['5日新高，10.5', '新异动替换'],
+      ['股价上穿10元', '已播报'],
+      ['逼近涨停', '新异动替换'],
+      ['主力买入', '已播报'],
+    ],
+  )
+})

@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { alertPriorityLevels } from './anomaly-types'
 import type { Card } from './app'
 import { BreakoutExample } from './BreakoutExample'
 import { marketMeta } from './market-meta'
@@ -114,6 +115,16 @@ export function HelpDialog({
       </div>
       <h3>日内播报预览</h3>
       <BreakoutExample />
+      <h3>播报优先级</h3>
+      <div className="help-priorities">
+        <p>同股异动连发排队时，新异动会替换队列中同级或更低级的待播提醒，0 级永不替换。</p>
+        <ol>
+          {alertPriorityLevels.map(({ priority, name, items }) => <li key={priority}>
+            <strong>{name}</strong>
+            <span>{items.join('、')}</span>
+          </li>)}
+        </ol>
+      </div>
       <h3>常见问题</h3>
       <details><summary>为什么没听到报警？</summary>先查「报警历史」。有记录时查看播报结果，检查语音开关和浏览器播放权限。没有记录时，检查规则是否启用、行情是否达到阈值。</details>
       <details><summary>涨跌速和当日涨跌幅有什么区别？</summary>涨跌速看最近一段交易时间内，现价从低点涨了多少、从高点跌了多少。午休不占用窗口。当日涨跌幅以昨收价为基准。</details>

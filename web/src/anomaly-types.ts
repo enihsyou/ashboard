@@ -12,74 +12,96 @@ export const icons = {
   pulse: 'M2 12h5l3-8 4 16 3-8h5',
 }
 
+export type AlertPriority = 0 | 1 | 2 | 3 | 4 | 5 | 6
+export const fallbackAnomalyPriority: AlertPriority = 6
+
 type Option = [label: string, icon: keyof typeof icons, description: string]
 
-export const anomalyGroups: { name: string; options: Option[] }[] = [
-  { name: '价格走势', options: [
+export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options: Option[] }[] = [
+  { priority: 1, name: '1 级 · 涨跌停状态', options: [
+    ['封涨停板', 'top', '股价封在涨停价'],
+    ['封跌停板', 'bottom', '股价封在跌停价'],
+    ['打开涨停', 'retreat', '股价从涨停价回落'],
+    ['打开跌停', 'rebound', '股价从跌停价回升'],
+    ['封涨大减', 'fall', '涨停价上的买入封单大幅减少'],
+    ['封跌大减', 'rise', '跌停价上的卖出封单大幅减少'],
+  ] },
+  { priority: 2, name: '2 级 · 逼近涨跌停', options: [
+    ['逼近涨停', 'rise', '股价接近涨停价'],
+    ['逼近跌停', 'fall', '股价接近跌停价'],
+  ] },
+  { priority: 3, name: '3 级 · 价格走势与关键时段', options: [
     ['急速拉升', 'rise', '股价在短时间内快速上涨'],
     ['急速下跌', 'fall', '股价在短时间内快速下跌'],
     ['加速拉升', 'rise', '上涨过程中涨速进一步加快'],
     ['加速下跌', 'fall', '下跌过程中跌速进一步加快'],
-    ['低位反弹', 'rebound', '股价从盘中低位回升'],
-    ['高位回落', 'retreat', '股价从盘中高位回落'],
     ['撑杆跳高', 'rise', '股价突然向上突破整理区间'],
     ['平台跳水', 'fall', '股价突然跌破横盘区间'],
+    ['低位反弹', 'rebound', '股价从盘中低位回升'],
+    ['高位回落', 'retreat', '股价从盘中高位回落'],
     ['单笔冲涨', 'buy', '一笔成交明显推高股价'],
     ['单笔冲跌', 'sell', '一笔成交明显压低股价'],
     ['盘中强势', 'rise', '盘中一段时间内走势偏强'],
     ['盘中弱势', 'fall', '盘中一段时间内走势偏弱'],
+    ['竞价拉升', 'rise', '开盘竞价期间撮合价快速上升'],
+    ['竞价打压', 'fall', '开盘竞价期间撮合价快速下降'],
+    ['尾盘拉升', 'rise', '临近收盘时价格快速上升'],
+    ['尾盘打压', 'fall', '临近收盘时价格快速下降'],
   ] },
-  { name: '资金与盘口', options: [
+  { priority: 4, name: '4 级 · 放量与主力成交', options: [
+    ['区间放量涨', 'volume', '区间成交量放大，股价上涨'],
+    ['区间放量跌', 'volume', '区间成交量放大，股价下跌'],
     ['主力买入', 'buy', '出现较大金额的主动买入成交'],
     ['主力卖出', 'sell', '出现较大金额的主动卖出成交'],
+  ] },
+  { priority: 5, name: '5 级 · 盘口与弱量能', options: [
     ['大单托盘', 'top', '买盘出现较大的挂单'],
     ['大单压盘', 'bottom', '卖盘出现较大的挂单'],
     ['大单锁盘', 'swap', '买卖两侧同时出现大额挂单'],
-  ] },
-  { name: '成交量', options: [
-    ['区间放量涨', 'volume', '区间成交量放大，股价上涨'],
-    ['区间放量跌', 'volume', '区间成交量放大，股价下跌'],
     ['区间放量平', 'volume', '区间成交量放大，股价持平'],
     ['区间缩量', 'volume', '区间成交量明显减少'],
-  ] },
-  { name: '涨跌停', options: [
-    ['逼近涨停', 'rise', '股价接近涨停价'],
-    ['逼近跌停', 'fall', '股价接近跌停价'],
-    ['封涨停板', 'top', '股价封在涨停价'],
-    ['封跌停板', 'bottom', '股价封在跌停价'],
-    ['封涨大减', 'fall', '涨停价上的买入封单大幅减少'],
-    ['封跌大减', 'rise', '跌停价上的卖出封单大幅减少'],
-    ['打开涨停', 'retreat', '股价从涨停价回落'],
-    ['打开跌停', 'rebound', '股价从跌停价回升'],
-    ['涨跌停(涨)', 'top', '行情源未细分的涨停相关异动'],
-    ['涨跌停(跌)', 'bottom', '行情源未细分的跌停相关异动'],
-  ] },
-  { name: '竞价与尾盘', options: [
-    ['竞价拉升', 'rise', '开盘竞价期间撮合价快速上升'],
-    ['竞价打压', 'fall', '开盘竞价期间撮合价快速下降'],
-    ['竞价对倒', 'swap', '行情源标记的开盘竞价对倒信号'],
     ['竞价试买', 'buy', '开盘竞价期间出现试探性买单'],
-    ['尾盘拉升', 'rise', '临近收盘时价格快速上升'],
-    ['尾盘打压', 'fall', '临近收盘时价格快速下降'],
+    ['竞价对倒', 'swap', '行情源标记的开盘竞价对倒信号'],
     ['尾盘对倒', 'swap', '行情源标记的尾盘对倒信号'],
-    ['尾盘异动', 'pulse', '行情源未细分的尾盘信号'],
-    ['竞价异动', 'pulse', '行情源未细分的开盘竞价信号'],
-    ['其他异动', 'pulse', '尚未归类的其他信号'],
   ] },
 ]
 
 export const intradayAnomalyPrefix = 'intraday-'
 export const anomalyLabels = anomalyGroups.flatMap(group => group.options.map(([label]) => label))
 
-export function anomalyType(label: string) {
-  return anomalyLabels.includes(label) ? label : '其他异动'
+const anomalyPriorities = new Map<string, AlertPriority>(
+  anomalyGroups.flatMap(({ priority, options }) => options.map(([label]) => [label, priority] as const)),
+)
+
+const anomalyGroupLabels = (priority: 1 | 2 | 3 | 4 | 5) =>
+  anomalyGroups.find(group => group.priority === priority)!.options.map(([label]) => label)
+
+export const alertPriorityLevels: { priority: 0 | 1 | 2 | 3 | 4 | 5; name: string; items: string[] }[] = [
+  { priority: 0, name: '0 级 · 价格、放量与涨跌反转（不替换）', items: [
+    '价格 / 点位穿越', '当日涨跌幅', 'ETF 放量', '涨跌反转（翻红 / 翻绿、净流入转正 / 转负、涨跌家数反超）', '回放与配置提示',
+  ] },
+  { priority: 1, name: '1 级 · 涨跌停状态与多日极值', items: [
+    '5 日 / 10 日 / 20 日新高新低', ...anomalyGroupLabels(1),
+  ] },
+  { priority: 2, name: '2 级 · 逼近涨跌停与变动速度', items: [
+    '涨跌速', '大盘主力净流速', ...anomalyGroupLabels(2),
+  ] },
+  { priority: 3, name: '3 级 · 价格走势与关键时段', items: anomalyGroupLabels(3) },
+  { priority: 4, name: '4 级 · 放量与主力成交', items: anomalyGroupLabels(4) },
+  { priority: 5, name: '5 级 · 盘口、弱量能与日内极值', items: [
+    '日内新高新低（含未稳 / 回落 / 反转）', ...anomalyGroupLabels(5),
+  ] },
+]
+
+export function anomalyPriority(label: string): AlertPriority {
+  return anomalyPriorities.get(label) ?? fallbackAnomalyPriority
 }
 
 export function followsAnomaly(label: string, hidden: readonly string[]) {
-  return !hidden.includes(anomalyType(label))
+  return anomalyPriorities.has(label) ? !hidden.includes(label) : hidden.length < anomalyLabels.length
 }
 
-export function availableTypes(disabled: string[], excluded: string[] = []) {
+export function availableTypes(disabled: readonly string[], excluded: readonly string[] = []) {
   const available = anomalyLabels.filter(label => !disabled.includes(label))
   return { total: available.length, count: available.filter(label => !excluded.includes(label)).length }
 }

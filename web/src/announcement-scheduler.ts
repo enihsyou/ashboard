@@ -1,6 +1,7 @@
 import { recordAlertCount } from './telemetry.ts'
 import { AudioPlayer } from './audio-player.ts'
 import { intradayMergeThreshold, speechLimit } from './alert-constants.ts'
+import { fallbackAnomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import type { Detection, IntradayCandidate } from './alert-engine'
 import type { Notice } from './alert-notice'
 import { playbackLabels, recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
@@ -24,9 +25,14 @@ type Output = {
   failure: (id: number, message: string) => void
 }
 
+function noticePriority(notice: Notice, record: boolean): AlertPriority {
+  if (!record || notice.episode) return 0
+  return notice.priority ?? (notice.anomaly ? fallbackAnomalyPriority : 0)
+}
+
 export class AnnouncementScheduler {
   private waiting: IntradayCandidate[] = []
-  private queued = new Map<number, { anomalyKey?: string; grouped: boolean; retain: boolean }>()
+  private queued = new Map<number, { anomalyKey?: string; grouped: boolean; priority: AlertPriority }>()
   private sequence = 0
   private voice = false
   private speed = 1
@@ -101,11 +107,13 @@ export class AnnouncementScheduler {
     ])
   }
 
-  private replaceBacklog() {
+  private replaceBacklog(incomingPriority: AlertPriority) {
     const current = this.player.current
     if (current === undefined || !this.queued.get(current)?.grouped) return
     for (const [id, item] of this.queued) {
-      if (id !== current && !item.retain) this.player.dismiss(id, 'replaced')
+      if (id !== current && item.priority > 0 && item.priority >= incomingPriority) {
+        this.player.dismiss(id, 'replaced')
+      }
     }
   }
 
@@ -120,7 +128,10 @@ export class AnnouncementScheduler {
       this.output.history(this.history)
     }
     if (!audible) return
-    if (incoming.some(item => item.anomaly)) this.replaceBacklog()
+    const incomingAnomalies = incoming.filter(item => item.anomaly && !item.quiet)
+    if (incomingAnomalies.length) {
+      this.replaceBacklog(Math.min(...incomingAnomalies.map(item => noticePriority(item, record))) as AlertPriority)
+    }
     for (const notice of incoming) {
       if (notice.quiet) continue
       const { id, speech } = notice
@@ -128,7 +139,7 @@ export class AnnouncementScheduler {
       const anomalyKey = notice.anomaly ? key : undefined
       const related = anomalyKey && [...this.queued.values()].find(item => item.anomalyKey === anomalyKey)
       if (related) related.grouped = true
-      this.queued.set(id, { anomalyKey, grouped: !!related, retain: !record || !!notice.episode })
+      this.queued.set(id, { anomalyKey, grouped: !!related, priority: noticePriority(notice, record) })
       void this.player.play(id, speech, this.speed, notice.anomaly ? undefined : key, {
         onStatus: status => {
           if (!record) return

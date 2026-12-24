@@ -198,3 +198,34 @@ button.help-entry strong::after {
 .trace-mark[data-side='1'] b { bottom: -24px; }
 .trace-cursor { outline: 2px solid var(--ink); background: var(--surface-alt); }
 .trace-caption { justify-content: center; min-height: 22px; font-feature-settings: 'ss01'; }
+
+.help-priorities {
+  padding: var(--space-control) var(--space-lg);
+  border-radius: var(--radius-card);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: max(13px, .95em);
+  line-height: var(--line-relaxed);
+}
+
+.help-priorities p { margin: 0 0 var(--space-md); }
+
+.help-priorities ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.help-priorities li {
+  padding: var(--space-md) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.help-priorities li:last-child { padding-bottom: 0; }
+
+.help-priorities strong {
+  display: block;
+  margin-bottom: var(--space-hair);
+  color: var(--ink);
+  font-weight: 600;
+}

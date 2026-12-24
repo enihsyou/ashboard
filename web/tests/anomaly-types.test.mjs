@@ -1,20 +1,35 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { anomalyGroups, anomalyLabels, followsAnomaly, icons } from '../src/anomaly-types.ts'
+import {
+  alertPriorityLevels, anomalyGroups, anomalyLabels, anomalyPriority,
+  fallbackAnomalyPriority, followsAnomaly, icons,
+} from '../src/anomaly-types.ts'
 
-test('each anomaly option has a unique label, an icon and a description', () => {
+test('each anomaly option has a unique label, an icon, a description and an ordered priority tier', () => {
   assert.equal(new Set(anomalyLabels).size, anomalyLabels.length)
-  for (const { options } of anomalyGroups) {
+  assert.deepEqual(anomalyGroups.map(group => group.priority), [1, 2, 3, 4, 5])
+  assert.deepEqual(alertPriorityLevels.map(level => level.priority), [0, 1, 2, 3, 4, 5])
+  for (const { priority, options } of anomalyGroups) {
     for (const [label, icon, description] of options) {
       assert.ok(icons[icon] && description)
+      assert.equal(anomalyPriority(label), priority)
       assert.ok(followsAnomaly(label, []))
       assert.ok(!followsAnomaly(label, [label]))
     }
   }
+  assert.equal(anomalyPriority('封涨停板'), 1)
+  assert.equal(anomalyPriority('逼近涨停'), 2)
+  assert.equal(anomalyPriority('盘中强势'), 3)
+  assert.equal(anomalyPriority('主力买入'), 4)
+  assert.equal(anomalyPriority('大单托盘'), 5)
 })
 
-test('unclassified events follow the other option', () => {
-  assert.ok(followsAnomaly('异动类型0xff', ['主力卖出']))
-  assert.ok(!followsAnomaly('异动类型0xff', ['其他异动']))
-  assert.ok(!followsAnomaly('异动类型0xff', anomalyLabels))
+test('unclassified events are omitted from visible options, take lowest priority and fall back unless all types are muted', () => {
+  for (const label of ['涨跌停(涨)', '涨跌停(跌)', '竞价异动', '尾盘异动', '其他异动', '异动类型0xff']) {
+    assert.ok(!anomalyLabels.includes(label))
+    assert.equal(anomalyPriority(label), fallbackAnomalyPriority)
+    assert.ok(followsAnomaly(label, []))
+    assert.ok(followsAnomaly(label, ['主力卖出']))
+    assert.ok(!followsAnomaly(label, anomalyLabels))
+  }
 })
