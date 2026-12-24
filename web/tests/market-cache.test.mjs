@@ -27,22 +27,22 @@ const friday = {
 }
 const point = { time: '09:31', total: 50, minute: 50, minute_change: null }
 
-test('clearing market data removes dated histories but leaves preferences and statistics intact', () => {
+test('clearing market data removes dated histories but leaves preferences, legacy configs and statistics intact', () => {
   const tradeDate = friday.trade_date
-  localStorage.setItem('ashboard:watchlist', '[]')
-  localStorage.setItem('ashboard:theme', 'dark')
+  localStorage.setItem('ashboard:config:v5', '{"version":5,"theme":"dark"}')
+  localStorage.setItem('ashboard:config:v4', '{"version":4,"theme":"light"}')
   saveSnapshot(friday)
   saveTurnover(tradeDate, [point])
   const historyKeys = ['ashboard:alert-history:2026-12-11', 'ashboard:intraday-anomalies:2026-12-14']
   for (const key of historyKeys) localStorage.setItem(key, '{}')
-  localStorage.setItem('ashboard:diagnostics', '{}')
+  localStorage.setItem('ashboard:diagnostics:v2', '{}')
   clearMarketCache()
   assert.equal(readSnapshot(), undefined)
   assert.equal(readTurnover(tradeDate), undefined)
-  assert.equal(localStorage.getItem('ashboard:watchlist'), '[]')
-  assert.equal(localStorage.getItem('ashboard:theme'), 'dark')
+  assert.equal(localStorage.getItem('ashboard:config:v5'), '{"version":5,"theme":"dark"}')
+  assert.equal(localStorage.getItem('ashboard:config:v4'), '{"version":4,"theme":"light"}')
   for (const key of historyKeys) assert.equal(localStorage.getItem(key), null)
-  assert.ok(localStorage.getItem('ashboard:diagnostics'))
+  assert.ok(localStorage.getItem('ashboard:diagnostics:v2'))
 })
 
 test('date buckets prune by trading date, including late backfills, without touching unrelated keys', () => {
@@ -105,7 +105,7 @@ test('snapshot and turnover keep one trading date each and expire after eight ca
   assert.equal(readTurnover('2026-12-14'), undefined)
   assert.equal(localStorage.getItem('ashboard:snapshot:2026-12-14'), null)
   assert.equal(localStorage.getItem('ashboard:previousTurnover:2026-12-14'), null)
-  assert.ok(localStorage.getItem('ashboard:diagnostics'))
+  assert.ok(localStorage.getItem('ashboard:diagnostics:v2'))
 })
 
 test('malformed cache buckets cannot seed the dashboard', t => {

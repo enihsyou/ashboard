@@ -1,3 +1,4 @@
+import { isBatchRecipe, type BatchRecipe } from './alert-batch.ts'
 import { isAnomalyList, validRules, type Rule } from './alert-book.ts'
 import { speechSpeed } from './alert-constants.ts'
 import { isSecurity } from './target-catalog.ts'
@@ -6,7 +7,7 @@ import { copy } from './copy.ts'
 import type { Layout, Theme } from './panels/market-header'
 import { isObject } from './storage.ts'
 
-const configVersion = 5
+export const configVersion = 5
 
 export type Config = {
   theme: Theme
@@ -14,6 +15,7 @@ export type Config = {
   watchlist: SecurityRef[]
   hiddenAnomalies: string[]
   rules: Rule[]
+  watchTemplate: BatchRecipe
   speech: { voice: boolean; speed: number }
   stockIndicators: { ma: boolean; bbi: boolean }
 }
@@ -21,7 +23,7 @@ export type Config = {
 export type Module = keyof Config
 export const configLabels = {
   theme: '主题', layout: '布局', watchlist: '自选关注', hiddenAnomalies: '异动类型', rules: '报警规则',
-  speech: '语音播报', stockIndicators: '个股指标',
+  watchTemplate: '自选模板', speech: '语音播报', stockIndicators: '个股指标',
 } satisfies Record<Module, string>
 export const configModules = Object.keys(configLabels) as Module[]
 
@@ -32,10 +34,28 @@ export const validModule: { [K in Module]: (value: unknown) => value is Config[K
     new Set(value.map(item => item.symbol)).size === value.length,
   hiddenAnomalies: isAnomalyList,
   rules: validRules,
+  watchTemplate: isBatchRecipe,
   speech: (value): value is Config['speech'] => isObject(value) && Object.keys(value).length === 2 && typeof value.voice === 'boolean' &&
     typeof value.speed === 'number' && value.speed >= speechSpeed.min && value.speed <= speechSpeed.max,
   stockIndicators: (value): value is Config['stockIndicators'] => isObject(value) && Object.keys(value).length === 2 &&
     typeof value.ma === 'boolean' && typeof value.bbi === 'boolean',
+}
+
+export function isModuleValid<K extends Module>(key: K, value: unknown): value is Config[K] {
+  try {
+    return validModule[key](value)
+  } catch {
+    return false
+  }
+}
+
+export class ConfigVersionError extends Error {
+  readonly version: number
+  constructor(version: number) {
+    super(`配置版本 v${version} 不支持，当前版本为 v${configVersion}`)
+    this.name = 'ConfigVersionError'
+    this.version = version
+  }
 }
 
 function validateConfig(input: unknown): asserts input is Partial<Config> {
@@ -61,7 +81,7 @@ export function parseConfig(text: string): Partial<Config> {
   }
   if (!isObject(data) || typeof data.version !== 'number') throw new Error('配置格式有误')
   const { version, ...config } = data
-  if (version !== configVersion) throw new Error('配置版本不支持，请用当前版本重新导出')
+  if (version !== configVersion) throw new ConfigVersionError(version)
   validateConfig(config)
   return config
 }
@@ -69,4 +89,44 @@ export function parseConfig(text: string): Partial<Config> {
 export function receivedConfig(text: string, allowed: Module[]): Partial<Config> {
   const config = parseConfig(text)
   return Object.fromEntries(Object.entries(config).filter(([key]) => allowed.includes(key as Module)))
+}
+
+const schemaSourceFiles = [
+  'web/src/config-transfer.ts',
+  'web/src/alert-book.ts',
+  'web/src/target-catalog.ts',
+  'web/src/alert-batch.ts',
+] as const
+
+export function buildMigrationPrompt({
+  raw,
+  sourceVersion,
+  failedModules = [],
+  repositoryUrl,
+  ref,
+}: {
+  raw: string
+  sourceVersion?: number
+  failedModules?: readonly Module[]
+  repositoryUrl: string
+  ref: string
+}): string {
+  const repo = repositoryUrl.replace(/\/+$/, '')
+  const links = schemaSourceFiles.map(file => `- ${repo}/blob/${ref}/${file}`).join('\n')
+  const from = sourceVersion !== undefined ? `v${sourceVersion} ` : ''
+  const lines = [
+    `请将下面这份旧版 ashboard ${from}配置转换为当前 v${configVersion} 可直接导入的 JSON 配置，只输出合法 JSON。`,
+    ...(failedModules.length
+      ? [`未能自动沿用的模块：${failedModules.map(key => `${configLabels[key]}（${key}）`).join('、')}。`]
+      : []),
+    '当前版本的完整配置结构与校验规则见源码：',
+    links,
+    `如需对照旧版字段含义，可在仓库历史标签查看：${repo}/tags`,
+    '',
+    '旧版配置原文：',
+    '```json',
+    raw.trim(),
+    '```',
+  ]
+  return lines.join('\n')
 }

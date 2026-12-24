@@ -35,8 +35,8 @@
 
 .config-text:focus { outline: 2px solid var(--accent); }
 .config-actions { flex-wrap: wrap; }
-.config-actions small { margin: 0 auto 0 0; }
-.config-actions small[data-error='true'] { color: var(--up); }
+.config-actions > small { margin: 0 auto 0 0; }
+.config-actions > small[data-error='true'] { color: var(--up); }
 
 .config-receive { padding: 32px 0; text-align: center; }
 .config-receive strong {
@@ -69,10 +69,20 @@
   .alert-dialog header:has(.config-modes) { flex-wrap: wrap; }
   .config-modes { order: 1; flex-basis: 100%; }
   .config-modes button { flex: 1; padding: var(--space-md) 0; }
-  .config-actions small { flex-basis: 100%; }
+  .config-actions > small { flex-basis: 100%; }
 }
 
-.config-permissions { margin: 0 0 var(--space-control); }
+.config-permissions, .config-legacy-note { margin: 0 0 var(--space-control); }
+.config-modes button[data-attention='true']::after {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-inline-start: var(--space-xs);
+  border-radius: 50%;
+  background: var(--up);
+  vertical-align: middle;
+}
 .config-targets {
   display: flex;
   flex-wrap: wrap;

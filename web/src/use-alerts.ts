@@ -7,7 +7,8 @@ import { AnnouncementScheduler } from './announcement-scheduler'
 import type { SecurityRef, Anomaly } from './contract'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
-import { preferences } from './preferences'
+import type { Config } from './config-transfer'
+import { readConfig, updateConfig } from './preferences'
 import { formatMarketTime } from './presentation'
 import { subscriptionPlan } from './subscription-plan'
 import { useMarketAlerts } from './use-market-alerts'
@@ -17,7 +18,10 @@ export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: SecurityRef[], hidden: string[],
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
-  const [settings, setSettings] = useState(() => ({ ...preferences.speech.read(), rules: preferences.rules.read() }))
+  const [settings, setSettings] = useState(() => {
+    const { speech, rules } = readConfig()
+    return { ...speech, rules }
+  })
   const { rules, speed, voice } = settings
   const plan = useMemo(() => subscriptionPlan(new AlertBook(rules, watchlist)), [rules, watchlist])
   const [toasts, setToasts] = useState<Toast[]>([])
@@ -29,9 +33,7 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     failure: (id, error) => setToasts(items => items.map(item => item.id === id ? { ...item, error } : item)),
   }))
   useEffect(() => () => scheduler.dispose(), [scheduler])
-  useEffect(() => { preferences.rules.write(rules) }, [rules])
   useEffect(() => {
-    preferences.speech.write({ voice, speed })
     scheduler.configure(voice, speed)
   }, [scheduler, voice, speed])
   useEffect(() => {
@@ -71,8 +73,16 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
       scheduler.dismiss(id)
       expire(id)
     },
-    configure(change: Partial<typeof settings>) {
+    configure(change: Partial<typeof settings>, { persist = true } = {}) {
       if (change.voice) scheduler.unlock()
+      if (persist) {
+        const patch: Partial<Config> = {}
+        if ('rules' in change && change.rules) patch.rules = change.rules
+        if ('voice' in change || 'speed' in change) {
+          patch.speech = { voice: change.voice ?? voice, speed: change.speed ?? speed }
+        }
+        if (Object.keys(patch).length) updateConfig(patch)
+      }
       setSettings(previous => ({ ...previous, ...change }))
     },
   }

@@ -3,7 +3,7 @@ import test from 'node:test'
 import { readTurnover, saveTurnover, clearMarketCache } from '../src/market-cache.ts'
 import { diagnosticReport, resetTelemetry } from '../src/telemetry.ts'
 
-const key = 'ashboard:diagnostics'
+const key = 'ashboard:diagnostics:v2'
 const update = 'GET /api/events · update'
 
 function mockStorage(t) {

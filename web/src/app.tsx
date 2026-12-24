@@ -31,7 +31,7 @@ import { RankingsPanel } from './panels/rankings-panel'
 import { MainIndexPanel } from './panels/main-index-panel'
 import { TurnoverPanel } from './panels/turnover-panel'
 import { speechLimit } from './alert-constants'
-import { preferences } from './preferences'
+import { readConfig, updateConfig } from './preferences'
 import { observePageActivity, pageActivity } from './page-activity'
 
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
@@ -80,10 +80,13 @@ function unavailableCards({ capabilities, source, snapshot, intradayItems }: Das
   return cards
 }
 
-function usePreference<T>(preference: { read: () => T; write: (value: T) => void }) {
-  const [value, setValue] = useState(preference.read)
-  useEffect(() => { preference.write(value) }, [preference, value])
-  return [value, setValue] as const
+function useConfigState<K extends Module>(initial: Config, key: K) {
+  const [value, setValue] = useState<Config[K]>(initial[key])
+  function update(next: Config[K]) {
+    setValue(next)
+    updateConfig({ [key]: next } as Pick<Config, K>)
+  }
+  return [value, update, setValue] as const
 }
 
 // Hidden Activity cleans up subscriptions but still renders new props. Freeze the cards too.
@@ -99,13 +102,14 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
 }) {
+  const [initialConfig] = useState(readConfig)
   const [indexes, setIndexes] = useState(mainlandIndexes)
   const mainIndex = indexes[0]!
-  const [theme, setTheme] = useState(preferences.theme.read)
-  const [layout, setLayout] = usePreference(preferences.layout)
-  const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
-  const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
-  const [watchTemplate, setWatchTemplate] = usePreference(preferences.watchTemplate)
+  const [theme, setTheme, setThemeState] = useConfigState(initialConfig, 'theme')
+  const [layout, setLayout, setLayoutState] = useConfigState(initialConfig, 'layout')
+  const [hidden, setHidden, setHiddenState] = useConfigState(initialConfig, 'hiddenAnomalies')
+  const [watchlist, setWatchlist, setWatchlistState] = useConfigState(initialConfig, 'watchlist')
+  const [watchTemplate, setWatchTemplate, setWatchTemplateState] = useConfigState(initialConfig, 'watchTemplate')
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity(setActivity), [])
   const view = useDashboardView(review, watchlist, hidden, suspended)
@@ -117,7 +121,6 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
-    preferences.theme.write(theme)
   }, [theme])
 
   function updateWatchlist(next: SecurityRef[]) {
@@ -136,13 +139,14 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   }
 
   function importConfig(input: Partial<Config>) {
-    const { theme, layout, watchlist: nextWatchlist, hiddenAnomalies, rules, speech, stockIndicators } = input
-    if (theme) setTheme(theme)
-    if (layout) setLayout(layout)
-    if (nextWatchlist) setWatchlist(nextWatchlist)
-    if (hiddenAnomalies) setHidden(hiddenAnomalies)
-    if (rules || speech) alerts.configure({ ...speech, ...(rules && { rules }) })
-    if (stockIndicators) preferences.stockIndicators.write(stockIndicators)
+    updateConfig(input)
+    const { theme, layout, watchlist: nextWatchlist, hiddenAnomalies, rules, watchTemplate: nextTemplate, speech } = input
+    if (theme) setThemeState(theme)
+    if (layout) setLayoutState(layout)
+    if (nextWatchlist) setWatchlistState(nextWatchlist)
+    if (hiddenAnomalies) setHiddenState(hiddenAnomalies)
+    if (nextTemplate) setWatchTemplateState(nextTemplate)
+    if (rules || speech) alerts.configure({ ...speech, ...(rules && { rules }) }, { persist: false })
     setTransferring(false)
   }
 
@@ -271,8 +275,9 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           </DisplayOnly>
         </StockCharts>
         {transferring && <ConfigDialog screen={screen} onReceive={receiveConfig} current={{
-          theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
-          stockIndicators: preferences.stockIndicators.read(),
+          theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, watchTemplate,
+          speech: { voice: alerts.voice, speed: alerts.speed },
+          stockIndicators: readConfig().stockIndicators,
         }} onClose={() => setTransferring(false)} onImport={importConfig} />}
         {screen.pairing && <div className="screen-pairing" role="status">
           {screen.name} · 配对码<strong>{screen.pairing}</strong>

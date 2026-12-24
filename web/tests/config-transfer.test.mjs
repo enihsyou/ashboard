@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { configModules, parseConfig, receivedConfig, serializeConfig } from '../src/config-transfer.ts'
+import {
+  buildMigrationPrompt, configModules, ConfigVersionError, configVersion, parseConfig, receivedConfig, serializeConfig,
+} from '../src/config-transfer.ts'
 import { AlertBook } from '../src/alert-book.ts'
 import { indexTargets, marketTargets } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
@@ -22,9 +24,10 @@ const config = {
     { ...base, id: 'flow', target: marketTargets[0], kind: 'flow', threshold: 2 },
     base, rise, high, flip, anomaly, volume,
   ],
+  watchTemplate: { newHigh: [1, 5], gain: 4, anomaly: false },
   speech: { voice: false, speed: 1.25 }, stockIndicators: { ma: true, bbi: false },
 }
-const document = settings => JSON.stringify({ version: 5, ...settings })
+const document = settings => JSON.stringify({ version: configVersion, ...settings })
 
 test('file and remote imports keep complete rules and security references synchronously without network access', t => {
   const fetch = t.mock.method(globalThis, 'fetch', () => assert.fail('unexpected catalog request'))
@@ -47,13 +50,15 @@ test('receiving just the watchlist preserves stock ownership after the last watc
   assert.deepEqual(plan.book.active, [rise, high])
 })
 
-test('all seven modules are selectable by default and only permitted modules are replaced', () => {
+test('all eight modules are selectable by default and only permitted modules are replaced', () => {
   const text = serializeConfig(config)
   assert.deepEqual(configModules, Object.keys(config))
-  assert.deepEqual(receivedConfig(text, ['theme', 'stockIndicators']), { theme: 'system', stockIndicators: config.stockIndicators })
+  assert.deepEqual(receivedConfig(text, ['theme', 'watchTemplate', 'stockIndicators']), {
+    theme: 'system', watchTemplate: config.watchTemplate, stockIndicators: config.stockIndicators,
+  })
   assert.deepEqual(receivedConfig(text, []), {})
-  assert.deepEqual(parseConfig(document({ hiddenAnomalies: [], watchlist: [], rules: [] })),
-    { hiddenAnomalies: [], watchlist: [], rules: [] })
+  assert.deepEqual(parseConfig(document({ hiddenAnomalies: [], watchlist: [], rules: [], watchTemplate: {} })),
+    { hiddenAnomalies: [], watchlist: [], rules: [], watchTemplate: {} })
   assert.throws(() => receivedConfig(document({ theme: 'dark', rules: false }), ['theme']), /报警规则/)
   assert.throws(() => receivedConfig(document({ speech: { ...config.speech, rules: [] } }), ['speech']), /语音播报/)
 })
@@ -63,7 +68,7 @@ test('old, unsupported, malformed and empty documents are rejected before applyi
     assert.throws(() => parseConfig(text), /JSON|配置/)
   }
   const text = document({ version: 2, theme: 'dark', watchlist: [stock.symbol] })
-  assert.throws(() => parseConfig(text), /配置版本/)
+  assert.throws(() => parseConfig(text), error => error instanceof ConfigVersionError && error.version === 2)
   assert.throws(() => receivedConfig(text, ['theme']), /配置版本/)
 })
 
@@ -81,7 +86,7 @@ test('watchlist entries require a matching type and symbol, a name and unique co
 
 test('invalid settings, hidden labels and anomaly filters reject the entire config', () => {
   for (const invalid of [
-    { theme: 'constructor' }, { layout: 'wide' }, { speech: { voice: 1, speed: 1 } },
+    { theme: 'constructor' }, { layout: 'wide' }, { watchTemplate: { gain: -3 } }, { speech: { voice: 1, speed: 1 } },
     { speech: { voice: true, speed: 3 } }, { speech: { voice: false, speed: .74 } },
     { stockIndicators: { ma: 'false', bbi: true } },
   ]) assert.throws(() => parseConfig(document({ theme: 'dark', ...invalid })), /无效/)
@@ -128,4 +133,20 @@ test('single-target kinds and IDs must be unique while multiple independent thre
   assert.throws(() => serializeConfig({ rules: [base, { ...base, id: 'other', minutes: 7 }] }), /报警规则重复/)
   const rules = [base, { ...base, id: 'other', threshold: 4100, enabled: false }]
   assert.deepEqual(parseConfig(serializeConfig({ rules })), { rules })
+})
+
+test('migration prompt embeds source links for the current ref, failed modules and raw legacy JSON', () => {
+  const prompt = buildMigrationPrompt({
+    raw: '{"version":4,"rules":[]}',
+    sourceVersion: 4,
+    failedModules: ['rules'],
+    repositoryUrl: 'https://github.com/enihsyou/ashboard/',
+    ref: 'abc1234',
+  })
+  assert.match(prompt, /旧版 ashboard v4 配置转换为当前 v5/)
+  assert.match(prompt, /未能自动沿用的模块：报警规则（rules）/)
+  assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/blob\/abc1234\/web\/src\/config-transfer\.ts/)
+  assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/blob\/abc1234\/web\/src\/alert-book\.ts/)
+  assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/tags/)
+  assert.match(prompt, /\{"version":4,"rules":\[\]\}/)
 })
