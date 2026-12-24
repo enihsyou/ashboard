@@ -4,7 +4,6 @@ import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
 import type { MarketView, PlottedQuote as Quote } from '../market-sync'
 import { overseasIndexes } from '../index-catalog'
-import { copy } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { formatMarketTime } from '../presentation'
 import { DelayClock } from './delay-clock'
@@ -28,14 +27,14 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
   } : undefined
   const asOf = quote?.feed.as_of
   const timestamp = asOf ? `${beijingDate.format(new Date(asOf))} ${formatMarketTime(asOf)} 北京时间` : ''
-  const headingDetails = [name, timestamp, quote?.feed.state === 'delayed' ? copy.status.delayed : ''].filter(Boolean)
+  const headingDetails = [name, timestamp].filter(Boolean)
 
   return (
     <div className="carousel-slide">
       <div className="index-quote-column">
         <h2 title={headingDetails.join(' · ')}>
           <span>{name}</span>
-          {asOf && timeAxis && <DelayClock asOf={asOf} sessions={timeAxis.sessions} />}
+          <DelayClock asOf={asOf ?? undefined} sessionKey={market.session_key} />
         </h2>
         <IndexQuote quote={quote} fitRows />
       </div>
