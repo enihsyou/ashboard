@@ -62,11 +62,14 @@ select:focus-visible,
     content: '';
     flex: none;
     margin-left: auto;
-    width: 6px;
-    height: 6px;
+    box-sizing: border-box;
+    width: 7px;
+    height: 7px;
+    padding: 0;
     border: solid var(--muted);
     border-width: 0 1.5px 1.5px 0;
     transform: translateY(-2px) rotate(45deg);
+    transition: transform var(--motion-toggle) ease-out;
   }
   select:open::picker-icon { transform: translateY(2px) rotate(225deg); }
   select::picker(select) {
