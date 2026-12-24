@@ -555,9 +555,9 @@ test('a completed bar inside the interval can report a high missed by live quote
   assert.equal(evaluate(120, 100, history)[0].speech, '平安银行，日内新高！')
   assert.equal(evaluate(240, 100.1, [...history, { time: '10:03', price: 100.2, high: 101.2 }])[0].speech,
     '平安银行，新高未稳！')
-  assert.deepEqual(anomalies.map(({ time, label, value }) => [time, label, value]), [
-    ['10:02:00', '当日新高', '100'],
-    ['10:03:00', '当日新高', '101.2'],
+  assert.deepEqual(anomalies.map(({ time, label, direction, value }) => [time, label, direction, value]), [
+    ['10:02:00', '日内新高', 'up', '100'],
+    ['10:04:00', '新高未稳', 'down', '100.1'],
   ])
 })
 
@@ -586,9 +586,9 @@ test('stock intraday anomalies share cooldown and minimum step without per-tick 
   assert.equal(evaluate(180, 96.8)[0].quiet, '幅度过小')
   assert.equal(evaluate(190, 96.5)[0].speech, '平安银行，日内新低！')
   assert.deepEqual(anomalies.map(({ symbol, time, label, direction, value }) => [symbol, time, label, direction, value]), [
-    [stock.symbol, '10:00:40', '当日新高', 'up', '103'],
-    [stock.symbol, '10:00:00', '当日新低', 'down', '96.9'],
-    [stock.symbol, '10:03:10', '当日新低', 'down', '96.5'],
+    [stock.symbol, '10:00:40', '5日新高', 'up', '103'],
+    [stock.symbol, '10:01:00', '日内新低', 'down', '96.9'],
+    [stock.symbol, '10:03:10', '日内新低', 'down', '96.5'],
   ])
 })
 
@@ -759,9 +759,9 @@ test('intraday extremes stay quiet for ten minutes after the open while the list
   assert.deepEqual(evaluate('09:39', 102).map(n => [n.speech, !!n.quiet]), [['平安银行，日内新高！', true]])
   assert.deepEqual(evaluate('09:41', 103).map(n => [n.speech, !!n.quiet]), [['平安银行，日内新高！', false]])
   assert.deepEqual(anomalies.map(({ time, label, value }) => [time, label, value]), [
-    ['09:33:00', '当日新高', '101'],
-    ['09:39:00', '当日新高', '102'],
-    ['09:41:00', '当日新高', '103'],
+    ['09:33:00', '日内新高', '101'],
+    ['09:39:00', '日内新高', '102'],
+    ['09:41:00', '日内新高', '103'],
   ])
 })
 
@@ -926,7 +926,7 @@ test('detection emits unsettled candidates and uses an explicit clock independen
   const first = detect(120, 101)
   assert.equal(first.immediate.length, 0)
   assert.equal(first.candidates[0].label, '日内新高')
-  assert.equal(first.anomalies[0].label, '当日新高')
+  assert.equal(first.anomalies[0].label, '日内新高')
   const revised = detect(122, 100.4).candidates[0]
   assert.equal(revised.notice.event, '新高未稳，101，现价 100.4')
   assert.equal(revised.dueAt, first.candidates[0].dueAt)
@@ -1057,11 +1057,55 @@ test('flip timing restarts at flat or on return, and a full step bypasses the wa
 test('ETF flips use a 0.2% step even with only percentage changes', () => {
   const engine = createEngine()
   const etf = { ...rule, kind: 'flip', target: fundTarget }
+  const anomalies = []
   const evaluate = (seconds, pct) => engine.evaluate([etf], [], snapshot(seconds), [
     { symbol: etf.target.symbol, price: 5, change_pct: pct, points: [], feed: { state: 'live', as_of: iso(seconds) } },
-  ]).map(n => n.direction)
+  ], undefined, [], undefined, anomalies).map(n => n.direction)
   assert.deepEqual(evaluate(0, -0.01), [])
   assert.deepEqual(evaluate(1, 0.01), ['up'])
   assert.deepEqual(evaluate(2, -0.19), [])
   assert.deepEqual(evaluate(3, -0.2), ['down'])
+  assert.deepEqual(anomalies, [])
+})
+
+test('stock alerts across flips, multi-day breakouts and thresholds emit stock anomalies while non-stocks stay out', () => {
+  const engine = createEngine()
+  const rules = [
+    { ...rule, id: 'flip', kind: 'flip', threshold: 0 },
+    { ...rule, id: 'multi', kind: 'newHigh', threshold: 0, periods: [5, 10] },
+    { ...rule, id: 'above', kind: 'above', threshold: 10.5 },
+    { ...rule, id: 'below', kind: 'below', threshold: 9.8 },
+    { ...rule, id: 'gain', kind: 'gain', threshold: 4 },
+    { ...rule, id: 'loss', kind: 'loss', threshold: 2 },
+    { ...rule, id: 'rise', kind: 'rise', threshold: 3, minutes: 1 },
+    { ...rule, id: 'fall', kind: 'fall', threshold: 3, minutes: 1 },
+    { ...rule, id: 'idx-flip', kind: 'flip', target: targets.get('sh000001'), threshold: 0 },
+    { ...rule, id: 'etf-above', kind: 'above', target: fundTarget, threshold: 4.5 },
+  ]
+  const anomalies = []
+  const history = new Map([[stock.symbol, [{ time: '10:00', price: 9.9 }]]])
+  const daily = new Map([[stock.symbol, { 5: { high: 10.4, low: 9.5 }, 10: { high: 10.8, low: 9.4 } }]])
+  const run = (at, price, indexPrice, etfPrice) => engine.evaluate(rules, [stock], {
+    ...snapshot(at),
+    quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: indexPrice, previous_close: 3000, points: [], feed: { state: 'live' } } },
+  }, [
+    { ...stock, price, previous_close: 10, change_pct: (price - 10) * 10, feed: { state: 'live', as_of: iso(at) } },
+    { ...fundTarget, price: etfPrice, previous_close: 4.4, change_pct: 2, feed: { state: 'live', as_of: iso(at) } },
+  ], history, [], daily, anomalies)
+
+  assert.deepEqual(run(0, 9.9, 2999, 4.4), [])
+  assert.deepEqual(anomalies, [])
+  run(10, 10.6, 3005, 4.6)
+  run(20, 9.7, 2990, 4.3)
+  assert.deepEqual(anomalies.map(({ symbol, time, label, direction }) => [symbol, time, label, direction]), [
+    [stock.symbol, '10:00:10', '由跌转涨', 'up'],
+    [stock.symbol, '10:00:10', '5日新高', 'up'],
+    [stock.symbol, '10:00:10', '突破目标位', 'up'],
+    [stock.symbol, '10:00:10', '涨幅达标', 'up'],
+    [stock.symbol, '10:00:10', '快速拉升', 'up'],
+    [stock.symbol, '10:00:20', '由涨转跌', 'down'],
+    [stock.symbol, '10:00:20', '跌破目标位', 'down'],
+    [stock.symbol, '10:00:20', '跌幅达标', 'down'],
+    [stock.symbol, '10:00:20', '快速下跌', 'down'],
+  ])
 })
