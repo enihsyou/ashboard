@@ -1,9 +1,9 @@
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AlertEngine } from './alert-engine'
 import { AlertSources } from './alert-sources'
 import type { AnnouncementScheduler } from './announcement-scheduler'
 import type { Anomaly } from './contract'
-import { compactIntradayAnomalies, intradayHistory, readIntradayAnomalies } from './intraday-history'
+import { compactIntradayAnomalies, recordIntradayAnomalies } from './intraday-history'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import { useEtfs } from './use-etfs'
@@ -21,7 +21,6 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   const etfs = useEtfs(snapshot, connected ? 'live' : 'offline', plan, analysis => {
     if (session.current && tradeDate) scheduler.publish(session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow()))
   })
-  const saved = useMemo(() => tradeDate ? readIntradayAnomalies(tradeDate) : undefined, [tradeDate])
   const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
   const evaluate = useEffectEvent((alerts?: Anomaly[]) => {
     if (!session.current || !snapshot) return
@@ -33,10 +32,11 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     scheduler.accept(result)
     const items = result.anomalies
     if (day && items.length) {
+      recordIntradayAnomalies(day, items)
       setIntraday(previous => {
-        const existing = previous?.date === day ? previous.items : saved ?? []
+        const existing = previous?.date === day ? previous.items : []
         const recent = compactIntradayAnomalies([...existing, ...items])
-        if (recent.length === existing.length &&
+        if (previous?.date === day && recent.length === existing.length &&
             recent.every((item, index) => item.id === existing[index]!.id)) return previous
         return { date: day, items: recent }
       })
@@ -46,9 +46,6 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     alertListenerRef.current = items => evaluate(items)
     return () => { alertListenerRef.current = undefined }
   }, [alertListenerRef])
-  useEffect(() => {
-    if (intraday) intradayHistory.write(intraday.date, intraday.items)
-  }, [intraday])
   useEffect(() => {
     if (day) return session.current?.sources.observe(day, plan, () => evaluate())
   }, [day, plan])
@@ -61,5 +58,5 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     if (session.current) evaluate()
     else scheduler.clear()
   }, [connected, tradeDate, plan, scheduler, snapshot?.phase, indexes, funding, breadth, snapshot?.anomalies])
-  return { etfs, intradayAnomalies: intraday?.date === tradeDate ? intraday?.items : saved }
+  return { etfs, intradayAnomalies: intraday && intraday.date === tradeDate ? intraday.items : undefined }
 }
