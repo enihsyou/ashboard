@@ -75,15 +75,6 @@
   justify-content: space-between;
   margin-block: var(--space-md);
 }
-.developer-clear .confirm-bubble {
-  inset: auto 0 calc(100% + 9px) auto;
-}
-.developer-clear .confirm-bubble::before {
-  top: auto;
-  bottom: -6px;
-  right: 40px;
-  transform: translateX(50%) rotate(225deg);
-}
 .developer-metrics table {
   width: 100%;
   margin: var(--space-hair) 0 var(--space-xs);

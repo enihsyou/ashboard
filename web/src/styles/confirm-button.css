@@ -1,15 +1,15 @@
 .confirm-button {
   position: relative;
-  --arrow: 14px;
 }
 
 .confirm-bubble {
-  position: absolute;
-  z-index: 5;
-  top: calc(100% + 9px);
-  right: 0;
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  z-index: 50;
+  overflow: visible;
   width: max-content;
-  max-width: min(240px, 100vw - 80px);
+  max-width: min(240px, 100vw - 16px);
   padding: 13px 14px var(--space-lg);
   border: 1px solid var(--rule);
   border-radius: var(--radius-panel);
@@ -27,13 +27,19 @@
   content: '';
   position: absolute;
   top: -6px;
-  right: var(--arrow);
+  left: var(--arrow, 50%);
   width: 9px;
   height: 9px;
   background: var(--surface);
   border-top: 1px solid var(--rule);
   border-left: 1px solid var(--rule);
-  transform: translateX(50%) rotate(45deg);
+  transform: translateX(-50%) rotate(45deg);
+}
+
+.confirm-bubble[data-placement='top']::before {
+  top: auto;
+  bottom: -6px;
+  transform: translateX(-50%) rotate(225deg);
 }
 
 .confirm-bubble p {

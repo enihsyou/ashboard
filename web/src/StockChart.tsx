@@ -118,7 +118,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
       }
     }
     function escape(event: KeyboardEvent) {
-      if (!fromDialog && event.key === 'Escape') close()
+      if (!fromDialog && event.key === 'Escape' && !box.querySelector(':popover-open')) close()
     }
     document.addEventListener('pointerover', track)
     document.documentElement.addEventListener('pointerleave', track)
