@@ -1,4 +1,4 @@
-"""Fixed market hours in Beijing time. Dated data confirms actual trading days."""
+"""Market hours in Beijing time, including dated exchange exceptions."""
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
@@ -11,7 +11,7 @@ from ashboard.constants import (
     REVISION_BARS,
 )
 from ashboard.instruments import HK_INDEX, INDEXES, SessionKey
-from ashboard.models import Availability, MarketPhase
+from ashboard.models import Availability, MarketPhase, SessionChange
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 SATURDAY = 5
@@ -100,6 +100,69 @@ CALENDARS: dict[SessionKey, MarketClock] = {
     "KR": MarketClock((TradingSession(time(8), time(14, 30)),)),
     "TW": MarketClock((TradingSession(time(9), time(13, 30)),)),
 }
+# Publish each calendar as a whole. Quote workers replace only their own market.
+holidays: dict[tuple[SessionKey, date], tuple[str, bool]] = {}
+observed: dict[SessionKey, tuple[date, MarketClock]] = {}
+
+
+def hours(key: SessionKey, day: date) -> MarketClock | None:
+    base = CALENDARS[key]
+    holiday = holidays.get((key, day))
+    if holiday and not holiday[1]:
+        return None
+    actual = observed.get(key)
+    if actual and actual[0] == day:
+        # A regular template must not reopen a scheduled half-day afternoon.
+        if not holiday or actual[1].close <= base.continuous[0].end:
+            return actual[1]
+    if holiday:
+        return MarketClock(base.continuous[:1], base.auction)
+    return base
+
+
+def observe_periods(
+    key: SessionKey, latest: datetime, periods: list[dict[str, int]]
+) -> None:
+    day = latest.date()
+    sessions = []
+    for period in periods:
+        start, end = (
+            datetime.strptime(str(period[k]), "%Y%m%d%H%M") for k in ("b", "e")
+        )
+        if (
+            start.date() != day
+            or end.date() != day
+            or start >= end
+            or (sessions and sessions[-1].end > start.time())
+        ):
+            raise ValueError("invalid or mismatched trading period")
+        sessions.append(TradingSession(start.time(), end.time()))
+    if sessions:
+        clock = MarketClock(tuple(sessions))
+        if not clock.contains_minute(latest):
+            raise ValueError("latest price outside reported trading periods")
+        observed[key] = (day, clock)
+
+
+def session_changes(day: date) -> dict[str, SessionChange]:
+    changes = {}
+    for key, base in CALENDARS.items():
+        clock = hours(key, day)
+        if clock != base:
+            holiday = holidays.get((key, day))
+            changes[key] = SessionChange(
+                day=day,
+                sessions=clock.sessions_minutes() if clock else [],
+                holiday=holiday[0] if holiday else None,
+            )
+    return changes
+
+
+def feed_key(name: str) -> SessionKey:
+    index = HK_INDEX if name == "Hong Kong" else INDEXES.get(name)
+    return index.session_key if index else "CN"
+
+
 MAINLAND_MINUTES = MAINLAND.duration
 FIRST_BAR = minute_label(minute_of_day(MORNING.start) + 1)
 CLOSING_AUCTION_GAP = minute_label(minute_of_day(MAINLAND.close) - 1)
@@ -112,7 +175,7 @@ MAINLAND_FEEDS = {
     "index funding",
 }
 # These feeds keep their connection between the opening auction and continuous trading.
-OPENING_SESSIONS = (TradingSession(AUCTION.start, MORNING.end), AFTERNOON)
+OPENING_SESSION = TradingSession(AUCTION.start, MORNING.end)
 
 
 def _bar_end(clock: time) -> time | None:
@@ -179,13 +242,16 @@ def market_schedule(
     name: str, now: datetime, *, prewarm: bool = False
 ) -> tuple[bool, float]:
     local = now.astimezone(SHANGHAI)
-    if name in MAINLAND_FEEDS:
-        sessions = OPENING_SESSIONS
-    else:
-        index = HK_INDEX if name == "Hong Kong" else INDEXES.get(name)
-        sessions = CALENDARS[index.session_key].sessions if index else MAINLAND.sessions
+    key = feed_key(name)
     day = next_weekday(local.date())
     while True:
+        clock = hours(key, day)
+        if clock is None:
+            day = next_weekday(day + DAY)
+            continue
+        sessions = clock.sessions
+        if name in MAINLAND_FEEDS:
+            sessions = (OPENING_SESSION, *clock.continuous[1:])
         for session in sessions:
             end = datetime.combine(day, session.end, SHANGHAI)
             if local >= end:
@@ -210,20 +276,29 @@ def market_schedule(
         day = next_weekday(day + DAY)
 
 
+def dated_clock(market: MarketClock, day: date) -> MarketClock | None:
+    for key, base in CALENDARS.items():
+        if base is market:
+            return hours(key, day)
+    return market
+
+
 def trading_phase(
     now: datetime, last_minute: datetime | None, market: MarketClock = MAINLAND
 ) -> MarketPhase:
     now = now.astimezone(SHANGHAI)
+    current = dated_clock(market, now.date())
     if (
-        now.weekday() >= SATURDAY
-        or not market.sessions[0].start <= now.time() < market.close
+        current is None
+        or now.weekday() >= SATURDAY
+        or not current.sessions[0].start <= now.time() < current.close
     ):
         return "closed"
-    if now.time() < market.continuous[0].start:
+    if now.time() < current.continuous[0].start:
         return "preopen"
     if last_minute is None or last_minute.astimezone(SHANGHAI).date() != now.date():
         return "unknown"
-    return "open" if market.is_open(now) else "break"
+    return "open" if current.is_open(now) else "break"
 
 
 def quote_status(
@@ -233,7 +308,9 @@ def quote_status(
     *,
     delayed: bool = False,
 ) -> Availability:
-    if not market.is_open(now.astimezone(SHANGHAI)):
+    local = now.astimezone(SHANGHAI)
+    current = dated_clock(market, local.date())
+    if current is None or not current.is_open(local):
         return "closed"
     if observed is None:
         return "partial"

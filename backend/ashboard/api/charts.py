@@ -15,7 +15,14 @@ from ashboard.api.shared import (
 )
 from ashboard.api.stocks import require_symbol
 from ashboard.cache_utils import SingleFlightCache
-from ashboard.calendar import AUCTION, CALENDARS, MAINLAND, SHANGHAI, minute_of_day
+from ashboard.calendar import (
+    AUCTION,
+    CALENDARS,
+    MAINLAND,
+    SHANGHAI,
+    minute_of_day,
+    session_changes,
+)
 from ashboard.constants import (
     CLOSING_AUCTION_MINUTES,
     DISTRIBUTION_TTL,
@@ -71,6 +78,7 @@ async def breadth_distribution() -> BreadthDistribution:
 @router.get("/meta")
 def meta() -> MarketMeta:
     return MarketMeta(
+        changes=session_changes(datetime.now(SHANGHAI).date()),
         sessions={key: clock.sessions_minutes() for key, clock in CALENDARS.items()},
         auction=AUCTION.minutes,
         closing_auction=minute_of_day(MAINLAND.close) - CLOSING_AUCTION_MINUTES,

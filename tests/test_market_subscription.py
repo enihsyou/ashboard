@@ -40,6 +40,7 @@ class SampleSource:
 
 class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
+        self.enterContext(patch("ashboard.app.holidays.refresh"))
         self.source = SampleSource()
         self.market = MarketService(self.source, "test")
         self.enterContext(patch("ashboard.app.market", self.market))
@@ -124,6 +125,22 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         reset = await anext(stream)
         self.assertEqual(reset.event, "snapshot")
         self.assertEqual(reset.raw_data, self.market.snapshot.model_dump_json())
+
+    async def test_calendar_event_reports_the_current_day_not_the_snapshot_day(self):
+        today = date(2026, 12, 25)
+        with (
+            patch("ashboard.app.datetime", wraps=datetime) as clock,
+            patch("ashboard.calendar.holidays", {("HK", today): ("圣诞节", False)}),
+        ):
+            clock.now.return_value = datetime(2026, 12, 25, 9, tzinfo=SHANGHAI)
+            stream = events()
+            self.addAsyncCleanup(stream.aclose)
+            self.assertEqual((await anext(stream)).event, "clock")
+            self.assertEqual((await anext(stream)).event, "snapshot")
+            event = await anext(stream)
+            self.assertEqual(event.event, "calendar")
+            self.assertEqual(event.data["HK"].day, today)
+            self.assertEqual(event.data["HK"].sessions, [])
 
     async def test_startup_warms_snapshot_and_pauses_without_sse(self):
         messages = []

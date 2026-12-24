@@ -39,7 +39,7 @@ DAILY_FLOW_QUERY = (
     "&ut=b2884a393a59ad64002292a3e90d46a5"
 )
 TRENDS_QUERY = (
-    "fields1=f1,f2,f3,f4,f5,f6,f7,f8"
+    "fields1=f1,f2,f3,f4,f5,f6,f7,f8,f14"
     "&fields2=f51,f52,f53,f54,f55,f56,f57,f58&ndays=1&iscr=0"
 )
 _trends = MirrorJsonClient(
@@ -59,6 +59,7 @@ class Trends:
     previous: float
     rows: list[tuple[datetime, float]]
     amounts: dict[datetime, float] = field(default_factory=dict)
+    periods: list[dict[str, int]] | None = None
 
 
 def _data(payload: dict[str, Any]) -> dict[str, Any]:
@@ -95,7 +96,13 @@ def read_trends(secid: str) -> Trends | None:
                     )
         if not rows:
             raise ValueError("no valid prices")
-        return Trends(previous, rows, amounts)
+        periods = data.get("tradePeriods")
+        return Trends(
+            previous,
+            rows,
+            amounts,
+            periods.get("periods") if isinstance(periods, dict) else None,
+        )
 
     return _trends.read(secid, f"?{TRENDS_QUERY}&secid={secid}", parse)
 

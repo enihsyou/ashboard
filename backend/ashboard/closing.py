@@ -6,44 +6,46 @@ from contextlib import closing
 from datetime import datetime
 
 from ashboard.calendar import (
-    CALENDARS,
     DAY,
-    HONG_KONG,
-    MAINLAND,
     SHANGHAI,
+    feed_key,
+    hours,
     next_weekday,
 )
-from ashboard.constants import SETTLEMENT_DELAY
+from ashboard.constants import CLOCK_INTERVAL, SETTLEMENT_DELAY
 from ashboard.history import DaySeriesLog
-from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES, HK_INDEX, INDEXES
+from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES, HK_INDEX
 from ashboard.models import FundingSeries, PriceSeries
 from ashboard.service import MarketService
 from ashboard.sources.eastmoney import read_market_flow
 from ashboard.sources.eltdx import EltdxSource
 
-MARKETS = {
-    "funding": MAINLAND,
-    "index charts": MAINLAND,
-    "Hong Kong": HONG_KONG,
-    **{symbol: CALENDARS[INDEXES[symbol].session_key] for symbol in APAC_SYMBOLS},
-}
+MARKETS = ("funding", "index charts", "Hong Kong", *APAC_SYMBOLS)
 
 
 def deadlines(now: datetime) -> dict[datetime, list[str]]:
     times: dict[datetime, list[str]] = {}
-    for name, market in MARKETS.items():
-        for session in market.continuous:
-            stamp = (
-                datetime.combine(now.date(), session.end, SHANGHAI) + SETTLEMENT_DELAY
-            )
-            day = next_weekday(now.date() + DAY if stamp <= now else now.date())
-            times.setdefault(datetime.combine(day, stamp.timetz()), []).append(name)
+    for name in MARKETS:
+        day = next_weekday(now.date())
+        while True:
+            market = hours(feed_key(name), day)
+            if market:
+                stamps = [
+                    datetime.combine(day, session.end, SHANGHAI) + SETTLEMENT_DELAY
+                    for session in market.continuous
+                ]
+                if stamps[-1] > now:
+                    for stamp in stamps:
+                        if stamp > now:
+                            times.setdefault(stamp, []).append(name)
+                    break
+            day = next_weekday(day + DAY)
     return times
 
 
 def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
-    market = MARKETS[name]
-    if now.time() < market.close:
+    market = hours(feed_key(name), now.date())
+    if market is None or now.time() < market.close:
         return
     day = now.date()
     saved = archive.read(day)
@@ -99,7 +101,12 @@ async def run_closing(market: MarketService) -> None:
     while True:
         now = datetime.now(SHANGHAI)
         stamp, names = min(deadlines(now).items())
-        await asyncio.sleep((stamp - now).total_seconds())
+        # A first intraday response can move the next close while we are asleep.
+        delay = (stamp - now).total_seconds()
+        if delay > CLOCK_INTERVAL:
+            await asyncio.sleep(CLOCK_INTERVAL)
+            continue
+        await asyncio.sleep(delay)
         for name in names:
             try:
                 await asyncio.to_thread(finish, archive, name, stamp)

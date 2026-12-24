@@ -11,6 +11,7 @@ from ashboard.calendar import (
     SATURDAY,
     SHANGHAI,
     continuous_open,
+    hours,
     market_schedule,
 )
 from ashboard.constants import (
@@ -57,7 +58,12 @@ class _CollectionSchedule:
         if self.name not in MAINLAND_FEEDS or now.weekday() >= SATURDAY:
             return active, False, boundary
         opening = continuous_open(now)
-        warming = opening - PREWARM <= now < opening
+        clock = hours("CN", now.date())
+        warming = (
+            opening - PREWARM <= now < opening
+            and clock is not None
+            and clock.is_open(opening)
+        )
         if streaming and active and now < opening - PREWARM:
             boundary = (opening - PREWARM - now).total_seconds()
         if warming and streaming:

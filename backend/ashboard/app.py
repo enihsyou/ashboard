@@ -17,17 +17,20 @@ from fastapi.staticfiles import StaticFiles
 from ashboard.api import charts, speech, stocks, transfer
 from ashboard.api.shared import market, source
 from ashboard.cache import CACHE_DIR
-from ashboard.calendar import SHANGHAI, market_schedule
+from ashboard.calendar import SHANGHAI, market_schedule, session_changes
 from ashboard.closing import run_closing
 from ashboard.constants import CLOCK_INTERVAL
 from ashboard.incremental import patch_adapter
 from ashboard.models import Anomaly
+from ashboard.sources import holidays
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     log = logging.getLogger("uvicorn.error")
     now = datetime.now(SHANGHAI)
+    path = CACHE_DIR / "holidays.json"
+    await asyncio.to_thread(holidays.refresh, path, now.date())
     active, _ = market_schedule("index quotes", now)
     log.info(
         "ashboard %s | Python %s | %s/%s | 缓存目录 %s",
@@ -52,10 +55,14 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
         speech.CACHE_SIZE,
     )
     warmup = asyncio.create_task(market.warmup())
+    daily = asyncio.create_task(holidays.refresh_daily(path))
     closing = asyncio.create_task(run_closing(market))
     try:
         yield
     finally:
+        daily.cancel()
+        with suppress(asyncio.CancelledError):
+            await daily
         closing.cancel()
         with suppress(asyncio.CancelledError):
             await closing
@@ -98,10 +105,17 @@ async def events() -> AsyncGenerator[ServerSentEvent, None]:
         yield ServerSentEvent(
             raw_data=market.snapshot.model_dump_json(), event="snapshot"
         )
+        changes = session_changes(datetime.now(SHANGHAI).date())
+        if changes:
+            yield ServerSentEvent(event="calendar", data=changes)
         while True:
             if loop.time() >= deadline:
                 deadline = loop.time() + CLOCK_INTERVAL
                 yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
+                current = session_changes(datetime.now(SHANGHAI).date())
+                if current != changes:
+                    changes = current
+                    yield ServerSentEvent(event="calendar", data=changes)
             try:
                 async with asyncio.timeout_at(deadline):
                     revision, patch = await market.after(revision)

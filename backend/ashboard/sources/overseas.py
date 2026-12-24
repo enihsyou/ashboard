@@ -5,7 +5,7 @@ from math import isfinite
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from ashboard.calendar import CALENDARS, SHANGHAI, quote_status
+from ashboard.calendar import CALENDARS, SHANGHAI, hours, observe_periods, quote_status
 from ashboard.http import PARSE_ERRORS, TRANSPORT_ERRORS, SourceChain, get_json
 from ashboard.instruments import (
     HK_INDEX,
@@ -54,10 +54,13 @@ def _minute_quote(
     delayed: bool,
     amounts: dict[datetime, float] | None = None,
 ) -> IndexRead:
-    market = CALENDARS[instrument.session_key]
+    key = instrument.session_key
+    day = datetime.now(SHANGHAI).date()
+    market = hours(key, day) or CALENDARS[key]
     prices = {}
     for stamp, price in rows:
-        if price is None or not market.contains_minute(stamp):
+        clock = market if stamp.date() == day else CALENDARS[key]
+        if price is None or not clock.contains_minute(stamp):
             continue
         if price <= 0 or not isfinite(price):
             log.warning(
@@ -111,6 +114,13 @@ def _primary(instrument: Instrument) -> IndexRead | None:
     trends = eastmoney.read_trends(secid)
     if trends is None:
         return None
+    if trends.periods and trends.rows:
+        latest = max(stamp for stamp, _ in trends.rows)
+        if latest.date() == datetime.now(SHANGHAI).date():
+            try:
+                observe_periods(instrument.session_key, latest, trends.periods)
+            except PARSE_ERRORS as error:
+                log.warning("Ignoring %s trading periods: %s", secid, error)
     quote = _minute_quote(
         instrument,
         "东方财富",
