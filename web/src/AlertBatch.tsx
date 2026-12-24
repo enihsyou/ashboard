@@ -4,7 +4,7 @@ import {
   removeRuleChip, setTargetsEnabled, toggleRuleChip,
   type BatchMode, type BatchRecipe, type BatchScopeKey,
 } from './alert-batch'
-import { validWindow, type AlertBook, type Rule } from './alert-book'
+import { flipRuleLabel, ruleSpecs, validWindow, type AlertBook, type Rule } from './alert-book'
 import { windowMinutes } from './alert-constants'
 import { periodLabel, periods, type Period } from './breakout'
 import { ConfirmButton } from './ConfirmButton'
@@ -251,6 +251,9 @@ export function AlertBatch({
 
   const anyEnabled = selectedRows.some(row => row.chips.some(chip => chip.toggleable && chip.enabled))
   const anyPaused = selectedRows.some(row => row.chips.some(chip => chip.toggleable && !chip.enabled))
+  const flipToggleLabel = !isTemplate && activeScopeKey === 'market'
+    ? selectedRows.length === 1 ? flipRuleLabel(selectedRows[0]!.target) : '正负反转 / 涨跌反超'
+    : ruleSpecs.flip.label
 
   const composerPanel = composer && <div className="batch-composer" data-kind={composer}>
     <div className="batch-composer-head">
@@ -282,7 +285,7 @@ export function AlertBatch({
           <small>开关</small>
           <div className="batch-chip-picks">
             <button type="button" aria-pressed={draft.flip}
-              onClick={() => setDraft(d => ({ ...d, flip: !d.flip }))}>涨跌</button>
+              onClick={() => setDraft(d => ({ ...d, flip: !d.flip }))}>{flipToggleLabel}</button>
             {supportsAnomaly && !isTemplate && <button type="button" aria-pressed={draft.anomaly}
               onClick={() => setDraft(d => ({ ...d, anomaly: !d.anomaly }))}>异动</button>}
           </div>

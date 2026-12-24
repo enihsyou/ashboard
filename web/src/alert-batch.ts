@@ -1,4 +1,4 @@
-import { AlertBook, ruleKey, ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
+import { AlertBook, flipRuleLabel, ruleKey, ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
 import { breakoutMinutes } from './alert-constants.ts'
 import { periodLabel, periods, type BreakoutKind, type Period } from './breakout.ts'
 import { priceDecimals } from './stock-catalog.ts'
@@ -135,17 +135,11 @@ function formatBreakoutPeriods(days: readonly Period[] | undefined, suffix: '高
   return list.map(periodLabel).join('/') + suffix
 }
 
-function flipLabel(target: Target) {
-  if (target.symbol === 'breadth') return '涨跌反超'
-  if (target.kind === 'funding') return '正负反转'
-  return '涨跌'
-}
-
 export function formatRecipeSummary(recipe: BatchRecipe) {
   const parts: string[] = []
   if (recipe.newHigh?.length) parts.push(formatBreakoutPeriods(recipe.newHigh, '高'))
   if (recipe.newLow?.length) parts.push(formatBreakoutPeriods(recipe.newLow, '低'))
-  if (recipe.flip) parts.push('涨跌')
+  if (recipe.flip) parts.push(ruleSpecs.flip.label)
   if (recipe.gain !== undefined) parts.push(`日涨 ${recipe.gain}%`)
   if (recipe.loss !== undefined) parts.push(`日跌 ${recipe.loss}%`)
   if (recipe.rise !== undefined) parts.push(`${recipe.rise.minutes}分涨 ${recipe.rise.threshold}%`)
@@ -183,7 +177,7 @@ function chipForRule(rule: Rule, anomalyTotal: number, watched: boolean): RuleCh
     case 'newLow':
       return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新低' : formatBreakoutPeriods(rule.periods, '低'), tone: 'down', enabled: rule.enabled, toggleable: true, removable: true, rule }
     case 'flip':
-      return { id: rule.id, target, kind, label: flipLabel(target), enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: flipRuleLabel(target), enabled: rule.enabled, toggleable: true, removable: true, rule }
     case 'anomaly': {
       const excluded = rule.excludedTypes?.length ?? 0
       const value = excluded && anomalyTotal > 0 ? `${Math.max(0, anomalyTotal - excluded)}/${anomalyTotal}` : undefined

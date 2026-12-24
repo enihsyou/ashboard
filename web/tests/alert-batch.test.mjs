@@ -4,9 +4,9 @@ import {
   applyBatchRecipe, batchScopes, clearTargetsRules, formatRecipeSummary, hasBatchRecipe,
   isBatchRecipe, removeRuleChip, setAlerts, setTargetsEnabled, toggleRuleChip,
 } from '../src/alert-batch.ts'
-import { AlertBook, validRules } from '../src/alert-book.ts'
+import { AlertBook, flipRuleLabel, validRules } from '../src/alert-book.ts'
 import { etfRule } from '../src/etf.ts'
-import { marketTargets } from '../src/target-catalog.ts'
+import { indexTargets, marketTargets } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
 
@@ -144,9 +144,18 @@ test('applyBatchRecipe respects target capabilities for market targets', () => {
   assert.ok(rules.every(rule => !('periods' in rule)))
   assert.equal(rules.some(rule => rule.kind === 'gain' || rule.kind === 'anomaly'), false)
   assert.deepEqual(
+    batchScopes(new AlertBook(rules, []), 8)[0].rows[0].chips.map(chip => chip.label),
+    ['日内高', '日内低', '正负反转'],
+  )
+  assert.deepEqual(
     batchScopes(new AlertBook(rules, []), 8)[0].rows[1].chips.map(chip => chip.label),
     ['上涨新高', '上涨新低', '涨跌反超'],
   )
+  assert.equal(flipRuleLabel(marketTargets[0]), '正负反转')
+  assert.equal(flipRuleLabel(marketTargets[1]), '涨跌反超')
+  assert.equal(flipRuleLabel(indexTargets[0]), '涨跌反转')
+  assert.equal(flipRuleLabel(stock), '涨跌反转')
+  assert.equal(flipRuleLabel(fund), '涨跌反转')
   assert.equal(parseConfig(serializeConfig({ rules })).rules.length, rules.length)
 })
 
@@ -174,10 +183,10 @@ test('setTargetsEnabled and clearTargetsRules pause, resume and wipe selected ta
 test('watchTemplate validation and summary formatting accept valid recipes and reject bad inputs', () => {
   assert.equal(isBatchRecipe({}), true)
   assert.equal(hasBatchRecipe({}), false)
-  const recipe = { newHigh: [1, 5], gain: 4, rise: { minutes: 5, threshold: 2 }, anomaly: false }
+  const recipe = { newHigh: [1, 5], flip: true, gain: 4, rise: { minutes: 5, threshold: 2 }, anomaly: false }
   assert.equal(isBatchRecipe(recipe), true)
   assert.equal(hasBatchRecipe(recipe), true)
-  assert.deepEqual(formatRecipeSummary(recipe), ['日内/5日高', '日涨 4%', '5分涨 2%', '关异动'])
+  assert.deepEqual(formatRecipeSummary(recipe), ['日内/5日高', '涨跌反转', '日涨 4%', '5分涨 2%', '关异动'])
 
   for (const bad of [null, [], { above: 10 }, { gain: 0 }, { gain: -1 }, { newHigh: [] }, { newHigh: [1, 1] }, { rise: { minutes: 99, threshold: 2 } }]) {
     assert.equal(isBatchRecipe(bad), false)

@@ -68,7 +68,7 @@ export const ruleSpecs = {
     supports: target => target.kind === 'funding' },
   newHigh: { ...extreme, label: '新高' },
   newLow: { ...extreme, label: '新低' },
-  flip: { ...toggle, editor: 'breakout', label: '涨跌', supports: always },
+  flip: { ...toggle, editor: 'breakout', label: '涨跌反转', supports: always },
   anomaly: { ...toggle, editor: 'anomaly', label: '异动', feed: 'anomalies', fields: ['enabled', 'excludedTypes'],
     supports: target => capabilities(target).supportsAnomaly,
     validate: value => toggle.validate(value) && (value.excludedTypes === undefined || isAnomalyList(value.excludedTypes)) },
@@ -76,6 +76,12 @@ export const ruleSpecs = {
     supports: target => capabilities(target).supportsEtfVolume,
     validate: value => threshold.validate(value) && positive(value.multiplier) },
 } satisfies Record<string, RuleKindSpec>
+
+export function flipRuleLabel(target: Target) {
+  if (target.kind === 'breadth') return '涨跌反超'
+  if (target.kind === 'funding') return '正负反转'
+  return ruleSpecs.flip.label
+}
 
 export type RuleKind = keyof typeof ruleSpecs
 export const ruleKinds = Object.keys(ruleSpecs) as RuleKind[]
