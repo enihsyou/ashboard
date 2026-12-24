@@ -170,3 +170,61 @@ class UnusualTests(unittest.TestCase):
                 [row.time.isoformat() for row in reversed(rows[25:31])],
             )
             self.assertFalse(window.read(client, now.date(), now, closed=False)[1])
+
+    def test_event_id_is_stable_across_server_index_and_value_drift(self):
+        session = date(2026, 12, 24)
+        first = to_event(
+            UnusualItem(
+                5474, 1, "601360", "三六零", time(11, 14, 22), "撑杆跳高", "2.05%", 0x08
+            ),
+            session,
+        )
+        shifted = to_event(
+            UnusualItem(
+                5471, 1, "601360", "三六零", time(11, 14, 22), "撑杆跳高", "2.13%", 0x08
+            ),
+            session,
+        )
+        same_second = to_event(
+            UnusualItem(
+                5472, 1, "601360", "三六零", time(11, 14, 22), "急速拉升", "1.52%", 0x1D
+            ),
+            session,
+        )
+        assert first is not None and shifted is not None and same_second is not None
+        self.assertEqual(first.id, "2026-12-24:sh601360:11:14:22:撑杆跳高")
+        self.assertEqual(first.id, shifted.id)
+        self.assertNotEqual(first.id, same_second.id)
+
+        now = datetime(2026, 12, 24, 11, 14, 47, tzinfo=SHANGHAI)
+        primary = [
+            UnusualItem(
+                10, 1, "601360", "三六零", time(11, 14, 10), "加速拉升", "1.52%", 0x04
+            ),
+            UnusualItem(
+                11, 1, "601360", "三六零", time(11, 14, 22), "撑杆跳高", "2.10%", 0x08
+            ),
+        ]
+        mirror = [
+            UnusualItem(
+                7, 1, "601360", "三六零", time(11, 14, 10), "加速拉升", "1.52%", 0x04
+            ),
+            UnusualItem(
+                8, 1, "601360", "三六零", time(11, 14, 22), "撑杆跳高", "2.10%", 0x08
+            ),
+        ]
+        current = primary
+
+        def read(_client, market, start, count):
+            return current[start : start + count] if market == 1 else []
+
+        window = EventWindow()
+        client = Mock(spec=MacClient)
+        with patch("ashboard.sources.unusual.read_rows", side_effect=read):
+            before, _ = window.read(client, session, now, closed=False)
+            current = mirror
+            after, alerts = window.read(client, session, now, closed=False)
+        self.assertEqual(
+            [item.id for item in after.items], [item.id for item in before.items]
+        )
+        self.assertEqual(alerts, [])
