@@ -48,13 +48,23 @@ type Inputs = {
 type State = {
   at?: number
   lastBar?: number
-  extreme?: { value: number; anchor: number; reported: number; time?: string; pending?: { base: number; value: number } }
+  extreme?: { value: number; anchor: number; reported: number; pending?: { base: number; value: number } }
   flip?: { side: Direction; reported: boolean; oppositeSince?: number }
   candidate?: IntradayCandidate
   quote?: Quote
   samples: Sample[]
   active?: Direction
   last: Partial<Record<Direction, number>>
+}
+
+function pushStockAnomaly(anomalies: Anomaly[] | undefined, security: SecurityRef | undefined, name: string,
+  key: string, at: number, direction: Direction, label: string, value: number) {
+  if (!anomalies || security?.kind !== 'stock') return
+  const time = formatMarketTime(new Date(at).toISOString())
+  anomalies.push({
+    id: `${intradayAnomalyPrefix}${security.symbol}-${key}-${time}-${value}`,
+    symbol: security.symbol, name, time, kind: 'stock', value: String(value), direction, label,
+  })
 }
 
 function priceSpeed(rule: Rule) {
@@ -265,17 +275,12 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
   const sign = high ? 1 : -1
   const initial = state.at == null
   const selected = observation.quote && rule.periods ? rule.periods : [1] as const
-  const stockAnomalies = security?.kind === 'stock' && selected.includes(1) ? anomalies : undefined
-  function emitStockAnomaly(extreme: NonNullable<State['extreme']>) {
-    if (!stockAnomalies || !security) return
-    const timeLabel = extreme.time ?? formatMarketTime(new Date(at).toISOString())
-    stockAnomalies.push({
-      id: `${intradayAnomalyPrefix}${security.symbol}-${rule.kind}-${timeLabel}-${extreme.value}`,
-      symbol: security.symbol, name, time: timeLabel, kind: 'stock', value: String(extreme.value),
-      direction: high ? 'up' : 'down', label: high ? '当日新高' : '当日新低',
-    })
+  function emitStockAnomaly(built: ReturnType<typeof buildBreakoutNotice>, extreme: NonNullable<State['extreme']>) {
+    const reversal = built.notice.direction !== (high ? 'up' : 'down')
+    pushStockAnomaly(anomalies, security, name, `${rule.kind}-${built.label}`, at,
+      built.notice.direction, built.label, reversal ? current : extreme.value)
   }
-  function record(value: number, time: number, live = false, barTime?: string) {
+  function record(value: number, time: number, live = false) {
     const extreme = state.extreme
     if (extreme && sign * value <= sign * extreme.value) return
     if (!extreme || initial) {
@@ -285,7 +290,6 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
 
     const previous = extreme.value
     extreme.value = value
-    extreme.time = barTime ?? formatMarketTime(new Date(at).toISOString())
     const inInterval = time >= extreme.anchor && time - extreme.anchor < intradayInterval
     if (!live && !inInterval) return
     const period = winningPeriod(selected, high, value, previous, observation.ranges)
@@ -305,10 +309,9 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     if (time < 0 || time > elapsed || (!initial && time >= boundary)) continue
     state.lastBar = time
     if ('price' in point) {
-      const barTime = point.time.slice(0, 5) + ':00'
-      if (time === 0 && point.opening_price != null) record(point.opening_price, time, false, barTime)
-      record((high ? point.high : point.low) ?? point.price, time, false, barTime)
-      record(point.price, time, false, barTime)
+      if (time === 0 && point.opening_price != null) record(point.opening_price, time)
+      record((high ? point.high : point.low) ?? point.price, time)
+      record(point.price, time)
     } else if ('main_net' in point) record(point.main_net, time)
     else record(point.up, time)
   }
@@ -332,10 +335,11 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     && !reached(sign * (extreme.value - extreme.reported), minAlertStep(rule, observation, extreme.reported))
   const quiet: Notice['quiet'] | undefined = openQuiet ? '开盘静默' : smallStep ? '幅度过小' : undefined
   if (period === 1 && !quiet) {
-    if (!state.candidate) emitStockAnomaly(extreme)
     extreme.pending = { base: pending?.base ?? extreme.reported, value: extreme.value }
+    const built = buildBreakoutNotice(rule, observation, period, current, extreme.pending)
+    if (!state.candidate) emitStockAnomaly(built, extreme)
     const candidate: IntradayCandidate = {
-      ...buildBreakoutNotice(rule, observation, period, current, extreme.pending),
+      ...built,
       at, dueAt: state.candidate?.dueAt ?? at,
       ratio: Math.abs(extreme.value - extreme.reported) / Math.abs(extreme.reported || 1),
       // Only the newest observation can advance this direction's baseline.
@@ -351,18 +355,20 @@ function evaluateBreakout(rule: Rule, state: State, observation: Observation, at
     return
   }
 
-  if (!smallStep) emitStockAnomaly(extreme)
+  const deferred = livePeriod ? undefined : pending
+  const built = buildBreakoutNotice(rule, observation, period, current, deferred, quiet)
+  if (!smallStep) emitStockAnomaly(built, extreme)
   if (quiet !== '幅度过小') {
     extreme.anchor = elapsed
     extreme.reported = extreme.value
   }
   delete extreme.pending
   delete state.candidate
-  const deferred = livePeriod ? undefined : pending
-  return { at, ...buildBreakoutNotice(rule, observation, period, current, deferred, quiet) }
+  return { at, ...built }
 }
 
-function evaluateFlip(rule: Rule, state: State, observation: Observation, at: number, elapsed: number): TimedNotice | undefined {
+function evaluateFlip(rule: Rule, state: State, observation: Observation, at: number, elapsed: number,
+  anomalies?: Anomaly[]): TimedNotice | undefined {
   const signed = rule.target.symbol === 'funding' ? observation.current
     : rule.target.symbol === 'breadth'
       ? (observation.breadth ? observation.breadth.up - observation.breadth.down : undefined)
@@ -401,6 +407,7 @@ function evaluateFlip(rule: Rule, state: State, observation: Observation, at: nu
       speech: `${label}！`,
     } }
   }
+  pushStockAnomaly(anomalies, security, name, `${rule.kind}-${side}`, at, side, label, observation.current)
   return { at, notice: {
     priority: 0, name, security, direction: side, event: `${label}，${observation.current}`,
     speech: shortSpeech(name, rule.target.symbol, '，' + label),
@@ -426,13 +433,18 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
     return event
   }
   state.quote = quote
-  if (rule.kind === 'flip') return evaluateFlip(rule, state, observation, at, elapsed)
+  if (rule.kind === 'flip') return evaluateFlip(rule, state, observation, at, elapsed, anomalies)
   const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
   // An index chart can arrive after the quote with the same timestamp.
   if (priceSpeed(rule) && !security && !points?.length && state.at == null && state.samples.length === 1) return
   const direction = trigger(rule, state, at, value)
   if (!direction || value == null) return
-  return { at, notice: thresholdNotice(rule, spec, value, direction, observation) }
+  const notice = thresholdNotice(rule, spec, value, direction, observation)
+  if ('speech' in spec) {
+    pushStockAnomaly(anomalies, security, observation.name, `${rule.kind}-${rule.id}`, at, direction,
+      spec.speech, spec.editor === 'price' ? current : Number(value.toFixed(2)))
+  }
+  return { at, notice }
 }
 
 export class AlertEngine {

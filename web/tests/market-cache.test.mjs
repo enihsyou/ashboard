@@ -128,6 +128,22 @@ test('intraday anomaly compaction collapses burst repeats across reloads and lun
   const later = low('sh601138', '工业富联', '13:35:00', '36.10')
   recordIntradayAnomalies(day, [later])
   assert.deepEqual(intradayHistory.read(day), [later, ...compacted])
+  // Non-intraday-extreme stock alerts persist alongside extremes without 2-minute suppression.
+  const extras = [
+    { id: 'intraday-sh601138-flip-down-13:35:10-36.00', symbol: 'sh601138', name: '工业富联', time: '13:35:10',
+      kind: 'stock', label: '由涨转跌', direction: 'down', value: '36' },
+    { id: 'intraday-sh601138-below-13:35:20-35.90', symbol: 'sh601138', name: '工业富联', time: '13:35:20',
+      kind: 'stock', label: '跌破目标位', direction: 'down', value: '35.9' },
+    { id: 'intraday-sh601138-newLow-5日新低-13:35:30-35.80', symbol: 'sh601138', name: '工业富联', time: '13:35:30',
+      kind: 'stock', label: '5日新低', direction: 'down', value: '35.8' },
+  ]
+  recordIntradayAnomalies(day, extras)
+  assert.deepEqual(intradayHistory.read(day)?.slice(0, 4).map(({ label, time }) => [label, time]), [
+    ['5日新低', '13:35:30'],
+    ['跌破目标位', '13:35:20'],
+    ['由涨转跌', '13:35:10'],
+    ['当日新低', '13:35:00'],
+  ])
 })
 
 test('snapshot and turnover keep one trading date each and expire after eight calendar days', () => {

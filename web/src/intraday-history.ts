@@ -1,8 +1,23 @@
 import { intradayInterval, minute } from './alert-constants.ts'
 import { intradayAnomalyPrefix } from './anomaly-types.ts'
 import { minuteOfDay, tradingMinute } from './charts/geometry.ts'
-import type { Anomaly } from './contract'
+import type { Anomaly, Direction } from './contract'
 import { DatedLog, historyDays, isObject } from './storage.ts'
+
+const localAnomalyDirections: Record<string, Direction> = {
+  当日新高: 'up', 当日新低: 'down',
+  日内新高: 'up', 日内新低: 'down',
+  '5日新高': 'up', '10日新高': 'up', '20日新高': 'up',
+  '5日新低': 'down', '10日新低': 'down', '20日新低': 'down',
+  新高未稳: 'down', 冲高回落: 'down', 触顶反转: 'down',
+  新低未稳: 'up', 探低回升: 'up', 触底反弹: 'up',
+  由跌转涨: 'up', 由涨转跌: 'down',
+  突破目标位: 'up', 跌破目标位: 'down',
+  涨幅达标: 'up', 跌幅达标: 'down',
+  快速拉升: 'up', 快速下跌: 'down',
+}
+
+const intradayExtremes = new Set(['当日新高', '当日新低', '日内新高', '日内新低'])
 
 export const intradayHistory = DatedLog<Anomaly[]>({
   prefix: 'ashboard:intraday-anomalies', maxDays: historyDays,
@@ -10,8 +25,7 @@ export const intradayHistory = DatedLog<Anomaly[]>({
     isObject(item) && typeof item.id === 'string' && item.id.startsWith(intradayAnomalyPrefix) &&
     typeof item.symbol === 'string' && typeof item.name === 'string' && typeof item.time === 'string' &&
     item.kind === 'stock' && (item.value === null || typeof item.value === 'string') &&
-    ((item.direction === 'up' && item.label === '当日新高') ||
-      (item.direction === 'down' && item.label === '当日新低'))),
+    typeof item.label === 'string' && localAnomalyDirections[item.label] === item.direction),
 })
 
 function tradingMs(time: string) {
@@ -27,11 +41,13 @@ export function compactIntradayAnomalies(items: readonly Anomaly[]): Anomaly[] {
   const last = new Map<string, number>()
   const kept: Anomaly[] = []
   for (const item of ordered) {
-    const key = `${item.symbol}:${item.direction}`
-    const at = tradingMs(item.time)
-    const previous = last.get(key)
-    if (previous != null && at - previous < intradayInterval) continue
-    last.set(key, at)
+    if (intradayExtremes.has(item.label)) {
+      const key = `${item.symbol}:${item.direction}`
+      const at = tradingMs(item.time)
+      const previous = last.get(key)
+      if (previous != null && at - previous < intradayInterval) continue
+      last.set(key, at)
+    }
     kept.push(item)
   }
   return kept.reverse()
