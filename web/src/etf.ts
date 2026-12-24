@@ -175,7 +175,7 @@ export type EtfAnalysis = ReturnType<typeof analyzeEtfs>
 
 export function etfNotice(rule: EtfRule, point: Window, prefix = ''): Notice {
   return {
-    name: rule.target.name, security: rule.target, direction: 'neutral',
+    priority: 0, name: rule.target.name, security: rule.target, direction: 'neutral',
     event: '近' + point.minutes + '分钟成交' + (point.amount / hundredMillion).toFixed(2) + '亿元，' + ratioLabel(point),
     speech: prefix + ([...rule.target.name].length <= speechLimit - '，明显放量'.length - prefix.length ? rule.target.name : rule.target.symbol.slice(2)) + '，明显放量',
   }

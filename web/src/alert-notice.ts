@@ -1,6 +1,7 @@
 import type { Anomaly, Direction, SecurityRef } from './contract'
 import type { ruleSpecs, Rule } from './alert-book.ts'
 import { speechLimit } from './alert-constants.ts'
+import { anomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import { priceDecimals } from './stock-catalog.ts'
 
 type QuietReason = '开盘静默' | '幅度过小' | '合并播报'
@@ -9,6 +10,7 @@ export type Notice = {
   tag?: '回放' | '测试'
   episode?: string
   speechKey?: string
+  priority?: AlertPriority
   name: string
   security?: SecurityRef
   event: string
@@ -36,7 +38,8 @@ export function shortSpeech(name: string, symbol: string, event: string) {
 export function anomalyNotice(item: Anomaly, pct?: number | null): Notice {
   const name = item.name || item.symbol.slice(2)
   return {
-    anomaly: true, name, security: item.symbol === 'test' ? undefined : { symbol: item.symbol, name, kind: 'stock' },
+    anomaly: true, priority: anomalyPriority(item.label),
+    name, security: item.symbol === 'test' ? undefined : { symbol: item.symbol, name, kind: 'stock' },
     event: item.label + (pct == null ? '' : '，今日' + change(pct)),
     speech: shortSpeech(name, item.symbol, '，' + item.label), direction: item.direction,
   }
@@ -47,12 +50,13 @@ type Spec = typeof ruleSpecs[Rule['kind']]
 export function thresholdNotice(rule: Rule, spec: Spec, value: number, direction: Direction,
   { name, security }: Pick<Notice, 'name' | 'security'>): Notice {
   const event = noticeEvent(rule, spec, value)
+  const priority: AlertPriority = spec.editor === 'speed' || spec.editor === 'flow' ? 2 : 0
   if (spec.editor === 'flow') {
-    return { name, security, direction, event, speech: direction === 'up' ? '主力资金快速流入！' : '主力资金快速流出！' }
+    return { priority, name, security, direction, event, speech: direction === 'up' ? '主力资金快速流入！' : '主力资金快速流出！' }
   }
   if (!('speech' in spec)) throw new Error('非阈值规则')
   const speech = shortSpeech(name, rule.target.symbol, (security ? '，' : '') + spec.speech)
-  return { name, security, direction, event, speech }
+  return { priority, name, security, direction, event, speech }
 }
 
 function noticeEvent({ target, minutes, threshold }: Rule, spec: Spec, value: number) {
