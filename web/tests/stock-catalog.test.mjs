@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { watchResults, priceDecimals, watchCategory, addWatchStock, searchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
+import { watchResults, priceDecimals, watchCategory, addWatchStock, planWatchImport, searchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
 
 test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
@@ -80,4 +80,41 @@ test('watch search separates existing matches from new choices even before the c
   assert.deepEqual(watchResults(stocks, [], [], '证券', '浦发').selected, [stock])
   assert.deepEqual(watchResults(stocks, [], [], '全部', '不存在'), { selected: [], suggestions: [] })
   assert.deepEqual(watchResults(stocks, [], [], '全部', '').selected, stocks)
+})
+
+test('batch watch import parses mixed code formats, deduplicates, and supports append and replace', () => {
+  const catalog = [
+    { symbol: 'sh603319', name: '美湖股份', kind: 'stock', extra: 1 },
+    { symbol: 'sz002050', name: '三花智控', kind: 'stock' },
+    { symbol: 'sh688825', name: '长鑫科技', kind: 'stock' },
+    { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' },
+    { symbol: 'sz159915', name: '创业板ETF', kind: 'etf' },
+  ]
+  const current = [{ symbol: 'sz002050', name: '三花智控', kind: 'stock' }]
+  const text = `
+    1. 603319 美湖股份  20.03  1000319593
+    002050 三花智控, SH688825; 510300.SH
+    创业板(sz.159915) 重复603319 金额603319.12 小数12.345678
+    830001.BJ sz603319 sh510300.sz 609999 609999
+  `
+
+  const appended = planWatchImport(text, catalog, current, 'append')
+  assert.deepEqual(appended.matched, [
+    { symbol: 'sh603319', name: '美湖股份', kind: 'stock' },
+    { symbol: 'sz002050', name: '三花智控', kind: 'stock' },
+    { symbol: 'sh688825', name: '长鑫科技', kind: 'stock' },
+    { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' },
+    { symbol: 'sz159915', name: '创业板ETF', kind: 'etf' },
+  ])
+  assert.deepEqual(appended.added.map(s => s.symbol), ['sh603319', 'sh688825', 'sh510300', 'sz159915'])
+  assert.deepEqual(appended.existing.map(s => s.symbol), ['sz002050'])
+  assert.deepEqual(appended.unknown, ['830001.BJ', 'sz603319', 'sh510300.sz', '609999'])
+  assert.deepEqual(appended.next.map(s => s.symbol), ['sz002050', 'sh603319', 'sh688825', 'sh510300', 'sz159915'])
+
+  const replaced = planWatchImport('603319 美湖股份\n510300', catalog, current, 'replace')
+  assert.deepEqual(replaced.next, [
+    { symbol: 'sh603319', name: '美湖股份', kind: 'stock' },
+    { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' },
+  ])
+  assert.deepEqual(replaced.unknown, [])
 })

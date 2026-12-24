@@ -11,7 +11,12 @@
   font-size: var(--font-label);
 }
 
-.alert-dialog::backdrop { background: #10151f66; }
+.alert-dialog:modal { overscroll-behavior: contain; }
+.alert-dialog::backdrop {
+  background: #10151f66;
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
 
 .alert-dialog header,
 .alert-rule,
