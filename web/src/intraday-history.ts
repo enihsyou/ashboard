@@ -44,3 +44,12 @@ export function readIntradayAnomalies(date: string) {
   if (compacted.length < saved.length) intradayHistory.write(date, compacted)
   return compacted
 }
+
+export function recordIntradayAnomalies(date: string, items: readonly Anomaly[]) {
+  if (!items.length) return
+  const stored = readIntradayAnomalies(date) ?? []
+  const merged = compactIntradayAnomalies([...stored, ...items])
+  if (merged.length !== stored.length || merged.some((item, index) => item.id !== stored[index]?.id)) {
+    intradayHistory.write(date, merged)
+  }
+}

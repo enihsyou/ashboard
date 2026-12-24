@@ -130,8 +130,13 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     // Save the live window once paused or paginated so rows remain available as it advances.
     setHistory({ quotes: history?.quotes, items: [...items.values()], history_cursor: cursor, liveItems: data.items })
   }
+  const marketStocks = [...items.values()].filter(item =>
+    item.kind === 'stock' && !item.id.startsWith(intradayAnomalyPrefix) && followsAnomaly(item.label, hidden))
+  const floor = cursor && marketStocks.length
+    ? marketStocks.reduce((earliest, item) => item.time < earliest ? item.time : earliest, marketStocks[0]!.time)
+    : undefined
   const stocks = [...items.values()].filter((item) => item.kind === 'stock' &&
-    (item.id.startsWith(intradayAnomalyPrefix) || followsAnomaly(item.label, hidden)))
+    (item.id.startsWith(intradayAnomalyPrefix) ? (!floor || item.time >= floor) : followsAnomaly(item.label, hidden)))
   stocks.sort((left, right) => right.time.localeCompare(left.time))
   const moreLoaded = stocks.length > visibleCount
   const visible = stocks.slice(0, visibleCount)

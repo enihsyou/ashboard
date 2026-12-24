@@ -2,7 +2,9 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flushTelemetry } from '../src/telemetry.ts'
 import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market-cache.ts'
-import { compactIntradayAnomalies, intradayHistory, readIntradayAnomalies } from '../src/intraday-history.ts'
+import {
+  compactIntradayAnomalies, intradayHistory, readIntradayAnomalies, recordIntradayAnomalies,
+} from '../src/intraday-history.ts'
 import { DatedLog } from '../src/storage.ts'
 
 test.beforeEach((t) => {
@@ -120,6 +122,12 @@ test('intraday anomaly compaction collapses burst repeats across reloads and lun
   ])
   assert.deepEqual(intradayHistory.read(day), compacted)
   assert.deepEqual(compactIntradayAnomalies([...compacted, low('sh601138', '工业富联', '13:08:30', '36.30')]), compacted)
+  // Recording a fresh session event merges into persisted history without erasing earlier review entries.
+  recordIntradayAnomalies(day, [low('sh601138', '工业富联', '13:08:30', '36.30')])
+  assert.deepEqual(intradayHistory.read(day), compacted)
+  const later = low('sh601138', '工业富联', '13:35:00', '36.10')
+  recordIntradayAnomalies(day, [later])
+  assert.deepEqual(intradayHistory.read(day), [later, ...compacted])
 })
 
 test('snapshot and turnover keep one trading date each and expire after eight calendar days', () => {
