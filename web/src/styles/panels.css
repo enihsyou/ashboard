@@ -27,6 +27,16 @@
   gap: var(--space-inset);
 }
 
+.market-holiday {
+  display: inline-flex;
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+  margin-inline-start: .3em;
+  color: var(--accent);
+  vertical-align: -.14em;
+}
+
 .delay-clock {
   position: relative;
   display: inline-block;

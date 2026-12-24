@@ -67,6 +67,25 @@ export function isMarketDelayed(now: number, asOf: number, sessions: MarketTimeA
   return weekday > 0 && weekday < 6 && sessions.some(([start, end]) => start <= minute && minute < end)
 }
 
+export function marketIndicator(now: number, asOf: number | undefined, key: string) {
+  const regular = marketMeta.sessions[key]!
+  const change = marketMeta.changes[key]
+  let sessions = regular
+  if (change) {
+    const local = new Date(now + 8 * 3600_000)
+    if (local.toISOString().slice(0, 10) === change.day) {
+      sessions = change.sessions
+      if (!sessions.length) return change.holiday ? `${change.holiday}，全天休市` : '全天休市'
+      const end = sessions.at(-1)![1]
+      if (end < regular.at(-1)![1] && local.getUTCHours() * 60 + local.getUTCMinutes() >= end) {
+        const close = `${String(Math.floor(end / 60)).padStart(2, '0')}:${String(end % 60).padStart(2, '0')}`
+        return `${change.holiday ?? '提前收市'}，${close} 起休市（北京时间）`
+      }
+    }
+  }
+  return asOf !== undefined && isMarketDelayed(now, asOf, sessions) ? 'delayed' : ''
+}
+
 export function oldestQuoteTimestamp(quote: Quote | undefined) {
   const quoteTime = quote?.feed.as_of
   const chartTime = quote?.chart_feed?.as_of

@@ -11,6 +11,11 @@ export function marketSession(now: Date) {
   const day = local.getUTCDay()
   const seconds = secondsAt(local.getUTCHours(), local.getUTCMinutes()) + local.getUTCSeconds()
   if (day === 0 || day === 6) return { label: '休市', seconds }
+  const change = marketMeta.changes.CN
+  if (change && change.day === local.toISOString().slice(0, 10)) {
+    const close = change.sessions.at(-1)?.[1] ?? 0
+    if (seconds >= close * 60) return { label: '休市', seconds }
+  }
   if (seconds < auction * 60) return { label: '待开盘', seconds }
   if (seconds < match * 60) return { label: '开盘集合竞价', seconds }
   if (seconds < morningOpen * 60) return { label: '待开盘', seconds }

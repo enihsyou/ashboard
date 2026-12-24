@@ -71,7 +71,7 @@ export function subscribeMarketCheck(notify: () => void) {
 
 const pausedSubscription = () => () => {}
 
-export function useMarketFlag(check: (now: number) => boolean) {
+export function useMarketFlag<T extends boolean | string>(check: (now: number) => T) {
   const pausedAt = use(DashboardPausedAt)
   const snapshot = () => check(pausedAt ?? marketNow())
   return useSyncExternalStore(pausedAt === undefined ? subscribeMarketCheck : pausedSubscription, snapshot, snapshot)

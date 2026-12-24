@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { marketMeta } from '../src/market-meta.ts'
-import { isMarketDelayed } from '../src/presentation.ts'
+import { isMarketDelayed, marketIndicator } from '../src/presentation.ts'
 
 const time = value => Date.parse(`2026-12-${value}+08:00`)
 
@@ -59,4 +59,19 @@ test('共享检查对齐三秒边界，最后一个订阅退出后停止，重�
   t.mock.timers.tick(2000)
   assert.equal(second.mock.callCount(), 3)
   stop()
+})
+
+test('半日市午后和全天休市取代延迟提示，次日自动失效', () => {
+  const original = marketMeta.changes
+  const stamp = time('24T09:30:00')
+  try {
+    marketMeta.changes = { HK: { day: '2026-12-24', sessions: [[570, 720]], holiday: '圣诞前夕' } }
+    assert.equal(marketIndicator(time('24T10:00:00'), stamp, 'HK'), 'delayed')
+    assert.equal(marketIndicator(time('24T12:00:00'), stamp, 'HK'), '圣诞前夕，12:00 起休市（北京时间）')
+    assert.equal(marketIndicator(time('24T13:30:00'), stamp, 'JP'), 'delayed')
+    assert.equal(marketIndicator(time('25T13:30:00'), stamp, 'HK'), 'delayed')
+    marketMeta.changes = { HK: { day: '2026-12-25', sessions: [], holiday: '圣诞节' } }
+    assert.equal(marketIndicator(time('25T13:30:00'), undefined, 'HK'), '圣诞节，全天休市')
+    assert.equal(marketIndicator(time('25T11:00:00'), stamp, 'JP'), '')
+  } finally { marketMeta.changes = original }
 })
