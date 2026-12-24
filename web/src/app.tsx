@@ -14,6 +14,7 @@ import { Panel } from './panels/shared'
 import { copy } from './copy'
 import type { MarketView } from './market-sync'
 import { AlertDialog } from './AlertDialog'
+import { applyBatchRecipe, hasBatchRecipe } from './alert-batch'
 import { configLabels, configModules, receivedConfig, type Config, type Module } from './config-transfer'
 import { useConfigScreen } from './use-config-screen'
 import { ConfigDialog } from './ConfigDialog'
@@ -104,6 +105,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const [layout, setLayout] = usePreference(preferences.layout)
   const [hidden, setHidden] = usePreference(preferences.hiddenAnomalies)
   const [watchlist, setWatchlist] = usePreference(preferences.watchlist)
+  const [watchTemplate, setWatchTemplate] = usePreference(preferences.watchTemplate)
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity(setActivity), [])
   const view = useDashboardView(review, watchlist, hidden, suspended)
@@ -117,6 +119,16 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     document.documentElement.dataset.theme = theme
     preferences.theme.write(theme)
   }, [theme])
+
+  function updateWatchlist(next: SecurityRef[]) {
+    const existing = new Set(watchlist.map(stock => stock.symbol))
+    const added = next.filter(stock => !existing.has(stock.symbol))
+    setWatchlist(next)
+    if (added.length && hasBatchRecipe(watchTemplate)) {
+      const watchedSymbols = new Set(next.map(stock => stock.symbol))
+      alerts.configure({ rules: applyBatchRecipe(alerts.rules, added, watchTemplate, 'append', watchedSymbols) })
+    }
+  }
 
   function removeWatch(target: SecurityRef, deleteRules: boolean) {
     if (deleteRules) alerts.configure({ rules: alerts.rules.filter(rule => rule.target.symbol !== target.symbol) })
@@ -228,7 +240,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         anomalyRules={anomalyRules}
         sample={alerts.sample}
         onAlerts={setScope}
-        onWatchlistChange={setWatchlist}
+        onWatchlistChange={updateWatchlist}
       />
     ),
   }
@@ -236,7 +248,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   return (
     <DashboardCapabilities value={capabilities}>
       <DashboardPausedAt value={view.pausedAt}>
-        <StockCharts watchlist={watchlist} onChange={setWatchlist} onRemove={removeWatch}
+        <StockCharts watchlist={watchlist} onChange={updateWatchlist} onRemove={removeWatch}
           hasRules={symbol => alerts.plan.book.bySymbol.has(symbol)}>
           <main className="dashboard-frame" data-layout={layout}>
             <div className="dashboard-grid">
@@ -254,6 +266,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
             {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
             {scope && <AlertDialog etfs={view.funds} hidden={hidden} snapshot={view.editorSnapshot}
               initialSymbol={scope} rules={alerts.rules} book={alerts.plan.book} history={alerts.alertHistory}
+              template={watchTemplate} onTemplateChange={setWatchTemplate}
               onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
           </DisplayOnly>
         </StockCharts>
