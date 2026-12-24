@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AlertBook } from '../src/alert-book.ts'
-import { indexTargets, marketTargets, breadthFlip } from '../src/target-catalog.ts'
+import { indexTargets, marketTargets } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { anomalyNotice, noticeText } from '../src/alert-notice.ts'
 import { AlertEngine, previewBreakouts, previewRule } from '../src/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行', kind: 'stock' }
-const targets = new Map([stock, ...indexTargets, ...marketTargets, breadthFlip].map(target => [target.symbol, target]))
+const targets = new Map([stock, ...indexTargets, ...marketTargets].map(target => [target.symbol, target]))
 const fundTarget = { symbol: 'sh510300', kind: 'etf', name: '沪深300ETF' }
 const planFor = (rules, watch) => subscriptionPlan(new AlertBook(rules, watch))
 
@@ -598,27 +598,21 @@ test('continuous index lows can alert every two trading minutes without a reboun
   }
 })
 
-test('breadth sides track independent records and do not replay earlier breaks', () => {
+test('breadth tracks intraday highs and lows on advancing counts without replaying earlier breaks', () => {
   const engine = createEngine()
   const rules = [
-    { ...highRule, id: 'up-high', target: targets.get('up') },
-    { ...highRule, id: 'up-low', kind: 'newLow', target: targets.get('up') },
-    { ...highRule, id: 'down-high', target: targets.get('down') },
-    { ...highRule, id: 'down-low', kind: 'newLow', target: targets.get('down') },
+    { ...highRule, id: 'breadth-high', target: targets.get('breadth') },
+    { ...highRule, id: 'breadth-low', kind: 'newLow', target: targets.get('breadth') },
   ]
   const evaluate = (at, up, down) => engine.evaluate(rules, [], {
     ...snapshot(at), breadth: { up, down, feed: { state: 'live', as_of: iso(at) },
       points: [{ time: '09:45', up: 3000, down: 2000 }, { time: '09:50', up: 2800, down: 2200 }] },
   }, [])
   assert.deepEqual(evaluate(0, 2900, 2100), [])
-  const alerts = (at, up, down) => evaluate(at, up, down).map(({ speech, direction }) => [speech, direction])
-  assert.deepEqual(alerts(1, 3001, 2000), [['上涨家数，日内新高！', 'up']])
-  assert.deepEqual(alerts(2, 3002, 1999), [['下跌家数，日内新低！', 'up']])
-  assert.deepEqual(evaluate(3, 3003, 1998), [])
-  assert.deepEqual(alerts(4, 2799, 2201), [
-    ['上涨家数，日内新低！', 'down'],
-    ['下跌家数，日内新高！', 'down'],
-  ])
+  const alerts = (at, up, down) => evaluate(at, up, down).map(({ name, event, speech, direction }) => [name, event, speech, direction])
+  assert.deepEqual(alerts(1, 3001, 1999), [['涨跌家数', '上涨日内新高，3001 家', '上涨家数，日内新高！', 'up']])
+  assert.deepEqual(evaluate(2, 3002, 1998), [])
+  assert.deepEqual(alerts(3, 2799, 2201), [['涨跌家数', '上涨日内新低，2799 家', '上涨家数，日内新低！', 'down']])
 })
 
 test('stock and ETF highs use minute highs, survive lunch and exclude the recess', () => {
@@ -703,7 +697,7 @@ test('one ETF tick clearing every high emits only the longest enabled notice', (
 
 test('only the index uses daily records while funding and breadth stay intraday', () => {
   const engine = createEngine()
-  const levels = [['sh000001', 4000], ['funding', -2e8], ['up', 3200], ['down', 2200]]
+  const levels = [['sh000001', 4000], ['funding', -2e8], ['breadth', 3200]]
   const rules = levels.map(([symbol]) => ({ ...highRule, target: targets.get(symbol), periods: [1, 5, 20] }))
   const plan = planFor(rules, [])
   assert.deepEqual(plan.symbols, [])
@@ -717,13 +711,13 @@ test('only the index uses daily records while funding and breadth stay intraday'
       ...snapshot(at),
       quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: 4000 + at, points: [{ time, price: 4000 }], feed } },
       funding: { current: { main_net: (-2 + at) * 1e8 }, points: [{ time, main_net: -2e8 }], feed },
-      breadth: { up: 3200 + at, down: 2200 + at, points: [{ time, up: 3200, down: 2200 }], feed },
+      breadth: { up: 3200 + at, down: 2200 - at, points: [{ time, up: 3200, down: 2200 }], feed },
     }, [], undefined, [], daily)
   }
   assert.deepEqual(evaluate(0), [])
   assert.deepEqual(evaluate(1).map(n => [n.event, n.direction]), [['20日新高，4001', 'up']])
   assert.deepEqual(evaluate(60).map(n => [n.event, n.direction]), [
-    ['日内新高，58.00 亿', 'up'], ['日内新高，3260 家', 'up'], ['日内新高，2260 家', 'down'],
+    ['日内新高，58.00 亿', 'up'], ['上涨日内新高，3260 家', 'up'],
   ])
 })
 
@@ -862,7 +856,7 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
     // Funding: 3e8 (3 亿)
     ['funding', [{ ...highRule, target: targets.get('funding') }], [], (at, v) => [{ ...snapshot(at), funding: { feed: { state: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] } }, []], -4e8, -1.1e8, -1e8],
     // Breadth: 0.5% of total (3000 + 2000 + 200 = 5200 -> 26 家)
-    ['breadth', [{ ...highRule, target: targets.get('up') }], [], (at, v) => [{ ...snapshot(at), breadth: { up: v, down: 5000 - v, flat: 200, feed: { state: 'live', as_of: iso(at) }, points: [{ time: '10:00', up: 3000, down: 2000 }] } }, []], 3000, 3025, 3026],
+    ['breadth', [{ ...highRule, target: targets.get('breadth') }], [], (at, v) => [{ ...snapshot(at), breadth: { up: v, down: 5000 - v, flat: 200, feed: { state: 'live', as_of: iso(at) }, points: [{ time: '10:00', up: 3000, down: 2000 }] } }, []], 3000, 3025, 3026],
   ]
   for (const [label, rules, watch, build, base, small, exact] of cases) {
     const first = createEngine()

@@ -3,9 +3,23 @@
 .breakout-caption {
   display: flex;
   align-items: center;
-  gap: 9px;
+  flex-wrap: wrap;
+  gap: var(--space-xs) 9px;
 }
-.breakout-caption small:last-child { margin-left: auto; }
+.breakout-caption > :last-child { margin-left: auto; }
+.breakout-breadth-stats {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  font-size: var(--font-caption);
+  font-weight: 560;
+}
+.breakout-preview-breadth {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-sm);
+  white-space: nowrap;
+}
 .breakout-chart { height: 238px; margin-top: var(--space-md); color: var(--muted); }
 .breakout-chart svg { overflow: visible; cursor: crosshair; touch-action: pan-x; user-select: none; }
 .breakout-chart text { font-size: var(--font-tick); fill: currentColor; }

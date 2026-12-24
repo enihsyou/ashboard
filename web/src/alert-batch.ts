@@ -3,7 +3,7 @@ import { breakoutMinutes } from './alert-constants.ts'
 import { periodLabel, periods, type BreakoutKind, type Period } from './breakout.ts'
 import { priceDecimals } from './stock-catalog.ts'
 import { isObject } from './storage.ts'
-import { breadthFlip, capabilities, type Target } from './target-catalog.ts'
+import { capabilities, type Target } from './target-catalog.ts'
 
 type Toggle = { [K in RuleKind]: typeof ruleSpecs[K]['batch'] extends 'toggle' ? K : never }[RuleKind]
 type Kind = Toggle | 'custom'
@@ -179,9 +179,9 @@ function chipForRule(rule: Rule, anomalyTotal: number, watched: boolean): RuleCh
     case 'flow':
       return { id: rule.id, target, kind, label: `${rule.minutes}分流速`, value: `${rule.threshold}亿/分`, enabled: rule.enabled, toggleable: true, removable: true, rule }
     case 'newHigh':
-      return { id: rule.id, target, kind, label: formatBreakoutPeriods(rule.periods, '高'), tone: target.symbol === 'down' ? 'down' : 'up', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新高' : formatBreakoutPeriods(rule.periods, '高'), tone: 'up', enabled: rule.enabled, toggleable: true, removable: true, rule }
     case 'newLow':
-      return { id: rule.id, target, kind, label: formatBreakoutPeriods(rule.periods, '低'), tone: target.symbol === 'down' ? 'up' : 'down', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新低' : formatBreakoutPeriods(rule.periods, '低'), tone: 'down', enabled: rule.enabled, toggleable: true, removable: true, rule }
     case 'flip':
       return { id: rule.id, target, kind, label: flipLabel(target), enabled: rule.enabled, toggleable: true, removable: true, rule }
     case 'anomaly': {
@@ -258,7 +258,7 @@ export function batchScopes(book: AlertBook, anomalyTotal: number): BatchScope[]
     ...detached.filter(item => item.kind === 'etf').map(target => ({ target, watched: false })),
   ]
   const indexes = catalog.indexes.map(target => ({ target, watched: false }))
-  const market = [...catalog.market, breadthFlip].map(target => ({ target, watched: false }))
+  const market = catalog.market.map(target => ({ target, watched: false }))
 
   const all: BatchScope[] = [
     { key: 'market', title: '大盘', rows: buildRows(market) },

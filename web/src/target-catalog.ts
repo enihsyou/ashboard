@@ -4,12 +4,10 @@ import { isObject } from './storage.ts'
 
 export const marketTargets = [
   { symbol: 'funding', name: '主力净流入', kind: 'funding' },
-  { symbol: 'up', name: '上涨家数', kind: 'breadth' },
-  { symbol: 'down', name: '下跌家数', kind: 'breadth' },
+  { symbol: 'breadth', name: '涨跌家数', kind: 'breadth' },
 ] as const
-export const breadthFlip = { symbol: 'breadth', name: '涨跌家数', kind: 'breadth' } as const
 export const indexTargets = mainlandIndexes.map(({ symbol, name }) => ({ symbol, name, kind: 'index' as const }))
-const fixedTargets = [...marketTargets, breadthFlip, ...indexTargets]
+const fixedTargets = [...marketTargets, ...indexTargets]
 export type Target = SecurityRef | typeof fixedTargets[number]
 
 export function capabilities({ kind }: Target) {

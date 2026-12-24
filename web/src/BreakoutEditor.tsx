@@ -1,5 +1,5 @@
 import { linearScale, relaxPositions } from './charts/kernel'
-import { breadthFlip, capabilities, type Target } from './target-catalog'
+import { capabilities, type Target } from './target-catalog'
 import { hundredMillion } from './alert-constants'
 import { priceDecimals } from './stock-catalog'
 import { useMemo, useState, type PointerEvent } from 'react'
@@ -14,6 +14,8 @@ import { readCandles } from './stock-series'
 import { useResource } from './use-json'
 import './styles/breakout.css'
 
+type IntradayPoint = { time: string; value: number }
+
 type Props = {
   target: Target
   flipLevel?: number
@@ -22,15 +24,20 @@ type Props = {
   price?: number
   previousClose?: number | null
   asOf?: string | null
-  intraday?: { time: string; value: number }[]
+  intraday?: IntradayPoint[]
+  counterpart?: {
+    current?: number
+    flat?: number | null
+    intraday: IntradayPoint[]
+  }
   points?: { high?: number | null; low?: number | null; value?: number; price?: number; opening_price?: number | null }[]
   rules: Rule[]
   onChange: (rules: Rule[]) => void
 }
 
-export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, previousClose, points, intraday, asOf, rules, onChange }: Props) {
+export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, previousClose, points, intraday, counterpart, asOf, rules, onChange }: Props) {
   const { symbol, kind } = target
-  const flip = kind === 'breadth' ? breadthFlip : target
+  const isBreadth = kind === 'breadth'
   const market = !capabilities(target).supportsDailyBreakout
   const { data, retry } = useResource(market ? undefined : symbol, readCandles)
   const [cursorPrice, setCursorPrice] = useState<number>()
@@ -38,11 +45,18 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
   const decimals = priceDecimals(kind)
   const format = (value: number) => (value / factor).toFixed(decimals)
   const current = price ?? intraday?.at(-1)?.value ?? data?.at(-1)?.close
+  const counterpartCurrent = counterpart?.current ?? counterpart?.intraday.at(-1)?.value
+  const latestTime = asOf ? formatMarketTime(asOf) : intraday?.at(-1)?.time ?? barTime(0)
   const minutes = useMemo(() => {
     if (!intraday || current == null) return
-    const time = asOf ? formatMarketTime(asOf) : intraday.at(-1)?.time ?? barTime(0)
-    return [...intraday, { time, value: current }]
-  }, [intraday, current, asOf])
+    return [...intraday, { time: latestTime, value: current }]
+  }, [intraday, current, latestTime])
+  const counterpartMinutes = useMemo(() => {
+    if (!counterpart || counterpartCurrent == null) return
+    return [...counterpart.intraday, { time: latestTime, value: counterpartCurrent }]
+  }, [counterpart, counterpartCurrent, latestTime])
+  const activeTotal = isBreadth && current != null && counterpartCurrent != null
+    ? current + counterpartCurrent : undefined
   const candles = useMemo(() => {
     if (market) return []
     const candles = data?.slice(-periods.at(-1)!) ?? []
@@ -76,10 +90,11 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
     const selected: Period[] = saved?.enabled ? saved.periods ?? [1] : []
     const high = kind === 'newHigh'
     const record = high ? today?.high : today?.low
-    return { kind, label, selected, high, record, color: high !== (symbol === 'down') ? 'var(--up)' : 'var(--down)' }
+    return { kind, label: isBreadth ? '上涨' + label : label, selected, high, record, color: high ? 'var(--up)' : 'var(--down)' }
   })
-  const flipChecked = !!rules.find(rule => rule.target.symbol === flip.symbol && rule.kind === 'flip')?.enabled
+  const flipChecked = !!rules.find(rule => rule.target.symbol === symbol && rule.kind === 'flip')?.enabled
   const preview = cursorPrice ?? current
+  const previewDown = activeTotal != null && preview != null ? Math.max(0, Math.round(activeTotal - preview)) : undefined
   const base = market ? undefined : previousClose ?? candles.at(-2)?.close
   const flipRef = market ? flipLevel : base
   const breakoutLines = new Map<number, Omit<BreakoutLine, 'price'>>()
@@ -89,7 +104,8 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
     winningPeriod(direction.selected, direction.high, preview, direction.record, ranges)
   const flipHit = flipChecked && preview != null && current != null && flipRef != null
     ? flipPreview(symbol, current, preview, flipRef) : undefined
-  const events = [hit && direction ? breakoutLabel(hit, direction.high) : undefined, flipHit?.label].filter(Boolean)
+  const breakoutText = hit && direction ? (isBreadth ? '上涨' : '') + breakoutLabel(hit, direction.high) : undefined
+  const events = [breakoutText, flipHit?.label].filter(Boolean)
   const event = events.length ? events.join(' · ') : '暂无提醒'
   const color = hit && direction ? direction.color : flipHit ? flipHit.color : 'var(--muted)'
   const choices = market ? [1] as const : periods
@@ -105,7 +121,8 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
           label: periodLabel(period) + (high ? '高' : '低'), color: track.color,
           origin: values ? values.indexOf(level) : breakoutOrigin(candles, period, high, level),
         })
-        return <button key={period} aria-pressed={checked} aria-label={periodLabel(period) + label}
+        return <button key={period} type="button" aria-pressed={checked}
+          aria-label={market ? label : periodLabel(period) + label}
           onClick={() => onChange(togglePeriod(rules, target, kind, period))}>
           <i className="alert-check" aria-hidden="true" />{market && <span>{label}</span>}{level == null ? '—' : format(level)}
         </button>
@@ -116,35 +133,51 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
   if (flipChecked && flipRef != null) {
     lines.push({
       price: flipRef,
-      label: flip.symbol === 'funding' ? '零轴' : flip.symbol === 'breadth' ? '反超' : '昨收',
+      label: symbol === 'funding' ? '零轴' : isBreadth ? '反超' : '昨收',
       color: 'var(--accent)',
       origin: market ? 0 : Math.max(0, candles.length - 2),
     })
   }
+  const flipText = isBreadth ? '涨跌反超' : '涨跌'
   const flipControl = <div className={`breakout-options${market ? '' : ' breakout-flip'}`} style={{ color: 'var(--accent)' }}>
-    <button aria-pressed={flipChecked} aria-label="涨跌"
-      onClick={() => onChange(setAlerts(rules, [{ target: flip, kind: 'flip' }], !flipChecked))}>
-      <i className="alert-check" aria-hidden="true" /><span>涨跌</span>
+    <button type="button" aria-pressed={flipChecked} aria-label={flipText}
+      onClick={() => onChange(setAlerts(rules, [{ target, kind: 'flip' }], !flipChecked))}>
+      <i className="alert-check" aria-hidden="true" /><span>{flipText}</span>
       {flipRef != null && <>{market ? '' : '昨收 '}{format(flipRef)}</>}
     </button>
   </div>
   return <div className="alert-editor breakout-editor">
     {today && current != null && preview != null ? <div className="alert-plot breakout-plot">
-      <div className="breakout-caption"><strong>{market ? '今日分时' : '日 K'}</strong><small>{today.date}</small>
-        <small>{market ? unit : `近 ${candles.length} 个交易日 · ${unit}`}</small></div>
-      <BreakoutChart {...{ candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes }} />
+      <div className="breakout-caption">
+        <strong>{market ? '今日分时' : '日 K'}</strong>
+        <small>{today.date}</small>
+        {isBreadth && counterpartCurrent != null ? <span className="breakout-breadth-stats">
+          <span className="positive">涨 {format(current)}</span>
+          <span className="negative">跌 {format(counterpartCurrent)}</span>
+          {counterpart?.flat != null && <small>平 {format(counterpart.flat)}</small>}
+        </span> : <small>{market ? unit : `近 ${candles.length} 个交易日 · ${unit}`}</small>}
+      </div>
+      <BreakoutChart {...{
+        candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes,
+        counterpartMinutes, counterpartCurrent, activeTotal,
+      }} />
     </div> : <div role="status">
-      {market ? '暂无分时数据' : data === undefined ? '加载中…' : <>日 K 暂不可用 <button onClick={retry}>重试</button></>}
+      {market ? '暂无分时数据' : data === undefined ? '加载中…' : <>日 K 暂不可用 <button type="button" onClick={retry}>重试</button></>}
     </div>}
     {market ? <div className="breakout-intraday">{controls}{flipControl}</div> : <>
       <div className="breakout-options"><span />{periods.map(period => <small key={period}>{periodLabel(period)}</small>)}</div>
       {controls}
       {flipControl}
     </>}
-    {preview != null && <div className="alert-plot-results breakout-notice">
+    {preview != null && <div className="alert-plot-results breakout-notice" aria-live="polite">
       <strong>提醒预览 ·</strong>
       <span style={{ color }}>{event}</span>
-      <strong style={{ color }}>{format(preview)}{market ? unit : ''} {base ? formatDelta((preview / base - 1) * 100, '%') : ''}</strong>
+      {isBreadth && previewDown != null
+        ? <span className="breakout-preview-breadth">
+            <strong style={{ color }}>涨 {format(preview)}</strong>
+            <small>跌 {format(previewDown)} {unit}</small>
+          </span>
+        : <strong style={{ color }}>{format(preview)}{market ? unit : ''} {base ? formatDelta((preview / base - 1) * 100, '%') : ''}</strong>}
     </div>}
   </div>
 }
@@ -154,23 +187,30 @@ const labelSpacing = 17
 
 type BreakoutLine = { price: number; label: string; color: string; origin: number }
 
-function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes }: {
+function BreakoutChart({
+  candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes,
+  counterpartMinutes, counterpartCurrent, activeTotal,
+}: {
   candles: StockCandle[]
   lines: BreakoutLine[]
   decimals: number
   cursorPrice?: number
   current: number
   factor: number
-  minutes?: Props['intraday']
+  minutes?: IntradayPoint[]
+  counterpartMinutes?: IntradayPoint[]
+  counterpartCurrent?: number
+  activeTotal?: number
   setCursorPrice: (price: number) => void
 }) {
   const { ref, width } = usePlotSize()
   const priceHeight = minutes ? 212 : 182
   const format = (price: number) => (price / factor).toFixed(decimals)
   const values = minutes ? minutes.map(point => point.value) : candles.flatMap(row => [row.high, row.low])
+  const counterpartValues = counterpartMinutes?.map(point => point.value) ?? []
   const targets = lines.map(line => line.price)
-  const low = Math.min(current, ...values, ...targets)
-  const high = Math.max(current, ...values, ...targets)
+  const low = Math.min(current, ...values, ...counterpartValues, ...(counterpartCurrent == null ? [] : [counterpartCurrent]), ...targets)
+  const high = Math.max(current, ...values, ...counterpartValues, ...(counterpartCurrent == null ? [] : [counterpartCurrent]), ...targets)
   const left = 9 + 7 * Math.max(format(high).length, format(low).length)
   const right = width - left - 50
   const positions = minutes && timePositions(minutes, 'mainland')
@@ -189,8 +229,11 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
   }
   const labels = relaxPositions(lines.map(line => y(line.price)), labelInset, priceHeight - labelInset, labelSpacing)
   const cursor = cursorPrice == null ? undefined : y(cursorPrice)
+  const mirrorPrice = activeTotal != null && cursorPrice != null ? Math.max(0, activeTotal - cursorPrice) : undefined
+  const mirror = mirrorPrice == null ? undefined : y(mirrorPrice)
+  const chartLabel = counterpartMinutes ? '今日涨跌家数分时与日内高低点' : minutes ? '今日分时与日内高低点' : '日 K 与突破价'
   return <div ref={ref} className="breakout-chart">
-    {width > 0 && <svg width="100%" height="238" role="img" aria-label={minutes ? '今日分时与日内高低点' : '日 K 与突破价'} onPointerMove={move} onPointerDown={move}>
+    {width > 0 && <svg width="100%" height="238" role="img" aria-label={chartLabel} onPointerMove={move} onPointerDown={move}>
       {[0.08, 0.36, 0.64, 0.92].map(fraction => {
         const cy = priceHeight * fraction
         return <g key={fraction}>
@@ -198,9 +241,11 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
           <line x1={left} x2={right} y1={cy} y2={cy} stroke="var(--rule)" strokeDasharray="3 4" />
         </g>
       })}
+      {counterpartMinutes && <polyline points={counterpartMinutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
+        stroke="var(--down)" strokeWidth="1.25" opacity=".72" fill="none" />}
       {minutes && <>
         <polyline points={minutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
-          stroke="var(--accent)" strokeWidth="1.5" fill="none" />
+          stroke={counterpartMinutes ? 'var(--up)' : 'var(--accent)'} strokeWidth={counterpartMinutes ? '1.6' : '1.5'} fill="none" />
         <text x={left} y="232">{barTime(0)}</text>
         <text x={position(morningMinutes)} y="232" textAnchor="middle">{barTime(morningMinutes)}</text>
         <text x={right} y="232" textAnchor="end">{close}</text>
@@ -230,6 +275,8 @@ function BreakoutChart({ candles, lines, decimals, cursorPrice, current, setCurs
           <text x={width} y={cy + 4} textAnchor="end">{format(price)}</text>
         </g>
       })}
+      {mirror != null && mirror >= 0 && mirror <= priceHeight &&
+        <line x1={left} x2={right} y1={mirror} y2={mirror} stroke="var(--down)" strokeDasharray="2 3" opacity=".55" />}
       {cursorPrice != null && cursor != null && cursor >= 0 && cursor <= priceHeight && <g>
         <line x1={left} x2={right} y1={cursor} y2={cursor} stroke="var(--ink)" strokeDasharray="2 2" />
         <rect width={left + 2} y={cursor - 8} height="16" rx="3" fill="var(--ink)" />
