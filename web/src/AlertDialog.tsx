@@ -54,13 +54,14 @@ export function AlertDialog({
   const [panel, setPanel] = useState<'batch' | 'history'>()
   const initialKind = catalog.securities.get(initialSymbol)?.kind
   const [anomalyScope, setAnomalyScope] = useState(initialKind === 'stock' ? '按个股' : '全市场')
+  const initialMarket = catalog.market.find(item => item.symbol === initialSymbol)
   const [scope, setScope] = useState<Scope>(
-    initialSymbol === 'funding' ? '大盘'
+    initialMarket ? '大盘'
       : initialSymbol === 'marketAnomalies' || initialKind === 'stock' ? '异动'
       : initialKind === 'etf' ? 'ETF' : '个股',
   )
   const [index, setIndex] = useState(shanghai.symbol)
-  const [marketFocus, setMarketFocus] = useState<{ seq: number; group?: 'breakout'; target: 'funding' | 'breadth' }>({ seq: 0, target: 'funding' })
+  const [market, setMarket] = useState<typeof catalog.market[number]>(initialMarket ?? catalog.market[0])
   const [selection, setStock] = useState(initialSymbol)
   const [fundSelection, setFund] = useState(initialSymbol)
   const initialFund = funds.find(item => item.symbol === fundSelection)
@@ -79,13 +80,21 @@ export function AlertDialog({
     } else if (target.kind === 'index') {
       setScope('指数')
       setIndex(target.symbol)
-    } else if (target.kind === 'breadth') {
+    } else if (target.kind === 'funding' || target.kind === 'breadth') {
       setScope('大盘')
-      setMarketFocus(prev => ({ seq: prev.seq + 1, group: 'breakout', target: 'breadth' }))
-    } else {
-      setScope('大盘')
-      setMarketFocus(prev => ({ seq: prev.seq + 1, target: 'funding' }))
+      setMarket(target)
     }
+  }
+
+  function targetSelect<T extends AlertTarget>(options: readonly T[], value: string, select: (target: T) => void) {
+    return <div className="alert-target">
+      <select value={value} aria-label="监控对象" onChange={event => select(options[event.target.selectedIndex]!)}>
+        {options.map(({ symbol, name }) => {
+          const count = ruleCount(symbol, book)
+          return <option key={symbol} value={symbol}>{name}{count ? ' (' + count + ')' : ''}</option>
+        })}
+      </select>
+    </div>
   }
 
   function stockTarget() {
@@ -107,21 +116,16 @@ export function AlertDialog({
       case 'ETF':
         return <EtfEditor key={fundSelection} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
-        return <RulePanel key={`${snapshot?.trade_date ?? ''}-${marketFocus.seq}`} rules={rules} onChange={onChange}
-          target={catalog.market[0]} groups={funding}
-          initialGroup={marketFocus.group} initialMarketTarget={marketFocus.target}
-          date={snapshot?.trade_date} breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
-          points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
+        return <>
+          {targetSelect(catalog.market, market.symbol, setMarket)}
+          <RulePanel {...common} resetKey={market.symbol + snapshot?.trade_date}
+            target={market} groups={market.kind === 'funding' ? funding : []}
+            breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
+            points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
+        </>
       case '指数':
         return <>
-          <div className="alert-target">
-            <select value={index} aria-label="监控对象" onChange={event => setIndex(event.target.value)}>
-              {catalog.indexes.map(({ symbol, name }) => {
-                const count = ruleCount(symbol, book)
-                return <option key={symbol} value={symbol}>{name}{count ? ' (' + count + ')' : ''}</option>
-              })}
-            </select>
-          </div>
+          {targetSelect(catalog.indexes, index, item => setIndex(item.symbol))}
           <QuoteRules {...common} target={catalog.indexes.find(item => item.symbol === index)!} groups={indexes} quote={snapshot?.quotes[index]} />
         </>
       case '个股':
