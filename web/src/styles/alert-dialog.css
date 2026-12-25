@@ -452,8 +452,11 @@
 .anomaly-scopes { width: fit-content; margin-bottom: var(--space-lg); }
 .alert-target.stock-target { flex-wrap: nowrap; }
 .stock-target > button {
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-xs);
+  flex: 0 0 calc(6em + 2 * var(--space-control));
   min-height: 36px;
   padding-inline: var(--space-control);
   background: var(--surface-alt);
