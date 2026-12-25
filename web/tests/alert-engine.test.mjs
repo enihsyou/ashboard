@@ -517,8 +517,8 @@ test('continuous funding highs update the record without postponing the next ale
 
 test('intraday extremes are held until two trading minutes and reversals retrace at least half the move', () => {
   for (const [kind, sign, label, direction, reversalLabel, reversalDirection] of [
-    ['newHigh', 1, '日内新高', 'up', '新高未稳', 'down'],
-    ['newLow', -1, '日内新低', 'down', '新低未稳', 'up'],
+    ['newHigh', 1, '日内新高', 'up', '日内高点', 'down'],
+    ['newLow', -1, '日内新低', 'down', '日内低点', 'up'],
   ]) {
     for (const [swing, remaining, reversal] of [[0.4, 0.2, true], [0.4, 0.21, false], [2, 0.9, true], [2, 1.01, false]]) {
       const engine = createEngine()
@@ -554,10 +554,10 @@ test('a completed bar inside the interval can report a high missed by live quote
   assert.deepEqual(evaluate(0, 99, history), [])
   assert.equal(evaluate(120, 100, history)[0].speech, '平安银行，日内新高！')
   assert.equal(evaluate(240, 100.1, [...history, { time: '10:03', price: 100.2, high: 101.2 }])[0].speech,
-    '平安银行，新高未稳！')
+    '平安银行，日内高点！')
   assert.deepEqual(anomalies.map(({ time, label, direction, value }) => [time, label, direction, value]), [
     ['10:02:00', '日内新高', 'up', '100'],
-    ['10:04:00', '新高未稳', 'down', '100.1'],
+    ['10:04:00', '日内高点', 'down', '100.1'],
   ])
 })
 
@@ -827,7 +827,7 @@ test('help chart shows a retraced breakout, a muted cent and a fresh high after 
   assert.deepEqual(evaluate(150, 10.01), [])
   assert.deepEqual(evaluate(180, 10.05), [])
   assert.deepEqual(evaluate(210, 10.03), [])
-  assert.deepEqual(evaluate(240, 10.01).map(n => [n.event, n.quiet]), [['新高未稳，10.05，现价 10.01', undefined]])
+  assert.deepEqual(evaluate(240, 10.01).map(n => [n.event, n.quiet]), [['日内高点，10.05，现价 10.01', undefined]])
   assert.deepEqual(evaluate(270, 10.02), [])
   assert.deepEqual(evaluate(300, 10.05), [])
   assert.deepEqual(evaluate(330, 10.04), [])
@@ -928,7 +928,7 @@ test('detection emits unsettled candidates and uses an explicit clock independen
   assert.equal(first.candidates[0].label, '日内新高')
   assert.equal(first.anomalies[0].label, '日内新高')
   const revised = detect(122, 100.4).candidates[0]
-  assert.equal(revised.notice.event, '新高未稳，101，现价 100.4')
+  assert.equal(revised.notice.event, '日内高点，101，现价 100.4')
   assert.equal(revised.dueAt, first.candidates[0].dueAt)
   first.candidates[0].settle()
   revised.settle()

@@ -225,7 +225,7 @@ function buildBreakoutNotice(rule: Rule, observation: Observation, period: Perio
   const reversal = reached(retraced, retracement.unstable)
   const label = reached(retraced, retracement.reversed) ? (high ? '触顶反转' : '触底反弹')
     : reached(retraced, retracement.returned) ? (high ? '冲高回落' : '探低回升')
-    : reversal ? (high ? '新高未稳' : '新低未稳')
+    : reversal ? (high ? '日内高点' : '日内低点')
     : breakoutLabel(period, high)
   const breadth = rule.target.symbol === 'breadth'
   const format = (value: number) => rule.target.symbol === 'funding' ? (value / hundredMillion).toFixed(2) + ' 亿'

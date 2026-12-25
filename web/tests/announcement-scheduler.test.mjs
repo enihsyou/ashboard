@@ -107,7 +107,7 @@ test('each slot settles one pending breakout at its latest price and starts its 
   evaluate(122, [101, 100.4, 102])
   assert.equal(batches.length, 1)
   await requests[0].finish()
-  assert.equal(batches[1][0].event, '新高未稳，101，现价 100.4')
+  assert.equal(batches[1][0].event, '日内高点，101，现价 100.4')
   assert.equal(batches[1][0].name, '浦发银行')
   await requests[1].finish()
   await audio.end()

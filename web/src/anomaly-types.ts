@@ -89,7 +89,7 @@ export const alertPriorityLevels: { priority: 0 | 1 | 2 | 3 | 4 | 5; name: strin
   { priority: 3, name: '3 级 · 价格走势与关键时段', items: anomalyGroupLabels(3) },
   { priority: 4, name: '4 级 · 放量与主力成交', items: anomalyGroupLabels(4) },
   { priority: 5, name: '5 级 · 盘口、弱量能与日内极值', items: [
-    '日内新高新低（含未稳 / 回落 / 反转）', ...anomalyGroupLabels(5),
+    '日内新高新低（含高点 / 回落 / 反转）', ...anomalyGroupLabels(5),
   ] },
 ]
 
