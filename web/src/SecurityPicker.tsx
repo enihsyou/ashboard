@@ -14,14 +14,14 @@ export function SecurityPicker({ label, search, onSelect, value, count, inputRef
   onQuery?: (query: string) => void
   inline?: boolean
 }) {
-  const { query, choices, existing, failed, retry, empty } = search
+  const { query, choices, failed, retry, empty } = search
   const id = useId()
   const localInput = useRef<HTMLInputElement>(null)
   const input = inputRef ?? localInput
   const list = useRef<HTMLDivElement>(null)
   const [focused, focus] = useState(false)
   const [highlighted, highlight] = useState(-1)
-  const active = existing ? 0 : highlighted < choices.length ? highlighted : -1
+  const active = highlighted < choices.length ? highlighted : -1
   const open = (inline || focused) && !!choices.length
 
   useEffect(() => {
@@ -93,7 +93,7 @@ export function SecurityPicker({ label, search, onSelect, value, count, inputRef
           onPointerMove={inline ? undefined : () => highlight(index)} onClick={() => choose(item)}>
           <span className="stock-name-text">{item.name}</span>
           <span className="security-code">{item.kind === 'etf' && inline && <small>ETF </small>}{item.symbol.slice(2)}</span>
-          {existing ? <small>已添加</small> : !!rules && <small>({rules})</small>}
+          {!!rules && <small>({rules})</small>}
         </button>
       })}
       {!inline && <OverlayScrollbar />}

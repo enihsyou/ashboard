@@ -13,7 +13,7 @@ import {
   maxClockLead, minimumStep, minute, quietAfterOpen, retracement, shanghaiOffset,
   thresholdCooldown, volumeLifetime, waiveMinimumAfter,
 } from './alert-constants.ts'
-import { etfNotice, type EtfAnalysis } from './etf.ts'
+import { etfNotice, etfTime, type EtfOverlay } from './etf.ts'
 import { marketMeta } from './market-meta.ts'
 
 const onBreak = (clock: number) => clock > morningClose && clock < reopen
@@ -463,20 +463,20 @@ export class AlertEngine {
   private volumeBars = new Map<string, number>()
   private marketCooldowns = new Map<string, number>()
 
-  evaluateEtfs(analysis: EtfAnalysis | undefined, date: string, now: number) {
+  evaluateEtfs(analysis: EtfOverlay | undefined, date: string, now: number) {
     const notices: Notice[] = []
     const next = new Map<string, number>()
-    for (const { rule, data, windows, episodes } of analysis?.bySymbol.values() ?? []) {
-      if (!data.means.length) continue
-      const key = [date, rule.target.symbol, rule.minutes, rule.threshold, rule.multiplier].join('/')
+    for (const { target, latest } of analysis?.rows ?? []) {
+      const key = date + target.symbol
       const previous = this.volumeBars.get(key)
-      const latest = windows.at(-1)
-      next.set(key, Math.max(previous ?? -1, latest?.index ?? -1))
-      // Initial, revised and gap-filled snapshots only establish the baseline.
-      if (!latest || previous !== latest.index - 1 || episodes.at(-1)?.start !== latest) continue
-      const age = now - Date.parse(date + 'T' + latest.time + ':00+08:00')
+      next.set(key, Math.max(previous ?? -1, latest))
+      if (latest < 0 || previous !== latest - 1) continue
+      const time = etfTime(latest)
+      const hit = analysis?.hits.get(time)?.find(item => item.target.symbol === target.symbol)
+      if (!hit || hit.episode.start !== hit.point) continue
+      const age = now - Date.parse(date + 'T' + time + ':00+08:00')
       if (age < 0 || age >= volumeLifetime) continue
-      notices.push({ ...etfNotice(rule, latest), episode: date + rule.target.symbol + latest.time })
+      notices.push({ ...etfNotice(target, hit.point), episode: key + time })
     }
     this.volumeBars = next
     return notices

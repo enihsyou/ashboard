@@ -9,7 +9,7 @@ from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI
 from ashboard.intraday import series_delta
 from ashboard.sources import etf
-from ashboard.sources.etf import summarize
+from ashboard.sources.etf import broad_etfs, summarize, volume_hits
 
 
 def bar(day: date, minute: int, amount: float) -> KlineBar:
@@ -25,6 +25,34 @@ def bar(day: date, minute: int, amount: float) -> KlineBar:
 
 
 class EtfTests(TestCase):
+    def test_broad_funds_refresh_daily_by_scale_and_exchange_membership(self):
+        day = date(2026, 12, 14)
+        names = {
+            "sh510300": "沪深300ETF",
+            "sh588060": "科创50ETF",
+            "sz159999": "指数增强ETF",
+        }
+        with (
+            patch.object(etf, "_broad", SingleFlightCache(1)),
+            patch.object(etf, "catalog", return_value=names),
+            patch.object(etf.market_pools.tdx, "borrow") as tdx,
+        ):
+            lookup = tdx.return_value.__enter__.return_value.helpers.index_etfs
+            lookup.return_value.rows = [
+                SimpleNamespace(full_code="sh510300", scale_yuan=5_000_000_000),
+                SimpleNamespace(full_code="sh588060", scale_yuan=4_999_999_999),
+                SimpleNamespace(full_code="sz159999", scale_yuan=20_000_000_000),
+                SimpleNamespace(full_code="sh999999", scale_yuan=20_000_000_000),
+            ]
+            self.assertEqual(broad_etfs(day), ["sh510300"])
+            lookup.return_value.rows[1].scale_yuan = 9_149_000_000
+            self.assertEqual(broad_etfs(day), ["sh510300"])
+            self.assertEqual(lookup.call_count, 8)
+            self.assertTrue(all(c.kwargs["refresh"] for c in lookup.call_args_list))
+            self.assertEqual(
+                broad_etfs(day + timedelta(days=1)), ["sh510300", "sh588060"]
+            )
+
     def test_completed_only_alias_and_refresh(self):
         now = datetime(2026, 12, 14, 11, 30, 5, tzinfo=SHANGHAI)
         day = now.date()
@@ -33,6 +61,8 @@ class EtfTests(TestCase):
         self.assertEqual(len(morning.points), 120)
         self.assertEqual(morning.points[-1].index, 119)
         self.assertEqual(morning.means, [])
+        self.assertIsNone(morning.floor)
+        self.assertEqual(volume_hits(morning), [])
         updated = summarize(
             [bar(day, 119, 999), bar(day, 120, 33)],
             day,
@@ -98,9 +128,61 @@ class EtfTests(TestCase):
         rows.pop(0)
         data = summarize(rows, day, now, symbol="sh510300")
         self.assertEqual(len(data.means), 240)
-        self.assertEqual(data.means[0], 11.5)
-        self.assertEqual(data.means[-1], 250.5)
+        self.assertEqual(data.means[0], 6.5)
+        self.assertEqual(data.means[-1], 245.5)
+        self.assertEqual(data.floor, 10_000_000)
         self.assertEqual(data.points, [])
+
+    def test_percentile_uses_full_history_and_survives_tail_refresh(self):
+        now = datetime(2026, 12, 14, 15, 0, tzinfo=SHANGHAI)
+        day = now.date()
+        rows = [
+            bar(day - timedelta(days=n), i, i * 1_000_000)
+            for n in range(1, 11)
+            for i in range(240)
+        ]
+        partial = summarize(rows[:-1], day, now, symbol="sh510300")
+        self.assertIsNone(partial.floor)
+        complete = summarize(rows, day, now, symbol="sh510300")
+        self.assertEqual(complete.floor, 227_050_000)
+        warm = summarize(
+            [bar(day, 0, 300_000_000)], day, now, complete, symbol="sh510300"
+        )
+        self.assertEqual(warm.floor, complete.floor)
+        self.assertIsNone(volume_hits(warm)[0].ratio)
+
+    def test_volume_window_follows_trading_minutes_and_resets_after_a_gap(self):
+        now = datetime(2026, 12, 14, 15, 0, tzinfo=SHANGHAI)
+        day = now.date()
+        amounts = {
+            0: 15,
+            1: 16,
+            2: 14,
+            3: 10,
+            4: 30,
+            5: 30,
+            6: 30,
+            118: 14,
+            119: 14,
+            120: 17,
+            122: 15,
+        }
+        data = summarize(
+            [bar(day, i, amount * 1_000_000) for i, amount in amounts.items()],
+            day,
+            now,
+            symbol="sh510300",
+        )
+        data.means = [3_000_000] * 240
+        data.floor = 10_000_000
+        hits = volume_hits(data)
+        self.assertEqual(
+            [(hit.index, hit.minutes) for hit in hits],
+            [(0, 1), (1, 2), (2, 3), (6, 3), (120, 3), (122, 1)],
+        )
+        self.assertEqual(hits[2].minimum, 14_000_000)
+        self.assertEqual(hits[2].amount, 45_000_000)
+        self.assertEqual(hits[2].ratio, 5)
 
     def test_series_delta_checks_retained_minutes_and_means_without_mutating_cache(
         self,

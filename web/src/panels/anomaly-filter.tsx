@@ -113,6 +113,7 @@ export function AnomalyPreferenceEditor({
   marketAnomalies: MarketAnomalyAlertConfig
   onMarketAnomaliesChange: (next: MarketAnomalyAlertConfig) => void
 }) {
+  const etfId = useId()
   const toggleId = useId()
   const cooldownId = useId()
   const typesHelpId = useId()
@@ -165,6 +166,14 @@ export function AnomalyPreferenceEditor({
         </div>
       </div>
       <strong className="market-cooldown-value">{cooldownLabel(marketAnomalies.cooldownMinutes)}</strong>
+    </div>
+    <div className="alert-anomaly">
+      <label htmlFor={etfId}>宽基 ETF 放量播报</label>
+      <InlineHelp id={etfId + '-help'} label="宽基 ETF 放量播报">
+        规模达到 50 亿元的主要宽基 ETF 每段放量逐只播报一次。关闭后，成交额图仍会标出放量区间。
+      </InlineHelp>
+      <Switch id={etfId} aria-describedby={etfId + '-help'} checked={marketAnomalies.etfVoice}
+        onChange={etfVoice => onMarketAnomaliesChange({ ...marketAnomalies, etfVoice })} />
     </div>
     <div className="market-anomaly-head">
       <span className="market-anomaly-title">

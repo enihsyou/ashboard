@@ -11,6 +11,7 @@ export const configVersion = 5
 
 export type MarketAnomalyAlertConfig = {
   enabled: boolean
+  etfVoice: boolean
   types: string[]
   cooldownMinutes: MarketAnomalyCooldown
 }
@@ -41,7 +42,8 @@ export const validModule: { [K in Module]: (value: unknown) => value is Config[K
   watchlist: (value): value is SecurityRef[] => Array.isArray(value) && value.every(isSecurity) &&
     new Set(value.map(item => item.symbol)).size === value.length,
   hiddenAnomalies: isAnomalyList,
-  marketAnomalies: (value): value is MarketAnomalyAlertConfig => isObject(value) && Object.keys(value).length === 3 &&
+  marketAnomalies: (value): value is MarketAnomalyAlertConfig => isObject(value) && Object.keys(value).length === 4 &&
+    typeof value.etfVoice === 'boolean' &&
     typeof value.enabled === 'boolean' && isAnomalyList(value.types) &&
     (value.cooldownMinutes === null || typeof value.cooldownMinutes === 'number') &&
     (marketAnomalyCooldowns as readonly (number | null)[]).includes(value.cooldownMinutes),
@@ -84,6 +86,14 @@ export function serializeConfig(config: Partial<Config>): string {
   return JSON.stringify({ version: configVersion, ...config }, null, 2)
 }
 
+// Earlier v5 clients stored individual volume alerts alongside ordinary ETF price rules.
+export function normalizeConfig(config: Record<string, unknown>) {
+  if (isObject(config.marketAnomalies) && !Object.hasOwn(config.marketAnomalies, 'etfVoice')) {
+    config.marketAnomalies.etfVoice = true
+  }
+  if (Array.isArray(config.rules)) config.rules = config.rules.filter(rule => !isObject(rule) || rule.kind !== 'etf')
+}
+
 export function parseConfig(text: string): Partial<Config> {
   let data: unknown
   try {
@@ -94,6 +104,7 @@ export function parseConfig(text: string): Partial<Config> {
   if (!isObject(data) || typeof data.version !== 'number') throw new Error('配置格式有误')
   const { version, ...config } = data
   if (version !== configVersion) throw new ConfigVersionError(version)
+  normalizeConfig(config)
   validateConfig(config)
   return config
 }

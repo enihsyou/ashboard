@@ -4,13 +4,12 @@ import { AlertBook, isRule, ruleKinds, ruleSpecs } from '../src/alert-book.ts'
 import { priceDecimals } from '../src/stock-catalog.ts'
 import { marketTargets, capabilities } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
-import { etfRule } from '../src/etf.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
 const etf = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
 
 test('catalog keeps detached securities available without opting them into watchlist alerts', () => {
-  const book = new AlertBook([etfRule(etf.symbol, etf.name)], [stock])
+  const book = new AlertBook([{ id: 'flip', target: etf, kind: 'flip', enabled: true, minutes: 1, threshold: 0 }], [stock])
   assert.deepEqual([...book.catalog.securities.values()], [stock, etf])
   assert.deepEqual([...book.catalog.watched.values()], [stock])
   assert.equal(book.catalog.indexes.length, 4)
@@ -18,19 +17,18 @@ test('catalog keeps detached securities available without opting them into watch
     [2, 0, 2, 2, 2, 2, 2, 3])
   assert.equal(capabilities(stock).supportsAnomaly, true)
   assert.equal(capabilities(etf).supportsAnomaly, false)
-  assert.equal(capabilities(etf).supportsEtfVolume, true)
   assert.equal(capabilities(marketTargets[1]).supportsDailyBreakout, false)
 })
 
 test('every registered kind validates its fields and selects only its required feeds', () => {
   const expected = {
     above: 'quote', below: 'quote', gain: 'quote', loss: 'quote', rise: 'history', fall: 'history',
-    flow: 'funding', newHigh: 'daily', newLow: 'daily', flip: 'quote', anomaly: 'anomalies', etf: 'etfMinutes',
+    flow: 'funding', newHigh: 'daily', newLow: 'daily', flip: 'quote', anomaly: 'anomalies',
   }
   assert.deepEqual(ruleKinds, Object.keys(expected))
   for (const [kind, feed] of Object.entries(expected)) {
     const target = kind === 'flow' ? marketTargets[0] : stock
-    const rule = kind === 'etf' ? etfRule(etf.symbol, etf.name) : {
+    const rule = {
       kind, target, id: kind, minutes: 1, enabled: true,
       threshold: ruleSpecs[kind].batch === 'custom' ? 1 : 0,
       ...(feed === 'daily' && { periods: [1, 5] }),
@@ -44,6 +42,5 @@ test('every registered kind validates its fields and selects only its required f
     assert.equal(plan.daily.has(stock.symbol), feed === 'daily', kind)
     assert.equal(plan.charts.has('funding'), feed === 'funding', kind)
     assert.equal(plan.book.anomalies.has(stock.symbol), feed === 'anomalies', kind)
-    assert.equal(plan.etfSymbols, feed === 'etfMinutes' ? etf.symbol : '', kind)
   }
 })

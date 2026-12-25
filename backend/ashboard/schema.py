@@ -8,6 +8,7 @@ from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
     Candle,
+    EtfActivity,
     MarketMeta,
     MarketPatch,
     MarketState,
@@ -26,6 +27,7 @@ def openapi_schema() -> dict:
         TypeAdapter(SecurityRef),
         TypeAdapter(Series),
         TypeAdapter(Candle),
+        TypeAdapter(EtfActivity),
         TypeAdapter(StockCandle),
         TypeAdapter(BreadthDistribution),
     )

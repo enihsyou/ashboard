@@ -1,8 +1,10 @@
 import { priceDecimals } from '../stock-catalog'
+import { seriesUrl } from "../intraday";
+import { useJson } from "../use-json";
 import { useState } from "react";
 import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from "../etf";
 import { turnoverChangePercent, type TurnoverComparison } from "../turnover";
-import type { FlowPoint } from "../contract";
+import type { EtfSeries, FlowPoint } from "../contract";
 import { formatAmount as formatSignedAmount, formatDelta } from "../presentation";
 import { formatAmount, minuteOfDay, tradingMinute } from "./geometry";
 import { SeriesPlot, type Series } from "./SeriesPlot";
@@ -22,30 +24,43 @@ function turnoverChangeAmount({ today, previous }: TurnoverComparison) {
 
 function EtfDetail({ hits }: { hits: EtfHit[] }) {
   const [symbol, select] = useState("");
-  const selected = hits.find(hit => hit.rule.target.symbol === symbol) ?? hits[0]!;
-  const { data, episode, point } = selected;
-  const minutes = data.points.map(bar => ({ ...bar, time: etfTime(bar.index) }));
-  const bar = minutes.find(bar => bar.index === point.index)!;
+  const selected = hits.find(hit => hit.target.symbol === symbol) ?? hits[0]!;
+  const { episode, point } = selected;
   return <div className="etf-detail">
     <strong>ETF 放量 · {hits.length} 只</strong>
     <div className="etf-list">
-      {hits.map(hit => <button key={hit.rule.target.symbol} type="button" tabIndex={-1}
-        aria-pressed={hit === selected} onClick={() => select(hit.rule.target.symbol)}>
-        <span>{hit.rule.target.name}</span>
-        <span className="decimal">{hit.rule.minutes} 分钟 {formatAmount(hit.point.amount)} · {ratioLabel(hit.point)}</span>
+      {hits.map(hit => <button key={hit.target.symbol} type="button" tabIndex={-1}
+        aria-pressed={hit === selected} onClick={() => select(hit.target.symbol)}>
+        <span>{hit.target.name}</span>
+        <span className="decimal">{hit.point.minutes} 分钟 {formatAmount(hit.point.amount)} · {ratioLabel(hit.point)}</span>
       </button>)}
     </div>
-    <div>{selected.rule.target.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
+    <div>{selected.target.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
+    <EtfMinutes key={selected.date + selected.target.symbol + selected.latest} selected={selected} />
+  </div>;
+}
+
+function EtfMinutes({ selected }: { selected: EtfHit }) {
+  const { date, target, point, review, until, latest } = selected;
+  const { data: rows } = useJson<Record<string, EtfSeries>>(seriesUrl(date, [target.symbol], [], review));
+  if (rows === undefined) return <div>加载分时…</div>;
+  const data = rows?.[target.symbol];
+  if (!data || data.kind !== "etf") return <div>分时暂不可用</div>;
+  const minutes = data.points.filter(bar => bar.index <= latest && (!until || etfTime(bar.index) <= until))
+    .map(bar => ({ ...bar, time: etfTime(bar.index) }));
+  const bar = minutes.find(bar => bar.index === point.index);
+  if (!bar) return <div>分时暂不可用</div>;
+  return <>
     <div className="decimal">{point.time}&emsp;{bar.price.toFixed(priceDecimals('etf'))} 元&emsp;{formatEtfLots(bar.volume_lots)}</div>
     <div inert>
-      <SeriesPlot preset="spark" label={selected.rule.target.name + "分时"} points={minutes} session="mainland"
+      <SeriesPlot preset="spark" label={selected.target.name + "分时"} points={minutes} session="mainland"
         format={value => value.toFixed(priceDecimals('etf'))}
         bands={[{ start: point.index + .5, end: point.index + 1.5, count: 5 }]}
         series={[{ label: "价格", color: "accent", value: item => item.price }]}
         bottomBars={{ label: "成交额", value: item => item.amount,
           color: (item, i) => item.price >= (minutes[i - 1]?.price ?? item.price) ? "up" : "down" }} />
     </div>
-  </div>;
+  </>;
 }
 
 export function TurnoverChart({ points, etfs }: { points: readonly TurnoverComparison[]; etfs?: EtfOverlay }) {

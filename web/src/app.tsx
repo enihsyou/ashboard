@@ -151,7 +151,9 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     if (hiddenAnomalies) setHiddenState(hiddenAnomalies)
     if (nextMarketAnomalies) setMarketAnomaliesState(nextMarketAnomalies)
     if (nextTemplate) setWatchTemplateState(nextTemplate)
-    if (rules || speech) alerts.configure({ ...speech, ...(rules && { rules }) }, { persist: false })
+    if (rules || speech) {
+      alerts.configure({ ...speech, ...(rules && { rules }) }, { persist: false })
+    }
     setTransferring(false)
   }
 
@@ -192,7 +194,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
             <time>{simulation.turnover.points.at(-1)?.time ?? '开盘前'}</time>
             <button className="review-return" onClick={view.exit}>退出模拟</button>
           </span> : replay && <ReplayControls times={replay.times} index={frame} seek={seek}
-            onFrame={() => alerts.showToasts(replayNotices(etfs, replay.times[frame]!))}
+            onFrame={() => alerts.showToasts(replayNotices(etfs, replay.times[frame]!), { audible: alerts.voice && marketAnomalies.etfVoice })}
             exit={view.exit} />}
           onReview={onReview}
           onExit={onExit}
@@ -273,7 +275,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           </div>}
           <DisplayOnly suspended={suspended}>
             {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
-            {scope && <AlertDialog etfs={view.funds} hidden={hidden} onHiddenChange={setHidden} snapshot={view.editorSnapshot}
+            {scope && <AlertDialog hidden={hidden} onHiddenChange={setHidden} snapshot={view.editorSnapshot}
               initialSymbol={scope} rules={alerts.rules} book={alerts.plan.book} history={alerts.alertHistory}
               template={watchTemplate} onTemplateChange={setWatchTemplate}
               marketAnomalies={marketAnomalies} onMarketAnomaliesChange={setMarketAnomalies}

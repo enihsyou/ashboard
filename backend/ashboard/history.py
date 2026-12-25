@@ -8,6 +8,7 @@ from threading import Lock
 
 from pydantic import TypeAdapter
 
+from ashboard.cache_utils import atomic_write
 from ashboard.calendar import MAINLAND_MINUTES
 from ashboard.constants import HISTORY_OPEN_DAYS
 from ashboard.models import (
@@ -26,6 +27,7 @@ _path = os.environ.get(
 HISTORY_DIR = Path(_path) if _path else None
 log = logging.getLogger(__name__)
 _entry = TypeAdapter(Series)
+_roster = TypeAdapter(dict[str, str])
 
 
 def _key(point: TimedPoint | EtfMinute) -> str:
@@ -98,7 +100,11 @@ class DaySeriesLog:
                 day = chart.trade_date
                 rows = self._day(day)
                 old = rows.get(chart.symbol)
-                if isinstance(old, EtfSeries) and complete_session(old):
+                if (
+                    isinstance(old, EtfSeries)
+                    and complete_session(old)
+                    and old.floor is not None
+                ):
                     continue
                 merged = merge_series(old, chart)
                 if merged == old:
@@ -126,6 +132,26 @@ class DaySeriesLog:
                         log.warning("Cannot append %s", path, exc_info=True)
                         continue
                 rows[chart.symbol] = merged
+
+    def etf_roster(self, day: date) -> dict[str, str] | None:
+        if self.directory:
+            path = self.directory / f"etfs-{day}.json"
+            try:
+                return _roster.validate_json(path.read_bytes())
+            except FileNotFoundError:
+                return None
+            except (OSError, ValueError):
+                log.warning("Cannot restore %s", path, exc_info=True)
+        return None
+
+    def remember_etfs(self, day: date, names: dict[str, str]) -> None:
+        if self.directory:
+            path = self.directory / f"etfs-{day}.json"
+            try:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                atomic_write(path, _roster.dump_json(names))
+            except OSError:
+                log.warning("Cannot save %s", path, exc_info=True)
 
     def turnover(self, day: date) -> list[TurnoverPoint] | None:
         chart = self.read(day).get("turnover")

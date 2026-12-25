@@ -24,7 +24,7 @@ export function setAlerts(rules: Rule[], targets: Selection[], enabled: boolean)
   for (const rule of rules) {
     const kind = columnFor(rule)
     const key = rule.target.symbol + ':' + kind
-    if (!changes.has(key) || rule.kind === 'etf') {
+    if (!changes.has(key)) {
       next.push(rule)
       continue
     }
@@ -73,7 +73,6 @@ export type RuleChip = {
   value?: string
   tone?: 'up' | 'down'
   enabled: boolean
-  toggleable: boolean
   removable: boolean
   rule?: Rule
 }
@@ -151,37 +150,31 @@ export function formatRecipeSummary(recipe: BatchRecipe) {
 
 function chipForRule(rule: Rule, anomalyTotal: number, watched: boolean): RuleChip {
   const { target, kind } = rule
-  if (rule.kind === 'etf') {
-    return {
-      id: rule.id, target, kind, label: '放量', value: `${rule.multiplier}×`,
-      enabled: true, toggleable: false, removable: true, rule,
-    }
-  }
   switch (rule.kind) {
     case 'above':
-      return { id: rule.id, target, kind, label: '上穿', value: rule.threshold.toFixed(priceDecimals(target.kind)), tone: 'up', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: '上穿', value: rule.threshold.toFixed(priceDecimals(target.kind)), tone: 'up', enabled: rule.enabled, removable: true, rule }
     case 'below':
-      return { id: rule.id, target, kind, label: '下穿', value: rule.threshold.toFixed(priceDecimals(target.kind)), tone: 'down', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: '下穿', value: rule.threshold.toFixed(priceDecimals(target.kind)), tone: 'down', enabled: rule.enabled, removable: true, rule }
     case 'gain':
-      return { id: rule.id, target, kind, label: '日涨', value: `${rule.threshold}%`, tone: 'up', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: '日涨', value: `${rule.threshold}%`, tone: 'up', enabled: rule.enabled, removable: true, rule }
     case 'loss':
-      return { id: rule.id, target, kind, label: '日跌', value: `${rule.threshold}%`, tone: 'down', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: '日跌', value: `${rule.threshold}%`, tone: 'down', enabled: rule.enabled, removable: true, rule }
     case 'rise':
-      return { id: rule.id, target, kind, label: `${rule.minutes}分涨`, value: `${rule.threshold}%`, tone: 'up', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: `${rule.minutes}分涨`, value: `${rule.threshold}%`, tone: 'up', enabled: rule.enabled, removable: true, rule }
     case 'fall':
-      return { id: rule.id, target, kind, label: `${rule.minutes}分跌`, value: `${rule.threshold}%`, tone: 'down', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: `${rule.minutes}分跌`, value: `${rule.threshold}%`, tone: 'down', enabled: rule.enabled, removable: true, rule }
     case 'flow':
-      return { id: rule.id, target, kind, label: `${rule.minutes}分流速`, value: `${rule.threshold}亿/分`, enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: `${rule.minutes}分流速`, value: `${rule.threshold}亿/分`, enabled: rule.enabled, removable: true, rule }
     case 'newHigh':
-      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新高' : formatBreakoutPeriods(rule.periods, '高'), tone: 'up', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新高' : formatBreakoutPeriods(rule.periods, '高'), tone: 'up', enabled: rule.enabled, removable: true, rule }
     case 'newLow':
-      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新低' : formatBreakoutPeriods(rule.periods, '低'), tone: 'down', enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新低' : formatBreakoutPeriods(rule.periods, '低'), tone: 'down', enabled: rule.enabled, removable: true, rule }
     case 'flip':
-      return { id: rule.id, target, kind, label: flipRuleLabel(target), enabled: rule.enabled, toggleable: true, removable: true, rule }
+      return { id: rule.id, target, kind, label: flipRuleLabel(target), enabled: rule.enabled, removable: true, rule }
     case 'anomaly': {
       const excluded = rule.excludedTypes?.length ?? 0
       const value = excluded && anomalyTotal > 0 ? `${Math.max(0, anomalyTotal - excluded)}/${anomalyTotal}` : undefined
-      return { id: rule.id, target, kind, label: '异动', value, enabled: rule.enabled, toggleable: true, removable: !watched, rule }
+      return { id: rule.id, target, kind, label: '异动', value, enabled: rule.enabled, removable: !watched, rule }
     }
   }
 }
@@ -198,14 +191,12 @@ function ruleOrder(kind: RuleKind) {
     case 'fall':
     case 'flow':
       return 2
-    case 'etf':
-      return 3
     case 'newHigh':
     case 'newLow':
     case 'flip':
-      return 4
+      return 3
     case 'anomaly':
-      return 5
+      return 4
   }
 }
 
@@ -224,7 +215,7 @@ export function targetRuleChips(book: AlertBook, target: Target, watched: boolea
   if (!hasAnomaly && watched && anomalyTotal > 0 && capabilities(target).supportsAnomaly) {
     chips.push({
       id: 'anomaly-' + target.symbol, target, kind: 'anomaly', label: '异动',
-      enabled: true, toggleable: true, removable: false,
+      enabled: true, removable: false,
     })
   }
   return chips
@@ -264,7 +255,6 @@ export function batchScopes(book: AlertBook, anomalyTotal: number): BatchScope[]
 }
 
 export function toggleRuleChip(rules: Rule[], chip: RuleChip, watched: boolean): Rule[] {
-  if (!chip.toggleable) return rules
   const nextEnabled = !chip.enabled
   if (chip.kind === 'anomaly') {
     const saved = chip.rule
@@ -280,8 +270,8 @@ export function toggleRuleChip(rules: Rule[], chip: RuleChip, watched: boolean):
       minutes: breakoutMinutes,
     }]
   }
-  if (!chip.rule || chip.rule.kind === 'etf') return rules
-  return rules.map(item => item === chip.rule && item.kind !== 'etf' ? { ...item, enabled: nextEnabled } : item)
+  if (!chip.rule) return rules
+  return rules.map(item => item === chip.rule ? { ...item, enabled: nextEnabled } : item)
 }
 
 export function removeRuleChip(rules: Rule[], chip: RuleChip, watched: boolean): Rule[] {
@@ -439,7 +429,7 @@ export function applyBatchRecipe(
     const found = existingKeys.get(key)
     if (found !== undefined) {
       const current = next[found]!
-      if (current.kind !== 'etf' && !current.enabled) next[found] = { ...current, enabled: true }
+      if (!current.enabled) next[found] = { ...current, enabled: true }
       return
     }
     candidate.id = uniqueId(usedIds, `${kind}-${target.symbol}-${minutes}m-${threshold}`)
@@ -454,7 +444,6 @@ export function applyBatchRecipe(
     const index = next.findIndex(rule => rule.target.symbol === target.symbol && rule.kind === kind)
     if (index >= 0) {
       const current = next[index]!
-      if (current.kind === 'etf') return
       const merged = mode === 'append'
         ? periods.filter(day => (current.periods ?? [1]).includes(day) || valid.includes(day))
         : valid
@@ -479,7 +468,7 @@ export function applyBatchRecipe(
       const index = next.findIndex(rule => rule.target.symbol === target.symbol && rule.kind === 'flip')
       if (index >= 0) {
         const current = next[index]!
-        if (current.kind !== 'etf' && !current.enabled) next[index] = { ...current, enabled: true }
+        if (!current.enabled) next[index] = { ...current, enabled: true }
       } else {
         next.push({
           id: uniqueId(usedIds, `flip-${target.symbol}`),
@@ -506,7 +495,7 @@ export function setTargetsEnabled(
   const seenAnomaly = new Set<string>()
   const next: Rule[] = []
   for (const rule of rules) {
-    if (!symbols.has(rule.target.symbol) || rule.kind === 'etf') {
+    if (!symbols.has(rule.target.symbol)) {
       next.push(rule)
       continue
     }

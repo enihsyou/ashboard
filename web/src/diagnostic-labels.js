@@ -6,6 +6,8 @@ export const endpointLabels = {
   'GET /api/candles/{symbol}': '个股、ETF 与指数日 K',
   'GET /api/state/{trade_date}': '复盘行情',
   'GET /api/series': '分时走势与成交额',
+  'GET /api/etf-activity': '宽基放量区间',
+  'GET /api/etf-activity/events': '宽基放量订阅',
   'GET /api/stock-quotes/events': '个股报价订阅',
   'GET /api/stock-quotes': '个股报价快照',
   'GET /api/anomalies/{trade_date}/history': '历史异动',
@@ -18,6 +20,9 @@ export const endpointLabels = {
 }
 
 export const streamEventLabels = {
+  'GET /api/etf-activity/events · message': '宽基放量区间更新',
+  'GET /api/etf-activity/events · final': '宽基放量收盘区间',
+  'GET /api/etf-activity/events · unavailable': '宽基放量数据暂缺',
   'GET /api/events · calendar': '当日交易时段调整',
   'GET /api/events · clock': '服务端校时',
   'GET /api/events · snapshot': '行情快照推送',

@@ -19,8 +19,10 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
   useEffect(() => {
     session.current = connected && tradeDate ? { engine: new AlertEngine(), sources: new AlertSources() } : undefined
   }, [connected, tradeDate])
-  const etfs = useEtfs(snapshot, connected ? 'live' : 'offline', plan, analysis => {
-    if (session.current && tradeDate) scheduler.publish(session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow()))
+  const etfs = useEtfs(snapshot, connected ? 'live' : 'offline', analysis => {
+    if (!session.current || !tradeDate) return
+    const notices = session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow())
+    scheduler.publish(notices, marketAnomalies.etfVoice ? undefined : { audible: false })
   })
   const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
   const evaluate = useEffectEvent((alerts?: Anomaly[]) => {

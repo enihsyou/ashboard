@@ -1,9 +1,10 @@
-"""On-demand, shared ETF minutes for the dashboard and the alert editor."""
+"""Shared ETF minutes and broad-index turnover alerts."""
 
 import logging
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import date, datetime
 from math import isfinite
+from statistics import quantiles
 from typing import cast
 
 from eltdx import TdxClient
@@ -13,25 +14,32 @@ from eltdx.models.kline import KlineBar, KlineSeries
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, SHANGHAI, bar_index
 from ashboard.constants import (
+    ETF_AMOUNT_PERCENTILE,
     ETF_CACHE_SIZE,
     ETF_CATALOG_LIMIT,
     ETF_COMPLETE_TTL,
     ETF_HISTORY_DAYS,
+    ETF_INDEXES,
+    ETF_MIN_AMOUNT,
+    ETF_MIN_SCALE,
+    ETF_MULTIPLIER,
     ETF_PAGE,
     ETF_RETRY,
     ETF_SPARE_DAYS,
+    ETF_WINDOW,
     MINUTE,
     REVISION_BARS,
 )
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
-from ashboard.models import EtfMinute, EtfSeries
+from ashboard.models import EtfHit, EtfMinute, EtfSeries
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import market_pools
 from ashboard.sources.minute_bars import historical_offset
 
 log = logging.getLogger(__name__)
 _catalog = SingleFlightCache[date, dict[str, str]](1)
+_broad = SingleFlightCache[date, list[str]](1)
 # A review of today's session needs the historical window even if a live tail is cached.
 type EtfKey = tuple[date, str, bool]
 _cache = SingleFlightCache[EtfKey, EtfSeries](ETF_CACHE_SIZE)
@@ -61,6 +69,32 @@ def catalog() -> dict[str, str]:
         return names
 
     return _catalog.get(datetime.now(SHANGHAI).date(), read)
+
+
+def broad_etfs(day: date) -> list[str]:
+    def read() -> list[str]:
+        names = catalog()
+        symbols: set[str] = set()
+        with market_pools.tdx.borrow() as client:
+            for index in ETF_INDEXES:
+                # The pooled client's own F10 cache has no trading-day boundary.
+                products = client.helpers.index_etfs(index, refresh=True)
+                if not products.rows:
+                    raise ValueError(f"eltdx returned no products for {index}")
+                for row in products.rows:
+                    symbol = row.full_code
+                    if (
+                        symbol is not None
+                        and symbol in names
+                        and "增强" not in names[symbol]
+                        and row.scale_yuan is not None
+                        and isfinite(row.scale_yuan)
+                        and row.scale_yuan >= ETF_MIN_SCALE
+                    ):
+                        symbols.add(symbol)
+        return sorted(symbols)
+
+    return _broad.get(day, read)
 
 
 def summarize(
@@ -114,19 +148,22 @@ def summarize(
         )
     if previous:
         means = previous.means
+        floor = previous.floor
     else:
         complete = [
             history[d] for d in sorted(history) if len(history[d]) == MAINLAND_MINUTES
         ][-ETF_HISTORY_DAYS:]
-        # Summing minute means gives exactly the mean of any same-time window.
-        means = (
-            [
+        means = []
+        floor = None
+        if len(complete) == ETF_HISTORY_DAYS:
+            # Summing minute means gives exactly the mean of any same-time window.
+            means = [
                 sum(session[i] for session in complete) / ETF_HISTORY_DAYS
                 for i in range(MAINLAND_MINUTES)
             ]
-            if len(complete) == ETF_HISTORY_DAYS
-            else []
-        )
+            amounts = (value for session in complete for value in session.values())
+            percentile = quantiles(amounts, n=100, method="inclusive")
+            floor = max(ETF_MIN_AMOUNT, percentile[ETF_AMOUNT_PERCENTILE - 1])
     return EtfSeries(
         symbol=symbol,
         trade_date=day,
@@ -134,7 +171,35 @@ def summarize(
             previous.points if previous else [], current, key=lambda p: p.index
         ),
         means=means,
+        floor=floor,
     )
+
+
+def volume_hits(line: EtfSeries) -> list[EtfHit]:
+    if line.floor is None:
+        return []
+    hits = []
+    window: deque[EtfMinute] = deque(maxlen=ETF_WINDOW)
+    for point in line.points:
+        if window and point.index != window[-1].index + 1:
+            window.clear()
+        window.append(point)
+        minimum = min(bar.amount for bar in window)
+        if minimum <= line.floor:
+            continue
+        amount = sum(bar.amount for bar in window)
+        mean = sum(line.means[bar.index] for bar in window)
+        if amount >= ETF_MULTIPLIER * mean:
+            hits.append(
+                EtfHit(
+                    index=point.index,
+                    minutes=len(window),
+                    amount=amount,
+                    minimum=minimum,
+                    ratio=amount / mean if mean else None,
+                )
+            )
+    return hits
 
 
 def _minute_bars(

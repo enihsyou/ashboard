@@ -48,8 +48,7 @@ export function subscriptionPlan(book: AlertBook, views: Iterable<ViewDemand> = 
       if (view.source === 'watchlist') symbols.add(view.symbol)
     }
   }
-  const etfSymbols = book.volumes.map(rule => rule.target.symbol).sort().join(',')
-  return { book, symbols: [...symbols].sort(), history, daily, series, indexes, funding, breadth, charts, etfSymbols }
+  return { book, symbols: [...symbols].sort(), history, daily, series, indexes, funding, breadth, charts }
 }
 
 export type SubscriptionPlan = ReturnType<typeof subscriptionPlan>

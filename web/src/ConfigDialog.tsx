@@ -24,7 +24,7 @@ function summaries({ theme, layout, watchlist, hiddenAnomalies, marketAnomalies,
     marketAnomalies: marketAnomalies && (!marketAnomalies.enabled ? '关闭'
       : marketAnomalies.types.length
         ? `${marketAnomalies.types.length} 种 · ${marketAnomalies.cooldownMinutes == null ? '仅首次' : `${marketAnomalies.cooldownMinutes} 分钟`}`
-        : '未选类型'),
+        : '未选类型') + (marketAnomalies.etfVoice ? ' · ETF 开' : ' · ETF 关'),
     rules: rules && rules.length + ' 条',
     watchTemplate: templateItems && (templateItems.length ? templateItems.length + ' 项' : '未设置'),
     speech: speech && (speech.voice ? speech.speed + '×' : '关闭'),

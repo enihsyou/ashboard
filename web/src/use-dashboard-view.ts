@@ -2,7 +2,7 @@ import type { MarketAnomalyAlertConfig } from './config-transfer'
 import type { SecurityRef } from './contract'
 import { useEffect, useMemo, useState } from 'react'
 import { dashboardCapabilities } from './dashboard-view'
-import { analyzeEtfs, etfOverlay, type EtfAnalysis } from './etf'
+import { etfOverlay, type EtfOverlay } from './etf'
 import { readIntradayAnomalies } from './intraday-history'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
@@ -16,8 +16,8 @@ import { useMarketStream } from './use-market-stream'
 const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
 
 type Display =
-  | { kind: 'paused'; at: number; snapshot?: MarketView; etfs: EtfAnalysis }
-  | { kind: 'replay'; source: MarketView; times: string[]; etfs: EtfAnalysis }
+  | { kind: 'paused'; at: number; snapshot?: MarketView; etfs: EtfOverlay }
+  | { kind: 'replay'; source: MarketView; times: string[]; etfs: EtfOverlay }
   | { kind: 'simulation'; snapshot: SimulatedMarket }
 
 export type DashboardView = ReturnType<typeof useDashboardView>
@@ -47,15 +47,12 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
     selectCharts.current?.(capabilities.liveCharts ? undefined : plan.charts)
   }, [selectCharts, capabilities.liveCharts, plan])
 
-  const historicalFunds = useEtfs(review, 'review', plan)
+  const historicalFunds = useEtfs(review, 'review')
   const funds = review ? historicalFunds : alerts.etfs
-  const { rules } = funds
-  const analysis = useMemo(() => replay && (replay.etfs.rules === rules ? replay.etfs : analyzeEtfs(rules, replay.etfs.data)),
-    [replay, rules])
-  const playback = useMemo(() => replay && analysis && time ? {
+  const playback = useMemo(() => replay && time ? {
     snapshot: replaySnapshot(replay.source, time),
-    etfs: etfOverlay(analysis.bySymbol.values(), time),
-  } : undefined, [replay, time, analysis])
+    etfs: etfOverlay(replay.etfs.date, replay.etfs.rows, replay.etfs.review, time),
+  } : undefined, [replay, time])
   const snapshot = pause ? pause.snapshot : simulation ?? playback?.snapshot ?? review ?? live
   const source = review ?? replay?.source
   const playable = review ?? (live?.trade_date === beijingDate.format(marketNow()) ? live : undefined)
@@ -68,7 +65,7 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
   return {
     mode, capabilities, alerts, live, connection, snapshot, simulation, simulate, replay, frame, seek,
     reviewDate: review?.trade_date,
-    source, events, funds, editorSnapshot: simulation ? live : snapshot,
+    source, events, editorSnapshot: simulation ? live : snapshot,
     anomalies: !review && (!anomalies?.trade_date || anomalies.trade_date === events?.trade_date) ? anomalies : undefined,
     intradayItems: replay ? undefined : review ? saved : alerts.intradayAnomalies,
     pausedAt: pause?.at ?? (snapshot && !capabilities.liveClock ? Date.parse(snapshot.generated_at) : undefined),
