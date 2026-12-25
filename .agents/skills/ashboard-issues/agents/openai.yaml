@@ -1,0 +1,4 @@
+interface:
+  display_name: "ashboard 议题管理"
+  short_description: "保留原始提案，关联替代方案，用提交或拉取请求追踪议题进展和关闭原因"
+  default_prompt: "用 $ashboard-issues 核对议题原意、关联关系和关单提交。"
