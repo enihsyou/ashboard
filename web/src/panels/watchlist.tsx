@@ -112,7 +112,7 @@ export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: 
         const { count, total } = availableTypes(hidden, rule?.excludedTypes)
         const muted = !etf && (rule?.enabled === false || !count)
         const mode = muted ? '已关闭' : count < total ? `已选 ${count} 种` : '全部开启'
-        const alertLabel = etf ? `配置 ${stock.name} ETF 报警` : `配置 ${stock.name} 报警（异动提醒${mode}）`
+        const alertLabel = etf ? `配置 ${stock.name} ETF 报警` : `配置 ${stock.name} 异动（即时提醒${mode}）`
         return <li key={stock.symbol}>
           <StockName {...stock} className="watched-name"><WatchName name={stock.name} /></StockName>
           <WatchCode {...stock} />
