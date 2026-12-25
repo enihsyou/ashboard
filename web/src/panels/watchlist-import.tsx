@@ -1,3 +1,4 @@
+import { Icon } from '../Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecurityRef } from '../contract'
@@ -23,10 +24,15 @@ export function WatchlistImport({ stocks, onChange, onOpen }: {
 }) {
   const [open, setOpen] = useState(false)
   return <>
-    <button type="button" className="watchlist-import-trigger" aria-haspopup="dialog" onClick={() => {
+    <button type="button" className="watchlist-import-trigger" aria-haspopup="dialog"
+      title="批量导入" aria-label="批量导入" onClick={() => {
       onOpen()
       setOpen(true)
-    }}>批量导入</button>
+    }}>
+      <Icon size={16}>
+        <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+      </Icon>
+    </button>
     {open && createPortal(<WatchlistImportDialog stocks={stocks} onChange={onChange}
       onClose={() => setOpen(false)} />, document.body)}
   </>
