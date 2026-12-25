@@ -344,8 +344,20 @@
   gap: var(--space-hair);
 }
 .anomaly-control-group small {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--space-hair);
   margin-inline-end: var(--space-xs);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
+.anomaly-count-pair,
+.anomaly-count-single {
+  display: inline-block;
+  text-align: right;
+}
+.anomaly-count-pair { min-width: 5ch; }
+.anomaly-count-single { min-width: 2ch; }
 .anomaly-control-group small[data-muted='true'] {
   opacity: .55;
 }
