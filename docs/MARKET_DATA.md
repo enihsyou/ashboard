@@ -62,11 +62,11 @@
 
 ## 交易日历与休市数据源
 
-以下接口于 2026-12-24 实测。它们是东财网页使用的接口，字段变更时可从页面脚本和下方请求重新核对。
+以下接口与日历规则于 2026-12-24 至 2026-12-25 实测。A 股与港股走东财在线日历并按日持久化到 `holidays.json`，日本、韩国与台湾由本地轻量库 `holidays`（[vacanza/holidays](https://github.com/vacanza/holidays)）生成，避免解析交易所 raw HTML 与跨境访问波动。
 
 ### 项目判定层级与展示规则
 
-- **三层判定顺序**：① **年度安排**（覆盖 A 股、港股的全天休市与半日市）→ ② **当天时段**（复用海外分时 `trends2` 返回的当日实时交易窗口）→ ③ **固定兜底**（[calendar.py](../backend/ashboard/calendar.py) 的常规北京时间时段表与周末规则）。
+- **三层判定顺序**：① **年度安排**（A 股、港股取东财在线日历；日本、韩国、台湾取 `holidays` 交易所日历，覆盖全天休市及港股半日市）→ ② **当天时段**（复用海外分时 `trends2` 返回的当日实时交易窗口）→ ③ **固定兜底**（[calendar.py](../backend/ashboard/calendar.py) 的常规北京时间时段表与周末规则）。
 - **节假日标识规则**：仅在确认命中节假日全天休市或半日市休市时段时显示节假日标识；**普通盘后收盘与常规午休不显示节假日标识**。
 
 ### 上游：东财国内休市日历（A 股、港股）
@@ -78,7 +78,7 @@
   - `XS`：字符串类型；值为 `"1"` 表示**半日市**，否则为**全天休市**。
   - `HOLIDAY`：上游说明文案中偶尔出现 `13:00` 等字样，**该文案中的 `13:00` 不可靠**，半日市判定以 `XS` 为准，不能从 `HOLIDAY` 文案解析休市时刻。
   - **覆盖与核验**：2026 年港股休市及半日市记录实测与 HKEX 官方 CSV 逐日完全一致；**不覆盖日本、韩国、台湾市场**。
-- **对比说明（东财国际 `hafoo` `tradeDate`）**：[按月查询](https://emisdatacenterzp.hafoo.com.cn/operate/api/official/tradeDate?year=2026&month=12)能区分交易和休市，但港股半日市仍标为正常。A 股通也不能代表沪深交易所。
+- **对比说明（东财国际 `hafoo` `tradeDate`）**：[按月查询](https://emisdatacenterzp.hafoo.com.cn/operate/api/official/tradeDate?year=2026&month=12)能区分交易和休市，但港股半日市仍标为正常。A 股通也不能代表沪深交易所（如 2026-12-25 圣诞节 A 股正常交易，但 `ashareState` 标为休市）。
 
 可复用的年度查询示例（2026 全年）：
 
@@ -91,6 +91,14 @@ curl -G 'https://datacenter-web.eastmoney.com/api/data/v1/get' \
   --data-urlencode 'sortTypes=-1' \
   --data-urlencode "filter=(SDATE>='2026-01-01')(SDATE<'2027-01-01')"
 ```
+
+### 本地交易所日历：日本、韩国、台湾（`vacanza/holidays`）
+
+使用 `holidays.financial_holidays` 生成当年与次年周一至周五的休市表，不发起外部网络请求：
+
+- **日本（`XJPX`，`zh_CN`）**：包含日本法定假日及 12/31、1/2、1/3 银行休市日，2026–2027 年实测与 JPX 官网完全一致。
+- **韩国（`XKRX`，`en_US`）**：包含韩国公休日与年末休市日（`End of Year Holiday`）；临时新增特休日需随依赖升级同步。
+- **台湾（`XTAI`，`zh_CN`）**：包含法定假日及台湾证交所特有的农历除夕前两天「无交易（仅办理结算交割）」，且不受 `www.twse.com.tw` 经 `cdn.hinet.net` 在中国大陆直连的 DNS 污染影响。
 
 ### 上游与项目校验：海外 `trends2` 当天时段（`f14`）
 

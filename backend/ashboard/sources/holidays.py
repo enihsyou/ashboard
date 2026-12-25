@@ -1,32 +1,39 @@
-"""Eastmoney's mainland and Hong Kong exchange calendar, excluding Connect."""
+"""Annual exchange holiday calendars: Eastmoney for CN/HK and `holidays` for JP/KR/TW."""
 
 import asyncio
 import json
 import logging
 from datetime import date, datetime
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlencode
+
+import holidays as holiday_lib
 
 from ashboard import calendar
 from ashboard.cache_utils import atomic_write
-from ashboard.calendar import DAY, SHANGHAI
+from ashboard.calendar import DAY, SATURDAY, SHANGHAI
 from ashboard.constants import HOLIDAY_PAGE_SIZE
 from ashboard.http import PARSE_ERRORS, TRANSPORT_ERRORS, get_json
 from ashboard.instruments import SessionKey
 
 log = logging.getLogger(__name__)
+HolidayMap = dict[tuple[SessionKey, date], tuple[str, bool]]
 MARKETS: dict[str, SessionKey] = {"A股": "CN", "港股": "HK"}
+APAC_EXCHANGES: tuple[tuple[SessionKey, str, str], ...] = (
+    ("JP", "XJPX", "zh_CN"),
+    ("KR", "XKRX", "en_US"),
+    ("TW", "XTAI", "zh_CN"),
+)
 URL = "https://datacenter-web.eastmoney.com/api/data/v1/get"
 
 
-def parse_calendar(
-    payload: dict, year: int
-) -> dict[tuple[SessionKey, date], tuple[str, bool]]:
+def parse_calendar(payload: dict[str, Any], year: int) -> HolidayMap:
     result = payload["result"]
     rows = result["data"]
     if result["count"] != len(rows):
         raise ValueError("incomplete holiday response")
-    days = {}
+    days: HolidayMap = {}
     for row in rows:
         key = MARKETS.get(row["MKT"])
         if key is None:
@@ -45,16 +52,38 @@ def parse_calendar(
     return days
 
 
+def apac_holidays(year: int) -> HolidayMap:
+    days: HolidayMap = {}
+    years = (year, year + 1)
+    for key, market, language in APAC_EXCHANGES:
+        cal = holiday_lib.financial_holidays(market, years=years, language=language)
+        for day, raw_name in cal.items():
+            if day.weekday() >= SATURDAY:
+                continue
+            name = raw_name.split(";")[0].strip()
+            if name:
+                days[key, day] = (name, False)
+    return days
+
+
 def refresh(path: Path, today: date) -> None:
+    apac = apac_holidays(today.year)
+    eastmoney: HolidayMap = {
+        item: value
+        for item, value in calendar.holidays.items()
+        if item[0] in MARKETS.values()
+    }
     if path.exists():
         try:
             saved = json.loads(path.read_bytes())
             fetched = date.fromisoformat(saved["fetched"])
-            calendar.holidays = parse_calendar(saved["payload"], fetched.year)
+            eastmoney = parse_calendar(saved["payload"], fetched.year)
+            calendar.holidays = {**apac, **eastmoney}
             if fetched == today:
                 return
         except (OSError, *PARSE_ERRORS) as error:
             log.warning("Invalid holiday cache: %s", error)
+    calendar.holidays = {**apac, **eastmoney}
     query = urlencode(
         dict(
             reportName="RPTA_WEB_ZGXSRL",
@@ -65,7 +94,8 @@ def refresh(path: Path, today: date) -> None:
     )
     try:
         payload = get_json(f"{URL}?{query}")
-        calendar.holidays = parse_calendar(payload, today.year)
+        eastmoney = parse_calendar(payload, today.year)
+        calendar.holidays = {**apac, **eastmoney}
         atomic_write(
             path, json.dumps(dict(fetched=today.isoformat(), payload=payload)).encode()
         )
