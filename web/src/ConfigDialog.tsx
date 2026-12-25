@@ -75,11 +75,11 @@ function ReceiveConfig({ onReceive }: { onReceive: (text: string) => void }) {
       setCode('')
       setError('')
       setAttempt(attempt + 1)
-    }}>重新接收</button></> : code ? <>
+    }}>重新接收</button></> : <>
       在另一台设备的「发送」中输入接收码
-      <strong>{code}</strong>
+      <strong aria-busy={!code} aria-label={code ? undefined : '正在获取接收码'}>{code}</strong>
       2 分钟内有效，收到后自动应用
-    </> : '正在获取接收码…'}
+    </>}
   </div>
 }
 
@@ -220,12 +220,12 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
       </div>
       <div className="config-receiver">
         {screen.enabled ? <>
-          <div className="alert-actions config-actions">
-            <input className="config-code" aria-label="大屏名称" value={screen.name} maxLength={32}
-              onChange={event => screen.update({ name: event.target.value })} />
-            <button onClick={() => { screen.revoke(); setMessage('已解除全部配对') }}>解除全部配对</button>
-          </div>
+          <input className="config-code" aria-label="大屏名称" placeholder="大屏名称" value={screen.name} maxLength={32}
+            onChange={event => screen.update({ name: event.target.value })} />
           <small role="status">{screen.id ? '在线 · 关闭窗口后仍可接收' : '尚未连接'}</small>
+          <button className="config-revoke" onClick={() => { screen.revoke(); setMessage('已解除全部配对') }}>
+            解除全部配对
+          </button>
           {message && <small role="status">{message}</small>}
           {screen.pairing && <div className="config-receive">配对码<strong>{screen.pairing}</strong></div>}
         </> : selected.length
