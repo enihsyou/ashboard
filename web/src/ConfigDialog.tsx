@@ -201,39 +201,40 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
           onClick={() => { setMode(item); setMessage('') }}>{item}</button>)}
       </div>
     }>
-    {!viewingLegacy && <>
-      {receiving && <p className="config-permissions">允许自动覆盖的模块</p>}
-      <div className="config-modules" role="group" aria-label={mode + '模块'}>
-        {modules.map(key => <label key={key}>
-          <input type="checkbox" checked={selected.includes(key)} disabled={!(key in source)}
-            onChange={event => {
-              const next = event.target.checked ? [...checked, key] : checked.filter(item => item !== key)
-              if (receiving) screen.update({ allowed: next })
-              else if (sending) setOutgoing(next)
-              else if (importing) setRestore(next)
-              else setIncluded(next)
-              setMessage('')
-            }} />
-          {labels[key]}<small>{details[key]}</small>
-        </label>)}
-      </div>
-    </>}
+    {!viewingLegacy && <div className="config-modules" role="group" aria-label={mode + '模块'}>
+      {modules.map(key => <label key={key}>
+        <input type="checkbox" checked={selected.includes(key)} disabled={!(key in source)}
+          onChange={event => {
+            const next = event.target.checked ? [...checked, key] : checked.filter(item => item !== key)
+            if (receiving) screen.update({ allowed: next })
+            else if (sending) setOutgoing(next)
+            else if (importing) setRestore(next)
+            else setIncluded(next)
+            setMessage('')
+          }} />
+        {labels[key]}<small>{details[key]}</small>
+      </label>)}
+    </div>}
     {receiving && <>
-      <div className="alert-actions config-actions">
+      <div className="config-permissions">
+        <small>允许自动覆盖所选模块</small>
         <label><input type="checkbox" checked={screen.enabled}
-          onChange={event => screen.update({ enabled: event.target.checked })} /> 大屏接收</label>
-        {screen.enabled && <>
-          <input className="config-code" aria-label="大屏名称" value={screen.name} maxLength={32}
-            onChange={event => screen.update({ name: event.target.value })} />
-          <small>{screen.id ? '在线 · 关闭窗口后仍可接收' : '尚未连接'}</small>
-          <button onClick={() => { screen.revoke(); setMessage('已解除全部配对') }}>解除全部配对</button>
-        </>}
+          onChange={event => { setMessage(''); screen.update({ enabled: event.target.checked }) }} /> 大屏接收</label>
       </div>
-      {message && <small role="status">{message}</small>}
-      {!screen.enabled && (selected.length
-        ? <ReceiveConfig onReceive={value => onReceive(value, selected)} />
-        : <p>请先选择允许覆盖的模块</p>)}
-      {screen.enabled && screen.pairing && <div className="config-receive">配对码<strong>{screen.pairing}</strong></div>}
+      <div className="config-receiver">
+        {screen.enabled ? <>
+          <div className="alert-actions config-actions">
+            <input className="config-code" aria-label="大屏名称" value={screen.name} maxLength={32}
+              onChange={event => screen.update({ name: event.target.value })} />
+            <button onClick={() => { screen.revoke(); setMessage('已解除全部配对') }}>解除全部配对</button>
+          </div>
+          <small role="status">{screen.id ? '在线 · 关闭窗口后仍可接收' : '尚未连接'}</small>
+          {message && <small role="status">{message}</small>}
+          {screen.pairing && <div className="config-receive">配对码<strong>{screen.pairing}</strong></div>}
+        </> : selected.length
+          ? <ReceiveConfig onReceive={value => onReceive(value, selected)} />
+          : <p>请先选择允许覆盖的模块</p>}
+      </div>
     </>}
     {exportError && <small role="alert">{exportError}</small>}
     {sending && <SendConfig text={text} ownId={screen.id} />}

@@ -38,7 +38,23 @@
 .config-actions > small { margin: 0 auto 0 0; }
 .config-actions > small[data-error='true'] { color: var(--up); }
 
-.config-receive { padding: 32px 0; text-align: center; }
+.config-permissions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+}
+.config-permissions input { accent-color: var(--accent); }
+.config-receiver {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: var(--space-md);
+  min-height: max(14em, 26svh);
+  text-align: center;
+}
+.config-receiver .config-actions { justify-content: center; margin: 0; }
 .config-receive strong {
   display: block;
   margin: var(--space-xl) 0;
@@ -72,7 +88,7 @@
   .config-actions > small { flex-basis: 100%; }
 }
 
-.config-permissions, .config-legacy-note { margin: 0 0 var(--space-control); }
+.config-legacy-note { margin: 0 0 var(--space-control); }
 .config-modes button[data-attention='true']::after {
   content: '';
   display: inline-block;
