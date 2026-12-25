@@ -1,7 +1,6 @@
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import type { Rule } from '../alert-book'
 import { followsAnomaly, anomalyLabels, intradayAnomalyPrefix } from '../anomaly-types'
-import type { AnomalyFilterProps } from './anomaly-filter'
 import { StockName } from '../StockChart'
 import { memo, use, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
@@ -39,8 +38,8 @@ function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   </>
 }
 
-export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
-  filter: AnomalyFilterProps
+export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
+  hidden: string[]
   sample?: Anomaly
   onAlerts: (symbol: string) => void
   quotes?: MarketView['stocks']
@@ -67,7 +66,7 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
             <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
           </svg>
         </button>}
-        <Watchlist filter={filter} onAlerts={onAlerts} stocks={watchlist} anomalyRules={anomalyRules}
+        <Watchlist hidden={hidden} onAlerts={onAlerts} stocks={watchlist} anomalyRules={anomalyRules}
           onChange={onWatchlistChange} />
       </div>}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
@@ -77,7 +76,7 @@ export function AnomaliesPanel({ filter, data, intradayItems, tradeDate, quotes,
         </li>
       </ol>}
       {listData?.items.length
-        ? <AnomalyList quotes={quotes} hidden={filter.hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} />
+        ? <AnomalyList quotes={quotes} hidden={hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} />
         : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
     </Panel>
   )

@@ -3,7 +3,7 @@ import type { SecurityRef } from '../contract'
 import { OverlayScrollbar } from '../OverlayScrollbar'
 import { availableTypes } from '../anomaly-types'
 import type { Rule } from '../alert-book'
-import { AnomalyFilter, type AnomalyFilterProps } from './anomaly-filter'
+import { AnomalyFilter } from './anomaly-filter'
 import { WatchlistImport } from './watchlist-import'
 import { RemoveWatchButton, StockName } from '../StockChart'
 import { useEffect, useRef, useState } from 'react'
@@ -39,8 +39,8 @@ function WatchCode({ symbol, kind }: SecurityRef) {
     </svg>}{symbol.slice(2)}</span>
 }
 
-export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: {
-  filter: AnomalyFilterProps
+export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: {
+  hidden: string[]
   stocks: SecurityRef[]
   anomalyRules: ReadonlyMap<string, Rule>
   onAlerts: (symbol: string) => void
@@ -84,9 +84,9 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
       </Icon>
     </button>
     <div className="watchlist-popover" data-open={open} inert={!open}>
-      <AnomalyFilter {...filter} onOpen={() => {
+      <AnomalyFilter hidden={hidden} onOpen={() => {
         setOpen(false)
-        toggle.current?.focus()
+        onAlerts('marketAnomalies')
       }} />
       <div className="watchlist-title">
         <span>自选关注</span>
@@ -104,7 +104,7 @@ export function Watchlist({ filter, stocks, anomalyRules, onChange, onAlerts }: 
       <ul className="watchlist-selected">{selected.map(stock => {
         const etf = stock.kind === 'etf'
         const rule = anomalyRules.get(stock.symbol)
-        const { count, total } = availableTypes(filter.hidden, rule?.excludedTypes)
+        const { count, total } = availableTypes(hidden, rule?.excludedTypes)
         const muted = !etf && (rule?.enabled === false || !count)
         const mode = muted ? '已关闭' : count < total ? `已选 ${count} 种` : '全部开启'
         const alertLabel = etf ? `配置 ${stock.name} ETF 报警` : `配置 ${stock.name} 报警（异动提醒${mode}）`
