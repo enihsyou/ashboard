@@ -26,17 +26,17 @@ export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options
     ['封涨大减', 'fall', '涨停价上的买入封单大幅减少'],
     ['封跌大减', 'rise', '跌停价上的卖出封单大幅减少'],
   ] },
-  { priority: 2, name: '2 级 · 逼近涨跌停', options: [
+  { priority: 2, name: '2 级 · 股价大幅波动', options: [
     ['逼近涨停', 'rise', '股价接近涨停价'],
     ['逼近跌停', 'fall', '股价接近跌停价'],
-  ] },
-  { priority: 3, name: '3 级 · 价格走势与关键时段', options: [
     ['急速拉升', 'rise', '股价在短时间内快速上涨'],
     ['急速下跌', 'fall', '股价在短时间内快速下跌'],
     ['加速拉升', 'rise', '上涨过程中涨速进一步加快'],
     ['加速下跌', 'fall', '下跌过程中跌速进一步加快'],
     ['撑杆跳高', 'rise', '股价突然向上突破整理区间'],
     ['平台跳水', 'fall', '股价突然跌破横盘区间'],
+  ] },
+  { priority: 3, name: '3 级 · 价格走势与关键时段', options: [
     ['低位反弹', 'rebound', '股价从盘中低位回升'],
     ['高位回落', 'retreat', '股价从盘中高位回落'],
     ['单笔冲涨', 'buy', '一笔成交明显推高股价'],
@@ -83,7 +83,7 @@ export const alertPriorityLevels: { priority: 0 | 1 | 2 | 3 | 4 | 5; name: strin
   { priority: 1, name: '1 级 · 涨跌停状态与多日极值', items: [
     '5 日 / 10 日 / 20 日新高新低', ...anomalyGroupLabels(1),
   ] },
-  { priority: 2, name: '2 级 · 逼近涨跌停与变动速度', items: [
+  { priority: 2, name: '2 级 · 股价大幅波动与变动速度', items: [
     '涨跌速', '大盘主力净流速', ...anomalyGroupLabels(2),
   ] },
   { priority: 3, name: '3 级 · 价格走势与关键时段', items: anomalyGroupLabels(3) },

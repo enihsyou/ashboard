@@ -19,6 +19,9 @@ test('each anomaly option has a unique label, an icon, a description and an orde
   }
   assert.equal(anomalyPriority('封涨停板'), 1)
   assert.equal(anomalyPriority('逼近涨停'), 2)
+  for (const label of ['急速拉升', '急速下跌', '加速拉升', '加速下跌', '撑杆跳高', '平台跳水']) {
+    assert.equal(anomalyPriority(label), 2)
+  }
   assert.equal(anomalyPriority('盘中强势'), 3)
   assert.equal(anomalyPriority('主力买入'), 4)
   assert.equal(anomalyPriority('大单托盘'), 5)
