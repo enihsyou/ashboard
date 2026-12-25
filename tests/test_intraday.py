@@ -228,6 +228,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(delta["breadth"]["replace_from"])
 
     async def test_live_securities_do_not_publish_or_archive_intraday_reads(self):
+        self.enterContext(patch("ashboard.app.session_changes", return_value={}))
         stream = events()
         self.addAsyncCleanup(stream.aclose)
         await anext(stream)

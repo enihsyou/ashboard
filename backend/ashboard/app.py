@@ -22,15 +22,12 @@ from ashboard.closing import run_closing
 from ashboard.constants import CLOCK_INTERVAL
 from ashboard.incremental import patch_adapter
 from ashboard.models import Anomaly
-from ashboard.sources import holidays
 
 
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     log = logging.getLogger("uvicorn.error")
     now = datetime.now(SHANGHAI)
-    path = CACHE_DIR / "holidays.json"
-    await asyncio.to_thread(holidays.refresh, path, now.date())
     active, _ = market_schedule("index quotes", now)
     log.info(
         "ashboard %s | Python %s | %s/%s | 缓存目录 %s",
@@ -55,14 +52,10 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
         speech.CACHE_SIZE,
     )
     warmup = asyncio.create_task(market.warmup())
-    daily = asyncio.create_task(holidays.refresh_daily(path))
     closing = asyncio.create_task(run_closing(market))
     try:
         yield
     finally:
-        daily.cancel()
-        with suppress(asyncio.CancelledError):
-            await daily
         closing.cancel()
         with suppress(asyncio.CancelledError):
             await closing

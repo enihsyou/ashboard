@@ -10,6 +10,7 @@ from ashboard.constants import (
     QUOTE_DELAY,
     REVISION_BARS,
 )
+from ashboard.holidays import scheduled_holiday
 from ashboard.instruments import HK_INDEX, INDEXES, SessionKey
 from ashboard.models import Availability, MarketPhase, SessionChange
 
@@ -100,14 +101,13 @@ CALENDARS: dict[SessionKey, MarketClock] = {
     "KR": MarketClock((TradingSession(time(8), time(14, 30)),)),
     "TW": MarketClock((TradingSession(time(9), time(13, 30)),)),
 }
-# Publish each calendar as a whole. Quote workers replace only their own market.
-holidays: dict[tuple[SessionKey, date], tuple[str, bool]] = {}
+# Quote workers replace only their own market.
 observed: dict[SessionKey, tuple[date, MarketClock]] = {}
 
 
 def hours(key: SessionKey, day: date) -> MarketClock | None:
     base = CALENDARS[key]
-    holiday = holidays.get((key, day))
+    holiday = scheduled_holiday(key, day)
     if holiday and not holiday[1]:
         return None
     actual = observed.get(key)
@@ -149,7 +149,7 @@ def session_changes(day: date) -> dict[str, SessionChange]:
     for key, base in CALENDARS.items():
         clock = hours(key, day)
         if clock != base:
-            holiday = holidays.get((key, day))
+            holiday = scheduled_holiday(key, day)
             changes[key] = SessionChange(
                 day=day,
                 sessions=clock.sessions_minutes() if clock else [],

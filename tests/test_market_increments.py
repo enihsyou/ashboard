@@ -58,7 +58,10 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
     async def test_alerts_survive_slow_stream_but_never_enter_state(self):
         service = MarketService(EltdxSource(), "test")
         stream = events()
-        with patch("ashboard.app.market", service):
+        with (
+            patch("ashboard.app.market", service),
+            patch("ashboard.app.session_changes", return_value={}),
+        ):
             await anext(stream)
             await anext(stream)
             alert = Anomaly(
