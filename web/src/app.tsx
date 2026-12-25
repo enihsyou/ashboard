@@ -238,7 +238,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     ),
     anomalies: unavailable.anomalies ?? (
       <AnomaliesPanel
-        filter={{ hidden, onChange: setHidden, marketAnomalies, onMarketAnomaliesChange: setMarketAnomalies }}
+        hidden={hidden}
         data={anomalies} quotes={events?.stocks}
         intradayItems={view.intradayItems}
         tradeDate={events?.trade_date}
