@@ -49,7 +49,7 @@ test('only fresh watched stock events speak, once per event ID even within a min
   const down = event(4, { direction: 'down', label: '急速下跌' })
   const current = snapshot(4, [down])
   current.stocks[stock.symbol] = { change_pct: -1.2 }
-  assert.deepEqual(engine.evaluate([], [stock], current, []), [{ anomaly: true, priority: 3, direction: 'down', speech: '平安银行，急速下跌！', name: stock.name, security: stock, event: '急速下跌，今日下跌1.20%' }])
+  assert.deepEqual(engine.evaluate([], [stock], current, []), [{ anomaly: true, priority: 2, direction: 'down', speech: '平安银行，急速下跌！', name: stock.name, security: stock, event: '急速下跌，今日下跌1.20%' }])
   assert.deepEqual(evaluate(62, [event(62), event(2), event(-30)]), [anomalyNotice(event(62))])
 })
 
