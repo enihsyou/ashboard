@@ -1,6 +1,6 @@
 import { isBatchRecipe, type BatchRecipe } from './alert-batch.ts'
 import { isAnomalyList, validRules, type Rule } from './alert-book.ts'
-import { speechSpeed } from './alert-constants.ts'
+import { marketAnomalyCooldowns, speechSpeed, type MarketAnomalyCooldown } from './alert-constants.ts'
 import { isSecurity } from './target-catalog.ts'
 import type { SecurityRef } from './contract'
 import { copy } from './copy.ts'
@@ -9,11 +9,18 @@ import { isObject } from './storage.ts'
 
 export const configVersion = 5
 
+export type MarketAnomalyAlertConfig = {
+  enabled: boolean
+  types: string[]
+  cooldownMinutes: MarketAnomalyCooldown
+}
+
 export type Config = {
   theme: Theme
   layout: Layout
   watchlist: SecurityRef[]
   hiddenAnomalies: string[]
+  marketAnomalies: MarketAnomalyAlertConfig
   rules: Rule[]
   watchTemplate: BatchRecipe
   speech: { voice: boolean; speed: number }
@@ -22,7 +29,8 @@ export type Config = {
 
 export type Module = keyof Config
 export const configLabels = {
-  theme: '主题', layout: '布局', watchlist: '自选关注', hiddenAnomalies: '异动类型', rules: '报警规则',
+  theme: '主题', layout: '布局', watchlist: '自选关注', hiddenAnomalies: '异动类型',
+  marketAnomalies: '全市场异动', rules: '报警规则',
   watchTemplate: '自选模板', speech: '语音播报', stockIndicators: '个股指标',
 } satisfies Record<Module, string>
 export const configModules = Object.keys(configLabels) as Module[]
@@ -33,6 +41,10 @@ export const validModule: { [K in Module]: (value: unknown) => value is Config[K
   watchlist: (value): value is SecurityRef[] => Array.isArray(value) && value.every(isSecurity) &&
     new Set(value.map(item => item.symbol)).size === value.length,
   hiddenAnomalies: isAnomalyList,
+  marketAnomalies: (value): value is MarketAnomalyAlertConfig => isObject(value) && Object.keys(value).length === 3 &&
+    typeof value.enabled === 'boolean' && isAnomalyList(value.types) &&
+    (value.cooldownMinutes === null || typeof value.cooldownMinutes === 'number') &&
+    (marketAnomalyCooldowns as readonly (number | null)[]).includes(value.cooldownMinutes),
   rules: validRules,
   watchTemplate: isBatchRecipe,
   speech: (value): value is Config['speech'] => isObject(value) && Object.keys(value).length === 2 && typeof value.voice === 'boolean' &&

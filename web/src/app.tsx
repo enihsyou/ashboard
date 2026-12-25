@@ -108,11 +108,12 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const [theme, setTheme, setThemeState] = useConfigState(initialConfig, 'theme')
   const [layout, setLayout, setLayoutState] = useConfigState(initialConfig, 'layout')
   const [hidden, setHidden, setHiddenState] = useConfigState(initialConfig, 'hiddenAnomalies')
+  const [marketAnomalies, setMarketAnomalies, setMarketAnomaliesState] = useConfigState(initialConfig, 'marketAnomalies')
   const [watchlist, setWatchlist, setWatchlistState] = useConfigState(initialConfig, 'watchlist')
   const [watchTemplate, setWatchTemplate, setWatchTemplateState] = useConfigState(initialConfig, 'watchTemplate')
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity(setActivity), [])
-  const view = useDashboardView(review, watchlist, hidden, suspended)
+  const view = useDashboardView(review, watchlist, hidden, marketAnomalies, suspended)
   const { capabilities, alerts, live, snapshot, simulation, replay, etfs, frame, seek, events, anomalies } = view
   const anomalyRules = alerts.plan.book.anomalies
   const [transferring, setTransferring] = useState(false)
@@ -140,11 +141,15 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
 
   function importConfig(input: Partial<Config>) {
     updateConfig(input)
-    const { theme, layout, watchlist: nextWatchlist, hiddenAnomalies, rules, watchTemplate: nextTemplate, speech } = input
+    const {
+      theme, layout, watchlist: nextWatchlist, hiddenAnomalies, marketAnomalies: nextMarketAnomalies,
+      rules, watchTemplate: nextTemplate, speech,
+    } = input
     if (theme) setThemeState(theme)
     if (layout) setLayoutState(layout)
     if (nextWatchlist) setWatchlistState(nextWatchlist)
     if (hiddenAnomalies) setHiddenState(hiddenAnomalies)
+    if (nextMarketAnomalies) setMarketAnomaliesState(nextMarketAnomalies)
     if (nextTemplate) setWatchTemplateState(nextTemplate)
     if (rules || speech) alerts.configure({ ...speech, ...(rules && { rules }) }, { persist: false })
     setTransferring(false)
@@ -233,7 +238,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     ),
     anomalies: unavailable.anomalies ?? (
       <AnomaliesPanel
-        filter={{ hidden, onChange: setHidden }}
+        filter={{ hidden, onChange: setHidden, marketAnomalies, onMarketAnomaliesChange: setMarketAnomalies }}
         data={anomalies} quotes={events?.stocks}
         intradayItems={view.intradayItems}
         tradeDate={events?.trade_date}
@@ -268,14 +273,15 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           </div>}
           <DisplayOnly suspended={suspended}>
             {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
-            {scope && <AlertDialog etfs={view.funds} hidden={hidden} snapshot={view.editorSnapshot}
+            {scope && <AlertDialog etfs={view.funds} hidden={hidden} onHiddenChange={setHidden} snapshot={view.editorSnapshot}
               initialSymbol={scope} rules={alerts.rules} book={alerts.plan.book} history={alerts.alertHistory}
               template={watchTemplate} onTemplateChange={setWatchTemplate}
+              marketAnomalies={marketAnomalies} onMarketAnomaliesChange={setMarketAnomalies}
               onChange={rules => alerts.configure({ rules })} onClose={() => setScope(undefined)} />}
           </DisplayOnly>
         </StockCharts>
         {transferring && <ConfigDialog screen={screen} onReceive={receiveConfig} current={{
-          theme, layout, watchlist, hiddenAnomalies: hidden, rules: alerts.rules, watchTemplate,
+          theme, layout, watchlist, hiddenAnomalies: hidden, marketAnomalies, rules: alerts.rules, watchTemplate,
           speech: { voice: alerts.voice, speed: alerts.speed },
           stockIndicators: readConfig().stockIndicators,
         }} onClose={() => setTransferring(false)} onImport={importConfig} />}

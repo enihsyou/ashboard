@@ -18,6 +18,7 @@ const anomaly = { ...rise, id: 'anomaly', kind: 'anomaly', threshold: 0, minutes
 const flip = { ...base, id: 'flip', target: marketTargets[1], kind: 'flip', threshold: 0, minutes: 1 }
 const config = {
   theme: 'system', layout: 'tv', watchlist: [stock, fund], hiddenAnomalies: ['主力买入', '大单锁盘'],
+  marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 15 },
   rules: [
     { ...base, id: 'breadth', target: marketTargets[1], kind: 'newLow', threshold: 0, minutes: 1 },
     { ...base, id: 'fund', target: fund, threshold: 4.071 },
@@ -50,15 +51,19 @@ test('receiving just the watchlist preserves stock ownership after the last watc
   assert.deepEqual(plan.book.active, [rise, high])
 })
 
-test('all eight modules are selectable by default and only permitted modules are replaced', () => {
+test('all config modules are selectable by default and only permitted modules are replaced', () => {
   const text = serializeConfig(config)
   assert.deepEqual(configModules, Object.keys(config))
-  assert.deepEqual(receivedConfig(text, ['theme', 'watchTemplate', 'stockIndicators']), {
-    theme: 'system', watchTemplate: config.watchTemplate, stockIndicators: config.stockIndicators,
+  assert.deepEqual(receivedConfig(text, ['theme', 'watchTemplate', 'stockIndicators', 'marketAnomalies']), {
+    theme: 'system', watchTemplate: config.watchTemplate, stockIndicators: config.stockIndicators, marketAnomalies: config.marketAnomalies,
   })
   assert.deepEqual(receivedConfig(text, []), {})
   assert.deepEqual(parseConfig(document({ hiddenAnomalies: [], watchlist: [], rules: [], watchTemplate: {} })),
     { hiddenAnomalies: [], watchlist: [], rules: [], watchTemplate: {} })
+  // Existing v5 backups without marketAnomalies remain valid.
+  const withoutMarket = { ...config }
+  delete withoutMarket.marketAnomalies
+  assert.deepEqual(parseConfig(serializeConfig(withoutMarket)), withoutMarket)
   assert.throws(() => receivedConfig(document({ theme: 'dark', rules: false }), ['theme']), /报警规则/)
   assert.throws(() => receivedConfig(document({ speech: { ...config.speech, rules: [] } }), ['speech']), /语音播报/)
 })
@@ -89,11 +94,21 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
     { theme: 'constructor' }, { layout: 'wide' }, { watchTemplate: { gain: -3 } }, { speech: { voice: 1, speed: 1 } },
     { speech: { voice: true, speed: 3 } }, { speech: { voice: false, speed: .74 } },
     { stockIndicators: { ma: 'false', bbi: true } },
+    { marketAnomalies: null },
+    { marketAnomalies: { enabled: 1, types: [], cooldownMinutes: 15 } },
+    { marketAnomalies: { enabled: true, types: ['未知类型'], cooldownMinutes: 15 } },
+    { marketAnomalies: { enabled: true, types: ['封涨停板', '封涨停板'], cooldownMinutes: 15 } },
+    { marketAnomalies: { enabled: true, types: ['封涨停板'], cooldownMinutes: 10 } },
+    { marketAnomalies: { enabled: true, types: [], cooldownMinutes: 15, extra: true } },
   ]) assert.throws(() => parseConfig(document({ theme: 'dark', ...invalid })), /无效/)
   for (const labels of [null, '主力买入', ['未知类型'], ['其他异动'], ['涨跌停(涨)'], ['急速下跌', '急速下跌']]) {
     assert.throws(() => parseConfig(document({ hiddenAnomalies: labels })), /异动类型/)
     assert.throws(() => parseConfig(document({ rules: [{ ...anomaly, excludedTypes: labels }] })), /报警规则/)
   }
+  assert.deepEqual(
+    parseConfig(document({ marketAnomalies: { enabled: true, types: ['封涨停板'], cooldownMinutes: null } })).marketAnomalies,
+    { enabled: true, types: ['封涨停板'], cooldownMinutes: null },
+  )
 })
 
 test('rule validation rejects missing identities, incompatible targets and invalid numeric parameters', () => {

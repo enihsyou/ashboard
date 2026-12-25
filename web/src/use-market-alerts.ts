@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { AlertEngine } from './alert-engine'
 import { AlertSources } from './alert-sources'
 import type { AnnouncementScheduler } from './announcement-scheduler'
+import type { MarketAnomalyAlertConfig } from './config-transfer'
 import type { Anomaly } from './contract'
 import { compactIntradayAnomalies, recordIntradayAnomalies } from './intraday-history'
 import type { MarketView } from './market-sync'
@@ -10,7 +11,7 @@ import { useEtfs } from './use-etfs'
 import type { SubscriptionPlan } from './subscription-plan'
 
 export function useMarketAlerts(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
-  hidden: string[], scheduler: AnnouncementScheduler,
+  hidden: string[], marketAnomalies: MarketAnomalyAlertConfig, scheduler: AnnouncementScheduler,
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
   const tradeDate = snapshot?.trade_date
   const day = connected && snapshot?.phase === 'open' ? tradeDate : undefined
@@ -27,7 +28,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     const { engine, sources } = session.current
     const inputs = sources.inputs(day, plan)
     const result = engine.evaluate(plan.book, snapshot, {
-      ...inputs, now: marketNow(), hidden, alerts,
+      ...inputs, now: marketNow(), hidden, alerts, marketAnomalies,
     })
     scheduler.accept(result)
     const items = result.anomalies

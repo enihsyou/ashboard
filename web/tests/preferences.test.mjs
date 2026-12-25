@@ -26,6 +26,7 @@ test.beforeEach(t => {
 test('all config modules persist in one versioned JSON key matching the export contract', () => {
   const settings = {
     theme: 'light', layout: 'tv', hiddenAnomalies: ['主力买入', '尾盘打压'],
+    marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 30 },
     watchlist: [{ symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }],
     rules: [etfRule('sh510300', '沪深300ETF')],
     watchTemplate: { newHigh: [1, 5], gain: 4, anomaly: false },
@@ -49,6 +50,7 @@ test('local and remote modules reject the same bad data, with local fallback lim
   const warn = t.mock.method(console, 'warn', () => {})
   const invalid = {
     theme: 'sepia', layout: 'wide', hiddenAnomalies: ['主力买入', '主力买入'],
+    marketAnomalies: { enabled: true, types: ['封涨停板'], cooldownMinutes: 10 },
     watchlist: [{ symbol: 'sh510300', name: '沪深300ETF' }],
     rules: [etfRule('sh600000', '浦发银行')],
     watchTemplate: { gain: -3 },
@@ -99,6 +101,7 @@ test('upgrading from an older version inherits valid modules and preserves older
   const loaded = readConfig()
   assert.equal(loaded.theme, 'dark')
   assert.equal(loaded.layout, 'tv')
+  assert.deepEqual(loaded.marketAnomalies, defaultConfig.marketAnomalies)
   assert.deepEqual(loaded.watchlist, [{ symbol: 'sh600519', name: '贵州茅台', kind: 'stock' }])
   assert.deepEqual(loaded.rules, [])
   assert.deepEqual(loaded.watchTemplate, {})

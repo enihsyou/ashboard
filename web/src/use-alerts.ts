@@ -7,7 +7,7 @@ import { AnnouncementScheduler } from './announcement-scheduler'
 import type { SecurityRef, Anomaly } from './contract'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
-import type { Config } from './config-transfer'
+import type { Config, MarketAnomalyAlertConfig } from './config-transfer'
 import { readConfig, updateConfig } from './preferences'
 import { formatMarketTime } from './presentation'
 import { subscriptionPlan } from './subscription-plan'
@@ -17,6 +17,7 @@ export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'
 export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: SecurityRef[], hidden: string[],
+  marketAnomalies: MarketAnomalyAlertConfig,
   alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
   const [settings, setSettings] = useState(() => {
     const { speech, rules } = readConfig()
@@ -43,7 +44,7 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     return () => document.removeEventListener('click', unlock, true)
   }, [scheduler, voice])
 
-  const { etfs, intradayAnomalies } = useMarketAlerts(snapshot, connected, plan, hidden, scheduler, alertListenerRef)
+  const { etfs, intradayAnomalies } = useMarketAlerts(snapshot, connected, plan, hidden, marketAnomalies, scheduler, alertListenerRef)
 
   function simulate(source: Simulation) {
     scheduler.unlock()

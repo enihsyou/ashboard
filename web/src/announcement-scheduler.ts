@@ -2,7 +2,7 @@ import { recordAlertCount } from './telemetry.ts'
 import { AudioPlayer } from './audio-player.ts'
 import { intradayMergeThreshold, speechLimit } from './alert-constants.ts'
 import { fallbackAnomalyPriority, type AlertPriority } from './anomaly-types.ts'
-import type { Detection, IntradayCandidate } from './alert-engine'
+import type { Detection, IntradayCandidate, MarketAnomalyNotice } from './alert-engine'
 import type { Notice } from './alert-notice'
 import { playbackLabels, recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
 import { marketNow } from './market-time.ts'
@@ -11,7 +11,7 @@ export function noticeSpeechKey(notice: Notice) {
   return notice.speechKey ?? notice.episode ?? notice.security?.symbol ?? notice.name
 }
 
-function mergedBreakoutSpeech(leadName: string, count: number, label: string) {
+function mergedSpeech(leadName: string, count: number, label: string) {
   const full = leadName + `等${count}只${label}`
   if ([...full].length < speechLimit) return full + '！'
   if ([...full].length === speechLimit) return full
@@ -32,6 +32,7 @@ function noticePriority(notice: Notice, record: boolean): AlertPriority {
 
 export class AnnouncementScheduler {
   private waiting: IntradayCandidate[] = []
+  private marketWaiting: MarketAnomalyNotice[] = []
   private queued = new Map<number, { anomalyKey?: string; grouped: boolean; priority: AlertPriority }>()
   private sequence = 0
   private voice = false
@@ -63,25 +64,71 @@ export class AnnouncementScheduler {
     this.player.dispose()
   }
 
-  clear() { this.waiting = [] }
+  clear() {
+    this.waiting = []
+    this.marketWaiting = []
+  }
 
-  accept({ immediate, candidates }: Detection) {
+  accept({ immediate, marketAnomalies = [], candidates }: Detection) {
     // The engine supplies all current candidates, including revisions and removals.
     this.waiting = candidates.toSorted((a, b) => a.dueAt - b.dueAt)
+    if (marketAnomalies.length) this.marketWaiting.push(...marketAnomalies)
     if (!this.voice) return this.flush(immediate)
     this.publish(immediate.toSorted((a, b) => a.at - b.at).map(item => item.notice))
     this.release()
   }
 
   private flush(immediate: Detection['immediate']) {
-    const events = [...immediate, ...this.waiting]
+    const events = [...immediate, ...this.marketWaiting, ...this.waiting]
     for (const candidate of this.waiting) candidate.settle()
     this.clear()
     this.publish(events.sort((a, b) => a.at - b.at).map(item => item.notice))
   }
 
+  private releaseMarketAnomaly() {
+    const groups = new Map<string, MarketAnomalyNotice[]>()
+    for (const item of this.marketWaiting) {
+      const group = groups.get(item.label) ?? []
+      group.push(item)
+      groups.set(item.label, group)
+    }
+    const mergeable = [...groups.values()].filter(group => group.length >= intradayMergeThreshold)
+    if (mergeable.length) {
+      const earliest = (group: MarketAnomalyNotice[]) => Math.min(...group.map(item => item.at))
+      mergeable.sort((a, b) => a[0]!.priority - b[0]!.priority || b.length - a.length || earliest(a) - earliest(b))
+      const batch = mergeable[0]!
+      const settled = new Set(batch)
+      this.marketWaiting = this.marketWaiting.filter(item => !settled.has(item))
+      batch.sort((a, b) => a.symbol.localeCompare(b.symbol))
+      const [lead, ...others] = batch
+      const { label, notice } = lead!
+      const batchAt = Math.max(...batch.map(item => item.at))
+      this.publish([
+        ...others.map(item => ({ ...item.notice, quiet: '合并播报' as const })),
+        {
+          ...notice,
+          speech: mergedSpeech(notice.name, batch.length, label),
+          speechKey: `merged-anomaly:${label}:${batchAt}`,
+        },
+      ])
+      return
+    }
+    let chosenIndex = 0
+    for (let i = 1; i < this.marketWaiting.length; i++) {
+      const item = this.marketWaiting[i]!
+      const best = this.marketWaiting[chosenIndex]!
+      if (item.priority < best.priority || (item.priority === best.priority && item.at < best.at)) {
+        chosenIndex = i
+      }
+    }
+    const [chosen] = this.marketWaiting.splice(chosenIndex, 1)
+    this.publish([chosen!.notice])
+  }
+
   private release() {
-    if (!this.voice || !this.player.canPrefetch || !this.waiting.length) return
+    if (!this.voice || !this.player.canPrefetch) return
+    if (this.marketWaiting.length) return this.releaseMarketAnomaly()
+    if (!this.waiting.length) return
     const macro = this.waiting.find(item => !item.notice.security)
     const groups = new Map<string, IntradayCandidate[]>()
     if (!macro) for (const item of this.waiting) {
@@ -103,7 +150,7 @@ export class AnnouncementScheduler {
     const batchAt = Math.max(...batch.map(item => item.at))
     this.publish([
       ...others.map(item => ({ ...item.notice, quiet: '合并播报' as const })),
-      { ...notice, speech: mergedBreakoutSpeech(notice.name, batch.length, label), speechKey: `merged:${label}:${batchAt}` },
+      { ...notice, speech: mergedSpeech(notice.name, batch.length, label), speechKey: `merged:${label}:${batchAt}` },
     ])
   }
 

@@ -1,3 +1,4 @@
+import type { MarketAnomalyAlertConfig } from './config-transfer'
 import type { SecurityRef } from './contract'
 import { useEffect, useMemo, useState } from 'react'
 import { dashboardCapabilities } from './dashboard-view'
@@ -21,7 +22,8 @@ type Display =
 
 export type DashboardView = ReturnType<typeof useDashboardView>
 
-export function useDashboardView(review: MarketView | undefined, watchlist: SecurityRef[], hidden: string[], suspended: boolean) {
+export function useDashboardView(review: MarketView | undefined, watchlist: SecurityRef[], hidden: string[],
+  marketAnomalies: MarketAnomalyAlertConfig, suspended: boolean) {
   const [display, setDisplay] = useState<Display>()
   const [previousReview, setPreviousReview] = useState(review)
   if (previousReview !== review) {
@@ -39,7 +41,7 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
   const { snapshot: live, connection, selectCharts, alertListenerRef } = useMarketStream()
   const capabilities = useMemo(() => dashboardCapabilities(mode, !!review, suspended, connection, live?.phase),
     [mode, review, suspended, connection, live?.phase])
-  const alerts = useAlerts(live, capabilities.backgroundAlerts, watchlist, hidden, alertListenerRef)
+  const alerts = useAlerts(live, capabilities.backgroundAlerts, watchlist, hidden, marketAnomalies, alertListenerRef)
   const { plan } = alerts
   useEffect(() => {
     selectCharts.current?.(capabilities.liveCharts ? undefined : plan.charts)

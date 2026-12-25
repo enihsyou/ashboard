@@ -1,5 +1,6 @@
 import { Icon, HistoryIcon } from './Icon'
 import type { SecurityRef } from './contract'
+import type { MarketAnomalyAlertConfig } from './config-transfer'
 import { AlertBatch } from './AlertBatch'
 import type { BatchRecipe, BatchScopeKey } from './alert-batch'
 import { Switch } from './Switch'
@@ -7,7 +8,7 @@ import { useId, useState } from 'react'
 import { shanghai } from './index-catalog'
 import { useQuoteView } from './use-quote-view'
 import { availableTypes } from './anomaly-types'
-import { AnomalyTypeDialog } from './panels/anomaly-filter'
+import { AnomalyPreferenceEditor, AnomalyTypeDialog } from './panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
 import { EtfEditor } from './EtfEditor'
@@ -22,9 +23,9 @@ import type { MarketView } from './market-sync'
 import { SettingsDialog } from './SettingsDialog'
 import type { Target as AlertTarget } from './target-catalog'
 
-const scopes = ['大盘', '指数', '个股', 'ETF'] as const
+const scopes = ['大盘', '指数', '个股', 'ETF', '异动'] as const
 type Scope = typeof scopes[number]
-const batchScopeKey: Record<Scope, BatchScopeKey> = { 大盘: 'market', 指数: 'index', 个股: 'stock', ETF: 'etf' }
+const batchScopeKey: Record<Scope, BatchScopeKey> = { 大盘: 'market', 指数: 'index', 个股: 'stock', ETF: 'etf', 异动: 'stock' }
 
 const stocks = quoteGroups('stock')
 const indexes = quoteGroups('index')
@@ -36,6 +37,9 @@ type Props = {
   rules: Rule[]
   book: AlertBook
   hidden: string[]
+  onHiddenChange: (hidden: string[]) => void
+  marketAnomalies: MarketAnomalyAlertConfig
+  onMarketAnomaliesChange: (next: MarketAnomalyAlertConfig) => void
   history: AlertEntry[]
   initialSymbol: string
   template: BatchRecipe
@@ -55,14 +59,19 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
 }
 
 export function AlertDialog({
-  etfs, hidden, snapshot, rules, book, initialSymbol, history, template, onTemplateChange, onChange, onClose,
+  etfs, hidden, onHiddenChange, marketAnomalies, onMarketAnomaliesChange, snapshot, rules, book, initialSymbol, history, template, onTemplateChange, onChange, onClose,
 }: Props) {
   const { catalog } = book
   const securities = [...catalog.securities.values()]
   const targets = securities.filter(item => item.kind === 'stock')
   const funds = securities.filter(item => item.kind === 'etf')
   const [panel, setPanel] = useState<'batch' | 'history'>()
-  const [scope, setScope] = useState<Scope>(initialSymbol === 'funding' ? '大盘' : funds.some(item => item.symbol === initialSymbol) ? 'ETF' : '个股')
+  const [scope, setScope] = useState<Scope>(
+    initialSymbol === 'funding' ? '大盘'
+      : initialSymbol === 'marketAnomalies' ? '异动'
+      : funds.some(item => item.symbol === initialSymbol) ? 'ETF'
+      : '个股',
+  )
   const [index, setIndex] = useState(shanghai.symbol)
   const [marketFocus, setMarketFocus] = useState<{ seq: number; group?: 'breakout'; target: 'funding' | 'breadth' }>({ seq: 0, target: 'funding' })
   const [selection, setStock] = useState(initialSymbol)
@@ -124,6 +133,9 @@ export function AlertDialog({
           <StockRules rules={rules} snapshot={snapshot} symbol={stock.symbol} hidden={hidden} target={stock}
             watched={catalog.watched.has(stock.symbol)} onChange={onChange} />
         </>
+      case '异动':
+        return <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
+          marketAnomalies={marketAnomalies} onMarketAnomaliesChange={onMarketAnomaliesChange} />
     }
   }
 

@@ -17,6 +17,9 @@ export const minimumStep = { stock: .003, etf: .002, index: .001, breadth: .005,
 export const retracement = { unstable: .5, returned: 1, reversed: 2 }
 
 export const intradayMergeThreshold = 5
+export const marketAnomalyCooldowns = [5, 15, 30, 60, null] as const
+export type MarketAnomalyCooldown = typeof marketAnomalyCooldowns[number]
+export const defaultMarketAnomalyCooldown: MarketAnomalyCooldown = 15
 export const speechLimit = 20
 export const speechSpeed = { min: .75, max: 2.5, step: .05, initial: 1.2 }
 export const toastLimit = 3
