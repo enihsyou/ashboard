@@ -59,16 +59,26 @@
   min-height: max(14em, 26svh);
   text-align: center;
 }
-.config-receiver .config-actions { justify-content: center; margin: 0; }
+.config-receiver .config-revoke {
+  padding: var(--space-sm) var(--space-lg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
+}
+.config-receive strong:empty::before {
+  content: '······';
+  color: var(--muted);
+}
 .config-receive strong {
   display: block;
   margin: var(--space-xl) 0;
   font-size: clamp(36px, 10vw, 72px);
   font-variant-numeric: tabular-nums;
+  line-height: 1.2;
   letter-spacing: .12em;
   color: var(--accent);
 }
-.config-actions .config-code {
+.alert-dialog .config-code {
   width: 8em;
   padding: var(--space-sm);
   border: 1px solid var(--rule);
@@ -78,6 +88,8 @@
   font-size: var(--font-input);
   cursor: text;
 }
+
+.config-receiver input.config-code { width: min(16em, 100%); }
 
 @media (any-pointer: coarse) {
   .config-text {
