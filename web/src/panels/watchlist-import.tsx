@@ -30,7 +30,7 @@ export function WatchlistImport({ stocks, onChange, onOpen }: {
       setOpen(true)
     }}>
       <Icon size={16}>
-        <path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
+        <path d="M3 6h12M3 12h12M3 18h7M18 14v6M15 17h6" />
       </Icon>
     </button>
     {open && createPortal(<WatchlistImportDialog stocks={stocks} onChange={onChange}
