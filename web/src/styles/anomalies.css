@@ -209,22 +209,21 @@
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .watchlist-import-trigger {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--space-xs) var(--space-control);
-  border: 1px solid var(--rule);
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 0;
   border-radius: var(--radius-control);
-  background: var(--surface-alt);
-  color: var(--ink);
-  font-size: var(--font-caption);
-  font-weight: 500;
+  background: transparent;
+  color: var(--muted);
   cursor: pointer;
 }
 @media (hover: hover) {
   .watchlist-import-trigger:hover {
-    border-color: color-mix(in srgb, var(--accent) 55%, var(--rule));
     color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+    background: color-mix(in srgb, var(--accent) 12%, transparent);
   }
 }
 .watchlist-import-text {
