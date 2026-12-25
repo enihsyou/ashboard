@@ -1,13 +1,21 @@
-import { speechSpeed } from './alert-constants.ts'
-import { configModules, configVersion, isModuleValid, type Config, type Module } from './config-transfer.ts'
+import { defaultMarketAnomalyCooldown, speechSpeed } from './alert-constants.ts'
+import {
+  configModules, configVersion, isModuleValid, type Config, type MarketAnomalyAlertConfig, type Module,
+} from './config-transfer.ts'
 import { createVersionedRawStore, isObject } from './storage.ts'
 
 export const defaultStockIndicators = { ma: true, bbi: false }
+export const defaultMarketAnomalies: MarketAnomalyAlertConfig = {
+  enabled: false,
+  types: [],
+  cooldownMinutes: defaultMarketAnomalyCooldown,
+}
 
 export const defaultConfig: Config = {
   theme: 'system',
   layout: 'auto',
   hiddenAnomalies: [],
+  marketAnomalies: defaultMarketAnomalies,
   watchlist: [],
   rules: [],
   watchTemplate: {},

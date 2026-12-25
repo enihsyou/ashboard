@@ -922,7 +922,7 @@ test('detection emits unsettled candidates and uses an explicit clock independen
     now: Date.parse(iso(at)), history,
     quotes: [{ ...stock, price, feed: { state: 'live', as_of: iso(at) } }],
   })
-  assert.deepEqual(detect(0, 100), { immediate: [], candidates: [], anomalies: [] })
+  assert.deepEqual(detect(0, 100), { immediate: [], marketAnomalies: [], candidates: [], anomalies: [] })
   const first = detect(120, 101)
   assert.equal(first.immediate.length, 0)
   assert.equal(first.candidates[0].label, '日内新高')
@@ -1108,4 +1108,108 @@ test('stock alerts across flips, multi-day breakouts and thresholds emit stock a
     [stock.symbol, '10:00:20', '跌幅达标', 'down'],
     [stock.symbol, '10:00:20', '快速下跌', 'down'],
   ])
+})
+
+test('market-wide anomaly alerts scan with empty watchlist, enforce trading-time cooldown across lunch and reset next day', () => {
+  const engine = new AlertEngine()
+  const book = new AlertBook([], [])
+  const marketConfig = { enabled: true, types: ['封涨停板', '打开涨停'], cooldownMinutes: 15 }
+  const atTime = (day, hms) => Date.parse(`${day}T${hms}+08:00`)
+  const makeSnap = (day, hms, items, phase = 'open') => ({
+    generated_at: new Date(atTime(day, hms)).toISOString(),
+    trade_date: day, phase, quotes: {}, stocks: {},
+    anomalies: { trade_date: day, items, feed: { state: 'live' } },
+  })
+  const makeItem = (id, symbol, name, time, label = '封涨停板') => ({
+    id, symbol, name, kind: 'stock', time, label, direction: 'up', value: null,
+  })
+  const run = (day, hms, items, { phase = 'open', hidden = [], marketAnomalies = marketConfig, alerts = [] } = {}) =>
+    engine.evaluate(book, makeSnap(day, hms, items, phase), {
+      now: atTime(day, hms), hidden, marketAnomalies, alerts,
+    })
+
+  // Initial snapshot establishes baseline without replaying existing items or setting cooldown.
+  const baseline = makeItem('b0', 'sh600519', '贵州茅台', '10:00:00')
+  assert.deepEqual(run(date, '10:00:00', [baseline]).marketAnomalies, [])
+
+  // First fresh hit triggers immediately; stale (>1m) and unselected types are skipped.
+  const first = makeItem('m1', 'sh600519', '贵州茅台', '10:01:00')
+  const stale = makeItem('m-stale', 'sz000002', '万科A', '09:59:00')
+  const unselected = makeItem('m-other', 'sz000002', '万科A', '10:01:00', '主力买入')
+  const r1 = run(date, '10:01:00', [unselected, stale, first, baseline])
+  assert.deepEqual(r1.immediate, [])
+  assert.deepEqual(r1.marketAnomalies.map(x => [x.symbol, x.label, x.priority]), [['sh600519', '封涨停板', 1]])
+
+  // Within 15-min cooldown: same (symbol, label) suppressed; different label or different symbol still triggers.
+  const withinCooldown = makeItem('m2', 'sh600519', '贵州茅台', '10:15:59')
+  const diffLabel = makeItem('m3', 'sh600519', '贵州茅台', '10:15:59', '打开涨停')
+  const diffStock = makeItem('m4', 'sz300750', '宁德时代', '10:15:59')
+  const r2 = run(date, '10:15:59', [diffStock, diffLabel, withinCooldown, first])
+  assert.deepEqual(r2.marketAnomalies.map(x => [x.symbol, x.label]), [
+    ['sh600519', '打开涨停'],
+    ['sz300750', '封涨停板'],
+  ])
+
+  // At exactly 15 trading minutes (10:16:00), cooldown expires and refreshes timer.
+  const expired = makeItem('m5', 'sh600519', '贵州茅台', '10:16:00')
+  const r3 = run(date, '10:16:00', [expired, withinCooldown])
+  assert.deepEqual(r3.marketAnomalies.map(x => x.symbol), ['sh600519'])
+
+  // Overflow alerts also go through market anomaly detection and respect hidden types.
+  const overflow = makeItem('ov1', 'sz002594', '比亚迪', '10:17:00')
+  assert.deepEqual(run(date, '10:17:00', [expired], { hidden: ['封涨停板'], alerts: [overflow] }).marketAnomalies, [])
+  const overflow2 = makeItem('ov2', 'sz002594', '比亚迪', '10:17:10')
+  assert.deepEqual(run(date, '10:17:10', [expired], { alerts: [overflow2] }).marketAnomalies.map(x => x.symbol), ['sz002594'])
+
+  // Trigger at 11:25:00, survive lunch break, suppress at 13:05:00 (10 trading min), trigger at 13:10:00 (15 trading min).
+  const preLunch = makeItem('m-lunch', 'sh600519', '贵州茅台', '11:25:00')
+  assert.equal(run(date, '11:25:00', [preLunch]).marketAnomalies.length, 1)
+  assert.deepEqual(run(date, '11:35:00', [preLunch], { phase: 'break' }).marketAnomalies, [])
+  assert.deepEqual(run(date, '13:00:00', [preLunch]).marketAnomalies, []) // afternoon baseline
+  const after5 = makeItem('m-pm1', 'sh600519', '贵州茅台', '13:05:00')
+  assert.deepEqual(run(date, '13:05:00', [after5, preLunch]).marketAnomalies, [])
+  const after15 = makeItem('m-pm2', 'sh600519', '贵州茅台', '13:10:00')
+  assert.equal(run(date, '13:10:00', [after15, after5]).marketAnomalies.length, 1)
+
+  // Next trading day clears cooldowns so the same stock can alert immediately after baseline.
+  const nextDay = '2026-12-14'
+  assert.deepEqual(run(nextDay, '09:30:00', []).marketAnomalies, [])
+  const nextHit = makeItem('next1', 'sh600519', '贵州茅台', '09:31:00')
+  assert.equal(run(nextDay, '09:31:00', [nextHit]).marketAnomalies.length, 1)
+})
+
+test('watched stock anomaly takes immediate priority without cooldown or duplicate market trigger', () => {
+  const engine = new AlertEngine()
+  const other = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
+  const mutedRule = { id: 'muted-other', kind: 'anomaly', target: other, enabled: false, minutes: 1, threshold: 0 }
+  const book = new AlertBook([mutedRule], [stock, other])
+  const marketAnomalies = { enabled: true, types: ['封涨停板'], cooldownMinutes: 15 }
+  const evalAt = (at, items) => engine.evaluate(book, snapshot(at, items), { now: Date.parse(iso(at)), marketAnomalies })
+
+  evalAt(0, [])
+  const w1 = event(1, { id: 'w1', label: '封涨停板' })
+  const w2 = event(2, { id: 'w2', label: '封涨停板' })
+  const mutedHit = event(2, { ...other, id: 'o1', label: '封涨停板' })
+  const r1 = evalAt(2, [mutedHit, w2, w1])
+  // Watched stock fires twice in immediate (no cooldown), never in marketAnomalies.
+  assert.deepEqual(r1.immediate.map(x => x.notice.security?.symbol), [stock.symbol, stock.symbol])
+  // Watched stock with disabled single-stock anomaly rule falls through to marketAnomalies.
+  assert.deepEqual(r1.marketAnomalies.map(x => x.symbol), [other.symbol])
+  // Disabled master switch emits nothing to marketAnomalies.
+  const unwatched = event(3, { symbol: 'sz300750', name: '宁德时代', id: 'u1', label: '封涨停板' })
+  const r2 = engine.evaluate(book, snapshot(3, [unwatched, w2]), {
+    now: Date.parse(iso(3)), marketAnomalies: { ...marketAnomalies, enabled: false },
+  })
+  assert.deepEqual(r2.marketAnomalies, [])
+
+  // Once-per-day cooldown (null) suppresses repeat hits for the rest of the session even after 60+ trading minutes.
+  const onceConfig = { enabled: true, types: ['封涨停板'], cooldownMinutes: null }
+  const u2 = event(4, { symbol: 'sz300750', name: '宁德时代', id: 'u2', label: '封涨停板' })
+  assert.equal(engine.evaluate(book, snapshot(4, [u2, unwatched]), {
+    now: Date.parse(iso(4)), marketAnomalies: onceConfig,
+  }).marketAnomalies.length, 1)
+  const u3 = event(90, { symbol: 'sz300750', name: '宁德时代', id: 'u3', label: '封涨停板' })
+  assert.deepEqual(engine.evaluate(book, snapshot(90, [u3, u2]), {
+    now: Date.parse(iso(90)), marketAnomalies: onceConfig,
+  }).marketAnomalies, [])
 })

@@ -239,3 +239,118 @@ test('anomaly replacement only drops queued alerts at or below incoming priority
     ],
   )
 })
+
+test('market anomalies yield to immediate alerts, precede intraday breakouts and merge 5+ same-type by ascending symbol', async t => {
+  const { scheduler, audio, requests, batches, history } = setup(t)
+  const mk = (symbol, name, label, priority, offsetSec) => {
+    const at = start + offsetSec * 1000
+    const notice = anomalyNotice({ symbol, name, kind: 'stock', id: symbol + offsetSec, time: '10:01:00', label, direction: 'up' })
+    return { at, notice, label, symbol, priority }
+  }
+  const immediateNotice = { at: start + 1000, notice: anomaly(0, '封涨停板') }
+  let settled = false
+  const candidate = {
+    at: start + 2000, dueAt: start + 2000, label: '日内新高', ratio: 0.02,
+    notice: { priority: 5, name: '浦发银行', security: stocks[1], direction: 'up', event: '日内新高，10.5', speech: '浦发银行，日内新高！' },
+    settle() { settled = true },
+  }
+  const batch = [
+    mk('sz300750', '宁德时代', '封涨停板', 1, 10),
+    mk('sh600000', '浦发银行', '封涨停板', 1, 12),
+    mk('sh600519', '贵州茅台', '封涨停板', 1, 11),
+    mk('sz000001', '平安银行', '封涨停板', 1, 13),
+    mk('sz002594', '比亚迪', '封涨停板', 1, 14),
+  ]
+  scheduler.accept({ immediate: [immediateNotice], marketAnomalies: batch, candidates: [candidate], anomalies: [] })
+  // Immediate watched anomaly plays first.
+  assert.deepEqual(requests.map(r => r.text), ['平安银行，封涨停板！'])
+  assert.equal(settled, false)
+  await requests[0].finish()
+  // Next slot releases the merged market anomaly group (preceding intraday breakout), led by lowest symbol sh600000.
+  assert.equal(requests[1].text, '浦发银行等5只封涨停板！')
+  assert.equal(settled, false)
+  const mergedBatch = batches[1]
+  assert.equal(mergedBatch.length, 5)
+  assert.equal(mergedBatch.at(-1).security.symbol, 'sh600000')
+  assert.equal(noticeSpeechKey(mergedBatch.at(-1)), 'merged-anomaly:封涨停板:' + (start + 14_000))
+  assert.ok(mergedBatch.slice(0, 4).every(item => item.quiet === '合并播报'))
+  await requests[1].finish()
+  await audio.end()
+  // After market anomaly pool drains, intraday breakout releases.
+  assert.equal(settled, true)
+  assert.equal(requests[2].text, '浦发银行，日内新高！')
+  assert.ok(history().some(row => row.status === '合并播报'))
+})
+
+test('market anomaly pool prioritizes higher priority, larger merge group and earliest arrival, and falls back over 20 chars', async t => {
+  const { scheduler, audio, requests } = setup(t)
+  const mk = (symbol, name, label, priority, offsetSec) => {
+    const at = start + offsetSec * 1000
+    const notice = anomalyNotice({ symbol, name, kind: 'stock', id: symbol + offsetSec, time: '10:01:00', label, direction: 'up' })
+    return { at, notice, label, symbol, priority }
+  }
+  const longLeadGroup = [
+    mk('sh600001', '中国国际金融股份有限公司龙头', '打开涨停', 1, 20),
+    mk('sh600002', '甲股', '打开涨停', 1, 21),
+    mk('sh600003', '乙股', '打开涨停', 1, 22),
+    mk('sh600004', '丙股', '打开涨停', 1, 23),
+    mk('sh600005', '丁股', '打开涨停', 1, 24),
+  ]
+  const lowerPriorityLargerGroup = [
+    mk('sz000001', '一', '急速拉升', 3, 1),
+    mk('sz000002', '二', '急速拉升', 3, 2),
+    mk('sz000003', '三', '急速拉升', 3, 3),
+    mk('sz000004', '四', '急速拉升', 3, 4),
+    mk('sz000005', '五', '急速拉升', 3, 5),
+    mk('sz000006', '六', '急速拉升', 3, 6),
+  ]
+  const singleHigh = mk('sz000010', '单股高优', '封跌停板', 1, 50)
+  const singleLow = mk('sz000011', '单股低优', '主力买入', 4, 5)
+  scheduler.accept({
+    immediate: [],
+    marketAnomalies: [...lowerPriorityLargerGroup, ...longLeadGroup, singleLow, singleHigh],
+    candidates: [],
+    anomalies: [],
+  })
+  // Priority 1 mergeable group wins over larger priority 3 group; long lead name falls back to count summary.
+  assert.equal(requests[0].text, '5只标的打开涨停！')
+  await requests[0].finish()
+  // Next, the priority 3 mergeable group releases.
+  assert.equal(requests[1].text, '一等6只急速拉升！')
+  await requests[1].finish()
+  await audio.end()
+  // No more mergeable groups: single priority 1 wins over earlier priority 4.
+  assert.equal(requests[2].text, '单股高优，封跌停板！')
+  await requests[2].finish()
+  await audio.end()
+  assert.equal(requests[3].text, '单股低优，主力买入！')
+})
+
+test('muting flushes market anomaly pool chronologically without merging and clear empties it', t => {
+  const { scheduler, requests, batches, history } = setup(t)
+  const mk = (symbol, name, offsetSec) => {
+    const at = start + offsetSec * 1000
+    const notice = anomalyNotice({ symbol, name, kind: 'stock', id: symbol + offsetSec, time: '10:01:00', label: '封涨停板', direction: 'up' })
+    return { at, notice, label: '封涨停板', symbol, priority: 1 }
+  }
+  scheduler.configure(false, 1.2)
+  const items = [
+    mk('sz300005', '五股', 5),
+    mk('sh600001', '一股', 1),
+    mk('sz000003', '三股', 3),
+    mk('sh600002', '二股', 2),
+    mk('sz000004', '四股', 4),
+  ]
+  scheduler.accept({ immediate: [], marketAnomalies: items, candidates: [], anomalies: [] })
+  assert.equal(requests.length, 0)
+  assert.deepEqual(batches[0].map(n => n.name), ['一股', '二股', '三股', '四股', '五股'])
+  assert.ok(history().every(row => row.status === '语音已关闭'))
+
+  // Re-enable voice, fill pool while busy, then clear() drops queued pool items.
+  scheduler.configure(true, 1.2)
+  scheduler.publish([anomaly(0, '封涨停板')])
+  scheduler.accept({ immediate: [], marketAnomalies: [mk('sz000009', '清空股', 9)], candidates: [], anomalies: [] })
+  scheduler.clear()
+  scheduler.configure(false, 1.2)
+  assert.equal(batches.length, 2) // only the initial muted flush + the publish(anomaly(0)), not 清空股
+})

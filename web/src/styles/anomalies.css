@@ -335,7 +335,32 @@
 .anomaly-filter-controls {
   display: flex;
   align-items: center;
-  gap: var(--space-md);
+  flex-wrap: wrap;
+  gap: var(--space-sm) var(--space-md);
+}
+.anomaly-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-hair);
+}
+.anomaly-control-group small {
+  margin-inline-end: var(--space-xs);
+}
+.anomaly-control-group small[data-muted='true'] {
+  opacity: .55;
+}
+.alert-dialog .anomaly-icon-action {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+.alert-dialog .anomaly-icon-action:disabled {
+  opacity: .35;
+  cursor: default;
 }
 .anomaly-filter {
   display: flex;
@@ -364,23 +389,58 @@
   border: 0;
 }
 .anomaly-options legend { margin-bottom: 7px; font-weight: 600; }
-.anomaly-options label {
+.anomaly-option {
   display: flex;
   align-items: center;
-  gap: var(--space-control);
-  padding: 9px var(--space-control);
+  gap: var(--space-sm);
+  padding: 9px var(--space-sm) 9px var(--space-control);
   border: 1px solid var(--rule);
   border-radius: var(--radius-card);
-  cursor: pointer;
 }
-.anomaly-options label:has(:disabled) { opacity: .45; cursor: default; }
-.anomaly-options input:disabled { cursor: default; }
-.anomaly-options label:has(:enabled):hover { border-color: var(--accent); }
+.anomaly-option-info {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-control);
+}
+.anomaly-option-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-hair);
+  flex: none;
+}
+.anomaly-option[data-disabled='true'] { opacity: .45; }
+.anomaly-option:not([data-disabled='true']):hover { border-color: var(--accent); }
 .anomaly-options svg { color: var(--muted); flex: none; }
-.anomaly-options label:has(:checked) { background: color-mix(in srgb, var(--accent) 5%, transparent); }
-.anomaly-options label:has(:checked) svg { color: var(--accent); }
+.anomaly-option[data-active='true'] { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+.anomaly-option[data-active='true'] .anomaly-option-info svg { color: var(--accent); }
 .anomaly-options small { display: block; margin-top: var(--space-hair); }
-.anomaly-options input { margin-left: auto; accent-color: var(--accent); }
+
+.alert-dialog .anomaly-toggle-btn {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: var(--radius-control);
+  color: var(--muted);
+}
+.alert-dialog .anomaly-toggle-btn[aria-pressed='true'] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.alert-dialog .anomaly-toggle-btn[aria-pressed='true'] svg {
+  color: var(--accent);
+}
+.alert-dialog .anomaly-market-bell[aria-pressed='true'] svg {
+  fill: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.alert-dialog .anomaly-toggle-btn:disabled {
+  opacity: .35;
+  cursor: default;
+}
 
 .anomaly-list > [data-new] {
   animation: anomaly-arrive var(--motion-row) ease-out;
