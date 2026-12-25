@@ -22,27 +22,21 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, date }: P
   initialFund?: SecurityRef
 }) {
   const [group, setGroup] = useState<Group | 'breakout'>(groups[0]!)
-  const targets = new Map(funds.map(item => [item.symbol, item]))
   const [selected, select] = useState(initialFund ?? funds[0])
-  const search = useSecuritySearch({ exclude: [], category: 'ETF' })
+  const targets = selected && !funds.some(item => item.symbol === selected.symbol) ? [selected, ...funds] : funds
+  const search = useSecuritySearch({ targets, category: 'ETF' })
+  const editor = group === 'breakout' ? group : group.id
 
   return <>
+    <div className="alert-target">
+      <SecurityPicker label="监控 ETF" placeholder="输入 ETF 代码或名称" value={selected} onSelect={select}
+        search={search}
+        count={symbol => rules.filter(r => r.target.symbol === symbol && ruleSpecs[r.kind].editor === editor).length} />
+    </div>
     <div className="alert-types">
       {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
         onClick={() => setGroup(tab)}>{tab.title}</button>)}
       <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>涨跌平</button>
-    </div>
-    <div className="alert-target">
-      <SecurityPicker label="搜索 ETF" search={search} onSelect={select} />
-    </div>
-    <div className="alert-target">
-      <select aria-label="监控 ETF" value={selected?.symbol ?? ''} onChange={event => select(targets.get(event.target.value))}>
-        {!selected && <option value="">请搜索并选择 ETF</option>}
-        {selected && !targets.has(selected.symbol) && <option value={selected.symbol}>{selected.name} {selected.symbol.slice(2)}</option>}
-        {[...targets.values()].map(({ symbol, name }) => <option key={symbol} value={symbol}>
-          {name} {symbol.slice(2)} ({rules.filter(r => r.target.symbol === symbol && ruleSpecs[r.kind].editor === (group === 'breakout' ? group : group.id)).length})
-        </option>)}
-      </select>
     </div>
     {selected && <EtfQuoteRules key={selected.symbol + date} target={selected} group={group} date={date}
       live={live} rules={rules} onChange={onChange} />}

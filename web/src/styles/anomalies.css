@@ -189,25 +189,23 @@
   margin-bottom: var(--space-sm);
   font-weight: 600;
 }
-.watchlist-tabs {
-  display: flex;
-  align-items: center;
-  gap: var(--space-xs);
-  margin-bottom: var(--space-md);
+.watchlist .security-picker {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-xs) 0;
 }
-.watchlist-tabs button {
-  border: 0;
-  border-radius: var(--radius-field);
-  padding: var(--space-xs) 7px;
-  background: transparent;
-  color: var(--muted);
-  font-size: var(--font-caption);
-  cursor: pointer;
+.watchlist .security-picker select {
+  border-radius: var(--radius-card) 0 0 var(--radius-card);
+  background-color: var(--surface-alt);
+  padding-left: var(--space-sm);
 }
-.watchlist-tabs button[aria-pressed='true'] {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+.watchlist .security-picker input {
+  border-radius: 0 var(--radius-card) var(--radius-card) 0;
+  margin-left: -1px;
+  padding-inline: var(--space-sm);
 }
+.watchlist .security-picker :is(input, select):focus { z-index: 1; }
+.watchlist .security-picker > :not(input, select) { grid-column: 1 / -1; }
 .watchlist-import-trigger {
   display: grid;
   place-items: center;

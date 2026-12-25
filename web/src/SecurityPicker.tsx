@@ -1,11 +1,13 @@
-import { useEffect, useId, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SecurityRef } from './contract'
 import { OverlayScrollbar } from './OverlayScrollbar'
 import type { useSecuritySearch } from './use-security-search'
 import './styles/security-picker.css'
 
-export function SecurityPicker({ label, search, onSelect, value, count, inputRef, onQuery, inline = false }: {
+export function SecurityPicker({ label, placeholder, children, search, onSelect, value, count, inputRef, onQuery, inline = false }: {
   label: string
+  placeholder?: string
+  children?: ReactNode
   search: ReturnType<typeof useSecuritySearch>
   onSelect: (security: SecurityRef) => void
   value?: SecurityRef
@@ -38,26 +40,27 @@ export function SecurityPicker({ label, search, onSelect, value, count, inputRef
     change('')
     onSelect(item)
     if (inline) input.current?.focus()
-    if (value) focus(false)
+    else focus(false)
   }
 
   const total = value && count?.(value.symbol)
   const selected = value && value.name + ' ' + value.symbol.slice(2) + (total ? ' (' + total + ')' : '')
   return <div className="security-picker" data-inline={inline} data-selected={!!value}>
-    <input ref={input} role="combobox" autoComplete="off" value={query} aria-label={label}
-      placeholder={selected ?? '输入代码或名称'} aria-autocomplete="list" aria-expanded={open}
+    {children}
+    <input ref={input} type={inline ? 'search' : 'text'} role="combobox" autoComplete="off" value={query} aria-label={label}
+      placeholder={selected ?? placeholder ?? '输入代码或名称'} aria-autocomplete="list" aria-expanded={open}
       aria-controls={open ? id : undefined} aria-activedescendant={open && choices[active] ? id + '-' + active : undefined}
       onFocus={() => {
         focus(true)
-        if (value) highlight(choices.indexOf(value))
+        if (value) highlight(choices.findIndex(item => item.symbol === value.symbol))
       }}
       onClick={() => focus(true)}
-      onBlur={() => { focus(false); highlight(-1); if (value) change('') }}
+      onBlur={() => { focus(false); highlight(-1); if (!inline) change('') }}
       onChange={event => { change(event.target.value); focus(true) }}
       onKeyDown={event => {
         if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
         const { key } = event
-        if (key === 'Escape' && !inline && (open || query)) {
+        if (key === 'Escape' && (query || (!inline && open))) {
           event.preventDefault()
           event.stopPropagation()
           change('')

@@ -95,11 +95,16 @@ export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: 
           toggle.current?.focus()
         }} />
       </div>
-      <div className="watchlist-tabs" role="group" aria-label="自选分类">{categories.map(item =>
-        <button type="button" key={item} aria-pressed={category === item}
-          onClick={() => { setFilterTab(item); setInferred(undefined); input.current?.focus() }}>{item}</button>)}</div>
       <SecurityPicker label="自选关注搜索" inline inputRef={input} search={search} onSelect={add}
-        onQuery={text => setInferred(watchCategory(text))} />
+        onQuery={text => setInferred(watchCategory(text))}>
+        <select aria-label="自选分类" value={category} onChange={event => {
+          setFilterTab(categories[event.target.selectedIndex]!)
+          setInferred(undefined)
+          input.current?.focus()
+        }}>
+          {categories.map(item => <option key={item}>{item}</option>)}
+        </select>
+      </SecurityPicker>
       {query.trim() && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}
       <ul className="watchlist-selected">{selected.map(stock => {
         const etf = stock.kind === 'etf'
