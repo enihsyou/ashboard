@@ -88,24 +88,18 @@ export function AlertDialog({
     }
   }
 
-  function stockContent() {
+  function stockTarget() {
     if (!stock) return <p>请先在自选关注中添加股票</p>
-    return <>
-      <div className="alert-target stock-target">
-        <SecurityPicker label="监控对象" value={stock} search={search} onSelect={item => setStock(item.symbol)}
-          count={scope === '个股' ? symbol => ruleCount(symbol, book) : undefined} />
-        {scope === '个股'
-          ? <button type="button" title="本股异动提醒" aria-label="本股异动提醒"
-              onClick={() => { setAnomalyScope('按个股'); setScope('异动') }}>
-              <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>
-            </button>
-          : <button type="button" onClick={() => setScope('个股')}>自定义报警 ›</button>}
-      </div>
+    return <div className="alert-target stock-target">
+      <SecurityPicker label="监控对象" value={stock} search={search} onSelect={item => setStock(item.symbol)}
+        count={scope === '个股' ? symbol => ruleCount(symbol, book) : undefined} />
       {scope === '个股'
-        ? <StockRules rules={rules} snapshot={snapshot} target={stock} onChange={onChange} />
-        : <StockAnomalyEditor target={stock} hidden={hidden} marketAnomalies={marketAnomalies}
-            book={book} rules={rules} onChange={onChange} />}
-    </>
+        ? <button type="button" title="本股异动提醒" aria-label="本股异动提醒"
+            onClick={() => { setAnomalyScope('按个股'); setScope('异动') }}>
+            <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>异动提醒
+          </button>
+        : <button type="button" onClick={() => setScope('个股')}>自定义报警 ›</button>}
+    </div>
   }
 
   function content() {
@@ -131,15 +125,21 @@ export function AlertDialog({
           <QuoteRules {...common} target={catalog.indexes.find(item => item.symbol === index)!} groups={indexes} quote={snapshot?.quotes[index]} />
         </>
       case '个股':
-        return stockContent()
+        return <>
+          {stockTarget()}
+          {stock && <StockRules rules={rules} snapshot={snapshot} target={stock} onChange={onChange} />}
+        </>
       case '异动':
         return <>
+          {anomalyScope === '按个股' && stockTarget()}
           <div className="alert-scopes anomaly-scopes" role="group" aria-label="异动范围">
             {['全市场', '按个股'].map(item => <button key={item} aria-pressed={anomalyScope === item}
               onClick={() => setAnomalyScope(item)}>{item}</button>)}
           </div>
-          {anomalyScope === '按个股' ? stockContent() :
-            <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
+          {anomalyScope === '按个股'
+            ? stock && <StockAnomalyEditor target={stock} hidden={hidden} marketAnomalies={marketAnomalies}
+                book={book} rules={rules} onChange={onChange} />
+            : <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
               marketAnomalies={marketAnomalies} onMarketAnomaliesChange={onMarketAnomaliesChange} />}
         </>
     }
