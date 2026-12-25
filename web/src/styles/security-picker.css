@@ -29,6 +29,11 @@
   max-height: min(320px, 45svh);
   padding: var(--space-xs);
 }
+/* Without an initial ETF, there is no rule editor below the popup to give the dialog height. */
+.alert-target .security-picker[data-selected=false] .security-options {
+  position: relative;
+  top: auto;
+}
 .security-options button {
   display: grid;
   width: 100%;

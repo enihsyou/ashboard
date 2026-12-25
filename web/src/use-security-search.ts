@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SecurityRef } from './contract'
-import { loadCatalog, matchesStock, searchStocks, watchResults } from './stock-catalog'
+import { loadCatalog, searchStocks, targetChoices, watchResults } from './stock-catalog'
 import { useResource } from './use-json'
 
 const debounceMs = 100
@@ -8,7 +8,7 @@ const loadStocks = () => loadCatalog('stock')
 const loadFunds = () => loadCatalog('etf')
 
 type Source =
-  | { targets: SecurityRef[] }
+  | { targets: SecurityRef[]; category?: 'ETF' }
   | { exclude: SecurityRef[]; category?: '全部' | '证券' | 'ETF'; enabled?: boolean }
 
 export function useSecuritySearch(source: Source) {
@@ -16,8 +16,8 @@ export function useSecuritySearch(source: Source) {
   const term = query.trim().toLowerCase()
   const [settled, setSettled] = useState('')
   const local = 'targets' in source
-  const enabled = !local && source.enabled !== false
-  const category = 'exclude' in source ? source.category ?? '全部' : '证券'
+  const enabled = local ? source.category === 'ETF' : source.enabled !== false
+  const category = source.category ?? (local ? '证券' : '全部')
   const shares = useResource(enabled && category !== 'ETF' ? 'stock' : undefined, loadStocks)
   const funds = useResource(enabled && category !== '证券' ? 'etf' : undefined, loadFunds)
   const [remote, setRemote] = useState<{ term: string; rows: SecurityRef[] | null }>()
@@ -29,7 +29,7 @@ export function useSecuritySearch(source: Source) {
     return () => window.clearTimeout(timer)
   }, [enabled, term])
 
-  const ready = local || term === settled
+  const ready = !enabled || term === settled
   useEffect(() => {
     if (!enabled || !ready || !term || category === 'ETF' || shares.data) return
     const controller = new AbortController()
@@ -46,10 +46,10 @@ export function useSecuritySearch(source: Source) {
   const matches = 'exclude' in source && enabled
     ? watchResults(source.exclude, ready ? rows ?? [] : [], ready ? funds.data ?? [] : [], category, term)
     : { selected: [], suggestions: [] }
-  const choices = local ? source.targets.filter(item => matchesStock(item, term))
+  const choices = local ? targetChoices(source.targets, term, ready ? funds.data ?? undefined : undefined)
     : matches.suggestions
   const failed = (category !== 'ETF' && rows === null) || funds.data === null
-  const loaded = local || (ready && (category === 'ETF' || !!rows) && (category === '证券' || !!funds.data))
+  const loaded = !enabled || (ready && (category === 'ETF' || !!rows) && (category === '证券' || !!funds.data))
 
   return {
     query, setQuery, choices, selected: matches.selected,

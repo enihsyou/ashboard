@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { watchResults, priceDecimals, watchCategory, addWatchStock, planWatchImport, searchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
+import { targetChoices, watchResults, priceDecimals, watchCategory, addWatchStock, planWatchImport, searchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
 
 test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
@@ -66,6 +66,16 @@ test('watch categories follow numeric prefixes and ETF codes survive selection',
   }
   assert.equal(priceDecimals('stock'), 2)
   assert.equal(priceDecimals('index'), 2)
+})
+
+test('ETF picker keeps existing targets first and supplements them with distinct catalog symbols', () => {
+  const current = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
+  const other = { symbol: 'sz159919', name: '沪深300ETF嘉实', kind: 'etf' }
+  const catalog = [other, { ...current }]
+  assert.deepEqual(targetChoices([current], '', catalog), [current])
+  assert.deepEqual(targetChoices([current], '300'), [current])
+  assert.deepEqual(targetChoices([current], '沪深300etf', catalog), [current, other])
+  assert.deepEqual(targetChoices([], '159919', catalog), [other])
 })
 
 test('watch search separates existing matches from new choices even before the catalogs load', () => {

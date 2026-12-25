@@ -123,6 +123,11 @@ export function matchesStock(stock: SecurityRef, term: string) {
   return stock.symbol.includes(term) || stock.name.toLowerCase().includes(term)
 }
 
+export function targetChoices(targets: SecurityRef[], term: string, catalog?: SecurityRef[]) {
+  const matches = targets.filter(item => matchesStock(item, term))
+  return catalog && term ? [...matches, ...stockSuggestions(catalog, targets, term)] : matches
+}
+
 export function watchResults(stocks: SecurityRef[], shares: SecurityRef[], funds: SecurityRef[],
   category: '全部' | '证券' | 'ETF', term: string) {
   const selected = stocks.filter(stock =>
