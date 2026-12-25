@@ -31,7 +31,7 @@
 .alert-dialog header {
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: 2;
   padding: var(--space-lg) var(--space-xl);
   background: var(--surface);
   border-bottom: 1px solid var(--rule);
@@ -303,6 +303,7 @@
 
 .market-cooldown-track {
   position: relative;
+  isolation: isolate;
   display: flex;
   align-items: center;
   margin-inline-start: auto;
