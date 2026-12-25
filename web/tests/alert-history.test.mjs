@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { anomalyNotice, noticeText } from '../src/alert-notice.ts'
 import { addWatchStock } from '../src/stock-catalog.ts'
-import { etfNotice, etfRule } from '../src/etf.ts'
+import { etfNotice } from '../src/etf.ts'
 import { serializeConfig, parseConfig } from '../src/config-transfer.ts'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alert-history.ts'
 
@@ -35,7 +35,7 @@ test('restores the latest visible toast text first with only stocks linked', () 
 
 test('a saved ETF remains eligible for the watchlist when reopened from alert history', () => {
   const security = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
-  const fund = { ...etfNotice(etfRule(security.symbol, security.name), { minutes: 3, amount: 1e9, ratio: 5 }), id: 2 }
+  const fund = { ...etfNotice(security, { minutes: 3, amount: 1e9, ratio: 5 }), id: 2 }
   recordAlerts([], [stock, fund], at, '已播报')
   const watchlist = readAlertHistory().reduce((list, { stockSymbol: symbol, kind, name }) =>
     addWatchStock(list, { symbol, kind, name }), [])

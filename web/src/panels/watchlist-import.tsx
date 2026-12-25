@@ -2,7 +2,6 @@ import { Icon } from '../Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecurityRef } from '../contract'
-import { etfCatalog } from '../etf'
 import { SettingsDialog } from '../SettingsDialog'
 import { loadCatalog, planWatchImport, type WatchImportMode } from '../stock-catalog'
 import { useResource } from '../use-json'
@@ -53,8 +52,7 @@ function WatchlistImportDialog({ stocks, onChange, onClose }: {
     area.current?.focus()
   }, [])
 
-  const etfs = useMemo(() => etfCatalog(funds.data), [funds.data])
-  const catalog = useMemo(() => [...(shares.data ?? []), ...etfs], [shares.data, etfs])
+  const catalog = useMemo(() => [...(shares.data ?? []), ...(funds.data ?? [])], [shares.data, funds.data])
   const failed = shares.data === null || funds.data === null
   const loading = !failed && (shares.data === undefined || funds.data === undefined)
   const ready = !!shares.data && !!funds.data

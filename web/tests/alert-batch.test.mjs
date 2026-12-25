@@ -5,7 +5,6 @@ import {
   isBatchRecipe, removeRuleChip, setAlerts, setTargetsEnabled, toggleRuleChip,
 } from '../src/alert-batch.ts'
 import { AlertBook, flipRuleLabel, validRules } from '../src/alert-book.ts'
-import { etfRule } from '../src/etf.ts'
 import { indexTargets, marketTargets } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
 import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
@@ -23,8 +22,8 @@ test('batchScopes groups stocks, ETFs, indexes and market with chips and detache
     id: 'flow-1', target: { symbol: 'funding', name: '主力净流入', kind: 'funding' },
     kind: 'flow', enabled: true, threshold: 5, minutes: 5,
   }
-  const volumeRule = etfRule(fund.symbol, fund.name)
-  const scopes = batchScopes(new AlertBook([detachedRule, priceRule, flowRule, volumeRule], watch), 8)
+  const fundPrice = { ...priceRule, id: 'above-etf', target: fund, threshold: 4.071 }
+  const scopes = batchScopes(new AlertBook([detachedRule, priceRule, flowRule, fundPrice], watch), 8)
   assert.deepEqual(scopes.map(scope => scope.key), ['market', 'index', 'stock', 'etf'])
 
   const marketRows = scopes[0].rows
@@ -47,8 +46,8 @@ test('batchScopes groups stocks, ETFs, indexes and market with chips and detache
 
   const etfRow = scopes[3].rows[0]
   assert.equal(etfRow.chips.length, 1)
-  assert.equal(etfRow.chips[0].label, '放量')
-  assert.equal(etfRow.chips[0].toggleable, false)
+  assert.equal(etfRow.chips[0].label, '上穿')
+  assert.equal(etfRow.chips[0].value, '4.071')
   assert.equal(etfRow.chips[0].removable, true)
 })
 
@@ -81,25 +80,25 @@ test('toggleRuleChip pauses and resumes rules and preserves anomaly filters; rem
   assert.deepEqual(removeRuleChip(rules, chips[0], true), [filteredAnomaly])
 })
 
-test('applyBatchRecipe supports append deduplication, replace without touching price/ETF volume, and remove', () => {
+test('applyBatchRecipe supports append deduplication, replace without touching price alerts, and remove', () => {
   const priceRule = { id: 'above-1', target: stock, kind: 'above', enabled: true, threshold: 12, minutes: 1 }
   const oldGain = { id: 'gain-old', target: stock, kind: 'gain', enabled: true, threshold: 3, minutes: 1 }
-  const volumeRule = etfRule(fund.symbol, fund.name)
+  const fundPrice = { ...priceRule, id: 'above-etf', target: fund, threshold: 4.071 }
   const recipe = { newHigh: [1, 5], gain: 4, loss: 4, rise: { minutes: 5, threshold: 2 }, flip: true }
 
-  const appended = applyBatchRecipe([priceRule, oldGain, volumeRule], [stock, fund], recipe, 'append', watchedSet)
+  const appended = applyBatchRecipe([priceRule, oldGain, fundPrice], [stock, fund], recipe, 'append', watchedSet)
   assert.ok(validRules(appended))
   // Repeated append is idempotent.
   assert.deepEqual(applyBatchRecipe(appended, [stock, fund], recipe, 'append', watchedSet), appended)
-  // Both oldGain (3%) and new gain (4%) coexist in append mode; priceRule and volumeRule survive.
+  // Both oldGain (3%) and new gain (4%) coexist in append mode; priceRule and fundPrice survive.
   assert.deepEqual(
     appended.filter(rule => rule.target.symbol === stock.symbol && rule.kind === 'gain').map(rule => rule.threshold),
     [3, 4],
   )
   assert.ok(appended.some(rule => rule.id === priceRule.id))
-  assert.ok(appended.some(rule => rule.id === volumeRule.id))
+  assert.ok(appended.some(rule => rule.id === fundPrice.id))
 
-  // Replace overwrites same-kind rules but keeps absolute price & ETF volume untouched.
+  // Replace overwrites same-kind rules but keeps absolute price & ETF price untouched.
   const replaced = applyBatchRecipe(appended, [stock, fund], { gain: 6, newHigh: [20] }, 'replace', watchedSet)
   assert.ok(validRules(replaced))
   assert.deepEqual(
@@ -111,7 +110,7 @@ test('applyBatchRecipe supports append deduplication, replace without touching p
     [20],
   )
   assert.ok(replaced.some(rule => rule.id === priceRule.id))
-  assert.ok(replaced.some(rule => rule.id === volumeRule.id))
+  assert.ok(replaced.some(rule => rule.id === fundPrice.id))
 
   // Transfer round-trip and subscriptions remain clean.
   const restored = parseConfig(serializeConfig({ rules: replaced }))

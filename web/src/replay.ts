@@ -62,9 +62,9 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
 export function replayNotices(etfs: EtfOverlay, time: string) {
   return (etfs.hits.get(time) ?? [])
     .filter(hit => hit.episode.start.time === time)
-    .map(({ rule, point }) => ({
-      ...etfNotice(rule, point, '回放，'),
+    .map(({ target, point }) => ({
+      ...etfNotice(target, point, '回放，'),
       tag: '回放' as const,
-      name: `${time} · ${rule.target.name}`,
+      name: `${time} · ${target.name}`,
     }))
 }

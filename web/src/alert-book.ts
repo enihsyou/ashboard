@@ -21,10 +21,10 @@ function positive(value: unknown) {
 type Params = Record<string, unknown>
 type RuleKindSpec = {
   label: string
-  editor: 'price' | 'daily' | 'speed' | 'flow' | 'breakout' | 'anomaly' | 'volume'
-  batch: 'custom' | 'toggle' | null
+  editor: 'price' | 'daily' | 'speed' | 'flow' | 'breakout' | 'anomaly'
+  batch: 'custom' | 'toggle'
   unique: boolean
-  feed: 'target' | 'anomalies' | 'etfMinutes'
+  feed: 'target' | 'anomalies'
   history: boolean
   daily: boolean
   fields: readonly string[]
@@ -38,17 +38,17 @@ type RuleKindSpec = {
 const up = { down: false, sign: 1, color: 'var(--up)' }
 const down = { down: true, sign: -1, color: 'var(--down)' }
 const threshold = {
-  batch: 'custom', unique: false, feed: 'target', history: false, daily: false, fields: ['enabled'],
+  batch: 'custom', unique: false, feed: 'target', history: false, daily: false, fields: [],
   supports: (target: Target) => capabilities(target).supportsDailyBreakout,
   validate: (value: Params) => positive(value.threshold),
 } as const
 const toggle = {
-  batch: 'toggle', unique: true, feed: 'target', history: false, daily: false, fields: ['enabled'],
+  batch: 'toggle', unique: true, feed: 'target', history: false, daily: false, fields: [],
   validate: (value: Params) => value.threshold === 0 && value.minutes === breakoutMinutes,
 } as const
 const always: RuleKindSpec['supports'] = () => true
 const extreme = {
-  ...toggle, editor: 'breakout', history: true, daily: true, fields: ['enabled', 'periods'],
+  ...toggle, editor: 'breakout', history: true, daily: true, fields: ['periods'],
   supports: always,
   validate(value: Params, target: Target) {
     const days = value.periods
@@ -69,12 +69,9 @@ export const ruleSpecs = {
   newHigh: { ...extreme, label: '新高' },
   newLow: { ...extreme, label: '新低' },
   flip: { ...toggle, editor: 'breakout', label: '涨跌反转', supports: always },
-  anomaly: { ...toggle, editor: 'anomaly', label: '异动', feed: 'anomalies', fields: ['enabled', 'excludedTypes'],
+  anomaly: { ...toggle, editor: 'anomaly', label: '异动', feed: 'anomalies', fields: ['excludedTypes'],
     supports: target => capabilities(target).supportsAnomaly,
     validate: value => toggle.validate(value) && (value.excludedTypes === undefined || isAnomalyList(value.excludedTypes)) },
-  etf: { ...threshold, editor: 'volume', label: '放量', batch: null, unique: true, feed: 'etfMinutes', fields: ['multiplier'],
-    supports: target => capabilities(target).supportsEtfVolume,
-    validate: value => threshold.validate(value) && positive(value.multiplier) },
 } satisfies Record<string, RuleKindSpec>
 
 export function flipRuleLabel(target: Target) {
@@ -85,7 +82,9 @@ export function flipRuleLabel(target: Target) {
 
 export type RuleKind = keyof typeof ruleSpecs
 export const ruleKinds = Object.keys(ruleSpecs) as RuleKind[]
-type BaseRule = {
+export type Rule = {
+  kind: RuleKind
+  enabled: boolean
   id: string
   target: Target
   threshold: number
@@ -93,10 +92,8 @@ type BaseRule = {
   periods?: Period[]
   excludedTypes?: string[]
 }
-export type EtfRule = BaseRule & { kind: 'etf'; target: SecurityRef; enabled?: never; multiplier: number }
-export type Rule = EtfRule | BaseRule & { kind: Exclude<RuleKind, 'etf'>; enabled: boolean }
 
-const commonFields = new Set(['id', 'kind', 'target', 'minutes', 'threshold'])
+const commonFields = new Set(['enabled', 'id', 'kind', 'target', 'minutes', 'threshold'])
 
 export function isRule(value: unknown): value is Rule {
   if (!isObject(value)) return false
@@ -105,7 +102,7 @@ export function isRule(value: unknown): value is Rule {
       !isTarget(target) || !validWindow(minutes)) return false
   const spec: RuleKindSpec = ruleSpecs[kind as RuleKind]
   return Object.keys(value).every(key => commonFields.has(key) || spec.fields.includes(key)) &&
-    (!spec.fields.includes('enabled') || typeof enabled === 'boolean') &&
+    typeof enabled === 'boolean' &&
     spec.supports(target) && spec.validate(value, target)
 }
 
@@ -130,14 +127,9 @@ export function validRules(value: unknown): value is Rule[] {
   return true
 }
 
-function isVolumeRule(rule: Rule): rule is EtfRule {
-  return ruleSpecs[rule.kind].feed === 'etfMinutes'
-}
-
 export class AlertBook {
   readonly catalog: TargetCatalog
   readonly anomalies = new Map<string, Rule>()
-  readonly volumes: EtfRule[] = []
   readonly active: Rule[] = []
   readonly bySymbol = new Map<string, Rule[]>()
 
@@ -148,8 +140,7 @@ export class AlertBook {
       const group = this.bySymbol.get(symbol) ?? []
       group.push(rule)
       this.bySymbol.set(symbol, group)
-      if (isVolumeRule(rule)) this.volumes.push(rule)
-      else if (ruleSpecs[rule.kind].feed === 'anomalies') this.anomalies.set(symbol, rule)
+      if (ruleSpecs[rule.kind].feed === 'anomalies') this.anomalies.set(symbol, rule)
       else if (rule.enabled) this.active.push(rule)
     }
   }

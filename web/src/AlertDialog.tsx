@@ -12,7 +12,6 @@ import { AnomalyPreferenceEditor, AnomalyTypeDialog } from './panels/anomaly-fil
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
 import { EtfEditor } from './EtfEditor'
-import type { EtfAnalysis } from './etf'
 import { QuoteRules, RulePanel } from './RulePanel'
 import { flow, quoteGroups } from './alert-rules'
 import { SecurityPicker } from './SecurityPicker'
@@ -32,7 +31,6 @@ const indexes = quoteGroups('index')
 const funding = [flow]
 
 type Props = {
-  etfs: EtfAnalysis
   snapshot?: MarketView
   rules: Rule[]
   book: AlertBook
@@ -59,7 +57,7 @@ function AlertHelp({ id, label, children }: { id: string; label: string; childre
 }
 
 export function AlertDialog({
-  etfs, hidden, onHiddenChange, marketAnomalies, onMarketAnomaliesChange, snapshot, rules, book, initialSymbol, history, template, onTemplateChange, onChange, onClose,
+  hidden, onHiddenChange, marketAnomalies, onMarketAnomaliesChange, snapshot, rules, book, initialSymbol, history, template, onTemplateChange, onChange, onClose,
 }: Props) {
   const { catalog } = book
   const securities = [...catalog.securities.values()]
@@ -104,7 +102,7 @@ export function AlertDialog({
   function content() {
     switch (scope) {
       case 'ETF':
-        return <EtfEditor key={fundSelection} configured={book.volumes} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} analysis={etfs} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
+        return <EtfEditor key={fundSelection} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
       case '大盘':
         return <RulePanel key={`${snapshot?.trade_date ?? ''}-${marketFocus.seq}`} rules={rules} onChange={onChange}
           target={catalog.market[0]} groups={funding}

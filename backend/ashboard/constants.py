@@ -36,7 +36,22 @@ DAILY_FLOW_DAYS = 60
 REVIEW_DAYS = 50  # 25 visible sessions plus one screen for panning.
 REVIEW_SESSIONS = 3  # Requested day, previous day and a possibly partial session.
 REVIEW_CLOSE_TOLERANCE = 0.02
-ETF_HISTORY_DAYS = 20
+ETF_INDEXES = (
+    "000300",  # 沪深 300
+    "000905",  # 中证 500
+    "000852",  # 中证 1000
+    "000016",  # 上证 50
+    "000688",  # 科创 50
+    "399006",  # 创业板指
+    "000510",  # 中证 A500
+    "399673",  # 创业板 50
+)
+ETF_MIN_SCALE = 5_000_000_000  # Fund assets in yuan.
+ETF_HISTORY_DAYS = 10
+ETF_MIN_AMOUNT = 10_000_000  # Turnover per minute in yuan.
+ETF_AMOUNT_PERCENTILE = 95
+ETF_WINDOW = 3
+ETF_MULTIPLIER = 5
 ETF_SPARE_DAYS = 3  # Allow for incomplete sessions in the rolling sample.
 REVIEW_LOOKBACK = REVIEW_DAYS + 2  # Include the previous close and a partial day.
 ETF_CATALOG_LIMIT = 3000
@@ -53,6 +68,7 @@ REVIEW_TTL = 3600
 PARTIAL_REVIEW_TTL = 30
 DISTRIBUTION_TTL = 60
 ETF_CACHE_SIZE = 256
+ETF_PUBLISH_DELAY = 3  # Allow minute bars to settle.
 ETF_RETRY = timedelta(seconds=5)
 ETF_COMPLETE_TTL = timedelta(hours=12)
 STOCK_CACHE_SIZE = 5000

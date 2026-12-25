@@ -1,12 +1,13 @@
 import { defaultMarketAnomalyCooldown, speechSpeed } from './alert-constants.ts'
 import {
-  configModules, configVersion, isModuleValid, type Config, type MarketAnomalyAlertConfig, type Module,
+  configModules, configVersion, normalizeConfig, isModuleValid, type Config, type MarketAnomalyAlertConfig, type Module,
 } from './config-transfer.ts'
 import { createVersionedRawStore, isObject } from './storage.ts'
 
 export const defaultStockIndicators = { ma: true, bbi: false }
 export const defaultMarketAnomalies: MarketAnomalyAlertConfig = {
   enabled: false,
+  etfVoice: true,
   types: [],
   cooldownMinutes: defaultMarketAnomalyCooldown,
 }
@@ -27,6 +28,7 @@ const configStore = createVersionedRawStore({ prefix: 'ashboard:config', version
 export const configStorageKey = configStore.key
 
 function extractModules(source: Record<string, unknown>, warnOnInvalid: boolean) {
+  normalizeConfig(source)
   const config: Config = { ...defaultConfig }
   const inherited: Module[] = []
   const failed: Module[] = []
@@ -96,7 +98,7 @@ export function readLegacyConfigs(): LegacyConfig[] {
     try {
       const parsed: unknown = JSON.parse(raw)
       if (!isObject(parsed)) throw new Error('配置格式有误')
-      const { inherited, failed } = extractModules(parsed, false)
+      const { inherited, failed } = extractModules({ ...parsed }, false)
       return {
         key,
         version,

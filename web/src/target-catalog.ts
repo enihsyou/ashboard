@@ -13,7 +13,6 @@ export type Target = SecurityRef | typeof fixedTargets[number]
 export function capabilities({ kind }: Target) {
   return {
     supportsAnomaly: kind === 'stock',
-    supportsEtfVolume: kind === 'etf',
     supportsDailyBreakout: kind !== 'funding' && kind !== 'breadth',
   }
 }

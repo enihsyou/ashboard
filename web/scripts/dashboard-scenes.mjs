@@ -172,15 +172,6 @@ export const scenes = {
   turnover: {
     readme: true, height: 1260, target: '.turnover-panel', include: '.charts-tip', bottom: '.charts-tip',
     async prepare(page) {
-      await openAlerts(page)
-      await page.evaluate(() => {
-        const scopes = [...document.querySelectorAll('.alert-scopes button')]
-        scopes.find(button => button.textContent === 'ETF').click()
-      })
-      await click(page, '.alert-types button:last-child')
-      await click(page, '.etf-picker .alert-save')
-      await page.waitForSelector('.etf-rules .alert-rule')
-      await click(page, '.alert-close')
       await page.waitForSelector('.turnover-comparison')
       await page.evaluate(() => {
         const plot = document.querySelector('.turnover-panel .charts-plot')

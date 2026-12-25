@@ -291,6 +291,21 @@ class FundingSeries(SeriesDelta[FlowPoint]):
 class EtfSeries(SeriesDelta[EtfMinute]):
     kind: Literal["etf"] = "etf"
     means: list[float]
+    floor: float | None = None
+
+
+class EtfHit(ResponseModel):
+    index: int
+    minutes: int
+    amount: float
+    minimum: float
+    ratio: float | None
+
+
+class EtfActivity(ResponseModel):
+    target: SecurityRef
+    latest: int
+    hits: list[EtfHit]
 
 
 type Series = PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries

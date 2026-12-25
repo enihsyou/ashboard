@@ -1,9 +1,11 @@
 import asyncio
-from datetime import date, datetime
+from collections.abc import AsyncGenerator
+from datetime import date, datetime, timedelta
 from time import monotonic
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ashboard.api.shared import (
     archive,
@@ -19,6 +21,7 @@ from ashboard.calendar import (
     AUCTION,
     CALENDARS,
     MAINLAND,
+    MAINLAND_MINUTES,
     SHANGHAI,
     minute_of_day,
     session_changes,
@@ -26,6 +29,9 @@ from ashboard.calendar import (
 from ashboard.constants import (
     CLOSING_AUCTION_MINUTES,
     DISTRIBUTION_TTL,
+    ETF_PUBLISH_DELAY,
+    ETF_RETRY,
+    MINUTE,
     PARTIAL_REVIEW_TTL,
     QUOTE_DELAY,
     REVIEW_CACHE_SIZE,
@@ -39,16 +45,18 @@ from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
+    EtfActivity,
     EtfSeries,
     IndexMeta,
     MarketMeta,
     MarketState,
     PriceSeries,
+    SecurityRef,
     Series,
     StockQuote,
     TurnoverSeries,
 )
-from ashboard.sources.etf import etf_days
+from ashboard.sources.etf import broad_etfs, catalog, etf_days, volume_hits
 from ashboard.sources.review import review as read_review
 from ashboard.sources.unusual import MAX_OFFSET
 
@@ -238,3 +246,111 @@ async def anomaly_history(
             source.queries.read_anomaly_history, trade_date, offsets
         )
     return available(page)
+
+
+# Subscribers share the same computation, including the initial historical backfill.
+_activity = SingleFlightCache[tuple[date, int], list[EtfActivity]](REVIEW_CACHE_SIZE)
+_rosters = SingleFlightCache[date, dict[str, str]](REVIEW_CACHE_SIZE)
+
+
+def _roster(day: date) -> dict[str, str]:
+    saved = archive.etf_roster(day)
+    if saved is not None:
+        return saved
+    today = datetime.now(SHANGHAI).date()
+    symbols = broad_etfs(today)
+    names = catalog()
+    result = {symbol: names[symbol] for symbol in symbols}
+    # F10 only exposes current assets. Never persist today's list as a past observation.
+    if day == today:
+        archive.remember_etfs(day, result)
+    return result
+
+
+def _read_activity(day: date) -> list[EtfActivity]:
+    names = _rosters.get(day, lambda: _roster(day))
+    saved = archive.read(day)
+    lines = {
+        key: line
+        for key, line in saved.items()
+        if key in names
+        and isinstance(line, EtfSeries)
+        and line.floor is not None
+        and complete_session(line)
+    }
+    missing = [symbol for symbol in names if symbol not in lines]
+    if missing:
+        fetched = etf_days(day, missing, day < datetime.now(SHANGHAI).date())
+        if not fetched and not lines:
+            raise ValueError(f"No ETF minutes for {day}")
+        lines.update(fetched)
+        archive.append([line for line in fetched.values() if complete_session(line)])
+    activity = []
+    for symbol, name in names.items():
+        line = lines.get(symbol)
+        activity.append(
+            EtfActivity(
+                target=SecurityRef(symbol=symbol, name=name, kind="etf"),
+                latest=line.points[-1].index if line and line.points else -1,
+                hits=volume_hits(line) if line else [],
+            )
+        )
+    return activity
+
+
+@router.get("/etf-activity")
+async def etf_activity(trade_date: date) -> list[EtfActivity]:
+    now = datetime.now(SHANGHAI)
+    if trade_date > now.date():
+        raise HTTPException(status_code=404)
+    count = MAINLAND.completed_count(trade_date, now)
+
+    def lifetime(rows: list[EtfActivity]) -> float:
+        if any(row.latest + 1 < count for row in rows):
+            return ETF_RETRY.total_seconds()
+        return REVIEW_TTL
+
+    with upstream():
+        return await asyncio.to_thread(
+            _activity.get,
+            (trade_date, count),
+            lambda: _read_activity(trade_date),
+            ttl=lifetime,
+        )
+
+
+@router.get("/etf-activity/events", response_class=EventSourceResponse)
+async def etf_events(trade_date: date) -> AsyncGenerator[ServerSentEvent, None]:
+    require_session(trade_date)
+    retry = False
+    while market.snapshot.trade_date == trade_date:
+        try:
+            rows = await etf_activity(trade_date)
+        except HTTPException as error:
+            if error.status_code != 503:
+                raise
+            rows = None
+        now = datetime.now(SHANGHAI)
+        count = MAINLAND.completed_count(trade_date, now)
+        late = rows is None or any(row.latest + 1 < count for row in rows)
+        final = count == MAINLAND_MINUTES and (retry or not late)
+        if rows is None:
+            yield ServerSentEvent(event="unavailable", data={"final": final})
+        else:
+            yield ServerSentEvent(event="final" if final else "message", data=rows)
+        if final:
+            return
+        retry = late and not retry
+        if retry:
+            await asyncio.sleep(ETF_RETRY.total_seconds())
+            continue
+        # Wait through pre-open and lunch without querying the upstream.
+        start = next(
+            session.start for session in MAINLAND.continuous if session.end > now.time()
+        )
+        boundary = max(
+            now.replace(second=0, microsecond=0),
+            datetime.combine(trade_date, start, SHANGHAI),
+        )
+        due = boundary + MINUTE + timedelta(seconds=ETF_PUBLISH_DELAY)
+        await asyncio.sleep((due - now).total_seconds())

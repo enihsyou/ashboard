@@ -236,6 +236,27 @@ export interface components {
         };
         /** @enum {string} */
         Direction: "up" | "down" | "neutral";
+        /** EtfActivity */
+        EtfActivity: {
+            target: components["schemas"]["SecurityRef"];
+            /** Latest */
+            latest: number;
+            /** Hits */
+            hits: components["schemas"]["EtfHit"][];
+        };
+        /** EtfHit */
+        EtfHit: {
+            /** Index */
+            index: number;
+            /** Minutes */
+            minutes: number;
+            /** Amount */
+            amount: number;
+            /** Minimum */
+            minimum: number;
+            /** Ratio */
+            ratio: number | null;
+        };
         /** EtfMinute */
         EtfMinute: {
             /** Volume Lots */
@@ -276,6 +297,11 @@ export interface components {
             kind: "etf";
             /** Means */
             means: number[];
+            /**
+             * Floor
+             * @default null
+             */
+            floor: number | null;
         };
         /** Feed */
         Feed: {
@@ -895,6 +921,8 @@ export type BreadthSeries = components["schemas"]["BreadthSeries"];
 export type Candle = components["schemas"]["Candle"];
 export type ChartMeta = components["schemas"]["ChartMeta"];
 export type Direction = components["schemas"]["Direction"];
+export type EtfActivity = components["schemas"]["EtfActivity"];
+export type EtfHit = components["schemas"]["EtfHit"];
 export type EtfMinute = components["schemas"]["EtfMinute"];
 export type EtfSeries = components["schemas"]["EtfSeries"];
 export type Feed = components["schemas"]["Feed"];

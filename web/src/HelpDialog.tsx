@@ -101,7 +101,7 @@ export function HelpDialog({
           {reviewing ? '切换交易日或回放所选日期的分时。' : '选择历史交易日，或回放今日分时。'}
         </Guide>}
         <Guide onClose={onClose} title="报警设置" target={onAlerts} icon="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0">
-          设置大盘、指数、个股和 ETF 报警。ETF 支持价格穿越、当日涨跌幅、涨跌速和放量。
+          设置大盘、指数、个股和 ETF 报警。宽基 ETF 放量播报可在「异动」中开关。
         </Guide>
         <Guide onClose={onClose} title="报警历史" target={onHistory} icon="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4">
           查看本浏览器保存的报警记录和播报结果。

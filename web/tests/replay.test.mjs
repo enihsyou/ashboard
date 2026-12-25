@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { analyzeEtfs, etfOverlay, etfRule } from '../src/etf.ts'
+import { etfOverlay } from '../src/etf.ts'
 import { canReplay, replayNotices, replaySnapshot, replayTimes } from '../src/replay.ts'
 
 const points = [{ time: '09:31', price: 102 }, { time: '11:30', price: 99 }, { time: '13:01', price: 104 }]
@@ -39,27 +39,22 @@ test('replay joins available minutes, skips lunch and clips the daily turnover s
   assert.equal(source.quotes.sh000001.points.length, 3)
 })
 
-test('replay triggers on the first qualifying ETF window and hides future bars from the tooltip', () => {
-  const rule = etfRule('sh510300', '沪深300')
-  const data = { sh510300: { means: Array(5).fill(1e6),
-    points: Array.from({ length: 5 }, (_, index) => ({ index, amount: 3e8 })) } }
-  const analysis = analyzeEtfs([rule], data)
-  assert.equal(etfOverlay(analysis.bySymbol.values(), '09:32').bands.length, 1)
-  const confirmed = etfOverlay(analysis.bySymbol.values(), '09:33')
+const rows = [['sh510300', '沪深300'], ['sh588080', '科创50']].map(([symbol, name]) => ({
+  target: { symbol, name, kind: 'etf' }, latest: 7,
+  hits: [0, 1, 2, 3, 7].map(index => ({ index, minutes: Math.min(index + 1, 3), amount: 3e8, ratio: 6 })),
+}))
+
+test('replay clips ongoing ETF bands and detail cutoff to the current minute', () => {
+  const confirmed = etfOverlay(source.trade_date, rows, true, '09:33')
   assert.equal(confirmed.bands.length, 1)
-  assert.equal(confirmed.hits.get('09:33')[0].data.points.length, 3)
+  assert.equal(confirmed.hits.get('09:33')[0].until, '09:33')
   assert.equal(confirmed.hits.has('09:34'), false)
   assert.equal(confirmed.hits.get('09:31')[0].episode.end.time, '09:33')
-  assert.equal(analysis.hits.get('09:31')[0].episode.end.time, '09:35')
-  assert.equal(confirmed.hits.get('09:31')[0].point, analysis.hits.get('09:31')[0].point)
+  assert.equal(etfOverlay(source.trade_date, rows).hits.get('09:31')[0].episode.end.time, '09:34')
 })
 
 test('playback shows each ETF once per episode, including simultaneous starts and replays', () => {
-  const rules = [etfRule('sh510300', '沪深300'), { ...etfRule('sh588080', '科创50'), minutes: 3 }]
-  const points = [3, 3, 3, 3, 0, 3, 3, 3].map((amount, index) => ({ index, amount: amount * 1e8 }))
-  const day = { means: Array(8).fill(1e6), points }
-  const analysis = analyzeEtfs(rules, { sh510300: day, sh588080: day })
-  const notices = time => replayNotices(etfOverlay(analysis.bySymbol.values(), time), time)
+  const notices = time => replayNotices(etfOverlay(source.trade_date, rows, true, time), time)
   assert.deepEqual(notices('09:32'), [])
   const first = notices('09:31')
   assert.deepEqual(first.map(item => item.name), ['09:31 · 沪深300', '09:31 · 科创50'])

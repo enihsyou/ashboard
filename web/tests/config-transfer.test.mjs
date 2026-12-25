@@ -6,11 +6,9 @@ import {
 import { AlertBook } from '../src/alert-book.ts'
 import { indexTargets, marketTargets } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
-import { etfRule } from '../src/etf.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
 const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
-const volume = etfRule(fund.symbol, fund.name)
 const base = { id: 'index', kind: 'above', target: indexTargets[0], threshold: 3800, minutes: 5, enabled: true }
 const rise = { ...base, id: 'rise', kind: 'rise', target: stock, threshold: 2 }
 const high = { ...rise, id: 'high', kind: 'newHigh', threshold: 0, minutes: 1, periods: [1, 5, 20] }
@@ -18,12 +16,12 @@ const anomaly = { ...rise, id: 'anomaly', kind: 'anomaly', threshold: 0, minutes
 const flip = { ...base, id: 'flip', target: marketTargets[1], kind: 'flip', threshold: 0, minutes: 1 }
 const config = {
   theme: 'system', layout: 'tv', watchlist: [stock, fund], hiddenAnomalies: ['主力买入', '大单锁盘'],
-  marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 15 },
+  marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 15, etfVoice: false },
   rules: [
     { ...base, id: 'breadth', target: marketTargets[1], kind: 'newLow', threshold: 0, minutes: 1 },
     { ...base, id: 'fund', target: fund, threshold: 4.071 },
     { ...base, id: 'flow', target: marketTargets[0], kind: 'flow', threshold: 2 },
-    base, rise, high, flip, anomaly, volume,
+    base, rise, high, flip, anomaly,
   ],
   watchTemplate: { newHigh: [1, 5], gain: 4, anomaly: false },
   speech: { voice: false, speed: 1.25 }, stockIndicators: { ma: true, bbi: false },
@@ -36,6 +34,7 @@ test('file and remote imports keep complete rules and security references synchr
   assert.deepEqual(JSON.parse(text), { version: 5, ...config })
   assert.deepEqual(parseConfig(text), config)
   assert.deepEqual(receivedConfig(text, configModules), config)
+  assert.deepEqual(receivedConfig(text, ['marketAnomalies']), { marketAnomalies: config.marketAnomalies })
   const detached = receivedConfig(text, ['rules'])
   assert.deepEqual(detached, { rules: config.rules })
   assert.deepEqual(subscriptionPlan(new AlertBook(detached.rules, [])).symbols, [fund.symbol, stock.symbol])
@@ -95,6 +94,7 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
     { speech: { voice: true, speed: 3 } }, { speech: { voice: false, speed: .74 } },
     { stockIndicators: { ma: 'false', bbi: true } },
     { marketAnomalies: null },
+    { marketAnomalies: { ...config.marketAnomalies, etfVoice: 'true' } },
     { marketAnomalies: { enabled: 1, types: [], cooldownMinutes: 15 } },
     { marketAnomalies: { enabled: true, types: ['未知类型'], cooldownMinutes: 15 } },
     { marketAnomalies: { enabled: true, types: ['封涨停板', '封涨停板'], cooldownMinutes: 15 } },
@@ -107,7 +107,7 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
   }
   assert.deepEqual(
     parseConfig(document({ marketAnomalies: { enabled: true, types: ['封涨停板'], cooldownMinutes: null } })).marketAnomalies,
-    { enabled: true, types: ['封涨停板'], cooldownMinutes: null },
+    { enabled: true, types: ['封涨停板'], cooldownMinutes: null, etfVoice: true },
   )
 })
 
@@ -122,8 +122,7 @@ test('rule validation rejects missing identities, incompatible targets and inval
     { ...flip, target: { symbol: 'up', name: '上涨家数', kind: 'breadth' } },
     { ...flip, periods: [1] }, { ...high, minutes: 3 }, { ...high, periods: [] }, { ...high, periods: [5, 5] },
     { ...high, target: marketTargets[1] }, { ...high, target: { symbol: 'down', name: '下跌家数', kind: 'breadth' } },
-    { ...anomaly, target: fund }, { ...anomaly, target: base.target }, { ...volume, target: { ...fund, name: '' } },
-    { ...volume, multiplier: 0 }, { ...volume, multiplier: Infinity }, { ...volume, threshold: -1 },
+    { ...anomaly, target: fund }, { ...anomaly, target: base.target },
   ]) {
     assert.throws(() => parseConfig(document({ rules: [rule] })), /报警规则/)
     assert.throws(() => serializeConfig({ rules: [rule] }), /报警规则/)
@@ -131,17 +130,16 @@ test('rule validation rejects missing identities, incompatible targets and inval
   assert.throws(() => parseConfig(document({ rules: [rise] }).replace('"threshold":2', '"threshold":1e999')), /报警规则/)
 })
 
-test('volume rules reject ordinary A shares even when they carry ETF names', () => {
-  for (const symbol of ['sh600519', 'sz000001', 'sz300750', 'sh999999']) {
-    assert.throws(() => parseConfig(document({ rules: [{ ...volume, target: { ...fund, symbol } }] })), /报警规则/)
-  }
-  for (const symbol of ['sh510300', 'sz159241']) {
-    assert.equal(parseConfig(document({ rules: [{ ...volume, target: { ...fund, symbol } }] })).rules[0].target.symbol, symbol)
-  }
+test('v5 imports and screen transfers ignore only former volume rules before validation', () => {
+  const volume = { kind: 'etf', id: 'volume', target: fund, threshold: 1, minutes: 3, multiplier: 5 }
+  const legacy = document({ rules: [volume, ...config.rules, volume], watchlist: [fund] })
+  assert.deepEqual(parseConfig(legacy), { rules: config.rules, watchlist: [fund] })
+  assert.deepEqual(receivedConfig(legacy, ['rules']), { rules: config.rules })
+  assert.throws(() => parseConfig(document({ rules: [volume, { kind: 'bad' }] })), /报警规则/)
 })
 
 test('single-target kinds and IDs must be unique while multiple independent thresholds survive', () => {
-  for (const rule of [high, { ...high, kind: 'newLow' }, flip, anomaly, volume]) {
+  for (const rule of [high, { ...high, kind: 'newLow' }, flip, anomaly]) {
     assert.throws(() => parseConfig(document({ rules: [rule, { ...rule, id: 'other' }] })), /报警规则重复/)
   }
   assert.throws(() => serializeConfig({ rules: [base, { ...base, threshold: 4100 }] }), /ID 重复/)

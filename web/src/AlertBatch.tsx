@@ -249,8 +249,8 @@ export function AlertBatch({
     setNotice(`已对 ${targets.length} 项套用默认模板`)
   }
 
-  const anyEnabled = selectedRows.some(row => row.chips.some(chip => chip.toggleable && chip.enabled))
-  const anyPaused = selectedRows.some(row => row.chips.some(chip => chip.toggleable && !chip.enabled))
+  const anyEnabled = selectedRows.some(row => row.chips.some(chip => chip.enabled))
+  const anyPaused = selectedRows.some(row => row.chips.some(chip => !chip.enabled))
   const flipToggleLabel = !isTemplate && activeScopeKey === 'market'
     ? selectedRows.length === 1 ? flipRuleLabel(selectedRows[0]!.target) : '正负反转 / 涨跌反超'
     : ruleSpecs.flip.label
@@ -431,12 +431,11 @@ export function AlertBatch({
               {row.chips.length === 0 ? <small className="batch-empty">未设规则</small>
                 : row.chips.map(chip => <span key={chip.id} className="batch-chip" data-enabled={chip.enabled}>
                   <button type="button" className="batch-chip-body"
-                    aria-pressed={chip.toggleable ? chip.enabled : undefined}
-                    title={chip.toggleable ? (chip.enabled ? '点击暂停' : '点击开启') : '点击编辑'}
+                    aria-pressed={chip.enabled}
+                    title={chip.enabled ? '点击暂停' : '点击开启'}
                     onClick={() => {
                       setNotice('')
-                      if (chip.toggleable) onChange(toggleRuleChip(rules, chip, row.watched))
-                      else onOpenTarget(row.target)
+                      onChange(toggleRuleChip(rules, chip, row.watched))
                     }}>
                     <span>{chip.label}</span>
                     {chip.value && <strong data-tone={chip.tone}>{chip.value}</strong>}

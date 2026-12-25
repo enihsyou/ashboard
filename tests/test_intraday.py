@@ -264,6 +264,57 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(update["phase"], "break")
         self.assertNotIn("charts", update)
 
+    async def test_etf_stream_shares_computation_and_restores_archived_baseline(self):
+        day = self.day
+        previous = etf_session(day)
+        self.service.archive.append([previous])
+        updated = previous.model_copy(deep=True)
+        updated.floor = 100.0
+        updated.means = [30.0] * MAINLAND_MINUTES
+        now = datetime(2026, 12, 11, 15, 1, tzinfo=SHANGHAI)
+        with (
+            patch.object(api, "datetime", wraps=datetime) as clock,
+            patch.object(api, "_activity", SingleFlightCache(2)),
+            patch.object(api, "_rosters", SingleFlightCache(2)),
+            patch.object(api, "broad_etfs", return_value=[updated.symbol]) as roster,
+            patch.object(api, "catalog", return_value={updated.symbol: "沪深300ETF"}),
+            patch.object(
+                api, "etf_days", return_value={updated.symbol: updated}
+            ) as load,
+            patch("ashboard.api.shared.market", self.service),
+        ):
+            clock.now.return_value = now
+            first, second = api.etf_events(day), api.etf_events(day)
+            a, b = await asyncio.gather(anext(first), anext(second))
+            self.assertEqual(a.event, "final")
+            self.assertEqual(a.data, b.data)
+            self.assertEqual(a.data[0].latest, 239)
+            self.assertEqual(a.data[0].hits[0].index, 151)
+            self.assertNotIn("points", a.data[0].model_dump())
+            self.assertEqual([row async for row in first], [])
+            self.assertEqual([row async for row in second], [])
+            restored = DaySeriesLog(self.root)
+            with (
+                patch.object(api, "archive", restored),
+                patch.object(api, "_rosters", SingleFlightCache(2)),
+            ):
+                self.assertEqual(api._read_activity(day), a.data)
+            roster.assert_called_once()
+            load.assert_called_once()
+
+    async def test_etf_subscription_stops_after_first_update_when_viewer_leaves(self):
+        now = datetime(2026, 12, 11, 10, 1, tzinfo=SHANGHAI)
+        with (
+            patch("ashboard.api.shared.market", self.service),
+            patch.object(api, "datetime", wraps=datetime) as clock,
+            patch.object(api, "etf_activity", return_value=[]) as load,
+        ):
+            clock.now.return_value = now
+            stream = api.etf_events(self.day)
+            self.assertEqual((await anext(stream)).event, "message")
+            await stream.aclose()
+            load.assert_awaited_once_with(self.day)
+
     async def test_only_complete_etf_with_means_is_archived_once_before_delta(self):
         full = etf_session(self.day)
         before = self.journal.read_bytes()

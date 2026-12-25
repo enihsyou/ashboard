@@ -1,28 +1,32 @@
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
-import { analyzeEtfs, type EtfAnalysis, type EtfData } from './etf'
-import { watchEtfMinutes, type EtfMode } from './etf-minutes'
+import { useEffect, useEffectEvent, useState } from 'react'
+import type { EtfActivity } from './contract'
+import { etfOverlay, type EtfOverlay } from './etf'
+import { watchEtfActivity } from './etf-minutes'
+import { fetchJson } from './fetch-json'
 import type { MarketView } from './market-sync'
-import type { SubscriptionPlan } from './subscription-plan'
 
-export function useEtfs(snapshot: MarketView | undefined, mode: EtfMode, plan: SubscriptionPlan,
-  detect?: (analysis?: EtfAnalysis) => void) {
-  const [result, setResult] = useState<{ date: string; data: EtfData }>()
+const empty = etfOverlay('', [])
+
+export function useEtfs(snapshot: MarketView | undefined, mode: 'live' | 'offline' | 'review',
+  detect?: (analysis?: EtfOverlay) => void) {
+  const [result, setResult] = useState(empty)
   const date = snapshot?.trade_date
-  const phase = snapshot?.phase
-  const { etfSymbols: symbols, book: { volumes } } = plan
-  const data = result?.date === date ? result?.data : undefined
-  const currentData = useEffectEvent(() => data ?? {})
-  const reset = useEffectEvent(() => detect?.())
+  const announce = useEffectEvent((data?: EtfOverlay) => detect?.(data))
   useEffect(() => {
-    if (!symbols || !date) return reset()
-    return watchEtfMinutes(date, symbols, mode, phase === 'open', currentData(), fresh => {
-      if (fresh) setResult({ date, data: fresh })
-      else reset()
+    if (!date || mode === 'offline') return
+    if (mode === 'review') {
+      const controller = new AbortController()
+      void fetchJson<EtfActivity[]>('/api/etf-activity?trade_date=' + date, controller.signal)
+        .then(rows => setResult(etfOverlay(date, rows, true)))
+        .catch(error => { if (!controller.signal.aborted) console.warn('宽基放量复盘加载失败', error) })
+      return () => controller.abort()
+    }
+    return watchEtfActivity(date, rows => {
+      if (!rows) return announce()
+      const overlay = etfOverlay(date, rows)
+      setResult(overlay)
+      announce(overlay)
     })
-  }, [date, symbols, phase, mode])
-  const events = useMemo(() => analyzeEtfs(volumes, data ?? {}), [volumes, data])
-  const announce = useEffectEvent(() => detect?.(events))
-  // A draft change or a reconnect must not advance the baseline on a cached bar.
-  useEffect(() => { if (data) announce() }, [data])
-  return events
+  }, [date, mode])
+  return result.date === date ? result : empty
 }

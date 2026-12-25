@@ -383,7 +383,7 @@ test('only enabled stock price rules subscribe and each stock shares one history
   const above = { ...rule, target: other, kind: 'above' }
   const muted = { ...rule, enabled: false }
   const disabled = { ...rise, enabled: false, target: other }
-  const plan = planFor([muted, rise, above, fall, disabled, { kind: 'etf', target: fundTarget }], [stock, other])
+  const plan = planFor([muted, rise, above, fall, disabled], [stock, other])
   assert.deepEqual(plan.symbols, ['sh600000', 'sz000001'])
   assert.deepEqual(plan.history, new Map([[stock.symbol, [rise, fall]]]))
   assert.deepEqual(plan.book.active, [rise, above, fall])
@@ -436,12 +436,12 @@ test('a candle low expires at the left boundary while its close remains', () => 
   assert.equal(series[2].value, 0)
 })
 
-test('ETF quote rules subscribe independently of stocks and volume alerts and ignore anomalies', () => {
+test('ETF quote rules subscribe independently of stocks and ignore anomalies', () => {
   const symbol = 'sh510300'
   const fund = { ...rule, target: fundTarget, kind: 'above', threshold: 4.071 }
   const daily = { ...fund, id: 'daily', kind: 'gain', threshold: 1 }
   const speed = { ...fund, id: 'speed', kind: 'rise' }
-  const plan = planFor([fund, daily, speed, { kind: 'etf', target: fundTarget }], [])
+  const plan = planFor([fund, daily, speed], [])
   assert.deepEqual(plan.symbols, [symbol])
   assert.deepEqual(plan.history.get(symbol), [speed])
   assert.equal(plan.indexes, false)
@@ -455,11 +455,10 @@ test('ETF quote rules subscribe independently of stocks and volume alerts and ig
 test('removing a watch can keep live alerts or delete only that symbol’s rules', () => {
   const above = { ...rule, id: 'above', kind: 'above', threshold: 10 }
   const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
-  const volume = { target: fund, kind: 'etf', id: 'volume' }
   const price = { ...above, id: 'fund', target: fund }
-  const rules = [above, rule, volume, price]
+  const rules = [above, rule, price]
   const book = new AlertBook(rules, [])
-  assert.deepEqual(book.bySymbol.get(fund.symbol), [volume, price])
+  assert.deepEqual(book.bySymbol.get(fund.symbol), [price])
   const saved = book.bySymbol.get(stock.symbol)
   assert.deepEqual(saved, [above, rule])
   const plan = planFor(saved, [])
