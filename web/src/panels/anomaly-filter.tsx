@@ -69,7 +69,7 @@ function AnomalyControls({
 
   return <span className="anomaly-filter-controls">
     <span className="anomaly-control-group">
-      <small>{hasBroadcast ? `关注 ${watchCount}/${watchTotal}` : `已选 ${watchCount}/${watchTotal}`}</small>
+      <small>{hasBroadcast ? '关注' : '已选'} <span className="anomaly-count-pair">{watchCount}/{watchTotal}</span></small>
       <button type="button" className="anomaly-icon-action"
         title={hasBroadcast ? (allWatched ? '全部隐藏' : '全部关注') : (allWatched ? '全不选' : '全选')}
         aria-label={hasBroadcast ? (allWatched ? '全部隐藏' : '全部关注') : (allWatched ? '全不选' : '全选')}
@@ -80,7 +80,7 @@ function AnomalyControls({
       </button>
     </span>
     {hasBroadcast && <span className="anomaly-control-group">
-      <small data-muted={!broadcastEnabled || undefined}>播报 {broadcastCount}</small>
+      <small data-muted={!broadcastEnabled || undefined}>播报 <span className="anomaly-count-single">{broadcastCount}</span></small>
       <button type="button" className="anomaly-icon-action" disabled={watchCount === 0}
         title={allBroadcast ? '全部关闭全市场播报' : '全部开启全市场播报'}
         aria-label={allBroadcast ? '全部关闭全市场播报' : '全部开启全市场播报'}
