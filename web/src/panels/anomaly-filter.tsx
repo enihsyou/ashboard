@@ -1,10 +1,35 @@
 import { Icon } from '../Icon'
-import { useId, type CSSProperties } from 'react'
+import { useId, useState, type CSSProperties } from 'react'
 import { marketAnomalyCooldowns, type MarketAnomalyCooldown } from '../alert-constants'
 import { anomalyGroups, anomalyLabels, availableTypes, icons } from '../anomaly-types'
 import type { MarketAnomalyAlertConfig } from '../config-transfer'
 import { SettingsDialog } from '../SettingsDialog'
+import { createStore } from '../storage'
 import { Switch } from '../Switch'
+
+const validPriorities = new Set<number>(anomalyGroups.map(group => group.priority))
+const openGroupsStore = createStore<number[]>({
+  key: 'ashboard:anomaly-groups',
+  version: 1,
+  fallback: [],
+  validate: (value): value is number[] => Array.isArray(value) &&
+    value.every(item => typeof item === 'number' && validPriorities.has(item)) &&
+    new Set(value).size === value.length,
+})
+
+function useOpenGroups() {
+  const [openGroups, setOpenGroups] = useState(() => openGroupsStore.read())
+  function setGroupOpen(priority: number, open: boolean) {
+    setOpenGroups(previous => {
+      const has = previous.includes(priority)
+      if (has === open) return previous
+      const next = open ? [...previous, priority] : previous.filter(item => item !== priority)
+      openGroupsStore.write(next)
+      return next
+    })
+  }
+  return { openGroups, setGroupOpen }
+}
 
 const controlIcons = {
   eyeOpen: 'M2 12Q12-2 22 12Q12 26 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
@@ -91,6 +116,7 @@ export function AnomalyPreferenceEditor({
   const toggleId = useId()
   const cooldownId = useId()
   const typesHelpId = useId()
+  const { openGroups, setGroupOpen } = useOpenGroups()
   const visibleCount = anomalyLabels.length - hidden.length
   const visibleLabels = anomalyLabels.filter(label => !hidden.includes(label))
   const broadcastCount = visibleLabels.filter(label => marketAnomalies.types.includes(label)).length
@@ -156,11 +182,13 @@ export function AnomalyPreferenceEditor({
         onSelectAllBroadcast={selectAllBroadcast}
       />
     </div>
-    {anomalyGroups.map(({ name, options }) => {
+    {anomalyGroups.map(({ priority, name, options }) => {
       const groupVisible = options.filter(([label]) => !hidden.includes(label)).length
       const groupBroadcast = options.filter(([label]) =>
         !hidden.includes(label) && marketAnomalies.types.includes(label)).length
-      return <details className="anomaly-group" key={name}>
+      return <details className="anomaly-group" key={name}
+        open={openGroups.includes(priority)}
+        onToggle={event => setGroupOpen(priority, event.currentTarget.open)}>
         <summary>
           <span className="anomaly-group-name">{name}</span>
           <span className="anomaly-group-meta">
@@ -226,6 +254,7 @@ export function AnomalyTypeDialog({ hidden, onChange, stock, disabled = [], onCl
   onClose: () => void
 }) {
   const { count, total } = availableTypes(disabled, hidden)
+  const { openGroups, setGroupOpen } = useOpenGroups()
 
   function selectAll(selected: boolean) {
     // Bulk changes leave the stock's choices for globally disabled types intact.
@@ -236,10 +265,12 @@ export function AnomalyTypeDialog({ hidden, onChange, stock, disabled = [], onCl
     controls={<AnomalyControls watchCount={count} watchTotal={total} onSelectAllWatch={selectAll} />}>
     <strong className="stock-name-text">{stock.name} · {stock.symbol.slice(2)}</strong>
     {disabled.length > 0 && <p><small>灰色类型已在「异动关注」中隐藏</small></p>}
-    {anomalyGroups.map(({ name, options }) => {
+    {anomalyGroups.map(({ priority, name, options }) => {
       const groupAvailable = options.filter(([label]) => !disabled.includes(label))
       const groupSelected = groupAvailable.filter(([label]) => !hidden.includes(label)).length
-      return <details className="anomaly-group" key={name}>
+      return <details className="anomaly-group" key={name}
+        open={openGroups.includes(priority)}
+        onToggle={event => setGroupOpen(priority, event.currentTarget.open)}>
         <summary>
           <span className="anomaly-group-name">{name}</span>
           <span className="anomaly-group-meta">
