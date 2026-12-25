@@ -1,7 +1,8 @@
 .alert-dialog {
   width: min(650px, calc(100vw - 24px));
   max-width: none;
-  max-height: calc(100svh - 24px);
+  max-height: calc(100svh - min(12svh, 80px));
+  margin: min(8svh, 56px) auto auto;
   padding: 0;
   border: 1px solid var(--rule);
   border-radius: var(--radius-dialog);

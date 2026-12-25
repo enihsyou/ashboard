@@ -431,6 +431,15 @@
   font-variant-numeric: tabular-nums;
 }
 .anomaly-group-meta small[data-muted='true'] { opacity: .55; }
+.anomaly-group::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+  transition: block-size var(--motion-slide) ease-out, content-visibility var(--motion-slide) allow-discrete;
+}
+.anomaly-group:not([open])::details-content {
+  block-size: 0;
+}
 .anomaly-options {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
