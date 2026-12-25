@@ -308,6 +308,7 @@
   display: flex;
   align-items: center;
   margin-inline-start: auto;
+  min-width: 0;
   width: min(148px, 40vw);
   height: 28px;
 }

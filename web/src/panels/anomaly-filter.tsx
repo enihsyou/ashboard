@@ -137,14 +137,15 @@ export function AnomalyPreferenceEditor({
 
   return <div className="market-anomaly-editor">
     <div className="alert-anomaly">
-      <label htmlFor={toggleId}>全市场异动播报</label>
+      <label id={toggleId + '-label'} htmlFor={toggleId}>全市场异动播报</label>
       <InlineHelp id={toggleId + '-help'} label="全市场异动播报">
         开启后，非自选股触发所选异动时也会提醒；自选股仍按原规则即时播报，不受冷却影响。关闭时保留已选类型与冷却时长。
       </InlineHelp>
       <Switch id={toggleId} aria-describedby={toggleId + '-help'} checked={marketAnomalies.enabled}
         onChange={enabled => onMarketAnomaliesChange({ ...marketAnomalies, enabled })} />
     </div>
-    <div className="market-cooldown" data-muted={!marketAnomalies.enabled || undefined}>
+    <div className="clock-suboptions market-cooldown" role="group" aria-labelledby={toggleId + '-label'}
+      data-muted={!marketAnomalies.enabled || undefined}>
       <label htmlFor={cooldownId}>同股同类冷却</label>
       <div className="market-cooldown-track">
         <input id={cooldownId} className="market-cooldown-slider" type="range"

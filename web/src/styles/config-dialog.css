@@ -8,6 +8,7 @@
 .config-modules label {
   display: flex;
   align-items: center;
+  white-space: nowrap;
   gap: var(--space-sm);
   padding: 9px var(--space-control);
   border-radius: var(--radius-control);
@@ -16,7 +17,11 @@
 }
 
 .config-modules input { margin: 0; accent-color: var(--accent); }
-.config-modules small { margin-inline-start: auto; }
+.config-modules small {
+  margin-inline-start: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
 .config-modules label:has(:checked) { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
 .config-modules label:has(:disabled), .config-actions button:disabled { opacity: .55; cursor: default; }
 
