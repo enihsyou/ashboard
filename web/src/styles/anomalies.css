@@ -467,8 +467,7 @@
   gap: var(--space-hair);
   flex: none;
 }
-.anomaly-option[data-disabled='true'] { opacity: .45; }
-.anomaly-option:not([data-disabled='true']):hover { border-color: var(--accent); }
+.anomaly-option:hover { border-color: var(--accent); }
 .anomaly-options svg { color: var(--muted); flex: none; }
 .anomaly-option[data-active='true'] { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 .anomaly-option[data-active='true'] .anomaly-option-info svg { color: var(--accent); }

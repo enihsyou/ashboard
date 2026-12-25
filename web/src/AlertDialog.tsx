@@ -3,12 +3,11 @@ import type { SecurityRef } from './contract'
 import type { MarketAnomalyAlertConfig } from './config-transfer'
 import { AlertBatch } from './AlertBatch'
 import type { BatchRecipe, BatchScopeKey } from './alert-batch'
-import { Switch } from './Switch'
-import { useId, useState } from 'react'
+import { useState } from 'react'
 import { shanghai } from './index-catalog'
 import { useQuoteView } from './use-quote-view'
 import { availableTypes } from './anomaly-types'
-import { AnomalyPreferenceEditor, AnomalyTypeDialog } from './panels/anomaly-filter'
+import { AnomalyPreferenceEditor, StockAnomalyEditor } from './panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
 import { EtfEditor } from './EtfEditor'
@@ -17,7 +16,6 @@ import { flow, quoteGroups } from './alert-rules'
 import { SecurityPicker } from './SecurityPicker'
 import { useSecuritySearch } from './use-security-search'
 import type { AlertBook, Rule } from './alert-book'
-import { breakoutMinutes } from './alert-constants'
 import type { MarketView } from './market-sync'
 import { SettingsDialog } from './SettingsDialog'
 import type { Target as AlertTarget } from './target-catalog'
@@ -46,16 +44,6 @@ type Props = {
   onClose: () => void
 }
 
-function AlertHelp({ id, label, children }: { id: string; label: string; children: string }) {
-  return <span className="alert-help"
-    onFocus={event => delete event.currentTarget.dataset.dismissed}
-    onMouseEnter={event => delete event.currentTarget.dataset.dismissed}>
-    <button type="button" aria-label={label + '说明'} aria-describedby={id}
-      onClick={event => event.currentTarget.focus()}>?</button>
-    <span id={id} role="tooltip">{children}</span>
-  </span>
-}
-
 export function AlertDialog({
   hidden, onHiddenChange, marketAnomalies, onMarketAnomaliesChange, snapshot, rules, book, initialSymbol, history, template, onTemplateChange, onChange, onClose,
 }: Props) {
@@ -64,11 +52,12 @@ export function AlertDialog({
   const targets = securities.filter(item => item.kind === 'stock')
   const funds = securities.filter(item => item.kind === 'etf')
   const [panel, setPanel] = useState<'batch' | 'history'>()
+  const initialKind = catalog.securities.get(initialSymbol)?.kind
+  const [anomalyScope, setAnomalyScope] = useState(initialKind === 'stock' ? '按个股' : '全市场')
   const [scope, setScope] = useState<Scope>(
     initialSymbol === 'funding' ? '大盘'
-      : initialSymbol === 'marketAnomalies' ? '异动'
-      : funds.some(item => item.symbol === initialSymbol) ? 'ETF'
-      : '个股',
+      : initialSymbol === 'marketAnomalies' || initialKind === 'stock' ? '异动'
+      : initialKind === 'etf' ? 'ETF' : '个股',
   )
   const [index, setIndex] = useState(shanghai.symbol)
   const [marketFocus, setMarketFocus] = useState<{ seq: number; group?: 'breakout'; target: 'funding' | 'breadth' }>({ seq: 0, target: 'funding' })
@@ -99,6 +88,26 @@ export function AlertDialog({
     }
   }
 
+  function stockContent() {
+    if (!stock) return <p>请先在自选关注中添加股票</p>
+    return <>
+      <div className="alert-target stock-target">
+        <SecurityPicker label="监控对象" value={stock} search={search} onSelect={item => setStock(item.symbol)}
+          count={scope === '个股' ? symbol => ruleCount(symbol, book) : undefined} />
+        {scope === '个股'
+          ? <button type="button" title="本股异动提醒" aria-label="本股异动提醒"
+              onClick={() => { setAnomalyScope('按个股'); setScope('异动') }}>
+              <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>
+            </button>
+          : <button type="button" onClick={() => setScope('个股')}>自定义报警 ›</button>}
+      </div>
+      {scope === '个股'
+        ? <StockRules rules={rules} snapshot={snapshot} target={stock} onChange={onChange} />
+        : <StockAnomalyEditor target={stock} hidden={hidden} marketAnomalies={marketAnomalies}
+            book={book} rules={rules} onChange={onChange} />}
+    </>
+  }
+
   function content() {
     switch (scope) {
       case 'ETF':
@@ -122,18 +131,17 @@ export function AlertDialog({
           <QuoteRules {...common} target={catalog.indexes.find(item => item.symbol === index)!} groups={indexes} quote={snapshot?.quotes[index]} />
         </>
       case '个股':
-        if (!stock) return <p>请先在自选关注中添加股票</p>
-        return <>
-          <div className="alert-target">
-            <SecurityPicker label="监控对象" value={stock} search={search} onSelect={item => setStock(item.symbol)}
-              count={symbol => ruleCount(symbol, book)} />
-          </div>
-          <StockRules rules={rules} snapshot={snapshot} symbol={stock.symbol} hidden={hidden} target={stock}
-            watched={catalog.watched.has(stock.symbol)} onChange={onChange} />
-        </>
+        return stockContent()
       case '异动':
-        return <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
-          marketAnomalies={marketAnomalies} onMarketAnomaliesChange={onMarketAnomaliesChange} />
+        return <>
+          <div className="alert-scopes anomaly-scopes" role="group" aria-label="异动范围">
+            {['全市场', '按个股'].map(item => <button key={item} aria-pressed={anomalyScope === item}
+              onClick={() => setAnomalyScope(item)}>{item}</button>)}
+          </div>
+          {anomalyScope === '按个股' ? stockContent() :
+            <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
+              marketAnomalies={marketAnomalies} onMarketAnomaliesChange={onMarketAnomaliesChange} />}
+        </>
     }
   }
 
@@ -177,44 +185,9 @@ function ruleCount(symbol: string, book: AlertBook) {
   return book.bySymbol.get(symbol)?.filter(rule => rule.kind !== 'anomaly').length ?? 0
 }
 
-type Target = Pick<Props, 'snapshot' | 'rules' | 'onChange'> & { symbol: string }
-
-function StockRules({ symbol, rules, onChange, snapshot, target, hidden, watched }: Target & {
-  target: SecurityRef; hidden: string[]; watched: boolean
+function StockRules({ rules, onChange, snapshot, target }: Pick<Props, 'snapshot' | 'rules' | 'onChange'> & {
+  target: SecurityRef
 }) {
-  const { quote, loading } = useQuoteView(snapshot?.trade_date, symbol, snapshot?.phase === 'open')
-  const stockAlertId = useId()
-  const [showTypes, setShowTypes] = useState(false)
-  const anomaly = rules.find(rule => rule.kind === 'anomaly' && rule.target.symbol === symbol)
-  const enabled = anomaly?.enabled ?? watched
-  const excluded = anomaly?.excludedTypes ?? []
-  const { count, total } = availableTypes(hidden, excluded)
-  function updateAnomaly(enabled: boolean, excludedTypes: string[]) {
-    const remaining = rules.filter(rule => rule !== anomaly)
-    if (enabled !== watched || excludedTypes.length) {
-      remaining.push({
-        id: anomaly?.id ?? 'anomaly-' + symbol, target, kind: 'anomaly', enabled, excludedTypes, threshold: 0, minutes: breakoutMinutes,
-      })
-    }
-    onChange(remaining)
-  }
-  return <>
-    {showTypes && <AnomalyTypeDialog stock={target} disabled={hidden} hidden={excluded}
-      onChange={types => updateAnomaly(enabled, types)} onClose={() => setShowTypes(false)} />}
-    <div className="alert-anomaly">
-      <label htmlFor={stockAlertId}>接受异动提醒</label>
-      <AlertHelp id={stockAlertId + '-help'} label="接受异动提醒">
-        只提醒这只股票已选且全局关注的异动。暂停提醒会保留已选类型。
-      </AlertHelp>
-      <button type="button" className="stock-anomaly-types" disabled={!enabled || !total}
-        aria-haspopup="dialog" onClick={() => setShowTypes(true)}>
-        {!total ? '全局已关闭' : count === total ? '全部类型' : `${count} / ${total} 种`} ›
-      </button>
-      <Switch id={stockAlertId} aria-describedby={stockAlertId + '-help'}
-        checked={enabled} disabled={!total}
-        onChange={checked => updateAnomaly(checked, excluded)} />
-    </div>
-    <QuoteRules {...{ target, rules, onChange, quote }} date={snapshot?.trade_date} groups={stocks}
-      heading="自定义报警规则" loading={loading} />
-  </>
+  const { quote, loading } = useQuoteView(snapshot?.trade_date, target.symbol, snapshot?.phase === 'open')
+  return <QuoteRules {...{ target, rules, onChange, quote, loading }} date={snapshot?.trade_date} groups={stocks} />
 }

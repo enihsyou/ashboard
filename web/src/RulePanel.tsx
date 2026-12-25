@@ -27,7 +27,6 @@ type Source = {
 type PanelProps = Source & {
   groups: Group[]
   resetKey?: string
-  heading?: string
   initialGroup?: Group | 'breakout'
   initialMarketTarget?: 'funding' | 'breadth'
   onChange: (rules: Rule[]) => void
@@ -47,7 +46,7 @@ export function RulePanel({ resetKey, initialGroup, ...props }: PanelProps) {
   return <RuleList key={resetKey} {...props} group={group} setGroup={setGroup} />
 }
 
-function RuleList({ groups, heading, group, setGroup, initialMarketTarget, onChange, ...source }: PanelProps & {
+function RuleList({ groups, group, setGroup, initialMarketTarget, onChange, ...source }: PanelProps & {
   group: Group | 'breakout'; setGroup: (next: Group | 'breakout') => void
 }) {
   const { target, rules, points, previousClose } = source
@@ -65,8 +64,7 @@ function RuleList({ groups, heading, group, setGroup, initialMarketTarget, onCha
     if (rule) editor.current?.scrollIntoView({ block: 'nearest' })
   }
 
-  return <section aria-labelledby={heading && 'alert-stock-rules-title'}>
-    {heading && <h3 className="alert-stock-rules-title" id="alert-stock-rules-title">{heading}</h3>}
+  return <section>
     {target.kind !== 'etf' && <div className="alert-types">
       {groups.map(tab => <button key={tab.id} type="button" aria-pressed={group === tab}
         onClick={() => select(tab)}>{tab.title}</button>)}

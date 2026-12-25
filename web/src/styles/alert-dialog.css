@@ -279,9 +279,7 @@
   margin-bottom: var(--space-md);
 }
 
-.alert-anomaly .stock-anomaly-types { margin-inline-start: auto; color: var(--accent); }
 .alert-anomaly .app-switch { margin-inline-start: auto; }
-.alert-anomaly .stock-anomaly-types + .app-switch { margin-inline-start: 0; }
 .alert-anomaly :disabled { opacity: .5; cursor: default; }
 .alert-anomaly label { cursor: pointer; font-weight: 600; }
 
@@ -451,13 +449,43 @@
   font-weight: 600;
 }
 
-.alert-stock-rules-title {
-  margin: 0 0 var(--space-md);
-  padding-top: var(--space-lg);
-  border-top: 1px solid var(--rule);
-  font-size: inherit;
-  font-weight: 600;
+.anomaly-scopes { width: fit-content; margin-bottom: var(--space-lg); }
+.alert-target.stock-target { flex-wrap: nowrap; }
+.stock-target > button {
+  display: grid;
+  place-items: center;
+  min-height: 36px;
+  padding-inline: var(--space-control);
+  background: var(--surface-alt);
 }
+.stock-anomaly-table {
+  width: 100%;
+  table-layout: fixed;
+  border-spacing: 0;
+  background: var(--surface);
+  border-radius: 0 0 var(--radius-card) var(--radius-card);
+  text-align: center;
+  font-size: var(--font-row);
+}
+.stock-anomaly-table :is(th, td) {
+  padding: var(--space-sm) var(--space-xs);
+  border-top: 1px solid var(--rule);
+  font-weight: 400;
+}
+.stock-anomaly-table thead, .stock-anomaly-table td:nth-child(2) {
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
+.stock-anomaly-table th:nth-child(2) { width: 21%; }
+.stock-anomaly-table th:nth-child(3) { width: 17%; }
+.stock-anomaly-table th:first-child { text-align: start; padding-inline-start: var(--space-control); }
+.stock-anomaly-table tr[data-immediate=true] td:last-child { color: var(--accent); font-weight: 600; }
+.stock-anomaly-table tr[data-hidden=true] { opacity: .55; }
+.stock-anomaly-table td:has(input) { padding: 0; }
+.stock-anomaly-table label { display: grid; place-items: center; min-height: 36px; cursor: pointer; }
+.market-anomaly-head > .anomaly-control-group button:enabled { color: var(--accent); }
+.stock-anomaly-table input { width: 1.1em; height: 1.1em; vertical-align: middle; accent-color: var(--accent); }
+.stock-anomaly-table input:disabled { cursor: default; }
 
 .alert-dialog .alert-help button {
   display: grid;
@@ -512,7 +540,6 @@
 }
 
 @media (max-width: 500px) {
-  .alert-dialog header:has(.anomaly-filter-controls) { flex-wrap: wrap; }
   .anomaly-filter-controls {
     order: 1;
     flex-basis: 100%;

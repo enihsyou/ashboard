@@ -1212,3 +1212,18 @@ test('watched stock anomaly takes immediate priority without cooldown or duplica
     now: Date.parse(iso(90)), marketAnomalies: onceConfig,
   }).marketAnomalies, [])
 })
+
+test('a single stock can use market cooldown for limits and immediate alerts for volume and large buys', () => {
+  const engine = new AlertEngine()
+  const book = new AlertBook([{ ...rule, excludedTypes: ['封涨停板', '封跌停板', '主力卖出'] }], [stock])
+  const marketAnomalies = { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 15 }
+  const run = (at, items) => engine.evaluate(book, snapshot(at, items), {
+    now: Date.parse(iso(at)), hidden: ['封跌停板'], marketAnomalies,
+  })
+  run(0, [])
+  const items = ['封涨停板', '封跌停板', '区间放量涨', '主力买入', '主力卖出', '封涨停板']
+    .map((label, index) => event(index + 1, { label }))
+  const result = run(6, items.reverse())
+  assert.deepEqual(result.marketAnomalies.map(item => item.label), ['封涨停板'])
+  assert.deepEqual(result.immediate.map(item => item.at), [3, 4].map(at => Date.parse(iso(at))))
+})
