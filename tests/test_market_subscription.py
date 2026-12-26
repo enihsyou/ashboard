@@ -79,7 +79,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         async def send(message):
             if message["type"] == "http.response.body" and not first.done():
-                if message["body"].startswith(b"event: clock"):
+                if message["body"].startswith((b"event: clock", b"event: calendar")):
                     return
                 first.set_result(message["body"])
                 if block_send:
@@ -130,15 +130,16 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_calendar_event_reports_the_current_day_not_the_snapshot_day(self):
         today = date(2026, 12, 25)
+        await self.market._publish(Observation(trade_date=date(2026, 12, 24)))
         with patch("ashboard.api.events.datetime", wraps=datetime) as clock:
             clock.now.return_value = datetime(2026, 12, 25, 9, tzinfo=SHANGHAI)
             stream = await self.enterAsyncContext(aclosing(events()))
             self.assertEqual((await anext(stream)).event, "clock")
-            self.assertEqual((await anext(stream)).event, "snapshot")
             event = await anext(stream)
             self.assertEqual(event.event, "calendar")
             self.assertEqual(event.data["HK"].day, today)
             self.assertEqual(event.data["HK"].sessions, [])
+            self.assertEqual((await anext(stream)).event, "snapshot")
 
     async def test_startup_warms_snapshot_and_pauses_without_sse(self):
         messages = []

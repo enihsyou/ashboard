@@ -23,24 +23,19 @@ class _Clock:
     loop: asyncio.AbstractEventLoop = field(default_factory=asyncio.get_running_loop)
     deadline: float = 0.0
     changes: dict[str, SessionChange] = field(default_factory=dict)
-    _due: bool = False
 
-    def tick(self) -> ServerSentEvent | None:
+    def tick(self) -> Iterator[ServerSentEvent]:
+        now = self.loop.time()
+        if now < self.deadline:
+            return
+        self.deadline = now + CLOCK_INTERVAL
         # Restored snapshots keep their original generated_at, even during long breaks.
-        self._due = self.loop.time() >= self.deadline
-        if not self._due:
-            return None
-        self.deadline = self.loop.time() + CLOCK_INTERVAL
-        return ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
+        yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
 
-    def calendar(self) -> ServerSentEvent | None:
-        if not self._due:
-            return None
         current = session_changes(datetime.now(SHANGHAI).date())
-        if current == self.changes:
-            return None
-        self.changes = current
-        return ServerSentEvent(event="calendar", data=current)
+        if current != self.changes:
+            self.changes = current
+            yield ServerSentEvent(event="calendar", data=current)
 
 
 def _market_events(stream: MarketStream) -> Iterator[ServerSentEvent]:
@@ -70,12 +65,10 @@ async def events() -> AsyncGenerator[ServerSentEvent]:
     clock = _Clock()
     with market.subscribe() as stream:
         while True:
-            if tick := clock.tick():
-                yield tick
+            for event in clock.tick():
+                yield event
             for event in _market_events(stream):
                 yield event
-            if calendar := clock.calendar():
-                yield calendar
             with suppress(TimeoutError):
                 async with asyncio.timeout_at(clock.deadline):
                     await stream.wait()
