@@ -66,7 +66,7 @@ async def market_subscription() -> AsyncIterator[None]:
     response_class=EventSourceResponse,
     dependencies=[Depends(market_subscription)],
 )
-async def events() -> AsyncGenerator[ServerSentEvent, None]:
+async def events() -> AsyncGenerator[ServerSentEvent]:
     clock = _Clock()
     with market.subscribe() as stream:
         while True:

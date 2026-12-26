@@ -143,7 +143,7 @@ class Synthesis:
 
 
 cache: OrderedDict[tuple[Voice, str], bytes] = OrderedDict()
-pending: dict[tuple[Voice, str], "Synthesis"] = {}
+pending: dict[tuple[Voice, str], Synthesis] = {}
 
 
 def remember(key: tuple[Voice, str], audio: bytes) -> None:

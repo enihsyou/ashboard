@@ -114,7 +114,7 @@ def stock_snapshots(symbols: StockSymbols) -> list[StockQuote]:
 
 
 @router.get("/stock-quotes/events", response_class=EventSourceResponse)
-async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent, None]:
+async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent]:
     codes = symbols.split(",")
     loop = asyncio.get_running_loop()
     while True:

@@ -320,7 +320,7 @@ async def etf_activity(trade_date: date) -> list[EtfActivity]:
 
 
 @router.get("/etf-activity/events", response_class=EventSourceResponse)
-async def etf_events(trade_date: date) -> AsyncGenerator[ServerSentEvent, None]:
+async def etf_events(trade_date: date) -> AsyncGenerator[ServerSentEvent]:
     require_session(trade_date)
     retry = False
     while market.snapshot.trade_date == trade_date:
