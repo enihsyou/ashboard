@@ -82,12 +82,7 @@ def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
     if read:
         archive.append(
             [
-                PriceSeries(
-                    symbol=q.symbol,
-                    trade_date=day,
-                    previous_close=q.previous_close,
-                    points=q.points,
-                )
+                q.series(day)
                 for q in read.charts
                 if (stamp := (q.chart_feed or q.feed).as_of) and stamp.date() == day
             ]

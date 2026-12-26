@@ -1,5 +1,6 @@
 """Revisions belong to scalar partitions or individual symbols, never point arrays."""
 
+from collections.abc import Iterator
 from datetime import date, datetime
 
 from pydantic import TypeAdapter
@@ -12,12 +13,11 @@ from ashboard.models import (
     Feed,
     FundingSeries,
     FundingState,
+    IndexRead,
     LoadState,
     MarketPatch,
     MarketState,
     Observation,
-    PriceSeries,
-    Quote,
     Rankings,
     Series,
     StockQuote,
@@ -128,26 +128,19 @@ class IncrementalEngine:
             state.stocks = _stocks(state, read)
         if read.index_funding is not None:
             state.index_funding = read.index_funding
-        quotes = {q.symbol: q for q in read.quotes}
-        changed: list[Series] = []
-        charts: dict[str, ChartMeta] = {}
-
-        def chart(
-            key: str, feed: Feed, rows: Series | None, status: LoadState = "ready"
-        ) -> None:
-            previous = state.charts.get(key)
-            rev = previous.rev if previous else 0
-            if rows is not None and self.series.put(rows):
-                rev += 1
-                changed.append(rows)
-            charts[key] = ChartMeta(
-                state=status,
-                feed=feed,
-                rev=rev,
-                trade_date=rows.trade_date if rows else state.trade_date,
+        if flow := read.funding:
+            state.funding = FundingState(
+                feed=flow.feed, source=flow.source, current=flow.current
             )
 
-        for q in read.charts:
+        changed = self._apply_charts(state, read)
+        self._record(state, now, bool(read.alerts))
+        return changed
+
+    def _index_charts(
+        self, state: MarketState, charts: list[IndexRead]
+    ) -> Iterator[tuple[IndexRead, Feed, date | None]]:
+        for q in charts:
             key = q.symbol
             feed = q.chart_feed or q.feed
             day = feed.as_of.date() if feed.as_of else state.trade_date
@@ -165,19 +158,33 @@ class IncrementalEngine:
                 )
             ):
                 continue
-            else:
-                quotes[key] = Quote(**q.model_dump(include=set(Quote.model_fields)))
-            rows = (
-                PriceSeries(
-                    symbol=key,
-                    trade_date=day,
-                    points=q.points,
-                    previous_close=q.previous_close,
-                )
-                if day
-                else None
+            yield q, feed, day
+
+    def _apply_charts(self, state: MarketState, read: Observation) -> list[Series]:
+        quotes = {q.symbol: q for q in read.quotes}
+        changed: list[Series] = []
+        charts: dict[str, ChartMeta] = {}
+
+        def chart(
+            key: str, feed: Feed, rows: Series | None, status: LoadState | None = None
+        ) -> None:
+            previous = state.charts.get(key)
+            rev = previous.rev if previous else 0
+            if rows is not None and self.series.put(rows):
+                rev += 1
+                changed.append(rows)
+            charts[key] = ChartMeta(
+                state=status or ("failed" if feed.state == "unavailable" else "ready"),
+                feed=feed,
+                rev=rev,
+                trade_date=rows.trade_date if rows else state.trade_date,
             )
-            chart(key, feed, rows, q.chart_state)
+
+        for q, feed, day in self._index_charts(state, read.charts):
+            key = q.symbol
+            if key not in DOMESTIC_INDEXES:
+                quotes[key] = q.quote()
+            chart(key, feed, q.series(day) if day else None, q.chart_state)
         if quotes:
             state.quotes = state.quotes | quotes
         day = state.trade_date
@@ -193,22 +200,16 @@ class IncrementalEngine:
                 "turnover",
                 turn.feed,
                 TurnoverSeries(trade_date=day, points=turn.points) if day else None,
-                "failed" if turn.feed.state == "unavailable" else "ready",
             )
         if flow := read.funding:
-            state.funding = FundingState(
-                feed=flow.feed, source=flow.source, current=flow.current
-            )
             chart(
                 "funding",
                 flow.feed,
                 FundingSeries(trade_date=day, points=flow.points) if day else None,
-                "failed" if flow.feed.state == "unavailable" else "ready",
             )
         if charts:
             state.charts = state.charts | charts
 
-        self._record(state, now, bool(read.alerts))
         return changed
 
     def _record(self, state: MarketState, now: datetime, alerts: bool) -> None:

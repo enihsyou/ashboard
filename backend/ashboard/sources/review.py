@@ -38,7 +38,6 @@ from ashboard.models import (
     Observation,
     PricePoint,
     PriceSeries,
-    Quote,
     Series,
     Turnover,
 )
@@ -242,7 +241,7 @@ def review(day: date, archive: DaySeriesLog) -> tuple[MarketState, SeriesStore] 
         trade_date=day,
         previous_trade_date=previous,
         phase="closed",
-        quotes=[Quote(**q.model_dump(include=set(Quote.model_fields))) for q in quotes],
+        quotes=[q.quote() for q in quotes],
         charts=quotes,
         breadth=BreadthCounts(
             feed=feed if points else unavailable,

@@ -316,6 +316,17 @@ class IndexRead(Quote):
     chart_state: LoadState
     chart_feed: Feed | None = None
 
+    def series(self, day: date) -> PriceSeries:
+        return PriceSeries(
+            symbol=self.symbol,
+            trade_date=day,
+            points=self.points,
+            previous_close=self.previous_close,
+        )
+
+    def quote(self) -> Quote:
+        return Quote(**self.model_dump(include=set(Quote.model_fields)))
+
 
 @dataclass(kw_only=True)
 class Observation:
