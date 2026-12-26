@@ -12,7 +12,8 @@ from fastapi import HTTPException, Response
 
 from ashboard import intraday
 from ashboard.api import charts as api
-from ashboard.app import app, events
+from ashboard.api.events import events
+from ashboard.app import app
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, SHANGHAI, minute_label
 from ashboard.constants import QUOTE_DELAY
@@ -55,7 +56,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         )
         self.enterContext(patch.object(api, "market", self.service))
         self.enterContext(patch.object(api, "archive", self.service.archive))
-        self.enterContext(patch("ashboard.app.market", self.service))
+        self.enterContext(patch("ashboard.api.events.market", self.service))
         now = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
         self.day = now.date()
         self.journal = self.root / f"series-{self.day}.jsonl"
@@ -228,7 +229,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(delta["breadth"]["replace_from"])
 
     async def test_live_securities_do_not_publish_or_archive_intraday_reads(self):
-        self.enterContext(patch("ashboard.app.session_changes", return_value={}))
+        self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
         stream = events()
         self.addAsyncCleanup(stream.aclose)
         await anext(stream)

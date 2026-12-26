@@ -229,7 +229,7 @@ dev = [
 requires-dist = [
     { name = "aiohttp", specifier = ">=3.10" },
     { name = "eltdx", specifier = "==3.3.7" },
-    { name = "fastapi", specifier = ">=0.135" },
+    { name = "fastapi", specifier = ">=0.137" },
     { name = "holidays", specifier = ">=0.111" },
     { name = "pydantic", specifier = ">=2.14" },
     { name = "uvicorn", specifier = ">=0.56" },

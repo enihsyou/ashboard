@@ -5,7 +5,8 @@ from datetime import date, datetime
 from threading import Event
 from unittest.mock import patch
 
-from ashboard.app import app, events
+from ashboard.api.events import events
+from ashboard.app import app
 from ashboard.calendar import SHANGHAI
 from ashboard.models import BreadthCounts, Observation, Quote
 from ashboard.scheduler import Collector
@@ -43,6 +44,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.source = SampleSource()
         self.market = MarketService(self.source, "test")
         self.enterContext(patch("ashboard.app.market", self.market))
+        self.enterContext(patch("ashboard.api.events.market", self.market))
         self.enterContext(patch("ashboard.app.source", self.source))
         self.enterContext(
             patch("ashboard.scheduler.market_schedule", return_value=(True, 3600))
@@ -92,7 +94,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         return await asyncio.wait_for(first, 1), disconnect
 
     async def test_viewers_share_encoding_only_with_the_same_baseline(self):
-        self.enterContext(patch("ashboard.app.session_changes", return_value={}))
+        self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
         streams = [events() for _ in range(3)]
         for stream in streams:
             self.addAsyncCleanup(stream.aclose)
@@ -111,11 +113,11 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(catch_up["breadth"]["up"], 12)
 
     async def test_stream_replaces_snapshot_when_trading_date_changes(self):
-        self.enterContext(patch("ashboard.app.session_changes", return_value={}))
+        self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
         await self.market._publish(Observation(trade_date=date(2026, 12, 11)))
         stream = events()
         self.addAsyncCleanup(stream.aclose)
-        with patch("ashboard.app.time_ns", return_value=1797210840123000000):
+        with patch("ashboard.api.events.time_ns", return_value=1797210840123000000):
             clock = await anext(stream)
         self.assertEqual(clock.event, "clock")
         self.assertEqual(clock.data, 1797210840123)
@@ -129,7 +131,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_calendar_event_reports_the_current_day_not_the_snapshot_day(self):
         today = date(2026, 12, 25)
-        with patch("ashboard.app.datetime", wraps=datetime) as clock:
+        with patch("ashboard.api.events.datetime", wraps=datetime) as clock:
             clock.now.return_value = datetime(2026, 12, 25, 9, tzinfo=SHANGHAI)
             stream = events()
             self.addAsyncCleanup(stream.aclose)
@@ -231,7 +233,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         market = MarketService(self.source, "test")
         self.addAsyncCleanup(market.close)
         with (
-            patch("ashboard.app.market", market),
+            patch("ashboard.api.events.market", market),
             patch("ashboard.scheduler.datetime", wraps=datetime) as clock,
         ):
             clock.now.return_value = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)
