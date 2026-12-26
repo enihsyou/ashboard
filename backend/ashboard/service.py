@@ -24,7 +24,7 @@ from ashboard.models import (
 from ashboard.scheduler import CollectorScheduler, MarketSource
 
 log = logging.getLogger(__name__)
-_UNSET = object()
+_UNSET = sentinel("_UNSET")
 
 
 @dataclass(slots=True, eq=False)
@@ -32,7 +32,7 @@ class MarketStream:
     _service: MarketService
     _revision: int
     _alerts: list[Anomaly] = field(default_factory=list)
-    _day: date | None | object = _UNSET
+    _day: date | None | _UNSET = _UNSET
     _patch: MarketPatch | None = None
 
     def enqueue(self, alerts: list[Anomaly], *, rollover: bool) -> None:
@@ -189,7 +189,7 @@ class MarketService:
             await self.flush_cache()
 
     @contextmanager
-    def subscribe(self) -> Generator[MarketStream, None, None]:
+    def subscribe(self) -> Generator[MarketStream]:
         stream = MarketStream(self, self.revision)
         self._streams.add(stream)
         try:

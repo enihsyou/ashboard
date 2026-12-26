@@ -30,8 +30,7 @@ class Collector:
     interval: float
     read: Callable[[], Observation | None]
     stream: (
-        Callable[[asyncio.Event, float], AsyncGenerator[Observation | None, None]]
-        | None
+        Callable[[asyncio.Event, float], AsyncGenerator[Observation | None]] | None
     ) = None
 
 
@@ -132,7 +131,7 @@ class CollectorScheduler:
         self._warmed = asyncio.Event()
 
     @contextmanager
-    def subscribe(self) -> Generator[None, None, None]:
+    def subscribe(self) -> Generator[None]:
         if self._subscribers == 0:
             self._stop = asyncio.Event()
             if self._worker is None or self._worker.done():

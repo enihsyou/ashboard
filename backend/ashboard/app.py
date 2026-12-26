@@ -15,7 +15,7 @@ from ashboard.closing import run_closing
 
 
 @asynccontextmanager
-async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
+async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
     log = logging.getLogger("uvicorn.error")
     now = datetime.now(SHANGHAI)
     active, _ = market_schedule("index quotes", now)

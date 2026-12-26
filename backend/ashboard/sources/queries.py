@@ -1,5 +1,3 @@
-from __future__ import annotations
-
 import logging
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
@@ -139,7 +137,7 @@ class MarketQueries:
 
     async def stream_stock_quotes(
         self, symbols: list[str], deadline: float
-    ) -> AsyncGenerator[list[StockQuote], None]:
+    ) -> AsyncGenerator[list[StockQuote]]:
         async with aclosing(live_quotes(symbols, deadline)) as updates:
             async for records in updates:
                 now = datetime.now(SHANGHAI)

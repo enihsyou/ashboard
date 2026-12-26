@@ -154,7 +154,7 @@ class ClientPool[T: (TdxClient, BaseMacClient, ExTdxClient)]:
         self._shared: T | None = None
 
     @contextmanager
-    def borrow(self, name: str | None = None) -> Generator[T, None, None]:
+    def borrow(self, name: str | None = None) -> Generator[T]:
         with self._condition:
             if self._limit is None:
                 # The 7709 transport schedules concurrent requests internally.

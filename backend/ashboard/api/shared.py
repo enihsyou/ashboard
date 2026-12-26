@@ -38,7 +38,7 @@ def available[T](value: T | None) -> T:
 
 
 @contextmanager
-def upstream(*, allow_partial: bool = False) -> Generator[None, None, None]:
+def upstream(*, allow_partial: bool = False) -> Generator[None]:
     try:
         yield
     except (EltdxError, OSError, ValueError) as error:

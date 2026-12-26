@@ -24,7 +24,7 @@ async def live_quotes(
     deadline: float,
     *,
     stop: asyncio.Event | None = None,
-) -> AsyncGenerator[list[QuoteRefreshRecord], None]:
+) -> AsyncGenerator[list[QuoteRefreshRecord]]:
     loop = asyncio.get_running_loop()
     codes = tuple(dict.fromkeys(symbols))
     client = tdx_client(pool_size=ceil(len(codes) / SUBSCRIPTION_BATCH))
@@ -83,7 +83,7 @@ def quote_from_refresh[T: Quote](
 
 async def stream_index_quotes(
     history: MarketHistory, stop: asyncio.Event, deadline: float
-) -> AsyncGenerator[Observation | None, None]:
+) -> AsyncGenerator[Observation | None]:
     started = monotonic()
     now = datetime.now(SHANGHAI)
     opening = continuous_open(now)
