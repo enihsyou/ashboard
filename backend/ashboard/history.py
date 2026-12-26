@@ -140,7 +140,7 @@ class DaySeriesLog:
                 return _roster.validate_json(path.read_bytes())
             except FileNotFoundError:
                 return None
-            except (OSError, ValueError):
+            except OSError, ValueError:
                 log.warning("Cannot restore %s", path, exc_info=True)
         return None
 

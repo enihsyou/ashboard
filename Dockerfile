@@ -14,7 +14,7 @@ ARG ASHBOARD_GIT_COMMIT
 RUN --mount=type=cache,target=/root/.cache/node/corepack \
     corepack pnpm build
 
-FROM python:3.12-slim-bookworm AS python-base
+FROM python:3.15-slim-bookworm AS python-base
 
 FROM python-base AS backend-build
 COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv

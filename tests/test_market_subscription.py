@@ -1,6 +1,7 @@
 import asyncio
 import json
 import unittest
+from contextlib import aclosing
 from datetime import date, datetime
 from threading import Event
 from unittest.mock import patch
@@ -95,9 +96,8 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_viewers_share_encoding_only_with_the_same_baseline(self):
         self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
-        streams = [events() for _ in range(3)]
+        streams = [await self.enterAsyncContext(aclosing(events())) for _ in range(3)]
         for stream in streams:
-            self.addAsyncCleanup(stream.aclose)
             self.assertEqual((await anext(stream)).event, "clock")
             await anext(stream)
         first, second, slow = streams
@@ -115,8 +115,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_stream_replaces_snapshot_when_trading_date_changes(self):
         self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
         await self.market._publish(Observation(trade_date=date(2026, 12, 11)))
-        stream = events()
-        self.addAsyncCleanup(stream.aclose)
+        stream = await self.enterAsyncContext(aclosing(events()))
         with patch("ashboard.api.events.time_ns", return_value=1797210840123000000):
             clock = await anext(stream)
         self.assertEqual(clock.event, "clock")
@@ -133,8 +132,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         today = date(2026, 12, 25)
         with patch("ashboard.api.events.datetime", wraps=datetime) as clock:
             clock.now.return_value = datetime(2026, 12, 25, 9, tzinfo=SHANGHAI)
-            stream = events()
-            self.addAsyncCleanup(stream.aclose)
+            stream = await self.enterAsyncContext(aclosing(events()))
             self.assertEqual((await anext(stream)).event, "clock")
             self.assertEqual((await anext(stream)).event, "snapshot")
             event = await anext(stream)

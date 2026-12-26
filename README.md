@@ -36,7 +36,7 @@ docker run --rm -v ashboard-data:/data -p 127.0.0.1:8000:8000 ghcr.io/enihsyou/a
 
 ### 本地开发
 
-在仓库根目录运行以下命令。需要 Python 3.12、Node.js 22 及以上、`uv` 与 `pnpm` 12。
+在仓库根目录运行以下命令。需要 Python 3.15、Node.js 22 及以上、`uv` 与 `pnpm` 12。
 
 ```sh
 uv sync --locked
