@@ -15,7 +15,7 @@ from eltdx.exceptions import (
 )
 from eltdx.mac.codec import HEADER_SIZE, decompress_mac_body, parse_mac_header
 from eltdx.mac.commands import BaseCommand
-from eltdx.mac.transport import MacConnection
+from eltdx.mac.transport import MacConnection, SocketFactory
 
 from ashboard.constants import (
     EXTERNAL_POOL_LIMIT,
@@ -29,6 +29,8 @@ log = logging.getLogger(__name__)
 
 class _MacConnection(MacConnection):
     """Fail fast on setup timeouts and frame-command mismatches to prevent TCP stream desync."""
+
+    _setup_commands: tuple[bytes, ...]
 
     def _send_setup(self) -> None:
         for cmd_bytes in self._setup_commands:
@@ -67,12 +69,18 @@ class _MacConnection(MacConnection):
 class MacClient(BaseMacClient):
     """Close MAC sockets on any execution failure so poisoned connections cannot stay in the pool."""
 
+    # eltdx initializes these attributes in its native extension.
+    _port: int
+    _timeout: float
+    _socket_factory: SocketFactory | None
+
     def connect(self) -> None:
         last_exc: TransportError | None = None
-        for offset in range(len(self._hosts)):
-            idx = (self._host_index + offset) % len(self._hosts)
+        hosts = self.hosts
+        for offset in range(len(hosts)):
+            idx = (self._host_index + offset) % len(hosts)
             conn = _MacConnection(
-                self._hosts[idx],
+                hosts[idx],
                 self._port,
                 self._timeout,
                 socket_factory=self._socket_factory,
@@ -99,7 +107,7 @@ class MacClient(BaseMacClient):
             return self._conn.execute(cmd)
         except TransportError:
             self.close()
-            self._host_index = (self._host_index + 1) % len(self._hosts)
+            self._host_index = (self._host_index + 1) % len(self.hosts)
             self.connect()
             assert self._conn is not None
             try:

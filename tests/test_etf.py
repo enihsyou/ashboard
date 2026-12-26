@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from unittest import TestCase
@@ -52,6 +53,14 @@ class EtfTests(TestCase):
             self.assertEqual(
                 broad_etfs(day + timedelta(days=1)), ["sh510300", "sh588060"]
             )
+
+    def test_missing_volume_does_not_become_a_zero_volume_minute(self):
+        now = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)
+        day = now.date()
+        rows = [replace(bar(day, 0, 10), volume_lots=None), bar(day, 1, 20)]
+        with self.assertLogs(etf.log, level="WARNING"):
+            data = summarize(rows, day, now, symbol="sh510300")
+        self.assertEqual([point.index for point in data.points], [1])
 
     def test_completed_only_alias_and_refresh(self):
         now = datetime(2026, 12, 14, 11, 30, 5, tzinfo=SHANGHAI)
