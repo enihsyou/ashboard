@@ -10,6 +10,7 @@ class LimitHistory:
 
     def __init__(self, day: date | None, points: list[BreadthPoint]):
         self.day = day
+        self.retry_at = 0.0
         self.values = {
             p.time: (p.limit_up, p.limit_down)
             for p in points

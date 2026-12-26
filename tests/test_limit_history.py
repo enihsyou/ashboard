@@ -48,7 +48,7 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
             await service._publish(
                 Observation(breadth=BreadthCounts(limit_up=48, limit_down=1))
             )
-            service._retry_limits_at = 0
+            service._limits.retry_at = 0
             await service._publish(
                 Observation(
                     breadth_points=[point("10:15"), point("10:16"), point("10:17")]

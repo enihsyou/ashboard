@@ -29,11 +29,16 @@ _UNSET = object()
 
 @dataclass(slots=True, eq=False)
 class MarketStream:
-    _service: "MarketService"
+    _service: MarketService
     _revision: int
     _alerts: list[Anomaly] = field(default_factory=list)
     _day: date | None | object = _UNSET
     _patch: MarketPatch | None = None
+
+    def enqueue(self, alerts: list[Anomaly], *, rollover: bool) -> None:
+        if rollover:
+            self._alerts.clear()
+        self._alerts.extend(alerts)
 
     def drain(self) -> tuple[MarketState | MarketPatch | None, list[Anomaly]]:
         change: MarketState | MarketPatch | None
@@ -43,8 +48,7 @@ class MarketStream:
         else:
             change = self._patch or None
         self._patch = None
-        alerts = self._alerts.copy()
-        self._alerts.clear()
+        alerts, self._alerts = self._alerts, []
         return change, alerts
 
     async def wait(self) -> None:
@@ -77,11 +81,10 @@ class MarketService:
             else:
                 meta.state = "loading"
         self.engine = IncrementalEngine(state, self.series)
-        self.alerts: dict[object, list[Anomaly]] = {}
+        self._streams: set[MarketStream] = set()
         self._read_limits = read_limits
         self._limits = LimitHistory(self.snapshot.trade_date, self.series.breadth)
         self._limit_task: asyncio.Task[None] | None = None
-        self._retry_limits_at = 0.0
         self.updated = asyncio.Condition()
 
         self.scheduler = CollectorScheduler(source, self._publish, preconnect)
@@ -127,6 +130,19 @@ class MarketService:
                 self._stored_revision = revision
                 self._cache_written_at = monotonic()
 
+    def _update_limits(self, update: Observation, now: datetime) -> None:
+        if update.trade_date and update.trade_date != self._limits.day:
+            self._limits = LimitHistory(update.trade_date, [])
+        history = self._limits
+        points = self.series.breadth if self.snapshot.trade_date == history.day else []
+        if not history.apply(update, points, now):
+            return
+        if self._limit_task and not self._limit_task.done():
+            return
+        if (started := monotonic()) >= history.retry_at:
+            history.retry_at = started + LIMIT_RETRY
+            self._limit_task = asyncio.create_task(self._fill_limits(history))
+
     async def _fill_limits(self, history: LimitHistory) -> None:
         assert self._read_limits is not None
         try:
@@ -153,38 +169,16 @@ class MarketService:
                 return
             now = datetime.now(UTC)
             if self._read_limits:
-                if (
-                    update.trade_date is not None
-                    and update.trade_date != self._limits.day
-                ):
-                    self._limits = LimitHistory(update.trade_date, [])
-                    self._retry_limits_at = 0
-                missing = self._limits.apply(
-                    update,
-                    self.series.breadth
-                    if self.snapshot.trade_date == self._limits.day
-                    else [],
-                    now.astimezone(SHANGHAI),
-                )
-                if (
-                    missing
-                    and monotonic() >= self._retry_limits_at
-                    and (self._limit_task is None or self._limit_task.done())
-                ):
-                    self._retry_limits_at = monotonic() + LIMIT_RETRY
-                    self._limit_task = asyncio.create_task(
-                        self._fill_limits(self._limits)
-                    )
+                self._update_limits(update, now.astimezone(SHANGHAI))
             self._session_confirmed |= update.trade_date is not None
             revision = self.revision
             day = self.snapshot.trade_date
             changed = self.engine.apply(update, now)
             if revision == self.revision:
                 return
-            for pending in self.alerts.values():
-                if day != self.snapshot.trade_date:
-                    pending.clear()
-                pending.extend(update.alerts)
+            rollover = day != self.snapshot.trade_date
+            for stream in self._streams:
+                stream.enqueue(update.alerts, rollover=rollover)
             self.updated.notify_all()
         if changed and self.archive.directory:
             await asyncio.to_thread(self.archive.append, changed)
@@ -197,11 +191,11 @@ class MarketService:
     @contextmanager
     def subscribe(self) -> Generator[MarketStream, None, None]:
         stream = MarketStream(self, self.revision)
-        self.alerts[stream] = stream._alerts
+        self._streams.add(stream)
         try:
             yield stream
         finally:
-            del self.alerts[stream]
+            self._streams.remove(stream)
 
     async def after(self, revision: int) -> tuple[int, MarketPatch]:
         async with self.updated:
