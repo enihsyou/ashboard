@@ -20,7 +20,7 @@
 
 配置接收统一使用 WebSocket `/api/config/ws`（后端 [api/transfer.py](../backend/ashboard/api/transfer.py)，前端 [config-socket.ts](../web/src/config-socket.ts)），首帧指定接收模式。临时模式 `temporary` 的 6 位接收码 120 秒内可用一次，断线失效；大屏模式 `trusted` 在首帧携带密钥与设备名，断线后自动重连并重新注册。首帧非法或超时以 `1008` 关闭并记录日志，服务端用 `asyncio.TaskGroup` 实时感知断线并清理在线会话。
 
-行情订阅每次连接先收到 `clock` 和 `snapshot`，之后按变化推送 `update`（[MarketPatch](../backend/ashboard/models.py)）和独立的 `alerts` 事件（用于传递溢出前 24 条列表的新增个股异动，不混入快照主体）。服务端每分钟通过同一连接再发送一次 `clock`，值为发送时的 Unix 毫秒时间戳。浏览器以 `performance.now()` 推进校准后的时间，供北京时间、倒计时、报时、延迟判断和 ETF 报警使用。诊断统计里的设备时钟偏差按接收时间估算，包含传输延迟。快照的 `generated_at` 保留原生成时间，缓存和休市快照不参与校时。
+行情订阅每次连接先收到 `clock`，当天有交易时段调整时紧接着收到 `calendar`，然后收到 `snapshot`。之后按变化推送 `update`（[MarketPatch](../backend/ashboard/models.py)）和独立的 `alerts` 事件（用于传递溢出前 24 条列表的新增个股异动，不混入快照主体）。服务端每分钟通过同一连接再发送一次 `clock`，值为发送时的 Unix 毫秒时间戳。每次校时后，若交易时段调整有变化，服务端会在行情前发送 `calendar`，恢复常规时段时发送空对象。浏览器以 `performance.now()` 推进校准后的时间，供北京时间、倒计时、报时、延迟判断和 ETF 报警使用。诊断统计里的设备时钟偏差按接收时间估算，包含传输延迟。快照的 `generated_at` 保留原生成时间，缓存和休市快照不参与校时。
 
 同一交易日内，[IncrementalEngine](../backend/ashboard/incremental.py) 为每个标量分区及 `quotes`、`charts`、`stocks`、`index_funding` 映射中的单个标的记录修订号，落后的订阅者按自己的起点一次补齐变化。交易日切换时重发 `snapshot`，让客户端清除旧日行情。
 

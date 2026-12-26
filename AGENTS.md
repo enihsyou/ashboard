@@ -11,7 +11,7 @@
 
 ## 工程约定与红线
 
-- 主流程参考 [events()](backend/ashboard/api/events.py)。一眼能看出「发时钟 → 发行情 → 发日历 → 等待」。像 `clock.tick()` 这样，把是否到期、更新期限和构造事件放在一起，调用方拿到事件就发。
+- 主流程参考 [events()](backend/ashboard/api/events.py)。一眼能看出「发时钟和有变化的日历 → 发行情 → 等待」。像 `clock.tick()` 这样，把是否到期、更新期限和构造事件放在一起，调用方拿到事件就发。
 - 职责归位：后端常量、市场时段与标的精度分别集中在 [constants.py](backend/ashboard/constants.py)、[calendar.py](backend/ashboard/calendar.py) 和 [instruments.py](backend/ashboard/instruments.py)，调度、增量状态与按日归档分别由 [scheduler.py](backend/ashboard/scheduler.py)、[incremental.py](backend/ashboard/incremental.py) 和 [history.py](backend/ashboard/history.py) 承担；前端行情同步走 [market-sync.ts](web/src/market-sync.ts)，视图能力走 [dashboard-view.ts](web/src/dashboard-view.ts)，标的与规则走 [target-catalog.ts](web/src/target-catalog.ts)、[alert-book.ts](web/src/alert-book.ts) 和 [subscription-plan.ts](web/src/subscription-plan.ts)，本地存储走 [storage.ts](web/src/storage.ts)，搜索选择走 [SecurityPicker.tsx](web/src/SecurityPicker.tsx)，令牌与减动效开关走 [theme.css](web/src/styles/theme.css)。完整模块地图与已决设计见 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#工程约定与已决设计)。
 - 开发顺序：改后端模型或接口时，按「`models.py` / `api/` → `pnpm --dir web contract`（新接口同步补 [diagnostic-labels.js](web/src/diagnostic-labels.js)）→ 前端调用方 → 单测 → `pnpm --dir web check`」推进，绝不手改生成的 [contract.ts](web/src/contract.ts)。
 - 禁止反模式：不散落无注释魔法数字；不用 `Decimal` 混算行情（统一 `float` 与 `price_decimals(kind)`）；不在业务代码里用正则猜股票/ETF 类型（只读 `SecurityRef.kind`）；不静默吞异常或伪造空数据；不在 SSE 里塞 `points` 数组；不绕过 `storage.ts` 直接读写 `localStorage`；不用模式布尔网或 CSS 隐藏代替订阅裁剪；不把多条独立流或交互图表硬塞进大基类（图表保持 `charts/kernel.ts` → `SeriesPlot.tsx` → 独立绘制器三层边界）。
