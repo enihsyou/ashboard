@@ -42,9 +42,10 @@ class MarketStream:
 
     def drain(self) -> tuple[MarketState | MarketPatch | None, list[Anomaly]]:
         change: MarketState | MarketPatch | None
-        if self._service.snapshot.trade_date != self._day:
-            self._day = self._service.snapshot.trade_date
-            change = self._service.snapshot
+        snapshot = self._service.snapshot
+        if snapshot.trade_date != self._day:
+            self._day = snapshot.trade_date
+            change = snapshot
         else:
             change = self._patch or None
         self._patch = None
@@ -161,11 +162,7 @@ class MarketService:
     async def _publish(self, update: Observation) -> None:
         async with self.updated:
             # A restored auction snapshot can be newer than the latest minute bars.
-            if (
-                update.trade_date is not None
-                and self.snapshot.trade_date
-                and update.trade_date < self.snapshot.trade_date
-            ):
+            if self.engine.is_stale(update.trade_date):
                 return
             now = datetime.now(UTC)
             if self._read_limits:
@@ -182,11 +179,14 @@ class MarketService:
             self.updated.notify_all()
         if changed and self.archive.directory:
             await asyncio.to_thread(self.archive.append, changed)
-        if not self._cache_lock.locked() and (
+        if self._cache_due():
+            await self.flush_cache()
+
+    def _cache_due(self) -> bool:
+        return not self._cache_lock.locked() and (
             self._cache_written_at is None
             or monotonic() - self._cache_written_at >= SNAPSHOT_INTERVAL
-        ):
-            await self.flush_cache()
+        )
 
     @contextmanager
     def subscribe(self) -> Generator[MarketStream]:

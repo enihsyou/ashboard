@@ -69,6 +69,31 @@ def _stocks(state: MarketState, read: Observation) -> dict[str, StockQuote]:
     return result
 
 
+def _merge_summary(state: MarketState, read: Observation) -> None:
+    if read.previous_trade_date:
+        state.previous_trade_date = read.previous_trade_date
+    if read.phase:
+        state.phase = read.phase
+    if read.breadth:
+        state.breadth = read.breadth
+    if read.rankings:
+        state.rankings = (
+            _rankings(state.rankings, read.rankings)
+            if state.trade_date
+            else read.rankings
+        )
+    if read.anomalies:
+        state.anomalies = read.anomalies
+    if read.rankings or read.anomalies or read.stocks:
+        state.stocks = _stocks(state, read)
+    if read.index_funding is not None:
+        state.index_funding = read.index_funding
+    if flow := read.funding:
+        state.funding = FundingState(
+            feed=flow.feed, source=flow.source, current=flow.current
+        )
+
+
 class IncrementalEngine:
     def __init__(self, state: MarketState, series: SeriesStore) -> None:
         self.state = state
@@ -101,39 +126,19 @@ class IncrementalEngine:
             charts=charts,
         )
 
-    def apply(self, read: Observation, now: datetime) -> list[Series]:
-        old = self.state
-        if read.trade_date and old.trade_date and read.trade_date < old.trade_date:
-            return []
-        state = (
-            self._roll(read.trade_date)
-            if read.trade_date and read.trade_date != old.trade_date
-            else old.model_copy()
-        )
-        if read.previous_trade_date:
-            state.previous_trade_date = read.previous_trade_date
-        if read.phase:
-            state.phase = read.phase
-        if read.breadth:
-            state.breadth = read.breadth
-        if read.rankings:
-            state.rankings = (
-                _rankings(state.rankings, read.rankings)
-                if state.trade_date
-                else read.rankings
-            )
-        if read.anomalies:
-            state.anomalies = read.anomalies
-        if read.rankings or read.anomalies or read.stocks:
-            state.stocks = _stocks(state, read)
-        if read.index_funding is not None:
-            state.index_funding = read.index_funding
-        if flow := read.funding:
-            state.funding = FundingState(
-                feed=flow.feed, source=flow.source, current=flow.current
-            )
+    def is_stale(self, day: date | None) -> bool:
+        current = self.state.trade_date
+        return day is not None and current is not None and day < current
 
-        changed = self._apply_charts(state, read)
+    def apply(self, read: Observation, now: datetime) -> list[Series]:
+        if self.is_stale(read.trade_date):
+            return []
+        if read.trade_date and read.trade_date != self.state.trade_date:
+            state = self._roll(read.trade_date)
+        else:
+            state = self.state.model_copy()
+        _merge_summary(state, read)
+        changed = self._apply_quotes_and_charts(state, read)
         self._record(state, now, bool(read.alerts))
         return changed
 
@@ -160,7 +165,9 @@ class IncrementalEngine:
                 continue
             yield q, feed, day
 
-    def _apply_charts(self, state: MarketState, read: Observation) -> list[Series]:
+    def _apply_quotes_and_charts(
+        self, state: MarketState, read: Observation
+    ) -> list[Series]:
         quotes = {q.symbol: q for q in read.quotes}
         changed: list[Series] = []
         charts: dict[str, ChartMeta] = {}
@@ -215,7 +222,8 @@ class IncrementalEngine:
     def _record(self, state: MarketState, now: datetime, alerts: bool) -> None:
         old = self.state
         revision = self.revision + 1
-        dirty = old.trade_date != state.trade_date
+        rollover = old.trade_date != state.trade_date
+        dirty = rollover
         for field in (
             "previous_trade_date",
             "phase",
@@ -231,11 +239,8 @@ class IncrementalEngine:
             before, after = getattr(old, field), getattr(state, field)
             if before is after:
                 continue
-            for key in (
-                after.keys()
-                if old.trade_date != state.trade_date
-                else before.keys() | after.keys()
-            ):
+            keys = after.keys() if rollover else before.keys() | after.keys()
+            for key in keys:
                 if before.get(key) != after.get(key):
                     versions[key] = revision
                     dirty = True

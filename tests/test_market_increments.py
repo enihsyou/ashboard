@@ -55,6 +55,31 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
             service.engine.since(revision).get("index_funding"), {a.symbol: None}
         )
 
+    async def test_rollover_discards_pending_alerts_but_keeps_delivered_batches(self):
+        service = MarketService(EltdxSource(), "test")
+        today, tomorrow = date(2026, 12, 14), date(2026, 12, 15)
+        alert = Anomaly(
+            id="old",
+            symbol="sh600000",
+            name="浦发",
+            kind="stock",
+            direction="up",
+            label="拉升",
+            time="10:01:01",
+        )
+        fresh = alert.model_copy(update={"id": "new"})
+        with service.subscribe() as fast, service.subscribe() as slow:
+            await service._publish(Observation(trade_date=today, alerts=[alert]))
+            _, delivered = fast.drain()
+            await service._publish(Observation(trade_date=tomorrow, alerts=[fresh]))
+            await service._publish(Observation(trade_date=today, alerts=[alert]))
+            self.assertEqual(delivered, [alert])
+            for stream in (fast, slow):
+                snapshot, pending = stream.drain()
+                self.assertIs(snapshot, service.snapshot)
+                self.assertEqual(pending, [fresh])
+                self.assertEqual(stream.drain(), (None, []))
+
     async def test_alerts_survive_slow_stream_but_never_enter_state(self):
         service = MarketService(EltdxSource(), "test")
         stream = events()
