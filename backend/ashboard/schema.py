@@ -17,31 +17,20 @@ from ashboard.models import (
     StockCandle,
 )
 
-
-def openapi_schema() -> dict:
-    adapters = (
-        TypeAdapter(AnomalyPage),
-        TypeAdapter(MarketMeta),
-        TypeAdapter(MarketState),
-        TypeAdapter(MarketPatch),
-        TypeAdapter(SecurityRef),
-        TypeAdapter(Series),
-        TypeAdapter(Candle),
-        TypeAdapter(EtfActivity),
-        TypeAdapter(StockCandle),
-        TypeAdapter(BreadthDistribution),
-    )
-    _, schema = TypeAdapter.json_schemas(
-        ((i, "serialization", adapter) for i, adapter in enumerate(adapters)),
-        ref_template="#/components/schemas/{model}",
-    )
-    return {
-        "openapi": "3.1.0",
-        "info": {"title": "A 股行情看板", "version": "1.0.0"},
-        "paths": {},
-        "components": {"schemas": schema["$defs"]},
-    }
+type Dashboard = (
+    AnomalyPage
+    | MarketMeta
+    | MarketState
+    | MarketPatch
+    | SecurityRef
+    | Series
+    | Candle
+    | EtfActivity
+    | StockCandle
+    | BreadthDistribution
+)
 
 
 if __name__ == "__main__":
-    print(json.dumps(openapi_schema(), ensure_ascii=False))
+    schema = TypeAdapter(Dashboard).json_schema(mode="serialization")
+    print(json.dumps(schema, ensure_ascii=False))

@@ -1,4 +1,3 @@
-/* global document, window */
 import { scenes } from './dashboard-scenes.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'

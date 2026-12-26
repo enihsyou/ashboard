@@ -1,4 +1,3 @@
-/* global EventSource, document, MouseEvent, HTMLInputElement */
 import { execFileSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
