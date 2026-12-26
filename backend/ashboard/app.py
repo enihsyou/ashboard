@@ -28,7 +28,8 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     now = datetime.now(SHANGHAI)
     active, _ = market_schedule("index quotes", now)
     log.info(
-        "行情 %s %s | %s %s | A 股 %s",
+        "ashboard %s | 行情 %s %s | %s %s | A 股 %s",
+        application.version,
         market.snapshot.source,
         version("eltdx"),
         now.strftime("%Y-%m-%d %H:%M:%S"),
