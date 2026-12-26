@@ -53,6 +53,19 @@ def merge_series(old: Series | None, new: Series) -> Series:
     return merged
 
 
+def _append_delta(path: Path, old: Series | None, merged: Series) -> None:
+    known = {_key(p): p for p in old.points} if old else {}
+    points = [p for p in merged.points if known.get(_key(p)) != p]
+    delta = merged.model_copy(update={"points": points})
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("ab+") as file:
+        if file.tell():
+            file.seek(-1, 2)
+            if file.read(1) != b"\n":
+                file.write(b"\n")
+        file.write(delta.model_dump_json(exclude_none=True).encode() + b"\n")
+
+
 class DaySeriesLog:
     def __init__(self, directory: Path | None) -> None:
         self.directory = directory
@@ -109,25 +122,10 @@ class DaySeriesLog:
                 merged = merge_series(old, chart)
                 if merged == old:
                     continue
-                known = {_key(p): p for p in old.points} if old else {}
-                delta = merged.model_copy(
-                    update={
-                        "points": [p for p in merged.points if known.get(_key(p)) != p]
-                    }
-                )
                 if self.directory:
                     path = self.directory / f"series-{day}.jsonl"
                     try:
-                        path.parent.mkdir(parents=True, exist_ok=True)
-                        with path.open("ab+") as file:
-                            if file.tell():
-                                file.seek(-1, 2)
-                                if file.read(1) != b"\n":
-                                    file.write(b"\n")
-                            file.write(
-                                delta.model_dump_json(exclude_none=True).encode()
-                                + b"\n"
-                            )
+                        _append_delta(path, old, merged)
                     except OSError:
                         log.warning("Cannot append %s", path, exc_info=True)
                         continue
