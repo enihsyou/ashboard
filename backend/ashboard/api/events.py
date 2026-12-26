@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
+from dataclasses import dataclass, field
 from datetime import datetime
 from time import time_ns
 
@@ -10,9 +11,34 @@ from ashboard.api.shared import market
 from ashboard.calendar import SHANGHAI, session_changes
 from ashboard.constants import CLOCK_INTERVAL
 from ashboard.incremental import patch_adapter
-from ashboard.models import Anomaly
+from ashboard.models import MarketState, SessionChange
 
 router = APIRouter(prefix="/api")
+
+
+@dataclass(slots=True)
+class _Clock:
+    loop: asyncio.AbstractEventLoop = field(default_factory=asyncio.get_running_loop)
+    deadline: float = 0.0
+    changes: dict[str, SessionChange] = field(default_factory=dict)
+    _due: bool = False
+
+    def tick(self) -> ServerSentEvent | None:
+        # Restored snapshots keep their original generated_at, even during long breaks.
+        self._due = self.loop.time() >= self.deadline
+        if not self._due:
+            return None
+        self.deadline = self.loop.time() + CLOCK_INTERVAL
+        return ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
+
+    def calendar(self) -> ServerSentEvent | None:
+        if not self._due:
+            return None
+        current = session_changes(datetime.now(SHANGHAI).date())
+        if current == self.changes:
+            return None
+        self.changes = current
+        return ServerSentEvent(event="calendar", data=current)
 
 
 async def market_subscription() -> AsyncIterator[None]:
@@ -26,48 +52,28 @@ async def market_subscription() -> AsyncIterator[None]:
     dependencies=[Depends(market_subscription)],
 )
 async def events() -> AsyncGenerator[ServerSentEvent, None]:
-    loop = asyncio.get_running_loop()
-    # Restored snapshots keep their original generated_at, even during long breaks.
-    deadline = loop.time() + CLOCK_INTERVAL
-    yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
-    revision = market.revision
-    day = market.snapshot.trade_date
-    pending: list[Anomaly] = []
-    key = object()
-    subscribers = market.alerts
-    subscribers[key] = pending
-    try:
-        yield ServerSentEvent(
-            raw_data=market.snapshot.model_dump_json(), event="snapshot"
-        )
-        changes = session_changes(datetime.now(SHANGHAI).date())
-        if changes:
-            yield ServerSentEvent(event="calendar", data=changes)
+    clock = _Clock()
+    with market.subscribe() as stream:
         while True:
-            if loop.time() >= deadline:
-                deadline = loop.time() + CLOCK_INTERVAL
-                yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
-                current = session_changes(datetime.now(SHANGHAI).date())
-                if current != changes:
-                    changes = current
-                    yield ServerSentEvent(event="calendar", data=changes)
-            try:
-                async with asyncio.timeout_at(deadline):
-                    revision, patch = await market.after(revision)
-            except TimeoutError:
-                continue
-            alerts = pending.copy()
-            pending.clear()
-            if market.snapshot.trade_date != day:
-                day = market.snapshot.trade_date
-                yield ServerSentEvent(
-                    raw_data=market.snapshot.model_dump_json(), event="snapshot"
-                )
-            elif patch:
-                yield ServerSentEvent(
-                    raw_data=patch_adapter.dump_json(patch).decode(), event="update"
-                )
+            if tick := clock.tick():
+                yield tick
+            change, alerts = stream.drain()
+            match change:
+                case MarketState():
+                    yield ServerSentEvent(
+                        raw_data=change.model_dump_json(), event="snapshot"
+                    )
+                case dict():
+                    yield ServerSentEvent(
+                        raw_data=patch_adapter.dump_json(change).decode(),
+                        event="update",
+                    )
             if alerts:
                 yield ServerSentEvent(data=alerts, event="alerts")
-    finally:
-        del subscribers[key]
+            if calendar := clock.calendar():
+                yield calendar
+            try:
+                async with asyncio.timeout_at(clock.deadline):
+                    await stream.wait()
+            except TimeoutError:
+                pass
