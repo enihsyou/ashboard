@@ -2,7 +2,7 @@ import unittest
 from datetime import date
 from unittest.mock import patch
 
-from ashboard.app import events
+from ashboard.api.events import events
 from ashboard.incremental import patch_adapter
 from ashboard.models import (
     Anomaly,
@@ -59,8 +59,8 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         service = MarketService(EltdxSource(), "test")
         stream = events()
         with (
-            patch("ashboard.app.market", service),
-            patch("ashboard.app.session_changes", return_value={}),
+            patch("ashboard.api.events.market", service),
+            patch("ashboard.api.events.session_changes", return_value={}),
         ):
             await anext(stream)
             await anext(stream)
