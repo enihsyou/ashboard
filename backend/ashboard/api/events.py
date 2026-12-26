@@ -30,12 +30,15 @@ class _Clock:
             return
         self.deadline = now + CLOCK_INTERVAL
         # Restored snapshots keep their original generated_at, even during long breaks.
-        yield ServerSentEvent(event="clock", data=time_ns() // 1_000_000)
+        timestamp_ms = time_ns() // 1_000_000
+        yield ServerSentEvent(event="clock", data=timestamp_ms)
 
-        current = session_changes(datetime.now(SHANGHAI).date())
-        if current != self.changes:
-            self.changes = current
-            yield ServerSentEvent(event="calendar", data=current)
+        today = datetime.fromtimestamp(timestamp_ms / 1_000, SHANGHAI).date()
+        current = session_changes(today)
+        if current == self.changes:
+            return
+        self.changes = current
+        yield ServerSentEvent(event="calendar", data=current)
 
 
 def _market_events(stream: MarketStream) -> Iterator[ServerSentEvent]:
