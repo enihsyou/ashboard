@@ -2,7 +2,7 @@
 name = "ashboard"
 version = "0.1.7"
 description = "A 股行情看板"
-requires-python = ">=3.12"
+requires-python = ">=3.15"
 license = "MIT"
 license-files = ["LICENSE"]
 dependencies = [

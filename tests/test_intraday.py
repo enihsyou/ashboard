@@ -1,6 +1,7 @@
 import asyncio
 import json
 import unittest
+from contextlib import aclosing
 from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -86,8 +87,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_state_is_scalar_and_typed_series_are_batched(self):
-        stream = events()
-        self.addAsyncCleanup(stream.aclose)
+        stream = await self.enterAsyncContext(aclosing(events()))
         await anext(stream)
         raw = (await anext(stream)).raw_data or ""
         self.assertNotIn('"points"', raw)
@@ -230,8 +230,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_live_securities_do_not_publish_or_archive_intraday_reads(self):
         self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
-        stream = events()
-        self.addAsyncCleanup(stream.aclose)
+        stream = await self.enterAsyncContext(aclosing(events()))
         await anext(stream)
         await anext(stream)
         revision = self.service.revision
