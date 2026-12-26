@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import platform
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
@@ -16,7 +15,6 @@ from fastapi.staticfiles import StaticFiles
 
 from ashboard.api import charts, speech, stocks, transfer
 from ashboard.api.shared import market, source
-from ashboard.cache import CACHE_DIR
 from ashboard.calendar import SHANGHAI, market_schedule, session_changes
 from ashboard.closing import run_closing
 from ashboard.constants import CLOCK_INTERVAL
@@ -30,26 +28,12 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     now = datetime.now(SHANGHAI)
     active, _ = market_schedule("index quotes", now)
     log.info(
-        "ashboard %s | Python %s | %s/%s | 缓存目录 %s",
-        application.version,
-        platform.python_version(),
-        platform.system(),
-        platform.machine(),
-        CACHE_DIR,
-    )
-    log.info(
-        "行情 %s %s | %s %s | A 股计划时段 %s | 启动预热，按订阅采集",
+        "行情 %s %s | %s %s | A 股 %s",
         market.snapshot.source,
         version("eltdx"),
         now.strftime("%Y-%m-%d %H:%M:%S"),
         SHANGHAI,
         "交易中" if active else "休市",
-    )
-    voice = speech.configured_voice()
-    log.info(
-        "语音 %s | MP3 流式传输 | 内存缓存 %d 条 | 磁盘长期缓存",
-        voice.description() if voice else "未配置 MINIMAX_API_KEY",
-        speech.CACHE_SIZE,
     )
     warmup = asyncio.create_task(market.warmup())
     closing = asyncio.create_task(run_closing(market))
