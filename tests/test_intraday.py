@@ -89,7 +89,11 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
     async def test_state_is_scalar_and_typed_series_are_batched(self):
         stream = await self.enterAsyncContext(aclosing(events()))
         await anext(stream)
-        raw = (await anext(stream)).raw_data or ""
+        event = await anext(stream)
+        if event.event == "calendar":
+            event = await anext(stream)
+        self.assertEqual(event.event, "snapshot")
+        raw = event.raw_data or ""
         self.assertNotIn('"points"', raw)
         self.assertEqual(json.loads(raw)["trade_date"], self.day.isoformat())
         self.assertEqual(self.service.snapshot.trade_date, self.day)

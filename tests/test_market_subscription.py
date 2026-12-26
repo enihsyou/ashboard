@@ -131,10 +131,12 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_calendar_event_reports_the_current_day_not_the_snapshot_day(self):
         today = date(2026, 12, 25)
         await self.market._publish(Observation(trade_date=date(2026, 12, 24)))
-        with patch("ashboard.api.events.datetime", wraps=datetime) as clock:
-            clock.now.return_value = datetime(2026, 12, 25, 9, tzinfo=SHANGHAI)
+        midnight = datetime(2026, 12, 26, tzinfo=SHANGHAI)
+        with patch("ashboard.api.events.time_ns") as clock:
+            clock.return_value = int(midnight.timestamp()) * 1_000_000_000 - 1
             stream = await self.enterAsyncContext(aclosing(events()))
             self.assertEqual((await anext(stream)).event, "clock")
+            clock.return_value += 1
             event = await anext(stream)
             self.assertEqual(event.event, "calendar")
             self.assertEqual(event.data["HK"].day, today)
