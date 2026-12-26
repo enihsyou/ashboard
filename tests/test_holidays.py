@@ -80,11 +80,23 @@ class HolidayTests(TestCase):
             scheduled_holiday("TW", date(2026, 12, 25)), ("行宪纪念日", False)
         )
 
+    def test_auction_and_lunch_choose_different_warmup_actions(self):
+        schedule = _CollectionSchedule("index quotes", 5)
+        auction = datetime(2026, 12, 24, 9, 29, 30, tzinfo=SHANGHAI)
+        lunch = auction.replace(hour=12, minute=59)
+        self.assertEqual(schedule.window(auction, False).action, "snapshot")
+        self.assertEqual(schedule.window(lunch, False).action, "preconnect")
+        for opening in (auction, lunch):
+            window = schedule.window(opening, True)
+            self.assertEqual(window.action, "stream")
+            self.assertTrue(window.warming)
+            self.assertEqual(window.duration, 7230)
+
     def test_mainland_holiday_includes_end_and_disables_prewarm(self):
         now = datetime(2026, 10, 7, 9, 29, 45, tzinfo=SHANGHAI)
-        self.assertEqual(
-            _CollectionSchedule("index quotes", 5).window(now, True)[:2], (False, False)
-        )
+        window = _CollectionSchedule("index quotes", 5).window(now, True)
+        self.assertEqual(window.action, "closing")
+        self.assertFalse(window.warming)
         self.assertFalse(market_schedule("stock quotes", now.replace(hour=10))[0])
         self.assertEqual(calendar.trading_phase(now, now), "closed")
         self.assertTrue(market_schedule("index quotes", now.replace(day=8))[0])

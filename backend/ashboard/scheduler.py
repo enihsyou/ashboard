@@ -4,7 +4,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Generator
 from contextlib import aclosing, contextmanager, suppress
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Protocol
+from typing import Literal, Protocol
 
 from ashboard.calendar import (
     MAINLAND_FEEDS,
@@ -47,30 +47,48 @@ async def _wait_for_stop(stop: asyncio.Event, delay: float) -> None:
             await asyncio.wait_for(stop.wait(), timeout=delay)
 
 
+@dataclass(frozen=True, slots=True)
+class _Window:
+    action: Literal["stream", "preconnect", "snapshot", "closing"]
+    duration: float
+    warming: bool = False
+
+
 class _CollectionSchedule:
     def __init__(self, name: str, interval: float) -> None:
         self.name = name
         self.interval = interval
         self.closed_retries = 0
 
-    def window(self, now: datetime, streaming: bool) -> tuple[bool, bool, float]:
+    def window(self, now: datetime, streaming: bool) -> _Window:
         active, boundary = market_schedule(self.name, now, prewarm=True)
-        if self.name not in MAINLAND_FEEDS or now.weekday() >= SATURDAY:
-            return active, False, boundary
         opening = continuous_open(now)
-        clock = hours("CN", now.date())
-        warming = (
-            opening - PREWARM <= now < opening
-            and clock is not None
+        mainland = self.name in MAINLAND_FEEDS and now.weekday() < SATURDAY
+        if (
+            mainland
+            and opening - PREWARM <= now < opening
+            and (clock := hours("CN", now.date()))
             and clock.is_open(opening)
-        )
-        if streaming and active and now < opening - PREWARM:
+        ):
+            if streaming:
+                # Keep a prewarmed subscription across the bell until the session ends.
+                _, duration = market_schedule(self.name, opening)
+                return _Window(
+                    "stream",
+                    (opening - now).total_seconds() + duration,
+                    warming=True,
+                )
+            return _Window(
+                "snapshot" if active else "preconnect", boundary, warming=True
+            )
+        if mainland and streaming and active and now < opening - PREWARM:
+            # Before prewarm, the auction result only arrives via snapshots.
             boundary = (opening - PREWARM - now).total_seconds()
-        if warming and streaming:
-            # Keep a prewarmed subscription across the bell until the session ends.
-            _, duration = market_schedule(self.name, opening)
-            boundary = (opening - now).total_seconds() + duration
-        return active, warming, boundary
+        if not active:
+            return _Window("closing", boundary)
+        return _Window(
+            "stream" if streaming and now >= opening else "snapshot", boundary
+        )
 
     def delay(self, elapsed: float, until_boundary: float, failed: bool) -> float:
         if elapsed >= until_boundary:
@@ -110,7 +128,7 @@ class CollectorScheduler:
         self._stop = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
         self._resume_at: dict[str, float] = {}
-        self._warming: set[str] = set()
+        self._pending_warmup: set[str] = set()
         self._warmed = asyncio.Event()
 
     @contextmanager
@@ -128,8 +146,8 @@ class CollectorScheduler:
                 self._stop.set()
 
     async def warmup(self) -> None:
-        self._warming = set(self.source.collectors())
-        if not self._warming:
+        self._pending_warmup = set(self.source.collectors())
+        if not self._pending_warmup:
             return
         self._warmed.clear()
         with self.subscribe():
@@ -162,58 +180,56 @@ class CollectorScheduler:
     ) -> None:
         loop = asyncio.get_running_loop()
         # Reconnecting during the same break reuses this feed's closing read.
-        remaining = self._resume_at.get(name, 0) - loop.time()
-        if name not in self._warming:
-            await _wait_for_stop(stop, remaining)
+        if name not in self._pending_warmup:
+            await _wait_for_stop(stop, self._resume_at.get(name, 0) - loop.time())
         schedule = _CollectionSchedule(name, collector.interval)
-        stream = collector.stream
         while not stop.is_set():
             started = loop.time()
-            now = datetime.now(SHANGHAI)
-            active, warming, until_boundary = schedule.window(now, stream is not None)
+            window = schedule.window(
+                datetime.now(SHANGHAI), collector.stream is not None
+            )
+            deadline = started + window.duration
+            failed = False
             try:
-                # Before prewarm, the auction result only arrives via snapshots.
-                if stream is not None and (
-                    warming or (active and now >= continuous_open(now))
-                ):
-                    async with aclosing(
-                        stream(stop, started + until_boundary)
-                    ) as updates:
-                        async for update in updates:
-                            await self._accept(name, update)
-                    failed = False
+                if window.action == "stream" and collector.stream:
+                    await self._consume(name, collector.stream(stop, deadline))
                 elif (
-                    warming
-                    and not active
+                    window.action == "preconnect"
                     and self._preconnect
-                    and name not in self._warming
+                    and name not in self._pending_warmup
                 ):
                     await asyncio.to_thread(self._preconnect, name)
-                    failed = False
                 else:
                     update = await asyncio.to_thread(collector.read)
                     await self._accept(name, update)
                     failed = update is not None and update.failed
-                    if not active and not warming and not failed:
-                        self._resume_at[name] = started + until_boundary
+                    if window.action == "closing" and not failed:
+                        self._resume_at[name] = deadline
             except Exception:
                 log.exception("Market collection failed: %s", name)
                 failed = True
                 await self._accept(name, None)
             if stop.is_set():
                 break
-            delay = schedule.delay(loop.time() - started, until_boundary, failed)
+            delay = schedule.delay(loop.time() - started, window.duration, failed)
             # A wait longer than the polling interval spans a market break.
-            if delay > collector.interval and not warming:
+            if delay > collector.interval and not window.warming:
                 await asyncio.to_thread(self.source.release_client, name)
             await _wait_for_stop(stop, delay)
 
         await asyncio.to_thread(self.source.release_client, name)
 
+    async def _consume(
+        self, name: str, updates: AsyncGenerator[Observation | None]
+    ) -> None:
+        async with aclosing(updates):
+            async for update in updates:
+                await self._accept(name, update)
+
     async def _accept(self, name: str, update: Observation | None) -> None:
         if update is not None:
             await self._publish(update)
-        if name in self._warming:
-            self._warming.remove(name)
-            if not self._warming:
+        if name in self._pending_warmup:
+            self._pending_warmup.remove(name)
+            if not self._pending_warmup:
                 self._warmed.set()
