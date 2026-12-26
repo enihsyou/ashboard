@@ -102,19 +102,17 @@ class MacClient(BaseMacClient):
     def _execute(self, cmd: Any) -> Any:
         if self._conn is None:
             self.connect()
+        try:
+            return self._execute_once(cmd)
+        except TransportError:
+            self._host_index = (self._host_index + 1) % len(self.hosts)
+            self.connect()
+            return self._execute_once(cmd)
+
+    def _execute_once(self, cmd: Any) -> Any:
         assert self._conn is not None
         try:
             return self._conn.execute(cmd)
-        except TransportError:
-            self.close()
-            self._host_index = (self._host_index + 1) % len(self.hosts)
-            self.connect()
-            assert self._conn is not None
-            try:
-                return self._conn.execute(cmd)
-            except Exception:
-                self.close()
-                raise
         except Exception:
             self.close()
             raise

@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from eltdx import MacClient, TdxClient
-from eltdx.exceptions import ProtocolError
+from eltdx.exceptions import ProtocolError, TransportError
 from eltdx.mac.commands import KlineOffsetCmd
 from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models.minute import MinuteSeries
@@ -171,6 +171,25 @@ class MarketFeedTests(unittest.TestCase):
         self.assertFalse(created[2].closed)
         client.close()
         self.assertTrue(created[2].closed)
+
+    def test_mac_client_closes_failed_retry_without_replaying_again(self):
+        client = CheckedMacClient(hosts=["10.0.0.1", "10.0.0.2"], timeout=1.0)
+        first, second = Mock(), Mock()
+        first.execute.side_effect = TransportError("first host")
+        second.execute.side_effect = TransportError("second host")
+        client._conn = first
+
+        with patch.object(
+            CheckedMacClient,
+            "connect",
+            side_effect=lambda: setattr(client, "_conn", second),
+        ) as reconnect:
+            with self.assertRaisesRegex(TransportError, "second host"):
+                client._execute(KlineOffsetCmd(0, 1))
+        reconnect.assert_called_once()
+        first.close.assert_called_once()
+        second.close.assert_called_once()
+        self.assertIsNone(client._conn)
 
     def test_mac_client_closes_connection_on_parse_error(self):
         client = CheckedMacClient(hosts=["10.0.0.1"], timeout=1.0)
