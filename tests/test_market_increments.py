@@ -85,7 +85,7 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([item.id for item in message.data], ["one", "two"])
             self.assertNotIn("浦发", service.snapshot.model_dump_json())
             await stream.aclose()
-            self.assertFalse(service.alerts)
+            self.assertFalse(service._streams)
 
 
 class CollectionScheduleTests(unittest.TestCase):
