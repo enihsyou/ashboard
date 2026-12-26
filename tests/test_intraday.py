@@ -315,6 +315,37 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             await stream.aclose()
             load.assert_awaited_once_with(self.day)
 
+    async def test_etf_unavailable_retries_once_at_close(self):
+        with (
+            patch("ashboard.api.shared.market", self.service),
+            patch.object(api, "datetime", wraps=datetime) as clock,
+            patch.object(api, "etf_activity", side_effect=HTTPException(503)) as load,
+            patch.object(asyncio, "sleep") as sleep,
+        ):
+            clock.now.return_value = datetime(2026, 12, 11, 15, 1, tzinfo=SHANGHAI)
+            frames = [frame async for frame in api.etf_events(self.day)]
+            self.assertEqual(
+                [(frame.event, frame.data) for frame in frames],
+                [("unavailable", {"final": False}), ("unavailable", {"final": True})],
+            )
+            sleep.assert_awaited_once_with(5)
+            self.assertEqual(load.await_count, 2)
+
+    async def test_etf_lunch_skips_to_first_afternoon_bar(self):
+        with (
+            patch("ashboard.api.shared.market", self.service),
+            patch.object(api, "datetime", wraps=datetime) as clock,
+            patch.object(api, "etf_activity", side_effect=[[], HTTPException(404)]),
+            patch.object(asyncio, "sleep") as sleep,
+        ):
+            clock.now.return_value = datetime(2026, 12, 11, 12, 30, tzinfo=SHANGHAI)
+            stream = api.etf_events(self.day)
+            self.assertEqual((await anext(stream)).event, "message")
+            with self.assertRaises(HTTPException) as error:
+                await anext(stream)
+            self.assertEqual(error.exception.status_code, 404)
+            sleep.assert_awaited_once_with(31 * 60 + 3)
+
     async def test_only_complete_etf_with_means_is_archived_once_before_delta(self):
         full = etf_session(self.day)
         before = self.journal.read_bytes()
