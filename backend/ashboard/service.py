@@ -1,7 +1,9 @@
 import asyncio
 import logging
-from collections.abc import Callable
-from datetime import UTC, datetime
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from dataclasses import dataclass, field
+from datetime import UTC, date, datetime
 from pathlib import Path
 from time import monotonic
 
@@ -22,6 +24,31 @@ from ashboard.models import (
 from ashboard.scheduler import CollectorScheduler, MarketSource
 
 log = logging.getLogger(__name__)
+_UNSET = object()
+
+
+@dataclass(slots=True, eq=False)
+class MarketStream:
+    _service: "MarketService"
+    _revision: int
+    _alerts: list[Anomaly] = field(default_factory=list)
+    _day: date | None | object = _UNSET
+    _patch: MarketPatch | None = None
+
+    def drain(self) -> tuple[MarketState | MarketPatch | None, list[Anomaly]]:
+        change: MarketState | MarketPatch | None
+        if self._service.snapshot.trade_date != self._day:
+            self._day = self._service.snapshot.trade_date
+            change = self._service.snapshot
+        else:
+            change = self._patch or None
+        self._patch = None
+        alerts = self._alerts.copy()
+        self._alerts.clear()
+        return change, alerts
+
+    async def wait(self) -> None:
+        self._revision, self._patch = await self._service.after(self._revision)
 
 
 class MarketService:
@@ -166,6 +193,15 @@ class MarketService:
             or monotonic() - self._cache_written_at >= SNAPSHOT_INTERVAL
         ):
             await self.flush_cache()
+
+    @contextmanager
+    def subscribe(self) -> Generator[MarketStream, None, None]:
+        stream = MarketStream(self, self.revision)
+        self.alerts[stream] = stream._alerts
+        try:
+            yield stream
+        finally:
+            del self.alerts[stream]
 
     async def after(self, revision: int) -> tuple[int, MarketPatch]:
         async with self.updated:
