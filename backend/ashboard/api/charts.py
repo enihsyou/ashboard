@@ -1,5 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from time import monotonic
 from typing import Annotated
@@ -298,6 +299,10 @@ def _read_activity(day: date) -> list[EtfActivity]:
     return activity
 
 
+def _activity_late(rows: list[EtfActivity], count: int) -> bool:
+    return any(row.latest + 1 < count for row in rows)
+
+
 @router.get("/etf-activity")
 async def etf_activity(trade_date: date) -> list[EtfActivity]:
     now = datetime.now(SHANGHAI)
@@ -306,7 +311,7 @@ async def etf_activity(trade_date: date) -> list[EtfActivity]:
     count = MAINLAND.completed_count(trade_date, now)
 
     def lifetime(rows: list[EtfActivity]) -> float:
-        if any(row.latest + 1 < count for row in rows):
+        if _activity_late(rows, count):
             return ETF_RETRY.total_seconds()
         return REVIEW_TTL
 
@@ -319,38 +324,51 @@ async def etf_activity(trade_date: date) -> list[EtfActivity]:
         )
 
 
-@router.get("/etf-activity/events", response_class=EventSourceResponse)
-async def etf_events(trade_date: date) -> AsyncGenerator[ServerSentEvent]:
-    require_session(trade_date)
-    retry = False
-    while market.snapshot.trade_date == trade_date:
+@dataclass(slots=True)
+class _ActivityStream:
+    day: date
+    retry: bool = False
+    delay: float | None = None
+
+    async def poll(self) -> ServerSentEvent:
         try:
-            rows = await etf_activity(trade_date)
+            rows = await etf_activity(self.day)
         except HTTPException as error:
             if error.status_code != 503:
                 raise
             rows = None
+
         now = datetime.now(SHANGHAI)
-        count = MAINLAND.completed_count(trade_date, now)
-        late = rows is None or any(row.latest + 1 < count for row in rows)
-        final = count == MAINLAND_MINUTES and (retry or not late)
+        count = MAINLAND.completed_count(self.day, now)
+        late = rows is None or _activity_late(rows, count)
+        final = count == MAINLAND_MINUTES and (self.retry or not late)
+        self.retry = late and not self.retry
+        self.delay = None if final else self.next_delay(now)
         if rows is None:
-            yield ServerSentEvent(event="unavailable", data={"final": final})
-        else:
-            yield ServerSentEvent(event="final" if final else "message", data=rows)
-        if final:
-            return
-        retry = late and not retry
-        if retry:
-            await asyncio.sleep(ETF_RETRY.total_seconds())
-            continue
+            return ServerSentEvent(event="unavailable", data={"final": final})
+        return ServerSentEvent(event="final" if final else "message", data=rows)
+
+    def next_delay(self, now: datetime) -> float:
+        if self.retry:
+            return ETF_RETRY.total_seconds()
         # Wait through pre-open and lunch without querying the upstream.
         start = next(
             session.start for session in MAINLAND.continuous if session.end > now.time()
         )
         boundary = max(
             now.replace(second=0, microsecond=0),
-            datetime.combine(trade_date, start, SHANGHAI),
+            datetime.combine(self.day, start, SHANGHAI),
         )
         due = boundary + MINUTE + timedelta(seconds=ETF_PUBLISH_DELAY)
-        await asyncio.sleep((due - now).total_seconds())
+        return (due - now).total_seconds()
+
+
+@router.get("/etf-activity/events", response_class=EventSourceResponse)
+async def etf_events(trade_date: date) -> AsyncGenerator[ServerSentEvent]:
+    require_session(trade_date)
+    stream = _ActivityStream(trade_date)
+    while market.snapshot.trade_date == trade_date:
+        yield await stream.poll()
+        if stream.delay is None:
+            return
+        await asyncio.sleep(stream.delay)
