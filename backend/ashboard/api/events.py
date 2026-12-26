@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
+from contextlib import suppress
 from dataclasses import dataclass, field
 from datetime import datetime
 from time import time_ns
@@ -12,6 +13,7 @@ from ashboard.calendar import SHANGHAI, session_changes
 from ashboard.constants import CLOCK_INTERVAL
 from ashboard.incremental import patch_adapter
 from ashboard.models import MarketState, SessionChange
+from ashboard.service import MarketStream
 
 router = APIRouter(prefix="/api")
 
@@ -41,6 +43,19 @@ class _Clock:
         return ServerSentEvent(event="calendar", data=current)
 
 
+def _market_events(stream: MarketStream) -> Iterator[ServerSentEvent]:
+    change, alerts = stream.drain()
+    match change:
+        case MarketState():
+            yield ServerSentEvent(raw_data=change.model_dump_json(), event="snapshot")
+        case dict():
+            yield ServerSentEvent(
+                raw_data=patch_adapter.dump_json(change).decode(), event="update"
+            )
+    if alerts:
+        yield ServerSentEvent(data=alerts, event="alerts")
+
+
 async def market_subscription() -> AsyncIterator[None]:
     with market.scheduler.subscribe():
         yield
@@ -57,23 +72,10 @@ async def events() -> AsyncGenerator[ServerSentEvent, None]:
         while True:
             if tick := clock.tick():
                 yield tick
-            change, alerts = stream.drain()
-            match change:
-                case MarketState():
-                    yield ServerSentEvent(
-                        raw_data=change.model_dump_json(), event="snapshot"
-                    )
-                case dict():
-                    yield ServerSentEvent(
-                        raw_data=patch_adapter.dump_json(change).decode(),
-                        event="update",
-                    )
-            if alerts:
-                yield ServerSentEvent(data=alerts, event="alerts")
+            for event in _market_events(stream):
+                yield event
             if calendar := clock.calendar():
                 yield calendar
-            try:
+            with suppress(TimeoutError):
                 async with asyncio.timeout_at(clock.deadline):
                     await stream.wait()
-            except TimeoutError:
-                pass
