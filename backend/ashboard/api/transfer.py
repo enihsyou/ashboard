@@ -6,6 +6,8 @@ import hmac
 import logging
 import secrets
 from collections import deque
+from collections.abc import Generator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from time import monotonic
 from typing import Annotated, Literal
@@ -103,14 +105,12 @@ class ScreenTransfer(BaseModel):
     config: ConfigText
 
 
-@router.websocket("/ws")
-async def receive_config(socket: WebSocket) -> None:
-    await socket.accept()
+async def _read_registration(socket: WebSocket) -> Temporary | Trusted | None:
     try:
         frame = await asyncio.wait_for(socket.receive(), FIRST_FRAME_TIMEOUT)
         if frame["type"] == "websocket.disconnect":
-            return
-        request = first_frame.validate_json(frame.get("text") or "")
+            return None
+        return first_frame.validate_json(frame.get("text") or "")
     except (TimeoutError, ValidationError) as error:
         reason = (
             "配置接收首帧超时"
@@ -119,8 +119,13 @@ async def receive_config(socket: WebSocket) -> None:
         )
         log.warning("%s，连接已拒绝", reason)
         await socket.close(status.WS_1008_POLICY_VIOLATION, reason)
-        return
+        return None
 
+
+@contextmanager
+def _register_receiver(
+    request: Temporary | Trusted,
+) -> Generator[tuple[Receiver, dict[str, str]]]:
     screen = Receiver()
     if isinstance(request, Temporary):
         registry = receivers
@@ -139,39 +144,50 @@ async def receive_config(socket: WebSocket) -> None:
 
     registry[key] = screen
     try:
-        async with asyncio.TaskGroup() as tasks:
-            await socket.send_json({"event": event, "data": key})
-            # A quiet screen still needs to notice a disconnect immediately.
-            incoming = tasks.create_task(socket.receive())
-            while True:
-                outgoing = tasks.create_task(screen.events.get())
-                temporary = isinstance(request, Temporary)
-                done, _ = await asyncio.wait(
-                    (incoming, outgoing),
-                    timeout=screen.expires - monotonic() if temporary else None,
-                    return_when=asyncio.FIRST_COMPLETED,
-                )
-                if incoming in done:
-                    outgoing.cancel()
-                    if incoming.result()["type"] != "websocket.disconnect":
-                        await socket.close(
-                            status.WS_1008_POLICY_VIOLATION, "请勿重复注册"
-                        )
-                    break
-                if outgoing in done:
-                    await socket.send_json(outgoing.result())
-                else:
-                    outgoing.cancel()
-                    await socket.send_json({"event": "expired"})
-                if temporary:
-                    incoming.cancel()
-                    await socket.close()
-                    break
-    except* WebSocketDisconnect:
-        pass
+        yield screen, {"event": event, "data": key}
     finally:
         if registry.get(key) is screen:
             del registry[key]
+
+
+async def _relay(socket: WebSocket, screen: Receiver, *, temporary: bool) -> None:
+    async with asyncio.TaskGroup() as tasks:
+        # A quiet screen still needs to notice a disconnect immediately.
+        incoming = tasks.create_task(socket.receive())
+        while True:
+            outgoing = tasks.create_task(screen.events.get())
+            done, _ = await asyncio.wait(
+                (incoming, outgoing),
+                timeout=screen.expires - monotonic() if temporary else None,
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            if incoming in done:
+                outgoing.cancel()
+                if incoming.result()["type"] != "websocket.disconnect":
+                    await socket.close(status.WS_1008_POLICY_VIOLATION, "请勿重复注册")
+                break
+            if outgoing in done:
+                await socket.send_json(outgoing.result())
+            else:
+                outgoing.cancel()
+                await socket.send_json({"event": "expired"})
+            if temporary:
+                incoming.cancel()
+                await socket.close()
+                break
+
+
+@router.websocket("/ws")
+async def receive_config(socket: WebSocket) -> None:
+    await socket.accept()
+    if (request := await _read_registration(socket)) is None:
+        return
+    with _register_receiver(request) as (screen, greeting):
+        try:
+            await socket.send_json(greeting)
+            await _relay(socket, screen, temporary=isinstance(request, Temporary))
+        except* WebSocketDisconnect:
+            pass
 
 
 @router.get("/screens")
