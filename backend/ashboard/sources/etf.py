@@ -126,6 +126,7 @@ def summarize(
         if (
             not isfinite(bar.close)
             or bar.close <= 0
+            or bar.volume_lots is None
             or not isfinite(bar.volume_lots)
             or bar.volume_lots < 0
         ):

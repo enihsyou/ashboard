@@ -96,9 +96,21 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
     async def test_index_candles_use_index_bars(self):
         with patch.object(TdxClient, "from_hosts") as connect:
             get = connect.return_value.bars.get
-            get.return_value.bars = ()
-            with self.assertRaises(HTTPException):
-                await candles("sh000688", Response())
+            get.return_value.bars = (
+                SimpleNamespace(
+                    time=datetime(2026, 12, 11),
+                    open=10,
+                    high=12,
+                    low=9,
+                    close=11,
+                    amount=123456,
+                    volume_lots=123,
+                ),
+            )
+            rows = await candles("sh000688", Response())
+            assert isinstance(rows[0], StockCandle)
+            self.assertEqual(rows[0].volume_lots, 123)
+            self.assertEqual(rows[0].amount, 123456)
             get.assert_called_once_with(
                 "sh000688", period="day", count=143, kind="index"
             )

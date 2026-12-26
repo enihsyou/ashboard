@@ -120,7 +120,8 @@ class StockSeries:
                     high=bar.high,
                     low=bar.low,
                     close=bar.close,
-                    volume_lots=bar.volume_lots,
+                    # eltdx omits lots only for intraday index bars.
+                    volume_lots=cast(float, bar.volume_lots),
                     amount=bar.amount,
                 )
                 for bar in series.bars

@@ -17,7 +17,7 @@ RUN --mount=type=cache,target=/root/.cache/node/corepack \
 FROM python:3.12-slim-bookworm AS python-base
 
 FROM python-base AS backend-build
-COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 ENV UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never
 ARG UV_PROXY_INDEX
