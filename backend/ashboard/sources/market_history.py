@@ -56,13 +56,12 @@ class MarketHistory:
                 phase=trading_phase(now, self.last_minute),
             )
         if not bars:
-            update = Observation(
+            self.empty_status = "unavailable" if bars is None else "closed"
+            return Observation(
                 phase=trading_phase(now, self.last_minute),
                 breadth_state="failed" if bars is None else "ready",
+                turnover=Turnover(feed=Feed(state=self.empty_status)),
             )
-            self.empty_status = "unavailable" if bars is None else "closed"
-            update.turnover = Turnover(feed=Feed(state=self.empty_status))
-            return update
         today, previous = latest_session(bars)
         stamp = today[-1].time.astimezone(SHANGHAI)
         previous_date = (

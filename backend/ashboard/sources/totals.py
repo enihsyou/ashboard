@@ -173,6 +173,7 @@ def percent_distribution(
 ) -> BreadthDistribution:
     counts: Counter[int] = Counter()
     changes: list[float] = []
+    limit = DISTRIBUTION_EDGE + 1
     for quote in quotes:
         if quote.market_id not in MAINLAND_MARKETS:
             continue
@@ -193,54 +194,41 @@ def percent_distribution(
             )
             continue
         changes.append(pct)
-        limit = DISTRIBUTION_EDGE + 1
         bucket = ceil(pct) if pct > 0 else floor(pct)
         counts[max(-limit, min(limit, bucket))] += 1
 
-    edge = DISTRIBUTION_EDGE
-    bins = [
-        BreadthBin(
-            label=f">+{edge}%",
-            range=f"(+{edge}%, +∞)",
-            count=counts[edge + 1],
-            direction="up",
-        )
-    ]
-    for level in range(edge, 0, -1):
-        bins.append(
-            BreadthBin(
-                label=f"+{level}%",
-                range=f"({level - 1:+d}%, +{level}%]",
-                count=counts[level],
-                direction="up",
-            )
-        )
-    bins.append(
-        BreadthBin(label="0%", range="0%", count=counts[0], direction="neutral")
-    )
-    for level in range(-1, -edge - 1, -1):
-        bins.append(
-            BreadthBin(
-                label=f"{level}%",
-                range=f"[{level}%, {level + 1}%)",
-                count=counts[level],
-                direction="down",
-            )
-        )
-    bins.append(
-        BreadthBin(
-            label=f"<-{edge}%",
-            range=f"(-∞, -{edge}%)",
-            count=counts[-edge - 1],
-            direction="down",
-        )
-    )
     stats = (
         BreadthDistributionStats(mean_pct=fmean(changes), median_pct=median(changes))
         if changes
         else None
     )
-    return BreadthDistribution(feed=feed, bins=bins, stats=stats)
+    return BreadthDistribution(feed=feed, bins=_distribution_bins(counts), stats=stats)
+
+
+def _distribution_bins(counts: Counter[int]) -> list[BreadthBin]:
+    edge = DISTRIBUTION_EDGE
+    bins = []
+    limit = edge + 1
+    for level in range(limit, -limit - 1, -1):
+        if level > edge:
+            label, interval = f">+{edge}%", f"(+{edge}%, +∞)"
+        elif level > 0:
+            label, interval = f"+{level}%", f"({level - 1:+d}%, +{level}%]"
+        elif level == 0:
+            label = interval = "0%"
+        elif level >= -edge:
+            label, interval = f"{level}%", f"[{level}%, {level + 1}%)"
+        else:
+            label, interval = f"<-{edge}%", f"(-∞, -{edge}%)"
+        bins.append(
+            BreadthBin(
+                label=label,
+                range=interval,
+                count=counts[level],
+                direction="up" if level > 0 else "down" if level < 0 else "neutral",
+            )
+        )
+    return bins
 
 
 def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[KlineBar]]:

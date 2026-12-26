@@ -95,20 +95,16 @@ class EltdxSource:
         now = datetime.now(SHANGHAI)
         # The snapshot exposes a raw time without a documented encoding or date.
         with self.pools.tdx.borrow("index quotes") as client:
-            quotes = domestic_quotes(
-                client,
-                market_feed(now),
-            )
+            quotes = domestic_quotes(client, market_feed(now))
         if not quotes:
             source_log.warning(
                 "eltdx returned no index quotes for %s", DOMESTIC_INDEXES
             )
             return None
-        update = Observation(quotes=quotes)
-        update.failed = len(quotes) < len(DOMESTIC_INDEXES) or any(
+        failed = len(quotes) < len(DOMESTIC_INDEXES) or any(
             quote.price is None for quote in quotes
         )
-        return update
+        return Observation(quotes=quotes, failed=failed)
 
     def _index_funding(self) -> Observation:
         with self.pools.mac.borrow("index funding") as client:
@@ -153,9 +149,7 @@ class EltdxSource:
                 return quote
 
         quote = read_hang_seng_tech(fallback)
-        update = Observation(charts=[quote])
-        update.failed = quote.chart_state == "failed"
-        return update
+        return Observation(charts=[quote], failed=quote.chart_state == "failed")
 
     def _rankings(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()
@@ -230,6 +224,4 @@ class EltdxSource:
                 update={"feed": previous.feed.model_copy(update={"state": status})}
             )
         self.session.apac_quotes[symbol] = fresh
-        update = Observation(charts=[fresh])
-        update.failed = failed
-        return update
+        return Observation(charts=[fresh], failed=failed)
