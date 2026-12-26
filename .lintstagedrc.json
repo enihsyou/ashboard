@@ -1,4 +1,4 @@
 {
   "*.py": ["uv run --locked ruff check --fix", "uv run --locked ruff format"],
-  "web/**/*.{ts,tsx,js,mjs}": "pnpm --dir web exec eslint --fix --max-warnings 0"
+  "web/**/*.{ts,tsx,js,mjs}": "pnpm --dir web exec oxlint --fix --max-warnings 0"
 }
