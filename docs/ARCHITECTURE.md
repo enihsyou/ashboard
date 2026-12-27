@@ -206,6 +206,15 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 | 远程配置 | [api/transfer.py](../backend/ashboard/api/transfer.py) | [config-transfer.ts](../web/src/config-transfer.ts)、[config-socket.ts](../web/src/config-socket.ts)、[use-config-screen.ts](../web/src/use-config-screen.ts) |
 | 搜索、图表与样式 | — | [SecurityPicker.tsx](../web/src/SecurityPicker.tsx)、[charts/kernel.ts](../web/src/charts/kernel.ts)、[charts/SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx)、[styles/theme.css](../web/src/styles/theme.css)、[telemetry.ts](../web/src/telemetry.ts) |
 
+### 前端组件的写法
+
+先读组件的 `return`，应该能顺着屏幕找到各个区域，再从事件名找到对应的操作。[画中画布局](../web/src/PipEditor.tsx)的主体只排搜索框、分区和每行标的。要看拖动时如何滚屏，直接找 `moveTouch`。
+
+- **按意图换行。** 短标签放一行。属性多时，把值和更新回调、无障碍描述、指针或键盘事件分别放在一起。大段的工具栏先命名为 `controls`，让父节点和正文挨在一起。
+- **分支放在能看懂它的地方。** 简单显隐用 `&&`，数量要写成 `count > 0`，避免把零渲染到页面上。几个互斥页面用一个 `switch` 分派，见[配置管理](../web/src/ConfigDialog.tsx)的 `content()`。
+- **同一结构只写一次。** [批量报警](../web/src/AlertBatch.tsx)用 `ThresholdFields` 画四种阈值，[草稿](../web/src/batch-draft.ts)负责默认值和校验。只在当前视图使用、需要读取局部变量的片段可以写成渲染函数，例如[分价成交](../web/src/charts/PriceProfile.tsx)的 `renderPriceRow`。有独立状态或需要复用时再拆组件。
+- **让数据决定画面。** [突破编辑器](../web/src/BreakoutEditor.tsx)先算各周期的价位和选中状态，再分别生成参考线和按钮。调整按钮布局时，重合价位仍按最长周期显示。列表的 `key` 要对应希望保留的状态，切换标的时再按需要重置草稿或图表。
+
 ### 标准开发顺序
 
 - **新增或修改数据结构 / 接口**：先改 [models.py](../backend/ashboard/models.py) 与 `api/`，再运行 `pnpm --dir web contract` 同步生成 [contract.ts](../web/src/contract.ts)（禁止手编辑）；若有新接口或 SSE 事件，同步更新 [diagnostic-labels.js](../web/src/diagnostic-labels.js)；最后修改前端消费层并运行 `pnpm --dir web check`。
