@@ -49,9 +49,7 @@ export function setSpeechStatus(previous: AlertEntry[], at: number, id: number, 
   const entryId = `${at}-${id}`
   const index = previous.findIndex(row => row.id === entryId)
   if (index < 0) return previous
-  const next = previous.slice()
-  next[index] = { ...previous[index]!, status }
-  return saveHistory(next, at)
+  return saveHistory(previous.with(index, { ...previous[index]!, status }), at)
 }
 
 function saveHistory(next: AlertEntry[], at: number) {

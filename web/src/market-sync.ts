@@ -45,10 +45,11 @@ const symbols = [...marketMeta.indexes.map(index => index.symbol), ...indicators
 export function projectMarket(state: MarketState, lines: Record<string, Series> = {}, old?: MarketView, changed?: Set<string>): MarketView {
   const { charts } = state
   const current = (key: string) => lines[key]?.trade_date === charts[key]?.trade_date ? lines[key] : undefined
-  const quotes = old && changed && !marketMeta.indexes.some(index => changed.has(index.symbol)) ? old.quotes : { ...old?.quotes }
-  if (quotes !== old?.quotes) for (const index of marketMeta.indexes) {
+  let quotes = old?.quotes ?? {}
+  for (const index of marketMeta.indexes) {
     const key = index.symbol
     if (old && changed && !changed.has(key)) continue
+    if (quotes === old?.quotes) quotes = { ...quotes }
     const quote = state.quotes[key]
     const chart = charts[key]
     if (!quote && !chart) continue
@@ -93,24 +94,34 @@ export class MarketSyncEngine {
     this.stop()
     if (this.state?.trade_date !== state.trade_date) this.lines = {}
     this.state = state
-    this.display(this.view = projectMarket(state, this.lines))
+    this.publish(state)
     this.refresh(symbols)
   }
 
   update(patch: MarketPatch) {
     if (!this.state) return
     const before = this.state
-    this.state = applyMarketPatch(before, patch)
-    const keys = Object.keys(patch.charts ?? {})
-    const changed = new Set([...keys, ...Object.keys(patch.quotes ?? {})])
+    const state = applyMarketPatch(before, patch)
+    this.state = state
+    const charts = Object.entries(patch.charts ?? {})
+    const changed = new Set(Object.keys(patch.quotes ?? {}))
     if (patch.breadth) changed.add('breadth')
     if (patch.funding) changed.add('funding')
-    this.display(this.view = projectMarket(this.state, this.lines, this.view, changed))
-    this.refresh(keys.filter(key => {
-      const current = this.state!.charts[key]!
+    const refresh: string[] = []
+    for (const [key, current] of charts) {
+      changed.add(key)
       const prior = before.charts[key]
-      return current.rev !== prior?.rev || current.trade_date !== prior.trade_date || current.state !== prior.state
-    }))
+      if (current.rev !== prior?.rev || current.trade_date !== prior.trade_date || current.state !== prior.state) {
+        refresh.push(key)
+      }
+    }
+    this.publish(state, changed)
+    this.refresh(refresh)
+  }
+
+  private publish(state: MarketState, changed?: Set<string>) {
+    this.view = projectMarket(state, this.lines, changed ? this.view : undefined, changed)
+    this.display(this.view)
   }
 
   select(allowed?: Set<string>) {
@@ -140,23 +151,27 @@ export class MarketSyncEngine {
       group.push(key)
       days.set(meta.trade_date, group)
     }
-    for (const [day, group] of days) {
-      const controller = new AbortController()
-      for (const key of group) this.requests.set(key, controller)
-      void fetchSeries(day, group, { signal: controller.signal, previous: { ...this.lines } }).then(rows => {
-        if (!this.state) return
-        const changed = new Set<string>()
-        for (const [key, line] of Object.entries(rows)) {
-          if (this.requests.get(key) !== controller || this.state.charts[key]?.trade_date !== day) continue
-          this.lines[key] = line
-          changed.add(key)
-        }
-        if (changed.size) this.display(this.view = projectMarket(this.state, this.lines, this.view, changed))
-      }).catch(error => {
-        if (!controller.signal.aborted) console.warn('分时拉取失败', group, error)
-      }).finally(() => {
-        for (const key of group) if (this.requests.get(key) === controller) this.requests.delete(key)
-      })
+    for (const [day, group] of days) void this.loadSeries(day, group)
+  }
+
+  private async loadSeries(day: string, group: string[]) {
+    const controller = new AbortController()
+    const { signal } = controller
+    for (const key of group) this.requests.set(key, controller)
+    try {
+      const rows = await fetchSeries(day, group, { signal, previous: { ...this.lines } })
+      if (!this.state) return
+      const changed = new Set<string>()
+      for (const [key, line] of Object.entries(rows)) {
+        if (this.requests.get(key) !== controller || this.state.charts[key]?.trade_date !== day) continue
+        this.lines[key] = line
+        changed.add(key)
+      }
+      if (changed.size) this.publish(this.state, changed)
+    } catch (error) {
+      if (!signal.aborted) console.warn('分时拉取失败', group, error)
+    } finally {
+      for (const key of group) if (this.requests.get(key) === controller) this.requests.delete(key)
     }
   }
 }

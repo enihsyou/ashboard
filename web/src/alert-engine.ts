@@ -6,7 +6,7 @@ import type { Anomaly, Direction, LimitWave, PricePoint, Quote, SecurityRef } fr
 import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from './charts/geometry.ts'
 import { formatMarketTime } from './presentation.ts'
 import { anomalyNotice, shortSpeech, thresholdNotice, type Notice } from './alert-notice.ts'
-import { isSecurityTarget, marketTargets } from './target-catalog.ts'
+import { marketTargets } from './target-catalog.ts'
 import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
 import {
   anomalyLifetime, breakoutMinutes, dayMs, epsilon, flipConfirmation, hundredMillion, intradayInterval,
@@ -455,6 +455,24 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
   return { at, notice }
 }
 
+function observations(book: AlertBook, snapshot: MarketView, { quotes = [], history }: Inputs) {
+  const prices = new Map(quotes.map(quote => [quote.symbol, quote]))
+  return function observationFor(rule: Rule) {
+    const { symbol, kind } = rule.target
+    switch (kind) {
+      case 'stock':
+      case 'etf':
+        return priceObservation(rule, prices.get(symbol), book.catalog.securities.get(symbol), history?.get(symbol))
+      case 'index': {
+        const quote = snapshot.quotes[symbol]
+        return priceObservation(rule, quote, undefined, quote?.points)
+      }
+      case 'funding': return fundingObservation(snapshot.funding)
+      case 'breadth': return breadthObservation(snapshot.breadth)
+    }
+  }
+}
+
 export class AlertEngine {
   private date?: string
   private states = new Map<string, State>()
@@ -510,33 +528,23 @@ export class AlertEngine {
   }
 
   evaluate(book: AlertBook, snapshot: MarketView, inputs: Inputs): Detection {
-    const { now, quotes = [], history, hidden = [], daily, alerts = [], rules = book.active, marketAnomalies } = inputs
+    const { now, daily, rules = book.active } = inputs
     const result: Detection = { immediate: [], marketAnomalies: [], candidates: [], anomalies: [] }
-    const { trade_date: date } = snapshot
-    if (!date || snapshot.phase !== 'open' || date !== this.date) {
-      this.resetSession(snapshot, rules)
-    }
-    if (!date || snapshot.phase !== 'open') return result
+    const { trade_date: date, phase } = snapshot
+    if (!date || phase !== 'open' || date !== this.date) this.resetSession(snapshot, rules)
+    if (!date || phase !== 'open') return result
 
-    this.collectAnomalies(snapshot, date, now, book, hidden, marketAnomalies, result.immediate, result.marketAnomalies, alerts)
-    const prices = new Map(quotes.map(quote => [quote.symbol, quote]))
+    this.collectAnomalies(book, snapshot, date, inputs, result)
+    const observationFor = observations(book, snapshot, inputs)
     const next = new Map<string, State>()
     for (const rule of rules) {
       // Editing a threshold or re-enabling a rule starts a new baseline.
       const key = JSON.stringify(rule)
       const state: State = this.states.get(key) ?? { samples: [], last: {} }
       next.set(key, state)
-      const { target } = rule
-      const { symbol } = target
-      const observation = isSecurityTarget(target)
-        ? priceObservation(rule, prices.get(symbol), book.catalog.securities.get(symbol), history?.get(symbol))
-        : target.kind === 'index'
-        ? priceObservation(rule, snapshot.quotes[symbol], undefined, snapshot.quotes[symbol]?.points)
-        : target.kind === 'funding'
-        ? fundingObservation(snapshot.funding)
-        : breadthObservation(snapshot.breadth)
+      const observation = observationFor(rule)
       if (observation) {
-        observation.ranges = daily?.get(symbol)
+        observation.ranges = daily?.get(rule.target.symbol)
         const event = evaluateObservation(rule, state, observation, now, result.anomalies)
         if (event) result.immediate.push(event)
       }
@@ -563,14 +571,12 @@ export class AlertEngine {
     this.previous = undefined
   }
 
-  private collectAnomalies({ anomalies, stocks }: MarketView, date: string, now: number,
-    book: AlertBook, hidden: readonly string[], marketAnomalies: MarketAnomalyAlertConfig | undefined,
-    notices: TimedNotice[], marketNotices: MarketAnomalyNotice[], alerts: Anomaly[]) {
+  private collectAnomalies(book: AlertBook, { anomalies, stocks }: MarketView, date: string,
+    { now, hidden = [], alerts = [], marketAnomalies }: Inputs, result: Detection) {
     if ((!alerts.length && anomalies === this.previous) || anomalies.trade_date !== date ||
         (anomalies.feed.state !== 'live' && anomalies.feed.state !== 'partial')) return
-    const marketEnabled = Boolean(marketAnomalies?.enabled && marketAnomalies.types.length)
-    const marketTypes = marketEnabled ? new Set(marketAnomalies!.types) : undefined
-    if (!book.catalog.watched.size && !book.anomalies.size && !marketEnabled) {
+    const marketTypes = marketAnomalies?.enabled && marketAnomalies.types.length ? new Set(marketAnomalies.types) : undefined
+    if (!book.catalog.watched.size && !book.anomalies.size && !marketTypes) {
       this.previous = anomalies
       return
     }
@@ -583,30 +589,34 @@ export class AlertEngine {
       const rule = book.anomalies.get(item.symbol)
       const target = book.catalog.watched.get(item.symbol) ?? rule?.target
       const isStockTarget = target?.kind === 'stock'
-      if (!isStockTarget && !marketEnabled) continue
+      if (!isStockTarget && !marketTypes) continue
       this.seen.add(item.id)
       if (!this.previous || this.previous.items.some(old => old.id === item.id)) continue
-      const watchedEligible = isStockTarget && rule?.enabled !== false && followsAnomaly(item.label, hidden) &&
-        (!rule?.excludedTypes || (followsAnomaly(item.label, rule.excludedTypes) && availableTypes(hidden, rule.excludedTypes).count > 0))
-      const marketEligible = !watchedEligible && !!marketTypes?.has(item.label) && followsAnomaly(item.label, hidden)
-      if (!watchedEligible && !marketEligible) continue
+      if (!followsAnomaly(item.label, hidden)) continue
+      const excluded = rule?.excludedTypes
+      const immediate = isStockTarget && rule?.enabled !== false &&
+        (!excluded || (followsAnomaly(item.label, excluded) && availableTypes(hidden, excluded).count > 0))
+      if (!immediate && !marketTypes?.has(item.label)) continue
       const at = Date.parse(`${date}T${item.time}+08:00`)
       if (!Number.isFinite(at) || now - at > anomalyLifetime) continue
-      if (watchedEligible) {
-        notices.push({ at, notice: anomalyNotice({ ...item, name: target.name }, stocks[item.symbol]?.change_pct) })
-        continue
-      }
-      const clock = ((at + shanghaiOffset) % dayMs) / minute
-      const elapsed = Math.round(tradingMinute(clock) * minute)
-      const cooldownKey = `${item.symbol}\0${item.label}`
-      const last = this.marketCooldowns.get(cooldownKey)
-      if (last != null && (cooldownMs === null || elapsed - last < cooldownMs)) continue
-      this.marketCooldowns.set(cooldownKey, elapsed)
+      if (!immediate && !this.acceptMarketAnomaly(item, at, cooldownMs)) continue
+
       const notice = anomalyNotice(target ? { ...item, name: target.name } : item, stocks[item.symbol]?.change_pct)
-      marketNotices.push({
+      if (immediate) result.immediate.push({ at, notice })
+      else result.marketAnomalies.push({
         at, notice, label: item.label, symbol: item.symbol, priority: anomalyPriority(item.label),
       })
     }
     this.previous = anomalies
+  }
+
+  private acceptMarketAnomaly({ symbol, label }: Anomaly, at: number, cooldownMs: number | null) {
+    const clock = ((at + shanghaiOffset) % dayMs) / minute
+    const elapsed = Math.round(tradingMinute(clock) * minute)
+    const key = `${symbol}\0${label}`
+    const last = this.marketCooldowns.get(key)
+    if (last != null && (cooldownMs === null || elapsed - last < cooldownMs)) return false
+    this.marketCooldowns.set(key, elapsed)
+    return true
   }
 }

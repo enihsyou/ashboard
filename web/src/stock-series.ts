@@ -25,17 +25,16 @@ let streamVersion = 0
 let codes = ''
 
 function selectDay(day: string) {
-  if (day !== session) {
-    for (const entry of pool.values()) entry.stop()
-    pool.clear()
-    views.clear()
-    alerts = undefined
-    liveSeries.clear()
-    stream?.close()
-    stream = undefined
-    codes = ''
-    session = day
-  }
+  if (day === session) return
+  for (const entry of pool.values()) entry.stop()
+  pool.clear()
+  views.clear()
+  alerts = undefined
+  liveSeries.clear()
+  stream?.close()
+  stream = undefined
+  codes = ''
+  session = day
 }
 
 export function stockSeries(day: string, symbol: string) {
@@ -59,7 +58,7 @@ export function readCandles(symbol: string) {
 
 export function receiveStockQuotes(day: string, quotes: Record<string, StockQuote | null>) {
   selectDay(day)
-  for (const quote of Object.values(quotes)) if (quote) stockSeries(day, quote.symbol).receive(quote)
+  for (const quote of Object.values(quotes)) if (quote) currentStockSeries(quote.symbol).receive(quote)
 }
 
 export function finishStockSession(day: string) {
@@ -88,6 +87,11 @@ function scheduleSync() {
 function syncSubscriptions() {
   syncPending = false
   const { symbols, series } = subscriptionPlan(alerts?.plan.book ?? emptyBook, views)
+  syncLiveSeries(series)
+  syncQuoteStream(symbols.join(','))
+}
+
+function syncLiveSeries(series: Set<string>) {
   for (const [symbol, stop] of liveSeries) {
     if (series.has(symbol)) continue
     stop()
@@ -96,7 +100,9 @@ function syncSubscriptions() {
   for (const symbol of series) {
     if (!liveSeries.has(symbol)) liveSeries.set(symbol, currentStockSeries(symbol).subscribe('live', () => {}))
   }
-  const next = symbols.join(',')
+}
+
+function syncQuoteStream(next: string) {
   if (next === codes) return
   codes = next
   streamVersion++
@@ -107,16 +113,18 @@ function syncSubscriptions() {
   stream = source
   source.onmessage = event => {
     if (stream !== source) return
-    const quotes = JSON.parse(event.data) as StockQuote[]
-    const changed: string[] = []
-    for (const quote of quotes) {
-      const entry = stockSeries(session, quote.symbol)
-      if (entry.receive(quote, true)) changed.push(quote.symbol)
-    }
-    // Evaluate alerts once per batch, including ticks with an unchanged price.
-    const request = alerts
-    if (request && changed.some(symbol => request.symbols.has(symbol))) request.notify()
+    receiveTicks(JSON.parse(event.data))
   }
+}
+
+function receiveTicks(quotes: StockQuote[]) {
+  const changed: string[] = []
+  for (const quote of quotes) {
+    if (currentStockSeries(quote.symbol).receive(quote, true)) changed.push(quote.symbol)
+  }
+  // Evaluate alerts once per batch, including ticks with an unchanged price.
+  const request = alerts
+  if (request && changed.some(symbol => request.symbols.has(symbol))) request.notify()
 }
 
 export function subscribeAlertPlan(day: string, plan: SubscriptionPlan, notify: () => void) {
@@ -159,6 +167,16 @@ export function subscribeChart(day: string, source: 'rankings' | 'anomalies' | '
   return () => {
     stop()
     leave()
+  }
+}
+
+// TDX labels a minute by its end. Synthetic points never enter the cursor baseline.
+function tradingMinuteEnd(stamp: string, day: string) {
+  if (!stamp.startsWith(day)) return
+  const clock = stamp.slice(11, 16)
+  const minute = minuteOfDay(clock)
+  if (mainlandHours.some(([start, end]) => start <= minute && minute < end)) {
+    return { clock, time: beijingTime(minute + 1) }
   }
 }
 
@@ -272,25 +290,28 @@ class StockSeries {
       this.queued = undefined
       this.lastAttempt = now
       this.next = Infinity
-      this.pending = fetchLine(this.symbol, this.day, { previous: this.chart, review })
-        .then(chart => {
-          if (chart.kind !== 'price' && chart.kind !== 'etf') return
-          this.setChart(chart)
-        })
-        .catch(() => { /* Keep the last successful chart until the next refresh. */ })
-        .finally(() => {
-          this.pending = undefined
-          // Expiry only matters on re-entry. A loaded chart waits for the next quote minute.
-          if (!this.queued) {
-            this.next = performance.now() + interval
-            if (!this.chart) this.queued = 'retry'
-          }
-          this.publish(this.view.quote, this.chart ? 'ready' : 'failed')
-          this.schedule()
-        })
+      this.pending = this.loadChart(review)
     }
     await this.pending
     return this.officialPoints
+  }
+
+  private async loadChart(review: boolean) {
+    try {
+      const chart = await fetchLine(this.symbol, this.day, { previous: this.chart, review })
+      if (chart.kind === 'price' || chart.kind === 'etf') this.setChart(chart)
+    } catch {
+      // Keep the last successful chart until the next refresh.
+    } finally {
+      this.pending = undefined
+      // Expiry only matters on re-entry. A loaded chart waits for the next quote minute.
+      if (!this.queued) {
+        this.next = performance.now() + interval
+        if (!this.chart) this.queued = 'retry'
+      }
+      this.publish(this.view.quote, this.chart ? 'ready' : 'failed')
+      this.schedule()
+    }
   }
 
   private setChart(chart: PriceSeries | EtfSeries) {
@@ -311,7 +332,7 @@ class StockSeries {
     const state = this.chart ? 'ready' : this.view.state
     const stamp = quote.feed?.as_of
     if (stamp && clockSample() && Date.parse(stamp) > marketNow() + maxClockLead) return false
-    const updated = !live && (!this.metricsAt || (stamp && stamp >= this.metricsAt))
+    const updated = !live && (!this.metricsAt || (!!stamp && stamp >= this.metricsAt))
     if (updated) this.metricsAt = stamp
     // Display snapshots and personalized alert ticks have independent clocks.
     const previousTick = this.liveQuote?.feed?.as_of
@@ -319,40 +340,42 @@ class StockSeries {
       if (previousTick && (!stamp || stamp <= previousTick)) return false
       this.tick = { version: streamVersion, quote }
     }
-    const prior = this.view.quote?.feed?.as_of
+    const prior = previous?.feed?.as_of
     if (prior && (!stamp || stamp <= prior)) {
       if (updated && previous) this.publish({ ...previous, amount: quote.amount, turnover_pct: quote.turnover_pct }, state)
       return live
     }
     if (!updated && previous) quote = { ...quote, amount: previous.amount, turnover_pct: previous.turnover_pct }
-    const clock = stamp?.slice(11, 16)
-    const trading = clock && mainlandHours.some(([start, end]) => start <= minuteOfDay(clock) && minuteOfDay(clock) < end)
-    if (stamp?.startsWith(this.day) && clock && trading && quote.price != null) {
-      // TDX labels a minute by its end. Synthetic points never enter the cursor baseline.
-      const time = beijingTime(minuteOfDay(clock) + 1)
-      const official = this.points.at(-1)
-      const last = official?.time ?? ''
-      const current = this.tail.at(-1)
-      // Official bars may already include this minute. Use quote time, not the tail, to detect a rollover.
-      const rollover = prior ? prior.slice(0, 16) !== stamp.slice(0, 16) : this.chart && clock > last
+    const minute = stamp && tradingMinuteEnd(stamp, this.day)
+    if (minute && quote.price != null) {
+      const { clock, time } = minute
+      // Official bars can already include this minute. Compare the quote timestamps.
+      const rollover = prior
+        ? prior.slice(0, 16) !== stamp.slice(0, 16)
+        : this.chart && clock > (this.points.at(-1)?.time ?? '')
       if (rollover && this.active) this.refresh()
+      const current = this.tail.at(-1)
       if (!updated && current?.time === time && current.price === quote.price && quote.previous_close === this.view.previousClose) {
         this.view = { ...this.view, quote }
         return true
       }
-      if (time >= last) {
-        if (current?.time === time) this.tail.pop()
-        const bar = current?.time === time ? current : official?.time === time ? official : undefined
-        this.tail.push({
-          time, price: quote.price, leading_value: null, momentum: null, amount: null,
-          opening_price: bar?.opening_price,
-          high: Math.max(quote.price, bar?.high ?? bar?.price ?? quote.price),
-          low: Math.min(quote.price, bar?.low ?? bar?.price ?? quote.price),
-        })
-      }
+      this.updateMinute(time, quote.price)
     }
     this.publish(quote, state)
     return true
+  }
+
+  private updateMinute(time: string, price: number) {
+    const official = this.points.at(-1)
+    if (official && time < official.time) return
+    let bar = official?.time === time ? official : undefined
+    if (this.tail.at(-1)?.time === time) bar = this.tail.pop()
+    this.tail.push({
+      time, price, leading_value: null, momentum: null, amount: null,
+      opening_price: bar?.opening_price,
+      high: Math.max(price, bar?.high ?? bar?.price ?? price),
+      low: Math.min(price, bar?.low ?? bar?.price ?? price),
+    })
   }
 
   private publish(quote: StockQuote | undefined, state: StockView['state']) {
