@@ -102,6 +102,37 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
     }
   }, [candles.length, visible, stock])
 
+  function startPan(event: React.PointerEvent<HTMLDivElement>) {
+    if (!event.isPrimary || event.button !== 0) return
+    moved.current = false
+    const target = (event.target as HTMLElement).closest('button') ?? event.currentTarget
+    target.setPointerCapture(event.pointerId)
+    drag.current = { x: event.clientX, left: event.currentTarget.scrollLeft }
+  }
+
+  function pan(event: React.PointerEvent<HTMLDivElement>) {
+    if (!drag.current || !event.isPrimary || !(event.buttons & 1)) return
+    const box = event.currentTarget
+    const offset = event.clientX - drag.current.x
+    if (!moved.current && Math.abs(offset) < 4) return
+    moved.current = true
+    box.dataset.dragging = ''
+    box.scrollLeft = drag.current.left - offset
+  }
+
+  function endPan(event: React.PointerEvent<HTMLDivElement>) {
+    drag.current = null
+    delete event.currentTarget.dataset.dragging
+  }
+
+  function focusDay(event: React.KeyboardEvent<HTMLButtonElement>) {
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+    event.preventDefault()
+    const button = event.currentTarget
+    const next = event.key === 'ArrowLeft' ? button.previousElementSibling : button.nextElementSibling
+    if (next instanceof HTMLButtonElement) next.focus()
+  }
+
   if (!candles.length) return null
   const shown = candles.slice(view.start, view.end)
   const values = lines.flatMap(([, line]) => line.slice(view.start, view.end)).filter(v => v !== null)
@@ -109,6 +140,12 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
   const low = Math.min(...shown.map(c => c.low), ...values)
   const labelStep = Math.max(5, Math.ceil((shown.length - 1) / 25) * 5)
   const margin = Math.ceil(shown.length / 16)
+  function showDate(index: number) {
+    const last = candles.length - 1
+    if ((last - index) % labelStep) return false
+    return (index === 0 || index >= view.start + margin) && (index === last || index < view.end - margin)
+  }
+
   const y = linearScale(high, low, 0, 100)
   const tickPrice = linearScale(0, 4, high, low)
   const indicatorY = linearScale(high, low, 0, 1000)
@@ -145,26 +182,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
           </div>
         ))}
         <div ref={viewport} className="candle-days" role="group" aria-label={stock ? '个股日 K 线' : '上证指数日 K 线，选择复盘日期'}
-          onPointerDown={event => {
-            if (!event.isPrimary || event.button !== 0) return
-            moved.current = false
-            const target = (event.target as HTMLElement).closest('button') ?? event.currentTarget
-            target.setPointerCapture(event.pointerId)
-            drag.current = { x: event.clientX, left: event.currentTarget.scrollLeft }
-          }}
-          onPointerMove={event => {
-            if (!drag.current || !event.isPrimary || !(event.buttons & 1)) return
-            const box = event.currentTarget
-            const offset = event.clientX - drag.current.x
-            if (!moved.current && Math.abs(offset) < 4) return
-            moved.current = true
-            box.dataset.dragging = ''
-            box.scrollLeft = drag.current.left - offset
-          }}
-          onLostPointerCapture={event => {
-            drag.current = null
-            delete event.currentTarget.dataset.dragging
-          }}
+          onPointerDown={startPan} onPointerMove={pan} onLostPointerCapture={endPan}
           onPointerLeave={() => setPreview(undefined)} onBlur={() => setPreview(undefined)}>
           {candles.map(({ date, open, close, high, low, changeLabel }, i) => (
             <button key={date} type="button" className={tone(close - open)}
@@ -172,23 +190,14 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
               aria-label={`${date} 开 ${open} 高 ${high} 低 ${low} 收 ${close} ${changeLabel}`}
               onPointerEnter={event => { if (event.pointerType === 'mouse') setPreview(date) }}
               onFocus={() => setPreview(date)}
-              onKeyDown={event => {
-                if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-                event.preventDefault()
-                const button = event.currentTarget
-                const next = event.key === 'ArrowLeft' ? button.previousElementSibling : button.nextElementSibling
-                if (next instanceof HTMLButtonElement) next.focus()
-              }}
+              onKeyDown={focusDay}
               onClick={event => {
                 // Pointer capture sends the click back to the pressed candle after a pan.
                 if (event.detail === 0 || !moved.current) onSelect(date)
               }}>
               <span className="candle-wick" style={band(high, low)} />
               <span className="candle-body" style={band(Math.max(open, close), Math.min(open, close))} />
-              {(candles.length - 1 - i) % labelStep === 0 &&
-                (i === 0 || i >= view.start + margin) &&
-                (i === candles.length - 1 || i < view.end - margin) &&
-                <span className="candle-date">{date.slice(5)}</span>}
+              {showDate(i) && <span className="candle-date">{date.slice(5)}</span>}
             </button>
           ))}
           {lines.length > 0 && <svg className="candle-lines" aria-hidden="true"

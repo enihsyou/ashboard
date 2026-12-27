@@ -40,11 +40,28 @@ export function BreakoutExample() {
     })
   }
 
+  function editPoint(event: React.KeyboardEvent<HTMLDivElement>) {
+    const i = cursor || 1
+    if (event.key === 'ArrowLeft') setCursor(Math.max(1, i - 1))
+    else if (event.key === 'ArrowRight') setCursor(Math.min(last, i + 1))
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      setCursor(i)
+      const cents = line[i]! + (event.key === 'ArrowUp' ? 1 : -1)
+      setLine(line.with(i, Math.min(10, Math.max(-10, cents))))
+    } else return
+    event.preventDefault()
+  }
+
+  function reset(points: number[]) {
+    setLine(points)
+    setCursor(null)
+  }
+
   return <div className="help-breakout">
     <div className="trace-tools">
       <span>拖动画线 · 每格 0.01 元</span>
-      <button type="button" onClick={() => { setLine(example); setCursor(null) }}>恢复示例</button>
-      <button type="button" onClick={() => { setLine(example.map(() => 0)); setCursor(null) }}>清空</button>
+      <button type="button" onClick={() => reset(example)}>恢复示例</button>
+      <button type="button" onClick={() => reset(example.map(() => 0))}>清空</button>
     </div>
     <div className="help-trace" role="slider" tabIndex={0} aria-label="绘制个股分时线，左右选时间，上下改价格"
       aria-valuemin={9.9} aria-valuemax={10.1} aria-valuenow={prices[cursor ?? 1]}
@@ -57,18 +74,7 @@ export function BreakoutExample() {
       onPointerMove={event => { if (event.isPrimary) draw(event) }}
       onLostPointerCapture={() => { pen.current = null }}
       onPointerLeave={event => { if (event.pointerType === 'mouse') setCursor(null) }}
-      onKeyDown={event => {
-        const i = cursor || 1
-        if (event.key === 'ArrowLeft') setCursor(Math.max(1, i - 1))
-        else if (event.key === 'ArrowRight') setCursor(Math.min(last, i + 1))
-        else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-          setCursor(i)
-          const next = line.slice()
-          next[i] = Math.min(10, Math.max(-10, line[i]! + (event.key === 'ArrowUp' ? 1 : -1)))
-          setLine(next)
-        } else return
-        event.preventDefault()
-      }}>
+      onKeyDown={editPoint}>
       {[-10, -5, 0, 5, 10].map(cents => <span className="trace-price" key={cents} style={{ top: y(cents) }}>{price(cents)}</span>)}
       {[0, 8, 16, 24].map(i => <span className="trace-time" key={i} style={{ left: x(i) }}>{time(i).slice(0, 5)}</span>)}
       <svg viewBox="0 0 24 20" preserveAspectRatio="none" aria-hidden="true">

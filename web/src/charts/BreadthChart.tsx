@@ -15,7 +15,7 @@ interface DistributionProps {
 export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
   const { ref, width, height } = usePlotSize();
   const legendId = useId();
-  const orderedBins = [...bins].reverse();
+  const orderedBins = bins.toReversed();
   const left = 2;
   const right = width - left;
   const top = stats ? 33 : 17;

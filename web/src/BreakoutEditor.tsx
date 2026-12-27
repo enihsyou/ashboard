@@ -85,19 +85,26 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
   const values = minutes?.map(point => point.value)
   const today = values ? { high: Math.max(...values), low: Math.min(...values), date } : candles.at(-1)
   const ranges = dailyRanges(candles.slice(0, -1))
+  const choices = market ? [1] as const : periods
   const tracks = breakoutColumns.map(({ kind, label }) => {
     const saved = rules.find(rule => rule.target.symbol === symbol && rule.kind === kind)
     const selected: Period[] = saved?.enabled ? saved.periods ?? [1] : []
     const high = kind === 'newHigh'
     const record = high ? today?.high : today?.low
-    return { kind, label: isBreadth ? '上涨' + label : label, selected, high, record, color: high ? 'var(--up)' : 'var(--down)' }
+    const options = choices.map(period => ({
+      period, checked: selected.includes(period),
+      level: record == null ? undefined : breakoutLevel(high, period, record, ranges),
+    }))
+    return {
+      kind, label: isBreadth ? '上涨' + label : label, selected, high, record, options,
+      color: high ? 'var(--up)' : 'var(--down)',
+    }
   })
   const flipChecked = !!rules.find(rule => rule.target.symbol === symbol && rule.kind === 'flip')?.enabled
   const preview = cursorPrice ?? current
   const previewDown = activeTotal != null && preview != null ? Math.max(0, Math.round(activeTotal - preview)) : undefined
   const base = market ? undefined : previousClose ?? candles.at(-2)?.close
   const flipRef = market ? flipLevel : base
-  const breakoutLines = new Map<number, Omit<BreakoutLine, 'price'>>()
   const direction = tracks.find(track => preview != null && track.record != null &&
     (track.high ? preview > track.record : preview < track.record))
   const hit = preview != null && direction?.record != null &&
@@ -105,31 +112,20 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
   const flipHit = flipChecked && preview != null && current != null && flipRef != null
     ? flipPreview(symbol, current, preview, flipRef) : undefined
   const breakoutText = hit && direction ? (isBreadth ? '上涨' : '') + breakoutLabel(hit, direction.high) : undefined
-  const events = [breakoutText, flipHit?.label].filter(Boolean)
-  const event = events.length ? events.join(' · ') : '暂无提醒'
-  const color = hit && direction ? direction.color : flipHit ? flipHit.color : 'var(--muted)'
-  const choices = market ? [1] as const : periods
-  const controls = tracks.map(track => {
-    const { kind, label, high, record, selected } = track
-    return <div className="breakout-options" key={kind} style={{ color: track.color }}>
-      {!market && <strong>{label}</strong>}
-      {choices.map(period => {
-        const level = record == null ? undefined : breakoutLevel(high, period, record, ranges)
-        const checked = selected.includes(period)
-        // Longer periods replace coincident lines, just as they replace shorter alerts.
-        if (checked && level != null) breakoutLines.set(level, {
-          label: periodLabel(period) + (high ? '高' : '低'), color: track.color,
-          origin: values ? values.indexOf(level) : breakoutOrigin(candles, period, high, level),
-        })
-        return <button key={period} type="button" aria-pressed={checked}
-          aria-label={market ? label : periodLabel(period) + label}
-          onClick={() => onChange(togglePeriod(rules, target, kind, period))}>
-          <i className="alert-check" aria-hidden="true" />{market && <span>{label}</span>}{level == null ? '—' : format(level)}
-        </button>
-      })}
-    </div>
-  })
-  const lines: BreakoutLine[] = [...breakoutLines].map(([price, line]) => ({ ...line, price }))
+  const event = [breakoutText, flipHit?.label].filter(Boolean).join(' · ') || '暂无提醒'
+  const color = hit && direction ? direction.color : flipHit?.color ?? 'var(--muted)'
+  // A longer period replaces coincident lines, just as it replaces shorter alerts.
+  const breakoutLines = new Map<number, BreakoutLine>()
+  for (const { options, high, color } of tracks) {
+    for (const { period, level, checked } of options) {
+      if (!checked || level == null) continue
+      breakoutLines.set(level, {
+        price: level, color, label: periodLabel(period) + (high ? '高' : '低'),
+        origin: values ? values.indexOf(level) : breakoutOrigin(candles, period, high, level),
+      })
+    }
+  }
+  const lines = [...breakoutLines.values()]
   if (flipChecked && flipRef != null) {
     lines.push({
       price: flipRef,
@@ -138,6 +134,21 @@ export function BreakoutEditor({ target, flipLevel, unit = '元', date, price, p
       origin: market ? 0 : Math.max(0, candles.length - 2),
     })
   }
+
+  const controls = tracks.map(({ kind, label, color, options }) => (
+    <div className="breakout-options" key={kind} style={{ color }}>
+      {!market && <strong>{label}</strong>}
+      {options.map(({ period, checked, level }) => (
+        <button key={period} type="button" aria-pressed={checked}
+          aria-label={market ? label : periodLabel(period) + label}
+          onClick={() => onChange(togglePeriod(rules, target, kind, period))}>
+          <i className="alert-check" aria-hidden="true" />
+          {market && <span>{label}</span>}
+          {level == null ? '—' : format(level)}
+        </button>
+      ))}
+    </div>
+  ))
   const flipText = flipRuleLabel(target)
   const flipControl = <div className={`breakout-options${market ? '' : ' breakout-flip'}`} style={{ color: 'var(--accent)' }}>
     <button type="button" aria-pressed={flipChecked} aria-label={flipText}
@@ -223,6 +234,8 @@ function BreakoutChart({
     factor !== 1 ? -Infinity : minutes ? 0 : undefined)
   const y = (value: number) => scale.y(value / factor)
   const volume = Math.max(1, ...candles.map(row => row.volume_lots))
+  const bar = Math.max(1, Math.min(18, dx * 0.62))
+  const path = (points: IntradayPoint[]) => points.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')
   function move(event: PointerEvent<SVGSVGElement>) {
     const offset = event.clientY - event.currentTarget.getBoundingClientRect().top
     if (offset >= 0 && offset <= priceHeight) setCursorPrice(Number(scale.price(offset)) * factor)
@@ -241,10 +254,10 @@ function BreakoutChart({
           <line x1={left} x2={right} y1={cy} y2={cy} stroke="var(--rule)" strokeDasharray="3 4" />
         </g>
       })}
-      {counterpartMinutes && <polyline points={counterpartMinutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
+      {counterpartMinutes && <polyline points={path(counterpartMinutes)}
         stroke="var(--down)" strokeWidth="1.25" opacity=".72" fill="none" />}
       {minutes && <>
-        <polyline points={minutes.map(({ value }, i) => x(i) + ',' + y(value)).join(' ')}
+        <polyline points={path(minutes)}
           stroke={counterpartMinutes ? 'var(--up)' : 'var(--accent)'} strokeWidth={counterpartMinutes ? '1.6' : '1.5'} fill="none" />
         <text x={left} y="232">{barTime(0)}</text>
         <text x={position(morningMinutes)} y="232" textAnchor="middle">{barTime(morningMinutes)}</text>
@@ -253,7 +266,6 @@ function BreakoutChart({
       {candles.map(({ date, open, close, low, high, volume_lots }, i) => {
         const color = close >= open ? 'var(--up)' : 'var(--down)'
         const h = volume_lots / volume * 27
-        const bar = Math.max(1, Math.min(18, dx * 0.62))
         return <g key={date} transform={`translate(${x(i)},0)`}>
           <line y1={y(high)} y2={y(low)} stroke={color} />
           <rect x={-bar / 2} y={y(Math.max(open, close))} width={bar} height={Math.max(1, Math.abs(y(open) - y(close)))} fill={color} />

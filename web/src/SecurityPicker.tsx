@@ -43,6 +43,49 @@ export function SecurityPicker({ label, placeholder, children, search, onSelect,
     else focus(false)
   }
 
+  function navigateInput(event: React.KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    const { key } = event
+    if (key === 'Escape' && (query || (!inline && open))) {
+      event.preventDefault()
+      event.stopPropagation()
+      change('')
+      focus(false)
+    } else if (choices.length && (key === 'ArrowDown' || key === 'ArrowUp')) {
+      event.preventDefault()
+      focus(true)
+      if (inline) list.current?.querySelector('button')?.focus()
+      else if (key === 'ArrowDown') highlight(Math.min(active + 1, choices.length - 1))
+      else highlight(active < 0 ? choices.length - 1 : Math.max(0, active - 1))
+    } else if (open && !query && (key === 'Home' || key === 'End')) {
+      event.preventDefault()
+      highlight(key === 'Home' ? 0 : choices.length - 1)
+    } else if (key === 'Enter' && open) {
+      event.preventDefault()
+      choose(choices[active] ?? choices[0]!)
+    }
+  }
+
+  function navigateOptions(event: React.KeyboardEvent<HTMLDivElement>) {
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
+    event.preventDefault()
+    const row = (event.target as HTMLElement).closest('button')
+    const next = event.key === 'ArrowDown' ? row?.nextElementSibling : row?.previousElementSibling
+    if (next instanceof HTMLButtonElement) next.focus()
+    else if (event.key === 'ArrowUp') input.current?.focus()
+  }
+
+  function focusInput() {
+    focus(true)
+    if (value) highlight(choices.findIndex(item => item.symbol === value.symbol))
+  }
+
+  function blurInput() {
+    focus(false)
+    if (inline) highlight(-1)
+    else change('')
+  }
+
   const total = value && count?.(value.symbol)
   const selected = value && value.name + ' ' + value.symbol.slice(2) + (total ? ' (' + total + ')' : '')
   return <div className="security-picker" data-inline={inline} data-selected={!!value}>
@@ -50,45 +93,12 @@ export function SecurityPicker({ label, placeholder, children, search, onSelect,
     <input ref={input} type={inline ? 'search' : 'text'} role="combobox" autoComplete="off" value={query} aria-label={label}
       placeholder={selected ?? placeholder ?? '输入代码或名称'} aria-autocomplete="list" aria-expanded={open}
       aria-controls={open ? id : undefined} aria-activedescendant={open && choices[active] ? id + '-' + active : undefined}
-      onFocus={() => {
-        focus(true)
-        if (value) highlight(choices.findIndex(item => item.symbol === value.symbol))
-      }}
-      onClick={() => focus(true)}
-      onBlur={() => { focus(false); highlight(-1); if (!inline) change('') }}
+      onFocus={focusInput} onClick={() => focus(true)} onBlur={blurInput}
       onChange={event => { change(event.target.value); focus(true) }}
-      onKeyDown={event => {
-        if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
-        const { key } = event
-        if (key === 'Escape' && (query || (!inline && open))) {
-          event.preventDefault()
-          event.stopPropagation()
-          change('')
-          focus(false)
-        } else if (choices.length && (key === 'ArrowDown' || key === 'ArrowUp')) {
-          event.preventDefault()
-          focus(true)
-          if (inline) list.current?.querySelector('button')?.focus()
-          else highlight(key === 'ArrowDown' ? Math.min(active + 1, choices.length - 1)
-            : active < 0 ? choices.length - 1 : Math.max(0, active - 1))
-        } else if (open && !query && (key === 'Home' || key === 'End')) {
-          event.preventDefault()
-          highlight(key === 'Home' ? 0 : choices.length - 1)
-        } else if (key === 'Enter' && open) {
-          event.preventDefault()
-          choose(choices[active] ?? choices[0]!)
-        }
-      }} />
+      onKeyDown={navigateInput} />
     {open && <div className="security-options" id={id} role="listbox" aria-label={label} ref={list}
       onMouseDown={event => event.preventDefault()}
-      onKeyDown={event => {
-        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return
-        event.preventDefault()
-        const row = (event.target as HTMLElement).closest('button')
-        const next = event.key === 'ArrowDown' ? row?.nextElementSibling : row?.previousElementSibling
-        if (next instanceof HTMLButtonElement) next.focus()
-        else if (event.key === 'ArrowUp') input.current?.focus()
-      }}>
+      onKeyDown={navigateOptions}>
       {choices.map((item, index) => {
         const rules = count?.(item.symbol)
         return <button type="button" key={item.symbol} id={id + '-' + index} role="option" tabIndex={inline ? 0 : -1}

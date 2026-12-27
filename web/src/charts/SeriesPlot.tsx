@@ -167,6 +167,24 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
   const viewportReady = width > minViewportSize && height > minViewportSize;
   const visible = viewportReady && (points.length > 0 || axis.timed);
   const bars = { positions: axis.positions, origin: xPosition(0), pixels: pixelsPerMinute, width: barWidth };
+  const orderedLines = lines.toSorted((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind));
+
+  function renderLine({ item, path: project }: typeof lines[number]) {
+    const domain = item.overlayScale ? [low, high] : [priceLow, priceHigh];
+    const { path, marker, tail } = project(x, item.overlayScale ? overlayY : y, axis.positions,
+      [...projection, ...domain], item.dashed);
+    const stroke = item.width ? { strokeWidth: item.width } : undefined;
+    if (!marker) return null;
+    return (
+      <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
+        <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
+          style={stroke} d={path} />
+        {tail && <path className="charts-series" style={stroke} d={tail} />}
+        <circle className="charts-marker" {...marker} r={style.markerRadius} />
+      </g>
+    );
+  }
+
   const content = visible && (
     <>
       {bands?.map(({ start, end, count }) => {
@@ -203,21 +221,7 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
         <polyline key={value} className="charts-reference charts-baseline"
           points={`${start},${level} ${inner},${level} ${inner},${labelY} ${end},${labelY}`} />
       ))}
-      {[...lines].sort((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind)).map(({ item, path: project }) => {
-        const domain = item.overlayScale ? [low, high] : [priceLow, priceHigh];
-        const { path, marker, tail } = project(x, item.overlayScale ? overlayY : y, axis.positions,
-          [...projection, ...domain], item.dashed);
-        const stroke = item.width ? { strokeWidth: item.width } : undefined;
-        if (!marker) return null;
-        return (
-          <g key={item.label} className={`charts-${item.color}${item.behind ? " charts-series-behind" : ""}`}>
-            <path className={item.dashed ? "charts-series charts-dashed" : "charts-series"}
-              style={stroke} d={path} />
-            {tail && <path className="charts-series" style={stroke} d={tail} />}
-            <circle className="charts-marker" {...marker} r={style.markerRadius} />
-          </g>
-        );
-      })}
+      {orderedLines.map(renderLine)}
       {bottomBars && volumeScale > 0 && <>
         {formatChange && stripHeight > 0 && <text className="charts-tick" x={left - sideLabelGap} y={bottom + stripHeight / 2}
           textAnchor="end" dominantBaseline="central">{bottomBars.label}</text>}
@@ -262,6 +266,16 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   });
   const activeIndex = inspection ? Math.min(lastIndex, inspection.index) : -1;
   const activePoint = points[activeIndex];
+
+  function tipRows(point: T): TipRow[] {
+    const rows = tipSeries.map(item => {
+      const value = item.value(point);
+      const color = tipSeries.length > 1 ? item.color : undefined;
+      return { name: item.label, color, value: value === null ? "—" : format(value) };
+    });
+    return [...rows, ...(detail?.(point) ?? [])];
+  }
+
   return (
     <div
       ref={ref}
@@ -288,13 +302,7 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
           content={tipContent?.(activePoint)}
           pinned={handlers["data-pinned"]}
           heading={activePoint.time}
-          rows={[
-            ...tipSeries.map((item) => {
-              const value = item.value(activePoint);
-              return { name: item.label, color: tipSeries.length > 1 ? item.color : undefined, value: value === null ? "—" : format(value) };
-            }),
-            ...(detail?.(activePoint) ?? []),
-          ]}
+          rows={tipRows(activePoint)}
         />
       )}
     </div>

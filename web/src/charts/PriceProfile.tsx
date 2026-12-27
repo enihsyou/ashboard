@@ -1,5 +1,4 @@
-import { useLayoutEffect, useMemo, useState } from 'react'
-import type { MouseEvent } from 'react'
+import { useLayoutEffect, useMemo, useState, type MouseEvent } from 'react'
 import type { PriceDay } from '../contract'
 import { useJson } from '../use-json'
 import { formatInteger, formatPrice } from '../presentation'
@@ -26,13 +25,15 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   const days = useMemo(() => data?.slice(-period) ?? [], [data, period])
   const history = useMemo(() => priceHistory(days), [days])
   const gaps = days.filter(day => day.state !== 'ready')
+  function choosePeriod(days: number) {
+    setPeriod(days)
+    if (days > requested || !data) request(days)
+  }
+
   return <div className="price-profile">
     <div className="profile-line">
       <div className="profile-controls">
-        {[5, 10, 20, 30].map(n => <button key={n} aria-pressed={n === period} onClick={() => {
-          setPeriod(n)
-          if (n > requested || !data) request(n)
-        }}>{n} 日</button>)}
+        {[5, 10, 20, 30].map(n => <button key={n} aria-pressed={n === period} onClick={() => choosePeriod(n)}>{n} 日</button>)}
       </div>
       {days.length > 0 && <span>{days[0]!.date} 至 {days.at(-1)!.date} · {days.length} 个交易日</span>}
       {history && <strong>{gaps.length ? '已核对 ' : '共 '}{lots(history.total)}</strong>}
@@ -175,61 +176,73 @@ function Heatmap({ history, bands, pick, zoomed, choose }: MapProps) {
     return { index: i, day: x >= left && x < right ? Math.floor((x - left) / column) : undefined, x, y }
   }
 
+  function navigateMap(event: React.KeyboardEvent<HTMLDivElement>) {
+    const { key } = event
+    if (key === 'ArrowUp') choose(Math.max(0, index - 1), day)
+    else if (key === 'ArrowDown') choose(Math.min(count - 1, index + 1), day)
+    else if (key === 'Enter') choose(index)
+    else {
+      const next = inspectionIndex(key, days.length, day)
+      if (next === undefined) return
+      choose(index, next)
+    }
+    event.preventDefault()
+    setHover(undefined)
+  }
+
+  function selectCell(event: MouseEvent) {
+    const pos = hit(event)
+    if (pos) choose(pos.index, pos.day)
+    setHover(undefined)
+  }
+
+  const plotHeight = (end - first) * rowHeight
+  const selectedDay = days[day]!
+  const volume = dayStatus[selectedDay.state] || lots(selected.volumes[day]!)
+  const selection = `${range(selected.low, step)} 元，${selectedDay.date}，${volume}`
+
+  function renderPriceRow(offset: number) {
+    const i = first + offset
+    const row = bands.at(i)
+    const earlierWidth = barWidth * (row.total - row.recent) / peak.total
+    const recentWidth = barWidth * row.recent / peak.total
+    const label = i === index || (i % labelEvery === 0 && Math.abs(i - index) >= labelEvery)
+    const y = offset * rowHeight
+    const center = Math.max(7, Math.min((offset + .5) * rowHeight, plotHeight - 7)) - y
+    const total = wan ? (row.total / 10000).toFixed(1) : formatInteger(row.total)
+    return <g key={i} transform={`translate(0 ${y})`}>
+      {i === index && <rect width={width} height={rowHeight} fill="var(--accent)" opacity=".13" />}
+      {label && <text x={left - 6} y={center} className={i === index ? 'chosen' : ''}>{price(row.low)}</text>}
+      {i === closeIndex && <rect x={left - 4} width="3" height={rowHeight} rx="1" fill={recent} />}
+      {i === peakIndex && <rect x={right + 3} width="3" height={rowHeight} rx="1" fill={earlier} />}
+      {row.volumes.map((v, j) => v > 0 && <rect key={j} x={left + j * column + .5} y={.5}
+        width={column - 1} height={rowHeight - 1} rx={1.5} fill={earlier} opacity={.1 + .9 * Math.sqrt(v / bands.max)} />)}
+      <rect x={start} y={2} width={earlierWidth} height={rowHeight - 4} fill={earlier} rx={1} />
+      <rect x={start + earlierWidth} y={2} width={recentWidth} height={rowHeight - 4} fill={recent} rx={1} />
+      {row.total > 0 && label && <text x={width - 2} y={center} className={row === peak || i === index ? 'chosen' : ''}>
+        {total === '0.0' ? '<0.1' : total}
+      </text>}
+    </g>
+  }
+
   return <>
     <div ref={ref} className="profile-map" role="group" tabIndex={0}
       style={{ maxHeight: count * detailHeight, minHeight: Math.min(230, count * detailHeight) }}
-      aria-label={`分价成交，方向键选择价档与日期，回车定位最大日。已选 ${range(selected.low, step)} 元，${days[day]!.date}，${dayStatus[days[day]!.state] || lots(selected.volumes[day]!)}`}
+      aria-label={`分价成交，方向键选择价档与日期，回车定位最大日。已选 ${selection}`}
       onScroll={event => { setTop(event.currentTarget.scrollTop); setHover(undefined) }}
-      onKeyDown={event => {
-        const { key } = event
-        if (key === 'ArrowUp') choose(Math.max(0, index - 1), day)
-        else if (key === 'ArrowDown') choose(Math.min(count - 1, index + 1), day)
-        else if (key === 'Enter') choose(index)
-        else {
-          const next = inspectionIndex(key, days.length, day)
-          if (next === undefined) return
-          choose(index, next)
-        }
-        event.preventDefault()
-        setHover(undefined)
-      }}>
+      onKeyDown={navigateMap}>
       {width > 0 && <div style={{ height: rowHeight * count }}>
-        <svg width={width} height={(end - first) * rowHeight} style={{ top: first * rowHeight }}
+        <svg width={width} height={plotHeight} style={{ top: first * rowHeight }}
           onPointerMove={event => setHover(hit(event))}
           onPointerCancel={() => setHover(undefined)}
           onPointerLeave={() => setHover(undefined)}
-          onClick={event => {
-            const pos = hit(event)
-            if (pos) choose(pos.index, pos.day)
-            setHover(undefined)
-          }}>
+          onClick={selectCell}>
           <rect x={left} width={right - left} height="100%" fill="var(--surface-alt)" />
           {days.map((d, i) => <g key={d.date}>
             {i > 0 && (days.length - i) % 5 === 0 && <rect x={left + i * column - .5} width={1} height="100%" fill="var(--rule)" />}
             {d.state !== 'ready' && <rect x={left + i * column} width={column} height="100%" fill="var(--warn)" opacity=".16" />}
           </g>)}
-          {Array.from({ length: end - first }, (_, offset) => {
-            const i = first + offset
-            const r = bands.at(i)
-            const old = barWidth * (r.total - r.recent) / peak.total
-            const fresh = barWidth * r.recent / peak.total
-            const label = i === index || (i % labelEvery === 0 && Math.abs(i - index) >= labelEvery)
-            const center = Math.max(7, Math.min((offset + .5) * rowHeight, (end - first) * rowHeight - 7)) - offset * rowHeight
-            const total = wan ? (r.total / 10000).toFixed(1) : formatInteger(r.total)
-            return <g key={i} transform={`translate(0 ${offset * rowHeight})`}>
-              {i === index && <rect width={width} height={rowHeight} fill="var(--accent)" opacity=".13" />}
-              {label && <text x={left - 6} y={center} className={i === index ? 'chosen' : ''}>{price(r.low)}</text>}
-              {i === closeIndex && <rect x={left - 4} width="3" height={rowHeight} rx="1" fill={recent} />}
-              {i === peakIndex && <rect x={right + 3} width="3" height={rowHeight} rx="1" fill={earlier} />}
-              {r.volumes.map((v, j) => v > 0 && <rect key={j} x={left + j * column + .5} y={.5}
-                width={column - 1} height={rowHeight - 1} rx={1.5} fill={earlier} opacity={.1 + .9 * Math.sqrt(v / bands.max)} />)}
-              <rect x={start} y={2} width={old} height={rowHeight - 4} fill={earlier} rx={1} />
-              <rect x={start + old} y={2} width={fresh} height={rowHeight - 4} fill={recent} rx={1} />
-              {r.total > 0 && label && <text x={width - 2} y={center} className={r === peak || i === index ? 'chosen' : ''}>
-                {total === '0.0' ? '<0.1' : total}
-              </text>}
-            </g>
-          })}
+          {Array.from({ length: end - first }, (_, offset) => renderPriceRow(offset))}
           {hover && <rect width={width} y={(hover.index - first) * rowHeight} height={rowHeight} fill="var(--ink)" opacity=".07" />}
           {hover?.day !== undefined && <rect x={left + hover.day * column} width={column} height="100%" fill="var(--ink)" opacity=".06" />}
           <rect x={left + day * column + .8} y={(index - first) * rowHeight + .8} rx="2" width={column - 1.6}
@@ -266,19 +279,21 @@ function Intraday({ day, row, step, volume }: { day: PriceDay; row: PriceRow; st
     const i = Math.floor((event.clientX - box.left) / box.width * slots.length)
     return Math.min(slots.length - 1, Math.max(0, i))
   }
+  function navigateSlots(event: React.KeyboardEvent<HTMLDivElement>) {
+    const next = inspectionIndex(event.key, slots.length, active)
+    if (next === undefined) return
+    event.preventDefault()
+    preview(undefined)
+    select(next)
+  }
+
   return <>
     <div className="profile-time" tabIndex={volume ? 0 : -1} role="group" aria-label="分时成交，左右键查看各时段"
       onPointerMove={event => preview(slotAt(event))}
       onPointerCancel={() => preview(undefined)}
       onPointerLeave={() => preview(undefined)}
       onClick={event => select(slotAt(event))}
-      onKeyDown={event => {
-        const next = inspectionIndex(event.key, slots.length, active)
-        if (next === undefined) return
-        event.preventDefault()
-        preview(undefined)
-        select(next)
-      }}>
+      onKeyDown={navigateSlots}>
       {slots.map((v, i) => <div key={i} className={i === active && volume ? 'active' : ''}>
         <i style={{ height: max ? v / max * 100 + '%' : 0 }} />
       </div>)}

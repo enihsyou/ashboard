@@ -71,6 +71,61 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
     if (day) void loadQuotes(day, stocks.map(stock => stock.symbol)).catch(() => {})
   }, [day, stocks])
 
+  function add(stock: SecurityRef) {
+    save({ ...settings, extras: [...extras, stock], slots: { ...slots, [stock.symbol]: 0 } })
+  }
+
+  function remove(symbol: string) {
+    const next = { ...slots }
+    delete next[symbol]
+    save({
+      ...settings, slots: next,
+      extras: extras.filter(item => item.symbol !== symbol),
+      order: settings.order?.filter(code => code !== symbol),
+    })
+  }
+
+  function startTouch(event: React.PointerEvent<HTMLSpanElement>) {
+    if (event.pointerType === 'mouse' || !event.isPrimary) return
+    event.preventDefault()
+    const grip = event.currentTarget
+    grip.setPointerCapture(event.pointerId)
+    const source = grip.parentElement!
+    const bounds = source.getBoundingClientRect()
+    const row = source.cloneNode(true) as HTMLElement
+    // Cloning a canvas copies its dimensions but leaves its bitmap blank.
+    row.querySelector('canvas')!.getContext('2d')!.drawImage(source.querySelector('canvas')!, 0, 0)
+    row.inert = true
+    row.classList.add('pip-ghost')
+    row.style.width = bounds.width + 'px'
+    row.style.left = bounds.left + 'px'
+    row.style.top = bounds.top + 'px'
+    source.closest('.pip-board')!.append(row)
+    ghost.current = { row, x: event.clientX, y: event.clientY }
+    source.classList.add('pip-dragging')
+  }
+
+  function moveTouch(event: React.PointerEvent<HTMLSpanElement>) {
+    if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
+    const preview = ghost.current
+    if (!preview || !event.isPrimary) return
+    preview.row.style.transform = `translate(${event.clientX - preview.x}px, ${event.clientY - preview.y}px)`
+    const dialog = event.currentTarget.closest('dialog')!
+    const bounds = dialog.getBoundingClientRect()
+    if (event.clientY < bounds.top + 80) dialog.scrollTop -= 12
+    else if (event.clientY > bounds.bottom - 40) dialog.scrollTop += 12
+    const hit = touchTarget(event)
+    setOver(hit?.symbol ?? hit?.zone)
+  }
+
+  function dropTouch(event: React.PointerEvent<HTMLSpanElement>, symbol: string) {
+    if (!event.isPrimary || !ghost.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    endTouch(event)
+    const hit = touchTarget(event)
+    const to = hit?.zone
+    if (to) save(movePip(stocks, settings, symbol, to === 'hide' || to === 'pin' ? to : Number(to), hit?.symbol))
+  }
+
   function endTouch(event: React.PointerEvent) {
     if (!event.isPrimary) return
     ghost.current?.row.remove()
@@ -107,80 +162,50 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
       },
     }
   }
+
+  const watched = new Set(watchlist.map(stock => stock.symbol))
+  const pinFull = zones.get('pin')!.length >= settings.limit
+
+  function renderStock(stock: SecurityRef, zone: PipZone) {
+    const { name, symbol } = stock
+    const pin = zone === 'pin' ? '取消置顶' : '置顶'
+    const hide = zone === 'hide' ? '恢复显示' : '隐藏'
+    function toggle(target: 'pin' | 'hide') {
+      if (zone === 'hide' && target === 'hide') return save(restorePip(stocks, settings, symbol))
+      save({ ...settings, slots: { ...slots, [symbol]: zone === target ? 0 : target } })
+    }
+    return <div key={symbol} className="pip-row" draggable {...drop(zone, symbol)}
+      onDragStart={event => { event.dataTransfer.setData('text/plain', symbol); setDrag(symbol) }}
+      onDragEnd={() => { setDrag(''); setOver(undefined) }}>
+      <span className="pip-grip" onPointerDown={startTouch} onPointerMove={moveTouch}
+        onPointerUp={event => dropTouch(event, symbol)} onPointerCancel={endTouch} onLostPointerCapture={endTouch}>
+        <PipIcon name="grip" />
+      </span>
+      <PipRow {...{ stock, day, scheme }} />
+      <small>{symbol.slice(2)}</small>
+      <button title={pin} aria-label={pin + name} aria-pressed={zone === 'pin'}
+        disabled={zone !== 'pin' && pinFull}
+        onClick={() => toggle('pin')}><PipIcon name="pin" /></button>
+      <button title={hide} aria-label={hide + name} onClick={() => toggle('hide')}>
+        <PipIcon name={zone === 'hide' ? 'show' : 'hide'} />
+      </button>
+      {!watched.has(symbol) ? <button className="alert-remove"
+        title="移除" aria-label={'移除' + name} onClick={() => remove(symbol)}>
+        <PipIcon name="remove" />
+      </button> : <span className="pip-spacer" />}
+    </div>
+  }
+
   return <SettingsDialog title="画中画布局" onClose={onClose} controls={<span>每屏 {settings.limit} 只</span>}>
     <div className="pip-search">
-      <SecurityPicker label="添加股票或 ETF" search={search} inline onSelect={stock =>
-        save({ ...settings, extras: [...extras, stock], slots: { ...slots, [stock.symbol]: 0 } })} />
+      <SecurityPicker label="添加股票或 ETF" search={search} inline onSelect={add} />
     </div>
     <div className="pip-board">
       {[...zones].map(([zone, items]) => {
         const [icon, label] = heading(zone, items.length)
         return <section key={zone} data-empty={!items.length} {...drop(zone)}>
           <strong><PipIcon name={icon} />{label}</strong>
-          {items.map(stock => {
-            const { name, symbol } = stock
-            const pin = zone === 'pin' ? '取消置顶' : '置顶'
-            const hide = zone === 'hide' ? '恢复显示' : '隐藏'
-            function toggle(target: 'pin' | 'hide') {
-              if (zone === 'hide' && target === 'hide') return save(restorePip(stocks, settings, symbol))
-              save({ ...settings, slots: { ...slots, [symbol]: zone === target ? 0 : target } })
-            }
-            return <div key={symbol} className="pip-row" draggable {...drop(zone, symbol)}
-              onDragStart={event => { event.dataTransfer.setData('text/plain', symbol); setDrag(symbol) }}
-              onDragEnd={() => { setDrag(''); setOver(undefined) }}>
-              <span className="pip-grip" onPointerDown={event => {
-                if (event.pointerType === 'mouse' || !event.isPrimary) return
-                event.preventDefault()
-                const grip = event.currentTarget
-                grip.setPointerCapture(event.pointerId)
-                const source = grip.parentElement!
-                const bounds = source.getBoundingClientRect()
-                const row = source.cloneNode(true) as HTMLElement
-                // Cloning a canvas copies its dimensions but leaves its bitmap blank.
-                row.querySelector('canvas')!.getContext('2d')!.drawImage(source.querySelector('canvas')!, 0, 0)
-                row.inert = true
-                row.classList.add('pip-ghost')
-                row.style.width = bounds.width + 'px'
-                row.style.left = bounds.left + 'px'
-                row.style.top = bounds.top + 'px'
-                source.closest('.pip-board')!.append(row)
-                ghost.current = { row, x: event.clientX, y: event.clientY }
-                source.classList.add('pip-dragging')
-              }} onPointerMove={event => {
-                if (!event.currentTarget.hasPointerCapture(event.pointerId)) return
-                const preview = ghost.current
-                if (!preview || !event.isPrimary) return
-                preview.row.style.transform = `translate(${event.clientX - preview.x}px, ${event.clientY - preview.y}px)`
-                const dialog = event.currentTarget.closest('dialog')!
-                const bounds = dialog.getBoundingClientRect()
-                if (event.clientY < bounds.top + 80) dialog.scrollTop -= 12
-                else if (event.clientY > bounds.bottom - 40) dialog.scrollTop += 12
-                const hit = touchTarget(event)
-                setOver(hit?.symbol ?? hit?.zone)
-              }} onPointerCancel={endTouch} onLostPointerCapture={endTouch} onPointerUp={event => {
-                if (!event.isPrimary || !ghost.current || !event.currentTarget.hasPointerCapture(event.pointerId)) return
-                endTouch(event)
-                const hit = touchTarget(event)
-                const to = hit?.zone
-                if (to) save(movePip(stocks, settings, symbol, to === 'hide' || to === 'pin' ? to : Number(to), hit?.symbol))
-              }}><PipIcon name="grip" /></span>
-              <PipRow {...{ stock, day, scheme }} />
-              <small>{symbol.slice(2)}</small>
-              <button title={pin} aria-label={pin + name} aria-pressed={zone === 'pin'}
-                disabled={zone !== 'pin' && zones.get('pin')!.length >= settings.limit}
-                onClick={() => toggle('pin')}><PipIcon name="pin" /></button>
-              <button title={hide} aria-label={hide + name} onClick={() => toggle('hide')}>
-                <PipIcon name={zone === 'hide' ? 'show' : 'hide'} />
-              </button>
-              {!watchlist.some(item => item.symbol === symbol) ? <button className="alert-remove"
-                title="移除" aria-label={'移除' + name} onClick={() => {
-                  const next = { ...slots }
-                  delete next[symbol]
-                  save({ ...settings, slots: next, extras: extras.filter(item => item.symbol !== symbol),
-                    order: settings.order?.filter(code => code !== symbol) })
-                }}><PipIcon name="remove" /></button> : <span className="pip-spacer" />}
-            </div>
-          })}
+          {items.map(stock => renderStock(stock, zone))}
         </section>
       })}
     </div>
