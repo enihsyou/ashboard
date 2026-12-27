@@ -1,7 +1,6 @@
 import { validWindow } from './alert-book.ts'
 import { windowMinutes } from './alert-constants.ts'
 import { breakoutColumns, type BatchMode, type BatchRecipe, type SpeedThreshold } from './alert-batch.ts'
-import { periods, type Period } from './breakout.ts'
 
 export const thresholds = [
   { kind: 'gain', label: '日涨', caption: '日涨', name: '日涨幅' },
@@ -38,10 +37,6 @@ export function draftFromRecipe(recipe: BatchRecipe, defaultAnomaly = false) {
 
 export type Draft = ReturnType<typeof draftFromRecipe>
 export type Action = BatchMode | 'template'
-
-export function toggleDay(list: Period[], day: Period) {
-  return periods.filter(item => list.includes(item) !== (item === day))
-}
 
 export function buildRecipe(draft: Draft, action: Action, supportsDaily: boolean, supportsAnomaly: boolean):
   { recipe?: BatchRecipe; error?: string } {

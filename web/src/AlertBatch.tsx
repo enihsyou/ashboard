@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react'
 import {
   applyBatchRecipe, breakoutColumns, batchScopes, clearTargetsRules, formatRecipeSummary, hasBatchRecipe,
-  removeRuleChip, setTargetsEnabled, toggleRuleChip,
+  removeRuleChip, setTargetsEnabled, toggleDay, toggleRuleChip,
   type BatchMode, type BatchRecipe, type BatchScopeKey, type BatchRow, type RuleChip,
 } from './alert-batch'
 import { flipRuleLabel, ruleSpecs, type AlertBook, type Rule } from './alert-book'
 import { windowMinutes } from './alert-constants'
 import { periodLabel, periods } from './breakout'
-import { buildRecipe, draftFromRecipe, thresholds, toggleDay, type Draft, type ThresholdKind } from './batch-draft'
+import { buildRecipe, draftFromRecipe, thresholds, type Draft, type ThresholdKind } from './batch-draft'
 import { ConfirmButton } from './ConfirmButton'
 import { Choices, SettingsDialog } from './SettingsDialog'
 import { Switch } from './Switch'
