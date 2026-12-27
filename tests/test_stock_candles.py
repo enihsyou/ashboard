@@ -15,6 +15,28 @@ from ashboard.sources.stock_series import StockSeriesPool
 
 
 class StockCandleTests(unittest.IsolatedAsyncioTestCase):
+    async def test_limit_keeps_latest_available_bars_and_reuses_chart(self):
+        rows = [
+            SimpleNamespace(
+                time=datetime(2026, 12, day),
+                open=1,
+                high=1,
+                low=1,
+                close=1,
+                amount=1,
+                volume_lots=1,
+            )
+            for day in (1, 2, 11)
+        ]
+        with patch.object(TdxClient, "from_hosts") as connect:
+            get = connect.return_value.bars.get
+            get.return_value.bars = rows
+            last = await candles("sh600519", Response(), limit=2)
+            all_rows = await candles("sh600519", Response())
+        self.assertEqual([row.date.day for row in last], [2, 11])
+        self.assertEqual(len(all_rows), 3)
+        get.assert_called_once()
+
     async def test_daily_prices_and_volume(self):
         bar = SimpleNamespace(
             time=datetime(2026, 12, 11, 11, 30),

@@ -307,6 +307,17 @@ test('daily chart and closed history share a request, only the chart refreshes t
   assert.equal(urls.length, 2)
 })
 
+test('alert-only daily history is limited, shared and never truncates a later chart', async t => {
+  const previous = { date: '2026-12-15' }
+  const full = [{ date: '2026-10-15' }, previous, { date: day }]
+  const { series, urls } = setup(t, [full.slice(1), full])
+  const short = await Promise.all([series.closedCandles(), series.closedCandles()])
+  assert.deepEqual(short, [[previous], [previous]])
+  assert.deepEqual(await series.closedCandles(), [previous])
+  assert.deepEqual(await series.readCandles(), full)
+  assert.deepEqual(urls, ['/api/candles/sh600000?limit=20', '/api/candles/sh600000'])
+})
+
 test('daily reads retry after failure and keep ETF and trading sessions separate', async t => {
   const { series, urls } = setup(t, [null, [{ date: day }], [{ date: day }], [{ date: day }]])
   await assert.rejects(series.readCandles())

@@ -1,4 +1,5 @@
 import { AlertBook } from './alert-book.ts'
+import { periods } from './breakout.ts'
 import { maxClockLead } from './alert-constants.ts'
 import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from './subscription-plan.ts'
 import { clockSample, marketNow } from './market-time.ts'
@@ -165,6 +166,7 @@ class StockSeries {
   readonly day: string
   readonly symbol: string
   private daily?: { bucket: number; rows: StockCandle[] }
+  private closedRequest?: Promise<StockCandle[]>
   private dailyRequest?: Promise<StockCandle[]>
   private chart?: PriceSeries | EtfSeries
   private points: PricePoint[] = []
@@ -200,9 +202,17 @@ class StockSeries {
   }
 
   async closedCandles() {
-    // The session's completed history stays valid while the chart refreshes today's bar.
-    const rows = this.daily?.rows ?? await this.readCandles()
-    return rows.filter(row => row.date < this.day)
+    // One session covers every selectable period, even after editing a rule.
+    // A short response must never satisfy a full chart request.
+    const rows = this.daily?.rows ?? this.dailyRequest
+    if (rows) return (await rows).filter(row => row.date < this.day)
+    const url = `/api/candles/${this.symbol}?limit=${Math.max(...periods)}`
+    return this.closedRequest ??= fetchJson<StockCandle[]>(url)
+      .then(candles => candles.filter(row => row.date < this.day))
+      .catch(error => {
+        this.closedRequest = undefined
+        throw error
+      })
   }
 
   get officialPoints() {

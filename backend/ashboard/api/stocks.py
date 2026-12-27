@@ -75,7 +75,10 @@ def require_symbol(symbol: str) -> None:
 
 @router.get("/candles/{symbol}")
 async def candles(
-    symbol: str, response: Response, review: bool = False
+    symbol: str,
+    response: Response,
+    review: bool = False,
+    limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[StockCandle | Candle]:
     clock = MAINLAND
     if symbol in INDEXES and symbol not in DOMESTIC_INDEXES:
@@ -96,7 +99,7 @@ async def candles(
     if not rows:
         raise HTTPException(status_code=404)
     response.headers["Cache-Control"] = "no-store"
-    return list(rows)
+    return list(rows[-limit:] if limit else rows)
 
 
 StockSymbols = Annotated[

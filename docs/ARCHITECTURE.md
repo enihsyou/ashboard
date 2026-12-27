@@ -33,7 +33,7 @@
 - `GET /api/meta`：下发五个市场（`CN`/`HK`/`JP`/`KR`/`TW`）的交易时段、集合竞价窗口、收盘集合竞价起点、统一的报价延迟阈值 `quote_delay_ms`（120000 毫秒）和指数名录。前端启动后同步刷新本地市场元信息，不再在两边重复硬编码时段和延迟阈值。
 - `GET /api/etf-activity/events?trade_date=YYYY-MM-DD` 订阅宽基放量，首包和后续更新均包含各标的最新分钟序号与当日达标分钟，收盘后以 `final` 结束。复盘通过 `GET /api/etf-activity?trade_date=YYYY-MM-DD` 一次读取。启用归档时，`etfs-YYYY-MM-DD.json` 保存首次查询的当日名单。缺少当日名单时只能按最新可得规模回推，无法还原历史规模。
 - `GET /api/series?symbols=...&date=YYYY-MM-DD&cursors=...&review=false`：统一批量分时入口，支持所有指数代码、`breadth`、`turnover`、`funding`、沪深个股与 ETF，返回按代码键控的 `Series` 字典。海内外指数、涨跌家数、资金流向和累计成交额的点列都留在服务端内存 [SeriesStore](../backend/ashboard/intraday.py) 中，SSE 快照和增量补丁只推标量状态与 `charts[key].rev`，浏览器看到 `rev`、日期或状态变化后按需补拉。
-- `GET /api/candles/{symbol}?review=false`：统一日 K 入口，覆盖个股、ETF 以及海内外指数。传 `review=true` 时按对应市场时钟过滤已收盘交易日，返回最近 50 个交易日（整板复盘请求 `/api/candles/sh000001?review=true`）。
+- `GET /api/candles/{symbol}?review=false`：统一日 K 入口，覆盖个股、ETF 以及海内外指数。可选正整数 `limit` 从结果末尾取指定根数，按实际可用的日 K 计数。多日报警复用完整图表或用 `limit=20` 一次覆盖所有周期，短序列不替代图表缓存。传 `review=true` 时按对应市场时钟过滤已收盘交易日，返回最近 50 个交易日（整板复盘请求 `/api/candles/sh000001?review=true`）。
 - `GET /api/state/{trade_date}`：按交易日读取复盘标量快照 `MarketState`（响应头 `Cache-Control: no-store`）。
 - `GET /api/catalog?q=...&kind=...&limit=...`：统一返回带 `kind`（`stock` / `etf`）的 `SecurityRef` 名录，服务端按上海交易日缓存，支持按代码或名称过滤。
 
@@ -126,6 +126,8 @@
 - [alert-book.ts](../web/src/alert-book.ts) 通过 `ruleSpecs` 规格表统一驱动校验、编辑、批量管理与订阅元数据，并构造只读索引 `AlertBook`；
 - [subscription-plan.ts](../web/src/subscription-plan.ts) 汇总 `AlertBook` 与排行榜、异动、自选和画中画的可见需求，输出统一的报价、分时和日 K 订阅清单；
 - 运行时拆为三层正交引擎：纯检测状态机 [alert-engine.ts](../web/src/alert-engine.ts) → 优先级与 5 股合并播报调度器 [announcement-scheduler.ts](../web/src/announcement-scheduler.ts)（合并语音使用独立去重键 `merged:${label}:${batchAt}`，不会被领衔股已有排队吞掉）→ 流式合成与播放器 [audio-player.ts](../web/src/audio-player.ts)。[use-market-alerts.ts](../web/src/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；客户端通过独立播报开关控制是否在区间起点弹窗与语音提醒，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
+
+新增报警时先看数据需求。已有报价和分时能直接计算的规则留在浏览器。只缺少历史数据时，优先扩展通用行情接口。需要多步查询、跨标的统计或维护公共基准的事件由后端按需统一检测。各设备独立保存个人阈值，决定如何展示、合并与播报。接入时同步当前状态，不补播过期事件。
 
 报警引擎在浏览器中处理实时推送，复用 `/api/events` 的指数、资金、异动以及独立的 `alerts` 溢出事件。共享池合并画中画和个股价格报警所需的股票代码，通过一条 `/api/stock-quotes/events` 连接接收报价，仅在代码集合变化时重建连接，关闭画中画后仍保留报警订阅。开盘后，后端通过通达信 `0x0547` 订阅个股报价，激活后接收主站推送并每 7 秒续期，午休、收盘和断开连接时结束上游订阅。首次连接或重连时先建立基准，历史分页和缓存快照不进入报警。异动只按事件 ID 去重，同股同类型的新事件也会触发报警。阈值规则只在进入触发区间时报警，同规则同方向冷却 60 秒。
 
