@@ -7,6 +7,7 @@ import { ReviewCandles } from '../charts/ReviewCandles'
 import { useResource } from '../use-json'
 import '../styles/stock-chart.css'
 
+const AnalysisDemo = lazy(() => import('../analysis-demo/AnalysisDemo'))
 const PriceProfile = lazy(() => import('../charts/PriceProfile'))
 
 type Target = SecurityRef & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
@@ -80,6 +81,7 @@ export function RemoveWatchButton({ target, children }: { target: SecurityRef; c
 function StockChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   // Opening from a focused row lets the native modal restore that row on close.
+  const [demo, setDemo] = useState(false)
   const [expanded, setExpanded] = useState(target.fromRow)
   const { data: rows, retry } = useResource(target.symbol, readCandles)
   const [view, setView] = useState<'initial' | 'candles' | 'profile'>('initial')
@@ -153,8 +155,15 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
 
   const resizeLabel = expanded ? '缩小' : '放大'
   return <dialog ref={dialog} className="stock-chart" data-expanded={expanded}
-    aria-label={`${target.name} ${title}`} onCancel={() => close()}>
-    <section>
+    aria-label={demo ? '中国联通分析演示' : `${target.name} ${title}`} onCancel={event => {
+      if (!demo) return close()
+      event.preventDefault()
+      setDemo(false)
+    }}>
+    {demo && <Suspense fallback={<div role="status">加载演示…</div>}>
+      <AnalysisDemo onClose={() => setDemo(false)} />
+    </Suspense>}
+    <section hidden={demo}>
       <header>
         <strong className="stock-name-text">{target.name}</strong>
         <span>{target.symbol.slice(2)}{target.kind === 'etf' && ' · 日 K'}</span>
@@ -164,6 +173,10 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
             if (view === 'initial') setExpanded(true)
             setView('profile')
           }}>分价成交</button>
+          <button title="用中国联通历史行情体验分析流程" onClick={() => {
+            setExpanded(true)
+            setDemo(true)
+          }}>AI 演示</button>
         </div>}
         <WatchButton target={target} />
         <button className="stock-resize" aria-label={resizeLabel} title={resizeLabel}

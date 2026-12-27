@@ -19,4 +19,9 @@ async function start() {
   }
 }
 
-void start()
+if (new URLSearchParams(location.search).get('demo') === 'analysis') {
+  const { default: AnalysisDemo } = await import('./analysis-demo/AnalysisDemo')
+  root.render(<AnalysisDemo />)
+} else {
+  void start()
+}
