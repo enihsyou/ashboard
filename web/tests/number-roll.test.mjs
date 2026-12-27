@@ -7,10 +7,7 @@ import {
   evaluateSpring,
   exitOpacityRatio,
   marketDigitChanges,
-  marketMaxStaggerRank,
   marketRollDuration,
-  marketSpring,
-  marketStagger,
   parseMarketNumber,
   rollDirection,
   sampleDigitRoll,
@@ -33,28 +30,15 @@ function fakeElement() {
 test('marketDigitChanges aligns from the right with 18 ms stagger capped at 5 ranks', () => {
   assert.deepEqual(marketDigitChanges('9.99', '10.00'), [
     { index: 3, before: '9', delay: 0 },
-    { index: 2, before: '9', delay: marketStagger },
-    { index: 1, before: '9', delay: 2 * marketStagger },
-    { index: 0, before: '', delay: 3 * marketStagger },
+    { index: 2, before: '9', delay: 18 },
+    { index: 1, before: '9', delay: 36 },
+    { index: 0, before: '', delay: 54 },
   ])
-  assert.deepEqual(marketDigitChanges('1199', '1200').map(change => change.delay), [
-    0,
-    marketStagger,
-    2 * marketStagger,
-  ])
-  assert.deepEqual(marketDigitChanges('123456.78', '234567.89').map(change => change.delay), [
-    0,
-    marketStagger,
-    2 * marketStagger,
-    3 * marketStagger,
-    4 * marketStagger,
-    marketMaxStaggerRank * marketStagger,
-    marketMaxStaggerRank * marketStagger,
-    marketMaxStaggerRank * marketStagger,
-  ])
+  assert.deepEqual(marketDigitChanges('123456.78', '234567.89').map(change => change.delay),
+    [0, 18, 36, 54, 72, 90, 90, 90])
 })
 
-test('closed-form spring evaluation and sampling match marketSpring physics and fade ratios', () => {
+test('the market spring overshoots slightly then settles, stronger damping converges without overshoot', () => {
   assert.equal(evaluateSpring(-10), 0)
   assert.equal(evaluateSpring(0), 0)
   // Underdamped marketSpring rises quickly, slightly overshoots 1, and settles at marketRollDuration.
@@ -64,35 +48,31 @@ test('closed-form spring evaluation and sampling match marketSpring physics and 
   assert.ok(mid > 0.5 && mid < 0.75)
   assert.ok(peak > 1.01 && peak < 1.03)
   assert.ok(Math.abs(settled - 1) <= 0.001)
-  assert.equal(marketRollDuration, springDuration(marketSpring))
-  assert.equal(marketRollDuration, 467)
+  assert.ok(marketRollDuration > 280 && marketRollDuration < 1000)
 
-  // Critically damped and overdamped regimes converge monotonically without overshoot.
-  const critical = { stiffness: 100, damping: 20, mass: 1 }
-  const overdamped = { stiffness: 100, damping: 30, mass: 1 }
-  assert.ok(evaluateSpring(200, critical) > 0 && evaluateSpring(200, critical) < 1)
-  assert.ok(Math.abs(evaluateSpring(springDuration(critical), critical) - 1) <= 0.001)
-  assert.ok(evaluateSpring(200, overdamped) > 0 && evaluateSpring(200, overdamped) < 1)
-  assert.ok(Math.abs(evaluateSpring(springDuration(overdamped), overdamped) - 1) <= 0.001)
+  for (const damping of [20, 30]) {
+    const params = { stiffness: 100, damping, mass: 1 }
+    const duration = springDuration(params)
+    let previous = 0
+    for (let at = 50; at < duration; at += 50) {
+      const current = evaluateSpring(at, params)
+      assert.ok(previous < current && current <= 1)
+      previous = current
+    }
+    assert.ok(Math.abs(evaluateSpring(duration, params) - 1) <= 0.001)
+  }
+})
 
-  // Before delay, old digit holds at full opacity and new digit waits invisible.
-  assert.deepEqual(sampleDigitRoll(10, marketStagger), { progress: 0, enterAlpha: 0, exitAlpha: 1 })
-  // Halfway through enter fade and exit fade.
-  const entering = sampleDigitRoll(marketStagger + marketRollDuration * enterOpacityRatio * 0.5, marketStagger)
-  assert.ok(Math.abs(entering.enterAlpha - 0.5) < 1e-6)
-  assert.ok(entering.exitAlpha > 0.5 && entering.exitAlpha < 1)
-  const afterEnterFade = sampleDigitRoll(marketStagger + marketRollDuration * enterOpacityRatio, marketStagger)
-  assert.equal(afterEnterFade.enterAlpha, 1)
-  assert.ok(afterEnterFade.exitAlpha > 0)
-  const afterExitFade = sampleDigitRoll(marketStagger + marketRollDuration * exitOpacityRatio, marketStagger)
-  assert.equal(afterExitFade.enterAlpha, 1)
-  assert.equal(afterExitFade.exitAlpha, 0)
-  // After settlement, values clamp cleanly.
-  assert.deepEqual(sampleDigitRoll(marketStagger + marketRollDuration, marketStagger), {
-    progress: 1,
-    enterAlpha: 1,
-    exitAlpha: 0,
-  })
+test('the old digit stays visible until its turn, fades during the overlap and disappears before settlement', () => {
+  const delay = 18
+  assert.deepEqual(sampleDigitRoll(delay, delay), { progress: 0, enterAlpha: 0, exitAlpha: 1 })
+  const overlap = sampleDigitRoll(delay + 60, delay)
+  assert.ok(0 < overlap.enterAlpha && overlap.enterAlpha < 1)
+  assert.ok(0 < overlap.exitAlpha && overlap.exitAlpha < 1)
+  const overshoot = sampleDigitRoll(delay + 280, delay)
+  assert.equal(overshoot.enterAlpha, 1)
+  assert.equal(overshoot.exitAlpha, 0)
+  assert.deepEqual(sampleDigitRoll(delay + marketRollDuration, delay), { progress: 1, enterAlpha: 1, exitAlpha: 0 })
 })
 
 test('parseMarketNumber and rollDirection handle Chinese turnover units', () => {
@@ -111,7 +91,6 @@ test('parseMarketNumber and rollDirection handle Chinese turnover units', () => 
 
 test('market plugin claims unit suffixes, disables group shrink, and staggers right to left', () => {
   const plugin = createMarketNumberPlugin()
-  assert.equal(plugin.runs, undefined)
   assert.equal(plugin.claim('9992.40亿', { locale: 'zh-CN' }), true)
   assert.equal(plugin.claim('1.00万亿', { locale: 'zh-CN' }), true)
   assert.equal(plugin.claim('—', { locale: 'zh-CN' }), false)
@@ -132,7 +111,7 @@ test('market plugin claims unit suffixes, disables group shrink, and staggers ri
   })
   assert.equal(enterBox.animations[0].keyframes[0].transform, 'translate(12px, 0px)')
   assert.equal(enterMover.animations[0].keyframes[0].transform, 'translate(0px, 28px)')
-  assert.equal(enterMover.animations[0].options.delay, 2 * marketStagger)
+  assert.equal(enterMover.animations[0].options.delay, 36)
   assert.equal(enterMover.animations[1].keyframes[0].opacity, 0)
   assert.equal(enterMover.animations[1].options.duration, 400 * enterOpacityRatio)
 

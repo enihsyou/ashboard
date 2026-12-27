@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   applyBatchRecipe, batchScopes, clearTargetsRules, formatRecipeSummary, hasBatchRecipe,
-  isBatchRecipe, removeRuleChip, setAlerts, setTargetsEnabled, toggleRuleChip,
+  isBatchRecipe, removeRuleChip, setTargetsEnabled, toggleRuleChip,
 } from '../src/alert-batch.ts'
 import { AlertBook, flipRuleLabel, validRules } from '../src/alert-book.ts'
 import { indexTargets, marketTargets } from '../src/target-catalog.ts'
@@ -114,7 +114,7 @@ test('applyBatchRecipe supports append deduplication, replace without touching p
 
   // Transfer round-trip and subscriptions remain clean.
   const restored = parseConfig(serializeConfig({ rules: replaced }))
-  assert.equal(serializeConfig(restored), serializeConfig({ rules: replaced }))
+  assert.deepEqual(restored.rules, replaced)
   assert.deepEqual(subscriptionPlan(new AlertBook(restored.rules, watch)).symbols, [fund.symbol, stock.symbol])
 
   // Remove drops selected periods/kinds without touching unrelated rules.
@@ -155,21 +155,24 @@ test('applyBatchRecipe respects target capabilities for market targets', () => {
   assert.equal(flipRuleLabel(indexTargets[0]), '涨跌反转')
   assert.equal(flipRuleLabel(stock), '涨跌反转')
   assert.equal(flipRuleLabel(fund), '涨跌反转')
-  assert.equal(parseConfig(serializeConfig({ rules })).rules.length, rules.length)
+  assert.deepEqual(parseConfig(serializeConfig({ rules })).rules, rules)
 })
 
 test('setTargetsEnabled and clearTargetsRules pause, resume and wipe selected targets', () => {
-  const rules = applyBatchRecipe([], [stock, fund], { gain: 4, newHigh: [1] }, 'append', watchedSet)
-  const paused = setTargetsEnabled(rules, [stock], false, watchedSet)
+  const gain = { id: 'gain', kind: 'gain', target: stock, enabled: true, minutes: 1, threshold: 4 }
+  const high = { id: 'high', kind: 'newHigh', target: stock, enabled: true, minutes: 1, threshold: 0, periods: [1, 20] }
+  const fundGain = { ...gain, target: fund, id: 'fund-gain' }
+  const rules = [gain, high, fundGain]
+  const paused = setTargetsEnabled(structuredClone(rules), [stock], false, watchedSet)
   assert.ok(validRules(paused))
-  assert.ok(paused.filter(rule => rule.target.symbol === stock.symbol).every(rule => !rule.enabled))
-  assert.ok(paused.some(rule => rule.target.symbol === stock.symbol && rule.kind === 'anomaly' && !rule.enabled))
-  assert.ok(paused.filter(rule => rule.target.symbol === fund.symbol).every(rule => rule.enabled))
+  assert.deepEqual(paused.filter(r => r.kind !== 'anomaly'), [
+    { ...gain, enabled: false }, { ...high, enabled: false }, fundGain,
+  ])
+  assert.deepEqual(paused.filter(r => r.kind === 'anomaly').map(r => [r.target.symbol, r.enabled]),
+    [['sh600000', false]])
 
   const resumed = setTargetsEnabled(paused, [stock], true, watchedSet)
-  assert.ok(validRules(resumed))
-  assert.equal(resumed.some(rule => rule.target.symbol === stock.symbol && rule.kind === 'anomaly'), false)
-  assert.ok(resumed.filter(rule => rule.target.symbol === stock.symbol).every(rule => rule.enabled))
+  assert.deepEqual(resumed, rules)
 
   const cleared = clearTargetsRules(resumed, [stock, fund], watchedSet)
   assert.ok(validRules(cleared))
@@ -190,16 +193,4 @@ test('watchTemplate validation and summary formatting accept valid recipes and r
   for (const bad of [null, [], { above: 10 }, { gain: 0 }, { gain: -1 }, { newHigh: [] }, { newHigh: [1, 1] }, { rise: { minutes: 99, threshold: 2 } }]) {
     assert.equal(isBatchRecipe(bad), false)
   }
-})
-
-test('setAlerts remains compatible with BreakoutEditor toggles and preserves periods', () => {
-  const high = { target: stock, kind: 'newHigh' }
-  const rules = setAlerts([], [high], true).map(rule => ({ ...rule, periods: [1, 20] }))
-  const paused = setAlerts(rules, [high], false)
-  assert.equal(paused.length, 1)
-  assert.equal(paused[0].enabled, false)
-  assert.deepEqual(paused[0].periods, [1, 20])
-  const resumed = setAlerts(paused, [high], true)
-  assert.equal(resumed[0].enabled, true)
-  assert.deepEqual(resumed[0].periods, [1, 20])
 })

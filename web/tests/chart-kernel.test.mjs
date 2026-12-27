@@ -5,7 +5,8 @@ import { diffSeriesPoints, linearScale, relaxPositions } from '../src/charts/ker
 test('linear scales project both directions and center flat ranges', () => {
   const y = linearScale(12, 8, 4, 204)
   const price = linearScale(4, 204, 12, 8)
-  for (const value of [8, 9, 10, 11, 12]) assert.equal(price(y(value)), value)
+  assert.deepEqual([12, 11, 10, 8].map(y), [4, 54, 104, 204])
+  assert.deepEqual([4, 104, 154, 204].map(price), [12, 10, 9, 8])
   assert.equal(linearScale(9, 9, 0, 100)(9), 50)
 })
 

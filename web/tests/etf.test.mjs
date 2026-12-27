@@ -2,7 +2,7 @@ import { AlertEngine } from '../src/alert-engine.ts'
 import { fetchSeries } from '../src/intraday.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { etfTime, etfOverlay, formatEtfLots } from '../src/etf.ts'
+import { etfOverlay, formatEtfLots } from '../src/etf.ts'
 
 const first = { target: { symbol: 'sh510300', name: '沪深300ETF华泰柏瑞', kind: 'etf' } }
 const second = { target: { symbol: 'sz159915', name: '创业板ETF易方达', kind: 'etf' } }
@@ -39,23 +39,26 @@ test('simultaneous entry and reentry speak once each, stale, reconnect and backf
   function step(n, engine = tracker, delay = 0) {
     const rows = [first, second].map(fund => row(fund, n - 1, [1, 2, 6].filter(i => i < n)))
     return engine.evaluateEtfs(etfOverlay(date, rows), date,
-      Date.parse(date + 'T' + etfTime(n - 1) + ':03+08:00') + delay)
+      Date.parse('2026-12-14T09:30:00+08:00') + n * 60_000 + delay)
   }
   assert.equal(step(1).length, 0)
   const entered = step(2)
-  assert.equal(entered.length, 2)
+  assert.deepEqual(entered.map(n => n.security.symbol).sort(), ['sh510300', 'sz159915'])
   assert.equal(step(2).length, 0)
   for (let n = 3; n <= 6; n++) assert.equal(step(n).length, 0)
   const again = step(7)
-  assert.equal(again.length, 2)
-  assert.notEqual(again[0].episode, entered[0].episode)
-  assert.ok(entered.every(item => !('muted' in item)))
+  assert.deepEqual(again.map(n => n.security.symbol).sort(), ['sh510300', 'sz159915'])
+  assert.ok(again.every(n => !entered.some(previous => previous.episode === n.episode)))
+  assert.deepEqual(entered.map(n => n.quiet), [undefined, undefined])
   const reconnect = new AlertEngine()
   assert.equal(step(2, reconnect).length, 0)
   assert.equal(step(7, reconnect).length, 0)
   const stale = new AlertEngine()
   step(1, stale)
-  assert.equal(step(2, stale, 60_000).length, 0)
+  assert.deepEqual(step(2, stale, 60_000), [])
+  const fresh = new AlertEngine()
+  step(1, fresh)
+  assert.equal(step(2, fresh, 59_999).length, 2)
 })
 
 
@@ -98,11 +101,20 @@ test('server ETF surges speak once and preserve each product, ignoring reconnect
   const before = etfOverlay(date, [row(first, 1, [0]), row(second, 1, [1]), row(third, 1, [])])
   const after = etfOverlay(date, [row(first, 2, [0]), row(second, 2, [1]), row(third, 2, [2])], false, undefined, [surge])
   const engine = new AlertEngine()
-  engine.evaluateEtfs(before, date, at)
-  const [single, summary] = engine.evaluateEtfs(after, date, at)
+  const opening = etfOverlay(date, [first, second, third].map(fund => row(fund, -1, [])))
+  const initial = etfOverlay(date, [row(first, 0, [0]), row(second, 0, []), row(third, 0, [])])
+  engine.evaluateEtfs(opening, date, at - 180_000)
+  const earlier = engine.evaluateEtfs(initial, date, at - 120_000)
+  const next = engine.evaluateEtfs(before, date, at - 60_000)
+  const current = engine.evaluateEtfs(after, date, at)
+  assert.equal(current.length, 2)
+  const [single, summary] = current
+  const notices = [...earlier, ...next, single]
+  assert.deepEqual(notices.map(n => n.security.symbol), ['sh510300', 'sz159915', 'sh510330'])
   assert.equal(single.quiet, '合并播报')
   assert.equal(summary.speech, '2个指数，3只宽基ETF同步放量！')
-  assert.ok(summary.mergedEpisodes.includes(single.episode))
+  assert.equal(new Set(summary.mergedEpisodes).size, 3)
+  assert.deepEqual(summary.mergedEpisodes.toSorted(), notices.map(n => n.episode).sort())
   assert.deepEqual(engine.evaluateEtfs(after, date, at), [])
   engine.evaluateEtfs(undefined, date, at)
   assert.deepEqual(engine.evaluateEtfs(after, date, at), [])

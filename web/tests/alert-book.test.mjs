@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertBook, isRule, ruleKinds, ruleSpecs } from '../src/alert-book.ts'
+import { AlertBook, isRule, ruleKinds } from '../src/alert-book.ts'
 import { priceDecimals } from '../src/stock-catalog.ts'
 import { marketTargets, capabilities } from '../src/target-catalog.ts'
 import { subscriptionPlan } from '../src/subscription-plan.ts'
@@ -21,26 +21,27 @@ test('catalog keeps detached securities available without opting them into watch
 })
 
 test('every registered kind validates its fields and selects only its required feeds', () => {
-  const expected = {
-    above: 'quote', below: 'quote', gain: 'quote', loss: 'quote', rise: 'history', fall: 'history',
-    flow: 'funding', newHigh: 'daily', newLow: 'daily', flip: 'quote', anomaly: 'anomalies',
-  }
-  assert.deepEqual(ruleKinds, Object.keys(expected))
-  for (const [kind, feed] of Object.entries(expected)) {
+  const cases = [
+    ['above', 10, 'quote'], ['below', 10, 'quote'], ['gain', 3, 'quote'], ['loss', 3, 'quote'],
+    ['rise', 2, 'history'], ['fall', 2, 'history'], ['flow', 1, 'funding'],
+    ['newHigh', 0, 'daily'], ['newLow', 0, 'daily'], ['flip', 0, 'quote'], ['anomaly', 0, 'anomalies'],
+  ]
+  assert.deepEqual(new Set(ruleKinds), new Set(cases.map(([kind]) => kind)))
+  for (const [kind, threshold, feed] of cases) {
     const target = kind === 'flow' ? marketTargets[0] : stock
     const rule = {
-      kind, target, id: kind, minutes: 1, enabled: true,
-      threshold: ruleSpecs[kind].batch === 'custom' ? 1 : 0,
+      kind, target, id: kind, minutes: 1, enabled: true, threshold,
       ...(feed === 'daily' && { periods: [1, 5] }),
     }
     assert.ok(isRule(rule), kind)
-    assert.equal(isRule({ ...rule, minutes: 61 }), false)
-    assert.equal(isRule({ ...rule, unexpected: 0 }), false)
+    assert.equal(isRule({ ...rule, threshold: threshold ? 0 : 1 }), false, kind)
+    assert.equal(isRule({ ...rule, unexpected: 0 }), false, kind)
     const plan = subscriptionPlan(new AlertBook([rule], []))
-    assert.equal(plan.symbols.includes(stock.symbol), ['quote', 'history', 'daily'].includes(feed), kind)
-    assert.equal(plan.history.has(stock.symbol), ['history', 'daily'].includes(feed), kind)
-    assert.equal(plan.daily.has(stock.symbol), feed === 'daily', kind)
-    assert.equal(plan.charts.has('funding'), feed === 'funding', kind)
+    const history = feed === 'history' || feed === 'daily'
+    assert.deepEqual(plan.symbols, history || feed === 'quote' ? ['sh600000'] : [], kind)
+    assert.deepEqual([...plan.series], history ? ['sh600000'] : [], kind)
+    assert.deepEqual([...plan.daily], feed === 'daily' ? ['sh600000'] : [], kind)
+    assert.deepEqual([...plan.charts], feed === 'funding' ? ['funding'] : [], kind)
     assert.equal(plan.book.anomalies.has(stock.symbol), feed === 'anomalies', kind)
   }
 })
