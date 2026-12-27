@@ -10,6 +10,7 @@ from ashboard.models import (
     BreadthPoint,
     IndexFunding,
     LimitWave,
+    MarketState,
     Observation,
     Quote,
 )
@@ -40,11 +41,15 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         revision, latest = await service.after(2)
         self.assertEqual(set(latest), {"generated_at", "quotes"})
         self.assertEqual(latest.get("quotes"), {a.symbol: revised})
-        self.assertLess(len(patch_adapter.dump_json(latest)), 300)
         _, slow = await service.after(0)
         self.assertEqual(slow.get("quotes"), {a.symbol: revised, b.symbol: b})
-        self.assertEqual(slow.get("breadth"), service.snapshot.breadth)
-        self.assertEqual(slow.get("charts"), service.snapshot.charts)
+        breadth = slow.get("breadth")
+        assert breadth is not None
+        self.assertEqual(breadth.up, 12)
+        chart = slow.get("charts", {})["breadth"]
+        assert chart is not None
+        self.assertEqual((chart.state, chart.trade_date), ("ready", date(2026, 12, 14)))
+        self.assertNotIn(b'"points"', patch_adapter.dump_json(slow))
         self.assertEqual(slow.get("phase"), "open")
         await service._publish(Observation(quotes=[revised]))
         self.assertEqual(service.revision, revision)
@@ -77,7 +82,8 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(delivered, [alert])
             for stream in (fast, slow):
                 snapshot, pending, waves = stream.drain()
-                self.assertIs(snapshot, service.snapshot)
+                assert isinstance(snapshot, MarketState)
+                self.assertEqual(snapshot.trade_date, tomorrow)
                 self.assertEqual(pending, [fresh])
                 self.assertEqual(waves, [])
                 self.assertEqual(stream.drain(), (None, [], []))

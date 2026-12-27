@@ -118,8 +118,11 @@ class TurnoverHistoryTests(unittest.TestCase):
         self.assertIsNone(source.queries.archive.turnover(stamp.date()))
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
-        now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)
-        now = now.replace(hour=10, minute=0)
+        now = datetime(2026, 12, 14, 10, tzinfo=ZoneInfo("Asia/Shanghai"))
+        clock = self.enterContext(
+            patch("ashboard.sources.minute_bars.datetime", wraps=datetime)
+        )
+        clock.now.return_value = now
         first = SimpleNamespace(time=now - timedelta(minutes=3), close=1)
         last = SimpleNamespace(time=now - timedelta(minutes=1), close=2)
         client = BarsClient([first, last])
@@ -129,7 +132,7 @@ class TurnoverHistoryTests(unittest.TestCase):
         client.rows = [first, replacement, SimpleNamespace(time=now, close=4)]
         result = cache.read(cast(TdxClient, client), "sh000001", count=240)
         self.assertEqual([bar.close for bar in result], [1, 3, 4])
-        self.assertLess(client.calls[-1][1], 240)
+        self.assertEqual(client.calls, [("sh000001", 240), ("sh000001", 3)])
         client.rows = []
         self.assertIs(
             cache.read(cast(TdxClient, client), "sh000001", count=240), result
@@ -146,8 +149,11 @@ class TurnoverHistoryTests(unittest.TestCase):
 
 class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
     async def test_anomaly_chart_filters_sessions_and_overwrites_cached_tail(self):
-        now = datetime.now(ZoneInfo("Asia/Shanghai")).replace(second=0, microsecond=0)
-        stamp = now.replace(hour=9, minute=31)
+        stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
+        clock = self.enterContext(
+            patch("ashboard.sources.stock_series.datetime", wraps=datetime)
+        )
+        clock.now.return_value = stamp + timedelta(minutes=1)
         client = BarsClient(
             [
                 SimpleNamespace(
@@ -162,8 +168,8 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         source = EltdxSource()
         self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
         with patch(
-            "ashboard.sources.stock_series.monotonic", side_effect=[0, 3, 3, 5.99]
-        ):
+            "ashboard.sources.stock_series.monotonic", return_value=0
+        ) as elapsed:
             first = await source.queries.stocks.get("sh600519").minutes(stamp.date())
             assert first is not None
             self.assertEqual([point.price for point in first], [1, 2])
@@ -171,16 +177,19 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
             client.rows[-1] = SimpleNamespace(
                 time=stamp + timedelta(minutes=1), high=3, low=2, close=3
             )
+            elapsed.return_value = 2.999
+            self.assertEqual(
+                await source.queries.stocks.get("sh600519").minutes(stamp.date()), first
+            )
+            self.assertEqual(len(client.calls), 1)
+            elapsed.return_value = 3
             refreshed = await source.queries.stocks.get("sh600519").minutes(
                 stamp.date()
             )
             assert refreshed is not None
             self.assertEqual([point.price for point in refreshed], [1, 3])
             self.assertEqual(refreshed[0].opening_price, 0.9)
-            self.assertIs(
-                await source.queries.stocks.get("sh600519").minutes(stamp.date()),
-                refreshed,
-            )
+            self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(len(client.calls), 2)
 
         prior = await source.queries.stocks.get("sh600519").minutes(

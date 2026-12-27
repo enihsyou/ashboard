@@ -40,19 +40,42 @@ class EtfTests(TestCase):
             patch.object(etf.market_pools.tdx, "borrow") as tdx,
         ):
             lookup = tdx.return_value.__enter__.return_value.helpers.index_etfs
-            lookup.return_value.rows = [
-                SimpleNamespace(full_code="sh510300", scale_yuan=5_000_000_000),
-                SimpleNamespace(full_code="sh588060", scale_yuan=4_999_999_999),
-                SimpleNamespace(full_code="sz159999", scale_yuan=20_000_000_000),
-                SimpleNamespace(full_code="sh999999", scale_yuan=20_000_000_000),
-            ]
-            self.assertEqual(list(broad_etfs(day)), ["sh510300"])
-            lookup.return_value.rows[1].scale_yuan = 9_149_000_000
-            self.assertEqual(list(broad_etfs(day)), ["sh510300"])
-            self.assertEqual(lookup.call_count, 8)
+            star = SimpleNamespace(full_code="sh588060", scale_yuan=4_999_999_999)
+            unlisted = SimpleNamespace(full_code="sh999999", scale_yuan=20_000_000_000)
+            products = {
+                "000300": [
+                    SimpleNamespace(full_code="sh510300", scale_yuan=5_000_000_000),
+                    SimpleNamespace(full_code="sz159999", scale_yuan=20_000_000_000),
+                ],
+                "000688": [star],
+            }
+            lookup.side_effect = lambda index, *, refresh: SimpleNamespace(
+                rows=products.get(index, [unlisted])
+            )
+            hs300 = EtfProduct(name="沪深300ETF", benchmark="沪深300")
+            self.assertEqual(broad_etfs(day), {"sh510300": hs300})
+            star.scale_yuan = 5_000_000_000
+            self.assertEqual(broad_etfs(day), {"sh510300": hs300})
+            self.assertCountEqual(
+                [c.args[0] for c in lookup.call_args_list],
+                [
+                    "000300",
+                    "000905",
+                    "000852",
+                    "000016",
+                    "000688",
+                    "399006",
+                    "000510",
+                    "399673",
+                ],
+            )
             self.assertTrue(all(c.kwargs["refresh"] for c in lookup.call_args_list))
             self.assertEqual(
-                list(broad_etfs(day + timedelta(days=1))), ["sh510300", "sh588060"]
+                broad_etfs(day + timedelta(days=1)),
+                {
+                    "sh510300": hs300,
+                    "sh588060": EtfProduct(name="科创50ETF", benchmark="科创50"),
+                },
             )
 
     def test_sync_counts_distinct_episode_starts_once_until_reset(self):
@@ -160,7 +183,7 @@ class EtfTests(TestCase):
         day = now.date()
         rows = [
             bar(day - timedelta(days=n), i, n + i)
-            for n in range(1, 23)
+            for n in range(1, 13)
             for i in range(240)
         ]
         rows.pop(0)
@@ -188,6 +211,27 @@ class EtfTests(TestCase):
         )
         self.assertEqual(warm.floor, complete.floor)
         self.assertIsNone(volume_hits(warm)[0].ratio)
+
+    def test_volume_requires_both_a_strict_minute_floor_and_five_times_the_sum(self):
+        now = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)
+        day = now.date()
+        for amounts, qualifies in [
+            ((10_000_000, 15_000_000, 20_000_000), False),
+            ((10_000_001, 15_000_000, 19_999_998), False),
+            ((10_000_001, 15_000_000, 19_999_999), True),
+        ]:
+            with self.subTest(amounts=amounts):
+                data = summarize(
+                    [bar(day, i, value) for i, value in enumerate(amounts)],
+                    day,
+                    now,
+                    symbol="sh510300",
+                )
+                data.floor = 10_000_000
+                data.means = [4_000_000.0, 4_000_000.0, 1_000_000.0] + [0.0] * 237
+                self.assertEqual(
+                    [hit.index for hit in volume_hits(data)], [2] if qualifies else []
+                )
 
     def test_volume_window_follows_trading_minutes_and_resets_after_a_gap(self):
         now = datetime(2026, 12, 14, 15, 0, tzinfo=SHANGHAI)

@@ -827,8 +827,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                         clock.now.return_value, opening - timedelta(seconds=31)
                     )
 
-                async def advance(wait, timeout):
-                    wait.close()
+                async def advance(stop, timeout):
+                    if timeout <= 0:
+                        return
                     self.assertAlmostEqual(timeout, 1, delta=0.1)
                     clock.now.return_value = opening - timedelta(seconds=30)
 
@@ -857,7 +858,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 with (
                     patch("ashboard.sources.live_quotes.live_quotes", batches),
                     patch.object(source, "_index_quotes", snapshot),
-                    patch("ashboard.scheduler.asyncio.wait_for", advance),
+                    patch("ashboard.scheduler._wait_for_stop", advance),
                 ):
                     await service.scheduler._collect(
                         stop,
@@ -905,8 +906,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             ):
                 clock.now.return_value = opening - timedelta(seconds=30)
 
-                async def wait_for_open(wait, timeout):
-                    wait.close()
+                async def wait_for_open(stop, timeout):
+                    if timeout <= 0:
+                        return
                     self.assertEqual(timeout, 30)
                     self.assertEqual(service.revision, 0)
                     self.assertEqual(
@@ -923,7 +925,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                     self.assertEqual(clock.now.return_value, opening)
                     stop.set()
 
-                with patch("ashboard.scheduler.asyncio.wait_for", wait_for_open):
+                with patch("ashboard.scheduler._wait_for_stop", wait_for_open):
                     await service.scheduler._collect(stop, name, Collector(5, read))
                 self.assertEqual(factory.return_value.close.call_count, int(use_tdx))
                 self.assertEqual(mac.return_value.close.call_count, int(use_mac))
@@ -932,7 +934,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         source = EltdxSource()
         service = MarketService(source, "test")
 
-        stop = asyncio.Event()
         chart = IndexRead(
             symbol="sh000001",
             name="上证",
@@ -949,20 +950,17 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             currency=chart.currency,
             chart_state="failed",
         )
-        updates = iter([Observation(charts=[chart]), Observation(charts=[failed])])
-
-        def read():
-            update = next(updates)
-            if update.charts == [failed]:
-                stop.set()
-            return update
-
-        with patch("ashboard.scheduler.market_schedule", return_value=(True, 3600)):
-            await asyncio.wait_for(
-                service.scheduler._collect(stop, "index charts", Collector(0.01, read)),
-                timeout=2,
-            )
-        revision, replay = await service.after(0)
+        await service._publish(Observation(charts=[chart]))
+        await service._publish(Observation(charts=[failed]))
+        revision, replay = await asyncio.wait_for(service.after(0), 1)
         self.assertEqual(revision, 1)
-        self.assertEqual(replay.get("charts"), service.snapshot.charts)
-        self.assertEqual(service.series.rows[chart.symbol].points, chart.points)
+        meta = replay.get("charts", {})["sh000001"]
+        assert meta is not None
+        self.assertEqual((meta.state, meta.feed.as_of), ("ready", NOW))
+        self.assertEqual(
+            [
+                (p.time, p.price)
+                for p in cast(PriceSeries, service.series.rows[chart.symbol]).points
+            ],
+            [("10:15", 3000)],
+        )

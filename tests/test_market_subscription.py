@@ -94,7 +94,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.addAsyncCleanup(disconnect)
         return await asyncio.wait_for(first, 1), disconnect
 
-    async def test_viewers_share_encoding_only_with_the_same_baseline(self):
+    async def test_fast_viewers_only_receive_changes_while_slow_viewer_catches_up(self):
         self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
         streams = [await self.enterAsyncContext(aclosing(events())) for _ in range(3)]
         for stream in streams:
@@ -107,7 +107,9 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await self.market._publish(Observation(breadth=BreadthCounts(up=12)))
         fast = await anext(first)
         self.assertEqual(fast.raw_data, (await anext(second)).raw_data)
-        self.assertNotIn("phase", json.loads(fast.raw_data or ""))
+        patch_data = json.loads(fast.raw_data or "")
+        self.assertNotIn("phase", patch_data)
+        self.assertEqual(patch_data["breadth"]["up"], 12)
         catch_up = json.loads((await anext(slow)).raw_data or "")
         self.assertEqual(catch_up["phase"], "open")
         self.assertEqual(catch_up["breadth"]["up"], 12)
@@ -193,19 +195,23 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         with patch("ashboard.scheduler.market_schedule", return_value=(False, 7200)):
             await self.market.warmup()
             await self.market.close()
-            await self.source.started.get()
+        await asyncio.wait_for(self.source.started.get(), 1)
+        waiting, reopen = asyncio.Event(), asyncio.Event()
+
+        async def wait_for_open(stop, delay):
+            self.assertAlmostEqual(delay, 7200, delta=2)
+            waiting.set()
+            await reopen.wait()
+
+        self.addCleanup(reopen.set)
+        with patch("ashboard.scheduler._wait_for_stop", wait_for_open):
             snapshot, disconnect = await self.connect()
             self.assertIn(b"2026-12-11", snapshot)
-            with self.assertRaises(TimeoutError):
-                await asyncio.wait_for(self.source.started.get(), 0.05)
-            await disconnect()
-            await self.market.close()
-
-        self.market.scheduler._resume_at["index quotes"] = (
-            asyncio.get_running_loop().time() + 0.02
-        )
-        with self.market.scheduler.subscribe():
-            await asyncio.wait_for(self.source.started.get(), 1)
+            await asyncio.wait_for(waiting.wait(), 1)
+            self.assertTrue(self.source.started.empty())
+        reopen.set()
+        await asyncio.wait_for(self.source.started.get(), 1)
+        await disconnect()
 
     async def test_market_break_releases_client_while_still_subscribed(self):
         with patch("ashboard.scheduler.market_schedule", return_value=(False, 7200)):

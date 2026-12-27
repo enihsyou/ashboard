@@ -324,14 +324,18 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 await service._publish(
                     Observation(breadth=BreadthCounts(up=20, down=10))
                 )
+            stored = Event()
+            store = SnapshotCache.store
+
+            def notify_store(cache, snapshot):
+                store(cache, snapshot)
+                stored.set()
+
+            self.enterContext(patch.object(SnapshotCache, "store", notify_store))
             closing = asyncio.create_task(service.close())
             try:
-                saved = None
-                for _ in range(50):
-                    saved = SnapshotCache(path).read_day("test", today)
-                    if saved and saved.breadth.up == 20:
-                        break
-                    await asyncio.sleep(0.02)
+                self.assertTrue(await asyncio.to_thread(stored.wait, 1))
+                saved = SnapshotCache(path).read_day("test", today)
                 assert saved is not None
                 self.assertEqual(saved.breadth.up, 20)
                 self.assertFalse(closing.done())

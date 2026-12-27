@@ -17,9 +17,7 @@ from ashboard.api.events import events
 from ashboard.app import app
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, SHANGHAI, minute_label
-from ashboard.constants import QUOTE_DELAY
 from ashboard.history import DaySeriesLog
-from ashboard.instruments import INDEXES
 from ashboard.models import (
     BreadthPoint,
     EtfFrame,
@@ -217,14 +215,31 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_http_calendar_and_discriminated_deltas(self):
         meta = await self.get("/api/meta")
-        self.assertEqual(meta["quote_delay_ms"], QUOTE_DELAY.total_seconds() * 1000)
+        self.assertEqual(meta["quote_delay_ms"], 120_000)
         self.assertEqual(meta["sessions"]["HK"], [[570, 720], [780, 960]])
-        self.assertEqual([entry["symbol"] for entry in meta["indexes"]], list(INDEXES))
+        self.assertEqual(
+            [(entry["symbol"], entry["session_key"]) for entry in meta["indexes"]],
+            [
+                ("sh000001", "CN"),
+                ("sz399001", "CN"),
+                ("sz399006", "CN"),
+                ("sh000688", "CN"),
+                ("HZ5017", "HK"),
+                ("N225", "JP"),
+                ("KS11", "KR"),
+                ("TWII", "TW"),
+            ],
+        )
         query = f"date={self.day}&symbols=sh000001,breadth,funding,turnover"
         rows = await self.get("/api/series", query)
         self.assertEqual(
-            [row["kind"] for row in rows.values()],
-            ["price", "breadth", "funding", "turnover"],
+            {symbol: row["kind"] for symbol, row in rows.items()},
+            {
+                "sh000001": "price",
+                "breadth": "breadth",
+                "funding": "funding",
+                "turnover": "turnover",
+            },
         )
         self.assertEqual(rows["funding"]["points"][0]["main_net"], 42)
         self.assertEqual(rows["sh000001"]["points"][0]["leading_value"], 3009)

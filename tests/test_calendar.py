@@ -6,7 +6,6 @@ from ashboard.calendar import (
     CALENDARS,
     HONG_KONG,
     MAINLAND,
-    MAINLAND_FEEDS,
     SHANGHAI,
     bar_index,
     mainland_label,
@@ -15,7 +14,14 @@ from ashboard.calendar import (
     trade_minute,
     trading_phase,
 )
-from ashboard.constants import QUOTE_DELAY
+
+OPENING_FEEDS = (
+    "index quotes",
+    "index charts",
+    "index funding",
+    "market history",
+    "breadth counts",
+)
 
 
 class MarketScheduleTests(unittest.TestCase):
@@ -46,12 +52,10 @@ class MarketScheduleTests(unittest.TestCase):
                 self.assertEqual(quote_status(end, end, market), "closed")
                 self.assertEqual(quote_status(start, None, market), "partial")
                 self.assertEqual(
-                    quote_status(start + QUOTE_DELAY, start, market), "live"
+                    quote_status(start + timedelta(minutes=2), start, market), "live"
                 )
                 self.assertEqual(
-                    quote_status(
-                        start + QUOTE_DELAY + timedelta(seconds=1), start, market
-                    ),
+                    quote_status(start + timedelta(seconds=121), start, market),
                     "delayed",
                 )
                 self.assertEqual(
@@ -106,7 +110,7 @@ class MarketScheduleTests(unittest.TestCase):
 
     def test_opening_feeds_poll_through_the_auction_gap(self):
         now = datetime(2026, 12, 14, 9, 15, tzinfo=ZoneInfo("Asia/Shanghai"))
-        for name in MAINLAND_FEEDS:
+        for name in OPENING_FEEDS:
             for minute, duration in ((15, 8100), (25, 7500), (29, 7260), (30, 7200)):
                 self.assertEqual(
                     market_schedule(name, now.replace(minute=minute), prewarm=True),
@@ -118,7 +122,7 @@ class MarketScheduleTests(unittest.TestCase):
 
     def test_collector_wakes_for_connections_without_opening_the_market(self):
         now = datetime(2026, 12, 14, 12, 59, tzinfo=ZoneInfo("Asia/Shanghai"))
-        for name in MAINLAND_FEEDS:
+        for name in OPENING_FEEDS:
             self.assertEqual(market_schedule(name, now, prewarm=True), (False, 30))
             self.assertEqual(
                 market_schedule(name, now.replace(second=30), prewarm=True), (False, 30)
