@@ -1,7 +1,6 @@
 import logging
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import aclosing
 from datetime import date, datetime
 
 from eltdx.api.quotes import QuoteApi
@@ -15,7 +14,7 @@ from ashboard.constants import (
     TURNOVER_BARS,
 )
 from ashboard.history import DaySeriesLog
-from ashboard.instruments import MAINLAND_MARKETS, security
+from ashboard.instruments import MAINLAND_MARKETS
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -26,8 +25,8 @@ from ashboard.models import (
 )
 from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
 from ashboard.sources.clients import MarketPools, request
-from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.minute_bars import read_market_bars
+from ashboard.sources.stock_quotes import StockQuotePool
 from ashboard.sources.stock_series import StockSeriesPool
 from ashboard.sources.totals import (
     LIMIT_INDEXES,
@@ -48,6 +47,7 @@ class MarketQueries:
         self.pools = pools
         self.archive = archive or DaySeriesLog(None)
         self.stocks = StockSeriesPool(pools)
+        self.quotes = StockQuotePool()
 
     def read_limits(self) -> list[BreadthPoint]:
         with self.pools.tdx.borrow() as client:
@@ -135,19 +135,10 @@ class MarketQueries:
             )
             return list(quotes.values())
 
-    async def stream_stock_quotes(
+    def stream_stock_quotes(
         self, symbols: list[str], deadline: float
     ) -> AsyncGenerator[list[StockQuote]]:
-        async with aclosing(live_quotes(symbols, deadline)) as updates:
-            async for records in updates:
-                now = datetime.now(SHANGHAI)
-                feed = market_feed(now, now)
-                yield [
-                    quote_from_refresh(
-                        StockQuote, row, security(row.full_code, row.full_code), feed
-                    )
-                    for row in records
-                ]
+        return self.quotes.subscribe(symbols, deadline)
 
     def read_anomaly_history(
         self, trade_date: date, offsets: tuple[int, ...]

@@ -14,6 +14,7 @@ from ashboard.instruments import INDEXES, make_quote, price_decimals, security
 from ashboard.models import MarketState, Quote
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.live_quotes import live_quotes
+from ashboard.sources.stock_quotes import StockQuotePool
 
 
 class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
@@ -46,6 +47,67 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
             invalid = make_quote(Quote, stock, last=float("inf"), previous=0)
         self.assertIsNone(invalid.price)
         self.assertIsNone(invalid.change_pct)
+
+    async def test_cross_device_quote_union_baseline_and_release(self):
+        pool = StockQuotePool()
+        deadline = asyncio.get_running_loop().time() + 60
+        opened = []
+        closed = []
+
+        async def updates(symbols, until, *, stop):
+            self.assertEqual(until, deadline)
+            self.assertEqual(opened, closed)
+            opened.append(symbols)
+            try:
+                yield [
+                    SimpleNamespace(
+                        full_code=s, last_price=10 + len(opened), last_close_price=10
+                    )
+                    for s in symbols
+                ]
+                await stop.wait()
+            finally:
+                closed.append(symbols)
+
+        stock, fund = "sh600000", "sz159915"
+
+        def prices(rows):
+            return {row.symbol: row.price for row in rows}
+
+        with patch("ashboard.sources.stock_quotes.live_quotes", updates):
+            async with asyncio.timeout(2):
+                tv = pool.subscribe([stock, stock], deadline)
+                phone = pool.subscribe([stock], deadline)
+                pc = pool.subscribe([fund], deadline)
+                self.assertEqual(prices(await anext(tv)), {stock: 11})
+                self.assertEqual(prices(await anext(phone)), {stock: 11})
+                self.assertEqual(opened, [[stock]])
+                self.assertEqual(prices(await anext(pc)), {fund: 12})
+                self.assertEqual(prices(await anext(tv)), {stock: 12})
+                self.assertEqual(prices(await anext(phone)), {stock: 12})
+                await tv.aclose()
+                await phone.aclose()
+                self.assertEqual(prices(await anext(pc)), {fund: 13})
+                await pc.aclose()
+                self.assertEqual(opened, [[stock], [stock, fund], [fund]])
+                self.assertEqual(opened, closed)
+
+    async def test_shared_reader_failure_reaches_subscribers_and_allows_retry(self):
+        pool = StockQuotePool()
+        deadline = asyncio.get_running_loop().time() + 60
+
+        async def fail(symbols, until, *, stop):
+            yield []
+            raise OSError("disconnected")
+
+        with patch("ashboard.sources.stock_quotes.live_quotes", fail):
+            results = await asyncio.gather(
+                *(anext(pool.subscribe(["sh600000"], deadline)) for _ in range(2)),
+                return_exceptions=True,
+            )
+            self.assertTrue(all(isinstance(error, OSError) for error in results))
+            with self.assertRaises(OSError):
+                await anext(pool.subscribe(["sh600000"], deadline))
 
     async def test_stock_stream_forwards_quotes_and_closes_subscription(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
