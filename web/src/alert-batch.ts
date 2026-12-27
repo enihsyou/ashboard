@@ -149,70 +149,49 @@ export function formatRecipeSummary(recipe: BatchRecipe) {
 }
 
 function chipForRule(rule: Rule, anomalyTotal: number, watched: boolean): RuleChip {
-  const { target, kind } = rule
-  switch (rule.kind) {
+  const { id, target, kind, enabled, threshold, minutes } = rule
+  const chip = { id, target, kind, enabled, rule, removable: true, label: ruleSpecs[kind].label }
+  switch (kind) {
     case 'above':
-      return { id: rule.id, target, kind, label: '上穿', value: rule.threshold.toFixed(priceDecimals(target.kind)), tone: 'up', enabled: rule.enabled, removable: true, rule }
     case 'below':
-      return { id: rule.id, target, kind, label: '下穿', value: rule.threshold.toFixed(priceDecimals(target.kind)), tone: 'down', enabled: rule.enabled, removable: true, rule }
+      return { ...chip, value: threshold.toFixed(priceDecimals(target.kind)), tone: kind === 'above' ? 'up' : 'down' }
     case 'gain':
-      return { id: rule.id, target, kind, label: '日涨', value: `${rule.threshold}%`, tone: 'up', enabled: rule.enabled, removable: true, rule }
     case 'loss':
-      return { id: rule.id, target, kind, label: '日跌', value: `${rule.threshold}%`, tone: 'down', enabled: rule.enabled, removable: true, rule }
+      return { ...chip, label: kind === 'gain' ? '日涨' : '日跌', value: `${threshold}%`, tone: kind === 'gain' ? 'up' : 'down' }
     case 'rise':
-      return { id: rule.id, target, kind, label: `${rule.minutes}分涨`, value: `${rule.threshold}%`, tone: 'up', enabled: rule.enabled, removable: true, rule }
     case 'fall':
-      return { id: rule.id, target, kind, label: `${rule.minutes}分跌`, value: `${rule.threshold}%`, tone: 'down', enabled: rule.enabled, removable: true, rule }
+      return { ...chip, label: minutes + (kind === 'rise' ? '分涨' : '分跌'), value: `${threshold}%`, tone: kind === 'rise' ? 'up' : 'down' }
     case 'flow':
-      return { id: rule.id, target, kind, label: `${rule.minutes}分流速`, value: `${rule.threshold}亿/分`, enabled: rule.enabled, removable: true, rule }
+      return { ...chip, label: `${minutes}分流速`, value: `${threshold}亿/分` }
     case 'newHigh':
-      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新高' : formatBreakoutPeriods(rule.periods, '高'), tone: 'up', enabled: rule.enabled, removable: true, rule }
-    case 'newLow':
-      return { id: rule.id, target, kind, label: target.symbol === 'breadth' ? '上涨新低' : formatBreakoutPeriods(rule.periods, '低'), tone: 'down', enabled: rule.enabled, removable: true, rule }
+    case 'newLow': {
+      const high = kind === 'newHigh'
+      const label = target.kind === 'breadth' ? '上涨' + chip.label : formatBreakoutPeriods(rule.periods, high ? '高' : '低')
+      return { ...chip, label, tone: high ? 'up' : 'down' }
+    }
     case 'flip':
-      return { id: rule.id, target, kind, label: flipRuleLabel(target), enabled: rule.enabled, removable: true, rule }
+      return { ...chip, label: flipRuleLabel(target) }
     case 'anomaly': {
       const excluded = rule.excludedTypes?.length ?? 0
-      const value = excluded && anomalyTotal > 0 ? `${Math.max(0, anomalyTotal - excluded)}/${anomalyTotal}` : undefined
-      return { id: rule.id, target, kind, label: '异动', value, enabled: rule.enabled, removable: !watched, rule }
+      const value = excluded ? `${Math.max(0, anomalyTotal - excluded)}/${anomalyTotal}` : undefined
+      return { ...chip, value, removable: !watched }
     }
   }
 }
 
-function ruleOrder(kind: RuleKind) {
-  switch (kind) {
-    case 'above':
-    case 'below':
-      return 0
-    case 'gain':
-    case 'loss':
-      return 1
-    case 'rise':
-    case 'fall':
-    case 'flow':
-      return 2
-    case 'newHigh':
-    case 'newLow':
-    case 'flip':
-      return 3
-    case 'anomaly':
-      return 4
-  }
+const editorOrder = { price: 0, daily: 1, speed: 2, flow: 2, breakout: 3, anomaly: 4 }
+
+function ruleOrder(rule: Rule) {
+  return editorOrder[ruleSpecs[rule.kind].editor]
 }
 
 export function targetRuleChips(book: AlertBook, target: Target, watched: boolean, anomalyTotal: number): RuleChip[] {
   const saved = book.bySymbol.get(target.symbol) ?? []
-  const items = [...saved].sort((a, b) => ruleOrder(a.kind) - ruleOrder(b.kind))
-  const chips: RuleChip[] = []
-  let hasAnomaly = false
-  for (const rule of items) {
-    if (rule.kind === 'anomaly') {
-      hasAnomaly = true
-      if (anomalyTotal <= 0) continue
-    }
-    chips.push(chipForRule(rule, anomalyTotal, watched))
-  }
-  if (!hasAnomaly && watched && anomalyTotal > 0 && capabilities(target).supportsAnomaly) {
+  const chips = saved.toSorted((a, b) => ruleOrder(a) - ruleOrder(b))
+    .filter(rule => rule.kind !== 'anomaly' || anomalyTotal > 0)
+    .map(rule => chipForRule(rule, anomalyTotal, watched))
+
+  if (watched && anomalyTotal > 0 && capabilities(target).supportsAnomaly && !book.anomalies.has(target.symbol)) {
     chips.push({
       id: 'anomaly-' + target.symbol, target, kind: 'anomaly', label: '异动',
       enabled: true, removable: false,
@@ -223,35 +202,23 @@ export function targetRuleChips(book: AlertBook, target: Target, watched: boolea
 
 export function batchScopes(book: AlertBook, anomalyTotal: number): BatchScope[] {
   const { catalog } = book
-  const watched = [...catalog.watched.values()]
-  const detached = [...catalog.securities.values()].filter(item => !catalog.watched.has(item.symbol))
+  const securities = [...catalog.securities.values()]
 
-  function buildRows(list: readonly { target: Target; watched: boolean }[]): BatchRow[] {
-    return list.map(({ target, watched }) => {
+  function scope(key: BatchScopeKey, title: string, targets: readonly Target[]): BatchScope {
+    const rows = targets.map(target => {
+      const watched = catalog.watched.has(target.symbol)
       const chips = targetRuleChips(book, target, watched, anomalyTotal)
-      const configured = chips.some(chip => chip.kind !== 'anomaly')
-      return { target, watched, chips, configured }
+      return { target, watched, chips, configured: chips.some(chip => chip.kind !== 'anomaly') }
     })
+    return { key, title, rows }
   }
 
-  const stocks = [
-    ...watched.filter(item => item.kind === 'stock').map(target => ({ target, watched: true })),
-    ...detached.filter(item => item.kind === 'stock').map(target => ({ target, watched: false })),
-  ]
-  const etfs = [
-    ...watched.filter(item => item.kind === 'etf').map(target => ({ target, watched: true })),
-    ...detached.filter(item => item.kind === 'etf').map(target => ({ target, watched: false })),
-  ]
-  const indexes = catalog.indexes.map(target => ({ target, watched: false }))
-  const market = catalog.market.map(target => ({ target, watched: false }))
-
-  const all: BatchScope[] = [
-    { key: 'market', title: '大盘', rows: buildRows(market) },
-    { key: 'index', title: '指数', rows: buildRows(indexes) },
-    { key: 'stock', title: '个股', rows: buildRows(stocks) },
-    { key: 'etf', title: 'ETF', rows: buildRows(etfs) },
-  ]
-  return all.filter(scope => scope.rows.length > 0)
+  return [
+    scope('market', '大盘', catalog.market),
+    scope('index', '指数', catalog.indexes),
+    scope('stock', '个股', securities.filter(item => item.kind === 'stock')),
+    scope('etf', 'ETF', securities.filter(item => item.kind === 'etf')),
+  ].filter(scope => scope.rows.length > 0)
 }
 
 export function toggleRuleChip(rules: Rule[], chip: RuleChip, watched: boolean): Rule[] {
@@ -291,10 +258,12 @@ export function removeRuleChip(rules: Rule[], chip: RuleChip, watched: boolean):
   return rules.filter(item => item !== chip.rule)
 }
 
-function normalizePeriods(days: readonly Period[]): Period[] | undefined {
+function withPeriods(rule: Rule, days: readonly Period[]): Rule {
+  const next = { ...rule }
   const ordered = periods.filter(day => days.includes(day))
-  if (!ordered.length) return undefined
-  return ordered.length === 1 && ordered[0] === 1 ? undefined : ordered
+  if (ordered.at(-1) === 1) delete next.periods
+  else next.periods = ordered
+  return next
 }
 
 function uniqueId(used: Set<string>, base: string) {
@@ -324,165 +293,96 @@ export function applyBatchRecipe(
   const targetMap = new Map(targets.map(target => [target.symbol, target]))
   const usedIds = new Set(rules.map(rule => rule.id))
 
-  // First pass: remove or update existing rules on selected targets.
-  const replaceKinds = new Set<RuleKind>()
-  if (mode === 'replace' || mode === 'remove') {
-    if (recipe.gain !== undefined) replaceKinds.add('gain')
-    if (recipe.loss !== undefined) replaceKinds.add('loss')
-    if (recipe.rise !== undefined) replaceKinds.add('rise')
-    if (recipe.fall !== undefined) replaceKinds.add('fall')
-    if (recipe.flip) replaceKinds.add('flip')
-    if (recipe.newHigh?.length) replaceKinds.add('newHigh')
-    if (recipe.newLow?.length) replaceKinds.add('newLow')
-  }
-
-  let next: Rule[] = []
+  const anomalies = new Map<string, Rule>()
+  const next: Rule[] = []
   for (const rule of rules) {
     const target = targetMap.get(rule.target.symbol)
-    if (!target) {
-      next.push(rule)
-      continue
+    if (!target) next.push(rule)
+    else if (rule.kind === 'anomaly' && recipe.anomaly !== undefined) anomalies.set(target.symbol, rule)
+    else {
+      const kept = keepRule(rule, target, recipe, mode)
+      if (kept) next.push(kept)
     }
-    if (mode === 'remove') {
-      if (rule.kind === 'newHigh' && recipe.newHigh?.length) {
-        const remaining = (rule.periods ?? [1]).filter(day => !recipe.newHigh!.includes(day))
-        if (remaining.length) {
-          const normalized = normalizePeriods(remaining)
-          const { periods: _removed, ...rest } = rule
-          void _removed
-          next.push(normalized ? { ...rest, periods: normalized } : rest)
-        }
-        continue
-      }
-      if (rule.kind === 'newLow' && recipe.newLow?.length) {
-        const remaining = (rule.periods ?? [1]).filter(day => !recipe.newLow!.includes(day))
-        if (remaining.length) {
-          const normalized = normalizePeriods(remaining)
-          const { periods: _removed, ...rest } = rule
-          void _removed
-          next.push(normalized ? { ...rest, periods: normalized } : rest)
-        }
-        continue
-      }
-      if (replaceKinds.has(rule.kind)) continue
-      if (rule.kind === 'anomaly' && recipe.anomaly !== undefined) continue
-      next.push(rule)
-      continue
-    }
-    if (mode === 'replace' && replaceKinds.has(rule.kind)) {
-      if (rule.kind === 'newHigh' && !filterPeriodsForTarget(target, recipe.newHigh!).length) {
-        next.push(rule)
-        continue
-      }
-      if (rule.kind === 'newLow' && !filterPeriodsForTarget(target, recipe.newLow!).length) {
-        next.push(rule)
-        continue
-      }
-      continue
-    }
-    next.push(rule)
   }
 
-  // Handle anomaly separately because watched stocks default to enabled without a saved row.
+  // A watched stock has an implicit anomaly alert. Only store overrides and filters.
   if (recipe.anomaly !== undefined) {
-    const desired = mode === 'remove' ? false : recipe.anomaly
-    const affected = targets.filter(target => ruleSpecs.anomaly.supports(target))
-    const affectedSymbols = new Set(affected.map(target => target.symbol))
-    const existingBySymbol = new Map<string, Rule>()
-    const kept: Rule[] = []
-    for (const rule of next) {
-      if (rule.kind === 'anomaly' && affectedSymbols.has(rule.target.symbol)) {
-        existingBySymbol.set(rule.target.symbol, rule)
-      } else {
-        kept.push(rule)
-      }
-    }
-    next = kept
-    for (const target of affected) {
-      const saved = existingBySymbol.get(target.symbol)
-      const watched = watchedSymbols ? watchedSymbols.has(target.symbol) : true
-      const excluded = mode === 'remove' ? undefined : saved?.excludedTypes
-      if (desired === watched && !excluded?.length) continue
+    const enabled = mode !== 'remove' && recipe.anomaly
+    for (const target of targets) {
+      if (!ruleSpecs.anomaly.supports(target)) continue
+      const saved = mode === 'remove' ? undefined : anomalies.get(target.symbol)
+      const excludedTypes = saved?.excludedTypes
+      if (enabled === (watchedSymbols?.has(target.symbol) ?? true) && !excludedTypes?.length) continue
       next.push({
         id: saved?.id ?? uniqueId(usedIds, 'anomaly-' + target.symbol),
-        target,
-        kind: 'anomaly',
-        enabled: desired,
-        ...(excluded?.length ? { excludedTypes: excluded } : {}),
-        threshold: 0,
-        minutes: breakoutMinutes,
+        target, kind: 'anomaly', enabled, threshold: 0, minutes: breakoutMinutes,
+        ...(excludedTypes?.length && { excludedTypes }),
       })
     }
   }
-
   if (mode === 'remove') return next
 
-  const existingKeys = new Map<string, number>()
-  next.forEach((rule, index) => existingKeys.set(ruleKey(rule), index))
-
-  function upsertThreshold(target: Target, kind: 'gain' | 'loss' | 'rise' | 'fall', threshold: number, minutes: number) {
-    if (!ruleSpecs[kind].supports(target)) return
-    const candidate: Rule = {
-      id: '', target, kind, enabled: true, threshold, minutes,
-    }
-    const key = ruleKey(candidate)
-    const found = existingKeys.get(key)
-    if (found !== undefined) {
-      const current = next[found]!
-      if (!current.enabled) next[found] = { ...current, enabled: true }
-      return
-    }
-    candidate.id = uniqueId(usedIds, `${kind}-${target.symbol}-${minutes}m-${threshold}`)
-    existingKeys.set(key, next.length)
-    next.push(candidate)
-  }
-
-  function upsertBreakout(target: Target, kind: BreakoutKind, requested: readonly Period[]) {
-    if (!ruleSpecs[kind].supports(target)) return
-    const valid = filterPeriodsForTarget(target, requested)
-    if (!valid.length) return
-    const index = next.findIndex(rule => rule.target.symbol === target.symbol && rule.kind === kind)
-    if (index >= 0) {
-      const current = next[index]!
-      const merged = mode === 'append'
-        ? periods.filter(day => (current.periods ?? [1]).includes(day) || valid.includes(day))
-        : valid
-      const normalized = normalizePeriods(merged)
-      const { periods: _old, ...rest } = current
-      void _old
-      next[index] = normalized ? { ...rest, enabled: true, periods: normalized } : { ...rest, enabled: true }
-      return
-    }
-    const normalized = normalizePeriods(valid)
-    next.push({
-      id: uniqueId(usedIds, `${kind}-${target.symbol}`),
-      target, kind, enabled: true, threshold: 0, minutes: breakoutMinutes,
-      ...(normalized ? { periods: normalized } : {}),
-    })
-  }
-
+  const positions = new Map(next.map((rule, index) => [ruleKey(rule), index]))
   for (const target of targets) {
-    if (recipe.newHigh?.length) upsertBreakout(target, 'newHigh', recipe.newHigh)
-    if (recipe.newLow?.length) upsertBreakout(target, 'newLow', recipe.newLow)
-    if (recipe.flip && ruleSpecs.flip.supports(target)) {
-      const index = next.findIndex(rule => rule.target.symbol === target.symbol && rule.kind === 'flip')
-      if (index >= 0) {
-        const current = next[index]!
-        if (!current.enabled) next[index] = { ...current, enabled: true }
-      } else {
-        next.push({
-          id: uniqueId(usedIds, `flip-${target.symbol}`),
-          target, kind: 'flip', enabled: true, threshold: 0, minutes: breakoutMinutes,
-        })
+    for (const candidate of recipeRules(target, recipe)) {
+      const key = ruleKey(candidate)
+      const index = positions.get(key)
+      if (index === undefined) {
+        candidate.id = uniqueId(usedIds, candidate.id)
+        positions.set(key, next.length)
+        next.push(candidate)
+        continue
       }
+      const saved = next[index]!
+      const enabled = saved.enabled ? saved : { ...saved, enabled: true }
+      next[index] = ruleSpecs[candidate.kind].daily
+        ? withPeriods(enabled, [...(saved.periods ?? [1]), ...(candidate.periods ?? [1])])
+        : enabled
     }
-    if (recipe.gain !== undefined) upsertThreshold(target, 'gain', recipe.gain, 1)
-    if (recipe.loss !== undefined) upsertThreshold(target, 'loss', recipe.loss, 1)
-    if (recipe.rise !== undefined) upsertThreshold(target, 'rise', recipe.rise.threshold, recipe.rise.minutes)
-    if (recipe.fall !== undefined) upsertThreshold(target, 'fall', recipe.fall.threshold, recipe.fall.minutes)
   }
-
   return next
+}
+
+function keepRule(rule: Rule, target: Target, recipe: BatchRecipe, mode: BatchMode) {
+  if (mode === 'append') return rule
+  const { kind } = rule
+  switch (kind) {
+    case 'newHigh':
+    case 'newLow': {
+      const days = recipe[kind]
+      if (!days?.length) return rule
+      if (mode === 'replace') return filterPeriodsForTarget(target, days).length ? undefined : rule
+      const remaining = (rule.periods ?? [1]).filter(day => !days.includes(day))
+      return remaining.length ? withPeriods(rule, remaining) : undefined
+    }
+    case 'flip':
+      return recipe.flip ? undefined : rule
+    case 'gain':
+    case 'loss':
+    case 'rise':
+    case 'fall':
+      return recipe[kind] === undefined ? rule : undefined
+    default:
+      return rule
+  }
+}
+
+function recipeRules(target: Target, recipe: BatchRecipe) {
+  const rules: Rule[] = []
+  const base = { target, enabled: true, threshold: 0, minutes: breakoutMinutes }
+  for (const { kind } of breakoutColumns) {
+    const days = filterPeriodsForTarget(target, recipe[kind] ?? [])
+    if (days.length) rules.push(withPeriods({ ...base, kind, id: kind + '-' + target.symbol }, days))
+  }
+  if (recipe.flip) rules.push({ ...base, kind: 'flip', id: 'flip-' + target.symbol })
+  for (const kind of ['gain', 'loss', 'rise', 'fall'] as const) {
+    const value = recipe[kind]
+    if (value === undefined || !ruleSpecs[kind].supports(target)) continue
+    const { threshold, minutes } = typeof value === 'number' ? { threshold: value, minutes: 1 } : value
+    const id = `${kind}-${target.symbol}-${minutes}m-${threshold}`
+    rules.push({ id, target, kind, enabled: true, threshold, minutes })
+  }
+  return rules
 }
 
 export function setTargetsEnabled(

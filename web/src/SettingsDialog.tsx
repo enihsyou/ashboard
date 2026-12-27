@@ -35,3 +35,20 @@ export function SettingsDialog({ title, controls, children, onClose, onCancel, .
     <OverlayScrollbar />
   </dialog>
 }
+
+export function Choices<T extends string>({ label, options, value, onChange, className = 'alert-scopes' }: {
+  label: string
+  options: readonly (T | { key: T; title: string })[]
+  value: T
+  onChange: (key: T) => void
+  className?: string
+}) {
+  return <div className={className} role="group" aria-label={label}>
+    {options.map(option => {
+      const { key, title } = typeof option === 'string' ? { key: option, title: option } : option
+      return <button key={key} type="button" aria-pressed={value === key} onClick={() => onChange(key)}>
+        {title}
+      </button>
+    })}
+  </div>
+}
