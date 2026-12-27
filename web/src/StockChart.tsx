@@ -1,11 +1,13 @@
 import type { SecurityRef } from './contract'
-import { createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { addWatchStock } from './stock-catalog'
 import { ConfirmButton } from './ConfirmButton'
 import { readCandles } from './stock-series'
 import { ReviewCandles } from './charts/ReviewCandles'
 import { useResource } from './use-json'
 import './styles/stock-chart.css'
+
+const PriceProfile = lazy(() => import('./charts/PriceProfile'))
 
 type Target = SecurityRef & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
 const OpenChart = createContext<(target: Target) => void>(() => {})
@@ -71,6 +73,9 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
   // Opening from a focused row lets the native modal restore that row on close.
   const [expanded, setExpanded] = useState(target.fromRow)
   const { data: rows, retry } = useResource(target.symbol, readCandles)
+  const [view, setView] = useState<'initial' | 'candles' | 'profile'>('initial')
+  const profile = view === 'profile'
+  const title = profile ? '分价成交' : '日 K 线'
   const [selected, select] = useState<string>()
 
   useLayoutEffect(() => {
@@ -139,11 +144,18 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
 
   const resizeLabel = expanded ? '缩小' : '放大'
   return <dialog ref={dialog} className="stock-chart" data-expanded={expanded}
-    aria-label={`${target.name} 日 K 线`} onCancel={() => close()}>
+    aria-label={`${target.name} ${title}`} onCancel={() => close()}>
     <section>
       <header>
         <strong className="stock-name-text">{target.name}</strong>
-        <span>{target.symbol.slice(2)} · 日 K</span>
+        <span>{target.symbol.slice(2)}{target.kind === 'etf' && ' · 日 K'}</span>
+        {target.kind === 'stock' && <div className="stock-views" role="group" aria-label="个股图表">
+          <button aria-pressed={!profile} onClick={() => { if (profile) setView('candles') }}>日 K</button>
+          <button aria-pressed={profile} onClick={() => {
+            if (view === 'initial') setExpanded(true)
+            setView('profile')
+          }}>分价成交</button>
+        </div>}
         <WatchButton target={target} />
         <button className="stock-resize" aria-label={resizeLabel} title={resizeLabel}
           onClick={() => setExpanded(!expanded)}>
@@ -154,13 +166,20 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
               : 'M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6'} />
           </svg>
         </button>
-        <button aria-label="关闭日 K 线" onClick={() => close()}>×</button>
+        <button aria-label={`关闭${title}`} onClick={() => close()}>×</button>
       </header>
-      {rows?.length ? <ReviewCandles etf={target.kind === 'etf'} candles={rows} expanded={expanded}
-        selected={selected ?? rows.at(-1)!.date} onSelect={select} />
-        : <div role="status">{rows !== undefined ? <>日 K 暂不可用
-          <button onClick={retry}>重试</button>
-        </> : '加载中…'}</div>}
+      <div hidden={profile}>
+        {rows?.length ? <ReviewCandles etf={target.kind === 'etf'} candles={rows} expanded={expanded}
+          selected={selected ?? rows.at(-1)!.date} onSelect={select} />
+          : <div role="status">{rows !== undefined ? <>日 K 暂不可用
+            <button onClick={retry}>重试</button>
+          </> : '加载中…'}</div>}
+      </div>
+      {view !== 'initial' && <div hidden={!profile}>
+        <Suspense fallback={<div role="status">加载中…</div>}>
+          <PriceProfile symbol={target.symbol} />
+        </Suspense>
+      </div>}
     </section>
   </dialog>
 }

@@ -105,3 +105,22 @@
   .stock-chart .candle-detail { column-gap: var(--space-sm); }
   .stock-chart .candle-date { font-size: 9px; }
 }
+
+.stock-views {
+  display: flex;
+  gap: var(--space-hair);
+  padding: var(--space-hair);
+  background: var(--rule);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+}
+.stock-chart .stock-views button { border: 0; background: transparent; min-height: 26px; }
+.stock-chart .stock-views [aria-pressed=true] { background: var(--surface); box-shadow: 0 1px 3px #0001; font-weight: 600; }
+.stock-chart header > :is(button, .stock-watch) { flex: none; }
+
+@media (max-width: 490px) {
+  .stock-chart header { padding-inline: var(--space-md); gap: var(--space-xs); }
+  .stock-chart .stock-views button { padding-inline: var(--space-sm); }
+  .stock-chart header:has(.stock-views) span { display: none; }
+  .stock-views { margin-left: auto; }
+}
