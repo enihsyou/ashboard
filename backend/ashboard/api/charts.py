@@ -47,6 +47,8 @@ from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
     EtfActivity,
+    EtfFrame,
+    EtfProduct,
     EtfSeries,
     IndexMeta,
     MarketMeta,
@@ -57,7 +59,7 @@ from ashboard.models import (
     StockQuote,
     TurnoverSeries,
 )
-from ashboard.sources.etf import broad_etfs, catalog, etf_days, volume_hits
+from ashboard.sources.etf import broad_etfs, etf_days, synchronous_volume, volume_hits
 from ashboard.sources.review import review as read_review
 from ashboard.sources.unusual import MAX_OFFSET
 
@@ -250,25 +252,23 @@ async def anomaly_history(
 
 
 # Subscribers share the same computation, including the initial historical backfill.
-_activity = SingleFlightCache[tuple[date, int], list[EtfActivity]](REVIEW_CACHE_SIZE)
-_rosters = SingleFlightCache[date, dict[str, str]](REVIEW_CACHE_SIZE)
+_activity = SingleFlightCache[tuple[date, int], EtfFrame](REVIEW_CACHE_SIZE)
+_rosters = SingleFlightCache[date, dict[str, EtfProduct]](REVIEW_CACHE_SIZE)
 
 
-def _roster(day: date) -> dict[str, str]:
+def _roster(day: date) -> dict[str, EtfProduct]:
     saved = archive.etf_roster(day)
     if saved is not None:
         return saved
     today = datetime.now(SHANGHAI).date()
-    symbols = broad_etfs(today)
-    names = catalog()
-    result = {symbol: names[symbol] for symbol in symbols}
+    result = broad_etfs(today)
     # F10 only exposes current assets. Never persist today's list as a past observation.
     if day == today:
         archive.remember_etfs(day, result)
     return result
 
 
-def _read_activity(day: date) -> list[EtfActivity]:
+def _read_activity(day: date) -> EtfFrame:
     names = _rosters.get(day, lambda: _roster(day))
     saved = archive.read(day)
     lines = {
@@ -287,30 +287,30 @@ def _read_activity(day: date) -> list[EtfActivity]:
         lines.update(fetched)
         archive.append([line for line in fetched.values() if complete_session(line)])
     activity = []
-    for symbol, name in names.items():
+    for symbol, product in names.items():
         line = lines.get(symbol)
         activity.append(
             EtfActivity(
-                target=SecurityRef(symbol=symbol, name=name, kind="etf"),
+                target=SecurityRef(symbol=symbol, name=product.name, kind="etf"),
                 latest=line.points[-1].index if line and line.points else -1,
                 hits=volume_hits(line) if line else [],
             )
         )
-    return activity
+    return EtfFrame(rows=activity, surges=synchronous_volume(activity, names))
 
 
-def _activity_late(rows: list[EtfActivity], count: int) -> bool:
-    return any(row.latest + 1 < count for row in rows)
+def _activity_late(frame: EtfFrame, count: int) -> bool:
+    return any(row.latest + 1 < count for row in frame.rows)
 
 
 @router.get("/etf-activity")
-async def etf_activity(trade_date: date) -> list[EtfActivity]:
+async def etf_activity(trade_date: date) -> EtfFrame:
     now = datetime.now(SHANGHAI)
     if trade_date > now.date():
         raise HTTPException(status_code=404)
     count = MAINLAND.completed_count(trade_date, now)
 
-    def lifetime(rows: list[EtfActivity]) -> float:
+    def lifetime(rows: EtfFrame) -> float:
         if _activity_late(rows, count):
             return ETF_RETRY.total_seconds()
         return REVIEW_TTL

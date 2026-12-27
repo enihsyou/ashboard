@@ -12,7 +12,7 @@ from eltdx.mac import Category, PresetField, SortOrder, SortType
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache_utils import SingleFlightCache
-from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, SHANGHAI, bar_index
+from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, MORNING, SHANGHAI, bar_index
 from ashboard.constants import (
     ETF_AMOUNT_PERCENTILE,
     ETF_CACHE_SIZE,
@@ -26,20 +26,29 @@ from ashboard.constants import (
     ETF_PAGE,
     ETF_RETRY,
     ETF_SPARE_DAYS,
+    ETF_SYNC_COUNT,
+    ETF_SYNC_MINUTES,
     ETF_WINDOW,
     MINUTE,
     REVISION_BARS,
 )
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
-from ashboard.models import EtfHit, EtfMinute, EtfSeries
+from ashboard.models import (
+    EtfActivity,
+    EtfHit,
+    EtfMinute,
+    EtfProduct,
+    EtfSeries,
+    EtfSurge,
+)
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import market_pools
 from ashboard.sources.minute_bars import historical_offset
 
 log = logging.getLogger(__name__)
 _catalog = SingleFlightCache[date, dict[str, str]](1)
-_broad = SingleFlightCache[date, list[str]](1)
+_broad = SingleFlightCache[date, dict[str, EtfProduct]](1)
 # A review of today's session needs the historical window even if a live tail is cached.
 type EtfKey = tuple[date, str, bool]
 _cache = SingleFlightCache[EtfKey, EtfSeries](ETF_CACHE_SIZE)
@@ -71,12 +80,12 @@ def catalog() -> dict[str, str]:
     return _catalog.get(datetime.now(SHANGHAI).date(), read)
 
 
-def broad_etfs(day: date) -> list[str]:
-    def read() -> list[str]:
+def broad_etfs(day: date) -> dict[str, EtfProduct]:
+    def read() -> dict[str, EtfProduct]:
         names = catalog()
-        symbols: set[str] = set()
+        symbols: dict[str, EtfProduct] = {}
         with market_pools.tdx.borrow() as client:
-            for index in ETF_INDEXES:
+            for index, benchmark in ETF_INDEXES.items():
                 # The pooled client's own F10 cache has no trading-day boundary.
                 products = client.helpers.index_etfs(index, refresh=True)
                 if not products.rows:
@@ -91,8 +100,10 @@ def broad_etfs(day: date) -> list[str]:
                         and isfinite(row.scale_yuan)
                         and row.scale_yuan >= ETF_MIN_SCALE
                     ):
-                        symbols.add(symbol)
-        return sorted(symbols)
+                        symbols[symbol] = EtfProduct(
+                            name=names[symbol], benchmark=benchmark
+                        )
+        return dict(sorted(symbols.items()))
 
     return _broad.get(day, read)
 
@@ -201,6 +212,45 @@ def volume_hits(line: EtfSeries) -> list[EtfHit]:
                 )
             )
     return hits
+
+
+def synchronous_volume(
+    rows: list[EtfActivity], roster: dict[str, EtfProduct]
+) -> list[EtfSurge]:
+    starts: dict[int, list[str]] = defaultdict(list)
+    for row in rows:
+        previous = -2
+        for hit in row.hits:
+            if hit.index != previous + 1:
+                starts[hit.index].append(row.target.symbol)
+            previous = hit.index
+
+    # Rebuild from confirmed starts so late bars and historical reviews agree.
+    result: list[EtfSurge] = []
+    recent: dict[str, int] = {}
+    morning = MORNING.minutes[1] - MORNING.minutes[0]
+    for index in range(max((r.latest for r in rows), default=-1) + 1):
+        if index == morning:
+            recent.clear()
+        recent = {s: at for s, at in recent.items() if index - at < ETF_SYNC_MINUTES}
+        recent.update(dict.fromkeys(starts.get(index, []), index))
+        if len(recent) < ETF_SYNC_COUNT:
+            continue
+        if result and result[-1].end == index - 1 and index != morning:
+            result[-1].end = index
+            continue
+        benchmarks = {roster[s].benchmark for s in recent}
+        result.append(
+            EtfSurge(
+                index=index,
+                end=index,
+                starts=recent.copy(),
+                benchmarks=sorted(b for b in benchmarks if b)
+                if None not in benchmarks
+                else [],
+            )
+        )
+    return result
 
 
 def _minute_bars(

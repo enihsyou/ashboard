@@ -181,6 +181,7 @@ export class AnnouncementScheduler {
     }
     for (const notice of incoming) {
       if (notice.quiet) continue
+      if (record && notice.mergedEpisodes) this.player.mergePending(notice.mergedEpisodes)
       const { id, speech } = notice
       const key = record ? noticeSpeechKey(notice) : undefined
       const anomalyKey = notice.anomaly ? key : undefined

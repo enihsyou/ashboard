@@ -51,7 +51,7 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
   const funds = review ? historicalFunds : alerts.etfs
   const playback = useMemo(() => replay && time ? {
     snapshot: replaySnapshot(replay.source, time),
-    etfs: etfOverlay(replay.etfs.date, replay.etfs.rows, replay.etfs.review, time),
+    etfs: etfOverlay(replay.etfs.date, replay.etfs.rows, replay.etfs.review, time, replay.etfs.surges),
   } : undefined, [replay, time])
   const snapshot = pause ? pause.snapshot : simulation ?? playback?.snapshot ?? review ?? live
   const source = review ?? replay?.source

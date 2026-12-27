@@ -354,3 +354,14 @@ test('muting flushes market anomaly pool chronologically without merging and cle
   scheduler.configure(false, 1.2)
   assert.equal(batches.length, 2) // only the initial muted flush + the publish(anomaly(0)), not 清空股
 })
+
+test('a synchronized ETF alert replaces only matching unplayed episodes', async t => {
+  const { scheduler, requests, history } = setup(t)
+  const notice = episode => ({ episode, name: episode, speech: episode, event: '放量', direction: 'neutral' })
+  scheduler.publish(['a', 'b', 'other'].map(notice))
+  await requests[0].finish()
+  scheduler.publish([{ ...notice('group'), mergedEpisodes: ['a', 'b', 'c'] }])
+  assert.deepEqual(requests.map(item => item.signal.aborted), [false, true, false, false])
+  assert.equal(history().find(row => row.name === 'b').status, '合并播报')
+  assert.equal(history().find(row => row.name === 'a').status, '已播报')
+})

@@ -13,6 +13,7 @@ from ashboard.calendar import MAINLAND_MINUTES
 from ashboard.constants import HISTORY_OPEN_DAYS
 from ashboard.models import (
     EtfMinute,
+    EtfProduct,
     EtfSeries,
     Series,
     TimedPoint,
@@ -27,7 +28,7 @@ _path = os.environ.get(
 HISTORY_DIR = Path(_path) if _path else None
 log = logging.getLogger(__name__)
 _entry = TypeAdapter(Series)
-_roster = TypeAdapter(dict[str, str])
+_roster = TypeAdapter(dict[str, EtfProduct | str])
 
 
 def _key(point: TimedPoint | EtfMinute) -> str:
@@ -131,23 +132,28 @@ class DaySeriesLog:
                         continue
                 rows[chart.symbol] = merged
 
-    def etf_roster(self, day: date) -> dict[str, str] | None:
+    def etf_roster(self, day: date) -> dict[str, EtfProduct] | None:
         if self.directory:
             path = self.directory / f"etfs-{day}.json"
             try:
-                return _roster.validate_json(path.read_bytes())
+                # Earlier archives only recorded the product name.
+                rows = _roster.validate_json(path.read_bytes())
+                return {
+                    key: EtfProduct(name=item) if isinstance(item, str) else item
+                    for key, item in rows.items()
+                }
             except FileNotFoundError:
                 return None
             except OSError, ValueError:
                 log.warning("Cannot restore %s", path, exc_info=True)
         return None
 
-    def remember_etfs(self, day: date, names: dict[str, str]) -> None:
+    def remember_etfs(self, day: date, names: dict[str, EtfProduct]) -> None:
         if self.directory:
             path = self.directory / f"etfs-{day}.json"
             try:
                 path.parent.mkdir(parents=True, exist_ok=True)
-                atomic_write(path, _roster.dump_json(names))
+                atomic_write(path, _roster.dump_json(dict(names)))
             except OSError:
                 log.warning("Cannot save %s", path, exc_info=True)
 

@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState } from 'react'
-import type { EtfActivity } from './contract'
+import type { EtfFrame } from './contract'
 import { etfOverlay, type EtfOverlay } from './etf'
 import { watchEtfActivity } from './etf-minutes'
 import { fetchJson } from './fetch-json'
@@ -16,14 +16,14 @@ export function useEtfs(snapshot: MarketView | undefined, mode: 'live' | 'offlin
     if (!date || mode === 'offline') return
     if (mode === 'review') {
       const controller = new AbortController()
-      void fetchJson<EtfActivity[]>('/api/etf-activity?trade_date=' + date, controller.signal)
-        .then(rows => setResult(etfOverlay(date, rows, true)))
+      void fetchJson<EtfFrame>('/api/etf-activity?trade_date=' + date, controller.signal)
+        .then(frame => setResult(etfOverlay(date, frame.rows, true, undefined, frame.surges)))
         .catch(error => { if (!controller.signal.aborted) console.warn('宽基放量复盘加载失败', error) })
       return () => controller.abort()
     }
-    return watchEtfActivity(date, rows => {
-      if (!rows) return announce()
-      const overlay = etfOverlay(date, rows)
+    return watchEtfActivity(date, frame => {
+      if (!frame) return announce()
+      const overlay = etfOverlay(date, frame.rows, false, undefined, frame.surges)
       setResult(overlay)
       announce(overlay)
     })

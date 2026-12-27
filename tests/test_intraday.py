@@ -22,7 +22,9 @@ from ashboard.history import DaySeriesLog
 from ashboard.instruments import INDEXES
 from ashboard.models import (
     BreadthPoint,
+    EtfFrame,
     EtfMinute,
+    EtfProduct,
     EtfSeries,
     Feed,
     FlowPoint,
@@ -280,8 +282,13 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             patch.object(api, "datetime", wraps=datetime) as clock,
             patch.object(api, "_activity", SingleFlightCache(2)),
             patch.object(api, "_rosters", SingleFlightCache(2)),
-            patch.object(api, "broad_etfs", return_value=[updated.symbol]) as roster,
-            patch.object(api, "catalog", return_value={updated.symbol: "沪深300ETF"}),
+            patch.object(
+                api,
+                "broad_etfs",
+                return_value={
+                    updated.symbol: EtfProduct(name="沪深300ETF", benchmark="沪深300")
+                },
+            ) as roster,
             patch.object(
                 api, "etf_days", return_value={updated.symbol: updated}
             ) as load,
@@ -292,9 +299,9 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             a, b = await asyncio.gather(anext(first), anext(second))
             self.assertEqual(a.event, "final")
             self.assertEqual(a.data, b.data)
-            self.assertEqual(a.data[0].latest, 239)
-            self.assertEqual(a.data[0].hits[0].index, 151)
-            self.assertNotIn("points", a.data[0].model_dump())
+            self.assertEqual(a.data.rows[0].latest, 239)
+            self.assertEqual(a.data.rows[0].hits[0].index, 151)
+            self.assertNotIn("points", a.data.rows[0].model_dump())
             self.assertEqual([row async for row in first], [])
             self.assertEqual([row async for row in second], [])
             restored = DaySeriesLog(self.root)
@@ -311,7 +318,9 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("ashboard.api.shared.market", self.service),
             patch.object(api, "datetime", wraps=datetime) as clock,
-            patch.object(api, "etf_activity", return_value=[]) as load,
+            patch.object(
+                api, "etf_activity", return_value=EtfFrame(rows=[], surges=[])
+            ) as load,
         ):
             clock.now.return_value = now
             stream = api.etf_events(self.day)
@@ -339,7 +348,11 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch("ashboard.api.shared.market", self.service),
             patch.object(api, "datetime", wraps=datetime) as clock,
-            patch.object(api, "etf_activity", side_effect=[[], HTTPException(404)]),
+            patch.object(
+                api,
+                "etf_activity",
+                side_effect=[EtfFrame(rows=[], surges=[]), HTTPException(404)],
+            ),
             patch.object(asyncio, "sleep") as sleep,
         ):
             clock.now.return_value = datetime(2026, 12, 11, 12, 30, tzinfo=SHANGHAI)

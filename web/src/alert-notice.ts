@@ -9,6 +9,7 @@ type QuietReason = '开盘静默' | '幅度过小' | '合并播报'
 export type Notice = {
   tag?: '回放' | '测试'
   episode?: string
+  mergedEpisodes?: string[]
   speechKey?: string
   priority?: AlertPriority
   name: string

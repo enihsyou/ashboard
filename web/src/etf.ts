@@ -1,6 +1,6 @@
 import { hundredMillion, speechLimit } from './alert-constants.ts'
 import type { Notice } from './alert-notice'
-import type { SecurityRef, EtfActivity, EtfHit as Hit } from './contract'
+import type { SecurityRef, EtfActivity, EtfSurge, EtfHit as Hit } from './contract'
 import { barTime, tradingSessions } from './charts/geometry.ts'
 
 type Window = Hit & { time: string }
@@ -30,7 +30,7 @@ function appendBand(bands: EtfBand[], index: number, count: number) {
   else bands.push({ start, end, count })
 }
 
-export function etfOverlay(date: string, rows: EtfActivity[], review = false, until?: string) {
+export function etfOverlay(date: string, rows: EtfActivity[], review = false, until?: string, surges: EtfSurge[] = []) {
   const hits = new Map<string, EtfHit[]>()
   for (const { target, latest, hits: minutes } of rows) {
     let episode: Episode | undefined
@@ -50,7 +50,7 @@ export function etfOverlay(date: string, rows: EtfActivity[], review = false, un
     const count = hits.get(etfTime(i))?.length
     if (count) appendBand(bands, i, count)
   }
-  return { date, rows, review, hits, bands }
+  return { date, rows, review, hits, bands, surges }
 }
 
 export type EtfOverlay = ReturnType<typeof etfOverlay>
@@ -60,5 +60,22 @@ export function etfNotice(target: SecurityRef, point: Window, prefix = ''): Noti
     priority: 0, name: target.name, security: target, direction: 'neutral',
     event: '近' + point.minutes + '分钟成交' + (point.amount / hundredMillion).toFixed(2) + '亿元，' + ratioLabel(point),
     speech: prefix + ([...target.name].length <= speechLimit - '，明显放量'.length - prefix.length ? target.name : target.symbol.slice(2)) + '，明显放量',
+  }
+}
+
+
+export function surgeNotice(date: string, surge: EtfSurge, prefix = ''): Notice {
+  const { benchmarks, starts, index } = surge
+  const count = Object.keys(starts).length
+  const name = benchmarks.length === 1 ? benchmarks[0]! : '宽基ETF'
+  const event = count + '只ETF同步放量'
+  const summary = benchmarks.length > 1
+    ? `${benchmarks.length}个指数，${count}只宽基ETF同步放量`
+    : benchmarks.length ? name + '，' + event : count + '只宽基ETF同步放量'
+  return {
+    name, event: benchmarks.length > 1 ? event + '，涉及' + benchmarks.join('、') : event,
+    direction: 'neutral', priority: 0, episode: date + ':sync:' + index,
+    speech: prefix + summary + '！',
+    mergedEpisodes: Object.entries(starts).map(([symbol, at]) => date + symbol + etfTime(at)),
   }
 }

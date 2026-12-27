@@ -1,7 +1,7 @@
 import type { MarketView } from './market-sync'
 import type { Quote, PricePoint } from './contract'
 import { mainlandHours, minuteOfDay, beijingTime, morningClose, afternoonClose } from './charts/geometry.ts'
-import { etfNotice, type EtfOverlay } from './etf.ts'
+import { etfNotice, etfTime, surgeNotice, type EtfOverlay } from './etf.ts'
 import { mainlandIndexes } from './index-catalog.ts'
 
 function* replayMinutes(source: MarketView) {
@@ -60,11 +60,16 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
 }
 
 export function replayNotices(etfs: EtfOverlay, time: string) {
-  return (etfs.hits.get(time) ?? [])
+  const surge = etfs.surges.find(item => etfTime(item.index) <= time && time <= etfTime(item.end))
+  const notices = (etfs.hits.get(time) ?? [])
     .filter(hit => hit.episode.start.time === time)
     .map(({ target, point }) => ({
       ...etfNotice(target, point, '回放，'),
+      quiet: surge ? '合并播报' as const : undefined,
       tag: '回放' as const,
       name: `${time} · ${target.name}`,
     }))
+  if (!surge || etfTime(surge.index) !== time) return notices
+  const summary = surgeNotice(etfs.date, surge, '回放，')
+  return [...notices, { ...summary, tag: '回放' as const, name: time + ' · ' + summary.name }]
 }

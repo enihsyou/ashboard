@@ -31,7 +31,7 @@
 [api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供元数据、统一分时、涨跌幅分布、复盘状态和异动历史。[api/stocks.py](../backend/ashboard/api/stocks.py) 提供股票与 ETF 名录、统一日 K、个股报价快照与报价订阅。
 
 - `GET /api/meta`：下发五个市场（`CN`/`HK`/`JP`/`KR`/`TW`）的交易时段、集合竞价窗口、收盘集合竞价起点、统一的报价延迟阈值 `quote_delay_ms`（120000 毫秒）和指数名录。前端启动后同步刷新本地市场元信息，不再在两边重复硬编码时段和延迟阈值。
-- `GET /api/etf-activity/events?trade_date=YYYY-MM-DD` 订阅宽基放量，首包和后续更新均包含各标的最新分钟序号与当日达标分钟，收盘后以 `final` 结束。复盘通过 `GET /api/etf-activity?trade_date=YYYY-MM-DD` 一次读取。启用归档时，`etfs-YYYY-MM-DD.json` 保存首次查询的当日名单。缺少当日名单时只能按最新可得规模回推，无法还原历史规模。
+- `GET /api/etf-activity/events?trade_date=YYYY-MM-DD` 订阅宽基放量，首包和后续更新均以 `rows` 提供各标的最新分钟序号和当日达标分钟，以 `surges` 提供同步放量区间、起点成员和跟踪指数，收盘后以 `final` 结束。复盘通过 `GET /api/etf-activity?trade_date=YYYY-MM-DD` 一次读取。启用归档时，`etfs-YYYY-MM-DD.json` 保存首次查询的当日名单和跟踪指数。旧归档缺少跟踪关系时只汇总产品数量。缺少当日名单时只能按最新可得规模回推，无法还原历史规模。
 - `GET /api/series?symbols=...&date=YYYY-MM-DD&cursors=...&review=false`：统一批量分时入口，支持所有指数代码、`breadth`、`turnover`、`funding`、沪深个股与 ETF，返回按代码键控的 `Series` 字典。海内外指数、涨跌家数、资金流向和累计成交额的点列都留在服务端内存 [SeriesStore](../backend/ashboard/intraday.py) 中，SSE 快照和增量补丁只推标量状态与 `charts[key].rev`，浏览器看到 `rev`、日期或状态变化后按需补拉。
 - `GET /api/candles/{symbol}?review=false`：统一日 K 入口，覆盖个股、ETF 以及海内外指数。可选正整数 `limit` 从结果末尾取指定根数，按实际可用的日 K 计数。多日报警复用完整图表或用 `limit=20` 一次覆盖所有周期，短序列不替代图表缓存。传 `review=true` 时按对应市场时钟过滤已收盘交易日，返回最近 50 个交易日（整板复盘请求 `/api/candles/sh000001?review=true`）。
 - `GET /api/state/{trade_date}`：按交易日读取复盘标量快照 `MarketState`（响应头 `Cache-Control: no-store`）。
@@ -125,7 +125,7 @@
 - [target-catalog.ts](../web/src/target-catalog.ts) 定义 `Target`（`index`、`funding`、`breadth`、`stock`、`etf`）及其能力矩阵，同时区分仍在自选里的标的（`watched`）和脱离自选但仍挂有规则的标的（`securities`）；
 - [alert-book.ts](../web/src/alert-book.ts) 通过 `ruleSpecs` 规格表统一驱动校验、编辑、批量管理与订阅元数据，并构造只读索引 `AlertBook`；
 - [subscription-plan.ts](../web/src/subscription-plan.ts) 汇总 `AlertBook` 与排行榜、异动、自选和画中画的可见需求，输出统一的报价、分时和日 K 订阅清单；
-- 运行时拆为三层正交引擎：纯检测状态机 [alert-engine.ts](../web/src/alert-engine.ts) → 优先级与 5 股合并播报调度器 [announcement-scheduler.ts](../web/src/announcement-scheduler.ts)（合并语音使用独立去重键 `merged:${label}:${batchAt}`，不会被领衔股已有排队吞掉）→ 流式合成与播放器 [audio-player.ts](../web/src/audio-player.ts)。[use-market-alerts.ts](../web/src/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；客户端通过独立播报开关控制是否在区间起点弹窗与语音提醒，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
+- 运行时拆为三层正交引擎：纯检测状态机 [alert-engine.ts](../web/src/alert-engine.ts) → 优先级与 5 股合并播报调度器 [announcement-scheduler.ts](../web/src/announcement-scheduler.ts)（合并语音使用独立去重键 `merged:${label}:${batchAt}`，不会被领衔股已有排队吞掉）→ 流式合成与播放器 [audio-player.ts](../web/src/audio-player.ts)。[use-market-alerts.ts](../web/src/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
 
 新增报警时先看数据需求。已有报价和分时能直接计算的规则留在浏览器。只缺少历史数据时，优先扩展通用行情接口。需要多步查询、跨标的统计或维护公共基准的事件由后端按需统一检测。各设备独立保存个人阈值，决定如何展示、合并与播报。接入时同步当前状态，不补播过期事件。
 

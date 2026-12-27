@@ -302,10 +302,27 @@ class EtfHit(ResponseModel):
     ratio: float | None
 
 
+class EtfProduct(ResponseModel):
+    name: str
+    benchmark: str | None = None
+
+
+class EtfSurge(ResponseModel):
+    index: int
+    end: int
+    starts: dict[str, int]
+    benchmarks: list[str]
+
+
 class EtfActivity(ResponseModel):
     target: SecurityRef
     latest: int
     hits: list[EtfHit]
+
+
+class EtfFrame(ResponseModel):
+    rows: list[EtfActivity]
+    surges: list[EtfSurge]
 
 
 type Series = PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries

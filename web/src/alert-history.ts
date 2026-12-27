@@ -6,11 +6,11 @@ import { DatedLog, historyDays, isObject } from './storage.ts'
 import { dayMs, shanghaiOffset } from './alert-constants.ts'
 
 export const playbackLabels = {
-  started: '已播报', duplicate: '同标的已排队', cancelled: '手动取消', replaced: '新异动替换',
+  merged: '合并播报', started: '已播报', duplicate: '同标的已排队', cancelled: '手动取消', replaced: '新异动替换',
   stopped: '语音已关闭', disposed: '页面已关闭', blocked: '浏览器拦截', request: '语音请求失败',
   service: '语音服务异常', empty: '音频为空', playback: '音频播放失败',
 } as const satisfies Record<AudioStatus, string>
-const speechStatuses = [...Object.values(playbackLabels), '开盘静默', '幅度过小', '合并播报'] as const
+const speechStatuses = [...Object.values(playbackLabels), '开盘静默', '幅度过小'] as const
 type SpeechStatus = typeof speechStatuses[number]
 
 export type AlertEntry = Pick<Notice, 'name' | 'event'> & {

@@ -8,7 +8,7 @@ export type Dashboard =
   | SecurityRef
   | Series
   | Candle
-  | EtfActivity
+  | EtfFrame
   | StockCandle
   | BreadthDistribution;
 export type Availability = "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
@@ -277,6 +277,10 @@ export interface Candle {
   close: number;
   date: string;
 }
+export interface EtfFrame {
+  rows: EtfActivity[];
+  surges: EtfSurge[];
+}
 export interface EtfActivity {
   target: SecurityRef;
   latest: number;
@@ -288,6 +292,14 @@ export interface EtfHit {
   amount: number;
   minimum: number;
   ratio: number | null;
+}
+export interface EtfSurge {
+  index: number;
+  end: number;
+  starts: {
+    [k: string]: number;
+  };
+  benchmarks: string[];
 }
 export interface StockCandle {
   volume_lots: number;

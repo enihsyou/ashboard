@@ -13,7 +13,7 @@ import {
   maxClockLead, minimumStep, minute, quietAfterOpen, retracement, shanghaiOffset,
   thresholdCooldown, volumeLifetime, waiveMinimumAfter,
 } from './alert-constants.ts'
-import { etfNotice, etfTime, type EtfOverlay } from './etf.ts'
+import { etfNotice, etfTime, surgeNotice, type EtfOverlay } from './etf.ts'
 import { marketMeta } from './market-meta.ts'
 
 const onBreak = (clock: number) => clock > morningClose && clock < reopen
@@ -460,12 +460,14 @@ export class AlertEngine {
   private states = new Map<string, State>()
   private seen = new Set<string>()
   private previous?: MarketView['anomalies']
+  private volumeSurges = new Set<string>()
   private volumeBars = new Map<string, number>()
   private marketCooldowns = new Map<string, number>()
 
   evaluateEtfs(analysis: EtfOverlay | undefined, date: string, now: number) {
     const notices: Notice[] = []
     const next = new Map<string, number>()
+    const fresh = new Set<number>()
     for (const { target, latest } of analysis?.rows ?? []) {
       const key = date + target.symbol
       const previous = this.volumeBars.get(key)
@@ -476,8 +478,18 @@ export class AlertEngine {
       if (!hit || hit.episode.start !== hit.point) continue
       const age = now - Date.parse(date + 'T' + time + ':00+08:00')
       if (age < 0 || age >= volumeLifetime) continue
-      notices.push({ ...etfNotice(target, hit.point), episode: key + time })
+      fresh.add(latest)
+      const grouped = analysis?.surges.some(surge => surge.index <= latest && latest <= surge.end)
+      notices.push({ ...etfNotice(target, hit.point), episode: key + time,
+        quiet: grouped ? '合并播报' : undefined })
     }
+    const surges = analysis?.surges ?? []
+    for (const surge of surges) {
+      const key = date + ':' + surge.index
+      if (fresh.has(surge.index) && !this.volumeSurges.has(key)) notices.push(surgeNotice(date, surge))
+      this.volumeSurges.add(key)
+    }
+    if (!analysis) this.volumeSurges.clear()
     this.volumeBars = next
     return notices
   }

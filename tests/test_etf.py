@@ -9,6 +9,7 @@ from eltdx.models.kline import KlineBar
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI
 from ashboard.intraday import series_delta
+from ashboard.models import EtfActivity, EtfHit, EtfProduct, SecurityRef
 from ashboard.sources import etf
 from ashboard.sources.etf import broad_etfs, summarize, volume_hits
 
@@ -45,14 +46,42 @@ class EtfTests(TestCase):
                 SimpleNamespace(full_code="sz159999", scale_yuan=20_000_000_000),
                 SimpleNamespace(full_code="sh999999", scale_yuan=20_000_000_000),
             ]
-            self.assertEqual(broad_etfs(day), ["sh510300"])
+            self.assertEqual(list(broad_etfs(day)), ["sh510300"])
             lookup.return_value.rows[1].scale_yuan = 9_149_000_000
-            self.assertEqual(broad_etfs(day), ["sh510300"])
+            self.assertEqual(list(broad_etfs(day)), ["sh510300"])
             self.assertEqual(lookup.call_count, 8)
             self.assertTrue(all(c.kwargs["refresh"] for c in lookup.call_args_list))
             self.assertEqual(
-                broad_etfs(day + timedelta(days=1)), ["sh510300", "sh588060"]
+                list(broad_etfs(day + timedelta(days=1))), ["sh510300", "sh588060"]
             )
+
+    def test_sync_counts_distinct_episode_starts_once_until_reset(self):
+        def fund(code, starts):
+            return EtfActivity(
+                target=SecurityRef(symbol=code, name=code, kind="etf"),
+                latest=125,
+                hits=[
+                    EtfHit(index=i, minutes=1, amount=10, minimum=10, ratio=5)
+                    for i in starts
+                ],
+            )
+
+        rows = [
+            fund("a", [0, 2, 3, 10, 11, 12, 119, 122]),
+            fund("b", [1, 11, 120, 122]),
+            fund("c", [3, 13, 120, 122]),
+            fund("d", [4]),
+        ]
+        roster = {
+            s: EtfProduct(name=s, benchmark="沪深300" if s != "c" else "中证500")
+            for s in "abcd"
+        }
+        events = etf.synchronous_volume(rows, roster)
+        self.assertEqual(
+            [(item.index, item.end) for item in events], [(3, 4), (122, 124)]
+        )
+        self.assertEqual(events[0].starts, {"a": 2, "b": 1, "c": 3})
+        self.assertEqual(events[0].benchmarks, ["中证500", "沪深300"])
 
     def test_missing_volume_does_not_become_a_zero_volume_minute(self):
         now = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)

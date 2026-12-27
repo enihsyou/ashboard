@@ -36,16 +36,18 @@ DAILY_FLOW_DAYS = 60
 REVIEW_DAYS = 50  # 25 visible sessions plus one screen for panning.
 REVIEW_SESSIONS = 3  # Requested day, previous day and a possibly partial session.
 REVIEW_CLOSE_TOLERANCE = 0.02
-ETF_INDEXES = (
-    "000300",  # 沪深 300
-    "000905",  # 中证 500
-    "000852",  # 中证 1000
-    "000016",  # 上证 50
-    "000688",  # 科创 50
-    "399006",  # 创业板指
-    "000510",  # 中证 A500
-    "399673",  # 创业板 50
-)
+ETF_INDEXES = {
+    "000300": "沪深300",
+    "000905": "中证500",
+    "000852": "中证1000",
+    "000016": "上证50",
+    "000688": "科创50",
+    "399006": "创业板指",
+    "000510": "中证A500",
+    "399673": "创业板50",
+}
+ETF_SYNC_MINUTES = 3
+ETF_SYNC_COUNT = 3
 ETF_MIN_SCALE = 5_000_000_000  # Fund assets in yuan.
 ETF_HISTORY_DAYS = 10
 ETF_MIN_AMOUNT = 10_000_000  # Turnover per minute in yuan.

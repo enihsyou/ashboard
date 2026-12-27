@@ -8,7 +8,7 @@ from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
     Candle,
-    EtfActivity,
+    EtfFrame,
     MarketMeta,
     MarketPatch,
     MarketState,
@@ -25,7 +25,7 @@ type Dashboard = (
     | SecurityRef
     | Series
     | Candle
-    | EtfActivity
+    | EtfFrame
     | StockCandle
     | BreadthDistribution
 )

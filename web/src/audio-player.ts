@@ -46,7 +46,7 @@ async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<
 
 const cacheLimit = 1024
 type AudioFailure = 'blocked' | 'request' | 'service' | 'empty' | 'playback'
-export type AudioStatus = AudioFailure | 'started' | 'duplicate' | 'cancelled' | 'replaced' | 'stopped' | 'disposed'
+export type AudioStatus = AudioFailure | 'started' | 'duplicate' | 'cancelled' | 'replaced' | 'merged' | 'stopped' | 'disposed'
 
 type Announcement = {
   id: number
@@ -120,7 +120,13 @@ export class AudioPlayer {
     audio.pause()
   }
 
-  dismiss(id: number, reason: 'cancelled' | 'replaced' = 'cancelled') {
+  mergePending(keys: string[]) {
+    for (const item of this.queue.toReversed()) {
+      if (!item.started && item.key && keys.includes(item.key)) this.dismiss(item.id, 'merged')
+    }
+  }
+
+  dismiss(id: number, reason: 'cancelled' | 'replaced' | 'merged' = 'cancelled') {
     const index = this.queue.findIndex(item => item.id === id)
     if (index < 0) return
     if (index === 0) this.pause()

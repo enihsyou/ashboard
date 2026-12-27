@@ -90,3 +90,23 @@ test('ETF batches preserve cursor positions and merge a revised tail alongside a
   assert.equal(merged[second.target.symbol].cursor, '2.def')
   assert.deepEqual(prior.points, day([1, 2]).points)
 })
+
+test('server ETF surges speak once and preserve each product, ignoring reconnect and stale events', () => {
+  const third = { target: { symbol: 'sh510330', name: '沪深300ETF华夏', kind: 'etf' } }
+  const surge = { index: 2, end: 3, starts: { sh510300: 0, sz159915: 1, sh510330: 2 }, benchmarks: ['沪深300', '创业板指'] }
+  const at = Date.parse(date + 'T09:33:03+08:00')
+  const before = etfOverlay(date, [row(first, 1, [0]), row(second, 1, [1]), row(third, 1, [])])
+  const after = etfOverlay(date, [row(first, 2, [0]), row(second, 2, [1]), row(third, 2, [2])], false, undefined, [surge])
+  const engine = new AlertEngine()
+  engine.evaluateEtfs(before, date, at)
+  const [single, summary] = engine.evaluateEtfs(after, date, at)
+  assert.equal(single.quiet, '合并播报')
+  assert.equal(summary.speech, '2个指数，3只宽基ETF同步放量！')
+  assert.ok(summary.mergedEpisodes.includes(single.episode))
+  assert.deepEqual(engine.evaluateEtfs(after, date, at), [])
+  engine.evaluateEtfs(undefined, date, at)
+  assert.deepEqual(engine.evaluateEtfs(after, date, at), [])
+  const stale = new AlertEngine()
+  stale.evaluateEtfs(before, date, at)
+  assert.deepEqual(stale.evaluateEtfs(after, date, at + 60000), [])
+})

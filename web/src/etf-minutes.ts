@@ -1,7 +1,7 @@
-import type { EtfActivity } from './contract'
+import type { EtfFrame } from './contract'
 import { openApiStream } from './telemetry.ts'
 
-export function watchEtfActivity(date: string, receive: (rows?: EtfActivity[]) => void) {
+export function watchEtfActivity(date: string, receive: (frame?: EtfFrame) => void) {
   const stream = openApiStream('/api/etf-activity/events?trade_date=' + date, 'message', 'final', 'unavailable')
   stream.onmessage = event => receive(JSON.parse(event.data))
   stream.addEventListener('final', event => {
