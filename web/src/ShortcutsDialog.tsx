@@ -30,12 +30,14 @@ const groups = {
 } as const
 
 export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
-  return <SettingsDialog title="键盘快捷键" controls={null} onClose={onClose} onKeyDown={event => {
+  function closeShortcut(event: React.KeyboardEvent<HTMLDialogElement>) {
     if (event.key === '?' && !ignoreKey(event.nativeEvent)) {
       event.preventDefault()
       if (!event.repeat) onClose()
     }
-  }}>
+  }
+
+  return <SettingsDialog title="键盘快捷键" controls={null} onClose={onClose} onKeyDown={closeShortcut}>
     <div className="shortcuts">
       {Object.entries(groups).map(([title, entries]) => <section key={title}>
         <h3>{title}</h3>

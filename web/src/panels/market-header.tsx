@@ -96,16 +96,18 @@ export function MarketHeader({
     action()
   }
 
+  function leaveHeader(event: React.FocusEvent<HTMLElement>) {
+    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
+      setOpen(false)
+      setChoosing(false)
+    }
+  }
+
   return (
     <header
       ref={headerRef}
       className="market-header"
-      onBlur={(event) => {
-        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
-          setOpen(false)
-          setChoosing(false)
-        }
-      }}
+      onBlur={leaveHeader}
     >
       <div className="market-clock" ref={clockRef} data-brand={showBrand}>
         {playback ?? <span className="clock-display" onPointerUp={event => {

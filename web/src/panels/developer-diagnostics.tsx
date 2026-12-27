@@ -54,15 +54,17 @@ function Metrics() {
     }
   }
 
+  function clearStats() {
+    resetTelemetry()
+    setStats(getTelemetry())
+    setMessage('')
+    fallback.current!.hidden = true
+  }
+
   return <>
     <div className="developer-action">
       <button type="button" onClick={copyReport}>复制诊断</button>
-      <ConfirmButton className="developer-clear" question="清空累计运行统计？" confirm="清空" onConfirm={() => {
-        resetTelemetry()
-        setStats(getTelemetry())
-        setMessage('')
-        fallback.current!.hidden = true
-      }}>清空统计</ConfirmButton>
+      <ConfirmButton className="developer-clear" question="清空累计运行统计？" confirm="清空" onConfirm={clearStats}>清空统计</ConfirmButton>
     </div>
     {message && <p role="status">{message}</p>}
     <textarea ref={fallback} hidden readOnly aria-label="诊断报告" />

@@ -13,7 +13,7 @@ function Guide({ icon, title, children, target, onClose }: {
   children: ReactNode
   target: Card | (() => void)
 }) {
-  return <button type="button" className="help-entry" onClick={event => {
+  function followGuide(event: React.MouseEvent<HTMLButtonElement>) {
     // Release the modal's focus trap before moving focus to the dashboard.
     event.currentTarget.closest('dialog')!.close()
     onClose()
@@ -23,7 +23,9 @@ function Guide({ icon, title, children, target, onClose }: {
     card.addEventListener('blur', () => card.removeAttribute('tabindex'), { once: true })
     card.focus({ preventScroll: true })
     card.scrollIntoView({ block: 'center' })
-  }}>
+  }
+
+  return <button type="button" className="help-entry" onClick={followGuide}>
     <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
       strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d={icon} />

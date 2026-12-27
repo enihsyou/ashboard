@@ -100,16 +100,18 @@ function WatchlistImportDialog({ stocks, onChange, onClose }: {
     ? (mode === 'replace' ? '确认覆盖' : '确认追加')
     : (mode === 'replace' ? `覆盖为 ${plan.matched.length} 只` : `追加 ${plan.added.length} 只`)
 
+  function submitShortcut(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+      event.preventDefault()
+      submit()
+    }
+  }
+
   return <SettingsDialog title="批量导入自选" onClose={onClose}
     controls={<Choices label="导入方式" options={modes} value={mode} onChange={setMode} />}>
     <textarea className="watchlist-import-text" ref={area} aria-label="股票或 ETF 代码列表" spellCheck={false}
       value={text} onChange={event => setText(event.target.value)}
-      onKeyDown={event => {
-        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
-          event.preventDefault()
-          submit()
-        }
-      }}
+      onKeyDown={submitShortcut}
       placeholder={'粘贴代码列表，每行一只或用空格、逗号分隔，支持“代码 名称”格式\n例如：603319 美湖股份'} />
     {plan && plan.matched.length > 0 && <ul className="watchlist-import-preview" aria-label="已识别标的">
       {plan.matched.map(item => {

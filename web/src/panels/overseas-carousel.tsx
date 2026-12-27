@@ -74,6 +74,34 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
     return () => window.clearTimeout(timer)
   }, [active, rotating, markets])
 
+  function navigate(event: React.KeyboardEvent<HTMLElement>) {
+    if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
+    setKeyboardFocus(true)
+    const key = event.key
+    if (key === 'Enter') setSwitching(true)
+    else if (key === ' ') {
+      if (!event.repeat) setLocked(value => !value)
+    } else if (key === '[' || (switching && key === 'ArrowLeft')) step(-1)
+    else if (key === ']' || (switching && key === 'ArrowRight')) step(1)
+    else if (switching && key === 'Escape') setSwitching(false)
+    else if (!switching || (key !== 'ArrowUp' && key !== 'ArrowDown')) return
+    event.preventDefault()
+  }
+
+  function swipe(event: React.TouchEvent<HTMLElement>) {
+    setTouchStart(undefined)
+    const end = event.changedTouches[0]
+    if (!touchStart || !end || event.touches.length) return
+    const dx = end.clientX - touchStart.clientX
+    const dy = end.clientY - touchStart.clientY
+    if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return
+
+    // A swipe across the plot should neither pin a tip nor leave rotation paused.
+    event.preventDefault()
+    event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
+    step(dx < 0 ? 1 : -1)
+  }
+
   return (
     <article
       className="index-tile index-carousel"
@@ -82,19 +110,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
       tabIndex={0}
       data-switching={switching}
       onBlur={() => setSwitching(false)}
-      onKeyDown={event => {
-        if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
-        setKeyboardFocus(true)
-        const key = event.key
-        if (key === 'Enter') setSwitching(true)
-        else if (key === ' ') {
-          if (!event.repeat) setLocked(value => !value)
-        } else if (key === '[' || (switching && key === 'ArrowLeft')) step(-1)
-        else if (key === ']' || (switching && key === 'ArrowRight')) step(1)
-        else if (switching && key === 'Escape') setSwitching(false)
-        else if (!switching || (key !== 'ArrowUp' && key !== 'ArrowDown')) return
-        event.preventDefault()
-      }}
+      onKeyDown={navigate}
       onDoubleClick={event => {
         // A chart click focuses the plot, which would keep rotation paused after unlocking.
         event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
@@ -104,19 +120,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
       onPointerLeave={() => setHovering(false)}
       onTouchStart={event => setTouchStart(event.touches.length === 1 ? event.touches[0] : undefined)}
       onTouchCancel={() => setTouchStart(undefined)}
-      onTouchEnd={event => {
-        setTouchStart(undefined)
-        const end = event.changedTouches[0]
-        if (!touchStart || !end || event.touches.length) return
-        const dx = end.clientX - touchStart.clientX
-        const dy = end.clientY - touchStart.clientY
-        if (Math.abs(dx) < 40 || Math.abs(dx) <= Math.abs(dy)) return
-
-        // A swipe across the plot should neither pin a tip nor leave rotation paused.
-        event.preventDefault()
-        event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
-        step(dx < 0 ? 1 : -1)
-      }}
+      onTouchEnd={swipe}
       onFocusCapture={(event) => setKeyboardFocus(event.target.matches(':focus-visible, .charts-plot'))}
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false)

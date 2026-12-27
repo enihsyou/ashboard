@@ -87,45 +87,54 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
       <path d="M7 5h6l-3 3zM6 17l4-3 4 3z" fill="currentColor" />
     </svg>
   )}</> : copy.breadth.title
-  const chart = open && cached
-    ? <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
-    : (!open || status === 'loading') && points.length ? <BreadthChart points={points} total={total} area={area} showLimits={interactive && showLimits}
-        onToggle={total ? toggleArea : undefined} /> : null
+  function renderChart() {
+    if (open && cached) return <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
+    if (!points.length || (open && status !== 'loading')) return null
+    return <BreadthChart points={points} total={total} area={area}
+      showLimits={interactive && showLimits} onToggle={total ? toggleArea : undefined} />
+  }
 
+  function toggleLimits(event: React.KeyboardEvent<HTMLSpanElement>) {
+    if (ignoreKey(event.nativeEvent) || (event.key !== ' ' && event.key !== 'Enter')) return
+    event.preventDefault()
+    if (event.repeat) return
+    cancelHover()
+    if (open) close()
+    setPinnedLimits(open || !pinnedLimits)
+  }
+
+  function touchLimits(event: React.PointerEvent<HTMLSpanElement>) {
+    if (event.pointerType !== 'touch') return
+    // Let a finger sliding off the counts trigger pointerleave immediately.
+    event.currentTarget.releasePointerCapture(event.pointerId)
+    previewLimits()
+  }
+
+  const chart = renderChart()
   const empty = <Empty state={open ? status : points_state} />
+  const limits = interactive && <span className="breadth-limits"
+    tabIndex={0}
+    role="button"
+    onBlur={leavePanel}
+    aria-pressed={pinnedLimits}
+    aria-description="悬停或按住预览，按空格固定涨跌停曲线"
+    onKeyDown={toggleLimits}
+    onPointerEnter={event => {
+      if (event.pointerType === 'touch') return
+      previewLimits()
+    }}
+    onPointerDown={touchLimits}
+    onPointerUp={event => { if (event.pointerType === 'touch') setHoverLimits(false) }}
+    onPointerCancel={() => setHoverLimits(false)}
+    onPointerLeave={() => setHoverLimits(false)}
+  >
+    <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label="涨停" tone="positive" />
+    <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label="跌停" tone="negative" />
+  </span>
+
   return (
-    <Panel title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of} meta={open && cached && status === 'failed' ? '加载失败' : undefined} className="breadth-panel"
-      headerEnd={interactive && <span className="breadth-limits"
-        tabIndex={0}
-        role="button"
-        onBlur={leavePanel}
-        aria-pressed={pinnedLimits}
-        aria-description="悬停或按住预览，按空格固定涨跌停曲线"
-        onKeyDown={event => {
-          if (ignoreKey(event.nativeEvent) || (event.key !== ' ' && event.key !== 'Enter')) return
-          event.preventDefault()
-          if (event.repeat) return
-          cancelHover()
-          if (open) close()
-          setPinnedLimits(open || !pinnedLimits)
-        }}
-        onPointerEnter={event => {
-          if (event.pointerType === 'touch') return
-          previewLimits()
-        }}
-        onPointerDown={event => {
-          if (event.pointerType !== 'touch') return
-          // Let a finger sliding off the counts trigger pointerleave immediately.
-          event.currentTarget.releasePointerCapture(event.pointerId)
-          previewLimits()
-        }}
-        onPointerUp={event => { if (event.pointerType === 'touch') setHoverLimits(false) }}
-        onPointerCancel={() => setHoverLimits(false)}
-        onPointerLeave={() => setHoverLimits(false)}
-      >
-        <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label="涨停" tone="positive" />
-        <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label="跌停" tone="negative" />
-      </span>}>
+    <Panel className="breadth-panel" title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of}
+      meta={open && cached && status === 'failed' ? '加载失败' : undefined} headerEnd={limits}>
       <div
         className="primary-chart"
         onPointerLeave={() => {

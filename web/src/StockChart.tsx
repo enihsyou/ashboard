@@ -12,17 +12,26 @@ const PriceProfile = lazy(() => import('./charts/PriceProfile'))
 type Target = SecurityRef & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
 const OpenChart = createContext<(target: Target) => void>(() => {})
 
-export function StockName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: Omit<SecurityRef, 'kind'> & { kind?: SecurityRef['kind']; tabIndex?: number; className?: string; children?: ReactNode }) {
+type StockNameProps = Omit<SecurityRef, 'kind'> & {
+  kind?: SecurityRef['kind']
+  tabIndex?: number
+  className?: string
+  children?: ReactNode
+}
+
+export function StockName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: StockNameProps) {
   const open = use(OpenChart)
+  function openChart(event: React.MouseEvent<HTMLButtonElement>) {
+    const anchor = event.currentTarget
+    const rect = anchor.getBoundingClientRect()
+    const fromRow = event.detail === 0 && !!anchor.closest('li:focus')
+    if (!fromRow) anchor.focus({ preventScroll: true })
+    open({ symbol, name, kind, anchor, fromRow, x: event.detail ? event.clientX : rect.left,
+      y: event.detail ? event.clientY : rect.bottom })
+  }
+
   return <button type="button" tabIndex={tabIndex} className={`stock-name ${className}`} aria-haspopup="dialog"
-    aria-label={`${name} 日 K 线`} onClick={event => {
-      const anchor = event.currentTarget
-      const rect = anchor.getBoundingClientRect()
-      const fromRow = event.detail === 0 && !!anchor.closest('li:focus')
-      if (!fromRow) anchor.focus({ preventScroll: true })
-      open({ symbol, name, kind, anchor, fromRow, x: event.detail ? event.clientX : rect.left,
-        y: event.detail ? event.clientY : rect.bottom })
-    }}>{children ?? name}</button>
+    aria-label={`${name} 日 K 线`} onClick={openChart}>{children ?? name}</button>
 }
 
 type WatchActions = {

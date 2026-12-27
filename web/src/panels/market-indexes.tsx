@@ -18,6 +18,17 @@ export function MarketIndexes({ snapshot, indexes, onSelect, controls }: {
 }) {
   const { historicalEmptyState } = use(DashboardCapabilities)
   const missingOverseas = historicalEmptyState && !overseasIndexes.some(m => snapshot?.quotes[m.symbol])
+  function navigateIndex(event: React.KeyboardEvent<HTMLElement>, position: number) {
+    if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
+    if (event.key === ' ') {
+      event.preventDefault()
+      if (!event.repeat) onSelect(position)
+    } else if (event.key === 'Enter') {
+      event.preventDefault()
+      event.currentTarget.querySelector<HTMLElement>('.charts-plot[tabindex]')?.focus()
+    }
+  }
+
   return (
     <section className="index-grid" aria-label="核心指数">
       {indexes.map(({ symbol, name }, position) => {
@@ -27,16 +38,7 @@ export function MarketIndexes({ snapshot, indexes, onSelect, controls }: {
           <article className="index-tile index-switch" key={position} tabIndex={0}
             title={`双击将${name}切换到主图`}
             onDoubleClick={() => onSelect(position)}
-            onKeyDown={event => {
-              if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
-              if (event.key === ' ') {
-                event.preventDefault()
-                if (!event.repeat) onSelect(position)
-              } else if (event.key === 'Enter') {
-                event.preventDefault()
-                event.currentTarget.querySelector<HTMLElement>('.charts-plot[tabindex]')?.focus()
-              }
-            }}>
+            onKeyDown={event => navigateIndex(event, position)}>
             <div className="index-quote-column">
               <h2><span>{name}</span>{asOf && <DelayClock asOf={asOf} />}</h2>
               <IndexQuote quote={quote} fitRows />

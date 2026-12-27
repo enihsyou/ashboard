@@ -57,18 +57,19 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
   const listData = useMemo(() => intradayItems?.length
     ? { items: intradayItems.concat(data?.items ?? []), trade_date: tradeDate ?? null, history_cursor: data?.history_cursor ?? null }
     : data, [data, intradayItems, tradeDate])
+  const tools = <div className="anomaly-tools">
+    {onTogglePause && <button type="button" className="anomaly-pause" data-paused={paused}
+      aria-label={pauseLabel} title={pauseLabel} onClick={onTogglePause}>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
+      </svg>
+    </button>}
+    <Watchlist hidden={hidden} onAlerts={onAlerts} stocks={watchlist} anomalyRules={anomalyRules}
+      onChange={onWatchlistChange} />
+  </div>
+
   return (
-    <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel"
-      headerEnd={<div className="anomaly-tools">
-        {onTogglePause && <button type="button" className="anomaly-pause" data-paused={paused}
-          aria-label={pauseLabel} title={pauseLabel} onClick={onTogglePause}>
-          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-            <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
-          </svg>
-        </button>}
-        <Watchlist hidden={hidden} onAlerts={onAlerts} stocks={watchlist} anomalyRules={anomalyRules}
-          onChange={onWatchlistChange} />
-      </div>}>
+    <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel" headerEnd={tools}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
           <time>{sample.time}</time><StockName tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
@@ -129,14 +130,13 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     // Save the live window once paused or paginated so rows remain available as it advances.
     setHistory({ quotes: history?.quotes, items: [...items.values()], history_cursor: cursor, liveItems: data.items })
   }
-  const marketStocks = [...items.values()].filter(item =>
-    item.kind === 'stock' && !item.id.startsWith(intradayAnomalyPrefix) && followsAnomaly(item.label, hidden))
-  const floor = cursor && marketStocks.length
-    ? marketStocks.reduce((earliest, item) => item.time < earliest ? item.time : earliest, marketStocks[0]!.time)
-    : undefined
-  const stocks = [...items.values()].filter((item) => item.kind === 'stock' &&
-    (item.id.startsWith(intradayAnomalyPrefix) ? (!floor || item.time >= floor) : followsAnomaly(item.label, hidden)))
-  stocks.sort((left, right) => right.time.localeCompare(left.time))
+  const matching = [...items.values()]
+    .filter(item => item.kind === 'stock' && (item.id.startsWith(intradayAnomalyPrefix) || followsAnomaly(item.label, hidden)))
+    .sort((left, right) => right.time.localeCompare(left.time))
+  // Keep local breakouts within the loaded market window, including ties at its oldest second.
+  const floor = cursor && matching.findLast(item => !item.id.startsWith(intradayAnomalyPrefix))?.time
+  const stocks = floor ? matching.filter(item => item.time >= floor) : matching
+  const watchedSymbols = useMemo(() => new Set(watchlist.map(stock => stock.symbol)), [watchlist])
   const moreLoaded = stocks.length > visibleCount
   const visible = stocks.slice(0, visibleCount)
   const active = visible.find(item => item.id === focusedId) ?? visible[0]
@@ -191,21 +191,32 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     anchor.current = visibleAnomaly(element)
   }, [data.items, history, paused])
 
+  function scrollList({ currentTarget }: React.UIEvent<HTMLOListElement>) {
+    const focused = currentTarget.querySelector<HTMLLIElement>('li[data-event-id]:focus-visible')
+    if (focused?.dataset.eventId) showDetails(focused.dataset.eventId, focused)
+    else setDetails(undefined)
+    if (paused) anchor.current = visibleAnomaly(currentTarget)
+    if (pageStatus !== 'failed' && currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64) {
+      void loadOlder()
+    }
+  }
+
+  function focusRow(event: React.FocusEvent<HTMLLIElement>, id: Anomaly['id']) {
+    const target = event.target
+    if (target !== event.currentTarget) return
+    setFocusedId(id)
+    if (!target.matches(':focus-visible')) return
+    event.currentTarget.scrollIntoView({ block: 'nearest' })
+    showDetails(id, event.currentTarget)
+  }
+
   return (
     <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={copy.anomalies.title} tabIndex={-1}
-      onScroll={({ currentTarget }) => {
-        const focused = currentTarget.querySelector<HTMLLIElement>('li[data-event-id]:focus-visible')
-        if (focused?.dataset.eventId) showDetails(focused.dataset.eventId, focused)
-        else setDetails(undefined)
-        if (paused) anchor.current = visibleAnomaly(currentTarget)
-        if (pageStatus !== 'failed' && currentTarget.scrollHeight - currentTarget.scrollTop - currentTarget.clientHeight < 64) {
-          void loadOlder()
-        }
-      }}>
+      onScroll={scrollList}>
       {!stocks.length && <li className="anomaly-page-loader">{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
       {visible.map((item) => {
         const quote = quotes?.[item.symbol] ?? history?.quotes?.[item.symbol]
-        const watched = watchlist.some((stock) => stock.symbol === item.symbol)
+        const watched = watchedSymbols.has(item.symbol)
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
         const detailStyle = details?.id === item.id ? details.style : undefined
         return (
@@ -218,14 +229,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
               else if (!detailStyle) showDetails(item.id, event.currentTarget)
             }}
             onPointerLeave={() => setDetails(undefined)}
-            onFocus={event => {
-              const target = event.target
-              if (target !== event.currentTarget) return
-              setFocusedId(item.id)
-              if (!target.matches(':focus-visible')) return
-              event.currentTarget.scrollIntoView({ block: 'nearest' })
-              showDetails(item.id, event.currentTarget)
-            }}
+            onFocus={event => focusRow(event, item.id)}
             onBlur={() => setDetails(undefined)}
             onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
             <time dateTime={item.time}>{item.time}</time>

@@ -67,15 +67,17 @@ export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: 
     if (filterTab !== '全部') setFilterTab(category)
   }
 
-  return <div className="watchlist" ref={container} onBlur={event => {
-    if (event.relatedTarget?.closest('.dashboard-frame') && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
-  }} onKeyDown={(event) => {
+  function closeOnEscape(event: React.KeyboardEvent<HTMLDivElement>) {
     if (open && event.key === 'Escape' && !event.nativeEvent.isComposing) {
       event.preventDefault()
       setOpen(false)
       toggle.current?.focus()
     }
-  }}>
+  }
+
+  return <div className="watchlist" ref={container} onBlur={event => {
+    if (event.relatedTarget?.closest('.dashboard-frame') && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+  }} onKeyDown={closeOnEscape}>
     <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置异动类型和自选关注" aria-expanded={open}
       onClick={() => setOpen(!open)}>
       <Icon size={17}>

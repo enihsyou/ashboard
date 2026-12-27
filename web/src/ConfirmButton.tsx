@@ -91,14 +91,21 @@ export function ConfirmButton({ children, className, label, question, note, alte
     }
   }, [open])
 
-  return <div className={`confirm-button ${className ?? ''}`} ref={root} onKeyDown={event => {
+  function confirmAction(action: () => void) {
+    cancel()
+    action()
+  }
+
+  function cancelOnEscape(event: React.KeyboardEvent<HTMLDivElement>) {
     if (open && event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
       event.nativeEvent.stopPropagation()
       cancel()
     }
-  }} onBlur={event => {
+  }
+
+  return <div className={`confirm-button ${className ?? ''}`} ref={root} onKeyDown={cancelOnEscape} onBlur={event => {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
   }}>
     <button type="button" ref={button} aria-label={label} title={label}
@@ -110,14 +117,8 @@ export function ConfirmButton({ children, className, label, question, note, alte
       {note && <small>{note}</small>}
       <div className={alternative && 'confirm-options'}>
         <button type="button" ref={cancelButton} onClick={cancel}>取消</button>
-        {alternative && <button type="button" onClick={() => {
-          cancel()
-          alternative.action()
-        }}>{alternative.label}</button>}
-        <button type="button" onClick={() => {
-          cancel()
-          onConfirm()
-        }}>{confirm}</button>
+        {alternative && <button type="button" onClick={() => confirmAction(alternative.action)}>{alternative.label}</button>}
+        <button type="button" onClick={() => confirmAction(onConfirm)}>{confirm}</button>
       </div>
     </div>}
   </div>
