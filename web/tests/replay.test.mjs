@@ -88,3 +88,18 @@ test('breadth at the morning close includes its last normalized bar', () => {
   assert.equal(replaySnapshot(day, '11:30').breadth.flat, 15)
   assert.equal(replaySnapshot(day, '11:29').breadth.flat, null)
 })
+
+test('ETF replay keeps the summary within the speech limit and retains individual history details', () => {
+  const funds = Array.from({ length: 11 }, (_, i) => ({
+    ...rows[0], target: { name: '宽基' + i, symbol: 'sh' + (510300 + i), kind: 'etf' },
+  }))
+  const starts = Object.fromEntries(funds.map(fund => [fund.target.symbol, 0]))
+  const surge = { index: 0, end: 2, starts, benchmarks: ['沪深300', '上证50', '中证500', '中证1000'] }
+  const overlay = etfOverlay(source.trade_date, funds, true, '09:31', [surge])
+  const items = replayNotices(overlay, '09:31')
+  assert.equal(items.length, 12)
+  assert.ok(items.slice(0, -1).every(item => item.quiet === '合并播报'))
+  assert.equal(items.at(-1).speech, '回放，11只宽基ETF同步放量！')
+  assert.match(items.at(-1).event, /中证1000/)
+  assert.deepEqual(replayNotices(overlay, '09:32'), [])
+})

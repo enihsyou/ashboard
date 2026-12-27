@@ -63,19 +63,20 @@ export function etfNotice(target: SecurityRef, point: Window, prefix = ''): Noti
   }
 }
 
-
 export function surgeNotice(date: string, surge: EtfSurge, prefix = ''): Notice {
   const { benchmarks, starts, index } = surge
   const count = Object.keys(starts).length
   const name = benchmarks.length === 1 ? benchmarks[0]! : '宽基ETF'
   const event = count + '只ETF同步放量'
-  const summary = benchmarks.length > 1
-    ? `${benchmarks.length}个指数，${count}只宽基ETF同步放量`
-    : benchmarks.length ? name + '，' + event : count + '只宽基ETF同步放量'
+  const generic = count + '只宽基ETF同步放量'
+  let summary = generic
+  if (benchmarks.length === 1) summary = name + '，' + event
+  if (benchmarks.length > 1) summary = benchmarks.length + '个指数，' + generic
+  const speech = prefix + summary + '！'
   return {
     name, event: benchmarks.length > 1 ? event + '，涉及' + benchmarks.join('、') : event,
     direction: 'neutral', priority: 0, episode: date + ':sync:' + index,
-    speech: prefix + summary + '！',
+    speech: [...speech].length <= speechLimit ? speech : prefix + generic + '！',
     mergedEpisodes: Object.entries(starts).map(([symbol, at]) => date + symbol + etfTime(at)),
   }
 }
