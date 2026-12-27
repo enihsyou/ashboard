@@ -59,12 +59,34 @@ export function formatMarketTime(value: string) {
   return marketTime.format(new Date(value))
 }
 
-export function isMarketDelayed(now: number, asOf: number, sessions: MarketTimeAxis['sessions'] = marketMeta.sessions.CN!) {
-  if (now - asOf <= marketMeta.quote_delay_ms) return false
-  const local = new Date(now + 8 * 3600_000)
-  const weekday = local.getUTCDay()
-  const minute = local.getUTCHours() * 60 + local.getUTCMinutes()
-  return weekday > 0 && weekday < 6 && sessions.some(([start, end]) => start <= minute && minute < end)
+const minute = 60_000
+const day = 24 * 60 * minute
+const beijingOffset = 8 * 60 * minute
+
+export function isMarketDelayed(now: number, asOf: number,
+  sessions: MarketTimeAxis['sessions'] = marketMeta.sessions.CN!, regular = sessions) {
+  const threshold = marketMeta.quote_delay_ms
+  if (now - asOf <= threshold) return false
+  const today = Math.floor((now + beijingOffset) / day) * day - beijingOffset
+  const current = (now - today) / minute
+  if (!sessions.some(([start, end]) => start <= current && current < end)) return false
+
+  // Only the overlap with trading hours counts, including any lag before a break.
+  let elapsed = 0
+  for (let date = today; date + day > asOf; date -= day) {
+    const weekday = new Date(date + beijingOffset).getUTCDay()
+    if (weekday === 0 || weekday === 6) {
+      if (date === today) return false
+      continue
+    }
+    for (const [start, end] of date === today ? sessions : regular) {
+      const from = Math.max(asOf, date + start * minute)
+      const to = Math.min(now, date + end * minute)
+      elapsed += Math.max(0, to - from)
+      if (elapsed > threshold) return true
+    }
+  }
+  return false
 }
 
 export function marketIndicator(now: number, asOf: number | undefined, key: string) {
@@ -72,7 +94,7 @@ export function marketIndicator(now: number, asOf: number | undefined, key: stri
   const change = marketMeta.changes[key]
   let sessions = regular
   if (change) {
-    const local = new Date(now + 8 * 3600_000)
+    const local = new Date(now + beijingOffset)
     if (local.toISOString().slice(0, 10) === change.day) {
       sessions = change.sessions
       if (!sessions.length) return change.holiday ? `${change.holiday}，全天休市` : '全天休市'
@@ -83,7 +105,7 @@ export function marketIndicator(now: number, asOf: number | undefined, key: stri
       }
     }
   }
-  return asOf !== undefined && isMarketDelayed(now, asOf, sessions) ? 'delayed' : ''
+  return asOf !== undefined && isMarketDelayed(now, asOf, sessions, regular) ? 'delayed' : ''
 }
 
 export function oldestQuoteTimestamp(quote: Quote | undefined) {
