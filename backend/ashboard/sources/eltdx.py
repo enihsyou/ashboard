@@ -175,7 +175,7 @@ class EltdxSource:
         feed = market_feed(now, now)
         closed = feed.state == "closed"
         with self.pools.mac.borrow("anomalies") as mac:
-            events, alerts = self.session.events.read(
+            events, alerts, waves = self.session.events.read(
                 mac, trade_date, now, closed=closed
             )
         # MAC event rows carry a time but no date and may still end at yesterday's close.
@@ -188,7 +188,7 @@ class EltdxSource:
             return None
         with self.pools.tdx.borrow("anomalies") as client:
             quotes = stock_quotes(client, anomaly_stock_names(events), feed)
-        return Observation(anomalies=events, stocks=quotes, alerts=alerts)
+        return Observation(anomalies=events, stocks=quotes, alerts=alerts, waves=waves)
 
     def _funding(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()

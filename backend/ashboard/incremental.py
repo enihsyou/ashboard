@@ -139,7 +139,7 @@ class IncrementalEngine:
             state = self.state.model_copy()
         _merge_summary(state, read)
         changed = self._apply_quotes_and_charts(state, read)
-        self._record(state, now, bool(read.alerts))
+        self._record(state, now, bool(read.alerts or read.waves))
         return changed
 
     def _index_charts(

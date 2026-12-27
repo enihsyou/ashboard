@@ -17,6 +17,7 @@ from ashboard.limits import LimitHistory
 from ashboard.models import (
     Anomaly,
     BreadthPoint,
+    LimitWave,
     MarketPatch,
     MarketState,
     Observation,
@@ -32,15 +33,20 @@ class MarketStream:
     _service: MarketService
     _revision: int
     _alerts: list[Anomaly] = field(default_factory=list)
+    _waves: list[LimitWave] = field(default_factory=list)
     _day: date | None | _UNSET = _UNSET
     _patch: MarketPatch | None = None
 
-    def enqueue(self, alerts: list[Anomaly], *, rollover: bool) -> None:
+    def enqueue(self, update: Observation, *, rollover: bool) -> None:
         if rollover:
             self._alerts.clear()
-        self._alerts.extend(alerts)
+            self._waves.clear()
+        self._alerts.extend(update.alerts)
+        self._waves.extend(update.waves)
 
-    def drain(self) -> tuple[MarketState | MarketPatch | None, list[Anomaly]]:
+    def drain(
+        self,
+    ) -> tuple[MarketState | MarketPatch | None, list[Anomaly], list[LimitWave]]:
         change: MarketState | MarketPatch | None
         snapshot = self._service.snapshot
         if snapshot.trade_date != self._day:
@@ -50,7 +56,8 @@ class MarketStream:
             change = self._patch or None
         self._patch = None
         alerts, self._alerts = self._alerts, []
-        return change, alerts
+        waves, self._waves = self._waves, []
+        return change, alerts, waves
 
     async def wait(self) -> None:
         self._revision, self._patch = await self._service.after(self._revision)
@@ -175,7 +182,7 @@ class MarketService:
                 return
             rollover = day != self.snapshot.trade_date
             for stream in self._streams:
-                stream.enqueue(update.alerts, rollover=rollover)
+                stream.enqueue(update, rollover=rollover)
             self.updated.notify_all()
         if changed and self.archive.directory:
             await asyncio.to_thread(self.archive.append, changed)

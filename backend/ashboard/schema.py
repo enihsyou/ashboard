@@ -9,6 +9,7 @@ from ashboard.models import (
     BreadthDistribution,
     Candle,
     EtfFrame,
+    LimitWave,
     MarketMeta,
     MarketPatch,
     MarketState,
@@ -19,6 +20,7 @@ from ashboard.models import (
 
 type Dashboard = (
     AnomalyPage
+    | LimitWave
     | MarketMeta
     | MarketState
     | MarketPatch

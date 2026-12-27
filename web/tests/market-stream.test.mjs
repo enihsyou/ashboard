@@ -25,6 +25,9 @@ test('SSE provides the initial summary and reconnects without a second HTTP requ
   send('update', { phase: 'open' })
   send('alerts', [{ symbol: 'sh600000' }])
   assert.deepEqual(alerts, [[{ symbol: 'sh600000' }]])
+  const wave = { label: '炸板潮', count: 10, at: '2026-12-14T10:00:00+08:00' }
+  send('wave', wave)
+  assert.deepEqual(alerts.at(-1), wave)
   send('error')
   send('snapshot', { generated_at: 'b' })
   close()

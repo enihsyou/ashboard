@@ -100,6 +100,30 @@ function AnomalyControls({
   </span>
 }
 
+const marketVoices = [
+  ['etfVoice', '宽基 ETF 放量播报', '监测规模达到 50 亿元的主要宽基 ETF。3 分钟内至少 3 只开始放量时合并播报。'],
+  ['upperBreakVoice', '炸板潮播报', '最近 1 分钟内，至少 10 只不同股票打开涨停。'],
+  ['lowerBreakVoice', '翘板潮播报', '最近 1 分钟内，至少 10 只不同股票打开跌停。'],
+] as const
+
+export function MarketVoiceEditor({ value, onChange }: {
+  value: MarketAnomalyAlertConfig
+  onChange: (next: MarketAnomalyAlertConfig) => void
+}) {
+  const prefix = useId()
+  return <div className="market-anomaly-editor">
+    {marketVoices.map(([key, label, help]) => {
+      const id = prefix + key
+      return <div className="alert-anomaly" key={key}>
+        <label htmlFor={id}>{label}</label>
+        <InlineHelp id={id + '-help'} label={label}>{help + '关闭播报仍保留弹窗和历史。'}</InlineHelp>
+        <Switch id={id} aria-describedby={id + '-help'} checked={value[key]}
+          onChange={enabled => onChange({ ...value, [key]: enabled })} />
+      </div>
+    })}
+  </div>
+}
+
 export function AnomalyPreferenceEditor({
   hidden,
   onChange,
@@ -111,7 +135,6 @@ export function AnomalyPreferenceEditor({
   marketAnomalies: MarketAnomalyAlertConfig
   onMarketAnomaliesChange: (next: MarketAnomalyAlertConfig) => void
 }) {
-  const etfId = useId()
   const toggleId = useId()
   const cooldownId = useId()
   const typesHelpId = useId()
@@ -165,14 +188,6 @@ export function AnomalyPreferenceEditor({
         </div>
       </div>
       <strong className="market-cooldown-value">{cooldownLabel(marketAnomalies.cooldownMinutes)}</strong>
-    </div>
-    <div className="alert-anomaly">
-      <label htmlFor={etfId}>宽基 ETF 放量播报</label>
-      <InlineHelp id={etfId + '-help'} label="宽基 ETF 放量播报">
-        监测规模达到 50 亿元的主要宽基 ETF。3 分钟内至少 3 只开始放量时合并播报，关闭后仍保留放量标记和记录。
-      </InlineHelp>
-      <Switch id={etfId} aria-describedby={etfId + '-help'} checked={marketAnomalies.etfVoice}
-        onChange={etfVoice => onMarketAnomaliesChange({ ...marketAnomalies, etfVoice })} />
     </div>
     <div className="market-anomaly-head">
       <span className="market-anomaly-title">

@@ -5,6 +5,7 @@ import type { AnnouncementScheduler } from './announcement-scheduler'
 import type { MarketAnomalyAlertConfig } from './config-transfer'
 import type { Anomaly } from './contract'
 import { compactIntradayAnomalies, recordIntradayAnomalies } from './intraday-history'
+import type { MarketAlert } from './market-stream'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import { useEtfs } from './use-etfs'
@@ -12,7 +13,7 @@ import type { SubscriptionPlan } from './subscription-plan'
 
 export function useMarketAlerts(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
   hidden: string[], marketAnomalies: MarketAnomalyAlertConfig, scheduler: AnnouncementScheduler,
-  alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
+  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>) {
   const tradeDate = snapshot?.trade_date
   const day = connected && snapshot?.phase === 'open' ? tradeDate : undefined
   const session = useRef<{ engine: AlertEngine; sources: AlertSources } | undefined>(undefined)
@@ -25,9 +26,18 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     scheduler.publish(notices, marketAnomalies.etfVoice ? undefined : { audible: false })
   })
   const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
-  const evaluate = useEffectEvent((alerts?: Anomaly[]) => {
+  const evaluate = useEffectEvent((alerts?: MarketAlert) => {
     if (!session.current || !snapshot) return
     const { engine, sources } = session.current
+    if (alerts && !Array.isArray(alerts)) {
+      if (!day) return
+      const notice = engine.evaluateWave(alerts, day, marketNow())
+      if (notice) {
+        const voice = alerts.label === '炸板潮' ? marketAnomalies.upperBreakVoice : marketAnomalies.lowerBreakVoice
+        scheduler.publish([notice], voice ? undefined : { audible: false })
+      }
+      return
+    }
     const inputs = sources.inputs(day, plan)
     const result = engine.evaluate(plan.book, snapshot, {
       ...inputs, now: marketNow(), hidden, alerts, marketAnomalies,

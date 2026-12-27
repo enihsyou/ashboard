@@ -1,5 +1,5 @@
 import unittest
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from struct import pack
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -8,10 +8,11 @@ from eltdx import MacClient
 from eltdx.mac.models import UnusualItem
 
 from ashboard.calendar import SHANGHAI
-from ashboard.models import Anomalies, Feed
+from ashboard.models import Anomalies, Anomaly, Feed
 from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
 from ashboard.sources.unusual import (
     EventWindow,
+    LimitWaves,
     MarketUnusualCmd,
     read_stock_history,
     to_event,
@@ -62,6 +63,8 @@ class UnusualTests(unittest.TestCase):
             (0x1E, 10, pack("<Bfff", 1, -0.03125, 0, 0), "急速下跌", "-3.12%", "down"),
             (0x14, 10, pack("<BBff3x", 0, 4, 10, 2), "封涨大减", "10.00/2.00", "down"),
             (0x14, 10, pack("<BBff3x", 1, 4, 10, 2), "封跌大减", "10.00/2.00", "up"),
+            (0x14, 10, pack("<BBff3x", 0, 5, 10, 2), "打开涨停", "10.00/2.00", "down"),
+            (0x14, 10, pack("<BBff3x", 1, 5, 10, 2), "打开跌停", "10.00/2.00", "up"),
             (0x03, 10, pack("<Bfff", 1, 2, 3, 0), "主力卖出", "2.00/3.00", "down"),
             (0xFF, 10, bytes(13), "异动类型0xff", None, "neutral"),
         ]
@@ -106,7 +109,7 @@ class UnusualTests(unittest.TestCase):
             rows.append(
                 UnusualItem(4, 1, "600004", "新股", time(9, 31), "拉升", "", 0x1D)
             )
-            page, _ = window.read(client, now.date(), now, closed=False)
+            page, _, _ = window.read(client, now.date(), now, closed=False)
         self.assertEqual(
             [item.symbol for item in page.items],
             ["sh600004", "sh600003", "sh600002", "sh600001"],
@@ -135,7 +138,7 @@ class UnusualTests(unittest.TestCase):
                 with self.subTest(size=size):
                     rows = rows[:size]
                     requests.clear()
-                    page, _ = EventWindow().read(
+                    page, _, _ = EventWindow().read(
                         Mock(spec=MacClient), now.date(), now, closed=False
                     )
                     self.assertEqual(len(page.items), 24)
@@ -144,6 +147,76 @@ class UnusualTests(unittest.TestCase):
                         requests,
                         [(600, 600)] if size == 628 else [(600, 600), (552, 48)],
                     )
+
+    def test_open_limit_waves_use_rolling_distinct_symbols_per_direction(self):
+        detector = LimitWaves()
+        first = datetime(2026, 12, 11, 10, 0, 30, tzinfo=SHANGHAI)
+
+        def emit(seconds, codes, label="打开涨停", delay=0):
+            stamp = first + timedelta(seconds=seconds)
+            events = [
+                Anomaly(
+                    id=str(i),
+                    symbol=f"sh{600000 + i}",
+                    name="测试",
+                    kind="stock",
+                    time=stamp.time().isoformat(),
+                    label=label,
+                    direction="down",
+                )
+                for i in codes
+            ]
+            return detector.detect(
+                events, first.date(), stamp + timedelta(seconds=delay)
+            )
+
+        self.assertEqual(emit(0, range(9)), [])
+        self.assertEqual(emit(3, [1, 2, 2]), [])
+        self.assertEqual(emit(4, range(10), "封涨停板"), [])
+        self.assertEqual(emit(5, range(9), "打开跌停"), [])
+        self.assertEqual(emit(59, [9])[0].label, "炸板潮")
+        self.assertEqual(emit(59, [10, 11]), [])
+        self.assertEqual(emit(60, [9], "打开跌停")[0].label, "翘板潮")
+        self.assertEqual(emit(60, range(12, 16)), [])
+        self.assertEqual(emit(61, [16])[0].count, 10)
+        self.assertEqual(emit(180, range(10), delay=60), [])
+        self.assertEqual(emit(300, range(9)), [])
+        self.assertEqual(emit(360, [9]), [])
+
+    def test_limit_waves_span_both_exchanges_and_include_overflow(self):
+        now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+        rows = {0: [], 1: []}
+
+        def read(_client, market, start, count):
+            return rows[market][start : start + count]
+
+        def append(market, number, label):
+            for i in range(number):
+                code = f"{600000 + i:06d}" if market else f"{1 + i:06d}"
+                rows[market].append(
+                    UnusualItem(
+                        len(rows[market]),
+                        market,
+                        code,
+                        "测试",
+                        time(10),
+                        label,
+                        "",
+                        0x14,
+                    )
+                )
+
+        window = EventWindow()
+        client = Mock(spec=MacClient)
+        with patch("ashboard.sources.unusual.read_rows", side_effect=read):
+            append(1, 12, "打开跌停")
+            self.assertEqual(window.read(client, now.date(), now, closed=False)[2], [])
+            append(0, 5, "打开涨停")
+            append(1, 5, "打开涨停")
+            append(1, 25, "拉升")
+            _, _, waves = window.read(client, now.date(), now, closed=False)
+            self.assertEqual([(w.label, w.count) for w in waves], [("炸板潮", 10)])
+            self.assertEqual(window.read(client, now.date(), now, closed=False)[2], [])
 
     def test_burst_keeps_new_alerts_outside_the_display_page(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
@@ -159,10 +232,10 @@ class UnusualTests(unittest.TestCase):
         window = EventWindow()
         client = Mock(spec=MacClient)
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
-            _, baseline = window.read(client, now.date(), now, closed=False)
+            _, baseline, _ = window.read(client, now.date(), now, closed=False)
             self.assertFalse(baseline)
             end = 55
-            burst, alerts = window.read(client, now.date(), now, closed=False)
+            burst, alerts, _ = window.read(client, now.date(), now, closed=False)
             self.assertEqual(len(burst.items), 24)
             self.assertEqual(burst.history_cursor, "0,31")
             self.assertEqual(
@@ -221,9 +294,9 @@ class UnusualTests(unittest.TestCase):
         window = EventWindow()
         client = Mock(spec=MacClient)
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
-            before, _ = window.read(client, session, now, closed=False)
+            before, _, _ = window.read(client, session, now, closed=False)
             current = mirror
-            after, alerts = window.read(client, session, now, closed=False)
+            after, alerts, _ = window.read(client, session, now, closed=False)
         self.assertEqual(
             [item.id for item in after.items], [item.id for item in before.items]
         )

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import type { Anomaly, MarketState } from './contract'
-import { subscribeMarket, type Connection } from './market-stream'
+import type { MarketState } from './contract'
+import { subscribeMarket, type Connection, type MarketAlert } from './market-stream'
 import { MarketSyncEngine, projectMarket, type MarketView } from './market-sync'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { finishStockSession, receiveStockQuotes } from './stock-series'
@@ -10,7 +10,7 @@ export function useMarketStream() {
   const [snapshot, setSnapshot] = useState(() => initial && projectMarket(initial))
   const [connection, setConnection] = useState<Connection>('connecting')
 
-  const alertListenerRef = useRef<((items: Anomaly[]) => void) | undefined>(undefined)
+  const alertListenerRef = useRef<((items: MarketAlert) => void) | undefined>(undefined)
   const selectCharts = useRef<((symbols?: Set<string>) => void) | undefined>(undefined)
 
   useEffect(() => {

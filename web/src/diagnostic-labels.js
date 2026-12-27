@@ -26,6 +26,7 @@ export const streamEventLabels = {
   'GET /api/events · calendar': '当日交易时段调整',
   'GET /api/events · clock': '服务端校时',
   'GET /api/events · snapshot': '行情快照推送',
+  'GET /api/events · wave': '炸板潮与翘板潮',
   'GET /api/events · alerts': '异动补充提醒',
   'GET /api/events · update': '行情增量推送',
   'GET /api/stock-quotes/events · message': '个股报价推送',

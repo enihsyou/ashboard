@@ -322,7 +322,7 @@ class MarketFeedTests(unittest.TestCase):
         with (
             patch.object(source.session.minute_bars, "read", side_effect=[[bar], None]),
             patch.object(
-                source.session.events, "read", return_value=(Anomalies(), [])
+                source.session.events, "read", return_value=(Anomalies(), [], [])
             ) as events,
             patch(
                 "ashboard.sources.eltdx.read_market_flow", return_value=None
@@ -378,9 +378,14 @@ class MarketFeedTests(unittest.TestCase):
             events.return_value = (
                 Anomalies(feed=Feed(as_of=NOW + timedelta(seconds=2))),
                 [],
+                [],
             )
             self.assertIsNotNone(source._anomalies())
-            events.return_value = (Anomalies(feed=Feed(as_of=NOW.replace(hour=15))), [])
+            events.return_value = (
+                Anomalies(feed=Feed(as_of=NOW.replace(hour=15))),
+                [],
+                [],
+            )
             self.assertIsNone(source._anomalies())
 
     def test_hong_kong_future_bar_never_reaches_an_empty_cache(self):

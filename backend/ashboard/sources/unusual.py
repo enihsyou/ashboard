@@ -4,7 +4,7 @@ from collections import deque
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, tzinfo
-from itertools import islice
+from itertools import groupby, islice
 from re import fullmatch
 from struct import unpack_from
 from typing import cast
@@ -14,9 +14,10 @@ from eltdx.exceptions import EltdxError
 from eltdx.mac.commands import UnusualCmd
 from eltdx.mac.models import UnusualItem
 
-from ashboard.calendar import AFTERNOON
+from ashboard.calendar import AFTERNOON, MAINLAND
+from ashboard.constants import LIMIT_WAVE_COUNT, LIMIT_WAVE_WINDOW
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, STOCK_SYMBOL
-from ashboard.models import Anomalies, Anomaly, Direction, Feed
+from ashboard.models import Anomalies, Anomaly, Direction, Feed, LimitWave
 
 log = logging.getLogger(__name__)
 
@@ -257,9 +258,54 @@ def latest_event_time(
     return datetime.combine(session, time.fromisoformat(page.items[0].time), zone)
 
 
+class LimitWaves:
+    """Count distinct stocks in each direction before pagination or user filters."""
+
+    def __init__(self) -> None:
+        self._upper: dict[str, datetime] = {}
+        self._lower: dict[str, datetime] = {}
+
+    def detect(
+        self, fresh: list[Anomaly], session: date, now: datetime
+    ) -> list[LimitWave]:
+        relevant = [item for item in fresh if item.label in ("打开涨停", "打开跌停")]
+        relevant.sort(key=lambda item: item.time)
+        result = []
+        for clock, rows in groupby(relevant, key=lambda item: item.time):
+            at = datetime.combine(session, time.fromisoformat(clock), now.tzinfo)
+            if (
+                not MAINLAND.contains_minute(at)
+                or not now - LIMIT_WAVE_WINDOW < at <= now + LIMIT_WAVE_WINDOW
+            ):
+                continue
+            upper, lower = set(), set()
+            for item in rows:
+                (upper if item.label == "打开涨停" else lower).add(item.symbol)
+            if self._crossed(self._upper, upper, at):
+                result.append(LimitWave(label="炸板潮", at=at, count=len(self._upper)))
+            if self._crossed(self._lower, lower, at):
+                result.append(LimitWave(label="翘板潮", at=at, count=len(self._lower)))
+        return result
+
+    @staticmethod
+    def _crossed(latest: dict[str, datetime], symbols: set[str], at: datetime) -> bool:
+        if not symbols:
+            return False
+        end = max(at, max(latest.values(), default=at))
+        cutoff = end - LIMIT_WAVE_WINDOW
+        for symbol in [s for s, stamp in latest.items() if stamp <= cutoff]:
+            del latest[symbol]
+        before = len(latest)
+        if at > cutoff:
+            for symbol in symbols:
+                latest[symbol] = max(at, latest.get(symbol, at))
+        return before < LIMIT_WAVE_COUNT <= len(latest)
+
+
 class EventWindow:
     def __init__(self) -> None:
         self.session: date | None = None
+        self.waves = LimitWaves()
         self.markets: dict[int, MarketEvents] = {}
 
     def _latest_market(
@@ -313,10 +359,11 @@ class EventWindow:
 
     def read(
         self, client: MacClient, session: date, now: datetime, *, closed: bool
-    ) -> tuple[Anomalies, list[Anomaly]]:
+    ) -> tuple[Anomalies, list[Anomaly], list[LimitWave]]:
         if session != self.session:
             self.session = session
             self.markets.clear()
+            self.waves = LimitWaves()
 
         pages: dict[int, list[tuple[int, Anomaly]]] = {}
         fresh: list[Anomaly] = []
@@ -359,4 +406,5 @@ class EventWindow:
             scope=scopes or None,
             as_of=latest_event_time(page, session, now.tzinfo),
         )
-        return page, alerts
+        waves = [] if closed else self.waves.detect(fresh, session, now)
+        return page, alerts, waves

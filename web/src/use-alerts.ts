@@ -5,6 +5,7 @@ import { anomalyNotice, type Notice } from './alert-notice'
 import { readAlertHistory } from './alert-history'
 import { AnnouncementScheduler } from './announcement-scheduler'
 import type { SecurityRef, Anomaly } from './contract'
+import type { MarketAlert } from './market-stream'
 import type { MarketView } from './market-sync'
 import { marketNow } from './market-time'
 import type { Config, MarketAnomalyAlertConfig } from './config-transfer'
@@ -18,7 +19,7 @@ export type Toast = Notice & { id: number; error?: string }
 
 export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: SecurityRef[], hidden: string[],
   marketAnomalies: MarketAnomalyAlertConfig,
-  alertListenerRef: React.RefObject<((items: Anomaly[]) => void) | undefined>) {
+  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>) {
   const [settings, setSettings] = useState(() => {
     const { speech, rules } = readConfig()
     return { ...speech, rules }

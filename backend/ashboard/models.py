@@ -219,6 +219,12 @@ class Anomaly(ResponseModel):
     value: str | None = None
 
 
+class LimitWave(ResponseModel):
+    label: Literal["炸板潮", "翘板潮"]
+    at: datetime
+    count: int
+
+
 class Anomalies(ResponseModel):
     feed: Feed = Feed()
     trade_date: date | None = None
@@ -364,4 +370,5 @@ class Observation:
     rankings: Rankings | None = None
     anomalies: Anomalies | None = None
     alerts: list[Anomaly] = field(default_factory=list)
+    waves: list[LimitWave] = field(default_factory=list)
     failed: bool = False

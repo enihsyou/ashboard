@@ -2,6 +2,7 @@
 
 export type Dashboard =
   | AnomalyPage
+  | LimitWave
   | MarketMeta
   | MarketState
   | MarketPatch
@@ -53,6 +54,11 @@ export interface StockQuote {
   feed: Feed;
   amount: number | null;
   turnover_pct: number | null;
+}
+export interface LimitWave {
+  label: "炸板潮" | "翘板潮";
+  at: string;
+  count: number;
 }
 export interface MarketMeta {
   changes: {

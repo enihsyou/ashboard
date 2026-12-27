@@ -600,13 +600,15 @@
 @media (max-width: 560px) {
   .alert-dialog header:has(:is(.alert-history-trigger, .batch-scopes)) { flex-wrap: wrap; }
   .alert-editor { scroll-margin-top: 116px; }
+  .alert-scopes.anomaly-scopes { width: 100%; }
   .alert-scopes:has(~ .alert-history-trigger),
   .alert-scopes.batch-scopes {
     order: 1;
     flex-basis: 100%;
   }
   .alert-scopes:has(~ .alert-history-trigger) button,
-  .alert-scopes.batch-scopes button {
+  .alert-scopes.batch-scopes button,
+  .alert-scopes.anomaly-scopes button {
     flex: 1;
     min-height: 40px;
     padding-inline: 0;

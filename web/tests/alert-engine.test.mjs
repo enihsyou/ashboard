@@ -1227,3 +1227,14 @@ test('a single stock can use market cooldown for limits and immediate alerts for
   assert.deepEqual(result.marketAnomalies.map(item => item.label), ['封涨停板'])
   assert.deepEqual(result.immediate.map(item => item.at), [3, 4].map(at => Date.parse(iso(at))))
 })
+
+test('limit waves are independent, short-lived and deduplicated by direction and timestamp', () => {
+  const engine = new AlertEngine()
+  const wave = { at: date + 'T10:00:00+08:00', count: 10, label: '炸板潮' }
+  const now = Date.parse(wave.at)
+  assert.equal(engine.evaluateWave(wave, date, now).speech, '炸板潮，近1分钟10只股票打开涨停！')
+  assert.equal(engine.evaluateWave(wave, date, now + 1000), undefined)
+  assert.equal(engine.evaluateWave({ ...wave, label: '翘板潮' }, date, now).direction, 'up')
+  assert.equal(new AlertEngine().evaluateWave(wave, date, now + 60000), undefined)
+  assert.equal(new AlertEngine().evaluateWave(wave, '2026-12-14', now), undefined)
+})

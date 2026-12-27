@@ -2,7 +2,7 @@ import { breakoutLabel, flipLabel, winningPeriod, type DailyRanges, type Period 
 import { anomalyPriority, availableTypes, followsAnomaly, intradayAnomalyPrefix, type AlertPriority } from './anomaly-types.ts'
 import type { MarketAnomalyAlertConfig } from './config-transfer'
 import type { MarketView } from './market-sync'
-import type { Anomaly, Direction, PricePoint, Quote, SecurityRef } from './contract'
+import type { Anomaly, Direction, LimitWave, PricePoint, Quote, SecurityRef } from './contract'
 import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from './charts/geometry.ts'
 import { formatMarketTime } from './presentation.ts'
 import { anomalyNotice, shortSpeech, thresholdNotice, type Notice } from './alert-notice.ts'
@@ -460,9 +460,24 @@ export class AlertEngine {
   private states = new Map<string, State>()
   private seen = new Set<string>()
   private previous?: MarketView['anomalies']
+  private lastWave = new Map<LimitWave['label'], number>()
   private volumeSurges = new Set<string>()
   private volumeBars = new Map<string, number>()
   private marketCooldowns = new Map<string, number>()
+
+  evaluateWave(wave: LimitWave, day: string, now: number): Notice | undefined {
+    const { label, count } = wave
+    const at = Date.parse(wave.at)
+    if (!wave.at.startsWith(day) || at - now > maxClockLead || now - at >= anomalyLifetime) return
+    if (at <= (this.lastWave.get(label) ?? 0)) return
+    this.lastWave.set(label, at)
+    const upper = label === '炸板潮'
+    const event = `近1分钟${count}只股票打开${upper ? '涨停' : '跌停'}`
+    return {
+      name: label, event, speech: label + '，' + event + '！', direction: upper ? 'down' : 'up',
+      priority: 0, speechKey: label + ':' + at,
+    }
+  }
 
   evaluateEtfs(analysis: EtfOverlay | undefined, date: string, now: number) {
     const notices: Notice[] = []

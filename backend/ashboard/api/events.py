@@ -42,7 +42,7 @@ class _Clock:
 
 
 def _market_events(stream: MarketStream) -> Iterator[ServerSentEvent]:
-    change, alerts = stream.drain()
+    change, alerts, waves = stream.drain()
     match change:
         case MarketState():
             yield ServerSentEvent(raw_data=change.model_dump_json(), event="snapshot")
@@ -50,6 +50,8 @@ def _market_events(stream: MarketStream) -> Iterator[ServerSentEvent]:
             yield ServerSentEvent(
                 raw_data=patch_adapter.dump_json(change).decode(), event="update"
             )
+    for wave in waves:
+        yield ServerSentEvent(data=wave, event="wave")
     if alerts:
         yield ServerSentEvent(data=alerts, event="alerts")
 

@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { shanghai } from './index-catalog'
 import { useQuoteView } from './use-quote-view'
 import { availableTypes } from './anomaly-types'
-import { AnomalyPreferenceEditor, StockAnomalyEditor } from './panels/anomaly-filter'
+import { AnomalyPreferenceEditor, MarketVoiceEditor, StockAnomalyEditor } from './panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
 import { EtfEditor } from './EtfEditor'
@@ -137,14 +137,14 @@ export function AlertDialog({
         return <>
           {anomalyScope === '按个股' && stockTarget()}
           <div className="alert-scopes anomaly-scopes" role="group" aria-label="异动范围">
-            {['全市场', '按个股'].map(item => <button key={item} aria-pressed={anomalyScope === item}
+            {['全市场', '按个股', '市场异动'].map(item => <button key={item} aria-pressed={anomalyScope === item}
               onClick={() => setAnomalyScope(item)}>{item}</button>)}
           </div>
-          {anomalyScope === '按个股'
-            ? stock && <StockAnomalyEditor target={stock} hidden={hidden} marketAnomalies={marketAnomalies}
-                book={book} rules={rules} onChange={onChange} />
-            : <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
-              marketAnomalies={marketAnomalies} onMarketAnomaliesChange={onMarketAnomaliesChange} />}
+          {anomalyScope === '按个股' && stock && <StockAnomalyEditor target={stock} hidden={hidden}
+            marketAnomalies={marketAnomalies} book={book} rules={rules} onChange={onChange} />}
+          {anomalyScope === '全市场' && <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
+            marketAnomalies={marketAnomalies} onMarketAnomaliesChange={onMarketAnomaliesChange} />}
+          {anomalyScope === '市场异动' && <MarketVoiceEditor value={marketAnomalies} onChange={onMarketAnomaliesChange} />}
         </>
     }
   }
