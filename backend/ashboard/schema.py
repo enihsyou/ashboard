@@ -13,6 +13,7 @@ from ashboard.models import (
     MarketMeta,
     MarketPatch,
     MarketState,
+    PriceDay,
     SecurityRef,
     Series,
     StockCandle,
@@ -24,6 +25,7 @@ type Dashboard = (
     | MarketMeta
     | MarketState
     | MarketPatch
+    | PriceDay
     | SecurityRef
     | Series
     | Candle

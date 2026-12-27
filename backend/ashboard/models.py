@@ -38,6 +38,14 @@ class StockCandle(Candle, VolumeMetrics):
     pass
 
 
+class PriceDay(ResponseModel):
+    date: date
+    close: float | None
+    state: Literal["ready", "inactive", "no_bar", "missing", "mismatch"]
+    # Price in cents → five-minute slot → lots. Only populated cells travel.
+    cells: dict[int, dict[int, int]] = Field(default_factory=dict)
+
+
 class EtfMinute(VolumeMetrics):
     index: int
     price: float

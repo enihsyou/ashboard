@@ -4,6 +4,7 @@ export const endpointLabels = {
   'GET /api/meta': '市场时段与指数名录',
   'GET /api/catalog': '股票与 ETF 名录',
   'GET /api/candles/{symbol}': '个股、ETF 与指数日 K',
+  'GET /api/price-profile/{symbol}': '个股分价成交',
   'GET /api/state/{trade_date}': '复盘行情',
   'GET /api/series': '分时走势与成交额',
   'GET /api/etf-activity': '宽基放量区间',

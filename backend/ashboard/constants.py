@@ -75,6 +75,9 @@ ETF_CACHE_SIZE = 256
 ETF_PUBLISH_DELAY = 3  # Allow minute bars to settle.
 ETF_RETRY = timedelta(seconds=5)
 ETF_COMPLETE_TTL = timedelta(hours=12)
+PROFILE_WORKERS = 2
+PROFILE_CACHE_DAYS = 120
+PROFILE_INTERVAL = 5  # Minutes per continuous trading bucket.
 STOCK_CACHE_SIZE = 5000
 STOCK_MINUTE_TTL = 3
 STOCK_DAILY_INTERVAL = 30

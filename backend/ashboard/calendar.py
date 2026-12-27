@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from ashboard.constants import (
     MINUTE,
     PREWARM,
+    PROFILE_INTERVAL,
     QUOTE_DELAY,
     REVISION_BARS,
 )
@@ -206,6 +207,20 @@ def bar_index(stamp: datetime) -> int | None:
     return (
         MAINLAND.completed_count(stamp.date(), normalized) - 1 if normalized else None
     )
+
+
+def profile_slot(minute: int) -> int | None:
+    if minute == minute_of_day(AUCTION.end):
+        return 0
+    if minute == minute_of_day(MAINLAND.close):
+        return MAINLAND_MINUTES // PROFILE_INTERVAL + 1
+    offset = 0
+    for start, end in MAINLAND.sessions_minutes():
+        if start <= minute <= end:
+            # The last morning print belongs to the bucket ending at 11:30.
+            return 1 + (offset + min(minute, end - 1) - start) // PROFILE_INTERVAL
+        offset += end - start
+    return None
 
 
 def trade_minute(minute: int) -> str | None:

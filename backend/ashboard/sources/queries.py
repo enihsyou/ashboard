@@ -26,6 +26,7 @@ from ashboard.models import (
 from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
 from ashboard.sources.clients import MarketPools, request
 from ashboard.sources.minute_bars import read_market_bars
+from ashboard.sources.price_profile import PriceProfiles
 from ashboard.sources.stock_quotes import StockQuotePool
 from ashboard.sources.stock_series import StockSeriesPool
 from ashboard.sources.totals import (
@@ -47,6 +48,7 @@ class MarketQueries:
         self.pools = pools
         self.archive = archive or DaySeriesLog(None)
         self.stocks = StockSeriesPool(pools)
+        self.profiles = PriceProfiles()
         self.quotes = StockQuotePool()
 
     def read_limits(self) -> list[BreadthPoint]:

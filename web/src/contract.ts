@@ -6,6 +6,7 @@ export type Dashboard =
   | MarketMeta
   | MarketState
   | MarketPatch
+  | PriceDay
   | SecurityRef
   | Series
   | Candle
@@ -190,6 +191,16 @@ export interface MarketPatch {
   funding?: FundingState;
   rankings?: Rankings;
   anomalies?: Anomalies;
+}
+export interface PriceDay {
+  date: string;
+  close: number | null;
+  state: "ready" | "inactive" | "no_bar" | "missing" | "mismatch";
+  cells: {
+    [k: string]: {
+      [k: string]: number;
+    };
+  };
 }
 export interface SecurityRef {
   symbol: string;

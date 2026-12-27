@@ -19,8 +19,14 @@ from ashboard.constants import (
     STOCK_STREAM_RETRY,
     STOCK_SYMBOLS_MAX_LENGTH,
 )
-from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, QUOTE_SYMBOL
-from ashboard.models import Candle, SecurityRef, StockCandle, StockQuote
+from ashboard.instruments import (
+    DOMESTIC_INDEXES,
+    INDEXES,
+    QUOTE_SYMBOL,
+    SHANGHAI_INDEX,
+    STOCK_SYMBOL,
+)
+from ashboard.models import Candle, PriceDay, SecurityRef, StockCandle, StockQuote
 from ashboard.sources.eastmoney import read_index_candles
 from ashboard.sources.etf import catalog as etf_catalog
 from ashboard.sources.overseas import secid_for
@@ -100,6 +106,26 @@ async def candles(
         raise HTTPException(status_code=404)
     response.headers["Cache-Control"] = "no-store"
     return list(rows[-limit:] if limit else rows)
+
+
+@router.get("/price-profile/{symbol}")
+async def price_profile(
+    symbol: str, response: Response, days: Literal["5", "10", "20", "30"] = "20"
+) -> list[PriceDay]:
+    if not fullmatch(STOCK_SYMBOL, symbol):
+        raise HTTPException(status_code=404)
+    stocks = source.queries.stocks
+    now = datetime.now(SHANGHAI)
+    history, index = await asyncio.gather(
+        stocks.get(symbol).candles(), stocks.get(SHANGHAI_INDEX).candles()
+    )
+    history, index = available(history), available(index)
+    if not index:
+        raise HTTPException(status_code=503)
+    if not history:
+        raise HTTPException(status_code=404)
+    response.headers["Cache-Control"] = "no-store"
+    return await source.queries.profiles.read(symbol, history, index, now, int(days))
 
 
 StockSymbols = Annotated[

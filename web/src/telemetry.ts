@@ -90,7 +90,7 @@ export function recordPipFrame(ms: number) {
 function routeOf(method: string, url: string) {
   const path = url.split('?')[0]!
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
-    .replace(/^\/api\/candles\/[^/]+$/, '/api/candles/{symbol}')
+    .replace(/^(\/api\/(?:candles|price-profile))\/[^/]+$/, '$1/{symbol}')
     .replace(/^(\/api\/config\/screens\/)[^/]+\//, '$1{key}/')
   return method + ' ' + path
 }
