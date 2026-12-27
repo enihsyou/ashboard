@@ -1,7 +1,7 @@
 import { Icon } from '../Icon'
 import { useId, useState, type CSSProperties } from 'react'
 import { breakoutMinutes, marketAnomalyCooldowns, type MarketAnomalyCooldown } from '../alert-constants'
-import { anomalyGroups, anomalyLabels, availableTypes, icons } from '../anomaly-types'
+import { anomalyGroups, anomalyLabels, availableTypes, icons, type AnomalyOption } from '../anomaly-types'
 import type { MarketAnomalyAlertConfig } from '../config-transfer'
 import type { AlertBook, Rule } from '../alert-book'
 import type { SecurityRef } from '../contract'
@@ -76,14 +76,16 @@ function AnomalyControls({
   onSelectAllBroadcast: (selected: boolean) => void
 }) {
   const allWatched = watchTotal > 0 && watchCount === watchTotal
-  const allBroadcast = watchCount > 0 && broadcastCount === watchCount && !!broadcastEnabled
+  const allBroadcast = watchCount > 0 && broadcastCount === watchCount && broadcastEnabled
+  const watchLabel = allWatched ? '全部隐藏' : '全部关注'
+  const broadcastLabel = allBroadcast ? '全部关闭全市场播报' : '全部开启全市场播报'
 
   return <span className="anomaly-filter-controls">
     <span className="anomaly-control-group">
       <small>关注 <span className="anomaly-count-pair">{watchCount}/{watchTotal}</span></small>
       <button type="button" className="anomaly-icon-action"
-        title={allWatched ? '全部隐藏' : '全部关注'}
-        aria-label={allWatched ? '全部隐藏' : '全部关注'}
+        title={watchLabel}
+        aria-label={watchLabel}
         onClick={() => onSelectAllWatch(!allWatched)}>
         <Icon size={16}><path d={allWatched ? controlIcons.eyeClosed : controlIcons.eyeOpen} /></Icon>
       </button>
@@ -91,8 +93,8 @@ function AnomalyControls({
     <span className="anomaly-control-group">
       <small data-muted={!broadcastEnabled || undefined}>播报 <span className="anomaly-count-single">{broadcastCount}</span></small>
       <button type="button" className="anomaly-icon-action" disabled={watchCount === 0}
-        title={allBroadcast ? '全部关闭全市场播报' : '全部开启全市场播报'}
-        aria-label={allBroadcast ? '全部关闭全市场播报' : '全部开启全市场播报'}
+        title={broadcastLabel}
+        aria-label={broadcastLabel}
         onClick={() => onSelectAllBroadcast(!allBroadcast)}>
         <Icon size={16}><path d={allBroadcast ? controlIcons.bellOff : controlIcons.bell} /></Icon>
       </button>
@@ -139,7 +141,6 @@ export function AnomalyPreferenceEditor({
   const cooldownId = useId()
   const typesHelpId = useId()
   const { openGroups, setGroupOpen } = useOpenGroups()
-  const visibleCount = anomalyLabels.length - hidden.length
   const visibleLabels = anomalyLabels.filter(label => !hidden.includes(label))
   const broadcastCount = visibleLabels.filter(label => marketAnomalies.types.includes(label)).length
   const cooldownIndex = Math.max(0, marketAnomalyCooldowns.indexOf(marketAnomalies.cooldownMinutes))
@@ -154,6 +155,47 @@ export function AnomalyPreferenceEditor({
       ...(selected && visibleLabels.length > 0 && { enabled: true }),
       types: anomalyLabels.filter(label => hidden.includes(label) ? marketAnomalies.types.includes(label) : selected),
     })
+  }
+
+  function toggleWatch(label: string) {
+    onChange(hidden.includes(label) ? hidden.filter(item => item !== label) : [...hidden, label])
+  }
+
+  function toggleBroadcast(label: string) {
+    const { enabled, types } = marketAnomalies
+    const selected = types.includes(label)
+    if (enabled && selected) {
+      onMarketAnomaliesChange({ ...marketAnomalies, types: types.filter(item => item !== label) })
+      return
+    }
+    // A selected bell can be silent while the master switch is off.
+    onMarketAnomaliesChange({ ...marketAnomalies, enabled: true, types: selected ? types : [...types, label] })
+  }
+
+  function renderOption([label, icon, description]: AnomalyOption) {
+    const visible = !hidden.includes(label)
+    const marketActive = visible && marketAnomalies.enabled && marketAnomalies.types.includes(label)
+    const title = marketActive ? '关闭该类型的全市场播报' : '开启该类型的全市场播报'
+    return <div className="anomaly-option" data-active={visible || undefined} key={label}>
+      <div className="anomaly-option-info">
+        <Icon><path d={icons[icon]} /></Icon>
+        <span>{label}<small>{description}</small></span>
+      </div>
+      <div className="anomaly-option-actions">
+        <button type="button" className="anomaly-toggle-btn"
+          aria-pressed={visible} aria-label={`${label} 异动关注`}
+          title={visible ? '取消关注该异动类型' : '关注该异动类型'}
+          onClick={() => toggleWatch(label)}>
+          <Icon size={16}><path d={visible ? controlIcons.eyeOpen : controlIcons.eyeClosed} /></Icon>
+        </button>
+        <button type="button" className="anomaly-toggle-btn anomaly-market-bell" disabled={!visible}
+          aria-pressed={marketActive} aria-label={`${label} 全市场播报`}
+          title={visible ? title : '已隐藏的类型无法开启全市场播报'}
+          onClick={() => toggleBroadcast(label)}>
+          <Icon size={16}><path d={controlIcons.bell} /></Icon>
+        </button>
+      </div>
+    </div>
   }
 
   return <div className="market-anomaly-editor">
@@ -197,7 +239,7 @@ export function AnomalyPreferenceEditor({
         </InlineHelp>
       </span>
       <AnomalyControls
-        watchCount={visibleCount}
+        watchCount={visibleLabels.length}
         watchTotal={anomalyLabels.length}
         onSelectAllWatch={selectAllWatch}
         broadcastCount={broadcastCount}
@@ -220,49 +262,7 @@ export function AnomalyPreferenceEditor({
           </span>
         </summary>
         <div className="anomaly-options">
-          {options.map(([label, icon, description]) => {
-            const visible = !hidden.includes(label)
-            const marketSelected = marketAnomalies.types.includes(label)
-            const marketActive = visible && marketAnomalies.enabled && marketSelected
-            const toggleVisible = () => onChange(visible
-              ? [...hidden, label] : hidden.filter(item => item !== label))
-            function toggleMarketBell() {
-              if (!visible) return
-              if (marketActive) {
-                onMarketAnomaliesChange({
-                  ...marketAnomalies,
-                  types: marketAnomalies.types.filter(item => item !== label),
-                })
-                return
-              }
-              // Turning on a type from the bell also enables the master switch when it was off.
-              onMarketAnomaliesChange({
-                ...marketAnomalies,
-                enabled: true,
-                types: marketSelected ? marketAnomalies.types : [...marketAnomalies.types, label],
-              })
-            }
-            return <div className="anomaly-option" data-active={visible || undefined} key={label}>
-              <div className="anomaly-option-info">
-                <Icon><path d={icons[icon]} /></Icon>
-                <span>{label}<small>{description}</small></span>
-              </div>
-              <div className="anomaly-option-actions">
-                <button type="button" className="anomaly-toggle-btn"
-                  aria-pressed={visible} aria-label={`${label} 异动关注`}
-                  title={visible ? '取消关注该异动类型' : '关注该异动类型'}
-                  onClick={toggleVisible}>
-                  <Icon size={16}><path d={visible ? controlIcons.eyeOpen : controlIcons.eyeClosed} /></Icon>
-                </button>
-                <button type="button" className="anomaly-toggle-btn anomaly-market-bell" disabled={!visible}
-                  aria-pressed={marketActive} aria-label={`${label} 全市场播报`}
-                  title={!visible ? '已隐藏的类型无法开启全市场播报' : marketActive ? '关闭该类型的全市场播报' : '开启该类型的全市场播报'}
-                  onClick={toggleMarketBell}>
-                  <Icon size={16}><path d={controlIcons.bell} /></Icon>
-                </button>
-              </div>
-            </div>
-          })}
+          {options.map(renderOption)}
         </div>
       </details>
     })}
@@ -301,6 +301,33 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, rules, boo
     update(enabled, anomalyLabels.filter(label => hidden.includes(label) ? excluded.includes(label) : !selected))
   }
 
+  function toggleType(label: string) {
+    const next = excluded.includes(label) ? excluded.filter(item => item !== label) : [...excluded, label]
+    update(enabled, next)
+  }
+
+  function renderRow([label, , description]: AnomalyOption) {
+    const locked = hidden.includes(label)
+    const selected = !locked && !excluded.includes(label)
+    const market = !locked && marketAnomalies.enabled && marketAnomalies.types.includes(label)
+    const immediate = enabled && selected
+    const result = locked ? '已隐藏' : immediate ? '即时提醒' : market ? '全市场播报' : '不提醒'
+    return <tr key={label} data-immediate={immediate} data-hidden={locked}>
+      <th scope="row" title={description}>{label}</th>
+      <td>{market ? '已开' : '—'}</td>
+      <td><label><input type="checkbox" aria-label={label + ' 本股即时提醒'} checked={selected}
+        disabled={locked || !enabled} onChange={() => toggleType(label)} /></label></td>
+      <td>{result}</td>
+    </tr>
+  }
+
+  function marketStatus() {
+    if (!total) return '所有类型已隐藏'
+    if (!marketAnomalies.enabled) return '全市场播报已关闭'
+    const minutes = marketAnomalies.cooldownMinutes
+    return '全市场播报 · ' + (minutes == null ? '当日仅首次' : '冷却 ' + cooldownLabel(minutes))
+  }
+
   return <>
     <div className="alert-anomaly">
       <label htmlFor={toggleId}>本股即时提醒</label>
@@ -311,9 +338,7 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, rules, boo
         onChange={checked => update(checked, excluded)} />
     </div>
     <div className="market-anomaly-head">
-      <small>{!total ? '所有类型已隐藏' : marketAnomalies.enabled
-        ? '全市场播报 · ' + (marketAnomalies.cooldownMinutes == null ? '当日仅首次' : '冷却 ' + cooldownLabel(marketAnomalies.cooldownMinutes))
-        : '全市场播报已关闭'}</small>
+      <small>{marketStatus()}</small>
       <span className="anomaly-control-group">
         <small>已选 {count}/{total}</small>
         <button type="button" disabled={!enabled || !total} onClick={() => selectAll(count !== total)}>
@@ -333,20 +358,7 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, rules, boo
         </summary>
         <table className="stock-anomaly-table" aria-label={name}>
           <thead><tr><th>异动类型</th><th>全市场</th><th>本股</th><th>本股结果</th></tr></thead>
-          <tbody>{options.map(([label, , description]) => {
-            const locked = hidden.includes(label)
-            const selected = !locked && !excluded.includes(label)
-            const market = !locked && marketAnomalies.enabled && marketAnomalies.types.includes(label)
-            const immediate = enabled && selected
-            return <tr key={label} data-immediate={immediate} data-hidden={locked}>
-              <th scope="row" title={description}>{label}</th>
-              <td>{market ? '已开' : '—'}</td>
-              <td><label><input type="checkbox" aria-label={label + ' 本股即时提醒'} checked={selected}
-                disabled={locked || !enabled} onChange={() => update(enabled, selected
-                  ? [...excluded, label] : excluded.filter(item => item !== label))} /></label></td>
-              <td>{locked ? '已隐藏' : immediate ? '即时提醒' : market ? '全市场播报' : '不提醒'}</td>
-            </tr>
-          })}</tbody>
+          <tbody>{options.map(renderRow)}</tbody>
         </table>
       </details>
     })}

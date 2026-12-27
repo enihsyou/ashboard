@@ -17,10 +17,11 @@ import { SecurityPicker } from './SecurityPicker'
 import { useSecuritySearch } from './use-security-search'
 import type { AlertBook, Rule } from './alert-book'
 import type { MarketView } from './market-sync'
-import { SettingsDialog } from './SettingsDialog'
+import { Choices, SettingsDialog } from './SettingsDialog'
 import type { Target as AlertTarget } from './target-catalog'
 
 const scopes = ['大盘', '指数', '个股', 'ETF', '异动'] as const
+const anomalyScopes = ['全市场', '按个股', '市场异动'] as const
 type Scope = typeof scopes[number]
 const batchScopeKey: Record<Scope, BatchScopeKey> = { 大盘: 'market', 指数: 'index', 个股: 'stock', ETF: 'etf', 异动: 'stock' }
 
@@ -53,7 +54,7 @@ export function AlertDialog({
   const funds = securities.filter(item => item.kind === 'etf')
   const [panel, setPanel] = useState<'batch' | 'history'>()
   const initialKind = catalog.securities.get(initialSymbol)?.kind
-  const [anomalyScope, setAnomalyScope] = useState(initialKind === 'stock' ? '按个股' : '全市场')
+  const [anomalyScope, setAnomalyScope] = useState<typeof anomalyScopes[number]>(initialKind === 'stock' ? '按个股' : '全市场')
   const initialMarket = catalog.market.find(item => item.symbol === initialSymbol)
   const [scope, setScope] = useState<Scope>(
     initialMarket ? '大盘'
@@ -97,6 +98,11 @@ export function AlertDialog({
     </div>
   }
 
+  function openStockAnomalies() {
+    setAnomalyScope('按个股')
+    setScope('异动')
+  }
+
   function stockTarget() {
     if (!stock) return <p>请先在自选关注中添加股票</p>
     return <div className="alert-target stock-target">
@@ -104,7 +110,7 @@ export function AlertDialog({
         count={scope === '个股' ? symbol => ruleCount(symbol, book) : undefined} />
       {scope === '个股'
         ? <button type="button" title="本股异动提醒" aria-label="本股异动提醒"
-            onClick={() => { setAnomalyScope('按个股'); setScope('异动') }}>
+            onClick={openStockAnomalies}>
             <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>异动提醒
           </button>
         : <button type="button" onClick={() => setScope('个股')}>自定义报警 ›</button>}
@@ -114,7 +120,8 @@ export function AlertDialog({
   function content() {
     switch (scope) {
       case 'ETF':
-        return <EtfEditor key={fundSelection} funds={funds} initialFund={initialFund} live={snapshot?.phase === 'open'} date={snapshot?.trade_date} rules={rules} onChange={onChange} />
+        return <EtfEditor {...common} key={fundSelection} funds={funds} initialFund={initialFund}
+          live={snapshot?.phase === 'open'} />
       case '大盘':
         return <>
           {targetSelect(catalog.market, market.symbol, setMarket)}
@@ -136,10 +143,8 @@ export function AlertDialog({
       case '异动':
         return <>
           {anomalyScope === '按个股' && stockTarget()}
-          <div className="alert-scopes anomaly-scopes" role="group" aria-label="异动范围">
-            {['全市场', '按个股', '市场异动'].map(item => <button key={item} aria-pressed={anomalyScope === item}
-              onClick={() => setAnomalyScope(item)}>{item}</button>)}
-          </div>
+          <Choices label="异动范围" className="alert-scopes anomaly-scopes"
+            options={anomalyScopes} value={anomalyScope} onChange={setAnomalyScope} />
           {anomalyScope === '按个股' && stock && <StockAnomalyEditor target={stock} hidden={hidden}
             marketAnomalies={marketAnomalies} book={book} rules={rules} onChange={onChange} />}
           {anomalyScope === '全市场' && <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
@@ -149,40 +154,36 @@ export function AlertDialog({
     }
   }
 
-  return (
-    <SettingsDialog title="报警设置" onClose={onClose} onCancel={event => {
-      const tips = event.currentTarget.querySelectorAll<HTMLElement>(
-        '.alert-help:not([data-dismissed]):is(:hover, :focus-within)',
-      )
-      if (!tips.length) {
-        onClose()
-        return
-      }
-      event.preventDefault()
-      tips.forEach(tip => { tip.dataset.dismissed = '' })
-    }}
-      controls={<>
-        <div className="alert-scopes" role="group" aria-label="报警范围">
-          {scopes.map(next => <button key={next} aria-pressed={scope === next} onClick={() => setScope(next)}>{next}</button>)}
-        </div>
-        <button type="button" className="alert-batch-trigger" title="批量管理" aria-label="批量管理"
-          aria-haspopup="dialog" onClick={() => setPanel('batch')}>
-          <Icon>
-            <path d="m3 6 1.5 1.5L8 4M12 6h9M3 12l1.5 1.5L8 10M12 12h9M3 18l1.5 1.5L8 16M12 18h9" />
-          </Icon>
-        </button>
-        <button type="button" className="alert-history-trigger" title="报警历史" aria-label="报警历史"
-          aria-haspopup="dialog" onClick={() => setPanel('history')}>
-          <HistoryIcon />
-        </button>
-      </>}>
-      {panel === 'batch' && <AlertBatch rules={rules} book={book} anomalyTotal={availableTypes(hidden).total}
-        initialScope={batchScopeKey[scope]} template={template} onTemplateChange={onTemplateChange}
-        onOpenTarget={openTarget} onChange={onChange} onClose={() => setPanel(undefined)} />}
-      {panel === 'history' && <AlertHistory entries={history} onClose={() => setPanel(undefined)} />}
-      {content()}
-    </SettingsDialog>
-  )
+  function cancel(event: React.SyntheticEvent<HTMLDialogElement>) {
+    const tips = event.currentTarget.querySelectorAll<HTMLElement>(
+      '.alert-help:not([data-dismissed]):is(:hover, :focus-within)',
+    )
+    if (!tips.length) return onClose()
+    event.preventDefault()
+    tips.forEach(tip => { tip.dataset.dismissed = '' })
+  }
+
+  const controls = <>
+    <Choices label="报警范围" options={scopes} value={scope} onChange={setScope} />
+    <button type="button" className="alert-batch-trigger" title="批量管理" aria-label="批量管理"
+      aria-haspopup="dialog" onClick={() => setPanel('batch')}>
+      <Icon>
+        <path d="m3 6 1.5 1.5L8 4M12 6h9M3 12l1.5 1.5L8 10M12 12h9M3 18l1.5 1.5L8 16M12 18h9" />
+      </Icon>
+    </button>
+    <button type="button" className="alert-history-trigger" title="报警历史" aria-label="报警历史"
+      aria-haspopup="dialog" onClick={() => setPanel('history')}>
+      <HistoryIcon />
+    </button>
+  </>
+
+  return <SettingsDialog title="报警设置" onClose={onClose} onCancel={cancel} controls={controls}>
+    {panel === 'batch' && <AlertBatch rules={rules} book={book} anomalyTotal={availableTypes(hidden).total}
+      initialScope={batchScopeKey[scope]} template={template} onTemplateChange={onTemplateChange}
+      onOpenTarget={openTarget} onChange={onChange} onClose={() => setPanel(undefined)} />}
+    {panel === 'history' && <AlertHistory entries={history} onClose={() => setPanel(undefined)} />}
+    {content()}
+  </SettingsDialog>
 }
 
 function ruleCount(symbol: string, book: AlertBook) {

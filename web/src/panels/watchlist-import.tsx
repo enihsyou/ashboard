@@ -2,16 +2,16 @@ import { Icon } from '../Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecurityRef } from '../contract'
-import { SettingsDialog } from '../SettingsDialog'
+import { Choices, SettingsDialog } from '../SettingsDialog'
 import { loadCatalog, planWatchImport, type WatchImportMode } from '../stock-catalog'
 import { useResource } from '../use-json'
 
 const loadStocks = () => loadCatalog('stock')
 const loadFunds = () => loadCatalog('etf')
 
-const modes: readonly { value: WatchImportMode; label: string }[] = [
-  { value: 'append', label: '追加' },
-  { value: 'replace', label: '覆盖' },
+const modes: readonly { key: WatchImportMode; title: string }[] = [
+  { key: 'append', title: '追加' },
+  { key: 'replace', title: '覆盖' },
 ]
 
 const maxUnknownShown = 8
@@ -101,12 +101,7 @@ function WatchlistImportDialog({ stocks, onChange, onClose }: {
     : (mode === 'replace' ? `覆盖为 ${plan.matched.length} 只` : `追加 ${plan.added.length} 只`)
 
   return <SettingsDialog title="批量导入自选" onClose={onClose}
-    controls={
-      <div className="alert-scopes" role="group" aria-label="导入方式">
-        {modes.map(item => <button type="button" key={item.value} aria-pressed={mode === item.value}
-          onClick={() => setMode(item.value)}>{item.label}</button>)}
-      </div>
-    }>
+    controls={<Choices label="导入方式" options={modes} value={mode} onChange={setMode} />}>
     <textarea className="watchlist-import-text" ref={area} aria-label="股票或 ETF 代码列表" spellCheck={false}
       value={text} onChange={event => setText(event.target.value)}
       onKeyDown={event => {

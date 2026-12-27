@@ -15,9 +15,9 @@ export const icons = {
 export type AlertPriority = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export const fallbackAnomalyPriority: AlertPriority = 6
 
-type Option = [label: string, icon: keyof typeof icons, description: string]
+export type AnomalyOption = [label: string, icon: keyof typeof icons, description: string]
 
-export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options: Option[] }[] = [
+export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options: AnomalyOption[] }[] = [
   { priority: 1, name: '1 级 · 涨跌停状态', options: [
     ['封涨停板', 'top', '股价封在涨停价'],
     ['封跌停板', 'bottom', '股价封在跌停价'],

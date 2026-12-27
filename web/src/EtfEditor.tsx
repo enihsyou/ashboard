@@ -5,7 +5,7 @@ import { useState } from 'react'
 import { ruleSpecs, type Rule } from './alert-book'
 import { quoteGroups, type Group } from './alert-rules'
 import { BreakoutEditor } from './BreakoutEditor'
-import { QuoteRules } from './RulePanel'
+import { QuoteRules, RuleTabs } from './RulePanel'
 import { useQuoteView } from './use-quote-view'
 
 const groups = quoteGroups('etf')
@@ -33,11 +33,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, date }: P
         search={search}
         count={symbol => rules.filter(r => r.target.symbol === symbol && ruleSpecs[r.kind].editor === editor).length} />
     </div>
-    <div className="alert-types">
-      {groups.map(tab => <button key={tab.id} aria-pressed={group === tab}
-        onClick={() => setGroup(tab)}>{tab.title}</button>)}
-      <button aria-pressed={group === 'breakout'} onClick={() => setGroup('breakout')}>涨跌平</button>
-    </div>
+    <RuleTabs groups={groups} group={group} onChange={setGroup} />
     {selected && <EtfQuoteRules key={selected.symbol + date} target={selected} group={group} date={date}
       live={live} rules={rules} onChange={onChange} />}
   </>

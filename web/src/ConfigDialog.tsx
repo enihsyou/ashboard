@@ -70,12 +70,14 @@ function ReceiveConfig({ onReceive }: { onReceive: (text: string) => void }) {
     }
   }), [attempt])
 
+  function retry() {
+    setCode('')
+    setError('')
+    setAttempt(attempt + 1)
+  }
+
   return <div className="config-receive" role="status">
-    {error ? <>{error} <button className="alert-save" onClick={() => {
-      setCode('')
-      setError('')
-      setAttempt(attempt + 1)
-    }}>重新接收</button></> : <>
+    {error ? <>{error} <button className="alert-save" onClick={retry}>重新接收</button></> : <>
       在另一台设备的「发送」中输入接收码
       <strong aria-busy={!code} aria-label={code ? undefined : '正在获取接收码'}>{code}</strong>
       2 分钟内有效，收到后自动应用
@@ -98,20 +100,15 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const [legacyKey, setLegacyKey] = useState(() => legacy[0]?.key ?? '')
   const [mode, setMode] = useState<Mode>('导出')
   const importing = mode === '导入'
-  const sending = mode === '发送'
-  const receiving = mode === '接收'
-  const viewingLegacy = mode === '旧版'
-  const [outgoing, setOutgoing] = useState(modules)
+  const [selections, setSelections] = useState({ 导出: modules, 导入: modules, 发送: modules })
   const [input, setInput] = useState('')
   const [parsed, setParsed] = useState<Partial<Config>>({})
   const [mismatchVersion, setMismatchVersion] = useState<number>()
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
-  const [included, setIncluded] = useState(modules)
-  const [restore, setRestore] = useState(modules)
   const source = importing ? parsed : current
   const details = summaries(source)
-  const checked = importing ? restore : sending ? outgoing : receiving ? screen.allowed : included
+  const checked = mode === '接收' ? screen.allowed : mode === '旧版' ? [] : selections[mode]
   const selected = modules.filter(key => key in source && checked.includes(key))
   const config = Object.fromEntries(selected.map(key => [key, source[key]]))
   const activeLegacy = legacy.find(item => item.key === legacyKey) ?? legacy[0]
@@ -119,7 +116,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const legacyNeedsAttention = legacy.some(item => item.malformed || item.failedModules.length > 0)
   let text = importing ? input : ''
   let exportError = ''
-  if (!importing && !receiving && !viewingLegacy && selected.length) {
+  if ((mode === '导出' || mode === '发送') && selected.length) {
     try {
       text = serializeConfig(config)
     } catch (e) {
@@ -182,37 +179,28 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     setLegacyKey(remaining[0]!.key)
   }
 
-  return <SettingsDialog title="配置管理" onClose={onClose}
-    onDragOver={event => {
-      if (event.dataTransfer.types.includes('Files')) event.preventDefault()
-    }}
-    onDrop={event => {
-      if (!event.dataTransfer.files.length) return
-      event.preventDefault()
-      void readFile(event.dataTransfer.files)
-    }}
-    controls={
-      <div className="alert-scopes config-modes" role="group" aria-label="配置操作">
-        {modes.map(item => <button key={item} aria-pressed={mode === item}
-          data-attention={item === '旧版' && legacyNeedsAttention ? 'true' : undefined}
-          onClick={() => { setMode(item); setMessage('') }}>{item}</button>)}
-      </div>
-    }>
-    {!viewingLegacy && <div className="config-modules" role="group" aria-label={mode + '模块'}>
-      {modules.map(key => <label key={key}>
-        <input type="checkbox" checked={selected.includes(key)} disabled={!(key in source)}
-          onChange={event => {
-            const next = event.target.checked ? [...checked, key] : checked.filter(item => item !== key)
-            if (receiving) screen.update({ allowed: next })
-            else if (sending) setOutgoing(next)
-            else if (importing) setRestore(next)
-            else setIncluded(next)
-            setMessage('')
-          }} />
-        {labels[key]}<small>{details[key]}</small>
-      </label>)}
-    </div>}
-    {receiving && <>
+  function selectModule(key: Module, include: boolean) {
+    if (mode === '旧版') return
+    const next = include ? [...checked, key] : checked.filter(item => item !== key)
+    if (mode === '接收') screen.update({ allowed: next })
+    else setSelections({ ...selections, [mode]: next })
+    setMessage('')
+  }
+
+  function dropFile(event: React.DragEvent<HTMLDialogElement>) {
+    if (!event.dataTransfer.files.length) return
+    event.preventDefault()
+    void readFile(event.dataTransfer.files)
+  }
+
+  function pickFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const input = event.currentTarget
+    if (input.files?.length) void readFile(input.files)
+    input.value = ''
+  }
+
+  function receiver() {
+    return <>
       <div className="config-permissions">
         <small>允许自动覆盖所选模块</small>
         <label><input type="checkbox" checked={screen.enabled}
@@ -232,10 +220,12 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
           ? <ReceiveConfig onReceive={value => onReceive(value, selected)} />
           : <p>请先选择允许覆盖的模块</p>}
       </div>
-    </>}
-    {exportError && <small role="alert">{exportError}</small>}
-    {sending && <SendConfig text={text} ownId={screen.id} />}
-    {viewingLegacy && activeLegacy && <>
+    </>
+  }
+
+  function legacyConfig() {
+    if (!activeLegacy) return null
+    return <>
       {legacy.length > 1 && <div className="config-targets" role="group" aria-label="旧版配置版本">
         {legacy.map(item => <button key={item.key} type="button" aria-pressed={item.key === activeLegacy.key}
           onClick={() => { setLegacyKey(item.key); setMessage('') }}>
@@ -262,8 +252,11 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
           '已复制，可直接发给 AI 转换',
         )}>复制给 AI 转换</button>
       </div>
-    </>}
-    {(importing || mode === '导出') && <>
+    </>
+  }
+
+  function textEditor() {
+    return <>
       <textarea className="config-text" ref={area} aria-label={importing ? '导入配置文本' : '导出配置文本'}
         readOnly={!importing} spellCheck={false} value={text} onChange={event => readText(event.target.value)}
         placeholder={importing ? '粘贴 JSON 配置，或拖入 .json / .txt 文件' : '请选择要导出的模块'} />
@@ -271,10 +264,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
         {importing ? <>
           <small role="status" data-error={!!error && !message}>{message || error || (selected.length ? '将覆盖所选模块' : '')}</small>
           <input type="file" hidden ref={file} accept=".txt,.json,text/plain,application/json"
-            onChange={event => {
-              if (event.target.files?.length) void readFile(event.target.files)
-              event.target.value = ''
-            }} />
+            onChange={pickFile} />
           {mismatchVersion !== undefined && <button onClick={() => copyContent(
             migrationText(input, mismatchVersion),
             '已复制，可直接发给 AI 转换',
@@ -287,6 +277,35 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
           <button className="alert-save" disabled={!text} onClick={() => copyContent(text, '已复制', true)}>复制文本</button>
         </>}
       </div>
-    </>}
+    </>
+  }
+
+  function content() {
+    switch (mode) {
+      case '旧版': return legacyConfig()
+      case '接收': return receiver()
+      case '发送': return <SendConfig text={text} ownId={screen.id} />
+      case '导出':
+      case '导入': return textEditor()
+    }
+  }
+
+  const controls = <div className="alert-scopes config-modes" role="group" aria-label="配置操作">
+    {modes.map(item => <button key={item} aria-pressed={mode === item}
+      data-attention={item === '旧版' && legacyNeedsAttention ? 'true' : undefined}
+      onClick={() => { setMode(item); setMessage('') }}>{item}</button>)}
+  </div>
+
+  return <SettingsDialog title="配置管理" onClose={onClose} controls={controls} onDrop={dropFile}
+    onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}>
+    {mode !== '旧版' && <div className="config-modules" role="group" aria-label={mode + '模块'}>
+      {modules.map(key => <label key={key}>
+        <input type="checkbox" checked={selected.includes(key)} disabled={!(key in source)}
+          onChange={event => selectModule(key, event.target.checked)} />
+        {labels[key]}<small>{details[key]}</small>
+      </label>)}
+    </div>}
+    {exportError && <small role="alert">{exportError}</small>}
+    {content()}
   </SettingsDialog>
 }

@@ -60,23 +60,23 @@ function RuleList({ groups, group, setGroup, onChange, ...source }: PanelProps &
     if (rule) editor.current?.scrollIntoView({ block: 'nearest' })
   }
 
-  return <section>
-    {target.kind !== 'etf' && <div className="alert-types">
-      {groups.map(tab => <button key={tab.id} type="button" aria-pressed={group === tab}
-        onClick={() => select(tab)}>{tab.title}</button>)}
-      <button type="button" aria-pressed={group === 'breakout'} onClick={() => select('breakout')}>涨跌平</button>
-    </div>}
-    {group === 'breakout' ? target.kind === 'funding' || target.kind === 'breadth'
-      ? <MarketBreakout {...source} onChange={onChange} />
-      : <BreakoutEditor {...source} unit={groups[0]!.unit} onChange={onChange} /> :
-    <div ref={editor} className="alert-editor">
+  function save(next: ThresholdRule[]) {
+    onChange([...rules.filter(rule => rule.id !== editing?.id), ...next])
+    setEditingId(undefined)
+  }
+
+  function editorPanel() {
+    if (group !== 'breakout') return <div ref={editor} className="alert-editor">
       <RuleEditor key={editing?.id ?? group.id} {...source} group={group} editing={editing}
-        onCancel={() => setEditingId(undefined)}
-        onSave={next => {
-          onChange([...rules.filter(rule => rule.id !== editing?.id), ...next])
-          setEditingId(undefined)
-        }} />
-    </div>}
+        onCancel={() => setEditingId(undefined)} onSave={save} />
+    </div>
+    if (target.kind === 'funding' || target.kind === 'breadth') return <MarketBreakout {...source} onChange={onChange} />
+    return <BreakoutEditor {...source} unit={groups[0]!.unit} onChange={onChange} />
+  }
+
+  return <section>
+    {target.kind !== 'etf' && <RuleTabs groups={groups} group={group} onChange={select} />}
+    {editorPanel()}
     {rows.length > 0 && <ul>
       {rows.map(({ rule, group: tab }) => {
         const period = tab.windowed ? '近 ' + rule.minutes + ' 分钟' : ''
@@ -96,12 +96,23 @@ function RuleList({ groups, group, setGroup, onChange, ...source }: PanelProps &
   </section>
 }
 
+export function RuleTabs({ groups, group, onChange }: {
+  groups: Group[]; group: Group | 'breakout'; onChange: (group: Group | 'breakout') => void
+}) {
+  return <div className="alert-types">
+    {groups.map(tab => <button key={tab.id} type="button" aria-pressed={group === tab}
+      onClick={() => onChange(tab)}>{tab.title}</button>)}
+    <button type="button" aria-pressed={group === 'breakout'} onClick={() => onChange('breakout')}>涨跌平</button>
+  </div>
+}
+
 function Thresholds({ fields, group, value, onChange }: {
   fields: Fields; group: Group; value: (input: Field) => string; onChange: (next: Fields) => void
 }) {
+  const step = 10 ** -(group.decimals ?? 2)
   function threshold(input: Field) {
     return <span className="alert-number">
-      <input type="number" aria-label={ruleSpecs[input.kind].label} min={10 ** -(group.decimals ?? 2)} step={10 ** -(group.decimals ?? 2)} required
+      <input type="number" aria-label={ruleSpecs[input.kind].label} min={step} step={step} required
         disabled={!input.active} value={value(input)}
         onChange={event => onChange(changeThreshold(fields, input.kind, event.target.value))} />
       {group.unit}
@@ -168,11 +179,13 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
     setFields(changeThreshold(fields, kind, threshold.toFixed(group.decimals ?? 2)))
   }
 
-  return <form onSubmit={event => {
+  function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (error || duplicate) return
     onSave(draft.map(rule => ({ ...rule, id: editing?.id ?? Date.now() + '-' + rule.kind })))
-  }}>
+  }
+
+  return <form onSubmit={submit}>
     <div className="alert-fields">
       {group.windowed && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
         min={windowMinutes.min} max={windowMinutes.max} value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
@@ -190,17 +203,16 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
 }
 
 function MarketBreakout({ breadth, fundingTime, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
-  const funding = props.target.kind === 'funding'
-  const activeTotal = breadth?.up != null && breadth?.down != null ? breadth.up + breadth.down : undefined
-  const flipLevel = funding ? 0 : activeTotal != null ? Math.round(activeTotal / 2) : undefined
-  return <BreakoutEditor {...props} flipLevel={flipLevel}
-    unit={funding ? '亿' : '家'}
-    price={funding ? price : breadth?.up ?? undefined}
-    asOf={funding ? fundingTime : breadth?.feed.as_of}
-    intraday={funding ? points : breadth?.points.map(point => ({ time: point.time, value: point.up })) ?? []}
-    counterpart={funding || !breadth ? undefined : {
-      current: breadth.down ?? undefined,
-      flat: breadth.flat,
-      intraday: breadth.points.map(point => ({ time: point.time, value: point.down })),
-    }} />
+  if (props.target.kind === 'funding') {
+    return <BreakoutEditor {...props} unit="亿" flipLevel={0} price={price} asOf={fundingTime} intraday={points} />
+  }
+  const flipLevel = breadth?.up != null && breadth.down != null ? Math.round((breadth.up + breadth.down) / 2) : undefined
+  const counterpart = breadth && {
+    current: breadth.down ?? undefined,
+    flat: breadth.flat,
+    intraday: breadth.points.map(({ time, down }) => ({ time, value: down })),
+  }
+  return <BreakoutEditor {...props} unit="家" flipLevel={flipLevel} price={breadth?.up ?? undefined}
+    asOf={breadth?.feed.as_of} counterpart={counterpart}
+    intraday={breadth?.points.map(({ time, up }) => ({ time, value: up })) ?? []} />
 }
