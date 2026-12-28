@@ -119,9 +119,18 @@
 .price-profile [data-zone=密集] { --level: var(--limit-down); color: var(--level); }
 .price-profile [data-zone=稀疏] { --level: var(--violet); color: var(--level); }
 .profile-legend { font-size: var(--font-tick); height: 28px; margin-bottom: var(--space-xs); justify-content: start; }
-.profile-zone-key, .profile-zone-key span { display: inline-flex; align-items: center; gap: var(--space-xs); }
+.profile-zone-key, .profile-zone-key button { display: inline-flex; align-items: center; gap: var(--space-xs); }
 .profile-zone-key { gap: var(--space-sm); flex: none; margin-left: var(--space-xs); }
-.profile-zone-key span::before {
+.price-profile .profile-zone-key button[data-zone] {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--level);
+  font: inherit;
+}
+.profile-zone-key button[aria-pressed=true] { text-decoration: underline; text-underline-offset: 3px; }
+.profile-zone-key button::before {
   content: '';
   width: 3px;
   height: 1em;
@@ -139,12 +148,6 @@
 }
 .profile-map[data-drawing=true] { touch-action: none; cursor: zoom-in; }
 .profile-map[data-editing=true] { cursor: col-resize; }
-.profile-map text.profile-watermark {
-  text-anchor: start;
-  fill: currentColor;
-  opacity: .38;
-  font-weight: 600;
-}
 .profile-map text.profile-level {
   fill: var(--level);
   stroke: var(--surface);
@@ -236,7 +239,7 @@
 }
 @container profile (max-width: 375px) {
   .profile-actions .profile-peak, .profile-actions .profile-close { width: 7.6em; font-size: var(--font-tick); }
-  .profile-zone-key, .profile-zone-key span { gap: var(--space-hair); margin-left: 0; }
+  .profile-zone-key, .profile-zone-key button { gap: var(--space-hair); margin-left: 0; }
   .profile-legend:has(.profile-gaps) .profile-windows span { display: none; }
   .profile-legend > span:first-child { display: none; }
   .profile-tools button { padding-inline: var(--space-tight); }

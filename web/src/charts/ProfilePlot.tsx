@@ -8,7 +8,7 @@ import { sameArea, selectedArea, wheelArea, type Cell, type ProfileArea, type Zo
 import { ProfileMap } from './ProfileMap'
 import { ProfileStep, type StepChoice } from './ProfileStep'
 import { barScale, compareWindows, dailyTrace, defaultWindows, volumeZones,
-  type Activities, type Windows } from './profile-analysis'
+  type Activities, type Windows, type Zone } from './profile-analysis'
 import type { ProfileViewState } from './useProfileViews'
 import { ProfileStats, ProfileViews, WindowButtons } from './ProfileMetrics'
 import './price-profile.css'
@@ -48,6 +48,9 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
   const [editing, edit] = useState<keyof Windows>()
   const mode = days.length < 2 && view === '两段对比' ? '成交量' : view
   const zones = useMemo(() => density ? volumeZones(bands) : [], [density, bands])
+  const [pinned, pin] = useState<{ zones: Zone[]; kind: Zone['kind'] }>()
+  const pinnedKind = pinned?.zones === zones ? pinned.kind : undefined
+  const [hoverKind, previewKind] = useState<Zone['kind']>()
   const line = useMemo(() => trace && dailyTrace(period, trace), [period, trace])
   const comparison = useMemo(() => mode === '两段对比'
     ? compareWindows(period, bands, windows ?? defaultWindows(days.length)) : undefined, [mode, period, bands, windows, days.length])
@@ -64,6 +67,7 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
   const day = picked?.day ?? initial.best
   const selected = bands.at(index)
   const row = hover ? bands.at(hover.index) : selected
+  const activeZone = zones.find(zone => row.low >= zone.low && row.low <= zone.high)
   const activeDay = hover?.day ?? day
   const current = days[day]!
   const selection = range(selected.low, step) + ' 元，' + current.date + '，' + (dayStatus[current.state] || lots(selected.volumes[day]!))
@@ -191,14 +195,21 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
       <span title={lots(row.total)}>累计 <b>{compact(row.total)}</b></span>
       <ProfileStats period={period} row={row} comparison={comparison}
         activity={activity && (activity.get(row.low) ?? { count: 0, recent: 0, lots: 0 })}
-        zone={zones.find(zone => row.low >= zone.low && row.low <= zone.high)} />
+        zone={activeZone} />
       <span className="profile-day">{hover?.bar && '最多 '}{date(days[activeDay]!)}　<b>{dayStatus[days[activeDay]!.state] || lots(row.volumes[activeDay]!)}</b></span>
     </div>
     <div className="profile-line profile-legend">
       <span>{step === 1 ? '元' : '档底 / 元'}</span>
       {!comparison && <span className="profile-total" title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>}
       {density && <span className="profile-zone-key">
-        <span data-zone="密集">密集</span><span data-zone="稀疏">稀疏</span>
+        {(['密集', '稀疏'] as const).map(kind => <button key={kind} data-zone={kind}
+          aria-pressed={pinnedKind === kind} disabled={!zones.some(zone => zone.kind === kind)}
+          onPointerEnter={event => { if (event.pointerType !== 'touch') previewKind(kind) }}
+          onPointerLeave={() => previewKind(undefined)}
+          onClick={() => {
+            previewKind(undefined)
+            pin(pinnedKind === kind ? undefined : { zones, kind })
+          }}>{kind}</button>)}
       </span>}
       {notice}
       {comparison ? <WindowButtons period={period} comparison={comparison} editing={editing}
@@ -209,7 +220,8 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
     </div>
     <ProfileMap days={days} bands={bands}
       first={first} last={last} peak={peak} close={close} selected={{ index, day }} active={hover ?? { index, day }}
-      drawing={drawing} zones={zones} line={line} scale={scale} windows={comparison?.windows}
+      zones={zones} activeZone={activeZone} highlight={hoverKind ?? pinnedKind}
+      drawing={drawing} line={line} scale={scale} windows={comparison?.windows}
       editing={editing} compare={compare} levels={levels} focus={focus} preview={preview} choose={choose} wheel={wheel}
       zoom={(from, to) => zoom(selectedArea(bands, from, to, area?.first))} reset={reset}
       label={selection} navigate={navigate} />

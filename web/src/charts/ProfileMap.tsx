@@ -19,6 +19,8 @@ type Props = {
   active: Cell
   drawing: boolean
   zones: Zone[]
+  activeZone?: Zone
+  highlight?: Zone['kind']
   scale: BarScale
   line?: (number | undefined)[]
   windows?: Windows
@@ -47,30 +49,46 @@ function layout(width: number, height: number, bands: PriceBands, first: number,
   return { width, height, left, right, start, end, column, indices, rowHeight, x, y }
 }
 
-type GridProps = Pick<Props, 'days' | 'bands' | 'peak' | 'close' | 'levels' | 'focus' | 'zones' | 'line' | 'scale' | 'windows'> & {
+type GridProps = Pick<Props, 'bands' | 'peak' | 'close' | 'levels' | 'focus' | 'line' | 'scale' | 'windows'> & {
   grid: ReturnType<typeof layout>
 }
 
+type BackgroundProps = Pick<GridProps, 'bands' | 'grid'> & Pick<Props, 'days' | 'zones' | 'activeZone' | 'highlight'>
+
+const Background = memo(function Background({ days, bands, grid, zones, activeZone, highlight }: BackgroundProps) {
+  const { left, right, height, start, end, column, rowHeight, x, y } = grid
+  const middle = (start + end) / 2
+  return <>
+    <rect x={left} width={right - left} height={height} fill="var(--surface-alt)" />
+    {[middle, end].map(x => <path key={x} d={`M${x} 0v${height}`} stroke="var(--rule)" />)}
+    {days.map((d, i) => <g key={d.date}>
+      {i > 0 && (days.length - i) % 5 === 0 && <rect x={x(i) - .5} width={1} height={height} fill="var(--rule)" />}
+      {d.state !== 'ready' && <rect x={x(i)} width={column} height={height} fill="var(--warn)" opacity=".16" />}
+    </g>)}
+    {zones.map(zone => {
+      const top = y(bands.index(zone.high))
+      const bottom = y(bands.index(zone.low)) + rowHeight
+      const emphasized = highlight ? zone.kind === highlight : zone === activeZone
+      const edge = emphasized ? 4 : 3
+      return <g key={zone.low} data-zone={zone.kind} opacity={highlight && !emphasized ? .2 : 1}>
+        <rect x={left} y={top} width={end - left} height={bottom - top} opacity={emphasized ? .14 : .08} fill="currentColor" />
+        <rect x={left - edge} y={top} width={edge} height={bottom - top} fill="currentColor" />
+        {emphasized && <path d={`M${left} ${top}H${end}M${left} ${bottom}H${end}`} stroke="currentColor" opacity=".5" />}
+      </g>
+    })}
+  </>
+})
+
 // Moving the crosshair should not redraw thousands of heatmap cells.
-const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid, zones, line, scale, windows }: GridProps) {
-  const { left, right, height, start, end, column, indices, rowHeight, x, y } = grid
+const Grid = memo(function Grid({ bands, peak, close, levels, focus, grid, line, scale, windows }: GridProps) {
+  const { left, height, start, end, column, indices, rowHeight, x, y } = grid
   const gap = rowHeight >= 6 ? 1 : 0
   const inset = gap ? Math.min(2, rowHeight * .16) : 0
   const length = (end - start) / (scale.max || 1)
   const peakY = y(bands.index(peak.low)) + rowHeight / 2
   const closeY = close === undefined ? undefined : boundary(close + .5)
-  const middle = (start + end) / 2
   const rows = indices.map(i => bands.at(i))
   const max = Math.max(1, ...rows.map(row => row.max))
-  const strips = zones.map(zone => {
-    const top = y(bands.index(zone.high))
-    const bottom = y(bands.index(zone.low)) + rowHeight
-    return { ...zone, top, size: bottom - top }
-  })
-  // One quiet watermark per kind. Thin strips keep their color and legend.
-  const labels = new Set(strips.toSorted((a, b) => b.size - a.size)
-    .filter((strip, i, sorted) => sorted.findIndex(other => other.kind === strip.kind) === i && strip.size >= 18))
-  const fontSize = Math.min(32, (right - left) / 6, ...Array.from(labels, strip => strip.size * .8))
   // A marked price can occupy only part of a merged band.
   function boundary(cents: number) {
     return y(bands.index(cents)) + rowHeight * (1 - cents % bands.step / bands.step)
@@ -90,18 +108,6 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid,
   }
 
   return <>
-    <rect x={left} width={right - left} height={height} fill="var(--surface-alt)" />
-    {[middle, end].map(x => <path key={x} d={`M${x} 0v${height}`} stroke="var(--rule)" />)}
-    {days.map((d, i) => <g key={d.date}>
-      {i > 0 && (days.length - i) % 5 === 0 && <rect x={x(i) - .5} width={1} height={height} fill="var(--rule)" />}
-      {d.state !== 'ready' && <rect x={x(i)} width={column} height={height} fill="var(--warn)" opacity=".16" />}
-    </g>)}
-    {strips.map(strip => <g key={strip.low} data-zone={strip.kind}>
-      <rect x={left} y={strip.top} width={end - left} height={strip.size} opacity=".11" fill="currentColor" />
-      <rect x={left - 3} y={strip.top} width={3} height={strip.size} fill="currentColor" />
-      {labels.has(strip) && <text className="profile-watermark" x={left + 6} y={strip.top + strip.size / 2}
-        style={{ fontSize }}>{strip.kind}</text>}
-    </g>)}
     {rows.map(renderPriceRow)}
     {windows && (['a', 'b'] as const).map(key => {
       const { first, last } = windows[key]
@@ -138,7 +144,7 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid,
   </>
 })
 
-function Axes({ days, grid, scale, active, bands }: Pick<GridProps, 'days' | 'grid' | 'scale' | 'bands'> & { active: Cell }) {
+function Axes({ days, grid, scale, active, bands }: Pick<GridProps, 'grid' | 'scale' | 'bands'> & Pick<Props, 'days'> & { active: Cell }) {
   const { left, right, start, end, height, x, y, column, rowHeight } = grid
   const center = Math.max(10, Math.min(height - 10, y(active.index) + rowHeight / 2))
   const dx = (i: number) => Math.max(left + 18, Math.min(right - 18, x(i) + column / 2))
@@ -170,7 +176,7 @@ function Axes({ days, grid, scale, active, bands }: Pick<GridProps, 'days' | 'gr
 }
 
 export function ProfileMap({ days, bands, first, last, peak, close, selected, active, drawing, levels, focus,
-  zones, line, scale, windows, editing, compare, preview, choose, zoom, wheel, reset, label, navigate }: Props) {
+  zones, activeZone, highlight, line, scale, windows, editing, compare, preview, choose, zoom, wheel, reset, label, navigate }: Props) {
   const { ref, width, height } = usePlotSize()
   const [drag, setDrag] = useState<{ start: Hit; end: Hit }>()
   const grid = useMemo(() => layout(width, Math.max(1, height - 24), bands, first, last, days.length),
@@ -237,8 +243,9 @@ export function ProfileMap({ days, bands, first, last, peak, close, selected, ac
       onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={() => setDrag(undefined)} onLostPointerCapture={() => setDrag(undefined)} onPointerLeave={() => preview(undefined)}
       onDoubleClick={reset}>
-      <Grid days={days} grid={grid} bands={bands} close={close} peak={peak} levels={levels} focus={focus}
-        zones={zones} line={line} scale={scale} windows={windows} />
+      <Background days={days} grid={grid} bands={bands} zones={zones} activeZone={activeZone} highlight={highlight} />
+      <Grid grid={grid} bands={bands} close={close} peak={peak} levels={levels} focus={focus}
+        line={line} scale={scale} windows={windows} />
       <rect x={left} width={grid.end - left} y={y(active.index)} height={strokeHeight} fill="var(--ink)" opacity=".09" />
       <rect x={x(active.day)} width={column} height={grid.height} fill="var(--ink)" opacity=".08" />
       {[selected, active].map((cell, i) => <rect key={i} x={x(cell.day)} y={y(cell.index)}
