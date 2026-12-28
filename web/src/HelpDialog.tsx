@@ -1,3 +1,4 @@
+import { ChartGuide } from './charts/ChartHelp'
 import type { ReactNode } from 'react'
 import { alertPriorityLevels } from './alerts/anomaly-types'
 import type { Card } from './app'
@@ -97,6 +98,7 @@ export function HelpDialog({
           </Guide>}
         </div>
       </>}
+      <details className="chart-guide"><summary>分价成交怎么看？</summary><ChartGuide topic="分价成交" /></details>
       <h3>看盘工具</h3>
       <div className="help-grid">
         {onReview && <Guide onClose={onClose} title="复盘与回放" target={onReview} icon="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2">

@@ -229,3 +229,5 @@ button.help-entry strong::after {
   color: var(--ink);
   font-weight: 600;
 }
+
+.chart-guide p { margin: var(--space-sm) 0 var(--space-md); line-height: var(--line-relaxed); }

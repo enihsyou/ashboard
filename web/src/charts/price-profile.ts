@@ -1,33 +1,10 @@
 import type { PriceDay } from '../contract'
-import { marketMeta } from '../market/market-meta.ts'
-import { afternoonClose, afternoonOpen, beijingTime, morningClose, morningOpen } from './geometry.ts'
 
 const recentDays = 5
 const overviewRows = 40
-const interval = 5
-const morningSlots = (morningClose - morningOpen) / interval
-const closeSlot = morningSlots + (afternoonClose - afternoonOpen) / interval + 1
 
 export const dayStatus = {
   ready: '', inactive: '当日无成交', no_bar: '停牌或缺日 K', missing: '缺成交明细', mismatch: '明细未通过核对',
-}
-
-export function slotLabel(slot: number) {
-  if (!slot) return beijingTime(marketMeta.auction[1]) + ' 开盘撮合'
-  if (slot === closeSlot) return beijingTime(afternoonClose) + ' 收盘撮合'
-  const start = slot <= morningSlots ? morningOpen + (slot - 1) * interval
-    : afternoonOpen + (slot - morningSlots - 1) * interval
-  return beijingTime(start) + (slot === closeSlot - 1 ? ' 至收盘撮合前' : '–' + beijingTime(start + interval))
-}
-
-export function intraday(day: PriceDay, low: number, step: number) {
-  const slots = Array<number>(closeSlot + 1).fill(0)
-  for (let price = low; price < low + step; price++) {
-    const cells = day.cells[price]
-    if (!cells) continue
-    for (const [slot, lots] of Object.entries(cells)) slots[+slot]! += lots
-  }
-  return slots
 }
 
 function sum(values: number[]) {
@@ -45,7 +22,7 @@ function row(low: number, volumes: number[]) {
 
 export type PriceRow = ReturnType<typeof row>
 
-function peak(rows: PriceRow[]) {
+export function peakRow(rows: PriceRow[]) {
   return rows.reduce((best, item) => item.total > best.total ? item : best)
 }
 
@@ -69,10 +46,10 @@ export function priceHistory(days: PriceDay[]) {
   const high = Math.max(rows[0]!.low, close ?? -Infinity)
   const low = Math.min(rows.at(-1)!.low, close ?? Infinity)
   const steps = bandWidths(low, high)
-  return { days, rows, low, high, close, closeDay, steps, peak: peak(rows), total: sum(rows.map(r => r.total)) }
+  return { days, rows, low, high, close, closeDay, steps, peak: peakRow(rows), total: sum(rows.map(r => r.total)) }
 }
 
-function bandWidths(low: number, high: number) {
+export function bandWidths(low: number, high: number) {
   const steps = [1]
   for (let scale = 1; ; scale *= 10) {
     for (const factor of [2, 5, 10]) {
@@ -104,7 +81,7 @@ export function priceBands(history: PriceHistory, step: number) {
   const populated = [...rows.values()]
   const empty = Array<number>(history.days.length).fill(0)
   return {
-    step, count, peak: peak(populated), max: populated.reduce((v, r) => Math.max(v, r.max), 0),
+    step, count, populated, peak: peakRow(populated), max: populated.reduce((v, r) => Math.max(v, r.max), 0),
     index: (price: number) => (high - floor(price)) / step,
     at(index: number) {
       const low = high - index * step
@@ -115,7 +92,7 @@ export function priceBands(history: PriceHistory, step: number) {
       const items = groups.get(low)
       if (!items) return low
       const best = items.reduce((a, b) => a.volumes[day]! >= b.volumes[day]! ? a : b)
-      return (best.volumes[day] ? best : peak(items)).low
+      return (best.volumes[day] ? best : peakRow(items)).low
     },
   }
 }

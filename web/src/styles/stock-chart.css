@@ -49,6 +49,7 @@
 }
 
 .stock-chart header {
+  gap: var(--space-sm);
   padding: 9px var(--space-lg);
   border-bottom: 1px solid var(--rule);
   background: var(--surface-alt);
@@ -59,7 +60,7 @@
 .stock-chart header span { white-space: nowrap; margin-right: auto; color: var(--muted); }
 .stock-chart [role=status] { height: 220px; justify-content: center; color: var(--muted); }
 
-.stock-chart button:where(:not(.candle-days button)) {
+.stock-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *)) {
   padding: var(--space-tight) var(--space-md);
   border: 1px solid var(--rule);
   border-radius: var(--radius-control);
@@ -68,7 +69,7 @@
   cursor: pointer;
 }
 
-.stock-chart button:where(:not(.candle-days button)):is(:hover, [aria-pressed=true]) {
+.stock-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *)):is(:hover, [aria-pressed=true]) {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -114,7 +115,7 @@
   border-radius: var(--radius-control);
   white-space: nowrap;
 }
-.stock-chart .stock-views button { border: 0; background: transparent; min-height: 26px; }
+.stock-chart .stock-views button { border: 0; background: transparent; min-height: 24px; font-size: var(--font-caption); }
 .stock-chart .stock-views [aria-pressed=true] { background: var(--surface); box-shadow: 0 1px 3px #0001; font-weight: 600; }
 .stock-chart header > :is(button, .stock-watch) { flex: none; }
 
@@ -123,4 +124,16 @@
   .stock-chart .stock-views button { padding-inline: var(--space-sm); }
   .stock-chart header:has(.stock-views) span { display: none; }
   .stock-views { margin-left: auto; }
+}
+
+.stock-chart[data-expanded=true]:has(.ad-demo) { width: min(1120px, 96vw); }
+.stock-chart header > .demo-entry { width: auto; padding-inline: var(--space-sm); white-space: nowrap; font-size: var(--font-caption); }
+.stock-chart .candle-indicators button { height: 28px; }
+.stock-chart[data-expanded=false] header:has(.stock-views) span { display: none; }
+.stock-chart[data-expanded=false] .stock-views { margin-left: auto; }
+@media (max-width: 425px) {
+  .stock-chart header:has(.stock-views) { flex-wrap: wrap; }
+  .stock-chart header:has(.stock-views) span { display: inline; }
+  .stock-chart .stock-views { order: 1; flex: 1 1 100%; }
+  .stock-chart .stock-views button { flex: 1; }
 }

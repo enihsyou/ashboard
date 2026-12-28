@@ -1,5 +1,7 @@
+import { HelpIcon } from '../ui/Icon'
+import { ChartHelp } from '../charts/ChartHelp'
 import type { SecurityRef } from '../contract'
-import { lazy, Suspense, createContext, use, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, createContext, use, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { addWatchStock } from './stock-catalog'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { readCandles } from './stock-series'
@@ -80,8 +82,10 @@ export function RemoveWatchButton({ target, children }: { target: SecurityRef; c
 
 function StockChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  // Opening from a focused row lets the native modal restore that row on close.
   const [demo, setDemo] = useState(false)
+  const [help, setHelp] = useState(false)
+  const showingHelp = useEffectEvent(() => help)
+  // Opening from a focused row lets the native modal restore that row on close.
   const [expanded, setExpanded] = useState(target.fromRow)
   const { data: rows, retry } = useResource(target.symbol, readCandles)
   const [view, setView] = useState<'initial' | 'candles' | 'profile'>('initial')
@@ -115,6 +119,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
     window.addEventListener('resize', position)
     let timer: number | undefined
     function outside(event: Event) {
+      if (showingHelp()) return false
       const node = event.target as Node
       return !box.contains(node) && !target.anchor.contains(node)
     }
@@ -134,7 +139,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
       }
     }
     function escape(event: KeyboardEvent) {
-      if (!fromDialog && event.key === 'Escape' && !box.querySelector(':popover-open')) close()
+      if (!showingHelp() && !fromDialog && !event.defaultPrevented && event.key === 'Escape' && !box.querySelector(':popover-open')) close()
     }
     document.addEventListener('pointerover', track)
     document.documentElement.addEventListener('pointerleave', track)
@@ -156,10 +161,12 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
   const resizeLabel = expanded ? '缩小' : '放大'
   return <dialog ref={dialog} className="stock-chart" data-expanded={expanded}
     aria-label={demo ? '中国联通分析演示' : `${target.name} ${title}`} onCancel={event => {
+      if (event.target !== event.currentTarget) return
       if (!demo) return close()
       event.preventDefault()
       setDemo(false)
     }}>
+    {help && <ChartHelp topic={profile ? '分价成交' : '日 K'} onClose={() => setHelp(false)} />}
     {demo && <Suspense fallback={<div role="status">加载演示…</div>}>
       <AnalysisDemo onClose={() => setDemo(false)} />
     </Suspense>}
@@ -173,12 +180,13 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
             if (view === 'initial') setExpanded(true)
             setView('profile')
           }}>分价成交</button>
-          <button title="用中国联通历史行情体验分析流程" onClick={() => {
-            setExpanded(true)
-            setDemo(true)
-          }}>AI 演示</button>
         </div>}
+        {target.kind === 'stock' && <button className="demo-entry" title="用中国联通历史行情体验分析流程" onClick={() => {
+          setExpanded(true)
+          setDemo(true)
+        }}>AI 演示</button>}
         <WatchButton target={target} />
+        <button aria-label="图表帮助" title="图表帮助" aria-haspopup="dialog" onClick={() => setHelp(true)}><HelpIcon /></button>
         <button className="stock-resize" aria-label={resizeLabel} title={resizeLabel}
           onClick={() => setExpanded(!expanded)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
