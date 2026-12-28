@@ -1,6 +1,6 @@
 import type { Activities } from './profile-analysis'
 import { recentDays } from './price-profile.ts'
-import type { PriceDay } from '../contract'
+import type { ProfileDay } from './profile-data'
 import { marketMeta } from '../market/market-meta.ts'
 import { afternoonClose, afternoonOpen, beijingTime, morningClose, morningOpen } from './geometry.ts'
 
@@ -16,36 +16,37 @@ export function slotLabel(slot: number) {
   return beijingTime(start) + (slot === closeSlot - 1 ? ' 至收盘撮合前' : '–' + beijingTime(start + interval))
 }
 
-export function intraday(day: PriceDay, low: number, step: number) {
+export function intraday(day: ProfileDay, low: number, step: number) {
   const slots = Array<number>(closeSlot + 1).fill(0)
-  for (let price = low; price < low + step; price++) {
-    const cells = day.cells[price]
-    if (!cells) continue
-    for (const [slot, lots] of Object.entries(cells)) slots[+slot]! += lots
+  const { trades } = day
+  for (let i = 0; i < trades.length; i += 3) {
+    if (trades[i]! < low) continue
+    if (trades[i]! >= low + step) break
+    slots[trades[i + 1]!]! += trades[i + 2]!
   }
   return slots
 }
 
-// Count each (day, five-minute slot) once per band, even if several prices traded.
-export function activeSlots(days: PriceDay[], step: number) {
+// Each day's prices are sorted, so a slot only needs the last band it counted.
+export function activeSlots(days: ProfileDay[], step: number) {
   const bands: Activities = new Map()
-  for (const [i, day] of days.entries()) {
-    const seen = new Map<number, Set<number>>()
-    for (const [price, cells] of Object.entries(day.cells)) {
-      const low = Math.floor(+price / step) * step
-      const slots = seen.get(low) ?? new Set<number>()
-      const band = bands.get(low) ?? { count: 0, lots: 0, recent: 0 }
-      for (const [key, volume] of Object.entries(cells)) {
-        const slot = +key
-        if (!volume || slot === 0 || slot === closeSlot) continue
-        band.lots += volume
-        if (slots.has(slot)) continue
-        slots.add(slot)
-        band.count++
-        if (i >= days.length - recentDays) band.recent++
+  for (const [day, { trades }] of days.entries()) {
+    const seen = Array<number>(closeSlot).fill(-1)
+    for (let i = 0; i < trades.length; i += 3) {
+      const slot = trades[i + 1]!
+      const volume = trades[i + 2]!
+      const low = Math.floor(trades[i]! / step) * step
+      let band = bands.get(low)
+      if (!band) {
+        band = { count: 0, lots: 0, recent: 0 }
+        bands.set(low, band)
       }
-      seen.set(low, slots)
-      bands.set(low, band)
+      if (!volume || slot === 0 || slot === closeSlot) continue
+      band.lots += volume
+      if (seen[slot] === low) continue
+      seen[slot] = low
+      band.count++
+      if (day >= days.length - recentDays) band.recent++
     }
   }
   return bands

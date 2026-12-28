@@ -1,3 +1,4 @@
+import { profileDay } from '../charts/profile-data.ts'
 import { priceHistory } from '../charts/price-profile.ts'
 import source from './unicom.json' with { type: 'json' }
 
@@ -55,8 +56,9 @@ export function snapshot(date: string) {
 
 // 快照只有各价位的日合计，不提供分时明细。
 export function profileHistory(days: Day[]) {
-  return priceHistory(days.map(({ date, close, prices }) => ({
-    date, close, state: 'ready',
-    cells: Object.fromEntries(Object.entries(prices).map(([price, total]) => [price, { total: total! }])),
-  })))!
+  return priceHistory(days.map(({ date, close, prices }) => profileDay(
+    { date, close, state: 'ready' },
+    new Float64Array(Object.entries(prices).flatMap(([price, total]) => [+price, total!])),
+    new Float64Array(),
+  )))!
 }

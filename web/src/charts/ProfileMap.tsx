@@ -1,5 +1,5 @@
 import { memo, useMemo, useState, type PointerEvent } from 'react'
-import type { PriceDay } from '../contract'
+import type { ProfileDay } from './profile-data'
 import { useProfileWheel } from './useProfileWheel'
 import { usePlotSize } from './usePlotSize'
 import { date, price } from './profile-labels'
@@ -9,7 +9,7 @@ import type { BarScale, Windows, Zone } from './profile-analysis'
 import type { Annotation } from './ProfilePlot'
 
 type Props = {
-  days: PriceDay[]
+  days: ProfileDay[]
   bands: PriceBands
   first: number
   last: number

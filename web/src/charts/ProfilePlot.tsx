@@ -1,5 +1,5 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
-import type { PriceDay } from '../contract'
+import type { ProfileDay } from './profile-data'
 import { inspectionIndex } from '../keyboard-nav'
 import { compact, date, lots, pct, range } from './profile-labels'
 import { ProfileActions } from './ProfileActions'
@@ -21,8 +21,8 @@ type Props = {
   periods?: ReactNode
   stepChoice: StepChoice
   notice?: ReactNode
-  slots?: (days: PriceDay[], step: number) => Activities
-  detail?: ComponentType<{ day: PriceDay; row: PriceRow; step: number; volume: number; navigation: ReactNode }>
+  slots?: (days: ProfileDay[], step: number) => Activities
+  detail?: ComponentType<{ day: ProfileDay; row: PriceRow; step: number; volume: number; navigation: ReactNode }>
   levels?: Annotation[]
   focus?: Annotation
   onPick?: (price: number) => void
@@ -35,9 +35,12 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
   const [drawing, setDrawing] = useState(false)
   const [hover, preview] = useState<(Cell & { bar: boolean })>()
   const [picked, select] = useState<{ price: number; day: number }>()
-  const period = useMemo(() => area ? priceHistory(history.days.slice(area.first, area.last + 1))! : history, [area, history])
+  const period = useMemo(() => {
+    if (!area || (!area.first && area.last === history.days.length - 1)) return history
+    return priceHistory(history.days.slice(area.first, area.last + 1))!
+  }, [area, history])
   const { days, close, closeDay } = period
-  const automatic = area?.automatic ?? (area ? bandWidths(area.low, area.high) : history.steps).at(-1)!
+  const automatic = area?.automatic ?? (area ? bandWidths(area.low, area.high, close) : history.steps).at(-1)!
   const step = manual ?? automatic
   const bands = useMemo(() => priceBands(period, step, area), [period, step, area])
   const { mode: view, density, trace } = views
@@ -136,7 +139,7 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
     zoom(wheelArea(area ?? bounds, bounds, step, anchor))
   }
 
-  function locateClose(value: number, day: PriceDay) {
+  function locateClose(value: number, day: ProfileDay) {
     const index = bands.index(value)
     if (area && (index < first || index > last)) {
       setTrail([...trail, { ...area, low: period.low, high: period.high, automatic }])

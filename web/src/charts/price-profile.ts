@@ -1,4 +1,4 @@
-import type { PriceDay } from '../contract'
+import type { ProfileDay } from './profile-data'
 
 export const recentDays = 5
 const overviewRows = 40
@@ -7,17 +7,19 @@ export const dayStatus = {
   ready: '', inactive: '当日无成交', no_bar: '停牌或缺日 K', missing: '缺成交明细', mismatch: '明细未通过核对',
 }
 
-function sum(values: number[]) {
-  return values.reduce((total, value) => total + value, 0)
-}
-
 function row(low: number, volumes: number[]) {
-  const max = Math.max(...volumes)
-  return {
-    low, volumes, max, best: volumes.lastIndexOf(max),
-    total: sum(volumes), recent: sum(volumes.slice(-recentDays)),
-    active: volumes.filter(Boolean).length,
+  let max = 0, best = 0, total = 0, recent = 0, active = 0
+  for (let i = 0; i < volumes.length; i++) {
+    const lots = volumes[i]!
+    total += lots
+    if (i >= volumes.length - recentDays) recent += lots
+    if (lots) active++
+    if (lots >= max) {
+      max = lots
+      best = i
+    }
   }
+  return { low, volumes, max, best, total, recent, active }
 }
 
 export type PriceRow = ReturnType<typeof row>
@@ -27,16 +29,17 @@ export function peakRow(rows: PriceRow[]) {
 }
 
 // Use integer cents throughout. A suspended day still occupies one column.
-export function priceHistory(days: PriceDay[]) {
+export function priceHistory(days: ProfileDay[]) {
   const byPrice = new Map<number, number[]>()
   days.forEach((day, i) => {
-    for (const [price, cells] of Object.entries(day.cells)) {
-      let volumes = byPrice.get(+price)
+    for (let j = 0; j < day.totals.length; j += 2) {
+      const price = day.totals[j]!
+      let volumes = byPrice.get(price)
       if (!volumes) {
         volumes = Array<number>(days.length).fill(0)
-        byPrice.set(+price, volumes)
+        byPrice.set(price, volumes)
       }
-      volumes[i] = sum(Object.values(cells))
+      volumes[i] = day.totals[j + 1]!
     }
   })
   if (!byPrice.size) return
@@ -45,17 +48,19 @@ export function priceHistory(days: PriceDay[]) {
   const close = closeDay?.close ? Math.round(closeDay.close * 100) : undefined
   const high = Math.max(rows[0]!.low, close ?? -Infinity)
   const low = Math.min(rows.at(-1)!.low, close ?? Infinity)
-  const steps = bandWidths(low, high)
+  const steps = bandWidths(low, high, close)
   return { days, rows, low, high, close, closeDay, steps, peak: peakRow(rows),
-    total: sum(rows.map(r => r.total)), recent: sum(rows.map(r => r.recent)) }
+    total: days.reduce((sum, d) => sum + d.lots, 0), recent: days.slice(-recentDays).reduce((sum, d) => sum + d.lots, 0) }
 }
 
-export function bandWidths(low: number, high: number) {
+// Automatic zoom stops at the largest standard step within one basis
+// point of the last close. Manual inspection can still reach one cent.
+export function bandWidths(low: number, high: number, reference = (low + high) / 2) {
   const steps = [1]
   for (let scale = 1; ; scale *= 10) {
     for (const factor of [2, 5, 10]) {
       const step = steps.at(-1)!
-      if (Math.floor(high / step) - Math.floor(low / step) < overviewRows) return steps
+      if (scale * factor > reference / 10_000 && Math.floor(high / step) - Math.floor(low / step) < overviewRows) return steps
       steps.push(scale * factor)
     }
   }
@@ -79,7 +84,13 @@ export function priceBands(history: PriceHistory, step: number, domain: { low: n
   const rows = new Map<number, PriceRow>()
   for (const [price, items] of groups) {
     if (step === 1) rows.set(price, items[0]!)
-    else rows.set(price, row(price, history.days.map((_, i) => sum(items.map(item => item.volumes[i]!)))))
+    else {
+      const volumes = Array<number>(history.days.length).fill(0)
+      for (const item of items) {
+        for (let i = 0; i < volumes.length; i++) volumes[i]! += item.volumes[i]!
+      }
+      rows.set(price, row(price, volumes))
+    }
   }
   const populated = [...rows.values()]
   const empty = Array<number>(history.days.length).fill(0)

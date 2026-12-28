@@ -47,20 +47,7 @@ export function volumeZones({ populated, step }: PriceBands) {
 
 // Both daily traces use the original prices, even when the view crops or merges bands.
 export function dailyTrace(history: PriceHistory, trace: Trace) {
-  return history.days.map((_, day) => {
-    let lots = 0, turnover = 0, max = 0, peak = 0
-    for (const row of history.rows) {
-      const volume = row.volumes[day]!
-      lots += volume
-      turnover += volume * row.low
-      if (volume > max) {
-        max = volume
-        peak = row.low
-      }
-    }
-    if (!lots) return
-    return trace === '日均价' ? turnover / lots : peak
-  })
+  return history.days.map(day => trace === '日均价' ? day.average : day.peak || undefined)
 }
 
 export function concentration(row: PriceRow, history: PriceHistory) {
@@ -79,7 +66,7 @@ function shares(history: PriceHistory, { first, last }: DayRange) {
     for (let day = first; day <= last; day++) lots += row.volumes[day]!
     return lots
   }
-  const total = history.rows.reduce((sum, row) => sum + volume(row), 0)
+  const total = history.days.slice(first, last + 1).reduce((sum, day) => sum + day.lots, 0)
   return (row: PriceRow) => total ? volume(row) / total : undefined
 }
 

@@ -1,13 +1,14 @@
+import { prepareDay, parseProfile, mergeProfile } from '../src/charts/profile-data.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { displayRows, dragBox, plotCell, selectedArea, wheelArea } from '../src/charts/profile-viewport.ts'
 import { profileHistory, snapshot } from '../src/analysis-demo/sample.ts'
 import { barScale, compareWindows, concentration, dailyTrace, defaultWindows, volumeZones } from '../src/charts/profile-analysis.ts'
 import { activeSlots, intraday, slotLabel } from '../src/charts/profile-intraday.ts'
-import { priceBands, priceHistory } from '../src/charts/price-profile.ts'
+import { bandWidths, priceBands, priceHistory } from '../src/charts/price-profile.ts'
 
 function day(date, cells, state = 'ready') {
-  return { date, cells, state, close: null }
+  return prepareDay({ date, cells, state, close: null })
 }
 
 test('分价成交按市场日保留缺列，近五日不向前补，最大日并列取最近一天', () => {
@@ -213,4 +214,29 @@ test('活跃时段按日和合并后的档位去重，不计开收盘撮合，�
   assert.equal(scale.max, 4)
   assert.deepEqual(scale.values(bands.at(1)), [2, 2])
   assert.deepEqual(activeSlots(days, 1).get(424), { count: 1, recent: 0, lots: 30 })
+})
+
+test('自动缩放的最细档随参考价按万分之一向下取标准档，手选仍能查看分价', () => {
+  for (const [price, step] of [[1000, 1], [10000, 1], [19999, 1], [20000, 2], [50000, 5], [140000, 10], [200000, 20]]) {
+    const widths = bandWidths(price, price + 1, price)
+    assert.equal(widths.at(-1), step)
+    assert.equal(widths[0], 1)
+  }
+})
+
+test('增量只拼接匹配的快照，修订时整体替换，打包保留原价与分时成交', () => {
+  const buf = new TextEncoder().encode(JSON.stringify([
+    { date: '2026-12-24', close: 4.2, state: 'ready', cells: { 421: { 1: 10 }, 420: { 1: 20, 49: 50 } } },
+  ])).buffer
+  const first = parseProfile(buf)
+  const later = { days: [day('2026-12-25', { 421: { 1: 30 } })], version: 'recent' }
+  const headers = new Headers({ 'X-Profile-Base': 'recent', 'X-Profile-Version': 'full' })
+  const merged = mergeProfile(later, first, headers)
+  assert.equal(merged.version, 'full')
+  assert.deepEqual(merged.days.map(d => d.date), ['2026-12-24', '2026-12-25'])
+  assert.equal(priceHistory(merged.days).total, 110)
+  assert.equal(intraday(first[0], 420, 1)[49], 50)
+  assert.equal(activeSlots(merged.days, 5).get(420).count, 2)
+  assert.throws(() => mergeProfile(merged, first, headers), /版本/)
+  assert.deepEqual(mergeProfile(merged, first, new Headers()).days, first)
 })

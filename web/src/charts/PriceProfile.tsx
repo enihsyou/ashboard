@@ -1,8 +1,9 @@
 import { useMemo, useState, type MouseEvent } from 'react'
-import type { PriceDay } from '../contract'
+import type { ProfileDay } from './profile-data'
 import { createStore } from '../storage'
 import { ProfilePlaceholder } from './ProfilePlaceholder'
-import { useJson } from '../use-json'
+import { profileLoader } from './profile-loader'
+import { useResource } from '../use-json'
 import { inspectionIndex } from '../keyboard-nav'
 import { dayStatus, priceHistory, type PriceRow } from './price-profile'
 import { activeSlots, intraday, slotLabel } from './profile-intraday'
@@ -27,7 +28,8 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   const [period, setPeriod] = useState(20)
   const [pendingSteps, setPendingSteps] = useState<number[]>([])
   const [requested, request] = useState(20)
-  const { data, retry } = useJson<PriceDay[]>(`/api/price-profile/${symbol}?days=${requested}`)
+  const load = useMemo(() => profileLoader(symbol), [symbol])
+  const { data, retry } = useResource(String(requested), load)
   const days = useMemo(() => data?.slice(-period) ?? [], [data, period])
   const history = useMemo(() => priceHistory(days), [days])
   const gaps = days.filter(day => day.state !== 'ready')
@@ -69,7 +71,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
 }
 
 function Intraday({ day, row, step, volume, navigation }: {
-  day: PriceDay; row: PriceRow; step: number; volume: number; navigation: React.ReactNode
+  day: ProfileDay; row: PriceRow; step: number; volume: number; navigation: React.ReactNode
 }) {
   const [selected, select] = useState<number>()
   const [hover, preview] = useState<number>()
