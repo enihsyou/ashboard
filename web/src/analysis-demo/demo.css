@@ -55,31 +55,36 @@
 .ad-demo .ad-window button { min-height: 0; padding: 0; color: var(--accent); }
 .ad-readout { flex-wrap: wrap; gap: 2px 10px; font-size: 12px; color: var(--muted); margin: 6px 0; }
 .ad-readout b { color: var(--ink); }
-.ad-plot { position: relative; height: 300px; margin: 19px 100px 87px 35px; }
+.ad-plot { position: relative; height: 300px; margin: 19px 6px 87px 35px; }
 .ad-grid { position: absolute; width: 100%; border-top: 1px solid var(--rule); }
 .ad-grid span, .ad-volume { position: absolute; right: calc(100% + 6px); transform: translateY(-50%); color: var(--muted); font-size: 11px; }
 .ad-volume { top: calc(100% + 14px); transform: none; text-align: right; white-space: nowrap; }
 .ad-band {
   position: absolute;
   width: 100%;
+  container: band / size;
   background: color-mix(in srgb, var(--level) 12%, transparent);
   border-block: 1px dashed color-mix(in srgb, var(--level) 65%, transparent);
 }
 .ad-band[data-active=true] { background: color-mix(in srgb, var(--level) 27%, transparent); border-block: 1px solid var(--level); }
 .ad-demo .ad-band button {
   position: absolute;
-  left: calc(100% + 3px);
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 11px;
-  min-height: 19px;
-  white-space: nowrap;
-  padding: 1px 4px;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--level) 11%, var(--surface));
-  color: color-mix(in srgb, var(--level) 78%, var(--ink));
+  z-index: 1;
+  left: var(--space-md);
+  top: 0;
+  height: 100%;
+  min-height: 0;
+  padding: 0;
+  font-size: min(75cqh, var(--font-label));
+  line-height: 1;
+  font-weight: 600;
+  letter-spacing: .15em;
+  color: color-mix(in srgb, var(--level) 70%, transparent);
 }
-.ad-demo .ad-band button:is(:hover,[aria-pressed=true]) { background: var(--level); color: var(--surface); }
+.ad-demo .ad-band button:is(:hover,[aria-pressed=true]) { background: transparent; color: var(--level); }
+@container band (height < 13px) {
+  .ad-demo .ad-band button { display: none; }
+}
 .ad-bars { position: absolute; inset: 0; display: flex; }
 .ad-demo .ad-bars button { flex: 1; padding: 0; position: relative; border-radius: 0; }
 .ad-demo .ad-bars button.positive { color: var(--up); }
@@ -149,8 +154,6 @@
   .ad-head b { font-size: 13px; }
   .ad-demo .ad-tabs button { padding-inline: 8px; }
   .ad-demo button.ad-primary { padding-inline: 9px; }
-  .ad-plot { margin-right: 78px; }
-  .ad-demo .ad-band button { font-size: 10px; padding-inline: 1px; }
   .ad-plot .ad-dates span:nth-child(5) { color: transparent; }
   .ad-readout { gap: 2px 6px; }
   .ad-head small { display: none; }

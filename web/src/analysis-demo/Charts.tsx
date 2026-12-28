@@ -42,7 +42,8 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
       {grid.map(tick => <div className="ad-grid" key={tick} style={{ top: percent(y(tick)) }}><span>{price(tick)}</span></div>)}
       {levels.map(level => <div key={level.kind} data-kind={level.kind} className="ad-band"
         data-active={level === focus} style={{ top: percent(y(level.high + .5)), height: percent((level.high - level.low + 1) / (high - low)) }}>
-        <button onClick={() => select(level)} aria-pressed={level === focus}>{level.kind} {range(level)}</button>
+        <button onClick={() => select(level === focus ? undefined : level)} aria-pressed={level === focus}
+          aria-label={level.kind + ' ' + range(level) + ' 元'}>{level.kind}</button>
       </div>)}
       <div className="ad-bars">
         {days.map((d, i) => {
