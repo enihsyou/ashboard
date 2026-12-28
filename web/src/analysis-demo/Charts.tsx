@@ -1,8 +1,9 @@
 import { price, range } from './price'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { linearScale } from '../charts/kernel'
 import { formatPrice } from '../presentation'
-import { distribution, type Day, type Level } from './sample'
+import { profileHistory, type Day, type Level } from './sample'
+import { ProfilePlot } from '../charts/ProfilePlot'
 
 const wan = (lots: number) => (lots / 10000).toFixed(2)
 const percent = (value: number) => value * 100 + '%'
@@ -62,41 +63,9 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
 }
 
 export function Profile({ days, levels, focus, select }: ChartProps) {
-  const rows = distribution(days)
-  const max = Math.max(...rows.flatMap(r => r.values))
-  const peak = Math.max(...rows.map(r => r.total))
-  const [picked, pick] = useState<{ price: number; index: number }>()
-  const target = rows.filter(r => !focus || (r.price >= focus.low && r.price <= focus.high))
-  const row = rows.find(r => r.price === picked?.price) ?? target.reduce((a, b) => a.total > b.total ? a : b)
-  const index = picked?.index ?? row.best
-  return <div className="ad-profile">
-    <div className="ad-readout">
-      <b>{price(row.price)} 元</b><span>{wan(row.total)} 万手</span>
-      <span>成交 {row.values.filter(Boolean).length} 天</span>
-      <span>近 5 日占 {row.total ? (100 * row.recent / row.total).toFixed(1) + '%' : '—'}</span>
-    </div>
-    <div className="ad-legend"><span>元</span><span>每日成交</span><span><i />此前　<i />近 5 日</span></div>
-    {rows.map(r => {
-      const level = levels.find(l => l.low <= r.price && r.price <= l.high)
-      const middle = level && r.price === Math.floor((level.low + level.high) / 2)
-      return <button key={r.price} className="ad-heat" data-kind={level?.kind} data-focus={!!focus && level === focus} aria-pressed={row === r}
-        aria-label={price(r.price) + ' 元 ' + wan(r.total) + ' 万手 ' + (level?.kind ?? '')}
-        onClick={event => {
-          const cell = (event.target as HTMLElement).dataset.index
-          select(level)
-          pick({ price: r.price, index: cell === undefined ? r.best : Number(cell) })
-        }}>
-        <span>{r.price % 5 === 0 || row === r || middle ? price(r.price) : ''}</span>
-        <span>{r.values.map((v, i) => <i key={i} data-index={i} data-chosen={row === r && index === i}
-          title={shortDate(days[i]!) + ' · ' + price(r.price) + ' 元 · ' + wan(v) + ' 万手'}
-          style={{ opacity: row === r && index === i ? 1 : v ? .14 + .86 * Math.sqrt(v / max) : 0,
-            background: v ? undefined : 'transparent' }} />)}</span>
-        <span><i style={{ width: percent((r.total - r.recent) / peak) }} /><i style={{ width: percent(r.recent / peak) }} /></span>
-        <span>{middle ? level.kind : ''}</span>
-      </button>
-    })}
-    <Dates days={days} />
-    <div className="ad-readout"><b>{shortDate(days[index]!)} · {price(row.price)} 元</b>
-      <span>{wan(row.values[index]!)} 万手</span><span>点色块查看当日成交</span></div>
+  const history = useMemo(() => profileHistory(days), [days])
+  return <div className="price-profile">
+    <ProfilePlot history={history} levels={levels} focus={focus}
+      onPick={value => select(levels.find(level => level.low <= value && value <= level.high))} />
   </div>
 }

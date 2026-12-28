@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { HistoryIcon, Icon } from '../ui/Icon'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChartHelp } from '../charts/ChartHelp'
+import { HelpIcon, HistoryIcon, Icon } from '../ui/Icon'
 import { formatDelta, formatPrice } from '../presentation'
 import { range } from './price'
 import { Candles, Profile } from './Charts'
@@ -17,6 +18,7 @@ function Spark() {
 
 export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   const chart = useRef<HTMLDivElement>(null)
+  const [help, setHelp] = useState(false)
   const [open, setOpen] = useState(true)
   const [reports, setReports] = useState([latest, prior])
   const [report, show] = useState(latest)
@@ -30,7 +32,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   const [horizon, setHorizon] = useState(5)
   const [step, setStep] = useState<number>()
   const running = step !== undefined
-  const days = snapshot(report.date)
+  const days = useMemo(() => snapshot(report.date), [report.date])
   const end = days.at(-1)!
   const change = (end.close / days.at(-2)!.close - 1) * 100
   const Chart = profile ? Profile : Candles
@@ -65,7 +67,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   function locate(level: Level) {
     revealChart()
     annotate(true)
-    highlight(level)
+    highlight(overlay && focus === level ? undefined : level)
     resetSelection(n => n + 1)
   }
 
@@ -78,36 +80,38 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   </div>
 
   return <div className="ad-demo">
+    {help && <ChartHelp topic="AI 演示" onClose={() => setHelp(false)} />}
     <div className="ad-line ad-head">
       <strong>中国联通</strong><small>600050</small>
       <b className={change < 0 ? 'negative' : 'positive'}>{formatPrice(end.close)}　{formatDelta(change, '%')}</b>
       <span className="ad-tag">演示</span>
+      <div className="ad-toolbar">
+        <div className="ad-tabs">
+          <button aria-pressed={!profile} onClick={() => setProfile(false)}>日 K</button>
+          <button aria-pressed={profile} onClick={() => setProfile(true)}>分价成交</button>
+        </div>
+        <button className="ad-toggle" aria-pressed={overlay} onClick={() => annotate(!overlay)}>
+          <Icon size={15}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
+            {!overlay && <path d="M3 3l18 18" />}</Icon>标注
+        </button>
+        <button className="ad-primary" onClick={() => {
+          if (report.date !== latest.date) read(reports[0]!)
+          setPanel(running ? 'progress' : 'request')
+        }}>
+          <Spark />{running ? '分析中' : '发起分析'}
+        </button>
+      </div>
+      <button aria-label="演示帮助" aria-haspopup="dialog" onClick={() => setHelp(true)}><HelpIcon /></button>
       <button aria-label="关闭演示" onClick={onClose ?? (() => setOpen(false))}>
         <Icon size={16}><path d="m5 5 14 14M19 5 5 19" /></Icon>
       </button>
     </div>
-    <div className="ad-toolbar">
-      <div className="ad-tabs">
-        <button aria-pressed={!profile} onClick={() => setProfile(false)}>日 K</button>
-        <button aria-pressed={profile} onClick={() => setProfile(true)}>分价成交</button>
-      </div>
-      <button className="ad-toggle" aria-pressed={overlay} onClick={() => annotate(!overlay)}>
-        <Icon size={15}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />
-          {!overlay && <path d="M3 3l18 18" />}</Icon>标注
-      </button>
-      <button className="ad-primary" onClick={() => {
-        if (report.date !== latest.date) read(reports[0]!)
-        setPanel(running ? 'progress' : 'request')
-      }}>
-        <Spark />{running ? '分析中' : '发起分析'}
-      </button>
-    </div>
     <div className="ad-content" data-panel={panel}>
       <div className="ad-chart" ref={chart}>
-        <div className="ad-window">
-          <span>{days[0]!.date.slice(5)} 至 {report.date} · 20 个交易日</span>
-          {report.date !== latest.date && <button onClick={() => read(reports[0]!)}>回到最新</button>}
-        </div>
+        {report.date !== latest.date && <div className="ad-window">
+          <span>{days[0]!.date.slice(5)} – {report.date}</span>
+          <button onClick={() => read(reports[0]!)}>回到最新</button>
+        </div>}
         <Chart key={report.date + '/' + selection} days={days} levels={overlay ? report.levels : []}
           focus={overlay ? focus : undefined} select={highlight} />
       </div>
@@ -115,7 +119,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
         <div className="ad-line">
           <b><Spark />{{ report: '走势分析', request: '发起分析', progress: '任务进度', history: '历史报告' }[panel]}</b>
           {panel === 'report' ? <button onClick={() => setPanel('history')}><HistoryIcon />历史 {reports.length}</button>
-            : <button onClick={() => setPanel('report')}>返回报告</button>}
+            : <button onClick={() => setPanel('report')}>返回</button>}
         </div>
         {panel === 'request' && <form onSubmit={event => {
           event.preventDefault()
@@ -123,11 +127,9 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
           setStep(0)
           setPanel('progress')
         }}>
-          <small>中国联通 · {latest.date} 收盘快照</small>
           <label>服务名称<input value={service} required maxLength={24} onChange={e => setService(e.target.value)} /></label>
           <label>Webhook 地址<input type="url" value={address} onChange={e => setAddress(e.target.value)}
             spellCheck={false} autoComplete="off" required placeholder={example} /></label>
-          <small>已填示例地址。仅模拟回调，请勿输入真实凭证。</small>
           <div className="ad-line">分析周期<div className="ad-tabs">
             {[1, 5, 10].map(n => <button key={n} type="button" aria-pressed={horizon === n}
               onClick={() => setHorizon(n)}>{n} 日</button>)}
@@ -143,7 +145,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
         </div>}
         {panel === 'history' && reports.map((item, i) =>
           <button className="ad-record" key={i} aria-pressed={item === report} onClick={() => { read(item); revealChart() }}>
-            <small>{item.date} · {item.service} · {item.horizon} 日 {item === report && ' · 当前'}</small>
+            <small>{item.date} · {item.service} · {item.horizon} 日</small>
             <strong>{item.title}</strong>
           </button>)}
         {panel === 'report' && <div aria-live="polite">
@@ -155,13 +157,9 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
               onClick={() => locate(level)}>
               <b>{level.kind}</b><strong>{range(level)}</strong><span>{level.why}</span>
             </button>)}</div>
-          {focus && overlay && <button className="ad-jump" onClick={() => { setProfile(!profile); revealChart() }}>
-            在{profile ? '日 K' : '分价成交'}查看 {range(focus)} 元 →
-          </button>}
           <p className="ad-risk">{report.invalid}</p>
         </div>}
       </section>
     </div>
-    <div className="ad-foot">中国联通历史行情 · 报告与回调为模拟，刷新后重置</div>
   </div>
 }

@@ -1,3 +1,4 @@
+import { priceHistory } from '../charts/price-profile.ts'
 import source from './unicom.json' with { type: 'json' }
 
 // 中国联通 2026-11-23 至 12-25，通达信不复权日 K 和成交明细汇总。
@@ -44,7 +45,7 @@ export function sampleReport(service: string, horizon: number): Report {
     ? { title: '明日先看 4.21 元能否守住', summary: '本周后三天成交量都低于周一。若低开，先看 4.21 元附近能否重新出现承接。' }
     : horizon === 10
       ? { title: '反弹仍在前期下跌区间内', summary: '未来两周先观察能否站稳 4.26 元，再看 12 月 11 日放量下跌留下的压力。' }
-      : { title: '成交重心上移，关注 4.21 元', summary: '4.18 元与 4.21 元都成交了 8 天，但最近 5 日的成交占比分别为 19.0% 和 74.8%。回踩时观察买盘能否延续。' }
+      : { title: '成交重心上移，关注 4.21 元', summary: '近 5 日全股成交占这 20 日的 18.6%。4.18 元这一档占 19.0%，4.21 元却有 74.8%。回踩时看能否收回 4.21 元。' }
   return { ...latest, ...outlook, service, horizon }
 }
 
@@ -52,14 +53,10 @@ export function snapshot(date: string) {
   return days.filter(day => day.date <= date).slice(-20)
 }
 
-export function distribution(window: Day[]) {
-  const top = Math.round(Math.max(...window.map(day => day.high)) * 100)
-  const bottom = Math.round(Math.min(...window.map(day => day.low)) * 100)
-  return Array.from({ length: top - bottom + 1 }, (_, index) => {
-    const price = top - index
-    const values = window.map(day => day.prices[price] ?? 0)
-    const total = values.reduce((a, b) => a + b, 0)
-    const recent = values.slice(-5).reduce((a, b) => a + b, 0)
-    return { price, values, total, recent, best: values.indexOf(Math.max(...values)) }
-  })
+// 快照只有各价位的日合计，不提供分时明细。
+export function profileHistory(days: Day[]) {
+  return priceHistory(days.map(({ date, close, prices }) => ({
+    date, close, state: 'ready',
+    cells: Object.fromEntries(Object.entries(prices).map(([price, total]) => [price, { total: total! }])),
+  })))!
 }
