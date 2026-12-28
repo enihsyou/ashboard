@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { displayRows, dragBox, plotCell, selectedArea, wheelArea } from '../src/charts/profile-viewport.ts'
-import { intraday, slotLabel } from '../src/charts/profile-intraday.ts'
+import { profileHistory, snapshot } from '../src/analysis-demo/sample.ts'
+import { barScale, compareWindows, concentration, dailyTrace, defaultWindows, volumeZones } from '../src/charts/profile-analysis.ts'
+import { activeSlots, intraday, slotLabel } from '../src/charts/profile-intraday.ts'
 import { priceBands, priceHistory } from '../src/charts/price-profile.ts'
 
 function day(date, cells, state = 'ready') {
@@ -141,4 +143,74 @@ test('缩放日期保留价格轴留白，局部峰值只统计可见整档', ()
   assert.equal(bands.peak.low, 420)
   assert.equal(bands.peak.total, 45)
   assert.equal(priceBands(history, 1, area).peak.low, 421)
+})
+
+test('疏密区只认密集带之间的连续低量区，排除边缘、跳空和过少的样本', () => {
+  function zones(values) {
+    const cells = Object.fromEntries(values.flatMap((v, i) => v ? [[400 + i, { 1: v }]] : []))
+    return volumeZones(priceBands(priceHistory([day('2026-12-25', cells)]), 1))
+  }
+  assert.deepEqual(zones([1, 1, 100, 100, 1, 1, 1, 100, 100, 1, 1]), [
+    { low: 407, high: 408, kind: '密集' },
+    { low: 405, high: 405, kind: '稀疏' },
+    { low: 402, high: 403, kind: '密集' },
+  ])
+  assert.equal(zones([1, 100, 100, 1, 1, 0, 1, 1, 100, 100, 1]).some(z => z.kind === '稀疏'), false)
+  assert.deepEqual(zones([1, 100, 100, 1]), [])
+  assert.deepEqual(zones([10, 10, 10, 10, 10]), [])
+})
+
+test('联通样本的近期集中倍数、疏密区与两段成交占比使用不同分母', () => {
+  const history = profileHistory(snapshot('2026-12-25'))
+  const bands = priceBands(history, 1)
+  const row = bands.at(bands.index(421))
+  assert.equal(history.recent, 5875476)
+  assert.equal(concentration(row, history).toFixed(2), '4.02')
+  assert.deepEqual(volumeZones(bands), [
+    { kind: '密集', low: 434, high: 435 },
+    { kind: '稀疏', low: 427, high: 432 },
+    { kind: '密集', low: 417, high: 425 },
+  ])
+  const windows = defaultWindows(20)
+  assert.deepEqual(windows, { a: { first: 0, last: 14 }, b: { first: 15, last: 19 } })
+  for (const view of [bands, priceBands(history, 1, { low: 421, high: 421 })]) {
+    const comparison = compareWindows(history, view, windows)
+    assert.equal((100 * comparison.a(row)).toFixed(2), '1.93')
+    assert.equal((100 * comparison.b(row)).toFixed(2), '25.17')
+    assert.equal(comparison.max, comparison.b(row))
+    assert.deepEqual(barScale(view, comparison).values(row), [comparison.a(row), comparison.b(row)])
+  }
+})
+
+test('两段独立选日期，按原价求日均价和日峰值，空日不连线、不生成占比', () => {
+  const history = priceHistory([
+    day('2026-12-22', { 418: { 1: 1 }, 421: { 1: 3 } }),
+    day('2026-12-23', {}, 'missing'),
+    day('2026-12-24', { 418: { 1: 3 }, 419: { 1: 4 }, 421: { 1: 5 } }),
+  ])
+  assert.deepEqual(dailyTrace(history, '日均价'), [420.25, undefined, (418 * 3 + 419 * 4 + 421 * 5) / 12])
+  assert.deepEqual(dailyTrace(history, '日峰值'), [421, undefined, 421])
+  const bands = priceBands(history, 5)
+  const windows = { a: { first: 2, last: 2 }, b: { first: 1, last: 1 } }
+  const comparison = compareWindows(history, bands, windows)
+  assert.equal(comparison.a(bands.at(1)), 7 / 12)
+  assert.equal(comparison.b(bands.at(1)), undefined)
+  assert.equal(concentration(bands.at(1), history), undefined)
+  assert.deepEqual(defaultWindows(3), { a: { first: 0, last: 1 }, b: { first: 2, last: 2 } })
+})
+
+test('活跃时段按日和合并后的档位去重，不计开收盘撮合，段均手数只用连续交易量', () => {
+  const days = [
+    day('2026-12-18', { 420: { 0: 200, 1: 10, 2: 20 }, 424: { 2: 30, 49: 400 } }),
+    ...Array(4).fill(day('缺列', {}, 'missing')),
+    day('2026-12-25', { 420: { 2: 10, 48: 30 }, 425: { 0: 2 } }),
+  ]
+  const activity = activeSlots(days, 5)
+  assert.deepEqual(activity.get(420), { count: 4, recent: 2, lots: 100 })
+  assert.deepEqual(activity.get(425), { count: 0, recent: 0, lots: 0 })
+  const bands = priceBands(priceHistory(days), 5)
+  const scale = barScale(bands, undefined, activity)
+  assert.equal(scale.max, 4)
+  assert.deepEqual(scale.values(bands.at(1)), [2, 2])
+  assert.deepEqual(activeSlots(days, 1).get(424), { count: 1, recent: 0, lots: 30 })
 })

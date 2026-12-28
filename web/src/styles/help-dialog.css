@@ -275,6 +275,7 @@ button.help-entry strong::after {
 .example-row i { background: var(--profile-blue); }
 .example-volume i:last-child, .example-colors i:last-child { background: var(--profile-recent); }
 .profile-example output { display: block; margin-top: var(--space-lg); color: var(--ink); font-size: var(--font-label); }
+.profile-example .example-multiple { color: var(--gold); }
 .profile-example p { margin-bottom: 0; font-size: var(--font-row); }
 .profile-actions { display: grid; grid-template-columns: max-content 1fr; gap: var(--space-sm) var(--space-xl); line-height: var(--line-relaxed); }
 .profile-actions dt { color: var(--ink); font-weight: 600; }

@@ -5,6 +5,7 @@ import { usePlotSize } from './usePlotSize'
 import { date, price } from './profile-labels'
 import { displayRows, dragBox, plotCell, type Cell, type Hit, type ZoomAnchor } from './profile-viewport'
 import type { PriceBands, PriceRow } from './price-profile'
+import type { BarScale, Windows, Zone } from './profile-analysis'
 import type { Annotation } from './ProfilePlot'
 
 type Props = {
@@ -17,6 +18,12 @@ type Props = {
   selected: Cell
   active: Cell
   drawing: boolean
+  zones: Zone[]
+  scale: BarScale
+  line?: (number | undefined)[]
+  windows?: Windows
+  editing?: keyof Windows
+  compare: (first: number, last: number) => void
   levels?: Annotation[]
   focus?: Annotation
   preview: (hit?: Hit) => void
@@ -40,34 +47,45 @@ function layout(width: number, height: number, bands: PriceBands, first: number,
   return { width, height, left, right, start, end, column, indices, rowHeight, x, y }
 }
 
-type GridProps = Pick<Props, 'days' | 'bands' | 'peak' | 'close' | 'levels' | 'focus'> & {
+type GridProps = Pick<Props, 'days' | 'bands' | 'peak' | 'close' | 'levels' | 'focus' | 'zones' | 'line' | 'scale' | 'windows'> & {
   grid: ReturnType<typeof layout>
 }
 
 // Moving the crosshair should not redraw thousands of heatmap cells.
-const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid }: GridProps) {
+const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid, zones, line, scale, windows }: GridProps) {
   const { left, right, height, start, end, column, indices, rowHeight, x, y } = grid
   const gap = rowHeight >= 6 ? 1 : 0
   const inset = gap ? Math.min(2, rowHeight * .16) : 0
-  const length = (end - start) / peak.total
+  const length = (end - start) / (scale.max || 1)
   const peakY = y(bands.index(peak.low)) + rowHeight / 2
   const closeY = close === undefined ? undefined : boundary(close + .5)
   const middle = (start + end) / 2
   const rows = indices.map(i => bands.at(i))
   const max = Math.max(1, ...rows.map(row => row.max))
+  const strips = zones.map(zone => {
+    const top = y(bands.index(zone.high))
+    const bottom = y(bands.index(zone.low)) + rowHeight
+    // Keep the label away from the most recent trades when the left edge is quieter.
+    const center = bands.at(bands.index((zone.high + zone.low) / 2))
+    const edge = Math.ceil(30 / column)
+    const quietLeft = center.volumes.slice(0, edge).every(v => !v)
+    return { ...zone, top, size: bottom - top, labelX: quietLeft ? left + 27 : right - 4 }
+  })
   // A marked price can occupy only part of a merged band.
   function boundary(cents: number) {
     return y(bands.index(cents)) + rowHeight * (1 - cents % bands.step / bands.step)
   }
 
   function renderPriceRow(row: PriceRow, i: number) {
-    const older = (row.total - row.recent) * length
+    const [a = 0, b = 0] = scale.values(row)
+    const barHeight = (rowHeight - 2 * inset) / (windows ? 2 : 1)
     return <g key={row.low} transform={`translate(0 ${i * rowHeight})`}>
       {row.volumes.map((v, j) => v > 0 && <rect key={j} x={x(j) + .5} y={gap / 2}
         width={Math.max(0, column - 1)} height={rowHeight - gap} rx={gap}
         fill="var(--profile-blue)" opacity={.14 + .86 * Math.sqrt(v / max)} />)}
-      <rect x={start} y={inset} width={older} height={rowHeight - 2 * inset} fill="var(--profile-blue)" />
-      <rect x={start + older} y={inset} width={row.recent * length} height={rowHeight - 2 * inset} fill="var(--profile-recent)" />
+      <rect x={start} y={inset} width={a * length} height={barHeight} fill="var(--profile-blue)" />
+      <rect x={windows ? start : start + a * length} y={windows ? inset + barHeight : inset}
+        width={b * length} height={barHeight} fill="var(--profile-recent)" />
     </g>
   }
 
@@ -78,7 +96,18 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid 
       {i > 0 && (days.length - i) % 5 === 0 && <rect x={x(i) - .5} width={1} height={height} fill="var(--rule)" />}
       {d.state !== 'ready' && <rect x={x(i)} width={column} height={height} fill="var(--warn)" opacity=".16" />}
     </g>)}
+    {strips.map(({ low, kind, top, size }) => <g key={low} data-zone={kind}>
+      <rect x={left} y={top} width={end - left} height={size} opacity=".11" fill="currentColor" />
+      <rect x={left - 3} y={top} width={3} height={size} fill="currentColor" />
+    </g>)}
     {rows.map(renderPriceRow)}
+    {strips.map(({ low, kind, top, size, labelX }) => size >= 15 &&
+      <text key={low} className="profile-level" data-zone={kind} x={labelX} y={top + size / 2}>{kind}</text>)}
+    {windows && (['a', 'b'] as const).map(key => {
+      const { first, last } = windows[key]
+      return <rect key={key} x={x(first)} width={column * (last - first + 1)} height={height}
+        stroke={key === 'a' ? 'var(--profile-blue)' : 'var(--profile-recent)'} strokeWidth={2} fill="none" />
+    })}
     {levels?.map(level => {
       const top = Math.max(0, boundary(level.high + 1))
       const bottom = Math.min(height, boundary(level.low))
@@ -92,20 +121,33 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid 
     })}
     {closeY !== undefined && closeY >= 0 && closeY <= height &&
       <path d={`M${left} ${closeY}H${end}`} stroke="var(--ink)" strokeOpacity=".65" strokeDasharray="4 3" />}
+    {line && <svg width={end} height={height} overflow="hidden">
+      {line.map((value, i) => {
+        if (value === undefined) return null
+        const prev = line[i - 1]
+        const cx = x(i) + column / 2
+        const cy = boundary(value + .5)
+        return <g key={i} stroke="var(--surface)">
+          {prev !== undefined && <path d={`M${cx - column} ${boundary(prev + .5)}L${cx} ${cy}`}
+            stroke="var(--ink)" strokeWidth={1.5} />}
+          <circle cx={cx} cy={cy} r={2.8} fill="var(--ink)" />
+        </g>
+      })}
+    </svg>}
     <path d={`M${start - 5} ${peakY - 4}l4 4-4 4-4-4z`} fill="var(--ink)" />
   </>
 })
 
-function Axes({ days, grid, peak, active, bands }: Pick<GridProps, 'days' | 'grid' | 'peak' | 'bands'> & { active: Cell }) {
+function Axes({ days, grid, scale, active, bands }: Pick<GridProps, 'days' | 'grid' | 'scale' | 'bands'> & { active: Cell }) {
   const { left, right, start, end, height, x, y, column, rowHeight } = grid
   const center = Math.max(10, Math.min(height - 10, y(active.index) + rowHeight / 2))
   const dx = (i: number) => Math.max(left + 18, Math.min(right - 18, x(i) + column / 2))
   const stride = Math.ceil(46 / column)
   const tickEvery = Math.max(1, Math.ceil(23 / rowHeight))
   const ticks = grid.indices.filter((_, i) => i % tickEvery === 0)
-  const wan = peak.total >= 10000
-  const total = wan ? peak.total / 10000 : peak.total
-  const number = (value: number) => Number(value.toFixed(wan ? 1 : 0))
+  const { unit, max } = scale
+  const total = unit === '万手' ? max / 10000 : unit === '%' ? max * 100 : max
+  const number = (value: number) => Number(value.toFixed(unit === '%' ? 2 : unit === '万手' ? 1 : 0))
   return <>
     {ticks.map(index => {
       const tick = Math.max(7, Math.min(height - 7, y(index) + rowHeight / 2))
@@ -124,13 +166,13 @@ function Axes({ days, grid, peak, active, bands }: Pick<GridProps, 'days' | 'gri
       <text className="cursor" x={dx(active.day)}>{date(days[active.day]!)}</text>
       <text x={start + 5}>0</text>
       {end - start > 160 && total > 2 && <text className="middle" x={(start + end) / 2}>{number(total / 2)}</text>}
-      <text x={end}>{number(total)} {wan ? '万手' : '手'}</text>
+      <text x={end}>{total ? number(total) + ' ' + unit : '—'}</text>
     </g>
   </>
 }
 
 export function ProfileMap({ days, bands, first, last, peak, close, selected, active, drawing, levels, focus,
-  preview, choose, zoom, wheel, reset, label, navigate }: Props) {
+  zones, line, scale, windows, editing, compare, preview, choose, zoom, wheel, reset, label, navigate }: Props) {
   const { ref, width, height } = usePlotSize()
   const [drag, setDrag] = useState<{ start: Hit; end: Hit }>()
   const grid = useMemo(() => layout(width, Math.max(1, height - 24), bands, first, last, days.length),
@@ -144,7 +186,10 @@ export function ProfileMap({ days, bands, first, last, peak, close, selected, ac
     if (py >= grid.height) return
     wheel({ x: px < left || px >= right ? undefined : (px - left) / (right - left), y: py / grid.height, inward })
   })
-  const box = drag && dragBox(drag.start, drag.end, first, last, days.length)
+  const box = drag && (editing ? {
+    from: { index: first, day: Math.min(drag.start.day, drag.end.day) },
+    to: { index: last, day: Math.max(drag.start.day, drag.end.day) },
+  } : dragBox(drag.start, drag.end, first, last, days.length))
 
   function hit(event: PointerEvent<SVGSVGElement>): Hit {
     const rect = event.currentTarget.getBoundingClientRect()
@@ -158,7 +203,7 @@ export function ProfileMap({ days, bands, first, last, peak, close, selected, ac
   function begin(event: PointerEvent<SVGSVGElement>) {
     if (event.button !== 0 || !event.isPrimary) return
     const start = hit(event)
-    if (start.y >= grid.height) return
+    if (start.y >= grid.height || (editing && start.bar)) return
     ref.current?.focus({ preventScroll: true })
     event.currentTarget.setPointerCapture(event.pointerId)
     setDrag({ start, end: start })
@@ -166,12 +211,13 @@ export function ProfileMap({ days, bands, first, last, peak, close, selected, ac
   function move(event: PointerEvent<SVGSVGElement>) {
     if (!event.isPrimary) return
     const end = hit(event)
-    if (drag && (event.pointerType !== 'touch' || drawing)) setDrag({ start: drag.start, end })
+    if (drag && (event.pointerType !== 'touch' || drawing || editing)) setDrag({ start: drag.start, end })
     else if (event.pointerType !== 'touch') preview(end.y < grid.height ? end : undefined)
   }
   function finish(event: PointerEvent<SVGSVGElement>) {
     if (!drag || !event.isPrimary) return
     setDrag(undefined)
+    if (editing) return compare(drag.start.day, hit(event).day)
     const selection = dragBox(drag.start, hit(event), first, last, days.length)
     if (selection) {
       if (event.pointerType !== 'touch' || drawing) zoom(selection.from, selection.to)
@@ -187,18 +233,19 @@ export function ProfileMap({ days, bands, first, last, peak, close, selected, ac
     setDrag(undefined)
   }
   const strokeHeight = Math.max(2, rowHeight)
-  return <div ref={ref} className="profile-map" role="group" tabIndex={0} data-drawing={drawing}
+  return <div ref={ref} className="profile-map" role="group" tabIndex={0} data-drawing={drawing || !!editing} data-editing={!!editing}
     aria-label={`分价成交，方向键选择价档与日期，回车定位最大日。已选 ${label}`} onKeyDown={keyDown}>
     {width > 120 && height > 24 && <svg width={width} height={height} aria-hidden="true"
       onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={() => setDrag(undefined)} onLostPointerCapture={() => setDrag(undefined)} onPointerLeave={() => preview(undefined)}
       onDoubleClick={reset}>
-      <Grid days={days} grid={grid} bands={bands} close={close} peak={peak} levels={levels} focus={focus} />
+      <Grid days={days} grid={grid} bands={bands} close={close} peak={peak} levels={levels} focus={focus}
+        zones={zones} line={line} scale={scale} windows={windows} />
       <rect x={left} width={grid.end - left} y={y(active.index)} height={strokeHeight} fill="var(--ink)" opacity=".09" />
       <rect x={x(active.day)} width={column} height={grid.height} fill="var(--ink)" opacity=".08" />
       {[selected, active].map((cell, i) => <rect key={i} x={x(cell.day)} y={y(cell.index)}
         width={column} height={strokeHeight} fill="none" stroke="var(--ink)" strokeOpacity={i ? .55 : 1} strokeWidth={i ? 1 : 1.6} />)}
-      <Axes grid={grid} days={days} peak={peak} active={active} bands={bands} />
+      <Axes grid={grid} days={days} scale={scale} active={active} bands={bands} />
       {box && <rect x={x(box.from.day)} y={y(box.from.index)} width={column * (box.to.day - box.from.day + 1)}
         height={y(box.to.index) - y(box.from.index) + rowHeight} stroke="var(--accent)" strokeWidth="1.5"
         fill="var(--accent)" fillOpacity=".16" />}

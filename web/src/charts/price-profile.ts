@@ -1,6 +1,6 @@
 import type { PriceDay } from '../contract'
 
-const recentDays = 5
+export const recentDays = 5
 const overviewRows = 40
 
 export const dayStatus = {
@@ -46,7 +46,8 @@ export function priceHistory(days: PriceDay[]) {
   const high = Math.max(rows[0]!.low, close ?? -Infinity)
   const low = Math.min(rows.at(-1)!.low, close ?? Infinity)
   const steps = bandWidths(low, high)
-  return { days, rows, low, high, close, closeDay, steps, peak: peakRow(rows), total: sum(rows.map(r => r.total)) }
+  return { days, rows, low, high, close, closeDay, steps, peak: peakRow(rows),
+    total: sum(rows.map(r => r.total)), recent: sum(rows.map(r => r.recent)) }
 }
 
 export function bandWidths(low: number, high: number) {

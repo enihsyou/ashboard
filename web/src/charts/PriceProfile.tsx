@@ -5,7 +5,7 @@ import { ProfilePlaceholder } from './ProfilePlaceholder'
 import { useJson } from '../use-json'
 import { inspectionIndex } from '../keyboard-nav'
 import { dayStatus, priceHistory, type PriceRow } from './price-profile'
-import { intraday, slotLabel } from './profile-intraday'
+import { activeSlots, intraday, slotLabel } from './profile-intraday'
 import { date, lots, pct } from './profile-labels'
 import { ProfilePlot } from './ProfilePlot'
 
@@ -43,7 +43,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
     </div>
   </details>
   return <div className="price-profile" aria-busy={data === undefined}>
-    {history ? <ProfilePlot key={period} history={history} detail={Intraday} periods={periods}
+    {history ? <ProfilePlot key={period} history={history} detail={Intraday} slots={activeSlots} periods={periods}
       notice={notice} stepChoice={{ manual, change: changeStep }} />
       : <ProfilePlaceholder periods={periods}>
         {data !== undefined ? <>

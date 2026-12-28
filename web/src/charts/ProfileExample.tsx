@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { profileHistory, snapshot } from '../analysis-demo/sample'
+import { concentration } from './profile-analysis'
 import { compact, pct, price } from './profile-labels'
 
 // Keep the comparison tied to the same 20 sessions even if a newer demo report is added.
 const history = profileHistory(snapshot('2026-12-25'))
 const rows = history.rows.filter(row => row.low >= 418 && row.low <= 423)
 const max = Math.max(...rows.map(row => row.max))
-const recent = history.rows.reduce((sum, row) => sum + row.recent, 0)
 
 export function ProfileExample() {
   const [active, select] = useState(421)
@@ -31,8 +31,10 @@ export function ProfileExample() {
       <b>{pct(row.recent, row.total)}</b>
     </button>)}
     <output>
-      <strong>{price(active)} 元</strong>　{selected.active} 天有成交，累计 {compact(selected.total)}，其中近 5 日占 <strong>{pct(selected.recent, selected.total)}</strong>。
+      <strong>{price(active)} 元</strong>　{selected.active} 天有成交，累计 {compact(selected.total)}。<br />
+      近 5 日占比 <strong>{pct(selected.recent, selected.total)}</strong> ÷ 全股 {pct(history.recent, history.total)} ≈
+      <strong className="example-multiple"> {concentration(selected, history)!.toFixed(2)}×</strong>
     </output>
-    <p>点 <b>4.20</b> 看最长的横条，再点 <b>4.21</b> 看橙色占比。同期全股只有 {pct(recent, history.total)} 的成交发生在近 5 日，4.21 元的成交明显更集中在最近几天。</p>
+    <p>点 4.20 看累计峰值，再点 4.21 看橙色占比。倍数越高，这档成交越集中在最近 5 日。它不代表成交量增长了这么多倍。</p>
   </figure>
 }

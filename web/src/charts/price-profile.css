@@ -79,10 +79,21 @@
 .profile-summary { height: 24px; margin: var(--space-md) 0 var(--space-xs); justify-content: start; gap: var(--space-xs) var(--space-lg); }
 .profile-stats { display: flex; gap: var(--space-md); }
 .profile-day, .profile-key { margin-left: auto; }
-.profile-legend, .profile-axis { height: 17px; font-size: var(--font-tick); }
-.profile-legend { margin-bottom: var(--space-xs); justify-content: start; }
+.profile-axis { height: 17px; font-size: var(--font-tick); }
+.profile-views { height: 28px; margin-top: var(--space-sm); }
+.profile-views .profile-skeleton { width: 45%; height: 28px; }
+.profile-windows { display: flex; gap: var(--space-xs); }
+.profile-windows button { gap: var(--space-xs); font-feature-settings: 'ss01'; }
+.profile-windows i { width: 8px; height: 8px; background: var(--profile-blue); border-radius: var(--radius-tick); }
+.profile-windows button:last-child i { background: var(--profile-recent); }
+.profile-shares span:first-child, .profile-shares span:first-child b { color: var(--profile-blue); }
+.profile-shares span:last-child, .profile-shares span:last-child b,
+.price-profile .profile-ratio { color: var(--gold); }
+.price-profile [data-zone=密集] { --level: var(--limit-down); color: var(--level); }
+.price-profile [data-zone=稀疏] { --level: var(--violet); color: var(--level); }
+.profile-legend { font-size: var(--font-tick); height: 28px; margin-bottom: var(--space-xs); justify-content: start; }
 .profile-key i { width: 9px; height: 9px; background: var(--profile-blue); border-radius: var(--radius-tick); }
-.profile-key i:last-child { background: var(--profile-recent); margin-left: var(--space-xs); }
+.profile-key i:last-of-type { background: var(--profile-recent); margin-left: var(--space-xs); }
 .profile-map {
   height: clamp(300px, 44dvh, 420px);
   min-height: 170px;
@@ -92,6 +103,7 @@
   -webkit-user-select: none;
 }
 .profile-map[data-drawing=true] { touch-action: none; cursor: zoom-in; }
+.profile-map[data-editing=true] { cursor: col-resize; }
 .profile-map text.profile-level {
   fill: var(--level);
   stroke: var(--surface);
@@ -143,9 +155,15 @@
   background: var(--surface-alt);
 }
 .profile-line { white-space: nowrap; }
+@container profile (max-width: 920px) {
+  .profile-stats [data-zone] span { display: none; }
+}
 @container profile (max-width: 860px) {
   .profile-tools { display: grid; grid-template-columns: minmax(0, 1fr); }
   .profile-tools .profile-zoom { margin-left: auto; }
+}
+@container profile (min-width: 580px) {
+  .profile-tools:has(.profile-steps:only-child) { display: flex; }
 }
 @container profile (max-width: 720px) {
   .profile-line { font-size: var(--font-caption); gap: var(--space-xs); }
@@ -170,14 +188,27 @@
   .profile-tools .profile-close span { display: none; }
   .profile-tools .profile-steps { width: 100%; }
   .profile-key { gap: var(--space-hair); }
-  .profile-legend:has(.profile-gaps) > :first-child { display: none; }
-  .profile-legend:has(.profile-gaps) > :nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .profile-legend:has(.profile-gaps) > span:first-child { display: none; }
+  .profile-legend > span:nth-child(2) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
 @container profile (max-width: 375px) {
   .profile-peak span { display: none; }
-  .profile-legend > :first-child { display: none; }
+  .profile-legend > span:first-child { display: none; }
   .profile-tools button { padding-inline: var(--space-tight); }
   .profile-peak::before, .profile-close::before { margin-right: var(--space-xs); }
+}
+@container profile (max-width: 520px) {
+  .profile-views button { padding-inline: var(--space-xs); }
+  .profile-stats .profile-active:not(:only-child) { display: none; }
+  .profile-windows button { font-size: var(--font-tick); }
+  .profile-windows { margin-right: auto; }
+}
+@container profile (max-width: 370px) {
+  .profile-views button, .profile-windows button { font-size: var(--font-tick); padding-inline: var(--space-hair); }
+  .profile-views .profile-controls { gap: var(--space-hair); }
+  .profile-stats, .profile-summary { font-size: var(--font-tick); gap: var(--space-tight); }
+  .profile-windows button { font-size: var(--font-micro); }
+  .profile-legend:has(.profile-gaps) .profile-windows i { display: none; }
 }
 @media (max-width: 500px) {
   .price-profile { padding: var(--space-md); max-height: calc(100dvh - 94px); }

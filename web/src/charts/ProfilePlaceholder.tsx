@@ -7,6 +7,7 @@ export function ProfilePlaceholder({ periods, children }: { periods?: ReactNode;
       <div className="profile-controls">{periods ?? <i className="profile-skeleton" />}<i className="profile-skeleton" /></div>
       <i className="profile-skeleton" />
     </div>
+    <div className="profile-line profile-views"><i className="profile-skeleton" /></div>
     <div className="profile-line profile-summary"><i className="profile-skeleton" /></div>
     <div className="profile-line profile-legend" />
     <div className="profile-map profile-placeholder" role="status">{children ?? '正在核对成交明细…'}</div>

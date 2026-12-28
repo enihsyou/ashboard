@@ -7,6 +7,9 @@ import { bandWidths, dayStatus, peakRow, priceBands, priceHistory, type PriceHis
 import { sameArea, selectedArea, wheelArea, type Cell, type ProfileArea, type ZoomAnchor } from './profile-viewport'
 import { ProfileMap } from './ProfileMap'
 import { ProfileStep, type StepChoice } from './ProfileStep'
+import { barScale, compareWindows, dailyTrace, defaultWindows, volumeZones,
+  type Activities, type Mode, type Trace, type Windows } from './profile-analysis'
+import { ProfileStats, ProfileViews, WindowButtons } from './ProfileMetrics'
 import './price-profile.css'
 
 export type Annotation = { low: number; high: number; kind: string }
@@ -16,13 +19,14 @@ type Props = {
   periods?: ReactNode
   stepChoice: StepChoice
   notice?: ReactNode
+  slots?: (days: PriceDay[], step: number) => Activities
   detail?: ComponentType<{ day: PriceDay; row: PriceRow; step: number; volume: number; navigation: ReactNode }>
   levels?: Annotation[]
   focus?: Annotation
   onPick?: (price: number) => void
 }
 
-export function ProfilePlot({ history, periods, notice, stepChoice, detail: Detail, levels, focus, onPick }: Props) {
+export function ProfilePlot({ history, periods, notice, stepChoice, slots, detail: Detail, levels, focus, onPick }: Props) {
   const [trail, setTrail] = useState<View[]>([])
   const area = trail.at(-1)
   const { manual } = stepChoice
@@ -34,6 +38,19 @@ export function ProfilePlot({ history, periods, notice, stepChoice, detail: Deta
   const automatic = area?.automatic ?? (area ? bandWidths(area.low, area.high) : history.steps).at(-1)!
   const step = manual ?? automatic
   const bands = useMemo(() => priceBands(period, step, area), [period, step, area])
+  const [view, setView] = useState<Mode>('成交量')
+  // In the demo, let the report annotations take precedence on first open.
+  const [density, setDensity] = useState(levels === undefined)
+  const [trace, setTrace] = useState<Trace>()
+  const [windows, setWindows] = useState<Windows>()
+  const [editing, edit] = useState<keyof Windows>()
+  const mode = days.length < 2 && view === '两段对比' ? '成交量' : view
+  const zones = useMemo(() => density ? volumeZones(bands) : [], [density, bands])
+  const line = useMemo(() => trace && dailyTrace(period, trace), [period, trace])
+  const comparison = useMemo(() => mode === '两段对比'
+    ? compareWindows(period, bands, windows ?? defaultWindows(days.length)) : undefined, [mode, period, bands, windows, days.length])
+  const activity = useMemo(() => mode === '活跃时段' ? slots?.(days, step) : undefined, [mode, slots, days, step])
+  const scale = useMemo(() => barScale(bands, comparison, activity), [bands, comparison, activity])
   const first = 0
   const last = bands.count - 1
   const { peak } = bands
@@ -63,7 +80,34 @@ export function ProfilePlot({ history, periods, notice, stepChoice, detail: Deta
     preview(undefined)
   }
 
+  function toggleDrawing() {
+    edit(undefined)
+    setDrawing(!drawing)
+  }
+
+  function changeView(next: Mode) {
+    setView(next)
+    edit(undefined)
+    setDrawing(false)
+  }
+
+  function editRange(key?: keyof Windows) {
+    setDrawing(false)
+    edit(key)
+  }
+
+  function compare(from: number, to: number) {
+    if (!editing || !comparison) return
+    setWindows({ ...comparison.windows, [editing]: { first: Math.min(from, to), last: Math.max(from, to) } })
+    edit(undefined)
+    preview(undefined)
+  }
+
   function show(next: typeof trail) {
+    const current = area ?? bounds
+    const nextDates = next.at(-1) ?? bounds
+    if (nextDates.first !== current.first || nextDates.last !== current.last) setWindows(undefined)
+    edit(undefined)
     setTrail(next)
     setDrawing(false)
     preview(undefined)
@@ -71,6 +115,7 @@ export function ProfilePlot({ history, periods, notice, stepChoice, detail: Deta
   }
 
   function reset() {
+    setWindows(undefined)
     show([])
   }
 
@@ -103,7 +148,8 @@ export function ProfilePlot({ history, periods, notice, stepChoice, detail: Deta
 
   function navigate(event: React.KeyboardEvent) {
     const key = event.key
-    if (key === 'Escape' && drawing) setDrawing(false)
+    if (key === 'Escape' && editing) edit(undefined)
+    else if (key === 'Escape' && drawing) setDrawing(false)
     else if (key === 'Escape' && area) back()
     else if (key === 'ArrowUp') choose(Math.max(first, index - 1), day)
     else if (key === 'ArrowDown') choose(Math.min(last, index + 1), day)
@@ -135,32 +181,41 @@ export function ProfilePlot({ history, periods, notice, stepChoice, detail: Deta
         {close !== undefined && closeDay && <button className="profile-close" onClick={() => locateClose(close, closeDay)}>
           {closeDay !== days.at(-1) && <span>{date(closeDay)}　</span>}收盘 {price(close)}
         </button>}
-        <button className="profile-zoom" aria-pressed={drawing} aria-label="框选放大" title="框选放大" onClick={() => setDrawing(!drawing)}>
+        <button className="profile-zoom" aria-pressed={drawing} aria-label="框选放大" title="框选放大" onClick={toggleDrawing}>
           <Icon size={16}><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M8 12h8m-4-4v8" /></Icon>
         </button>
         <button aria-label="上一步" title="上一步 (Esc)" disabled={!area} onClick={back}>
           <Icon size={16}><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2" /></Icon>
         </button>
-        <button disabled={!area && !drawing} onClick={reset}>全景</button>
+        <button disabled={!area && !drawing && !editing && !windows} onClick={reset}>全景</button>
       </div>
     </div>
+    <ProfileViews mode={mode} change={changeView} hasSlots={!!slots}
+      canCompare={days.length > 1} density={density} toggleDensity={() => setDensity(!density)} trace={trace} toggleTrace={setTrace} />
     <div className="profile-line profile-summary">
       <strong>{range(row.low, step)} 元</strong>
       <span title={lots(row.total)}>累计 <b>{compact(row.total)}</b></span>
-      <span className="profile-stats">成交 {row.active}/{days.length} 日
-        {days.length > 5 && <span>近 5 日 <b>{pct(row.recent, row.total)}</b></span>}
-      </span>
+      <ProfileStats period={period} row={row} comparison={comparison}
+        activity={activity && (activity.get(row.low) ?? { count: 0, recent: 0, lots: 0 })}
+        zone={zones.find(zone => row.low >= zone.low && row.low <= zone.high)} />
       <span className="profile-day">{hover?.bar && '最多 '}{date(days[activeDay]!)}　<b>{dayStatus[days[activeDay]!.state] || lots(row.volumes[activeDay]!)}</b></span>
     </div>
     <div className="profile-line profile-legend">
-      <span>{step === 1 ? '元' : '档底 / 元'}</span>
-      <span title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>
+      {comparison ? <WindowButtons period={period} comparison={comparison} editing={editing}
+        edit={editRange} /> : <>
+        <span>{step === 1 ? '元' : '档底 / 元'}</span>
+        <span title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>
+      </>}
       {notice}
-      <span className="profile-key">{days.length > 5 && <><i />此前</>}<i />{days.length > 5 ? '近 5 日' : '累计'}</span>
+      {!comparison && <span className="profile-key">
+        {days.length > 5 && <><i />此前</>}<i />{days.length > 5 ? '近 5 日' : '累计'}
+        {days.length > 5 && !activity && <span title="全股近 5 日成交占比">{pct(period.recent, period.total)}</span>}
+      </span>}
     </div>
     <ProfileMap days={days} bands={bands}
       first={first} last={last} peak={peak} close={close} selected={{ index, day }} active={hover ?? { index, day }}
-      drawing={drawing} levels={levels} focus={focus} preview={preview} choose={choose} wheel={wheel}
+      drawing={drawing} zones={zones} line={line} scale={scale} windows={comparison?.windows}
+      editing={editing} compare={compare} levels={levels} focus={focus} preview={preview} choose={choose} wheel={wheel}
       zoom={(from, to) => zoom(selectedArea(bands, from, to, area?.first))} reset={reset}
       label={selection} navigate={navigate} />
     {Detail && <div className="profile-detail">
