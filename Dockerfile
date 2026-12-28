@@ -2,7 +2,7 @@ FROM node:22-bookworm-slim AS frontend
 WORKDIR /build/web
 ARG COREPACK_NPM_REGISTRY
 ARG pnpm_config_registry
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN --mount=type=cache,target=/pnpm/store \
     --mount=type=cache,target=/root/.cache/node/corepack \
     corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
