@@ -870,24 +870,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(sum("首次变价" in line for line in logs.output), 1)
             self.assertIn("距开盘 1.000 秒", logs.output[-1])
 
-    def test_first_minute_log_ignores_morning_close_and_repeated_points(self):
-        source = EltdxSource()
-        opening = NOW.replace(hour=13, minute=0)
-        with (
-            patch("ashboard.sources.session.datetime", wraps=datetime) as clock,
-            self.assertLogs("uvicorn.error", "INFO") as logs,
-        ):
-            clock.now.return_value = opening + timedelta(seconds=4)
-            for stamp in (
-                opening,
-                opening + timedelta(minutes=1),
-                opening + timedelta(minutes=1),
-            ):
-                source.session.log_first_minute("上证指数", stamp)
-        self.assertEqual(len(logs.output), 1)
-        self.assertIn("13:01", logs.output[0])
-        self.assertIn("距开盘 4.000 秒", logs.output[0])
-
     async def test_preconnected_clients_survive_until_first_poll(self):
         source = EltdxSource()
         service = MarketService(source, "test", preconnect=source.preconnect)

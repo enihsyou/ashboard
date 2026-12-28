@@ -121,9 +121,6 @@ class EltdxSource:
                 update = self.session.history.read(
                     client, self.session.minute_bars, datetime.now(SHANGHAI)
                 )
-            self.session.log_first_minute(
-                "涨跌家数和成交额", self.session.history.last_minute
-            )
             return update
         finally:
             self.session.history.loaded.set()
@@ -135,9 +132,6 @@ class EltdxSource:
             self.pools.mac.borrow("index charts") as mac,
         ):
             charts = domestic_charts(client, mac, now, self.session.minute_bars)
-        for chart in charts:
-            if chart.chart_feed:
-                self.session.log_first_minute(chart.name, chart.chart_feed.as_of)
         return Observation(charts=charts) if charts else None
 
     def _hong_kong(self) -> Observation:
