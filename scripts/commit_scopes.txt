@@ -1,0 +1,43 @@
+ETF 放量|ETF volume
+SSE
+个股异动|Stock events
+交易日历|Calendar
+依赖|Dependencies
+分价成交|Volume profile
+分时|Intraday
+前端测试|Web tests
+发布|Release
+后端测试|Backend tests
+图表|Charts
+大盘|Market
+工程规范|Contributing
+市场异动|Market events
+异动面板|Event panel
+批量报警|Batch alerts
+报警规则|Alert rules
+报警设置|Alert settings
+指数|Indices
+接口契约|Contract
+接口路由|API
+日 K|Daily chart
+本地存储|Storage
+画中画|PiP
+看板|Dashboard
+看板设置|Dashboard settings
+自选|Watchlist
+行情同步|Market sync
+行情回放|Replay
+行情归档|History
+行情时钟|Clock
+行情订阅|Subscriptions
+行情采集|Collection
+设备配对|Pairing
+证券搜索|Search
+语音播报|Speech
+运行统计|Telemetry
+配置管理|Configuration
+诊断|Diagnostics
+构建|Build
+CI
+Docker
+Git
