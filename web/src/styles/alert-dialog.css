@@ -501,12 +501,13 @@
 }
 
 .alert-help [role='tooltip'] {
+  --tip-width: 280px;
   position: absolute;
   z-index: 1;
   top: calc(50% + 12px);
   inset-inline-start: 0;
   width: max-content;
-  max-width: min(100%, 280px);
+  max-width: min(100%, var(--tip-width));
   box-sizing: border-box;
   padding: 7px var(--space-control);
   border-radius: var(--radius-control);
@@ -515,11 +516,31 @@
   font-size: var(--font-caption);
   font-weight: 400;
   line-height: var(--line-body);
-  visibility: hidden;
+  display: none;
 }
 
 .alert-help:not([data-dismissed]):is(:hover, :focus-within) [role='tooltip'] {
-  visibility: visible;
+  display: block;
+}
+
+:where(.market-voices) .alert-help [role='tooltip'] {
+  top: auto;
+  bottom: calc(50% + 12px);
+}
+
+@supports (anchor-scope: --help) and (top: anchor(bottom)) {
+  .alert-help { anchor-scope: --help; }
+  .alert-help button { anchor-name: --help; }
+  .alert-help [role='tooltip'] {
+    position: fixed;
+    position-anchor: --help;
+    --edge: 8px;
+    top: anchor(bottom);
+    bottom: auto;
+    left: clamp(var(--edge), anchor(center) - var(--tip-width) / 2, 100% - var(--tip-width) - var(--edge));
+    max-width: min(100% - 2 * var(--edge), var(--tip-width));
+    position-try-fallbacks: flip-block;
+  }
 }
 
 .alert-target, .alert-types {

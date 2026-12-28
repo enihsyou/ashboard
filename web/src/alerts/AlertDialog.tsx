@@ -21,7 +21,7 @@ import { Choices, SettingsDialog } from '../ui/SettingsDialog'
 import type { Target as AlertTarget } from './target-catalog'
 
 const scopes = ['大盘', '指数', '个股', 'ETF', '异动'] as const
-const anomalyScopes = ['全市场', '按个股', '市场异动'] as const
+const anomalyScopes = ['全市场', '市场异动', '按个股'] as const
 type Scope = typeof scopes[number]
 const batchScopeKey: Record<Scope, BatchScopeKey> = { 大盘: 'market', 指数: 'index', 个股: 'stock', ETF: 'etf', 异动: 'stock' }
 

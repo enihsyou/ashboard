@@ -112,7 +112,7 @@ export function MarketVoiceEditor({ value, onChange }: {
   onChange: (next: MarketAnomalyAlertConfig) => void
 }) {
   const prefix = useId()
-  return <div className="market-anomaly-editor">
+  return <div className="market-anomaly-editor market-voices">
     {marketVoices.map(([key, label, help]) => {
       const id = prefix + key
       return <div className="alert-anomaly" key={key}>
