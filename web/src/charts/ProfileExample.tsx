@@ -1,0 +1,38 @@
+import { useState } from 'react'
+import { profileHistory, snapshot } from '../analysis-demo/sample'
+import { compact, pct, price } from './profile-labels'
+
+// Keep the comparison tied to the same 20 sessions even if a newer demo report is added.
+const history = profileHistory(snapshot('2026-12-25'))
+const rows = history.rows.filter(row => row.low >= 418 && row.low <= 423)
+const max = Math.max(...rows.map(row => row.max))
+const recent = history.rows.reduce((sum, row) => sum + row.recent, 0)
+
+export function ProfileExample() {
+  const [active, select] = useState(421)
+  const selected = rows.find(row => row.low === active)!
+  const peak = history.peak.low
+  return <figure className="profile-example">
+    <figcaption>中国联通 · 2026/11/30 – 12/25 · 节选 6 档</figcaption>
+    <div className="example-row">
+      <span>元</span><span className="example-dates"><span>11/30</span><span>12/25</span></span>
+      <span className="example-colors"><i />此前<i />近 5 日</span><span>近 5 日占比</span>
+    </div>
+    {rows.map(row => <button key={row.low} className="example-row" aria-pressed={active === row.low}
+      onClick={() => select(row.low)}>
+      <b>{price(row.low)}</b>
+      <span className="example-grid">
+        {row.volumes.map((v, i) => <i key={i} style={{ opacity: v ? .14 + .86 * Math.sqrt(v / max) : 0 }} />)}
+      </span>
+      <span className="example-volume" data-peak={row.low === peak}>
+        <i style={{ width: pct(row.total - row.recent, history.peak.total) }} />
+        <i style={{ width: pct(row.recent, history.peak.total) }} />
+      </span>
+      <b>{pct(row.recent, row.total)}</b>
+    </button>)}
+    <output>
+      <strong>{price(active)} 元</strong>　{selected.active} 天有成交，累计 {compact(selected.total)}，其中近 5 日占 <strong>{pct(selected.recent, selected.total)}</strong>。
+    </output>
+    <p>点 <b>4.20</b> 看最长的横条，再点 <b>4.21</b> 看橙色占比。同期全股只有 {pct(recent, history.total)} 的成交发生在近 5 日，4.21 元的成交明显更集中在最近几天。</p>
+  </figure>
+}
