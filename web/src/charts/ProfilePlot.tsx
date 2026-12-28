@@ -1,8 +1,8 @@
 import { useMemo, useState, type ComponentType, type ReactNode } from 'react'
 import type { PriceDay } from '../contract'
 import { inspectionIndex } from '../keyboard-nav'
-import { compact, date, lots, pct, price, range } from './profile-labels'
-import { Icon } from '../ui/Icon'
+import { compact, date, lots, pct, range } from './profile-labels'
+import { ProfileActions } from './ProfileActions'
 import { bandWidths, dayStatus, peakRow, priceBands, priceHistory, type PriceHistory, type PriceRow } from './price-profile'
 import { sameArea, selectedArea, wheelArea, type Cell, type ProfileArea, type ZoomAnchor } from './profile-viewport'
 import { ProfileMap } from './ProfileMap'
@@ -173,21 +173,13 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
         {periods}
         <ProfileStep steps={history.steps} automatic={automatic} manual={manual} change={changeStep} />
       </div>
-      <div className="profile-controls">
-        <button className="profile-peak" title={range(peak.low, step) + ' 元'} onClick={() => choose(bands.index(peak.low), peak.best)}>
-          峰值 {price(peak.low)}{step > 1 && <span>–{price(peak.low + step - 1)}</span>}
-        </button>
-        {close !== undefined && closeDay && <button className="profile-close" onClick={() => locateClose(close, closeDay)}>
-          {closeDay !== days.at(-1) && <span>{date(closeDay)}　</span>}收盘 {price(close)}
-        </button>}
-        <button className="profile-zoom" aria-pressed={drawing} aria-label="框选放大" title="框选放大" onClick={toggleDrawing}>
-          <Icon size={16}><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M8 12h8m-4-4v8" /></Icon>
-        </button>
-        <button aria-label="上一步" title="上一步 (Esc)" disabled={!area} onClick={back}>
-          <Icon size={16}><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2" /></Icon>
-        </button>
-        <button disabled={!area && !drawing && !editing && !windows} onClick={reset}>全景</button>
-      </div>
+      <ProfileActions actions={{
+        peak: peak.low, step, close, closeDate: closeDay && closeDay !== days.at(-1) ? date(closeDay) : undefined,
+        pickPeak: () => choose(bands.index(peak.low), peak.best),
+        pickClose: () => { if (close !== undefined && closeDay) locateClose(close, closeDay) },
+        drawing, toggleDrawing, back: area ? back : undefined,
+        reset: area || drawing || editing || windows ? reset : undefined,
+      }} />
     </div>
     <ProfileViews {...views} mode={mode} change={changeView} hasSlots={!!slots}
       canCompare={days.length > 1} />
@@ -201,7 +193,10 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
     </div>
     <div className="profile-line profile-legend">
       <span>{step === 1 ? '元' : '档底 / 元'}</span>
-      {!comparison && <span title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>}
+      {!comparison && <span className="profile-total" title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>}
+      {density && <span className="profile-zone-key">
+        <span data-zone="密集">密集</span><span data-zone="稀疏">稀疏</span>
+      </span>}
       {notice}
       {comparison ? <WindowButtons period={period} comparison={comparison} editing={editing}
         edit={editRange} /> : <span className="profile-key">

@@ -28,9 +28,10 @@ export function WindowButtons({ period, comparison, editing, edit }: {
     {(['a', 'b'] as const).map(key => {
       const { first, last } = comparison.windows[key]
       const label = key.toUpperCase()
-      return <button key={key} aria-pressed={key === editing} title={'点选后在热图横拖，重选 ' + label + ' 段'}
+      const dates = date(period.days[first]!) + '–' + date(period.days[last]!)
+      return <button key={key} aria-label={label + ' 段 ' + dates} aria-pressed={key === editing} title={'点选后在热图横拖，重选 ' + label + ' 段'}
         onClick={() => edit(key === editing ? undefined : key)}>
-        <b>{label}</b><span>{date(period.days[first]!)}–{date(period.days[last]!)}</span>
+        <b>{label}</b><span>{dates}</span>
       </button>
     })}
   </div>

@@ -65,11 +65,10 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid,
   const strips = zones.map(zone => {
     const top = y(bands.index(zone.high))
     const bottom = y(bands.index(zone.low)) + rowHeight
-    // Keep the label away from the most recent trades when the left edge is quieter.
-    const center = bands.at(bands.index((zone.high + zone.low) / 2))
-    const edge = Math.ceil(30 / column)
-    const quietLeft = center.volumes.slice(0, edge).every(v => !v)
-    return { ...zone, top, size: bottom - top, labelX: quietLeft ? left + 27 : right - 4 }
+    const size = bottom - top
+    // Leave room for both characters in a narrow or deeply zoomed heatmap.
+    const fontSize = Math.min(size * .9, (right - left - 12) / 2)
+    return { ...zone, top, size, fontSize }
   })
   // A marked price can occupy only part of a merged band.
   function boundary(cents: number) {
@@ -96,13 +95,13 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid,
       {i > 0 && (days.length - i) % 5 === 0 && <rect x={x(i) - .5} width={1} height={height} fill="var(--rule)" />}
       {d.state !== 'ready' && <rect x={x(i)} width={column} height={height} fill="var(--warn)" opacity=".16" />}
     </g>)}
-    {strips.map(({ low, kind, top, size }) => <g key={low} data-zone={kind}>
+    {strips.map(({ low, kind, top, size, fontSize }) => <g key={low} data-zone={kind}>
       <rect x={left} y={top} width={end - left} height={size} opacity=".11" fill="currentColor" />
       <rect x={left - 3} y={top} width={3} height={size} fill="currentColor" />
+      {fontSize >= 12 && <text className="profile-watermark" x={left + 6} y={top + size / 2}
+        style={{ fontSize }}>{kind}</text>}
     </g>)}
     {rows.map(renderPriceRow)}
-    {strips.map(({ low, kind, top, size, labelX }) => size >= 15 &&
-      <text key={low} className="profile-level" data-zone={kind} x={labelX} y={top + size / 2}>{kind}</text>)}
     {windows && (['a', 'b'] as const).map(key => {
       const { first, last } = windows[key]
       return <rect key={key} x={x(first)} width={column * (last - first + 1)} height={height}
