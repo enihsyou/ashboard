@@ -7,6 +7,9 @@ import { inspectionIndex } from '../keyboard-nav'
 import { dayStatus, priceHistory, type PriceRow } from './price-profile'
 import { activeSlots, intraday, slotLabel } from './profile-intraday'
 import { date, lots, pct } from './profile-labels'
+import { ProfileStep } from './ProfileStep'
+import { useProfileViews } from './useProfileViews'
+import { ProfileViews } from './ProfileMetrics'
 import { ProfilePlot } from './ProfilePlot'
 
 export default function PriceProfile({ symbol }: { symbol: string }) {
@@ -20,7 +23,9 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
     if (step) store.write(step)
     else store.remove()
   }
+  const views = useProfileViews()
   const [period, setPeriod] = useState(20)
+  const [pendingSteps, setPendingSteps] = useState<number[]>([])
   const [requested, request] = useState(20)
   const { data, retry } = useJson<PriceDay[]>(`/api/price-profile/${symbol}?days=${requested}`)
   const days = useMemo(() => data?.slice(-period) ?? [], [data, period])
@@ -28,7 +33,14 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   const gaps = days.filter(day => day.state !== 'ready')
   function choosePeriod(days: number) {
     setPeriod(days)
-    if (days > requested || !data) request(days)
+    if (days <= requested && data) return
+    if (history) setPendingSteps(history.steps)
+    request(days)
+  }
+
+  function retryProfile() {
+    if (history) setPendingSteps(history.steps)
+    retry()
   }
 
   const periods = <div className="profile-segments" role="group" aria-label="交易日范围">
@@ -39,16 +51,18 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
     <summary title="无成交或数据不全，仅统计已核对明细">{gaps.length} 日未计入</summary>
     <div>
       {gaps.map(day => <span key={day.date}>{date(day)} {dayStatus[day.state]}</span>)}
-      <button onClick={retry}>重新核对</button>
+      <button onClick={retryProfile}>重新核对</button>
     </div>
   </details>
   return <div className="price-profile" aria-busy={data === undefined}>
-    {history ? <ProfilePlot key={period} history={history} detail={Intraday} slots={activeSlots} periods={periods}
+    {history ? <ProfilePlot views={views} key={period} history={history} detail={Intraday} slots={activeSlots} periods={periods}
       notice={notice} stepChoice={{ manual, change: changeStep }} />
-      : <ProfilePlaceholder periods={periods}>
+      : <ProfilePlaceholder periods={periods}
+        steps={<ProfileStep steps={pendingSteps} manual={manual} change={changeStep} />}
+        views={<ProfileViews {...views} hasSlots canCompare />}>
         {data !== undefined ? <>
           {data === null ? '分价成交暂不可用' : '区间内暂无可用的已收盘成交'}
-          {notice || <button onClick={retry}>重试</button>}
+          {notice || <button onClick={retryProfile}>重试</button>}
         </> : undefined}
       </ProfilePlaceholder>}
   </div>

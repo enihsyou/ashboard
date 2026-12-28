@@ -82,11 +82,18 @@
 .profile-axis { height: 17px; font-size: var(--font-tick); }
 .profile-views { height: 28px; margin-top: var(--space-sm); }
 .profile-views .profile-skeleton { width: 45%; height: 28px; }
-.profile-windows { display: flex; gap: var(--space-xs); }
-.profile-windows button { gap: var(--space-xs); font-feature-settings: 'ss01'; }
-.profile-windows i { width: 8px; height: 8px; background: var(--profile-blue); border-radius: var(--radius-tick); }
-.profile-windows button:last-child i { background: var(--profile-recent); }
+.profile-windows { display: flex; align-items: center; margin-left: auto; gap: var(--space-sm); }
+.profile-windows button {
+  gap: var(--space-xs);
+  padding-inline: var(--space-xs);
+  border-color: transparent;
+  font-size: var(--font-caption);
+  font-feature-settings: 'ss01';
+}
+.profile-windows button:hover { background: var(--surface-alt); }
+.profile-windows button:first-child b,
 .profile-shares span:first-child, .profile-shares span:first-child b { color: var(--profile-blue); }
+.profile-windows button:last-child b,
 .profile-shares span:last-child, .profile-shares span:last-child b,
 .price-profile .profile-ratio { color: var(--gold); }
 .price-profile [data-zone=密集] { --level: var(--limit-down); color: var(--level); }
@@ -200,15 +207,15 @@
 @container profile (max-width: 520px) {
   .profile-views button { padding-inline: var(--space-xs); }
   .profile-stats .profile-active:not(:only-child) { display: none; }
+  .profile-windows { gap: var(--space-hair); }
   .profile-windows button { font-size: var(--font-tick); }
-  .profile-windows { margin-right: auto; }
 }
 @container profile (max-width: 370px) {
   .profile-views button, .profile-windows button { font-size: var(--font-tick); padding-inline: var(--space-hair); }
   .profile-views .profile-controls { gap: var(--space-hair); }
   .profile-stats, .profile-summary { font-size: var(--font-tick); gap: var(--space-tight); }
-  .profile-windows button { font-size: var(--font-micro); }
-  .profile-legend:has(.profile-gaps) .profile-windows i { display: none; }
+  .profile-windows button { font-size: var(--font-micro); gap: var(--space-hair); }
+  .profile-shares { gap: var(--space-sm); }
 }
 @media (max-width: 500px) {
   .price-profile { padding: var(--space-md); max-height: calc(100dvh - 94px); }

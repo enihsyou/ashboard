@@ -1,17 +1,9 @@
+import type { ProfileViewState } from './useProfileViews'
 import type { PriceHistory, PriceRow } from './price-profile'
 import { compact, date, pct, range } from './profile-labels'
-import { concentration, type Activity, type Comparison, type Mode, type Trace, type Windows, type Zone } from './profile-analysis'
+import { concentration, type Activity, type Comparison, type Mode, type Windows, type Zone } from './profile-analysis'
 
-type Tools = {
-  mode: Mode
-  change: (mode: Mode) => void
-  hasSlots: boolean
-  canCompare: boolean
-  density: boolean
-  toggleDensity: () => void
-  trace?: Trace
-  toggleTrace: (trace?: Trace) => void
-}
+type Tools = ProfileViewState & { hasSlots: boolean; canCompare: boolean }
 
 export function ProfileViews({ mode, change, canCompare, hasSlots, density, toggleDensity, trace, toggleTrace }: Tools) {
   const modes: Mode[] = ['成交量', '两段对比']
@@ -38,7 +30,7 @@ export function WindowButtons({ period, comparison, editing, edit }: {
       const label = key.toUpperCase()
       return <button key={key} aria-pressed={key === editing} title={'点选后在热图横拖，重选 ' + label + ' 段'}
         onClick={() => edit(key === editing ? undefined : key)}>
-        <i />{label} {date(period.days[first]!)}–{date(period.days[last]!)}
+        <b>{label}</b><span>{date(period.days[first]!)}–{date(period.days[last]!)}</span>
       </button>
     })}
   </div>

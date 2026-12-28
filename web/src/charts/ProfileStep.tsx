@@ -4,7 +4,7 @@ import { useProfileWheel } from './useProfileWheel'
 
 export type StepChoice = { manual?: number; change: (step?: number) => void }
 
-export function ProfileStep({ steps, automatic, manual, change }: StepChoice & { steps: number[]; automatic: number }) {
+export function ProfileStep({ steps, automatic, manual, change }: StepChoice & { steps: number[]; automatic?: number }) {
   const ref = useRef<HTMLDivElement>(null)
   // Keep common widths available on quiet stocks and retain a saved wider
   // step even when fewer trading days would normally omit it.
@@ -26,8 +26,8 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
   }, [current, automatic, steps.length])
   return <div ref={ref} className="profile-segments profile-steps" role="group" aria-label="每档价格（元）">
     {choices.map(s => <button key={s ?? 'auto'} aria-label={s ? price(s) + ' 元/档' : '自动档'}
-      title={s ? undefined : '自动 · ' + price(automatic) + ' 元/档'}
-      data-current={!manual && s === automatic} aria-pressed={s === manual} onClick={() => change(s)}>
+      title={s || !automatic ? undefined : '自动 · ' + price(automatic) + ' 元/档'}
+      data-current={!manual && !!s && s === automatic} aria-pressed={s === manual} onClick={() => change(s)}>
       {s ? price(s) : '自动'}
     </button>)}
   </div>

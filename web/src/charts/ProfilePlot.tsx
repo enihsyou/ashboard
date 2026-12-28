@@ -8,13 +8,15 @@ import { sameArea, selectedArea, wheelArea, type Cell, type ProfileArea, type Zo
 import { ProfileMap } from './ProfileMap'
 import { ProfileStep, type StepChoice } from './ProfileStep'
 import { barScale, compareWindows, dailyTrace, defaultWindows, volumeZones,
-  type Activities, type Mode, type Trace, type Windows } from './profile-analysis'
+  type Activities, type Windows } from './profile-analysis'
+import type { ProfileViewState } from './useProfileViews'
 import { ProfileStats, ProfileViews, WindowButtons } from './ProfileMetrics'
 import './price-profile.css'
 
 export type Annotation = { low: number; high: number; kind: string }
 type View = ProfileArea & { automatic?: number }
 type Props = {
+  views: ProfileViewState
   history: PriceHistory
   periods?: ReactNode
   stepChoice: StepChoice
@@ -26,7 +28,7 @@ type Props = {
   onPick?: (price: number) => void
 }
 
-export function ProfilePlot({ history, periods, notice, stepChoice, slots, detail: Detail, levels, focus, onPick }: Props) {
+export function ProfilePlot({ views, history, periods, notice, stepChoice, slots, detail: Detail, levels, focus, onPick }: Props) {
   const [trail, setTrail] = useState<View[]>([])
   const area = trail.at(-1)
   const { manual } = stepChoice
@@ -38,10 +40,7 @@ export function ProfilePlot({ history, periods, notice, stepChoice, slots, detai
   const automatic = area?.automatic ?? (area ? bandWidths(area.low, area.high) : history.steps).at(-1)!
   const step = manual ?? automatic
   const bands = useMemo(() => priceBands(period, step, area), [period, step, area])
-  const [view, setView] = useState<Mode>('成交量')
-  // In the demo, let the report annotations take precedence on first open.
-  const [density, setDensity] = useState(levels === undefined)
-  const [trace, setTrace] = useState<Trace>()
+  const { mode: view, density, trace } = views
   const [windows, setWindows] = useState<Windows>()
   const [editing, edit] = useState<keyof Windows>()
   const mode = days.length < 2 && view === '两段对比' ? '成交量' : view
@@ -85,8 +84,8 @@ export function ProfilePlot({ history, periods, notice, stepChoice, slots, detai
     setDrawing(!drawing)
   }
 
-  function changeView(next: Mode) {
-    setView(next)
+  function changeView(next: typeof view) {
+    views.change(next)
     edit(undefined)
     setDrawing(false)
   }
@@ -190,8 +189,8 @@ export function ProfilePlot({ history, periods, notice, stepChoice, slots, detai
         <button disabled={!area && !drawing && !editing && !windows} onClick={reset}>全景</button>
       </div>
     </div>
-    <ProfileViews mode={mode} change={changeView} hasSlots={!!slots}
-      canCompare={days.length > 1} density={density} toggleDensity={() => setDensity(!density)} trace={trace} toggleTrace={setTrace} />
+    <ProfileViews {...views} mode={mode} change={changeView} hasSlots={!!slots}
+      canCompare={days.length > 1} />
     <div className="profile-line profile-summary">
       <strong>{range(row.low, step)} 元</strong>
       <span title={lots(row.total)}>累计 <b>{compact(row.total)}</b></span>
@@ -201,13 +200,11 @@ export function ProfilePlot({ history, periods, notice, stepChoice, slots, detai
       <span className="profile-day">{hover?.bar && '最多 '}{date(days[activeDay]!)}　<b>{dayStatus[days[activeDay]!.state] || lots(row.volumes[activeDay]!)}</b></span>
     </div>
     <div className="profile-line profile-legend">
-      {comparison ? <WindowButtons period={period} comparison={comparison} editing={editing}
-        edit={editRange} /> : <>
-        <span>{step === 1 ? '元' : '档底 / 元'}</span>
-        <span title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>
-      </>}
+      <span>{step === 1 ? '元' : '档底 / 元'}</span>
+      {!comparison && <span title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>}
       {notice}
-      {!comparison && <span className="profile-key">
+      {comparison ? <WindowButtons period={period} comparison={comparison} editing={editing}
+        edit={editRange} /> : <span className="profile-key">
         {days.length > 5 && <><i />此前</>}<i />{days.length > 5 ? '近 5 日' : '累计'}
         {days.length > 5 && !activity && <span title="全股近 5 日成交占比">{pct(period.recent, period.total)}</span>}
       </span>}

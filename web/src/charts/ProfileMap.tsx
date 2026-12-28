@@ -151,14 +151,12 @@ function Axes({ days, grid, scale, active, bands }: Pick<GridProps, 'days' | 'gr
   return <>
     {ticks.map(index => {
       const tick = Math.max(7, Math.min(height - 7, y(index) + rowHeight / 2))
-      if (Math.abs(tick - center) < 17) return null
       return <text key={index} x={left - 7} y={tick}>{price(bands.at(index).low)}</text>
     })}
     <rect y={center - 9} width={left - 4} height={18} rx="3" fill="var(--ink)" />
     <text x={(left - 4) / 2} y={center} className="cursor">{price(bands.at(active.index).low)}</text>
     <g transform={`translate(0 ${height + 12})`}>
       {days.map((d, i) => {
-        if (Math.abs(dx(i) - dx(active.day)) < 45) return null
         if (i && i < days.length - 1 && (i % stride || dx(i) - dx(0) < 45 || dx(days.length - 1) - dx(i) < 45)) return null
         return <text className="middle" key={d.date} x={dx(i)}>{date(d)}</text>
       })}
