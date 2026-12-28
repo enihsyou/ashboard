@@ -96,13 +96,24 @@
 .profile-windows button {
   gap: var(--space-xs);
   padding-inline: var(--space-xs);
-  background: var(--surface-alt);
+  background: transparent;
+  border: 0;
+  cursor: grab;
+  touch-action: pan-y;
+  user-select: none;
   font-size: var(--font-caption);
   font-feature-settings: 'ss01';
 }
-.profile-windows button:first-child b,
+.profile-windows button:active { cursor: grabbing; }
+.profile-windows button:is(:hover, [aria-pressed=true]) span { text-decoration: underline; text-underline-offset: 3px; }
+.profile-windows i {
+  width: 8px;
+  height: 12px;
+  background: radial-gradient(circle, currentColor 1.2px, transparent 1.3px) 0 0 / 4px 4px;
+}
+.profile-windows button:first-child :is(b,i),
 .profile-shares span:first-child, .profile-shares span:first-child b { color: var(--profile-blue); }
-.profile-windows button:last-child b,
+.profile-windows button:last-child :is(b,i),
 .profile-shares span:last-child, .profile-shares span:last-child b,
 .price-profile .profile-ratio { color: var(--gold); }
 .price-profile [data-zone=密集] { --level: var(--limit-down); color: var(--level); }
@@ -131,7 +142,7 @@
 .profile-map text.profile-watermark {
   text-anchor: start;
   fill: currentColor;
-  opacity: .32;
+  opacity: .38;
   font-weight: 600;
 }
 .profile-map text.profile-level {

@@ -65,11 +65,12 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid,
   const strips = zones.map(zone => {
     const top = y(bands.index(zone.high))
     const bottom = y(bands.index(zone.low)) + rowHeight
-    const size = bottom - top
-    // Leave room for both characters in a narrow or deeply zoomed heatmap.
-    const fontSize = Math.min(size * .9, (right - left - 12) / 2)
-    return { ...zone, top, size, fontSize }
+    return { ...zone, top, size: bottom - top }
   })
+  // One quiet watermark per kind. Thin strips keep their color and legend.
+  const labels = new Set(strips.toSorted((a, b) => b.size - a.size)
+    .filter((strip, i, sorted) => sorted.findIndex(other => other.kind === strip.kind) === i && strip.size >= 18))
+  const fontSize = Math.min(32, (right - left) / 6, ...Array.from(labels, strip => strip.size * .8))
   // A marked price can occupy only part of a merged band.
   function boundary(cents: number) {
     return y(bands.index(cents)) + rowHeight * (1 - cents % bands.step / bands.step)
@@ -95,11 +96,11 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid,
       {i > 0 && (days.length - i) % 5 === 0 && <rect x={x(i) - .5} width={1} height={height} fill="var(--rule)" />}
       {d.state !== 'ready' && <rect x={x(i)} width={column} height={height} fill="var(--warn)" opacity=".16" />}
     </g>)}
-    {strips.map(({ low, kind, top, size, fontSize }) => <g key={low} data-zone={kind}>
-      <rect x={left} y={top} width={end - left} height={size} opacity=".11" fill="currentColor" />
-      <rect x={left - 3} y={top} width={3} height={size} fill="currentColor" />
-      {fontSize >= 12 && <text className="profile-watermark" x={left + 6} y={top + size / 2}
-        style={{ fontSize }}>{kind}</text>}
+    {strips.map(strip => <g key={strip.low} data-zone={strip.kind}>
+      <rect x={left} y={strip.top} width={end - left} height={strip.size} opacity=".11" fill="currentColor" />
+      <rect x={left - 3} y={strip.top} width={3} height={strip.size} fill="currentColor" />
+      {labels.has(strip) && <text className="profile-watermark" x={left + 6} y={strip.top + strip.size / 2}
+        style={{ fontSize }}>{strip.kind}</text>}
     </g>)}
     {rows.map(renderPriceRow)}
     {windows && (['a', 'b'] as const).map(key => {

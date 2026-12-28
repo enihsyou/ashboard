@@ -1,3 +1,4 @@
+import { useRef, type PointerEvent } from 'react'
 import type { ProfileViewState } from './useProfileViews'
 import type { PriceHistory, PriceRow } from './price-profile'
 import { compact, date, pct, range } from './profile-labels'
@@ -21,16 +22,43 @@ export function ProfileViews({ mode, change, canCompare, hasSlots, density, togg
   </div>
 }
 
-export function WindowButtons({ period, comparison, editing, edit }: {
+export function WindowButtons({ period, comparison, editing, edit, shift }: {
   period: PriceHistory; comparison: Comparison; editing?: keyof Windows; edit: (key?: keyof Windows) => void
+  shift: (windows: Windows) => void
 }) {
+  const drag = useRef<{ x: number; windows: Windows; moved: boolean } | null>(null)
+  function begin(event: PointerEvent<HTMLButtonElement>) {
+    if (!event.isPrimary || event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    drag.current = { x: event.clientX, windows: comparison.windows, moved: false }
+  }
+  function move(event: PointerEvent<HTMLButtonElement>, key: keyof Windows) {
+    const start = drag.current
+    if (!start || !event.currentTarget.hasPointerCapture(event.pointerId)) return
+    // One day per 12 CSS pixels, keeping the length of the dragged window.
+    const offset = Math.round((event.clientX - start.x) / 12)
+    if (!offset && !start.moved) return
+    start.moved = true
+    const { first, last } = start.windows[key]
+    const delta = Math.max(-first, Math.min(period.days.length - 1 - last, offset))
+    if (comparison.windows[key].first !== first + delta) {
+      edit(undefined)
+      shift({ ...start.windows, [key]: { first: first + delta, last: last + delta } })
+    }
+  }
   return <div className="profile-windows">
     {(['a', 'b'] as const).map(key => {
       const { first, last } = comparison.windows[key]
       const label = key.toUpperCase()
       const dates = date(period.days[first]!) + '–' + date(period.days[last]!)
-      return <button key={key} aria-label={label + ' 段 ' + dates} aria-pressed={key === editing} title={'点选后在热图横拖，重选 ' + label + ' 段'}
-        onClick={() => edit(key === editing ? undefined : key)}>
+      return <button key={key} aria-label={label + ' 段 ' + dates} aria-pressed={key === editing} title="左右拖动平移，点选后在热图横拖重选"
+        onPointerDown={begin} onPointerMove={event => move(event, key)}
+        onPointerCancel={() => { drag.current = null }}
+        onClick={event => {
+          if (!event.detail || !drag.current?.moved) edit(key === editing ? undefined : key)
+          drag.current = null
+        }}>
+        <i aria-hidden="true" />
         <b>{label}</b><span>{dates}</span>
       </button>
     })}

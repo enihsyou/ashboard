@@ -199,7 +199,7 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, slots
       </span>}
       {notice}
       {comparison ? <WindowButtons period={period} comparison={comparison} editing={editing}
-        edit={editRange} /> : <span className="profile-key">
+        edit={editRange} shift={setWindows} /> : <span className="profile-key">
         {days.length > 5 && <><i />此前</>}<i />{days.length > 5 ? '近 5 日' : '累计'}
         {days.length > 5 && !activity && <span title="全股近 5 日成交占比">{pct(period.recent, period.total)}</span>}
       </span>}
