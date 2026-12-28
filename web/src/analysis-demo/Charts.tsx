@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react'
 import { linearScale } from '../charts/kernel'
 import { formatPrice } from '../presentation'
 import { profileHistory, type Day, type Level } from './sample'
+import type { StepChoice } from '../charts/ProfileStep'
 import { ProfilePlot } from '../charts/ProfilePlot'
 
 const wan = (lots: number) => (lots / 10000).toFixed(2)
@@ -62,10 +63,10 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
   </div>
 }
 
-export function Profile({ days, levels, focus, select }: ChartProps) {
+export function Profile({ days, levels, focus, select, stepChoice }: ChartProps & { stepChoice: StepChoice }) {
   const history = useMemo(() => profileHistory(days), [days])
   return <div className="price-profile">
-    <ProfilePlot history={history} levels={levels} focus={focus}
+    <ProfilePlot history={history} stepChoice={stepChoice} levels={levels} focus={focus}
       onPick={value => select(levels.find(level => level.low <= value && value <= level.high))} />
   </div>
 }

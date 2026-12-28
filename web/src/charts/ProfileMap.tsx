@@ -1,8 +1,9 @@
 import { memo, useMemo, useState, type PointerEvent } from 'react'
 import type { PriceDay } from '../contract'
+import { useProfileWheel } from './useProfileWheel'
 import { usePlotSize } from './usePlotSize'
 import { date, price } from './profile-labels'
-import { displayRows, dragBox, plotCell, type Cell, type Hit } from './profile-viewport'
+import { displayRows, dragBox, plotCell, type Cell, type Hit, type ZoomAnchor } from './profile-viewport'
 import type { PriceBands, PriceRow } from './price-profile'
 import type { Annotation } from './ProfilePlot'
 
@@ -21,14 +22,15 @@ type Props = {
   preview: (hit?: Hit) => void
   choose: (index: number, day: number) => void
   zoom: (from: Cell, to: Cell) => void
+  wheel: (anchor: ZoomAnchor) => void
   reset: () => void
   label: string
   navigate: (event: React.KeyboardEvent) => void
 }
 
-function layout(width: number, height: number, bands: PriceBands, first: number, last: number, days: number, tags: boolean) {
+function layout(width: number, height: number, bands: PriceBands, first: number, last: number, days: number) {
   const left = 15 + price(bands.at(first).low).length * 7
-  const end = width - (tags ? 30 : 2)
+  const end = width - 2
   const right = left + (end - left - 10) * (width < 560 ? .62 : .66)
   const start = right + 10
   const column = (right - left) / days
@@ -49,10 +51,15 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid 
   const inset = gap ? Math.min(2, rowHeight * .16) : 0
   const length = (end - start) / peak.total
   const peakY = y(bands.index(peak.low)) + rowHeight / 2
-  const closeY = close === undefined ? undefined : y(bands.index(close)) + rowHeight / 2
+  const closeY = close === undefined ? undefined : boundary(close + .5)
   const middle = (start + end) / 2
   const rows = indices.map(i => bands.at(i))
   const max = Math.max(1, ...rows.map(row => row.max))
+  // A marked price can occupy only part of a merged band.
+  function boundary(cents: number) {
+    return y(bands.index(cents)) + rowHeight * (1 - cents % bands.step / bands.step)
+  }
+
   function renderPriceRow(row: PriceRow, i: number) {
     const older = (row.total - row.recent) * length
     return <g key={row.low} transform={`translate(0 ${i * rowHeight})`}>
@@ -73,14 +80,14 @@ const Grid = memo(function Grid({ days, bands, peak, close, levels, focus, grid 
     </g>)}
     {rows.map(renderPriceRow)}
     {levels?.map(level => {
-      const top = Math.max(0, y(bands.index(level.high)))
-      const bottom = Math.min(height, y(bands.index(level.low)) + rowHeight)
-      const center = (top + bottom) / 2
+      const top = Math.max(0, boundary(level.high + 1))
+      const bottom = Math.min(height, boundary(level.low))
+      const center = Math.max(7, Math.min(height - 7, (top + bottom) / 2))
       if (bottom <= 0 || top >= height) return null
       return <g key={level.kind} data-kind={level.kind}>
         <rect x={left} width={end - left} y={top} height={bottom - top} fill="var(--level)" opacity={level === focus ? .24 : .08} />
         <rect x={left - 3} y={top} width={3} height={bottom - top} fill="var(--level)" />
-        <text x={end + 29} y={center} style={{ fill: 'var(--level)' }}>{level.kind}</text>
+        <text className="profile-level" x={end - 4} y={center}>{level.kind}</text>
       </g>
     })}
     {closeY !== undefined && closeY >= 0 && closeY <= height &&
@@ -123,13 +130,20 @@ function Axes({ days, grid, peak, active, bands }: Pick<GridProps, 'days' | 'gri
 }
 
 export function ProfileMap({ days, bands, first, last, peak, close, selected, active, drawing, levels, focus,
-  preview, choose, zoom, reset, label, navigate }: Props) {
+  preview, choose, zoom, wheel, reset, label, navigate }: Props) {
   const { ref, width, height } = usePlotSize()
   const [drag, setDrag] = useState<{ start: Hit; end: Hit }>()
-  const tags = !!levels?.length
-  const grid = useMemo(() => layout(width, Math.max(1, height - 24), bands, first, last, days.length, tags),
-    [width, height, bands, first, last, days.length, tags])
+  const grid = useMemo(() => layout(width, Math.max(1, height - 24), bands, first, last, days.length),
+    [width, height, bands, first, last, days.length])
   const { left, right, column, rowHeight, indices, x, y } = grid
+  useProfileWheel(ref, (event, inward) => {
+    if (drag) return
+    const rect = ref.current!.getBoundingClientRect()
+    const px = event.clientX - rect.left
+    const py = event.clientY - rect.top
+    if (py >= grid.height) return
+    wheel({ x: px < left || px >= right ? undefined : (px - left) / (right - left), y: py / grid.height, inward })
+  })
   const box = drag && dragBox(drag.start, drag.end, first, last, days.length)
 
   function hit(event: PointerEvent<SVGSVGElement>): Hit {

@@ -1,5 +1,7 @@
 import { useMemo, useState, type MouseEvent } from 'react'
 import type { PriceDay } from '../contract'
+import { createStore } from '../storage'
+import { ProfilePlaceholder } from './ProfilePlaceholder'
 import { useJson } from '../use-json'
 import { inspectionIndex } from '../keyboard-nav'
 import { dayStatus, priceHistory, type PriceRow } from './price-profile'
@@ -8,6 +10,16 @@ import { date, lots, pct } from './profile-labels'
 import { ProfilePlot } from './ProfilePlot'
 
 export default function PriceProfile({ symbol }: { symbol: string }) {
+  const store = useMemo(() => createStore<number | undefined>({
+    key: 'ashboard:profile-step:' + symbol, version: 1, fallback: undefined,
+    validate: (n): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0,
+  }), [symbol])
+  const [manual, setManual] = useState(store.read)
+  function changeStep(step?: number) {
+    setManual(step)
+    if (step) store.write(step)
+    else store.remove()
+  }
   const [period, setPeriod] = useState(20)
   const [requested, request] = useState(20)
   const { data, retry } = useJson<PriceDay[]>(`/api/price-profile/${symbol}?days=${requested}`)
@@ -23,21 +35,22 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
     {[5, 10, 20, 30].map(n => <button key={n} aria-pressed={n === period} onClick={() => choosePeriod(n)}>{n} 日</button>)}
   </div>
 
-  return <div className="price-profile">
-    {history ? <ProfilePlot key={period} history={history} detail={Intraday} periods={periods} /> : periods}
-    {gaps.length > 0 && <div className="profile-gaps">
-      <details>
-        <summary>{gaps.length} 日无成交或数据不全，统计仅含已核对明细</summary>
-        {gaps.map(day => <span key={day.date}>{date(day)} {dayStatus[day.state]}</span>)}
-      </details>
+  const notice = gaps.length > 0 && <details className="profile-gaps">
+    <summary title="无成交或数据不全，仅统计已核对明细">{gaps.length} 日未计入</summary>
+    <div>
+      {gaps.map(day => <span key={day.date}>{date(day)} {dayStatus[day.state]}</span>)}
       <button onClick={retry}>重新核对</button>
-    </div>}
-    {!history && <div role="status">
-      {data === undefined ? '正在逐日核对成交明细…' : <>
-        {data === null ? '分价成交暂不可用' : '区间内暂无可用的已收盘成交'}
-        {!gaps.length && <button onClick={retry}>重试</button>}
-      </>}
-    </div>}
+    </div>
+  </details>
+  return <div className="price-profile" aria-busy={data === undefined}>
+    {history ? <ProfilePlot key={period} history={history} detail={Intraday} periods={periods}
+      notice={notice} stepChoice={{ manual, change: changeStep }} />
+      : <ProfilePlaceholder periods={periods}>
+        {data !== undefined ? <>
+          {data === null ? '分价成交暂不可用' : '区间内暂无可用的已收盘成交'}
+          {notice || <button onClick={retry}>重试</button>}
+        </> : undefined}
+      </ProfilePlaceholder>}
   </div>
 }
 

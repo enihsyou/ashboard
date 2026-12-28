@@ -58,7 +58,7 @@
 .stock-chart header > button, .stock-chart .stock-watch > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
 .stock-chart header strong { font-size: var(--font-input); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .stock-chart header span { white-space: nowrap; margin-right: auto; color: var(--muted); }
-.stock-chart [role=status] { height: 220px; justify-content: center; color: var(--muted); }
+.stock-chart [role=status]:not(.profile-map) { height: 220px; justify-content: center; color: var(--muted); }
 
 .stock-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *)) {
   padding: var(--space-tight) var(--space-md);
@@ -136,4 +136,7 @@
   .stock-chart header:has(.stock-views) span { display: inline; }
   .stock-chart .stock-views { order: 1; flex: 1 1 100%; }
   .stock-chart .stock-views button { flex: 1; }
+}
+@media (max-width: 355px) {
+  .stock-chart header:has(.stock-views) span { display: none; }
 }

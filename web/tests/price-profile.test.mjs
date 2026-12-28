@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { displayRows, dragBox, plotCell, selectedArea } from '../src/charts/profile-viewport.ts'
+import { displayRows, dragBox, plotCell, selectedArea, wheelArea } from '../src/charts/profile-viewport.ts'
 import { intraday, slotLabel } from '../src/charts/profile-intraday.ts'
 import { priceBands, priceHistory } from '../src/charts/price-profile.ts'
 
@@ -113,4 +113,32 @@ test('小幅移动保留点击，横拖只选日期，竖拖或从分布条拖�
   const prices = { from: { index: 8, day: 0 }, to: { index: 13, day: 9 } }
   assert.deepEqual(box(start, { ...end, x: 63 }), prices)
   assert.deepEqual(box({ ...start, bar: true }, end), prices)
+})
+
+test('滚轮按指针缩放两轴，分布条仅缩放价格，单格也能逐步退出', () => {
+  const bounds = { first: 0, last: 19, low: 400, high: 499 }
+  const center = { x: .5, y: .5, inward: true }
+  const view = wheelArea(bounds, bounds, 5, center)
+  assert.deepEqual(view, { first: 2, last: 17, low: 410, high: 489 })
+  assert.deepEqual(wheelArea(view, bounds, 5, { ...center, inward: false }), bounds)
+  assert.deepEqual(wheelArea(bounds, bounds, 5, { x: 1, y: 0, inward: true }),
+    { first: 4, last: 19, low: 420, high: 499 })
+  assert.deepEqual(wheelArea(view, bounds, 5, { y: 1, inward: true }),
+    { first: 2, last: 17, low: 410, high: 469 })
+  const cell = { first: 19, last: 19, low: 400, high: 404 }
+  assert.deepEqual(wheelArea(cell, bounds, 5, center), cell)
+  assert.deepEqual(wheelArea(cell, bounds, 5, { ...center, inward: false }),
+    { first: 18, last: 19, low: 400, high: 409 })
+})
+
+test('缩放日期保留价格轴留白，局部峰值只统计可见整档', () => {
+  const history = priceHistory([day('2026-12-25', { 408: { 1: 99 }, 421: { 1: 40 }, 424: { 1: 5 } })])
+  const area = { low: 413, high: 430 }
+  const bands = priceBands(history, 5, area)
+  assert.equal(bands.count, 5)
+  assert.equal(bands.at(0).low, 430)
+  assert.equal(bands.at(4).total, 0)
+  assert.equal(bands.peak.low, 420)
+  assert.equal(bands.peak.total, 45)
+  assert.equal(priceBands(history, 1, area).peak.low, 421)
 })

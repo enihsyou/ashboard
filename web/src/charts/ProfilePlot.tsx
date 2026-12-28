@@ -4,53 +4,43 @@ import { inspectionIndex } from '../keyboard-nav'
 import { compact, date, lots, pct, price, range } from './profile-labels'
 import { Icon } from '../ui/Icon'
 import { bandWidths, dayStatus, peakRow, priceBands, priceHistory, type PriceHistory, type PriceRow } from './price-profile'
-import { selectedArea, type Cell, type ProfileArea } from './profile-viewport'
+import { sameArea, selectedArea, wheelArea, type Cell, type ProfileArea, type ZoomAnchor } from './profile-viewport'
 import { ProfileMap } from './ProfileMap'
+import { ProfileStep, type StepChoice } from './ProfileStep'
 import './price-profile.css'
 
 export type Annotation = { low: number; high: number; kind: string }
+type View = ProfileArea & { automatic?: number }
 type Props = {
   history: PriceHistory
   periods?: ReactNode
+  stepChoice: StepChoice
+  notice?: ReactNode
   detail?: ComponentType<{ day: PriceDay; row: PriceRow; step: number; volume: number; navigation: ReactNode }>
   levels?: Annotation[]
   focus?: Annotation
   onPick?: (price: number) => void
 }
 
-function StepPicker({ steps, step, change }: { steps: number[]; step: number; change: (n: number) => void }) {
-  if (steps.length === 1) return null
-  const choices = steps.toReversed()
-  if (steps.length > 4) return <select aria-label="每档价格" value={step} onChange={e => change(+e.target.value)}>
-    {choices.map(s => <option key={s} value={s}>{price(s)} 元/档</option>)}
-  </select>
-  return <div className="profile-segments" role="group" aria-label="每档价格（元）">
-    {choices.map(s => <button key={s} aria-label={price(s) + ' 元/档'} aria-pressed={s === step}
-      onClick={() => change(s)}>{price(s)}</button>)}
-  </div>
-}
-
-export function ProfilePlot({ history, periods, detail: Detail, levels, focus, onPick }: Props) {
-  const [area, setArea] = useState<ProfileArea>()
-  const [manual, setManual] = useState<number>()
+export function ProfilePlot({ history, periods, notice, stepChoice, detail: Detail, levels, focus, onPick }: Props) {
+  const [trail, setTrail] = useState<View[]>([])
+  const area = trail.at(-1)
+  const { manual } = stepChoice
   const [drawing, setDrawing] = useState(false)
   const [hover, preview] = useState<(Cell & { bar: boolean })>()
   const [picked, select] = useState<{ price: number; day: number }>()
   const period = useMemo(() => area ? priceHistory(history.days.slice(area.first, area.last + 1))! : history, [area, history])
   const { days, close, closeDay } = period
-  const step = manual ?? (area ? bandWidths(area.low, area.high) : history.steps).at(-1)!
-  const bands = useMemo(() => priceBands(period, step), [period, step])
-  const first = area ? Math.max(0, bands.index(area.high)) : 0
-  const last = area ? Math.min(bands.count - 1, bands.index(area.low)) : bands.count - 1
-  const { visible, peak, initial } = useMemo(() => {
-    const visible = bands.populated.filter(row => {
-      const index = bands.index(row.low)
-      return index >= first && index <= last
-    })
-    const peak = peakRow(visible)
-    const marked = focus && visible.filter(r => r.low >= focus.low && r.low <= focus.high)
-    return { visible, peak, initial: marked?.length ? peakRow(marked) : peak }
-  }, [bands, first, last, focus])
+  const automatic = area?.automatic ?? (area ? bandWidths(area.low, area.high) : history.steps).at(-1)!
+  const step = manual ?? automatic
+  const bands = useMemo(() => priceBands(period, step, area), [period, step, area])
+  const first = 0
+  const last = bands.count - 1
+  const { peak } = bands
+  const initial = useMemo(() => {
+    const marked = focus && bands.populated.filter(r => r.low + step > focus.low && r.low <= focus.high)
+    return marked?.length ? peakRow(marked) : bands.peak
+  }, [bands, focus, step])
   const index = picked ? Math.max(first, Math.min(last, bands.index(picked.price))) : bands.index(initial.low)
   const day = picked?.day ?? initial.best
   const selected = bands.at(index)
@@ -58,7 +48,7 @@ export function ProfilePlot({ history, periods, detail: Detail, levels, focus, o
   const activeDay = hover?.day ?? day
   const current = days[day]!
   const selection = range(selected.low, step) + ' 元，' + current.date + '，' + (dayStatus[current.state] || lots(selected.volumes[day]!))
-  const zoomed = !!area || manual !== undefined
+  const bounds = { first: 0, last: history.days.length - 1, low: history.low, high: history.high }
 
   function choose(index: number, day: number) {
     const target = bands.at(index)
@@ -67,36 +57,45 @@ export function ProfilePlot({ history, periods, detail: Detail, levels, focus, o
     onPick?.(value)
   }
 
-  function changeStep(next: number) {
+  function changeStep(next?: number) {
     if (!picked) select({ price: bands.focus(selected.low, day), day })
-    setManual(next === history.steps.at(-1) && !area ? undefined : next)
+    stepChoice.change(next)
     preview(undefined)
+  }
+
+  function show(next: typeof trail) {
+    setTrail(next)
+    setDrawing(false)
+    preview(undefined)
+    select(undefined)
   }
 
   function reset() {
-    setArea(undefined)
-    setManual(undefined)
-    setDrawing(false)
-    preview(undefined)
-    select(undefined)
+    show([])
   }
 
-  function zoom(from: Cell, to: Cell) {
-    const next = selectedArea(bands, from, to, area?.first)
+  function back() {
+    show(trail.slice(0, -1))
+  }
+
+  function zoom(target: ProfileArea) {
+    const next = { ...target, low: Math.max(bounds.low, target.low), high: Math.min(bounds.high, target.high) }
     setDrawing(false)
-    preview(undefined)
-    const containsTrades = visible.some(r => r.low >= next.low && r.low <= next.high &&
-      r.volumes.some((v, i) => v && i >= from.day && i <= to.day))
-    if (!containsTrades) return
-    setArea(next)
-    select(undefined)
+    if (sameArea(next, area ?? bounds)) return
+    if (sameArea(next, bounds)) return reset()
+    const containsTrades = history.rows.some(r => r.low >= next.low && r.low <= next.high &&
+      r.volumes.some((v, i) => v && i >= next.first && i <= next.last))
+    if (containsTrades) show([...trail, next])
+  }
+
+  function wheel(anchor: ZoomAnchor) {
+    zoom(wheelArea(area ?? bounds, bounds, step, anchor))
   }
 
   function locateClose(value: number, day: PriceDay) {
     const index = bands.index(value)
     if (area && (index < first || index > last)) {
-      setManual(step)
-      setArea({ ...area, low: period.low, high: period.high })
+      setTrail([...trail, { ...area, low: period.low, high: period.high, automatic }])
     }
     select({ price: value, day: days.indexOf(day) })
     onPick?.(value)
@@ -105,7 +104,7 @@ export function ProfilePlot({ history, periods, detail: Detail, levels, focus, o
   function navigate(event: React.KeyboardEvent) {
     const key = event.key
     if (key === 'Escape' && drawing) setDrawing(false)
-    else if (key === 'Escape' && zoomed) reset()
+    else if (key === 'Escape' && area) back()
     else if (key === 'ArrowUp') choose(Math.max(first, index - 1), day)
     else if (key === 'ArrowDown') choose(Math.min(last, index + 1), day)
     else if (key === 'Enter') choose(index, selected.best)
@@ -125,21 +124,24 @@ export function ProfilePlot({ history, periods, detail: Detail, levels, focus, o
   </div>
   return <>
     <div className="profile-line profile-tools">
-      {periods && <div className="profile-controls">
-        {periods}
-        <StepPicker steps={history.steps} step={step} change={changeStep} />
-      </div>}
       <div className="profile-controls">
-        <button className="profile-peak" onClick={() => choose(bands.index(peak.low), peak.best)}>
-          峰值 {range(peak.low, step)}
+        {periods}
+        <ProfileStep steps={history.steps} automatic={automatic} manual={manual} change={changeStep} />
+      </div>
+      <div className="profile-controls">
+        <button className="profile-peak" title={range(peak.low, step) + ' 元'} onClick={() => choose(bands.index(peak.low), peak.best)}>
+          峰值 {price(peak.low)}{step > 1 && <span>–{price(peak.low + step - 1)}</span>}
         </button>
         {close !== undefined && closeDay && <button className="profile-close" onClick={() => locateClose(close, closeDay)}>
-          {closeDay !== days.at(-1) && date(closeDay) + ' '}收盘 {price(close)}
+          {closeDay !== days.at(-1) && <span>{date(closeDay)}　</span>}收盘 {price(close)}
         </button>}
-        <button aria-pressed={drawing} aria-label="框选放大" title="框选放大" onClick={() => setDrawing(!drawing)}>
+        <button className="profile-zoom" aria-pressed={drawing} aria-label="框选放大" title="框选放大" onClick={() => setDrawing(!drawing)}>
           <Icon size={16}><path d="M9 3H3v6m12-6h6v6M3 15v6h6m12-6v6h-6M8 12h8m-4-4v8" /></Icon>
         </button>
-        <button disabled={!zoomed && !drawing} onClick={reset}>全景</button>
+        <button aria-label="上一步" title="上一步 (Esc)" disabled={!area} onClick={back}>
+          <Icon size={16}><path d="m9 5-6 6 6 6M3 11h11a6 6 0 0 1 6 6v2" /></Icon>
+        </button>
+        <button disabled={!area && !drawing} onClick={reset}>全景</button>
       </div>
     </div>
     <div className="profile-line profile-summary">
@@ -153,11 +155,13 @@ export function ProfilePlot({ history, periods, detail: Detail, levels, focus, o
     <div className="profile-line profile-legend">
       <span>{step === 1 ? '元' : '档底 / 元'}</span>
       <span title={lots(period.total)}>{date(days[0]!)} – {date(days.at(-1)!)} · {compact(period.total)}</span>
+      {notice}
       <span className="profile-key">{days.length > 5 && <><i />此前</>}<i />{days.length > 5 ? '近 5 日' : '累计'}</span>
     </div>
     <ProfileMap days={days} bands={bands}
       first={first} last={last} peak={peak} close={close} selected={{ index, day }} active={hover ?? { index, day }}
-      drawing={drawing} levels={levels} focus={focus} preview={preview} choose={choose} zoom={zoom} reset={reset}
+      drawing={drawing} levels={levels} focus={focus} preview={preview} choose={choose} wheel={wheel}
+      zoom={(from, to) => zoom(selectedArea(bands, from, to, area?.first))} reset={reset}
       label={selection} navigate={navigate} />
     {Detail && <div className="profile-detail">
       <Detail key={current.date + '/' + selected.low + '/' + step} day={current} row={selected}

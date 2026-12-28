@@ -62,13 +62,15 @@ export function bandWidths(low: number, high: number) {
 
 export type PriceHistory = NonNullable<ReturnType<typeof priceHistory>>
 
-export function priceBands(history: PriceHistory, step: number) {
+export function priceBands(history: PriceHistory, step: number, domain: { low: number; high: number } = history) {
   const floor = (price: number) => Math.floor(price / step) * step
-  const high = floor(history.high)
-  const count = (high - floor(history.low)) / step + 1
+  const high = floor(domain.high)
+  const bottom = floor(domain.low)
+  const count = (high - bottom) / step + 1
   const groups = new Map<number, PriceRow[]>()
   for (const item of history.rows) {
     const low = floor(item.low)
+    if (low < bottom || low > high) continue
     const group = groups.get(low)
     if (group) group.push(item)
     else groups.set(low, [item])

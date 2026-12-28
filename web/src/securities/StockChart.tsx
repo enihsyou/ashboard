@@ -1,4 +1,5 @@
 import { HelpIcon } from '../ui/Icon'
+import { ProfilePlaceholder } from '../charts/ProfilePlaceholder'
 import { ChartHelp } from '../charts/ChartHelp'
 import type { SecurityRef } from '../contract'
 import { lazy, Suspense, createContext, use, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
@@ -206,7 +207,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
           </> : '加载中…'}</div>}
       </div>
       {view !== 'initial' && <div hidden={!profile}>
-        <Suspense fallback={<div role="status">加载中…</div>}>
+        <Suspense fallback={<div className="price-profile"><ProfilePlaceholder /></div>}>
           <PriceProfile symbol={target.symbol} />
         </Suspense>
       </div>}

@@ -47,3 +47,28 @@ export function dragBox(start: Hit, end: Hit, first: number, last: number, days:
     to: { index: vertical ? Math.max(start.index, end.index) : last, day: horizontal ? Math.max(start.day, end.day) : days - 1 },
   }
 }
+
+const zoomFactor = 1.25
+
+// Keep the pointer over the same fraction of the window, including at either edge.
+function scaleInterval(start: number, end: number, limit: number, anchor: number, inward: boolean) {
+  const size = end - start + 1
+  const next = inward ? Math.max(1, Math.floor(size / zoomFactor)) : Math.min(limit, Math.ceil(size * zoomFactor))
+  const first = Math.max(0, Math.min(limit - next, start + Math.round((size - next) * anchor)))
+  return [first, first + next - 1] as const
+}
+
+export type ZoomAnchor = { x?: number; y: number; inward: boolean }
+
+export function wheelArea(view: ProfileArea, bounds: ProfileArea, step: number, { x, y, inward }: ZoomAnchor): ProfileArea {
+  const [first, last] = x === undefined ? [view.first, view.last]
+    : scaleInterval(view.first, view.last, bounds.last + 1, x, inward)
+  const top = Math.floor(bounds.high / step)
+  const index = (price: number) => top - Math.floor(price / step)
+  const [start, end] = scaleInterval(index(view.high), index(view.low), index(bounds.low) + 1, y, inward)
+  return { first, last, low: (top - end) * step, high: (top - start + 1) * step - 1 }
+}
+
+export function sameArea(a: ProfileArea, b: ProfileArea) {
+  return a.low === b.low && a.high === b.high && a.first === b.first && a.last === b.last
+}

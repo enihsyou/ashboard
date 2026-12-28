@@ -24,6 +24,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   const [report, show] = useState(latest)
   const [panel, setPanel] = useState<Panel>('report')
   const [profile, setProfile] = useState(false)
+  const [manual, changeStep] = useState<number>()
   const [overlay, annotate] = useState(true)
   const [focus, highlight] = useState<Level>()
   const [selection, resetSelection] = useState(0)
@@ -112,7 +113,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
           <span>{days[0]!.date.slice(5)} – {report.date}</span>
           <button onClick={() => read(reports[0]!)}>回到最新</button>
         </div>}
-        <Chart key={report.date + '/' + selection} days={days} levels={overlay ? report.levels : []}
+        <Chart key={report.date + '/' + selection} days={days} stepChoice={{ manual, change: changeStep }} levels={overlay ? report.levels : []}
           focus={overlay ? focus : undefined} select={highlight} />
       </div>
       <section className="ad-side">
