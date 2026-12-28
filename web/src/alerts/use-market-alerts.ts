@@ -32,10 +32,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     if (alerts && !Array.isArray(alerts)) {
       if (!day) return
       const notice = engine.evaluateWave(alerts, day, marketNow())
-      if (notice) {
-        const voice = alerts.label === '炸板潮' ? marketAnomalies.upperBreakVoice : marketAnomalies.lowerBreakVoice
-        scheduler.publish([notice], voice ? undefined : { audible: false })
-      }
+      if (notice) scheduler.publish([notice], marketAnomalies.waveVoice ? undefined : { audible: false })
       return
     }
     const inputs = sources.inputs(day, plan)

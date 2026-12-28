@@ -104,8 +104,7 @@ function AnomalyControls({
 
 const marketVoices = [
   ['etfVoice', '宽基 ETF 放量播报', '监测规模达到 50 亿元的主要宽基 ETF。3 分钟内至少 3 只开始放量时合并播报。'],
-  ['upperBreakVoice', '炸板潮播报', '最近 1 分钟内，至少 10 只不同股票打开涨停。'],
-  ['lowerBreakVoice', '翘板潮播报', '最近 1 分钟内，至少 10 只不同股票打开跌停。'],
+  ['waveVoice', '开板潮播报', '炸板潮和翘板潮分别统计。1 分钟内打开涨停或打开跌停的股票达到 10 只时播报。'],
 ] as const
 
 export function MarketVoiceEditor({ value, onChange }: {

@@ -16,7 +16,7 @@ const anomaly = { ...rise, id: 'anomaly', kind: 'anomaly', threshold: 0, minutes
 const flip = { ...base, id: 'flip', target: marketTargets[1], kind: 'flip', threshold: 0, minutes: 1 }
 const config = {
   theme: 'system', layout: 'tv', watchlist: [stock, fund], hiddenAnomalies: ['主力买入', '大单锁盘'],
-  marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 15, etfVoice: false, upperBreakVoice: true, lowerBreakVoice: false },
+  marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 15, etfVoice: false, waveVoice: false },
   rules: [
     { ...base, id: 'breadth', target: marketTargets[1], kind: 'newLow', threshold: 0, minutes: 1 },
     { ...base, id: 'fund', target: fund, threshold: 4.071 },
@@ -95,8 +95,8 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
     { stockIndicators: { ma: 'false', bbi: true } },
     { marketAnomalies: null },
     { marketAnomalies: { ...config.marketAnomalies, etfVoice: 'true' } },
-    { marketAnomalies: { ...config.marketAnomalies, upperBreakVoice: null } },
-    { marketAnomalies: { ...config.marketAnomalies, lowerBreakVoice: 1 } },
+    { marketAnomalies: { ...config.marketAnomalies, waveVoice: null } },
+    { marketAnomalies: { ...config.marketAnomalies, waveVoice: 1 } },
     { marketAnomalies: { enabled: 1, types: [], cooldownMinutes: 15 } },
     { marketAnomalies: { enabled: true, types: ['未知类型'], cooldownMinutes: 15 } },
     { marketAnomalies: { enabled: true, types: ['封涨停板', '封涨停板'], cooldownMinutes: 15 } },
@@ -109,7 +109,7 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
   }
   assert.deepEqual(
     parseConfig(document({ marketAnomalies: { enabled: true, types: ['封涨停板'], cooldownMinutes: null } })).marketAnomalies,
-    { enabled: true, types: ['封涨停板'], cooldownMinutes: null, etfVoice: true, upperBreakVoice: true, lowerBreakVoice: true },
+    { enabled: true, types: ['封涨停板'], cooldownMinutes: null, etfVoice: true, waveVoice: true },
   )
 })
 
@@ -170,5 +170,16 @@ test('migration prompt embeds source links for the current ref, failed modules a
 test('existing v5 market settings keep muted ETFs when limit waves are introduced', () => {
   const original = { enabled: false, etfVoice: false, cooldownMinutes: 30, types: ['打开跌停'] }
   assert.deepEqual(parseConfig(document({ marketAnomalies: original })).marketAnomalies,
-    { ...original, upperBreakVoice: true, lowerBreakVoice: true })
+    { ...original, waveVoice: true })
+})
+
+test('v5 transfers merge both wave switches without unmuting either direction', () => {
+  const original = { enabled: true, etfVoice: false, cooldownMinutes: 30, types: ['打开跌停'] }
+  for (const upperBreakVoice of [true, false]) {
+    for (const lowerBreakVoice of [true, false]) {
+      const text = document({ marketAnomalies: { ...original, upperBreakVoice, lowerBreakVoice } })
+      assert.deepEqual(receivedConfig(text, ['marketAnomalies']).marketAnomalies,
+        { ...original, waveVoice: upperBreakVoice && lowerBreakVoice })
+    }
+  }
 })

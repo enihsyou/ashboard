@@ -12,8 +12,7 @@ export const configVersion = 5
 export type MarketAnomalyAlertConfig = {
   enabled: boolean
   etfVoice: boolean
-  upperBreakVoice: boolean
-  lowerBreakVoice: boolean
+  waveVoice: boolean
   types: string[]
   cooldownMinutes: MarketAnomalyCooldown
 }
@@ -44,8 +43,8 @@ export const validModule: { [K in Module]: (value: unknown) => value is Config[K
   watchlist: (value): value is SecurityRef[] => Array.isArray(value) && value.every(isSecurity) &&
     new Set(value.map(item => item.symbol)).size === value.length,
   hiddenAnomalies: isAnomalyList,
-  marketAnomalies: (value): value is MarketAnomalyAlertConfig => isObject(value) && Object.keys(value).length === 6 &&
-    typeof value.upperBreakVoice === 'boolean' && typeof value.lowerBreakVoice === 'boolean' &&
+  marketAnomalies: (value): value is MarketAnomalyAlertConfig => isObject(value) && Object.keys(value).length === 5 &&
+    typeof value.waveVoice === 'boolean' &&
     typeof value.etfVoice === 'boolean' &&
     typeof value.enabled === 'boolean' && isAnomalyList(value.types) &&
     (value.cooldownMinutes === null || typeof value.cooldownMinutes === 'number') &&
@@ -91,9 +90,17 @@ export function serializeConfig(config: Partial<Config>): string {
 
 // Earlier v5 clients stored individual volume alerts alongside ordinary ETF price rules.
 export function normalizeConfig(config: Record<string, unknown>) {
-  if (isObject(config.marketAnomalies)) {
-    for (const key of ['etfVoice', 'upperBreakVoice', 'lowerBreakVoice']) {
-      if (!Object.hasOwn(config.marketAnomalies, key)) config.marketAnomalies[key] = true
+  const market = config.marketAnomalies
+  if (isObject(market)) {
+    if (!Object.hasOwn(market, 'etfVoice')) market.etfVoice = true
+    if (!Object.hasOwn(market, 'waveVoice')) {
+      const { upperBreakVoice, lowerBreakVoice, ...rest } = market
+      // Preserve either mute when combining the two v5 switches.
+      if (typeof upperBreakVoice === 'boolean' && typeof lowerBreakVoice === 'boolean') {
+        config.marketAnomalies = { ...rest, waveVoice: upperBreakVoice && lowerBreakVoice }
+      } else if (upperBreakVoice === undefined && lowerBreakVoice === undefined) {
+        market.waveVoice = true
+      }
     }
   }
   if (Array.isArray(config.rules)) config.rules = config.rules.filter(rule => !isObject(rule) || rule.kind !== 'etf')

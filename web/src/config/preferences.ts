@@ -8,8 +8,7 @@ export const defaultStockIndicators = { ma: true, bbi: false }
 export const defaultMarketAnomalies: MarketAnomalyAlertConfig = {
   enabled: false,
   etfVoice: true,
-  upperBreakVoice: true,
-  lowerBreakVoice: true,
+  waveVoice: true,
   types: [],
   cooldownMinutes: defaultMarketAnomalyCooldown,
 }

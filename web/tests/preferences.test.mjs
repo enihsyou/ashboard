@@ -25,7 +25,7 @@ test.beforeEach(t => {
 test('all config modules persist in one versioned JSON key matching the export contract', () => {
   const settings = {
     theme: 'light', layout: 'tv', hiddenAnomalies: ['主力买入', '尾盘打压'],
-    marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 30, etfVoice: false, upperBreakVoice: true, lowerBreakVoice: false },
+    marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 30, etfVoice: false, waveVoice: false },
     watchlist: [{ symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }],
     rules: [],
     watchTemplate: { newHigh: [1, 5], gain: 4, anomaly: false },
