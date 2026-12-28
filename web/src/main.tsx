@@ -1,6 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { fetchJson } from './fetch-json'
-import { setMarketMeta } from './market-meta'
+import { setMarketMeta } from './market/market-meta'
 import type { MarketMeta } from './contract'
 import './styles/theme.css'
 import './styles/dropdowns.css'

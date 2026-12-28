@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { etfOverlay } from '../src/etf.ts'
-import { canReplay, replayNotices, replaySnapshot, replayTimes } from '../src/replay.ts'
+import { etfOverlay } from '../src/etf/etf.ts'
+import { canReplay, replayNotices, replaySnapshot, replayTimes } from '../src/playback/replay.ts'
 
 const points = [{ time: '09:31', price: 102 }, { time: '11:30', price: 99 }, { time: '13:01', price: 104 }]
 const source = {

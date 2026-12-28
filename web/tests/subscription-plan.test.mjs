@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertBook } from '../src/alert-book.ts'
-import { subscriptionPlan } from '../src/subscription-plan.ts'
-import { indexTargets, marketTargets } from '../src/target-catalog.ts'
+import { AlertBook } from '../src/alerts/alert-book.ts'
+import { subscriptionPlan } from '../src/market/subscription-plan.ts'
+import { indexTargets, marketTargets } from '../src/alerts/target-catalog.ts'
 
 const watched = { symbol: 'sz000001', kind: 'stock', name: '平安银行' }
 const detached = { symbol: 'sh600000', kind: 'stock', name: '浦发银行' }

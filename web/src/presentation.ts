@@ -1,6 +1,6 @@
-import { marketMeta } from './market-meta.ts'
+import { marketMeta } from './market/market-meta.ts'
 import type { MarketTimeAxis } from './charts/geometry'
-import type { PlottedQuote as Quote } from './market-sync'
+import type { PlottedQuote as Quote } from './market/market-sync'
 import type { Feed } from './contract'
 import { copy } from './copy.ts'
 

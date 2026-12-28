@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readTurnover, saveTurnover, clearMarketCache } from '../src/market-cache.ts'
+import { readTurnover, saveTurnover, clearMarketCache } from '../src/market/market-cache.ts'
 import { diagnosticReport, resetTelemetry } from '../src/telemetry.ts'
 
 const key = 'ashboard:diagnostics:v2'

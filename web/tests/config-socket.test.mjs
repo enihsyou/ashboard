@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { configEvents } from '../src/config-socket.ts'
+import { configEvents } from '../src/config/config-socket.ts'
 
 test.beforeEach(t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { diagnosticReport } from '../src/telemetry.ts'
-import { AudioPlayer } from '../src/audio-player.ts'
+import { AudioPlayer } from '../src/alerts/audio-player.ts'
 
 test('repeated threshold alerts for one stock are dropped throughout synthesis and playback', async t => {
   const original = globalThis.Audio

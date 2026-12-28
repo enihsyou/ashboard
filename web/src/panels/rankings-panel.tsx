@@ -1,6 +1,6 @@
-import { StockName } from '../StockChart'
+import { StockName } from '../securities/StockChart'
 import { memo, useId, useState } from 'react'
-import { useStockView } from '../use-stock-view'
+import { useStockView } from '../securities/use-stock-view'
 import { StockSparkline } from './stock-sparkline'
 import type { SecurityRef, LoadState, Rank, Rankings } from '../contract'
 import { copy } from '../copy'

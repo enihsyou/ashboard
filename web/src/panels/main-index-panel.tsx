@@ -1,7 +1,7 @@
 import { DashboardCapabilities } from '../dashboard-view'
 import { memo, use } from 'react'
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
-import type { PlottedQuote as Quote } from '../market-sync'
+import type { PlottedQuote as Quote } from '../market/market-sync'
 import type { IndexFunding, PricePoint } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { copy } from '../copy'

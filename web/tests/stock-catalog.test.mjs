@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { targetChoices, watchResults, priceDecimals, watchCategory, addWatchStock, planWatchImport, searchStocks, loadCatalog, stockSuggestions } from '../src/stock-catalog.ts'
+import { targetChoices, watchResults, priceDecimals, watchCategory, addWatchStock, planWatchImport, searchStocks, loadCatalog, stockSuggestions } from '../src/securities/stock-catalog.ts'
 
 test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))

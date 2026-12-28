@@ -1,8 +1,8 @@
-import type { Connection } from '../market-stream'
+import type { Connection } from '../market/market-stream'
 import { useDashboardTime } from '../dashboard-view'
 import { formatMarketTime } from '../presentation'
-import { marketSession, marketWarning } from '../market-session'
-import { useCountdownSound } from '../use-countdown-sound'
+import { marketSession, marketWarning } from '../market/market-session'
+import { useCountdownSound } from './use-countdown-sound'
 
 export function MarketClock({ connection }: { connection: Connection }) {
   const { now: timestamp, paused } = useDashboardTime()

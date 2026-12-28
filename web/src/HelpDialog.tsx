@@ -1,9 +1,9 @@
 import type { ReactNode } from 'react'
-import { alertPriorityLevels } from './anomaly-types'
+import { alertPriorityLevels } from './alerts/anomaly-types'
 import type { Card } from './app'
-import { BreakoutExample } from './BreakoutExample'
-import { marketMeta } from './market-meta'
-import { SettingsDialog } from './SettingsDialog'
+import { BreakoutExample } from './alerts/BreakoutExample'
+import { marketMeta } from './market/market-meta'
+import { SettingsDialog } from './ui/SettingsDialog'
 import './styles/help-dialog.css'
 
 function Guide({ icon, title, children, target, onClose }: {

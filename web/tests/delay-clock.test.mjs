@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { marketMeta } from '../src/market-meta.ts'
+import { marketMeta } from '../src/market/market-meta.ts'
 import { isMarketDelayed, marketIndicator, oldestQuoteTimestamp } from '../src/presentation.ts'
 
 const time = value => Date.parse(`2026-12-${value}+08:00`)

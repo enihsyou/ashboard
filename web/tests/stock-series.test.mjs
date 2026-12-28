@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertBook } from '../src/alert-book.ts'
-import { subscriptionPlan } from '../src/subscription-plan.ts'
-import { AlertSources } from '../src/alert-sources.ts'
-import { subscribeChart, finishStockSession, stockSeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/stock-series.ts'
+import { AlertBook } from '../src/alerts/alert-book.ts'
+import { subscriptionPlan } from '../src/market/subscription-plan.ts'
+import { AlertSources } from '../src/alerts/alert-sources.ts'
+import { subscribeChart, finishStockSession, stockSeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveStockQuotes, replayStocks } from '../src/securities/stock-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'

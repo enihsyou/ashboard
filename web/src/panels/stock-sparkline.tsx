@@ -2,8 +2,8 @@ import { memo, use, useLayoutEffect, useState } from 'react'
 import { Sparkline } from '../charts'
 import { usePlotSize } from '../charts/usePlotSize'
 import { DashboardCapabilities } from '../dashboard-view'
-import { loadMessage } from '../data-status'
-import { subscribeChart, type StockView } from '../stock-series'
+import { loadMessage } from '../market/data-status'
+import { subscribeChart, type StockView } from '../securities/stock-series'
 
 // 窄于这个宽度的分时小图读不出形状，不显示也不请求。
 const minSparklineWidth = 24

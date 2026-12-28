@@ -3,11 +3,11 @@ import test from 'node:test'
 import {
   applyBatchRecipe, batchScopes, clearTargetsRules, formatRecipeSummary, hasBatchRecipe,
   isBatchRecipe, removeRuleChip, setTargetsEnabled, toggleRuleChip,
-} from '../src/alert-batch.ts'
-import { AlertBook, flipRuleLabel, validRules } from '../src/alert-book.ts'
-import { indexTargets, marketTargets } from '../src/target-catalog.ts'
-import { subscriptionPlan } from '../src/subscription-plan.ts'
-import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
+} from '../src/alerts/alert-batch.ts'
+import { AlertBook, flipRuleLabel, validRules } from '../src/alerts/alert-book.ts'
+import { indexTargets, marketTargets } from '../src/alerts/target-catalog.ts'
+import { subscriptionPlan } from '../src/market/subscription-plan.ts'
+import { parseConfig, serializeConfig } from '../src/config/config-transfer.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
 const stock2 = { symbol: 'sz000001', name: '平安银行', kind: 'stock' }

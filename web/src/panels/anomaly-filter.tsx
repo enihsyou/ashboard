@@ -1,12 +1,12 @@
-import { Icon } from '../Icon'
+import { Icon } from '../ui/Icon'
 import { useId, useState, type CSSProperties } from 'react'
-import { breakoutMinutes, marketAnomalyCooldowns, type MarketAnomalyCooldown } from '../alert-constants'
-import { anomalyGroups, anomalyLabels, availableTypes, icons, type AnomalyOption } from '../anomaly-types'
-import type { MarketAnomalyAlertConfig } from '../config-transfer'
-import type { AlertBook, Rule } from '../alert-book'
+import { breakoutMinutes, marketAnomalyCooldowns, type MarketAnomalyCooldown } from '../alerts/alert-constants'
+import { anomalyGroups, anomalyLabels, availableTypes, icons, type AnomalyOption } from '../alerts/anomaly-types'
+import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
+import type { AlertBook, Rule } from '../alerts/alert-book'
 import type { SecurityRef } from '../contract'
 import { createStore } from '../storage'
-import { Switch } from '../Switch'
+import { Switch } from '../ui/Switch'
 
 const validPriorities = new Set<number>(anomalyGroups.map(group => group.priority))
 const openGroupsStore = createStore<number[]>({

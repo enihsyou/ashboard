@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pipPages, pipStocks, movePip, restorePip } from '../src/pip-pages.ts'
-import { createPipSession } from '../src/pip-session.ts'
-import { drawPip, slideDuration } from '../src/pip-canvas.ts'
-import { marketRollDuration, marketStagger, sampleDigitRoll } from '../src/number-roll.ts'
+import { pipPages, pipStocks, movePip, restorePip } from '../src/pip/pip-pages.ts'
+import { createPipSession } from '../src/pip/pip-session.ts'
+import { drawPip, slideDuration } from '../src/pip/pip-canvas.ts'
+import { marketRollDuration, marketStagger, sampleDigitRoll } from '../src/ui/number-roll.ts'
 
 globalThis.Path2D = class {
   constructor(path) { this.prefix = path; this.points = path ? [...path.points] : [] }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ConfirmButton } from '../ConfirmButton'
+import { ConfirmButton } from '../ui/ConfirmButton'
 import { diagnosticReport, getTelemetry, resetTelemetry, type Telemetry } from '../telemetry'
 
 const refreshMs = 1000

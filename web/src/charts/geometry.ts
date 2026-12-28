@@ -1,4 +1,4 @@
-import { marketMeta } from "../market-meta.ts";
+import { marketMeta } from "../market/market-meta.ts";
 
 export interface TimedPoint {
   time: string;

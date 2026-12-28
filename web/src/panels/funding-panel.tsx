@@ -1,9 +1,9 @@
 import { DashboardCapabilities } from '../dashboard-view'
 import { memo, use } from 'react'
 import { FundingChart } from '../charts'
-import type { Funding } from '../market-sync'
+import type { Funding } from '../market/market-sync'
 import { formatAmount, tone } from '../presentation'
-import { RollingNumber } from '../RollingNumber'
+import { RollingNumber } from '../ui/RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 

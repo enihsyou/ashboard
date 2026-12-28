@@ -1,8 +1,8 @@
-import { AlertEngine } from '../src/alert-engine.ts'
-import { fetchSeries } from '../src/intraday.ts'
+import { AlertEngine } from '../src/alerts/alert-engine.ts'
+import { fetchSeries } from '../src/market/intraday.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { etfOverlay, formatEtfLots } from '../src/etf.ts'
+import { etfOverlay, formatEtfLots } from '../src/etf/etf.ts'
 
 const first = { target: { symbol: 'sh510300', name: '沪深300ETF华泰柏瑞', kind: 'etf' } }
 const second = { target: { symbol: 'sz159915', name: '创业板ETF易方达', kind: 'etf' } }

@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { breakoutOrigin, dailyRanges, breakoutLevel, flipLabel, flipPreview, winningPeriod, priceScale } from '../src/breakout.ts'
-import { setAlerts, togglePeriod } from '../src/alert-batch.ts'
-import { parseConfig, serializeConfig } from '../src/config-transfer.ts'
+import { breakoutOrigin, dailyRanges, breakoutLevel, flipLabel, flipPreview, winningPeriod, priceScale } from '../src/alerts/breakout.ts'
+import { setAlerts, togglePeriod } from '../src/alerts/alert-batch.ts'
+import { parseConfig, serializeConfig } from '../src/config/config-transfer.ts'
 
 const rows = [
   { high: 12, low: 6 },

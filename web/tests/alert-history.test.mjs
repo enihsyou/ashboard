@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { anomalyNotice, noticeText } from '../src/alert-notice.ts'
-import { addWatchStock } from '../src/stock-catalog.ts'
-import { etfNotice } from '../src/etf.ts'
-import { serializeConfig, parseConfig } from '../src/config-transfer.ts'
-import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alert-history.ts'
+import { anomalyNotice, noticeText } from '../src/alerts/alert-notice.ts'
+import { addWatchStock } from '../src/securities/stock-catalog.ts'
+import { etfNotice } from '../src/etf/etf.ts'
+import { serializeConfig, parseConfig } from '../src/config/config-transfer.ts'
+import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alerts/alert-history.ts'
 
 const at = Date.parse('2026-12-14T10:00:00+08:00')
 const stock = { id: 1, ...anomalyNotice({ name: '平安银行', symbol: 'sz000001', label: '快速拉升', direction: 'up' }) }

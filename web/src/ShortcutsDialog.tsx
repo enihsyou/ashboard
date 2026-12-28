@@ -1,4 +1,4 @@
-import { SettingsDialog } from './SettingsDialog'
+import { SettingsDialog } from './ui/SettingsDialog'
 import { ignoreKey } from './keyboard-nav'
 import './styles/shortcuts.css'
 

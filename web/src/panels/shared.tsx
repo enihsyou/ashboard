@@ -1,8 +1,8 @@
 import { use, type ReactNode } from 'react'
 import type { Feed, LoadState } from '../contract'
 import { DashboardCapabilities, useMarketFlag } from '../dashboard-view'
-import { feedLoadState, loadMessage } from '../data-status'
-import { marketSession } from '../market-session'
+import { feedLoadState, loadMessage } from '../market/data-status'
+import { marketSession } from '../market/market-session'
 import { feedLabel } from '../presentation'
 import { DelayClock } from './delay-clock'
 

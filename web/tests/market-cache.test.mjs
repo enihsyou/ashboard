@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flushTelemetry } from '../src/telemetry.ts'
-import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market-cache.ts'
+import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market/market-cache.ts'
 import {
   compactIntradayAnomalies, intradayHistory, readIntradayAnomalies, recordIntradayAnomalies,
-} from '../src/intraday-history.ts'
+} from '../src/market/intraday-history.ts'
 import { DatedLog } from '../src/storage.ts'
 
 test.beforeEach((t) => {

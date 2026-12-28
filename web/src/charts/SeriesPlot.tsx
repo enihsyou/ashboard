@@ -2,7 +2,7 @@ import { useInspection } from "./useInspection";
 import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { LoadState } from "../contract";
 import { DashboardCapabilities } from "../dashboard-view";
-import { loadMessage } from "../data-status";
+import { loadMessage } from "../market/data-status";
 import { ChartTip, type TipRow } from "./ChartTip";
 import {
   chartDomain,

@@ -12,7 +12,7 @@ import {
   rollDirection,
   sampleDigitRoll,
   springDuration,
-} from '../src/number-roll.ts'
+} from '../src/ui/number-roll.ts'
 
 function fakeElement() {
   const animations = []

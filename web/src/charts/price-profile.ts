@@ -1,5 +1,5 @@
 import type { PriceDay } from '../contract'
-import { marketMeta } from '../market-meta.ts'
+import { marketMeta } from '../market/market-meta.ts'
 import { afternoonClose, afternoonOpen, beijingTime, morningClose, morningOpen } from './geometry.ts'
 
 const recentDays = 5

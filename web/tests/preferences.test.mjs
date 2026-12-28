@@ -3,9 +3,9 @@ import test from 'node:test'
 import {
   clearLegacyConfigs, configStorageKey, defaultConfig, readConfig, readLegacyConfigs, removeLegacyConfig,
   updateConfig, writeConfig,
-} from '../src/preferences.ts'
-import { configModules, configVersion, parseConfig } from '../src/config-transfer.ts'
-import { credentialStore } from '../src/config-socket.ts'
+} from '../src/config/preferences.ts'
+import { configModules, configVersion, parseConfig } from '../src/config/config-transfer.ts'
+import { credentialStore } from '../src/config/config-socket.ts'
 
 test.beforeEach(t => {
   const storage = new Map()

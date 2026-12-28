@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { overseasIndexes, mainlandIndexes, swapMainIndex } from '../src/index-catalog.ts'
+import { overseasIndexes, mainlandIndexes, swapMainIndex } from '../src/market/index-catalog.ts'
 
 test('each mainland tile swaps with the current main index and can swap back', () => {
   const [sh, sz, cyb, star] = mainlandIndexes

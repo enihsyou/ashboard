@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { marketSession, marketWarning } from '../src/market-session.ts'
+import { marketSession, marketWarning } from '../src/market/market-session.ts'
 
 test('market status follows Shanghai time and trading session boundaries', () => {
   const cases = [

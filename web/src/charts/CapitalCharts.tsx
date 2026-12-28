@@ -1,9 +1,9 @@
-import { priceDecimals } from '../stock-catalog'
-import { seriesUrl } from "../intraday";
+import { priceDecimals } from '../securities/stock-catalog'
+import { seriesUrl } from "../market/intraday";
 import { useJson } from "../use-json";
 import { useState } from "react";
-import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from "../etf";
-import { turnoverChangePercent, type TurnoverComparison } from "../turnover";
+import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from "../etf/etf";
+import { turnoverChangePercent, type TurnoverComparison } from "../market/turnover";
 import type { EtfSeries, FlowPoint } from "../contract";
 import { formatAmount as formatSignedAmount, formatDelta } from "../presentation";
 import { formatAmount, minuteOfDay, tradingMinute } from "./geometry";

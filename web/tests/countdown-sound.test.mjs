@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { countdownTones } from '../src/use-countdown-sound.ts'
+import { countdownTones } from '../src/panels/use-countdown-sound.ts'
 
 const assertClose = (actual, expected, message) => {
   assert.ok(Math.abs(actual - expected) < 1e-9, `${message ?? ''}: expected ${expected}, got ${actual}`)

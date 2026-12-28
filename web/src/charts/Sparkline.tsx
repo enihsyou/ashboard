@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import type { PlottedQuote as Quote } from '../market-sync'
+import type { PlottedQuote as Quote } from '../market/market-sync'
 import type { LoadState, PricePoint } from '../contract'
 import { decimalNumber, intradayPriceRange, type MarketTimeAxis, type TradingSession } from "./geometry";
 import { SeriesPlot } from "./SeriesPlot";

@@ -3,7 +3,7 @@ import test from 'node:test'
 import {
   alertPriorityLevels, anomalyGroups, anomalyLabels, anomalyPriority,
   fallbackAnomalyPriority, followsAnomaly, icons,
-} from '../src/anomaly-types.ts'
+} from '../src/alerts/anomaly-types.ts'
 
 test('each anomaly option has a unique label, an icon, a description and an ordered priority tier', () => {
   assert.equal(new Set(anomalyLabels).size, anomalyLabels.length)

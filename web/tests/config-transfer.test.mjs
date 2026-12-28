@@ -2,10 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
   buildMigrationPrompt, configModules, ConfigVersionError, configVersion, parseConfig, receivedConfig, serializeConfig,
-} from '../src/config-transfer.ts'
-import { AlertBook } from '../src/alert-book.ts'
-import { indexTargets, marketTargets } from '../src/target-catalog.ts'
-import { subscriptionPlan } from '../src/subscription-plan.ts'
+} from '../src/config/config-transfer.ts'
+import { AlertBook } from '../src/alerts/alert-book.ts'
+import { indexTargets, marketTargets } from '../src/alerts/target-catalog.ts'
+import { subscriptionPlan } from '../src/market/subscription-plan.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
 const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }

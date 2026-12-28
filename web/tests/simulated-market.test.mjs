@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { advanceSimulation, createSimulation } from '../src/simulated-market.ts'
-import { mainlandIndexes } from '../src/index-catalog.ts'
+import { advanceSimulation, createSimulation } from '../src/playback/simulated-market.ts'
+import { mainlandIndexes } from '../src/market/index-catalog.ts'
 
 const date = '2026-12-15'
 

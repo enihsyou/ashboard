@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { marketMeta } from '../src/market-meta.ts'
-import { marketSession, marketWarning } from '../src/market-session.ts'
-import { subscribeMarket } from '../src/market-stream.ts'
+import { marketMeta } from '../src/market/market-meta.ts'
+import { marketSession, marketWarning } from '../src/market/market-session.ts'
+import { subscribeMarket } from '../src/market/market-stream.ts'
 
 function connect(t) {
   const original = globalThis.EventSource
@@ -52,7 +52,7 @@ test('initial failures wait for the reconnect snapshot', async t => {
 })
 
 test('server time advances across device clock jumps and stale snapshots until the next clock event', async t => {
-  const { marketNow, clockSample } = await import('../src/market-time.ts')
+  const { marketNow, clockSample } = await import('../src/market/market-time.ts')
   const { send, close } = connect(t)
   let elapsed = 0
   const server = Date.parse('2026-12-14T09:34:03+08:00')

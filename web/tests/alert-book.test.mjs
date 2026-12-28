@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertBook, isRule, ruleKinds } from '../src/alert-book.ts'
-import { priceDecimals } from '../src/stock-catalog.ts'
-import { marketTargets, capabilities } from '../src/target-catalog.ts'
-import { subscriptionPlan } from '../src/subscription-plan.ts'
+import { AlertBook, isRule, ruleKinds } from '../src/alerts/alert-book.ts'
+import { priceDecimals } from '../src/securities/stock-catalog.ts'
+import { marketTargets, capabilities } from '../src/alerts/target-catalog.ts'
+import { subscriptionPlan } from '../src/market/subscription-plan.ts'
 
 const stock = { symbol: 'sh600000', name: '浦发银行', kind: 'stock' }
 const etf = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }

@@ -1,14 +1,14 @@
 import { ignoreKey } from '../keyboard-nav'
 import { memo, useEffect, useId, useRef, useState } from 'react'
-import { usePopoverDismiss } from '../use-popover-dismiss'
+import { usePopoverDismiss } from '../ui/use-popover-dismiss'
 import { BreadthChart } from '../charts'
 import { BreadthDistribution } from '../charts/BreadthChart'
-import { watchDistribution } from '../watch-distribution'
-import type { Breadth } from '../market-sync'
+import { watchDistribution } from '../market/watch-distribution'
+import type { Breadth } from '../market/market-sync'
 import type { BreadthDistribution as Distribution } from '../contract'
 import { copy } from '../copy'
 import { formatInteger } from '../presentation'
-import { RollingNumber } from '../RollingNumber'
+import { RollingNumber } from '../ui/RollingNumber'
 import { Empty, OpeningEmpty, Panel } from './shared'
 
 function BreadthCount({ value, label, tone }: { value?: number | null; label: string; tone: string }) {

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertBook } from '../src/alert-book.ts'
-import { anomalyNotice } from '../src/alert-notice.ts'
-import { AlertEngine } from '../src/alert-engine.ts'
-import { AnnouncementScheduler, noticeSpeechKey } from '../src/announcement-scheduler.ts'
-import { indexTargets } from '../src/target-catalog.ts'
+import { AlertBook } from '../src/alerts/alert-book.ts'
+import { anomalyNotice } from '../src/alerts/alert-notice.ts'
+import { AlertEngine } from '../src/alerts/alert-engine.ts'
+import { AnnouncementScheduler, noticeSpeechKey } from '../src/alerts/announcement-scheduler.ts'
+import { indexTargets } from '../src/alerts/target-catalog.ts'
 
 const tick = () => new Promise(resolve => setImmediate(resolve))
 const date = '2026-12-15'

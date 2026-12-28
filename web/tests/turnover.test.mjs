@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { seriesPath, timePositions } from '../src/charts/geometry.ts'
-import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../src/turnover.ts'
+import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../src/market/turnover.ts'
 
 const latest = { time: '10:30', today: 9200e8, previous: 8000e8 }
 const previous = new Map([['15:00', { previous: 2e12 }]])

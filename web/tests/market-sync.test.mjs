@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyMarketPatch, MarketSyncEngine, reviewCharts } from '../src/market-sync.ts'
+import { applyMarketPatch, MarketSyncEngine, reviewCharts } from '../src/market/market-sync.ts'
 
 const day = '2026-12-11'
 const meta = { trade_date: day, state: 'ready', feed: { state: 'live' }, rev: 1 }

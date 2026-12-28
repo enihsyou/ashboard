@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applySeriesDelta, fetchLine } from '../src/intraday.ts'
+import { applySeriesDelta, fetchLine } from '../src/market/intraday.ts'
 
 const day = '2026-12-11'
 const index = { symbol: 'sh000001' }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { toggleDay } from '../src/alert-batch.ts'
-import { buildRecipe, draftFromRecipe } from '../src/batch-draft.ts'
+import { toggleDay } from '../src/alerts/alert-batch.ts'
+import { buildRecipe, draftFromRecipe } from '../src/alerts/batch-draft.ts'
 
 test('batch and template use different defaults for watched anomalies', () => {
   const draft = draftFromRecipe({})

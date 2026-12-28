@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { setImmediate } from 'node:timers/promises'
-import { watchDistribution } from '../src/watch-distribution.ts'
+import { watchDistribution } from '../src/market/watch-distribution.ts'
 
 test('distribution refreshes every minute without overlapping and stops on close', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })

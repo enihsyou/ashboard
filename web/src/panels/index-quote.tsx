@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { Quote } from '../contract'
 import { formatDelta, formatPrice, tone } from '../presentation'
-import { RollingNumber } from '../RollingNumber'
+import { RollingNumber } from '../ui/RollingNumber'
 
 export function IndexQuote({ quote, fitRows }: { quote?: Quote; fitRows?: boolean }) {
   const pointFigure = useRef<HTMLElement>(null)

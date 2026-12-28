@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { watchEtfActivity } from '../src/etf-minutes.ts'
+import { watchEtfActivity } from '../src/etf/etf-minutes.ts'
 
 test('ETF stream resets on loss and closes on final snapshot or unsubscribe', t => {
   let stream

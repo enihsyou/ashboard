@@ -1,7 +1,7 @@
-import { marketNow } from './market-time.ts'
+import { marketNow } from './market/market-time.ts'
 import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react'
-import type { Connection } from './market-stream'
-import type { MarketView } from './market-sync'
+import type { Connection } from './market/market-stream'
+import type { MarketView } from './market/market-sync'
 
 type Mode = 'live' | 'paused' | 'review' | 'replay' | 'simulation'
 

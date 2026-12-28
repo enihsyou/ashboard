@@ -1,5 +1,5 @@
 import { endpointLabels, streamEventLabels } from './diagnostic-labels.js'
-import { clockSample } from './market-time.ts'
+import { clockSample } from './market/market-time.ts'
 import { createStore, isObject } from './storage.ts'
 
 const cacheLabels = {

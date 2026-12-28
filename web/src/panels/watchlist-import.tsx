@@ -1,9 +1,9 @@
-import { Icon } from '../Icon'
+import { Icon } from '../ui/Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecurityRef } from '../contract'
-import { Choices, SettingsDialog } from '../SettingsDialog'
-import { loadCatalog, planWatchImport, type WatchImportMode } from '../stock-catalog'
+import { Choices, SettingsDialog } from '../ui/SettingsDialog'
+import { loadCatalog, planWatchImport, type WatchImportMode } from '../securities/stock-catalog'
 import { useResource } from '../use-json'
 
 const loadStocks = () => loadCatalog('stock')

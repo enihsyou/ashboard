@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { AlertBook, validRules } from '../src/alert-book.ts'
-import { indexTargets, marketTargets } from '../src/target-catalog.ts'
-import { subscriptionPlan } from '../src/subscription-plan.ts'
-import { anomalyNotice, noticeText } from '../src/alert-notice.ts'
-import { AlertEngine, previewBreakouts, previewRule } from '../src/alert-engine.ts'
+import { AlertBook, validRules } from '../src/alerts/alert-book.ts'
+import { indexTargets, marketTargets } from '../src/alerts/target-catalog.ts'
+import { subscriptionPlan } from '../src/market/subscription-plan.ts'
+import { anomalyNotice, noticeText } from '../src/alerts/alert-notice.ts'
+import { AlertEngine, previewBreakouts, previewRule } from '../src/alerts/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行', kind: 'stock' }

@@ -3,7 +3,7 @@ import test from 'node:test'
 import {
   changeThreshold, draftError, flow, initialFields, limits, quoteGroups, rulesForTarget,
   toggleDirection, toggleLink,
-} from '../src/alert-rules.ts'
+} from '../src/alerts/alert-rules.ts'
 
 const groups = quoteGroups('stock')
 const [price, daily, speed] = groups
