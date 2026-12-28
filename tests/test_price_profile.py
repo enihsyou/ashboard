@@ -1,15 +1,18 @@
 import asyncio
+import gzip
+import json
 import unittest
 from datetime import date, datetime
 from unittest.mock import patch
 
 from eltdx import TdxClient
 from eltdx.models.trade import TradePage, TradeTick
-from fastapi import HTTPException, Response
+from fastapi import HTTPException
 
+from ashboard.api.profile_response import profile_response
 from ashboard.api.stocks import price_profile
 from ashboard.calendar import SHANGHAI
-from ashboard.models import StockCandle
+from ashboard.models import PriceDay, StockCandle
 from ashboard.sources.price_profile import PriceProfiles, aggregate
 
 symbol = "sh600050"
@@ -112,8 +115,58 @@ class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(first[-1].cells, {420: {49: 1}})
             self.assertEqual(read.call_count, 3)
 
+    async def test_candle_revision_refreshes_cached_trades(self):
+        profiles = PriceProfiles()
+        now = datetime(2026, 12, 25, 15, 10, tzinfo=SHANGHAI)
+        revised = bar(25, 2)
+        with patch.object(TdxClient, "from_hosts") as connect:
+            read = connect.return_value.trades.all_history
+            read.side_effect = [
+                page(tick(570)),
+                page(tick(570, 2)),
+                page(tick(570, 2, 4210)),
+            ]
+            for candle in [
+                bar(25),
+                bar(25),
+                revised,
+                revised.model_copy(update={"close": 4.21}),
+            ]:
+                rows = await profiles.read(symbol, [candle], [candle], now, 5)
+                self.assertEqual(rows[0].state, "ready")
+                self.assertEqual(
+                    rows[0].cells, {round(candle.close * 100): {1: candle.volume_lots}}
+                )
+            self.assertEqual(read.call_count, 3)
+
+    def test_incremental_transfer_requires_identical_suffix(self):
+        rows = [
+            PriceDay(date=bar(i).date, close=4.2, state="ready", cells={420: {1: i}})
+            for i in range(1, 26)
+        ]
+        initial = profile_response(rows[5:], "", "gzip;q=0, br")
+        self.assertNotIn("content-encoding", initial.headers)
+        token = initial.headers["x-profile-version"]
+        delta = profile_response(rows, token, "gzip")
+        self.assertEqual(delta.headers["x-profile-base"], token)
+        self.assertEqual(len(json.loads(bytes(delta.body))), 5)
+        full = profile_response(rows, "", "br, gzip")
+        self.assertEqual(full.headers["vary"], "Accept-Encoding")
+        self.assertEqual(
+            delta.headers["x-profile-version"], full.headers["x-profile-version"]
+        )
+        self.assertEqual(
+            json.loads(gzip.decompress(bytes(full.body))),
+            json.loads(bytes(delta.body)) + json.loads(bytes(initial.body)),
+        )
+        rows[-1].cells[420][1] += 1
+        for changed in (rows, rows[:-1]):
+            fresh = profile_response(changed, token, "")
+            self.assertNotIn("x-profile-base", fresh.headers)
+            self.assertEqual(len(json.loads(bytes(fresh.body))), len(changed))
+
     async def test_only_mainland_stocks(self):
         for code in ("sh510300", "sh000001", "invalid"):
             with self.assertRaises(HTTPException) as error:
-                await price_profile(code, Response())
+                await price_profile(code)
             self.assertEqual(error.exception.status_code, 404)

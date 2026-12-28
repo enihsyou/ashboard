@@ -8,9 +8,10 @@ from re import fullmatch
 from typing import Annotated, Literal
 
 from eltdx.exceptions import EltdxError
-from fastapi import APIRouter, HTTPException, Query, Response
+from fastapi import APIRouter, Header, HTTPException, Query, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from ashboard.api.profile_response import profile_response
 from ashboard.api.shared import available, market, source, upstream
 from ashboard.calendar import CALENDARS, MAINLAND, SHANGHAI, market_schedule
 from ashboard.constants import (
@@ -108,10 +109,13 @@ async def candles(
     return list(rows[-limit:] if limit else rows)
 
 
-@router.get("/price-profile/{symbol}")
+@router.get("/price-profile/{symbol}", response_model=list[PriceDay])
 async def price_profile(
-    symbol: str, response: Response, days: Literal["5", "10", "20", "30"] = "20"
-) -> list[PriceDay]:
+    symbol: str,
+    days: Literal["5", "10", "20", "30"] = "20",
+    base: str = "",
+    accept_encoding: Annotated[str, Header()] = "",
+) -> Response:
     if not fullmatch(STOCK_SYMBOL, symbol):
         raise HTTPException(status_code=404)
     stocks = source.queries.stocks
@@ -124,8 +128,8 @@ async def price_profile(
         raise HTTPException(status_code=503)
     if not history:
         raise HTTPException(status_code=404)
-    response.headers["Cache-Control"] = "no-store"
-    return await source.queries.profiles.read(symbol, history, index, now, int(days))
+    rows = await source.queries.profiles.read(symbol, history, index, now, int(days))
+    return await asyncio.to_thread(profile_response, rows, base, accept_encoding)
 
 
 StockSymbols = Annotated[
