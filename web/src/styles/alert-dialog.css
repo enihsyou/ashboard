@@ -450,7 +450,7 @@
 }
 
 .anomaly-scopes { width: fit-content; margin-bottom: var(--space-lg); }
-.alert-target.stock-target { flex-wrap: nowrap; }
+.alert-target.stock-target { flex-wrap: nowrap; min-height: 36px; }
 .stock-target > button {
   display: flex;
   align-items: center;

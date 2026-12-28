@@ -103,17 +103,26 @@ export function AlertDialog({
     setScope('异动')
   }
 
+  function selectStock(item: SecurityRef) {
+    setStock(item.symbol)
+    if (scope === '异动') setAnomalyScope('按个股')
+  }
+
   function stockTarget() {
-    if (!stock) return <p>请先在自选关注中添加股票</p>
+    if (!stock) return <div className="alert-target stock-target">
+      {scope === '异动' ? '添加自选股后可设置本股提醒' : '请先在自选关注中添加股票'}
+    </div>
+    const selecting = scope === '异动' && anomalyScope !== '按个股'
     return <div className="alert-target stock-target">
-      <SecurityPicker label="监控对象" value={stock} search={search} onSelect={item => setStock(item.symbol)}
+      <SecurityPicker label="监控对象" value={selecting ? undefined : stock} search={search} onSelect={selectStock}
+        placeholder="选择自选股设置本股提醒"
         count={scope === '个股' ? symbol => ruleCount(symbol, book) : undefined} />
       {scope === '个股'
         ? <button type="button" title="本股异动提醒" aria-label="本股异动提醒"
             onClick={openStockAnomalies}>
             <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>异动提醒
           </button>
-        : <button type="button" onClick={() => setScope('个股')}>自定义报警 ›</button>}
+        : !selecting && <button type="button" onClick={() => setScope('个股')}>自定义报警 ›</button>}
     </div>
   }
 
@@ -142,7 +151,7 @@ export function AlertDialog({
         </>
       case '异动':
         return <>
-          {anomalyScope === '按个股' && stockTarget()}
+          {stockTarget()}
           <Choices label="异动范围" className="alert-scopes anomaly-scopes"
             options={anomalyScopes} value={anomalyScope} onChange={setAnomalyScope} />
           {anomalyScope === '按个股' && stock && <StockAnomalyEditor target={stock} hidden={hidden}
