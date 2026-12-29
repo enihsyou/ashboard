@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { prepareSeries } from '../src/charts/series-layout.ts'
 import { turnoverChangeAmount, turnoverView } from '../src/charts/capital-series.ts'
-import { barTime, seriesPath, timePositions } from '../src/charts/geometry.ts'
+import { seriesPath, timePositions } from '../src/charts/geometry.ts'
 import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../src/market/turnover.ts'
 
 const latest = { time: '10:30', today: 9200e8, previous: 8000e8 }
@@ -115,15 +115,15 @@ test('金额图从最新实点按上日进度外推，保留缺口，明细和�
   ]
   const forecast = forecastTurnover('open', points[1], new Map(points.map(point => [point.time, point])))
   const amounts = turnoverView(points, true, forecast.value)
-  const { paths, frame, baseline, pointLabel } = layout(amounts, points)
+  const { paths, frame, baseline } = layout(amounts, points)
   const projected = paths.find(line => line.item.lineStyle === 'forecast')
   assert.deepEqual(projected.values, [null, 125, 140, 160, forecast.total])
   assert.equal(projected.path.match(/M/g).length, 2)
   assert.equal(projected.marker.cx, frame.right)
   assert.equal(projected.marker.cy, frame.y(180))
   assert.ok(frame.high > forecast.total)
-  assert.equal(pointLabel.index, 1)
-  assert.equal(pointLabel.text, '+25.00%')
+  assert.equal(amounts.initialIndex, 1)
+  assert.match(amounts.label, /较上日同刻 \+25\.00%/)
   assert.deepEqual(baseline.values, [20, 25, 0, 0, 0])
   assert.deepEqual(
     amounts.tipSeries.map(line => line.value(points[4])),
@@ -143,59 +143,24 @@ function layout(view, points, width = 280, height = 130) {
   )
 }
 
-test('最新增减幅跟随实点，过零只变色和读数，缺少同期值时不沿用旧值', () => {
+test('两种视图都读出最新同刻增减幅，图中照常标出高低点', () => {
   const first = { time: '10:00', today: 80, previous: 100 }
-  let x
-  for (const [today, text, tone] of [
-    [110, '+10.00%', 'positive'],
-    [100, '0%', 'neutral'],
-    [99, '-1.00%', 'negative'],
+  for (const [today, text] of [
+    [110, '+10.00%'],
+    [100, '0%'],
+    [99, '-1.00%'],
   ]) {
     const points = [first, { time: '10:01', today, previous: 100 }]
-    const { pointLabel, frame, labels } = layout(turnoverView(points, false), points)
-    assert.equal(pointLabel.text, text)
-    assert.equal(pointLabel.tone, tone)
-    assert.ok(Math.abs(pointLabel.y - frame.y(turnoverChangePercent(points[1]))) < 0.01)
-    assert.ok(pointLabel.left > frame.x(1))
-    assert.equal(pointLabel.x, x ?? pointLabel.x)
-    x = pointLabel.x
-    assert.ok(labels.every(label => label.text !== text))
+    const percent = turnoverView(points, false)
+    for (const view of [percent, turnoverView(points, true)]) {
+      assert.ok(view.label.includes('较上日同刻 ' + text))
+    }
+    const { labels } = layout(percent, points)
+    assert.deepEqual(
+      labels.map(label => label.text),
+      [text, '-20.00%'],
+    )
   }
   const missing = [first, { time: '10:01', today: 110, previous: null }]
-  assert.equal(turnoverView(missing, false).pointLabel, undefined)
-})
-
-test('临近收盘百分比沿右边界移动，避开时间轴和极值，实测宽度跨分钟保持不变', () => {
-  const size = { width: 61, height: 16 }
-  for (const [width, height] of [
-    [230, 80],
-    [300, 140],
-    [460, 215],
-  ]) {
-    let previousX = 0
-    for (let minute = 160; minute <= 240; minute++) {
-      const points = [
-        { time: '09:31', today: 80, previous: 100 },
-        { time: '09:32', today: 125, previous: 100 },
-        { time: barTime(minute), today: 210, previous: 200 },
-      ]
-      const view = turnoverView(points, false)
-      view.pointLabel.size = size
-      const { pointLabel, labels, frame } = layout(view, points, width, height)
-      assert.ok(pointLabel.x >= previousX)
-      previousX = pointLabel.x
-      assert.ok(pointLabel.right <= frame.right && pointLabel.left >= frame.left)
-      assert.ok(pointLabel.y >= size.height / 2 && pointLabel.y <= frame.plotEnd - size.height / 2)
-      for (const label of labels) {
-        assert.ok(
-          Math.abs(label.labelY - pointLabel.y) >= size.height ||
-            (label.toRight ? label.inner >= pointLabel.right : label.inner <= pointLabel.left),
-        )
-      }
-      if (minute === 240) {
-        assert.equal(pointLabel.right, frame.right)
-        assert.ok(Math.abs(pointLabel.y - frame.y(5)) >= size.height / 2)
-      }
-    }
-  }
+  assert.doesNotMatch(turnoverView(missing, false).label, /%/)
 })

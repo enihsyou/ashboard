@@ -379,21 +379,37 @@ button.breadth-summary[aria-pressed='true'] {
 }
 
 .turnover-panel .panel-title {
-  gap: var(--space-xs);
+  /* 按「累计成交额 9.99万亿 +100.00% 预计 9.99万亿」预留，盘中只随卡片宽度缩放。 */
+  --turnover-size: min(3.75cqi, var(--font-caption));
+  gap: min(1cqi, var(--space-xs));
+}
+
+.turnover-panel .panel-title:has(.delay-clock) {
+  --turnover-size: min(3.55cqi, var(--font-caption));
 }
 
 .turnover-panel .panel-title h2 {
-  font-size: clamp(11px, 5.3cqi, 15px);
+  gap: inherit;
+  font-size: calc(1.25 * var(--turnover-size));
 }
 
+.turnover-panel .panel-title h2 strong {
+  font-size: calc(1.5 * var(--turnover-size));
+}
+
+.turnover-change,
 .turnover-forecast,
 .turnover-comparison {
-  font-size: clamp(10px, 4.3cqi, 12px);
+  font-size: var(--turnover-size);
+  font-feature-settings: 'ss01';
   white-space: nowrap;
 }
 
+.turnover-change {
+  font-weight: 500;
+}
+
 .turnover-forecast {
-  font-feature-settings: 'ss01';
   color: var(--muted);
 }
 

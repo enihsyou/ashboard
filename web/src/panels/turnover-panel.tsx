@@ -9,7 +9,7 @@ import { fetchLine } from '../market/intraday'
 import { readTurnover, saveTurnover } from '../market/market-cache'
 import { formatAmount, formatTurnoverDifference } from '../market/amount'
 import { tone } from '../presentation'
-import { forecastTurnover, turnoverByTime } from '../market/turnover'
+import { forecastTurnover, formatTurnoverChange, turnoverByTime, turnoverChangePercent } from '../market/turnover'
 import { RollingNumber } from '../ui/RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
@@ -61,7 +61,8 @@ export const TurnoverPanel = memo(function TurnoverPanel({
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast(point => point.today != null)
   const forecast = forecastTurnover(phase, latest, points)
-  const displayed = formatAmount(latest?.today)
+  const displayed = formatAmount(latest?.today, 'compact')
+  const change = latest && turnoverChangePercent(latest)
   const difference = latest?.today != null && latest.previous != null ? latest.today - latest.previous : null
   return (
     <Panel
@@ -72,6 +73,11 @@ export const TurnoverPanel = memo(function TurnoverPanel({
           <strong>
             <RollingNumber key={tradeDate} value={latest?.today} displayed={displayed} />
           </strong>
+          {change != null && (
+            <span className={`turnover-change ${tone(change)}`} title='较上一交易日同刻'>
+              {formatTurnoverChange(change)}
+            </span>
+          )}
         </>
       }
       feed={turnover?.feed}
@@ -79,14 +85,14 @@ export const TurnoverPanel = memo(function TurnoverPanel({
       headerEnd={
         forecast != null ? (
           <span className='turnover-forecast' title='按上一交易日同刻的成交进度估算全天成交额'>
-            预计 <b>{formatAmount(forecast.total)}</b>
+            预计 <b>{formatAmount(forecast.total, 'compact')}</b>
           </span>
         ) : (
           difference != null &&
           latest && (
             <span
               className={`turnover-comparison ${tone(difference)}`}
-              title={`较上一交易日同刻（${latest.time}）${formatAmount(difference, true)}`}
+              title={`较上一交易日同刻（${latest.time}）${formatAmount(difference, 'signed')}`}
             >
               {formatTurnoverDifference(difference)}
             </span>

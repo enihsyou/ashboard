@@ -154,19 +154,6 @@
   stroke-width: 1.4;
 }
 
-.charts-point-label {
-  fill: currentcolor;
-  paint-order: stroke;
-  stroke: var(--surface);
-  stroke-width: 3;
-  stroke-linejoin: round;
-  font-size: var(--font-caption);
-  font-weight: 600;
-  font-feature-settings: 'ss01';
-  pointer-events: none;
-  transition: transform var(--motion-fast) ease-out;
-}
-
 .charts-marker,
 .charts-bin-bar {
   fill: currentcolor;

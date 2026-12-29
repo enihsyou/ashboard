@@ -1,9 +1,8 @@
 import { flowLabels, panels } from '../copy.ts'
 import type { FlowPoint } from '../contract'
-import { turnoverChangePercent, type TurnoverComparison } from '../market/turnover.ts'
-import { formatDelta, tone } from '../presentation.ts'
+import { formatTurnoverChange, turnoverChangePercent, type TurnoverComparison } from '../market/turnover.ts'
 import { formatChartAmount } from '../market/amount.ts'
-import { barTime, timePositions, type PointLabel } from './geometry.ts'
+import { barTime, timePositions } from './geometry.ts'
 import type { Series } from './series-layout'
 
 const turnoverSeries: Series<TurnoverComparison>[] = [
@@ -33,10 +32,6 @@ function changeDetail(point: TurnoverComparison) {
   return [...totals, ...minuteDetail(point)]
 }
 
-function formatChange(value: number) {
-  return value === 0 ? '0%' : formatDelta(value, '%')
-}
-
 export type TurnoverProjection = (point: TurnoverComparison) => number | null
 
 export function turnoverView(points: readonly TurnoverComparison[], showAmounts: boolean, projection?: TurnoverProjection) {
@@ -48,8 +43,7 @@ export function turnoverView(points: readonly TurnoverComparison[], showAmounts:
       ? points.some(point => point.previous != null && point.previous > 0)
       : points.some(point => turnoverChangePercent(point) !== null)
   const change = latest && turnoverChangePercent(latest)
-  const pointLabel: PointLabel | undefined = change == null ? undefined : { index, text: formatChange(change), tone: tone(change) }
-  const description = pointLabel ? `${panels.turnover}较上日同刻 ${pointLabel.text}` : panels.turnover
+  const description = change == null ? panels.turnover : `${panels.turnover}较上日同刻 ${formatTurnoverChange(change)}`
   const initialIndex = Math.max(0, index)
   if (comparable && !showAmounts)
     return {
@@ -57,9 +51,8 @@ export function turnoverView(points: readonly TurnoverComparison[], showAmounts:
       label: `${description}，增减幅视图，双击或按空格切换至金额`,
       series: changeSeries,
       detail: changeDetail,
-      format: formatChange,
+      format: formatTurnoverChange,
       initialIndex,
-      pointLabel,
     }
   const series: Series<TurnoverComparison>[] = projection
     ? [...turnoverSeries, { label: '预计', color: 'accent', lineStyle: 'forecast', behind: true, value: projection }]
@@ -68,7 +61,6 @@ export function turnoverView(points: readonly TurnoverComparison[], showAmounts:
     comparable,
     label: comparable ? `${description}，金额视图，双击或按空格切换至增减幅` : panels.turnover,
     initialIndex,
-    pointLabel: pointLabel && { ...pointLabel, offset: true },
     series,
     tipSeries: turnoverSeries,
     detail: minuteDetail,

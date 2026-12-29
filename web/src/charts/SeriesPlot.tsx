@@ -111,8 +111,6 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
 }
 
 const timeLabelBottomInset = 4
-// 开盘可能超过 100%，预留固定宽度，跨过 0% 或 10% 时标注不左右跳动。
-const pointLabelSamples = { point: { texts: ['+000.00%', '-000.00%'], className: 'charts-point-label' } }
 
 function tickAnchor(index: number, count: number) {
   if (index === 0) return 'start'
@@ -131,7 +129,6 @@ function renderSeries<T extends TimedPoint>(
     visible,
     paths,
     labels: extrema,
-    pointLabel,
     markerRadius,
     dimmed,
     baseline,
@@ -231,38 +228,23 @@ function renderSeries<T extends TimedPoint>(
       ))}
     </>
   )
-  const labels = (
-    <>
-      {extrema.map(({ value, text, labelY, end, toRight }) => (
-        <ExtremeLabel key={value} text={text} x={end} y={labelY} toRight={toRight} />
-      ))}
-      {pointLabel && (
-        <text
-          key={pointLabel.offset ? 'offset' : 'inline'}
-          className={`charts-point-label ${pointLabel.tone}`}
-          style={{ transform: `translate(${pointLabel.x}px, ${pointLabel.y}px)` }}
-          textAnchor='middle'
-          dominantBaseline='central'
-        >
-          {pointLabel.text}
-        </text>
-      )}
-    </>
-  )
+  const labels = extrema.map(({ value, text, labelY, end, toRight }) => (
+    <ExtremeLabel key={value} text={text} x={end} y={labelY} toRight={toRight} />
+  ))
   return { frame, visible, content, labels }
 }
 
 export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { label, points, chartState = 'ready', tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props
-  const { ref, width, height, text } = usePlotSize<string>(props.formatChange ? sideAxisSamples : props.pointLabel && pointLabelSamples)
+  const { ref, width, height, text } = usePlotSize(props.formatChange ? sideAxisSamples : undefined)
   const streamFailed = use(DashboardCapabilities).streamFailed
   const hint = points.length ? '按回车查看分钟明细' : loadMessage(chartState, copy.noIntraday, streamFailed)
   const histories = useMemo<SeriesHistory[]>(() => [], [])
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
-  const { frame, visible, content, labels } = useMemo(() => {
-    const pointLabel = props.pointLabel && { ...props.pointLabel, size: text.point }
-    return renderSeries({ ...props, pointLabel }, width, height, histories, sideAxisInsets(text))
-  }, [props, width, height, histories, text])
+  const { frame, visible, content, labels } = useMemo(
+    () => renderSeries(props, width, height, histories, sideAxisInsets(text)),
+    [props, width, height, histories, text],
+  )
   const { x, top, indexAt, className, plotEnd } = frame
   const { active, handlers } = useInspection({
     width,

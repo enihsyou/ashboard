@@ -1,4 +1,4 @@
-import { formatMarketTime } from '../presentation.ts'
+import { formatDelta, formatMarketTime } from '../presentation.ts'
 import { barTime, tradingSessions } from '../charts/geometry.ts'
 import type { MarketView } from './market-sync'
 import type { TurnoverPoint } from '../contract'
@@ -35,6 +35,10 @@ export function turnoverByTime(current: readonly TurnoverPoint[], previous: read
 export function turnoverChangePercent({ today, previous }: TurnoverComparison) {
   if (today == null || previous == null || previous <= 0) return null
   return ((today - previous) / previous) * 100
+}
+
+export function formatTurnoverChange(value: number) {
+  return value === 0 ? '0%' : formatDelta(value, '%')
 }
 
 export function forecastTurnover(

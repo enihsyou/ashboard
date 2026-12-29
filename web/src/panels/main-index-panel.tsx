@@ -69,7 +69,7 @@ export function MainIndexPanel({
                   value != null && (
                     <span key={label} title='通达信'>
                       {label}
-                      <strong className={tone(value)}>{formatAmount(value, true)}</strong>
+                      <strong className={tone(value)}>{formatAmount(value, 'signed')}</strong>
                     </span>
                   ),
               )}

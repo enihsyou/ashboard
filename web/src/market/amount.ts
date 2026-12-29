@@ -4,12 +4,15 @@ export const tenThousand = 1e4
 export const hundredMillion = 1e8
 const trillion = 1e12
 
-export function formatAmount(value: number | null | undefined, signed = false) {
+export function formatAmount(value: number | null | undefined, style: 'standard' | 'signed' | 'compact' = 'standard') {
   if (value == null) return '—'
-  const format = signed ? formatDelta : formatPrice
+  const format = style === 'signed' ? formatDelta : formatPrice
   const absolute = Math.abs(value)
   if (absolute >= trillion) return format(value / trillion) + '万亿'
-  if (absolute >= hundredMillion) return format(value / hundredMillion) + '亿'
+  if (absolute >= hundredMillion) {
+    const formatHundredMillion = style === 'compact' ? formatInteger : format
+    return formatHundredMillion(value / hundredMillion) + '亿'
+  }
   if (absolute >= tenThousand) return format(value / tenThousand) + '万'
   return format(value)
 }
@@ -20,7 +23,7 @@ export function formatYuan(value: number) {
 
 export function formatNetFlow(value: number | null) {
   if (value === null) return '—'
-  return formatAmount(value, true) + (Math.abs(value) < tenThousand ? '元' : '')
+  return formatAmount(value, 'signed') + (Math.abs(value) < tenThousand ? '元' : '')
 }
 
 // 同一张图固定用亿，便于对照当日、上日和分钟差额。

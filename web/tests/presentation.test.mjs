@@ -35,7 +35,20 @@ test('金额在万、亿、万亿切换单位，净流出按绝对值选单位�
   assert.equal(formatAmount(9999), '9999.00')
   assert.equal(formatAmount(10_000), '1.00万')
   assert.equal(formatAmount(-100_000_000), '-1.00亿')
-  assert.equal(formatAmount(1_000_000_000_000, true), '+1.00万亿')
+  assert.equal(formatAmount(1_000_000_000_000, 'signed'), '+1.00万亿')
+})
+
+test('累计成交额标题只对亿取整，万亿保留两位，明细仍用原值', () => {
+  assert.equal(formatAmount(null, 'compact'), '—')
+  assert.equal(formatAmount(0, 'compact'), '0.00')
+  assert.equal(formatAmount(1.25e4, 'compact'), '1.25万')
+  assert.equal(formatAmount(1e8, 'compact'), '1亿')
+  assert.equal(formatAmount(9204.37e8, 'compact'), '9204亿')
+  assert.equal(formatAmount(9876.54e8, 'compact'), '9877亿')
+  assert.equal(formatAmount(1e12, 'compact'), '1.00万亿')
+  assert.equal(formatAmount(1.523e12, 'compact'), '1.52万亿')
+  assert.equal(formatChartAmount(9204.37e8), '9204.37 亿')
+  assert.equal(formatAmount(9204.37e8), '9204.37亿')
 })
 
 test('默认行情口径省略，单市场和海外数据源按接口原样展示', () => {

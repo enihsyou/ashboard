@@ -29,7 +29,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
           {panels.funding}
           {data?.points.length ? data.feed.as_of && <DelayClock asOf={data.feed.as_of} /> : null}
           <strong className={tone(net)}>
-            <RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, true)} />
+            <RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, 'signed')} />
           </strong>
         </>
       }
@@ -42,7 +42,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
             {orders.map(({ label, value, key }) => (
               <span key={label} className={key === 'hs300' ? 'flow-key' : undefined}>
                 {label}
-                <strong className={tone(value)}>{formatAmount(value, true)}</strong>
+                <strong className={tone(value)}>{formatAmount(value, 'signed')}</strong>
               </span>
             ))}
           </div>
