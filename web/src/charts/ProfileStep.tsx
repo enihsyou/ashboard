@@ -36,7 +36,7 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
   }, [current, automatic, steps.length])
   return (
     <div className='profile-steps'>
-      <span id={labelId}>{stepLabel}（元）</span>
+      <span id={labelId}>{stepLabel}</span>
       <div ref={ref} className='profile-segments' role='group' aria-labelledby={labelId}>
         {choices.map(s => (
           <button
@@ -51,6 +51,7 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
           </button>
         ))}
       </div>
+      <span aria-hidden='true'>元</span>
     </div>
   )
 }

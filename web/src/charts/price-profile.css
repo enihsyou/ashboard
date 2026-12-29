@@ -119,10 +119,17 @@
 .profile-steps {
   flex: 0 1 auto;
   min-width: 0;
+  padding-inline: var(--space-md);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
   font-size: var(--font-caption);
 }
 .profile-steps .profile-segments {
   position: relative;
+  padding-block: 1px;
+  border-radius: 0;
+  background: transparent;
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
@@ -726,7 +733,7 @@
     order: 0;
     flex: none;
   }
-  .profile-tools > :first-child:has(.profile-segments + *, .profile-skeleton) {
+  .profile-tools > :first-child:has(> .profile-segments + *, > .profile-skeleton) {
     flex-direction: column;
     height: 60px;
     align-items: stretch;
