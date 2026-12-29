@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { plotPresets } from '../src/charts/plot-presets.ts'
+import { plotPresets, sideAxisInset, sideLabelGap } from '../src/charts/plot-presets.ts'
 import { plotFrame, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
 
 test('an explicit overseas axis takes priority and aligns overnight quotes after midnight', () => {
@@ -272,4 +272,21 @@ test('指针与曲线共用分钟坐标，区间外吸附端点，缺失分钟�
   assert.equal(indexAt(0), 0)
   assert.equal(indexAt(360), 3)
   assert.equal(frame('full').indexAt(10), undefined)
+})
+
+test('侧轴预留宽度按最宽样本向上取整贴边，主图支持传入实测轴宽覆盖预设', () => {
+  assert.equal(plotPresets.full.sideAxis.left, 60)
+  assert.equal(plotPresets.full.sideAxis.right, 56)
+  assert.deepEqual(plotPresets.full.sideAxis.samples, { left: ['00000.00'], right: ['+00.00%'] })
+  assert.equal(
+    sideAxisInset(['3400.00', '13500.00'], sample => sample.length * 6.8),
+    Math.ceil(8 * 6.8 + sideLabelGap),
+  )
+  assert.equal(
+    sideAxisInset(['+1.23%', '+10.00%'], sample => sample.length * 7.1, 4),
+    Math.ceil(7 * 7.1 + 4),
+  )
+  const plot = frame('full', { width: 320, formatChange: String, sideInsets: { left: 63, right: 58 } })
+  assert.equal(plot.left, 63)
+  assert.equal(plot.right, 320 - 58)
 })

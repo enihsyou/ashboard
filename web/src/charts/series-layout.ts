@@ -1,7 +1,7 @@
 import { chartDomain, placeExtrema, type MarketTimeAxis, type TimedPoint, type TradingSession } from './geometry.ts'
 import { linearScale } from './kernel.ts'
 import { plotFrame, plotTimeAxis, type PlotFrame } from './plot-layout.ts'
-import { plotPresets, type PlotPreset } from './plot-presets.ts'
+import { plotPresets, type PlotPreset, type SideAxisInsets } from './plot-presets.ts'
 import { createSeriesHistory } from './series-history.ts'
 
 export type SeriesColor = 'limit-up' | 'limit-down' | 'up' | 'down' | 'accent' | 'muted' | 'amber' | 'violet'
@@ -119,7 +119,13 @@ function projectBars<T>({ points, bottomBars }: SeriesInput<T>, frame: PlotFrame
   return { baseline, volume }
 }
 
-export function prepareSeries<T extends TimedPoint>(input: SeriesInput<T>, width: number, height: number, histories: SeriesHistory[]) {
+export function prepareSeries<T extends TimedPoint>(
+  input: SeriesInput<T>,
+  width: number,
+  height: number,
+  histories: SeriesHistory[],
+  sideInsets?: SideAxisInsets,
+) {
   const { points, session, timeAxis, preset, format, baselineBars, bottomBars } = input
   const axis = plotTimeAxis(points, width, session, timeAxis)
   const style = plotPresets[preset]
@@ -132,6 +138,7 @@ export function prepareSeries<T extends TimedPoint>(input: SeriesInput<T>, width
     height,
     axis,
     style,
+    sideInsets,
     samples: data.samples,
     extrema: data.marked?.item.overlayScale ? undefined : data.extrema,
     barValues,
