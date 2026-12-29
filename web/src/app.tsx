@@ -1,9 +1,10 @@
 import type { SecurityRef } from './contract'
+import { ActiveDialog, DialogDispatch, dashboardDialog, useDashboardDialogs } from './dashboard-dialog'
 import { dashboardKey } from './keyboard-nav'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { AlertHistory } from './alerts/AlertHistory'
 import { SecurityCharts } from './securities/SecurityChart'
-import { Activity, memo, useEffect, useLayoutEffect, useState } from 'react'
+import { Activity, memo, useEffect, useLayoutEffect, useReducer, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './market/index-catalog'
 import { useDashboardView, type DashboardView } from './use-dashboard-view'
 import { SimulationControls } from './playback/SimulationControls'
@@ -37,10 +38,10 @@ import { observePageActivity, pageActivity } from './page-activity'
 export type Card = 'overview' | 'mainIndex' | 'breadth' | 'funding' | 'rankings' | 'turnover' | 'anomalies'
 
 export function App() {
-  const [shortcuts, setShortcuts] = useState(false)
+  const [dialog, dispatch] = useReducer(dashboardDialog, undefined)
   useEffect(() => {
     function navigate(event: KeyboardEvent) {
-      dashboardKey(event, () => setShortcuts(true))
+      dashboardKey(event, () => dispatch({ kind: 'shortcuts' }))
     }
     document.addEventListener('keydown', navigate)
     return () => document.removeEventListener('keydown', navigate)
@@ -52,13 +53,14 @@ export function App() {
     setReviewButton(undefined)
   }
 
-  return <>
-    <Dashboard review={review}
-      reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
-    {shortcuts && <ShortcutsDialog onClose={() => setShortcuts(false)} />}
+  return <DialogDispatch value={dispatch}>
+    <ActiveDialog value={dialog}>
+      <Dashboard review={review}
+        reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
+    </ActiveDialog>
     {reviewButton && <Review anchor={reviewButton} selected={review?.trade_date ?? undefined} onClose={() => setReviewButton(undefined)}
       onSelect={selectReview} />}
-  </>
+  </DialogDispatch>
 }
 
 function Unavailable({ title, message = copy.status.historyUnavailable }: { title: string; message?: string }) {
@@ -117,9 +119,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const view = useDashboardView(review, watchlist, hidden, marketAnomalies, suspended)
   const { capabilities, alerts, live, snapshot, simulation, etfs, events, anomalies } = view
   const anomalyRules = alerts.plan.book.anomalies
-  const [transferring, setTransferring] = useState(false)
-  const [historyOpen, setHistoryOpen] = useState(false)
-  const [scope, setScope] = useState<string>()
+  const { dialog, closeCurrent, closeIfActive } = useDashboardDialogs()
 
   useLayoutEffect(() => {
     document.documentElement.dataset.theme = theme
@@ -145,13 +145,17 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     changeConfig({ watchlist: watchlist.filter(item => item.symbol !== target.symbol) })
   }
 
-  function importConfig(input: Partial<Config>) {
+  function applyConfig(input: Partial<Config>) {
     changeConfig(input)
     const { rules, speech } = input
     if (rules || speech) {
       alerts.configure({ ...speech, ...(rules && { rules }) }, { persist: false })
     }
-    setTransferring(false)
+  }
+
+  function importConfig(input: Partial<Config>) {
+    applyConfig(input)
+    closeCurrent()
   }
 
   function notifyConfig(name: string, event: string, audible = alerts.voice) {
@@ -161,12 +165,12 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   }
 
   function receiveConfig(text: string, allowed: Module[]) {
-    setTransferring(false)
+    closeIfActive('config')
     try {
       const config = receivedConfig(text, allowed)
       const labels = configModules.filter(key => key in config).map(key => configLabels[key])
       if (!labels.length) return notifyConfig('配置未更新', '没有允许覆盖的模块')
-      importConfig(config)
+      applyConfig(config)
       notifyConfig('已接收配置', labels.join('、') + '已更新', config.speech?.voice)
     } catch (error) {
       notifyConfig('接收失败', (error as Error).message)
@@ -185,7 +189,6 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
       <div className="header-dock">
         <MarketHeader
           unavailable={unavailable}
-          onHistory={() => setHistoryOpen(true)}
           connection={view.connection}
           reviewDate={view.reviewDate}
           reviewOpen={reviewOpen}
@@ -197,9 +200,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           speed={alerts.speed}
           onVoiceChange={voice => alerts.configure({ voice })}
           onSpeedChange={speed => alerts.configure({ speed })}
-          onAlerts={() => setScope('funding')}
           pip={{ watchlist, day: live?.trade_date, live: capabilities.pipLive }}
-          onTransfer={() => setTransferring(true)}
           developerMenu={developerMenu}
           theme={theme}
           onThemeChange={theme => changeConfig({ theme })}
@@ -244,23 +245,22 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         watchlist={watchlist}
         anomalyRules={anomalyRules}
         sample={alerts.sample}
-        onAlerts={setScope}
         onWatchlistChange={updateWatchlist}
       />
     ),
   }
 
   const dialogs = <DisplayOnly suspended={suspended}>
-    {historyOpen && <AlertHistory entries={alerts.alertHistory} onClose={() => setHistoryOpen(false)} />}
-    {scope && <AlertDialog
-      initialSymbol={scope} snapshot={view.editorSnapshot} rules={alerts.rules} book={alerts.plan.book}
+    {dialog?.kind === 'history' && <AlertHistory entries={alerts.alertHistory} onClose={closeCurrent} />}
+    {dialog?.kind === 'alerts' && <AlertDialog
+      initialSymbol={dialog.symbol} snapshot={view.editorSnapshot} rules={alerts.rules} book={alerts.plan.book}
       history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })}
       hidden={hidden} onHiddenChange={hiddenAnomalies => changeConfig({ hiddenAnomalies })}
       template={watchTemplate} onTemplateChange={watchTemplate => changeConfig({ watchTemplate })}
       marketAnomalies={marketAnomalies} onMarketAnomaliesChange={marketAnomalies => changeConfig({ marketAnomalies })}
-      onClose={() => setScope(undefined)} />}
+      onClose={closeCurrent} />}
   </DisplayOnly>
-  const current = transferring && {
+  const current = dialog?.kind === 'config' && {
     ...config, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
     stockIndicators: readConfig().stockIndicators,
   }
@@ -284,8 +284,9 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           </div>}
           {dialogs}
         </SecurityCharts>
+        {dialog?.kind === 'shortcuts' && <ShortcutsDialog onClose={closeCurrent} />}
         {current && <ConfigDialog current={current} screen={screen}
-          onReceive={receiveConfig} onImport={importConfig} onClose={() => setTransferring(false)} />}
+          onReceive={receiveConfig} onImport={importConfig} onClose={closeCurrent} />}
         {screen.pairing && <div className="screen-pairing" role="status">
           {screen.name} · 配对码<strong>{screen.pairing}</strong>
         </div>}

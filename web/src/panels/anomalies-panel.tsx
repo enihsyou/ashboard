@@ -38,10 +38,9 @@ function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   </>
 }
 
-export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, onAlerts, sample, onTogglePause }: {
+export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, sample, onTogglePause }: {
   hidden: string[]
   sample?: Anomaly
-  onAlerts: (symbol: string) => void
   quotes?: MarketView['stocks']
   data?: Anomalies
   intradayItems?: Anomaly[]
@@ -64,7 +63,7 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
         <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
       </svg>
     </button>}
-    <Watchlist hidden={hidden} onAlerts={onAlerts} watchlist={watchlist} anomalyRules={anomalyRules}
+    <Watchlist hidden={hidden} watchlist={watchlist} anomalyRules={anomalyRules}
       onChange={onWatchlistChange} />
   </div>
 

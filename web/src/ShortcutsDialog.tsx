@@ -37,7 +37,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return <SettingsDialog title="键盘快捷键" controls={null} onClose={onClose} onKeyDown={closeShortcut}>
+  return <SettingsDialog title="键盘快捷键" onClose={onClose} onKeyDown={closeShortcut}>
     <div className="shortcuts">
       {Object.entries(groups).map(([title, entries]) => <section key={title}>
         <h3>{title}</h3>

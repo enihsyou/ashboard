@@ -1,3 +1,4 @@
+import { useDashboardDialogs } from '../dashboard-dialog'
 import { HelpIcon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
 import { Switch } from '../ui/Switch'
@@ -35,10 +36,11 @@ export type PipSource = {
   live: boolean
 }
 
-export function WatchPip({ open, watchlist, day, live, theme, onStart, grouping, setGrouping, supported }: PipSource & {
-  grouping: boolean; setGrouping: (open: boolean) => void; supported: boolean
-  open: boolean; theme: Theme; onStart: () => void
+export function WatchPip({ open, watchlist, day, live, theme, onDismissMenu, supported }: PipSource & {
+  supported: boolean
+  open: boolean; theme: Theme; onDismissMenu: () => void
 }) {
+  const { dialog, openDialog, closeCurrent } = useDashboardDialogs()
   const [settings, setSettings] = useState(pipSettings.read)
   const [active, setActive] = useState(false)
   const [error, setError] = useState('')
@@ -106,6 +108,11 @@ export function WatchPip({ open, watchlist, day, live, theme, onStart, grouping,
     return () => systemDark.removeEventListener('change', paint)
   }, [prepare, active, day, live, layout, theme])
 
+  function editLayout() {
+    onDismissMenu()
+    openDialog({ kind: 'pipLayout' })
+  }
+
   async function toggle() {
     if (!securities.length) {
       setMissingSelectionAttempt(attempt => attempt + 1)
@@ -123,7 +130,7 @@ export function WatchPip({ open, watchlist, day, live, theme, onStart, grouping,
         drawPip(canvas.current!, layout, new Map(), 0, pipScheme(theme))
         await Promise.all([playing, player.requestPictureInPicture()])
         setActive(true)
-        onStart()
+        onDismissMenu()
       }
     } catch (reason) {
       if (active) setError('未能关闭画中画，请轻点小窗上的关闭按钮。')
@@ -164,7 +171,7 @@ export function WatchPip({ open, watchlist, day, live, theme, onStart, grouping,
         <HelpIcon />
       </button>
       {supported && <button type="button" className="pip-icon" aria-haspopup="dialog"
-        aria-label="画中画布局" title="画中画布局" onClick={() => setGrouping(true)}>
+        aria-label="画中画布局" title="画中画布局" onClick={editLayout}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h10M3 12h7M3 18h6M13 15l6-6 2 2-6 6-3 1z" />
         </svg>
@@ -191,7 +198,7 @@ export function WatchPip({ open, watchlist, day, live, theme, onStart, grouping,
       <p><strong>iPhone</strong> 在 Safari 中打开看板，轻点「画中画」开关，等小窗出现后再切换 App。iPhone 无需为网站单独授权自动播放。</p>
       <p><strong>Mac</strong> 若 Safari 阻止播放，前往「Safari 浏览器 → 设置 → 网站 → 自动播放」，将本站设为「允许所有自动播放」，再重试。</p>
     </div>}
-    {grouping && createPortal(<PipEditor watchlist={watchlist} day={day} scheme={pipScheme(theme)} securities={securities} settings={settings} save={save}
-      onClose={() => setGrouping(false)} />, document.body)}
+    {dialog?.kind === 'pipLayout' && createPortal(<PipEditor watchlist={watchlist} day={day} scheme={pipScheme(theme)} securities={securities} settings={settings} save={save}
+      onClose={closeCurrent} />, document.body)}
   </>
 }

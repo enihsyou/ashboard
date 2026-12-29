@@ -14,7 +14,7 @@ const pageSize = 100
 
 export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onClose: () => void }) {
   const [visibleCount, setVisibleCount] = useState(pageSize)
-  return <SettingsDialog title="报警历史" controls={null} onClose={onClose}>
+  return <SettingsDialog title="报警历史" onClose={onClose}>
     {entries.length ? <ol className="alert-history">
       {entries.slice(0, visibleCount).map(({ id, at, name, stockSymbol: symbol, kind, event, status }) => <li key={id}>
         <time dateTime={new Date(at).toISOString()}>{stamp.format(at)}</time>

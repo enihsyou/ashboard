@@ -7,6 +7,7 @@ import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Connection } from '../market/market-stream'
 import { WatchPip, type PipSource } from '../pip/WatchPip'
+import { alertSettings, useDashboardDialogs, type DashboardDialog } from '../dashboard-dialog'
 import { HelpDialog } from '../HelpDialog'
 import { usePopoverDismiss } from '../ui/use-popover-dismiss'
 import { copy } from '../copy'
@@ -23,7 +24,6 @@ export type Layout = keyof typeof copy.controls.modes
 
 export function MarketHeader({
   unavailable,
-  onHistory,
   connection,
   reviewDate,
   reviewOpen,
@@ -39,9 +39,7 @@ export function MarketHeader({
   speed,
   onVoiceChange,
   onSpeedChange,
-  onAlerts,
   pip,
-  onTransfer,
   developerMenu,
 }: {
   reviewDate?: string | null
@@ -51,7 +49,6 @@ export function MarketHeader({
   onReview: (button: HTMLButtonElement) => void
   onExit: () => void
   unavailable: Partial<Record<Card, ReactNode>>
-  onHistory: () => void
   connection: Connection
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -61,16 +58,13 @@ export function MarketHeader({
   speed: number
   onVoiceChange: (value: boolean) => void
   onSpeedChange: (value: number) => void
-  onAlerts: () => void
   pip: PipSource
-  onTransfer: () => void
   developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const supported = document.pictureInPictureEnabled && !!HTMLCanvasElement.prototype.captureStream
-  const [grouping, setGrouping] = useState(false)
+  const { dialog, openDialog, closeCurrent } = useDashboardDialogs()
   const [media, setMedia] = useState(false)
-  const [help, setHelp] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const [brand, setBrand] = useState(false)
   const clockRef = useRef<HTMLDivElement>(null)
@@ -90,10 +84,14 @@ export function MarketHeader({
     setChoosing(!choosing)
   }
 
-  function runAction(action: () => void) {
+  function dismissMenu() {
     setOpen(false)
     buttonRef.current?.focus()
-    action()
+  }
+
+  function openFromMenu(target: DashboardDialog) {
+    dismissMenu()
+    openDialog(target)
   }
 
   function leaveHeader(event: React.FocusEvent<HTMLElement>) {
@@ -174,8 +172,8 @@ export function MarketHeader({
         </button>
         <div>
           <div className="clock-actions">
-            <button type="button" aria-haspopup="dialog" onClick={() => runAction(onAlerts)}>报警设置</button>
-            <button type="button" aria-haspopup="dialog" onClick={() => runAction(onTransfer)}>配置管理</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => openFromMenu(alertSettings())}>报警设置</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => openFromMenu({ kind: 'config' })}>配置管理</button>
           </div>
           <div className="clock-build">
             <span>
@@ -186,7 +184,7 @@ export function MarketHeader({
             </span>
             {open && developerMenu}
             <button type="button" aria-label="看板帮助" title="看板帮助" aria-haspopup="dialog"
-              onClick={() => runAction(() => setHelp(true))}>
+              onClick={() => openFromMenu({ kind: 'help' })}>
               <HelpIcon />
             </button>
             <a href={repository} target="_blank" rel="noopener noreferrer"
@@ -215,13 +213,11 @@ export function MarketHeader({
             <span>{speed.toFixed(2)}×</span>
           </label>
         </div>
-        <WatchPip {...pip} supported={supported} grouping={grouping} setGrouping={setGrouping} theme={theme} open={open && media} onStart={() => setOpen(false)} />
+        <WatchPip {...pip} supported={supported} theme={theme} open={open && media} onDismissMenu={dismissMenu} />
         <OverlayScrollbar />
       </div>
-      {help && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={() => setHelp(false)}
-        onAlerts={onAlerts} onTransfer={onTransfer}
-        unavailable={unavailable} onHistory={onHistory} tv={layout === 'tv'}
-        onLayout={supported ? () => setGrouping(true) : undefined}
+      {dialog?.kind === 'help' && createPortal(<HelpDialog reviewing={!!reviewDate} onClose={closeCurrent}
+        unavailable={unavailable} tv={layout === 'tv'} pipSupported={supported}
         onMedia={() => {
           buttonRef.current!.focus()
           setMedia(true)

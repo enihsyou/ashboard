@@ -1,3 +1,4 @@
+import { alertSettings, useOpenDialog } from '../dashboard-dialog'
 import { Icon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
@@ -43,13 +44,13 @@ function WatchCode({ symbol, kind }: SecurityRef) {
     </svg>}{symbol.slice(2)}</span>
 }
 
-export function Watchlist({ hidden, watchlist, anomalyRules, onChange, onAlerts }: {
+export function Watchlist({ hidden, watchlist, anomalyRules, onChange }: {
   hidden: string[]
   watchlist: SecurityRef[]
   anomalyRules: ReadonlyMap<string, Rule>
-  onAlerts: (symbol: string) => void
   onChange: (watchlist: SecurityRef[]) => void
 }) {
+  const openDialog = useOpenDialog()
   const [open, setOpen] = useState(false)
   const [filterTab, setFilterTab] = useState<WatchCategory>('all')
   const [inferred, setInferred] = useState<ReturnType<typeof watchCategory>>()
@@ -66,6 +67,16 @@ export function Watchlist({ hidden, watchlist, anomalyRules, onChange, onAlerts 
     if (open) input.current?.focus()
   }, [open])
 
+  function dismissWatchlist() {
+    setOpen(false)
+    toggle.current?.focus()
+  }
+
+  function openAlerts(symbol: string) {
+    dismissWatchlist()
+    openDialog(alertSettings(symbol))
+  }
+
   function add(security: SecurityRef) {
     onChange(addToWatchlist(watchlist, security))
     if (filterTab !== 'all') setFilterTab(category)
@@ -74,8 +85,7 @@ export function Watchlist({ hidden, watchlist, anomalyRules, onChange, onAlerts 
   function closeOnEscape(event: React.KeyboardEvent<HTMLDivElement>) {
     if (open && event.key === 'Escape' && !event.nativeEvent.isComposing) {
       event.preventDefault()
-      setOpen(false)
-      toggle.current?.focus()
+      dismissWatchlist()
     }
   }
 
@@ -90,16 +100,10 @@ export function Watchlist({ hidden, watchlist, anomalyRules, onChange, onAlerts 
       </Icon>
     </button>
     <div className="watchlist-popover" data-open={open} inert={!open}>
-      <AnomalyFilter hidden={hidden} onOpen={() => {
-        setOpen(false)
-        onAlerts('marketAnomalies')
-      }} />
+      <AnomalyFilter hidden={hidden} onOpen={() => openAlerts('marketAnomalies')} />
       <div className="watchlist-title">
         <span>自选关注</span>
-        <WatchlistImport watchlist={watchlist} onChange={onChange} onOpen={() => {
-          setOpen(false)
-          toggle.current?.focus()
-        }} />
+        <WatchlistImport watchlist={watchlist} onChange={onChange} onOpen={dismissWatchlist} />
       </div>
       <SecurityPicker label="自选关注搜索" inline inputRef={input} search={search} onSelect={add}
         onQuery={text => setInferred(watchCategory(text))}>
@@ -122,11 +126,8 @@ export function Watchlist({ hidden, watchlist, anomalyRules, onChange, onAlerts 
         return <li key={security.symbol}>
           <SecurityName {...security} className="watched-name"><WatchName name={security.name} /></SecurityName>
           <WatchCode {...security} />
-          <button type="button" data-custom={!muted && count < total} aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog" onClick={() => {
-            setOpen(false)
-            toggle.current?.focus()
-            onAlerts(security.symbol)
-          }}>
+          <button type="button" data-custom={!muted && count < total} aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog"
+            onClick={() => openAlerts(security.symbol)}>
             <Icon size={16}>
               {muted ? <path d="M12 4a5 5 0 0 0-6 5c0 5-2 5-2 8h16c0-2-2-3-2-7M10 20a2.5 2.5 0 0 0 4 0M15 2h6l-6 6h6" />
                 : <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0" />}

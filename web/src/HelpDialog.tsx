@@ -1,26 +1,26 @@
 import { ChartGuide } from './charts/ChartHelp'
-import { createContext, use, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
+import { alertSettings, useOpenDialog, type DashboardDialog } from './dashboard-dialog'
 import { alertPriorityLevels } from './alerts/anomaly-types'
 import type { Card } from './app'
 import { BreakoutExample } from './alerts/BreakoutExample'
 import { marketMeta } from './market/market-meta'
+import { useDialogClose } from './ui/dialog-close'
 import { SettingsDialog } from './ui/SettingsDialog'
 import './styles/help-dialog.css'
-
-const CloseHelp = createContext<(() => void) | null>(null)
 
 function Guide({ icon, title, children, target }: {
   icon: string
   title: string
   children: ReactNode
-  target: Card | (() => void)
+  target: Card | DashboardDialog | (() => void)
 }) {
-  const onClose = use(CloseHelp)!
+  const close = useDialogClose()
+  const openDialog = useOpenDialog()
 
-  function followGuide(event: React.MouseEvent<HTMLButtonElement>) {
-    // Release the modal's focus trap before moving focus to the dashboard.
-    event.currentTarget.closest('dialog')!.close()
-    onClose()
+  function followGuide() {
+    close()
+    if (typeof target === 'object') return openDialog(target)
     if (typeof target === 'function') return target()
     const card = document.getElementById(target)!
     card.tabIndex = -1
@@ -39,21 +39,18 @@ function Guide({ icon, title, children, target }: {
 }
 
 export function HelpDialog({
-  reviewing, unavailable, tv, onReview, onMedia, onLayout, onHistory, onAlerts, onTransfer, onClose,
+  reviewing, unavailable, tv, onReview, onMedia, pipSupported, onClose,
 }: {
   reviewing: boolean
   unavailable: Partial<Record<Card, ReactNode>>
   tv: boolean
   onMedia: () => void
-  onLayout?: () => void
+  pipSupported: boolean
   onReview?: () => void
-  onHistory: () => void
-  onAlerts: () => void
-  onTransfer: () => void
   onClose: () => void
 }) {
-  return <CloseHelp value={onClose}>
-    <SettingsDialog title="看板帮助" controls={null} onClose={onClose}>
+  return (
+    <SettingsDialog title="看板帮助" onClose={onClose}>
       <div className="help-content" data-tv={tv}>
         <h3>看懂行情</h3>
         <div className="help-grid">
@@ -83,7 +80,7 @@ export function HelpDialog({
             <span><strong>行情延迟</strong>交易时段内，行情时间落后超过 {Math.round(marketMeta.quote_delay_ms / 60_000)} 分钟时显示小钟。午休和收盘后的时间不计入延迟。<span className="help-pointer">悬停查看数据截至时间。</span></span>
           </div>}
         </div>
-        {(!unavailable.rankings || !unavailable.anomalies || onLayout) && <>
+        {(!unavailable.rankings || !unavailable.anomalies || pipSupported) && <>
           <h3>关注个股</h3>
           <div className="help-grid">
             {!unavailable.rankings && <Guide title="涨跌速榜与日 K" target="rankings" icon="M4 5h16M4 12h12M4 19h8">
@@ -97,7 +94,7 @@ export function HelpDialog({
               }}>
               按代码或名称关注股票和 ETF。<span className="help-watched">自选关注异动</span>闪亮后保留浅蓝底色。点击名称查看日 K。
             </Guide>}
-            {onLayout && <Guide title="画中画布局" target={onLayout} icon="M3 4h18v16H3zM11 11h7v6h-7z">
+            {pipSupported && <Guide title="画中画布局" target={{ kind: 'pipLayout' }} icon="M3 4h18v16H3zM11 11h7v6h-7z">
               可单独添加股票或 ETF。<br /><kbd>拖动</kbd>行首手柄换屏，满屏时交换位置。用行尾按钮置顶或隐藏。
             </Guide>}
           </div>
@@ -108,16 +105,16 @@ export function HelpDialog({
           {onReview && <Guide title="复盘与回放" target={onReview} icon="M3 4v5h5M3.5 9a9 9 0 1 1 .6 7M12 7v5l3.5 2">
             {reviewing ? '切换交易日或回放所选日期的分时。' : '选择历史交易日，或回放今日分时。'}
           </Guide>}
-          <Guide title="报警设置" target={onAlerts} icon="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0">
+          <Guide title="报警设置" target={alertSettings()} icon="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0">
             设置大盘、指数、个股和 ETF 报警。在「异动 → 市场异动」中设置宽基 ETF 放量、炸板潮和翘板潮播报。
           </Guide>
-          <Guide title="报警历史" target={onHistory} icon="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4">
+          <Guide title="报警历史" target={{ kind: 'history' }} icon="M4 4h16v16H4zM8 8h8M8 12h8M8 16h4">
             查看本浏览器保存的报警记录和播报结果。
           </Guide>
-          <Guide title={onLayout ? '语音与画中画开关' : '语音播报'} target={onMedia} icon="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14">
-            开启语音播报并调整语速。{onLayout && '开启画中画后，等小窗出现再切换应用。'}
+          <Guide title={pipSupported ? '语音与画中画开关' : '语音播报'} target={onMedia} icon="M3 9h4l5-5v16l-5-5H3zM16 8q4 4 0 8M19 5q7 7 0 14">
+            开启语音播报并调整语速。{pipSupported && '开启画中画后，等小窗出现再切换应用。'}
           </Guide>
-          <Guide title="配置管理" target={onTransfer} icon="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5">
+          <Guide title="配置管理" target={{ kind: 'config' }} icon="M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5">
             备份、恢复配置，或向已配对的大屏发送自选关注和报警规则。
           </Guide>
         </div>
@@ -143,5 +140,5 @@ export function HelpDialog({
         <details><summary>手机改了配置，电视为什么没变？</summary>配对后仍需手动发送。在手机的「配置管理」中选择大屏，勾选要更新的内容再发送。</details>
       </div>
     </SettingsDialog>
-  </CloseHelp>
+  )
 }

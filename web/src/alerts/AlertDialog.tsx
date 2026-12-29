@@ -167,7 +167,7 @@ export function AlertDialog({
     const tips = event.currentTarget.querySelectorAll<HTMLElement>(
       '.alert-help:not([data-dismissed]):is(:hover, :focus-within)',
     )
-    if (!tips.length) return onClose()
+    if (!tips.length) return
     event.preventDefault()
     tips.forEach(tip => { tip.dataset.dismissed = '' })
   }

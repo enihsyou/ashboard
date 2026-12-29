@@ -45,7 +45,7 @@ export function ChartGuide({ topic, demo = false }: { topic: ChartTopic; demo?: 
 }
 
 export function ChartHelp({ topic, onClose }: { topic: ChartTopic; onClose: () => void }) {
-  return createPortal(<SettingsDialog title={'看板帮助 · ' + topic} controls={null} onClose={onClose}>
+  return createPortal(<SettingsDialog title={'看板帮助 · ' + topic} onClose={onClose}>
     <div className="help-content chart-guide">
       <ChartGuide topic={topic} />
       {topic === 'AI 演示' && <><h3>分价成交</h3><ChartGuide topic="分价成交" demo /></>}
