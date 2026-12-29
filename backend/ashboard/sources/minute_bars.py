@@ -16,6 +16,7 @@ from ashboard.calendar import (
 )
 from ashboard.constants import REVIEW_LOOKBACK
 from ashboard.instruments import SHANGHAI_INDEX
+from ashboard.metrics import upstream
 from ashboard.models import PricePoint
 from ashboard.series import coalesce_series
 from ashboard.sources.totals import (
@@ -26,6 +27,7 @@ from ashboard.sources.totals import (
 log = logging.getLogger(__name__)
 
 
+@upstream("tdx")
 def historical_offset(client: TdxClient, day: date) -> int | None:
     daily = cast(
         KlineSeries,

@@ -13,6 +13,8 @@ from time import monotonic
 
 from pydantic import TypeAdapter
 
+from ashboard.metrics import Cache, cache_lookup
+
 log = logging.getLogger(__name__)
 
 
@@ -65,7 +67,10 @@ class HistoryFiles[K, V]:
 class SingleFlightCache[K, V]:
     """Batch only the keys this caller owns. Other readers share their futures."""
 
-    def __init__(self, capacity: int, files: HistoryFiles[K, V] | None = None):
+    def __init__(
+        self, name: Cache, capacity: int, files: HistoryFiles[K, V] | None = None
+    ):
+        self._name: Cache = name
         self._capacity = capacity
         self._files = files
         self._values: dict[K, tuple[float, V]] = {}
@@ -103,6 +108,8 @@ class SingleFlightCache[K, V]:
                     self._pending[key] = Future()
                     missing[key] = cached[1] if cached else None
 
+        cache_lookup(self._name, "memory", len(result))
+        cache_lookup(self._name, "wait", len(waiting))
         # Complete our own keys before waiting on overlapping batches.
         if missing:
             try:
@@ -134,6 +141,7 @@ class SingleFlightCache[K, V]:
         load: Callable[[dict[K, V | None]], dict[K, V]],
     ) -> dict[K, V]:
         if self._files is None:
+            cache_lookup(self._name, "load", len(missing))
             return load(missing)
         # Keep disk I/O outside the lock, but inside the shared flight.
         hits: dict[K, V] = {}
@@ -143,8 +151,10 @@ class SingleFlightCache[K, V]:
                 hits[key] = value
             else:
                 pending[key] = previous
+        cache_lookup(self._name, "disk", len(hits))
         if not pending:
             return hits
+        cache_lookup(self._name, "load", len(pending))
         fresh = load(pending)
         for key, value in fresh.items():
             self._files.store(key, value)

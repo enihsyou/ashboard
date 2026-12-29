@@ -26,6 +26,7 @@ from ashboard.history import DaySeriesLog
 from ashboard.incremental import IncrementalEngine
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, SHANGHAI_INDEX, make_quote
 from ashboard.intraday import SeriesStore
+from ashboard.metrics import upstream
 from ashboard.models import (
     MARKET_SCOPE,
     BreadthCounts,
@@ -128,6 +129,7 @@ def enrich_indexes(
                     lambda symbol=symbol, points=points: trade_leading(
                         client, symbol, day, points
                     ),
+                    source="tdx",
                 )
 
 
@@ -287,15 +289,16 @@ def _funding(day: date, now: datetime, archived: Series | None) -> Funding | Non
 
 def _read_bars(day: date) -> _ReviewBars | None:
     with market_pools.tdx.borrow() as client:
-        daily = cast(
-            dict[str, KlineSeries],
-            client.bars.get(
-                [*DOMESTIC_INDEXES, *BREADTH_INDEXES],
-                kind="index",
-                period="day",
-                count=REVIEW_LOOKBACK,
-            ),
-        )
+        with upstream("tdx"):
+            daily = cast(
+                dict[str, KlineSeries],
+                client.bars.get(
+                    [*DOMESTIC_INDEXES, *BREADTH_INDEXES],
+                    kind="index",
+                    period="day",
+                    count=REVIEW_LOOKBACK,
+                ),
+            )
         bars = daily[SHANGHAI_INDEX].bars
         now = datetime.now(SHANGHAI)
         if day not in closed_days(bars, now):
@@ -306,16 +309,17 @@ def _read_bars(day: date) -> _ReviewBars | None:
         # The newest session may still be trading. Allow one extra session
         # in the window and identify both days by date, never by position.
         start = max(0, len(dates) - index - 2) * MAINLAND_MINUTES
-        minutes = cast(
-            dict[str, KlineSeries],
-            client.bars.get(
-                [*DOMESTIC_INDEXES, *MARKET_INDEXES],
-                kind="index",
-                period="1min",
-                start=start,
-                count=REVIEW_SESSIONS * MAINLAND_MINUTES,
-            ),
-        )
+        with upstream("tdx"):
+            minutes = cast(
+                dict[str, KlineSeries],
+                client.bars.get(
+                    [*DOMESTIC_INDEXES, *MARKET_INDEXES],
+                    kind="index",
+                    period="1min",
+                    start=start,
+                    count=REVIEW_SESSIONS * MAINLAND_MINUTES,
+                ),
+            )
 
     return _ReviewBars(day, previous, now, daily, minutes)
 

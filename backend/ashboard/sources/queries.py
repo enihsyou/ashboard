@@ -16,6 +16,7 @@ from ashboard.constants import (
 )
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import MAINLAND_MARKETS
+from ashboard.metrics import upstream
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -55,13 +56,15 @@ class MarketQueries:
     def read_limits(self) -> list[BreadthPoint]:
         with self.pools.tdx.borrow() as client:
             series = request(
-                "limit counts", lambda: client.minutes.today(list(LIMIT_INDEXES))
+                "limit counts",
+                lambda: client.minutes.today(list(LIMIT_INDEXES)),
+                source="tdx",
             )
         return limit_points(series) if series else []
 
     def read_stock_list(self) -> list[SecurityRef] | None:
         with self.pools.tdx.borrow() as client:
-            rows = request("stock list", client.helpers.latest_stock_list)
+            rows = request("stock list", client.helpers.latest_stock_list, source="tdx")
         if rows is None:
             return None
         result = []
@@ -86,6 +89,7 @@ class MarketQueries:
             prior = request(
                 "daily turnover",
                 lambda: read_market_bars(client, TURNOVER_BARS, target=trade_date),
+                source="tdx",
             )
         if not prior:
             return None
@@ -103,6 +107,7 @@ class MarketQueries:
             assert client.transport is not None
             api = QuoteApi(client.transport)
 
+            @upstream("tdx")
             def page(start: int) -> tuple[CategoryQuoteRecord, ...]:
                 return api.list_by_category(
                     "沪深A股",

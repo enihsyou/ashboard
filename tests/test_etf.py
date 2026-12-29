@@ -35,7 +35,7 @@ class EtfTests(TestCase):
             "sz159999": "指数增强ETF",
         }
         with (
-            patch.object(etf, "_broad", SingleFlightCache(1)),
+            patch.object(etf, "_broad", SingleFlightCache("etf_broad", 1)),
             patch.object(etf, "catalog", return_value=names),
             patch.object(etf.market_pools.tdx, "borrow") as tdx,
         ):
@@ -140,8 +140,8 @@ class EtfTests(TestCase):
         day = now.date()
         symbol = "sh510300"
         with (
-            patch.object(etf, "_catalog", SingleFlightCache(1)),
-            patch.object(etf, "_cache", SingleFlightCache(2)),
+            patch.object(etf, "_catalog", SingleFlightCache("etf_catalog", 1)),
+            patch.object(etf, "_cache", SingleFlightCache("etf_series", 2)),
             patch.object(etf, "datetime", wraps=datetime) as clock,
             patch("ashboard.cache_utils.monotonic", return_value=0) as elapsed,
             patch.object(etf.market_pools.mac, "borrow") as mac,

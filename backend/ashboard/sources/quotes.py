@@ -49,7 +49,9 @@ HK_VENUE = 27
 
 
 def read_minutes(client: TdxClient, symbol: str) -> MinuteSeries | None:
-    return request(symbol, lambda: cast(MinuteSeries, client.minutes.today(symbol)))
+    return request(
+        symbol, lambda: cast(MinuteSeries, client.minutes.today(symbol)), source="tdx"
+    )
 
 
 def index_code(symbol: str) -> tuple[int, str]:
@@ -91,6 +93,7 @@ def read_snapshots(
             Sequence[QuoteSnapshot],
             client.quotes.get_snapshots(symbols, on_missing="skip"),
         ),
+        source="tdx",
     )
     if rows is not None and len(rows) < len(symbols):
         missing = set(symbols).difference(row.full_code for row in rows)
@@ -210,6 +213,7 @@ def domestic_charts(
             lambda symbol=symbol: minute_bars.read(
                 client, symbol, count=MAINLAND_MINUTES
             ),
+            source="tdx",
         )
         points: list[PricePoint] = []
         session = None
@@ -264,7 +268,9 @@ def hang_seng_tech(
     client: ExTdxClient, cached: dict[datetime, ExInstrumentBar]
 ) -> IndexRead:
     symbol = HK_INDEX.symbol
-    quote = request(symbol, lambda: client.get_instrument_quote(HK_VENUE, symbol))
+    quote = request(
+        symbol, lambda: client.get_instrument_quote(HK_VENUE, symbol), source="ex"
+    )
     if quote is None or not isfinite(quote.price) or quote.price <= 0:
         if quote is not None:
             log.warning("eltdx %s invalid price=%s", symbol, quote.price)
@@ -284,6 +290,7 @@ def hang_seng_tech(
     bars = request(
         f"{symbol} minute bars",
         lambda: client.get_instrument_bars(7, HK_VENUE, symbol, count=count),
+        source="ex",
     )
     minute = now.replace(second=0, microsecond=0)
     # EX can append an empty bar for the next session before that session opens.

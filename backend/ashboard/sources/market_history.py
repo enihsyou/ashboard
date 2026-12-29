@@ -45,6 +45,7 @@ class MarketHistory:
         bars = request(
             "market minute bars",
             lambda: minute_bars.read(client, count=MAINLAND_MINUTES + 1),
+            source="tdx",
         )
         if bars and bars[-1].time.date() > day:
             bars = [bar for bar in bars if bar.time.date() <= day]

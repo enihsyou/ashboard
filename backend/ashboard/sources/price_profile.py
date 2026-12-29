@@ -78,7 +78,9 @@ class PriceProfiles:
                     and bool(row.cells)
                 ),
             )
-        self._days = SingleFlightCache[DayKey, PriceDay](PROFILE_CACHE_DAYS, files)
+        self._days = SingleFlightCache[DayKey, PriceDay](
+            "price_profile", PROFILE_CACHE_DAYS, files
+        )
         self._workers = ThreadPoolExecutor(PROFILE_WORKERS, "price-profile")
         self._clients = ClientPool(lambda: tdx_client(pool_size=PROFILE_WORKERS))
 
@@ -144,5 +146,6 @@ class PriceProfiles:
         page = request(
             f"{symbol} trades {day}",
             lambda: cast(TradePage, client.trades.all_history(symbol, day)),
+            source="tdx_trades",
         )
         return aggregate(key, page)

@@ -101,7 +101,9 @@ def meta() -> MarketMeta:
     )
 
 
-_reviews = SingleFlightCache[date, tuple[MarketState, SeriesStore]](REVIEW_CACHE_SIZE)
+_reviews = SingleFlightCache[date, tuple[MarketState, SeriesStore]](
+    "review", REVIEW_CACHE_SIZE
+)
 
 
 async def review_day(day: date) -> tuple[MarketState, SeriesStore]:
@@ -252,8 +254,12 @@ async def anomaly_history(
 
 
 # Subscribers share the same computation, including the initial historical backfill.
-_activity = SingleFlightCache[tuple[date, int], EtfFrame](REVIEW_CACHE_SIZE)
-_rosters = SingleFlightCache[date, dict[str, EtfProduct]](REVIEW_CACHE_SIZE)
+_activity = SingleFlightCache[tuple[date, int], EtfFrame](
+    "etf_activity", REVIEW_CACHE_SIZE
+)
+_rosters = SingleFlightCache[date, dict[str, EtfProduct]](
+    "etf_roster", REVIEW_CACHE_SIZE
+)
 
 
 def _roster(day: date) -> dict[str, EtfProduct]:

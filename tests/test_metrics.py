@@ -1,0 +1,123 @@
+import asyncio
+from datetime import date
+from unittest import IsolatedAsyncioTestCase
+from unittest.mock import patch
+
+from fastapi import APIRouter, FastAPI
+from fastapi.sse import EventSourceResponse, ServerSentEvent
+from fastapi.testclient import TestClient
+
+from ashboard import metrics
+from ashboard.api.profile_response import profile_response
+from ashboard.app import create_app
+from ashboard.models import PriceDay
+
+
+def sample(name: str, **labels: str) -> float:
+    value = metrics.registry.get_sample_value("ashboard_" + name, labels)
+    assert value is not None, (name, labels)
+    return value
+
+
+class MetricsTests(IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.enterContext(patch.object(metrics, "enabled", True))
+        self.app = create_app()
+        self.client = TestClient(self.app)
+
+    def test_opt_in_and_idle_scrapes(self):
+        with patch.object(metrics, "enabled", False):
+            self.assertEqual(TestClient(create_app()).get("/metrics").status_code, 404)
+        self.assertNotIn("/metrics", self.app.openapi()["paths"])
+        scrape = self.client.get("/metrics")
+        self.assertEqual(scrape.status_code, 200)
+        self.assertFalse(scrape.history)
+        self.assertIn("text/plain", scrape.headers["content-type"])
+        self.assertIn('ashboard_sse_connections{route="/api/events"}', scrape.text)
+        self.assertIn(
+            'ashboard_http_requests_total{route="/api/meta",status="5xx"}', scrape.text
+        )
+        self.assertNotIn("process_cpu_seconds", scrape.text)
+        self.assertEqual(self.client.get("/metrics").text, scrape.text)
+
+    def test_invalid_symbols_and_unknown_paths_have_bounded_labels(self):
+        route = "/api/price-profile/{symbol}"
+
+        def failures(path: str):
+            return sample("http_requests_total", route=path, status="4xx")
+
+        invalid, unknown = failures(route), failures("unmatched")
+        for path in (
+            "/api/price-profile/private-symbol?base=private-token",
+            "/api/private-path",
+        ):
+            self.assertEqual(self.client.get(path).status_code, 404)
+        self.assertEqual(failures(route), invalid + 1)
+        self.assertEqual(failures("unmatched"), unknown + 1)
+        self.assertNotIn("private-", self.client.get("/metrics").text)
+
+    def test_gzip_counts_encoded_response_and_failure_records_latency(self):
+        @self.app.get("/api/encoded")
+        def encoded():
+            row = PriceDay(
+                date=date(2026, 12, 25),
+                close=4.2,
+                state="ready",
+                cells={420: {1: [1] * 1024}},
+            )
+            return profile_response([row], "", "gzip")
+
+        @self.app.get("/api/fail")
+        def fail():
+            raise RuntimeError("offline")
+
+        response = self.client.get("/api/encoded")
+        size = int(response.headers["content-length"])
+        self.assertLess(size, len(response.content))
+        self.assertEqual(
+            sample("http_response_bytes_total", route="/api/encoded"), size
+        )
+        with self.assertRaisesRegex(RuntimeError, "offline"):
+            self.client.get("/api/fail")
+        self.assertEqual(
+            sample("http_requests_total", route="/api/fail", status="5xx"), 1
+        )
+        self.assertEqual(
+            sample("http_request_duration_seconds_count", route="/api/fail"), 1
+        )
+
+    async def test_sse_disconnect_releases_gauge_and_skips_http_duration(self):
+        route = "/api/stream"
+        router = APIRouter()
+        disconnect = asyncio.Event()
+
+        @router.get(route, response_class=EventSourceResponse)
+        async def stream():
+            yield ServerSentEvent(comment="ping")
+            yield ServerSentEvent(data=42)
+            await asyncio.Event().wait()
+
+        app = FastAPI()
+        app.include_router(router)
+        metrics.install(app, (router,))
+
+        async def receive():
+            await disconnect.wait()
+            return {"type": "http.disconnect"}
+
+        async def send(message):
+            if message.get("body", b"").startswith(b"data:"):
+                self.assertEqual(sample("sse_connections", route=route), 1)
+                disconnect.set()
+
+        scope = {
+            "type": "http",
+            "method": "GET",
+            "path": route,
+            "headers": [],
+            "query_string": b"",
+        }
+        await asyncio.wait_for(app(scope, receive, send), 2)
+        self.assertEqual(sample("sse_connections", route=route), 0)
+        self.assertEqual(sample("sse_events_total", route=route), 1)
+        self.assertEqual(sample("http_request_duration_seconds_count", route=route), 0)

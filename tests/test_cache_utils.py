@@ -10,7 +10,7 @@ from ashboard.cache_utils import SingleFlightCache, atomic_write
 
 class CacheUtilsTests(TestCase):
     def test_overlapping_batches_share_reads_without_blocking_other_keys(self):
-        cache = SingleFlightCache[str, int](3)
+        cache = SingleFlightCache[str, int]("review", 3)
         started, other_loaded = Event(), Event()
 
         def first(missing):
@@ -33,7 +33,7 @@ class CacheUtilsTests(TestCase):
         self.assertEqual(cache.get("a", lambda: 4), 0)
 
     def test_expiry_supplies_previous_value_and_failed_load_can_retry(self):
-        cache = SingleFlightCache[str, int](1)
+        cache = SingleFlightCache[str, int]("review", 1)
         with patch("ashboard.cache_utils.monotonic", return_value=5) as clock:
             cache.get("a", lambda: 1, ttl=lambda _: 10)
             clock.return_value = 15

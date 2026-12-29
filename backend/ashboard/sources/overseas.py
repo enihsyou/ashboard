@@ -16,6 +16,7 @@ from ashboard.instruments import (
     Instrument,
     make_quote,
 )
+from ashboard.metrics import upstream
 from ashboard.models import Feed, IndexRead, PricePoint
 from ashboard.sources import eastmoney
 
@@ -152,7 +153,8 @@ def read_apac_quote(symbol: str) -> IndexRead:
 
 def _fallback_quote(instrument: Instrument, source: str) -> IndexRead:
     try:
-        data = get_json(FALLBACK_URLS[instrument.symbol])
+        with upstream("twse" if instrument is TAIWAN else "naver"):
+            data = get_json(FALLBACK_URLS[instrument.symbol])
         if instrument is TAIWAN:
             if data["rtcode"] != "0000" or data["ch"] != "t00.tw":
                 raise ValueError(

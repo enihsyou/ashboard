@@ -159,7 +159,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             )
         )
         with (
-            patch.object(api, "_reviews", SingleFlightCache(1)),
+            patch.object(api, "_reviews", SingleFlightCache("review", 1)),
             patch.object(
                 api, "read_review", return_value=(self.service.snapshot, saved)
             ) as fetch,
@@ -174,7 +174,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_missing_date_does_not_substitute_another_day(self):
         with (
-            patch.object(api, "_reviews", SingleFlightCache(1)),
+            patch.object(api, "_reviews", SingleFlightCache("review", 1)),
             patch.object(api, "read_review", return_value=None),
         ):
             with self.assertRaises(HTTPException) as error:
@@ -295,8 +295,8 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         now = datetime(2026, 12, 11, 15, 1, tzinfo=SHANGHAI)
         with (
             patch.object(api, "datetime", wraps=datetime) as clock,
-            patch.object(api, "_activity", SingleFlightCache(2)),
-            patch.object(api, "_rosters", SingleFlightCache(2)),
+            patch.object(api, "_activity", SingleFlightCache("etf_activity", 2)),
+            patch.object(api, "_rosters", SingleFlightCache("etf_roster", 2)),
             patch.object(
                 api,
                 "broad_etfs",
@@ -322,7 +322,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             restored = DaySeriesLog(self.root)
             with (
                 patch.object(api, "archive", restored),
-                patch.object(api, "_rosters", SingleFlightCache(2)),
+                patch.object(api, "_rosters", SingleFlightCache("etf_roster", 2)),
             ):
                 self.assertEqual(api._read_activity(day), a.data)
             roster.assert_called_once()

@@ -14,6 +14,7 @@ from ashboard.constants import (
     STOCK_MINUTE_TTL,
 )
 from ashboard.instruments import DOMESTIC_INDEXES
+from ashboard.metrics import upstream
 from ashboard.models import PricePoint, VolumeCandle
 from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
@@ -77,15 +78,16 @@ class InstrumentSeries:
             offset = historical_offset(client, day)
             if offset is None:
                 return []
-            bars = cast(
-                KlineSeries,
-                client.bars.get(
-                    self.symbol,
-                    period="1min",
-                    start=offset,
-                    count=2 * MAINLAND_MINUTES,
-                ),
-            ).bars
+            with upstream("tdx"):
+                bars = cast(
+                    KlineSeries,
+                    client.bars.get(
+                        self.symbol,
+                        period="1min",
+                        start=offset,
+                        count=2 * MAINLAND_MINUTES,
+                    ),
+                ).bars
         return [
             minute_price_point(bar, self.symbol)
             for bar in session_price_bars(normalized_bars(bars), day, self.symbol)
@@ -146,6 +148,7 @@ class InstrumentSeries:
                     if self.symbol in DOMESTIC_INDEXES
                     else client.bars.get(self.symbol, period=period, count=count),
                 ),
+                source="tdx",
             )
 
 

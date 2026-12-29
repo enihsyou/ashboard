@@ -23,6 +23,7 @@ from ashboard.constants import (
     TDX_POOL_SIZE,
     TDX_TIMEOUT,
 )
+from ashboard.metrics import Source, upstream
 
 log = logging.getLogger(__name__)
 
@@ -99,6 +100,7 @@ class MacClient(BaseMacClient):
             return
         raise last_exc or TransportError("无可用 MAC 服务器")
 
+    @upstream("mac")
     def _execute(self, cmd: Any) -> Any:
         if self._conn is None:
             self.connect()
@@ -125,9 +127,14 @@ def finite_metric(symbol: str, field: str, value: float | None) -> float | None:
     return value
 
 
-def request[T](label: str, callback: Callable[[], T]) -> T | None:
+def request[T](
+    label: str, callback: Callable[[], T], *, source: Source | None = None
+) -> T | None:
     try:
-        return callback()
+        if source is None:
+            return callback()
+        with upstream(source):
+            return callback()
     except (EltdxError, OSError) as error:
         log.warning("eltdx %s unavailable: %s", label, error)
         return None

@@ -14,6 +14,7 @@ from fastapi import HTTPException
 from ashboard.api.profile_response import profile_response
 from ashboard.api.securities import price_profile
 from ashboard.calendar import SHANGHAI
+from ashboard.metrics import registry
 from ashboard.models import PriceDay, VolumeCandle
 from ashboard.sources.price_profile import PriceProfiles, aggregate
 
@@ -174,6 +175,60 @@ class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
             connect.reset_mock()
             self.assertEqual(await restart(3), all_days)
             connect.assert_not_called()
+
+    async def test_metrics_count_days_by_cache_tier_and_only_time_upstream_reads(self):
+        now = datetime(2026, 12, 25, 15, 10, tzinfo=SHANGHAI)
+        history = [bar(23), bar(24), bar(25)]
+
+        def counts():
+            def sample(name: str, **labels: str):
+                return registry.get_sample_value("ashboard_" + name, labels) or 0
+
+            counts = {}
+            for result in ("memory", "disk", "load"):
+                counts[result] = sample(
+                    "cache_lookups_total", cache="price_profile", result=result
+                )
+            for result in ("success", "error"):
+                counts[result] = sample(
+                    "upstream_requests_total", source="tdx_trades", result=result
+                )
+            counts["timed"] = sample(
+                "upstream_request_duration_seconds_count", source="tdx_trades"
+            )
+            return counts
+
+        def available(_, stamp):
+            return page(tick(570), stamp=stamp)
+
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(TdxClient, "from_hosts") as connect,
+            patch("ashboard.metrics.enabled", True),
+        ):
+            directory = Path(folder)
+            read = connect.return_value.trades.all_history
+            read.side_effect = available
+            await PriceProfiles(directory).read(symbol, history, history, now, 2)
+            profiles = PriceProfiles(directory)
+            await profiles.read(symbol, history, history, now, 1)
+            before = counts()
+            read.side_effect = TimeoutError()
+            with self.assertLogs("ashboard.sources.clients", level="WARNING"):
+                await profiles.read(symbol, history, history, now, 3)
+            read.side_effect = available
+            await profiles.read(symbol, history, history, now, 3)
+            self.assertEqual(
+                {key: value - before[key] for key, value in counts().items()},
+                {
+                    "memory": 3,
+                    "disk": 1,
+                    "load": 2,
+                    "success": 1,
+                    "error": 1,
+                    "timed": 2,
+                },
+            )
 
     async def test_partial_days_and_write_errors_do_not_poison_disk_cache(self):
         now = datetime(2026, 12, 25, 15, 10, tzinfo=SHANGHAI)

@@ -39,6 +39,7 @@ def breadth_counts(client: TdxClient, now: datetime) -> BreadthCounts | None:
     rows = request(
         "market statistics",
         lambda: client.quotes.legacy([*BREADTH_INDEXES, *LIMIT_INDEXES]),
+        source="tdx",
     )
     quotes = {"sh" + row.code: row for row in rows or []}
     if not all(key in quotes and quotes[key].high_price for key in BREADTH_INDEXES):

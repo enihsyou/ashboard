@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
 from ashboard.constants import HTTP_TIMEOUT, SOURCE_COOLDOWN
+from ashboard.metrics import upstream
 
 log = logging.getLogger(__name__)
 USER_AGENT = f"ashboard/{version('ashboard')}"
@@ -83,8 +84,9 @@ class MirrorJsonClient:
             failed = 0
             for route in self.routes:
                 try:
-                    payload = get_json(route + path, referer=self.referer)
-                    return parse(payload)
+                    with upstream("eastmoney"):
+                        payload = get_json(route + path, referer=self.referer)
+                        return parse(payload)
                 except TRANSPORT_ERRORS as error:
                     failed += 1
                     log.warning(

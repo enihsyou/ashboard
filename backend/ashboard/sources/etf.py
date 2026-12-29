@@ -34,6 +34,7 @@ from ashboard.constants import (
 )
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
+from ashboard.metrics import upstream
 from ashboard.models import (
     EtfActivity,
     EtfHit,
@@ -47,11 +48,11 @@ from ashboard.sources.clients import market_pools
 from ashboard.sources.minute_bars import historical_offset
 
 log = logging.getLogger(__name__)
-_catalog = SingleFlightCache[date, dict[str, str]](1)
-_broad = SingleFlightCache[date, dict[str, EtfProduct]](1)
+_catalog = SingleFlightCache[date, dict[str, str]]("etf_catalog", 1)
+_broad = SingleFlightCache[date, dict[str, EtfProduct]]("etf_broad", 1)
 # A review of today's session needs the historical window even if a live tail is cached.
 type EtfKey = tuple[date, str, bool]
-_cache = SingleFlightCache[EtfKey, EtfSeries](ETF_CACHE_SIZE)
+_cache = SingleFlightCache[EtfKey, EtfSeries]("etf_series", ETF_CACHE_SIZE)
 
 
 def catalog() -> dict[str, str]:
@@ -87,7 +88,8 @@ def broad_etfs(day: date) -> dict[str, EtfProduct]:
         with market_pools.tdx.borrow() as client:
             for index, benchmark in ETF_INDEXES.items():
                 # The pooled client's own F10 cache has no trading-day boundary.
-                products = client.helpers.index_etfs(index, refresh=True)
+                with upstream("tdx"):
+                    products = client.helpers.index_etfs(index, refresh=True)
                 if not products.rows:
                     raise ValueError(f"eltdx returned no products for {index}")
                 for row in products.rows:
@@ -258,16 +260,17 @@ def _minute_bars(
 ) -> dict[str, list[KlineBar]]:
     rows: dict[str, list[KlineBar]] = defaultdict(list)
     for start in range(0, count, ETF_PAGE):
-        batch = cast(
-            dict[str, KlineSeries],
-            client.bars.get(
-                codes,
-                kind="stock",
-                period="1min",
-                start=offset + start,
-                count=min(ETF_PAGE, count - start),
-            ),
-        )
+        with upstream("tdx"):
+            batch = cast(
+                dict[str, KlineSeries],
+                client.bars.get(
+                    codes,
+                    kind="stock",
+                    period="1min",
+                    start=offset + start,
+                    count=min(ETF_PAGE, count - start),
+                ),
+            )
         for symbol, series in batch.items():
             rows[symbol].extend(series.bars)
     return rows
