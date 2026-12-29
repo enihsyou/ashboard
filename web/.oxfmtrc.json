@@ -1,0 +1,15 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 140,
+  "tabWidth": 2,
+  "useTabs": false,
+  "semi": false,
+  "singleQuote": true,
+  "jsxSingleQuote": true,
+  "arrowParens": "avoid",
+  "trailingComma": "all",
+  "objectWrap": "preserve",
+  "singleAttributePerLine": false,
+  "bracketSameLine": false,
+  "ignorePatterns": ["src/contract.ts", "dist/**", ".cache/**"]
+}
