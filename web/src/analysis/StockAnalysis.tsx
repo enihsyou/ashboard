@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AnalysisInput, AnalysisLevel, AnalysisTask, AnalystList, SecurityRef, VolumeCandle } from '../contract'
-import { chartTitles, copy, dialogs } from '../copy'
+import { copy, dialogs } from '../copy'
 import { useJson } from '../use-json'
 import { fetchJson } from '../fetch-json'
 import { SegmentedControl } from '../ui/SegmentedControl'
-import { HelpIcon, HistoryIcon } from '../ui/Icon'
-import { ChartHelp } from '../charts/ChartHelp'
+import { HistoryIcon } from '../ui/Icon'
+import { AnalysisHeader } from './AnalysisHeader'
 import { StockChartViews } from '../securities/StockChartViews'
 import { Candles, Profile } from './Charts'
 import { Analysts } from './Analysts'
@@ -33,7 +33,6 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
   const [tasks, setTasks] = useState(initial)
   const [selected, select] = useState(initialTask(initial)?.id)
   const [history, showHistory] = useState(false)
-  const [help, showHelp] = useState(false)
   const [settings, configure] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -186,7 +185,6 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
 
   return (
     <div className='ad-demo analysis'>
-      {help && <ChartHelp topic='analysis' onClose={() => showHelp(false)} />}
       {settings && (
         <Analysts
           onClose={() => {
@@ -195,25 +193,16 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
           }}
         />
       )}
-      <div className='ad-line ad-head'>
-        <strong>{target.name}</strong>
-        <small>{target.symbol.slice(2)}</small>
-        <span className='ad-tag'>{chartTitles.analysis}</span>
+      <AnalysisHeader topic='analysis' name={target.name} code={target.symbol.slice(2)} onClose={onClose}>
         {report && (
-          <div className='ad-toolbar'>
+          <>
             <StockChartViews value={view} onChange={changeView} />
             <button className='ad-toggle' aria-pressed={overlay} onClick={() => annotate(!overlay)}>
               标注
             </button>
-          </div>
+          </>
         )}
-        <button aria-label={copy.chartHelp} aria-haspopup='dialog' onClick={() => showHelp(true)}>
-          <HelpIcon />
-        </button>
-        <button aria-label='关闭分析' onClick={onClose}>
-          ×
-        </button>
-      </div>
+      </AnalysisHeader>
       <div className='ad-content' data-panel={history ? 'history' : panel}>
         <div className='ad-chart' ref={chart} key={task?.id ?? 'request'}>
           <div className='ad-window'>

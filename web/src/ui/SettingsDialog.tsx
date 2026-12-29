@@ -10,6 +10,17 @@ type Props = {
   onClose: () => void
 } & Pick<ComponentProps<'dialog'>, 'onKeyDown' | 'onCancel' | 'onDragOver' | 'onDrop'>
 
+export function DialogHeader({ title, children, onClose }: Pick<Props, 'title' | 'children' | 'onClose'>) {
+  return (
+    <header className='dialog-header'>
+      {children}
+      <button className='dialog-icon alert-close' aria-label={'关闭' + title} onClick={onClose}>
+        ×
+      </button>
+    </header>
+  )
+}
+
 export function SettingsDialog({ title, controls, children, onClose, onCancel, ...events }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()
@@ -34,13 +45,10 @@ export function SettingsDialog({ title, controls, children, onClose, onCancel, .
         onCancel={event => cancelDialog(event, close, onCancel)}
       >
         <div>
-          <header>
+          <DialogHeader title={title} onClose={close}>
             <h2 id={titleId}>{title}</h2>
             {controls}
-            <button className='alert-close' aria-label={'关闭' + title} onClick={close}>
-              ×
-            </button>
-          </header>
+          </DialogHeader>
           <div className='alert-body'>{children}</div>
         </div>
         <OverlayScrollbar />

@@ -1,8 +1,8 @@
 import { StockChartViews } from '../securities/StockChartViews'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ChartHelp } from '../charts/ChartHelp'
-import { HelpIcon, HistoryIcon, Icon } from '../ui/Icon'
+import { AnalysisHeader } from '../analysis/AnalysisHeader'
+import { HistoryIcon, Icon } from '../ui/Icon'
 import { formatDelta, formatPrice } from '../presentation'
 import type { ReportMark } from '../analysis/report-links'
 import { ReportBody } from '../analysis/ReportBody'
@@ -27,7 +27,6 @@ function Spark() {
 
 export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   const chart = useRef<HTMLDivElement>(null)
-  const [help, setHelp] = useState(false)
   const [open, setOpen] = useState(true)
   const [reports, setReports] = useState([latest, prior])
   const [report, show] = useState(latest)
@@ -98,44 +97,37 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
 
   return (
     <div className='ad-demo'>
-      {help && <ChartHelp topic='demo' onClose={() => setHelp(false)} />}
-      <div className='ad-line ad-head'>
-        <strong>中国联通</strong>
-        <small>600050</small>
-        <b className={change < 0 ? 'negative' : 'positive'}>
-          {formatPrice(end.close)}　{formatDelta(change, '%')}
-        </b>
-        <span className='ad-tag'>演示</span>
-        <div className='ad-toolbar'>
-          <StockChartViews value={view} onChange={setView} />
-          <button className='ad-toggle' aria-pressed={overlay} onClick={() => annotate(!overlay)}>
-            <Icon size={15}>
-              <path d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z' />
-              <circle cx='12' cy='12' r='3' />
-              {!overlay && <path d='M3 3l18 18' />}
-            </Icon>
-            标注
-          </button>
-          <button
-            className='ad-primary'
-            onClick={() => {
-              if (report.date !== latest.date) read(reports[0]!)
-              setPanel(running ? 'progress' : 'request')
-            }}
-          >
-            <Spark />
-            {running ? '分析中' : '发起分析'}
-          </button>
-        </div>
-        <button aria-label='演示帮助' aria-haspopup='dialog' onClick={() => setHelp(true)}>
-          <HelpIcon />
-        </button>
-        <button aria-label='关闭演示' onClick={onClose ?? (() => setOpen(false))}>
-          <Icon size={16}>
-            <path d='m5 5 14 14M19 5 5 19' />
+      <AnalysisHeader
+        topic='demo'
+        name='中国联通'
+        code='600050'
+        quote={
+          <b className={change < 0 ? 'negative' : 'positive'}>
+            {formatPrice(end.close)}　{formatDelta(change, '%')}
+          </b>
+        }
+        onClose={onClose ?? (() => setOpen(false))}
+      >
+        <StockChartViews value={view} onChange={setView} />
+        <button className='ad-toggle' aria-pressed={overlay} onClick={() => annotate(!overlay)}>
+          <Icon size={15}>
+            <path d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z' />
+            <circle cx='12' cy='12' r='3' />
+            {!overlay && <path d='M3 3l18 18' />}
           </Icon>
+          标注
         </button>
-      </div>
+        <button
+          className='ad-primary'
+          onClick={() => {
+            if (report.date !== latest.date) read(reports[0]!)
+            setPanel(running ? 'progress' : 'request')
+          }}
+        >
+          <Spark />
+          {running ? '分析中' : '发起分析'}
+        </button>
+      </AnalysisHeader>
       <div className='ad-content' data-panel={panel}>
         <div className='ad-chart' ref={chart}>
           {report.date !== latest.date && (

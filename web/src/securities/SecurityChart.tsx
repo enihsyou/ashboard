@@ -127,6 +127,7 @@ export function RemoveWatchButton({ target, children }: { target: SecurityRef; c
 function SecurityChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [analysis, setAnalysis] = useState(false)
+  const analysisEntry = useRef<HTMLButtonElement>(null)
   const [help, setHelp] = useState(false)
   const showingHelp = useEffectEvent(() => help)
   // Opening from a focused row lets the native modal restore that row on close.
@@ -208,12 +209,18 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
     }
   }, [target, expanded, close])
 
+  useLayoutEffect(() => {
+    if (analysis) dialog.current?.focus()
+    else analysisEntry.current?.focus()
+  }, [analysis])
+
   const resizeLabel = expanded ? '缩小' : '放大'
   return (
     <dialog
       ref={dialog}
       className='security-chart'
       data-expanded={expanded}
+      data-analysis={analysis}
       aria-label={analysis ? `${target.name} ${chartTitles.analysis}` : `${target.name} ${title}`}
       onCancel={event => {
         if (event.target !== event.currentTarget) return
@@ -229,7 +236,7 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
         </Suspense>
       )}
       <section hidden={analysis}>
-        <header>
+        <header className='security-heading'>
           <strong className='security-name-text'>{target.name}</strong>
           <span>
             {target.symbol.slice(2)}
@@ -240,7 +247,8 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
             <button
               className='analysis-entry'
               title={chartTitles.analysis}
-              onClick={() => {
+              onClick={event => {
+                analysisEntry.current = event.currentTarget
                 setExpanded(true)
                 setAnalysis(true)
               }}

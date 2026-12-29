@@ -54,7 +54,7 @@
   background: #070b1466;
 }
 
-.security-chart header,
+header.security-heading,
 .candle-indicators,
 .security-chart [role='status'] {
   display: flex;
@@ -62,14 +62,14 @@
   gap: var(--space-md);
 }
 
-.security-chart header {
+header.security-heading {
   gap: var(--space-sm);
   padding: 9px var(--space-lg);
   border-bottom: 1px solid var(--rule);
   background: var(--surface-alt);
 }
 
-.security-chart header > button,
+header.security-heading > button,
 .security-chart .security-watch > button {
   display: grid;
   place-items: center;
@@ -77,13 +77,13 @@
   height: 28px;
   padding: 0;
 }
-.security-chart header strong {
+header.security-heading strong {
   font-size: var(--font-input);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-.security-chart header span {
+header.security-heading span {
   white-space: nowrap;
   margin-right: auto;
   color: var(--muted);
@@ -184,34 +184,34 @@
   }
 }
 
-.security-chart header .stock-views {
+header.security-heading .stock-views {
   gap: var(--space-hair);
   background: var(--rule);
 }
-.security-chart header > :is(button, .security-watch) {
+header.security-heading > :is(button, .security-watch) {
   flex: none;
 }
 
 @media (max-width: 490px) {
-  .security-chart header {
+  header.security-heading {
     padding-inline: var(--space-md);
     gap: var(--space-xs);
   }
-  .security-chart header > .stock-views button {
+  header.security-heading > .stock-views button {
     padding-inline: var(--space-sm);
   }
-  .security-chart header:has(.stock-views) span {
+  header.security-heading:has(.stock-views) span {
     display: none;
   }
-  .security-chart header > .stock-views {
+  header.security-heading > .stock-views {
     margin-left: auto;
   }
 }
 
-.security-chart[data-expanded='true']:has(.ad-demo) {
+.security-chart[data-analysis='true'] {
   width: min(1120px, 96vw);
 }
-.security-chart header > .analysis-entry {
+header.security-heading > .analysis-entry {
   width: auto;
   padding-inline: var(--space-sm);
   white-space: nowrap;
@@ -220,29 +220,29 @@
 .security-chart .candle-indicators button {
   height: 28px;
 }
-.security-chart[data-expanded='false'] header:has(.stock-views) span {
+.security-chart[data-expanded='false'] .security-heading:has(.stock-views) span {
   display: none;
 }
-.security-chart[data-expanded='false'] header > .stock-views {
+.security-chart[data-expanded='false'] .security-heading > .stock-views {
   margin-left: auto;
 }
 @media (max-width: 425px) {
-  .security-chart header:has(.stock-views) {
+  header.security-heading:has(.stock-views) {
     flex-wrap: wrap;
   }
-  .security-chart header:has(.stock-views) span {
+  header.security-heading:has(.stock-views) span {
     display: inline;
   }
-  .security-chart header > .stock-views {
+  header.security-heading > .stock-views {
     order: 1;
     flex: 1 1 100%;
   }
-  .security-chart header > .stock-views button {
+  header.security-heading > .stock-views button {
     flex: 1;
   }
 }
 @media (max-width: 355px) {
-  .security-chart header:has(.stock-views) span {
+  header.security-heading:has(.stock-views) span {
     display: none;
   }
 }

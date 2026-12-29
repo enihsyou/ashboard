@@ -1,7 +1,5 @@
 .ad-demo {
   --tint: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  width: min(100%, 1100px);
-  margin: auto;
   font:
     13px/1.55 'MiSans VF',
     'PingFang SC',
@@ -20,11 +18,11 @@
 .ad-demo [data-kind='压力'] {
   --level: var(--gold);
 }
-.ad-demo :where(button, input):where(:not(.price-profile *, .segmented-control > button)) {
+.ad-demo :where(button, input):where(:not(.price-profile *, .segmented-control > button, .dialog-icon)) {
   font: inherit;
   color: inherit;
 }
-.ad-demo button:where(:not(.price-profile *, .segmented-control > button)) {
+.ad-demo button:where(:not(.price-profile *, .segmented-control > button, .dialog-icon)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -37,7 +35,7 @@
   cursor: pointer;
   color: var(--muted);
 }
-.ad-demo button:where(:not(.price-profile *, .segmented-control > button)):is(:hover, [aria-pressed='true']) {
+.ad-demo button:where(:not(.price-profile *, .segmented-control > button, .dialog-icon)):is(:hover, [aria-pressed='true']) {
   background: var(--tint);
   color: var(--accent);
 }
@@ -60,39 +58,36 @@
 .ad-window {
   justify-content: space-between;
 }
-.ad-demo .ad-head {
-  justify-content: start;
-  gap: 6px;
-  flex-wrap: wrap;
-  background: var(--surface-alt);
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--rule);
+.ad-demo .dialog-header h2 {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: var(--space-md);
 }
-.ad-head strong {
-  font-size: 16px;
+.ad-demo .security-name-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
-.ad-head b {
-  font-size: 14px;
+.ad-demo .dialog-header b {
+  font-size: var(--font-label);
   font-feature-settings: 'ss01';
 }
 .ad-tag {
-  font-size: 11px;
+  font-size: var(--font-caption);
   color: var(--muted);
   background: var(--surface-alt);
-  padding: 1px 6px;
-  margin-left: auto;
-  border-radius: 4px;
+  padding: var(--space-hair) var(--space-sm);
+  border-radius: var(--radius-small);
 }
 .ad-toolbar {
+  min-width: 0;
   font-size: var(--font-caption);
-  gap: 6px;
+  gap: var(--space-sm);
 }
-.ad-demo .ad-head > button {
-  width: 28px;
-  height: 28px;
-  padding: 0;
+.ad-toolbar > button {
+  flex: none;
 }
-.ad-demo .ad-head > button,
 .ad-demo .ad-toggle,
 .ad-demo .ad-side .ad-line > button {
   border: 1px solid var(--rule);
@@ -110,10 +105,6 @@
 }
 .ad-demo .stock-views {
   background: var(--rule);
-}
-.ad-demo .ad-toolbar .ad-toggle {
-  margin-right: auto;
-  background: none;
 }
 .ad-demo button.ad-primary {
   color: var(--surface);
@@ -454,11 +445,16 @@
   margin-left: auto;
 }
 #root > .ad-demo {
+  max-width: 1100px;
+  margin-inline: auto;
   background: var(--surface);
 }
 @container demo (max-width: 685px) {
   .ad-content {
     grid-template-columns: 100%;
+  }
+  .ad-demo .dialog-header {
+    flex-wrap: wrap;
   }
   .ad-toolbar {
     order: 1;
@@ -491,15 +487,13 @@
   .ad-level {
     grid-template-columns: 1fr;
   }
-  .ad-demo .ad-head,
+  .ad-demo .dialog-header,
+  .ad-demo .dialog-header h2,
   .ad-toolbar {
-    gap: 5px;
+    gap: var(--space-xs);
   }
-  .ad-head strong {
-    font-size: 16px;
-  }
-  .ad-head b {
-    font-size: 13px;
+  .ad-demo .dialog-header b {
+    font-size: var(--font-row);
   }
   .ad-demo button.ad-primary {
     padding-inline: 9px;
@@ -510,7 +504,7 @@
   .ad-readout {
     gap: 2px 6px;
   }
-  .ad-head small {
+  .ad-demo .dialog-header small {
     display: none;
   }
 }
