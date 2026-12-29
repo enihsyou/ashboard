@@ -8,8 +8,12 @@ export const traceLabels = { average: '日均价', peak: '日峰值' } satisfies
 export const zoneLabels = { dense: '密集', sparse: '稀疏' } satisfies Record<Zone['kind'], string>
 export const recentLabel = `近 ${recentDays} 日`
 
-export const dayStatus = {
-  ready: '', inactive: '当日无成交', no_bar: '停牌或缺日 K', missing: '缺成交明细', mismatch: '明细未通过核对',
+const dayMessages = {
+  inactive: '当日无成交', no_bar: '停牌或缺日 K', missing: '缺成交明细', mismatch: '明细未通过核对',
+}
+
+export function dayNotice({ state }: ProfileDay) {
+  if (state !== 'ready') return dayMessages[state]
 }
 
 export const price = (cents: number) => formatPrice(cents / 100)
@@ -21,7 +25,7 @@ export const rangeEnd = (low: number, step: number) => step === 1 ? '' : `–${p
 export const range = (low: number, step: number) => price(low) + rangeEnd(low, step)
 
 export function dayVolume(days: ProfileDay[], row: PriceRow, index: number) {
-  return dayStatus[days[index]!.state] || lots(row.volumes[index]!)
+  return dayNotice(days[index]!) ?? lots(row.volumes[index]!)
 }
 
 function ticks(total: number, unit: string, digits: number) {

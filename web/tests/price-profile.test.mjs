@@ -30,7 +30,11 @@ test('分价成交按市场日保留缺列，近五日不向前补，最大日�
   assert.equal(bands.max, 150)
   assert.equal(bands.at(0).low, 421)
   assert.equal(bands.at(0).recent, 150)
-  assert.equal(bands.at(1).total, 0)
+  const empty = bands.at(1)
+  assert.equal(empty.total, 0)
+  assert.deepEqual(history.days.map((_, i) => dayVolume(history.days, empty, i)), [
+    '0 手', '0 手', '停牌或缺日 K', '缺成交明细', '明细未通过核对', '当日无成交', '0 手',
+  ])
   assert.deepEqual(bands.at(3), {
     low: 418, volumes: [100, 100, 0, 0, 0, 0, 10], total: 210, active: 3, recent: 10, best: 1, max: 100,
   })

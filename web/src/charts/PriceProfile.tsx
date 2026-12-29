@@ -7,7 +7,7 @@ import { useResource } from '../use-json'
 import { inspectionIndex } from '../keyboard-nav'
 import { priceHistory } from './price-profile'
 import { intraday, slotLabel } from './profile-intraday'
-import { date, dayStatus, lots, pct } from './profile-labels'
+import { date, dayNotice, lots, pct } from './profile-labels'
 import { ProfileStep } from './ProfileStep'
 import { useProfileViews } from './useProfileViews'
 import { ProfileViews } from './ProfileMetrics'
@@ -52,7 +52,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   const notice = gaps.length > 0 && <details className="profile-gaps">
     <summary title="无成交或数据不全，仅统计已核对明细">{gaps.length} 日未计入</summary>
     <div>
-      {gaps.map(day => <span key={day.date}>{date(day)} {dayStatus[day.state]}</span>)}
+      {gaps.map(day => <span key={day.date}>{date(day)} {dayNotice(day)}</span>)}
       <button onClick={retryProfile}>重新核对</button>
     </div>
   </details>
@@ -96,7 +96,7 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
       {navigation}
       <span className="profile-readout" aria-live="polite">
         {volume ? <>{slotLabel(active)} · <b>{lots(slots[active]!)}</b> ({pct(slots[active]!, volume)})</>
-          : dayStatus[day.state] || '当日该档无成交'}
+          : dayNotice(day) ?? '当日该档无成交'}
       </span>
     </div>
     <div className="profile-time" tabIndex={volume ? 0 : -1} role="group" aria-label="分时成交，左右键查看各时段"
