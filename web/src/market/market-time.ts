@@ -12,3 +12,12 @@ export function marketNow() {
 export function clockSample() {
   return sample
 }
+
+export const minutesPerDay = 24 * 60
+
+export function beijingTime(minute: number): string {
+  const withinDay = ((minute % minutesPerDay) + minutesPerDay) % minutesPerDay
+  const hours = String(Math.floor(withinDay / 60)).padStart(2, '0')
+  const minutes = String(withinDay % 60).padStart(2, '0')
+  return `${hours}:${minutes}`
+}

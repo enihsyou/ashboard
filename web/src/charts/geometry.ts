@@ -1,4 +1,7 @@
 import { marketMeta } from '../market/market-meta.ts'
+import { beijingTime, minutesPerDay } from '../market/market-time.ts'
+
+export { beijingTime }
 
 export interface TimedPoint {
   time: string
@@ -9,7 +12,6 @@ export interface MarketTimeAxis {
   minutes: readonly number[]
 }
 
-const minutesPerDay = 24 * 60
 export const mainlandHours = marketMeta.sessions.CN!
 export const [morningOpen, morningClose] = mainlandHours[0]!
 export const [afternoonOpen, afternoonClose] = mainlandHours[1]!
@@ -28,13 +30,6 @@ export type TradingSession = keyof typeof tradingSessions
 
 export function minuteOfDay(time: string): number {
   return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
-}
-
-export function beijingTime(minute: number): string {
-  const withinDay = ((minute % minutesPerDay) + minutesPerDay) % minutesPerDay
-  const hours = String(Math.floor(withinDay / 60)).padStart(2, '0')
-  const minutes = String(withinDay % 60).padStart(2, '0')
-  return `${hours}:${minutes}`
 }
 
 function outsideMainlandHours(from: number, to: number): [number, number][] {

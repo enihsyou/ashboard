@@ -1,13 +1,22 @@
 import { recentDays, type Metric } from './price-profile.ts'
 import type { ProfileDay } from './profile-data.ts'
 import { marketMeta } from '../market/market-meta.ts'
-import { afternoonClose, afternoonOpen, beijingTime, morningClose, morningOpen } from './geometry.ts'
+import { beijingTime } from '../market/market-time.ts'
 
 const interval = 5
-const morningSlots = (morningClose - morningOpen) / interval
-const closeSlot = morningSlots + (afternoonClose - afternoonOpen) / interval + 1
+
+// 离线分析只有每日分价合计，打开分时明细时才需要市场日历。
+function slotSchedule() {
+  const sessions = marketMeta.sessions.CN!
+  const [morningOpen, morningClose] = sessions[0]!
+  const [afternoonOpen, afternoonClose] = sessions[1]!
+  const morningSlots = (morningClose - morningOpen) / interval
+  const closeSlot = morningSlots + (afternoonClose - afternoonOpen) / interval + 1
+  return { morningOpen, morningSlots, afternoonOpen, afternoonClose, closeSlot }
+}
 
 export function slotLabel(slot: number) {
+  const { morningOpen, morningSlots, afternoonOpen, afternoonClose, closeSlot } = slotSchedule()
   if (!slot) return beijingTime(marketMeta.auction[1]) + ' 开盘撮合'
   if (slot === closeSlot) return beijingTime(afternoonClose) + ' 收盘撮合'
   const start = slot <= morningSlots ? morningOpen + (slot - 1) * interval : afternoonOpen + (slot - morningSlots - 1) * interval
@@ -15,6 +24,7 @@ export function slotLabel(slot: number) {
 }
 
 export function intraday(day: ProfileDay, low: number, step: number, metric: Metric = 'volume') {
+  const { closeSlot } = slotSchedule()
   const slots = Array<number>(closeSlot + 1).fill(0)
   const { trades } = day
   for (let i = 0; i < trades.length; i += 3) {
@@ -28,6 +38,7 @@ export function intraday(day: ProfileDay, low: number, step: number, metric: Met
 
 // Each day's prices are sorted, so a slot only needs the last band it counted.
 export function activeSlots(days: ProfileDay[], step: number) {
+  const { closeSlot } = slotSchedule()
   const bands = new Map<number, { count: number; lots: number; recent: number }>()
   for (const [day, { trades }] of days.entries()) {
     const seen = Array<number>(closeSlot).fill(-1)
@@ -52,7 +63,7 @@ export function activeSlots(days: ProfileDay[], step: number) {
 }
 
 // A price in cents times a 100-share lot is the trade amount in yuan.
-function printAmount(trades: Float64Array, i: number) {
+function printAmount(trades: Float64Array, i: number, closeSlot: number) {
   const slot = trades[i + 1]!
   return slot === 0 || slot === closeSlot ? 0 : trades[i]! * trades[i + 2]!
 }
@@ -60,11 +71,12 @@ function printAmount(trades: Float64Array, i: number) {
 const largePercentile = 0.95
 
 export function largeThresholds(days: ProfileDay[]) {
+  const { closeSlot } = slotSchedule()
   const amounts = new Float64Array(days.reduce((sum, day) => sum + day.trades.length / 3, 0))
   let count = 0
   for (const { trades } of days) {
     for (let i = 0; i < trades.length; i += 3) {
-      const amount = printAmount(trades, i)
+      const amount = printAmount(trades, i, closeSlot)
       if (amount) amounts[count++] = amount
     }
   }
@@ -87,6 +99,7 @@ export function largeThresholds(days: ProfileDay[]) {
 }
 
 export function filterDay(day: ProfileDay, minimum: number) {
+  const { closeSlot } = slotSchedule()
   const { trades } = day
   // Keep zero-volume prices so a slider change never moves the axes or invalidates a zoom.
   const totals = day.totals.slice()
@@ -95,7 +108,7 @@ export function filterDay(day: ProfileDay, minimum: number) {
   let includedLots = 0
   let j = 0
   for (let i = 0; i < trades.length; i += 3) {
-    if (printAmount(trades, i) < minimum) continue
+    if (printAmount(trades, i, closeSlot) < minimum) continue
     const price = trades[i]!
     while (totals[j]! < price) j += 2
     const lots = trades[i + 2]!

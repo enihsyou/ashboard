@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { days, profileHistory, latest, prior, sampleReport, snapshot } from '../src/analysis-demo/sample.ts'
@@ -40,4 +41,20 @@ test('历史报告的两张图都截止在分析当天，所有标注都能定�
       assert.ok(rows.some(row => row.low >= level.low && row.low <= level.high && row.total > 0))
     }
   }
+})
+
+test('离线演示没有加载市场日历也能计算分价图', () => {
+  // 另起进程，避开测试入口预先加载的市场日历。
+  const script = `
+    import { latest, profileHistory, snapshot } from './src/analysis-demo/sample.ts'
+    import { priceBands } from './src/charts/price-profile.ts'
+    import { profileBars } from './src/charts/profile-analysis.ts'
+    const bands = priceBands(profileHistory(snapshot(latest.date)), 1)
+    console.log(profileBars(bands, 'volume').max, profileBars(bands, 'comparison').mode)
+  `
+  const output = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
+    cwd: new URL('../', import.meta.url),
+    encoding: 'utf8',
+  })
+  assert.equal(output.trim(), '2541550 comparison')
 })
