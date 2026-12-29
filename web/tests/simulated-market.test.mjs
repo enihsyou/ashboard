@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { advanceSimulation, createSimulation } from '../src/playback/simulated-market.ts'
 import { mainlandIndexes } from '../src/market/index-catalog.ts'
+import { forecastTurnover, turnoverByTime } from '../src/market/turnover.ts'
 
 const date = '2026-12-15'
 
@@ -41,6 +42,26 @@ test('direction moves all four quotes from the last tick and leaves the previous
   }
   const reset = createSimulation(date, down)
   assert.deepEqual(reset, start)
+})
+
+test('simulated turnover uses the same complete previous session from the first comparable minute through lunch', () => {
+  let snapshot = createSimulation(date)
+  const forecast = () => {
+    const { turnover, comparisonPoints, phase } = snapshot
+    const points = turnoverByTime(turnover.points, comparisonPoints, turnover.feed.as_of)
+    return forecastTurnover(phase, points.get(turnover.points.at(-1)?.time), points)
+  }
+  snapshot = advanceSimulation(snapshot, 'up')
+  assert.equal(forecast(), undefined)
+  snapshot = advanceSimulation(snapshot, 'down')
+  assert.ok(forecast() > snapshot.turnover.points.at(-1).total)
+  const previous = snapshot.comparisonPoints
+  assert.equal(previous.at(-1).time, '15:00')
+  while (snapshot.phase === 'open') snapshot = advanceSimulation(snapshot, 'random')
+  assert.equal(snapshot.phase, 'break')
+  assert.equal(snapshot.comparisonPoints, previous)
+  assert.ok(forecast() > snapshot.turnover.points.at(-1).total)
+  assert.deepEqual(createSimulation(date, snapshot).comparisonPoints, [])
 })
 
 test('a random trading day advances in sync across lunch and stops at close', () => {

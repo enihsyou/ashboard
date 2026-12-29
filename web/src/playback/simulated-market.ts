@@ -67,30 +67,33 @@ const random = (min: number, max: number) => min + (max - min) * Math.random()
 const roundPrice = (value: number) => Math.round(value * 100) / 100
 const flow = (previous?: number | null) => (previous ?? 0) + Math.round(random(-5e8, 5e8))
 
+function nextTurnover(points: TurnoverPoint[]): TurnoverPoint {
+  const last = points.at(-1)
+  const minute = Math.round(random(3e9, 14e9))
+  return {
+    time: barTime(points.length),
+    minute,
+    total: (last?.total ?? 0) + minute,
+    minute_change: !last || points.length === tradingSessions.mainland.morningMinutes + 1 ? null : minute - last.minute,
+  }
+}
+
+function previousSessionTurnover() {
+  const points: TurnoverPoint[] = []
+  while (points.length <= tradingSessions.mainland.duration) points.push(nextTurnover(points))
+  return points
+}
+
 export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'down' | 'random'): SimulatedMarket {
   if (current.phase === 'closed') return current
 
   const index = current.turnover.points.length
-  const time = barTime(index)
+  const turnover = nextTurnover(current.turnover.points)
+  const { time, minute } = turnover
   const generated_at = current.trade_date + 'T' + time + ':00+08:00'
   const phase = time === tradingSessions.mainland.close ? 'closed' : index === tradingSessions.mainland.morningMinutes ? 'break' : 'open'
   const feed: Feed = { state: phase === 'closed' ? 'closed' : 'live', scope: null, as_of: generated_at }
 
-  const last = current.turnover.points.at(-1)
-  const minute = Math.round(random(3e9, 14e9))
-  const turnover = {
-    time,
-    minute,
-    total: (last?.total ?? 0) + minute,
-    minute_change: last?.minute == null || index === tradingSessions.mainland.morningMinutes + 1 ? null : minute - last.minute,
-  }
-  const comparisonMinute = Math.round(random(3e9, 14e9))
-  const comparison = {
-    time,
-    minute: comparisonMinute,
-    minute_change: null,
-    total: (current.comparisonPoints.at(-1)?.total ?? 0) + comparisonMinute,
-  }
   const shanghai = Math.round(minute * random(0.32, 0.48))
   const amounts: Record<string, number> = {
     sh000001: shanghai,
@@ -154,7 +157,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
     quotes,
     index_funding: indexFunding,
     turnover: { feed, points: [...current.turnover.points, turnover] },
-    comparisonPoints: [...current.comparisonPoints, comparison],
+    comparisonPoints: index === 0 ? previousSessionTurnover() : current.comparisonPoints,
     breadth: {
       ...current.breadth,
       feed,
