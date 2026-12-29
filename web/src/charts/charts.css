@@ -147,6 +147,13 @@
   fill: currentcolor;
 }
 
+.charts-order-bubble {
+  fill: currentcolor;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
 .charts-bin-bar {
   opacity: 0.75;
 }

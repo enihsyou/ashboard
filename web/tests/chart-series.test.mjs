@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breadthSegments, breadthSeries, distributionAxis } from '../src/charts/breadth-layout.ts'
-import { indexActivity, orderDetails } from '../src/charts/index-orders.ts'
+import { indexActivity, orderBubbles, orderDetails } from '../src/charts/index-orders.ts'
 import { fundingSeries, remainingNet, fundingPoints, turnoverChangeAmount, turnoverView } from '../src/charts/capital-series.ts'
 import { formatEtfPrice } from '../src/charts/chart-labels.ts'
 import { prepareSeries } from '../src/charts/series-layout.ts'
@@ -124,20 +124,65 @@ function order(time, sampled_at, amount, inflow, outflow) {
   return { time, index_orders: { sh000001: { sampled_at, amount, inflow, outflow } } }
 }
 
-test('指数大单以两侧均额计算参与占比，当前分钟达到前五个样本中位数两倍才标记', () => {
+function orderSamples() {
   const start = (9 * 60 + 31) * 60
   const rows = Array.from({ length: 6 }, (_, i) => order('09:' + (31 + i), start + i * 60, (i + 1) * 100, (i + 1) * 20, (i + 1) * 30))
   rows.push(order('09:37', start + 6 * 60, 700, 180, 220))
+  return rows
+}
+
+test('指数大单以两侧均额计算参与占比，当前分钟达到前五个样本中位数两倍才标记', () => {
+  const rows = orderSamples()
   const activity = indexActivity(rows, 'sh000001')
   assert.equal(activity.minutes.has('09:31'), false)
   assert.deepEqual(activity.minutes.get('09:37'), { rate: 50, net: 20, share: 50, multiple: 2 })
-  assert.deepEqual(activity.bands, [{ start: 6.5, end: 7.5, count: 1 }])
   assert.equal(activity.latest.share, (200 / 700) * 100)
-  assert.deepEqual(indexActivity(rows, 'sz399001').bands, [])
+  assert.equal(indexActivity(rows, 'sz399001').minutes.size, 0)
   assert.equal(orderDetails(activity, '09:37').at(-1).value, '2.00 倍')
 })
 
-test('指数大单按采样时长折算，断采、午休、零成交、快照回退和过短区间不画柱', () => {
+test('放量气泡按指数点位逐分钟重叠，面积随均额变化，净额为零仍保留', () => {
+  const rows = orderSamples()
+  const start = (9 * 60 + 38) * 60
+  rows.push(order('09:38', start, 1000, 380, 420), order('09:39', start + 60, 1100, 410, 490), order('09:40', start + 120, 1200, 460, 540))
+  const activity = indexActivity(rows, 'sh000001')
+  const prices = [3490, 3500, 3500, 3495, 3498]
+  const points = rows.slice(-5).map(({ time }, i) => ({ time, price: prices[i], amount: 500 }))
+  const { frame } = prepareSeries(
+    {
+      points,
+      preset: 'full',
+      session: 'mainland',
+      format: String,
+      series: [{ label: '指数', color: 'accent', value: point => point.price }],
+      bottomBars: { label: '成交额', value: point => point.amount, color: () => 'up' },
+    },
+    580,
+    240,
+    [],
+  )
+  const bubbles = orderBubbles(activity, points, frame)
+  assert.deepEqual(
+    bubbles.map(b => b.time),
+    ['09:37', '09:38', '09:39'],
+  )
+  assert.deepEqual(
+    bubbles.map(b => [b.cx, b.cy]),
+    [1, 2, 3].map(i => [frame.x(i), frame.y(points[i].price)]),
+  )
+  assert.deepEqual(
+    bubbles.map(b => b.strength),
+    [0.2, 0, -0.4],
+  )
+  assert.equal(bubbles[1].r, 2 * bubbles[0].r)
+  assert.equal(bubbles[2].r, bubbles[0].r)
+  assert.ok(bubbles[0].cx + bubbles[0].r > bubbles[1].cx)
+  assert.ok(bubbles[1].fillOpacity > 0 && bubbles[1].fillOpacity < bubbles[0].fillOpacity)
+  assert.ok(bubbles[0].fillOpacity < bubbles[2].fillOpacity && bubbles[2].fillOpacity < 1)
+  assert.deepEqual(orderBubbles(activity, points.slice(-1), frame), [])
+})
+
+test('指数大单按采样时长折算，断采、午休、零成交、快照回退和过短区间不标记', () => {
   const rows = [
     order('11:29', 41330, 100, 20, 30),
     order('11:30', 41380, 200, 50, 40),
@@ -148,8 +193,7 @@ test('指数大单按采样时长折算，断采、午休、零成交、快照�
     order('13:05', 47075, 550, 90, 130),
     order('13:06', 47110, 600, 100, 150),
   ]
-  const { minutes, bands } = indexActivity(rows, 'sh000001')
+  const { minutes } = indexActivity(rows, 'sh000001')
   assert.deepEqual([...minutes.keys()], ['11:30'])
   assert.equal(minutes.get('11:30').rate, 24)
-  assert.deepEqual(bands, [])
 })

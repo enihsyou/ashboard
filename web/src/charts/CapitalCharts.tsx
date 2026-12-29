@@ -118,7 +118,6 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
       reference={0}
       format={formatNetFlow}
       series={showOrders ? fundingSeries : fundingSeries.slice(0, 2)}
-      bands={activity.bands}
       baselineBars={point => point.minuteChange}
       detail={point => [
         { name: flowLabels.rest, value: formatNetFlow(remainingNet(point)) },

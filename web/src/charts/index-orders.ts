@@ -1,7 +1,8 @@
-import type { FlowPoint, IndexOrders } from '../contract'
+import type { FlowPoint, IndexOrders, PricePoint } from '../contract'
+import type { PlotFrame } from './plot-layout'
 import { formatPercent, formatPrice } from '../presentation.ts'
 import { formatNetFlow, formatYuan } from '../market/amount.ts'
-import { minuteOfDay, tradingMinute } from './geometry.ts'
+import { minuteOfDay } from './geometry.ts'
 
 const baselineMinutes = 5
 const surgeMultiple = 2
@@ -29,7 +30,6 @@ function interval(previous: IndexOrders, current: IndexOrders) {
 
 export function indexActivity(points: readonly FlowPoint[], symbol: string) {
   const minutes = new Map<string, { rate: number; net: number; share: number; multiple?: number }>()
-  const bands = []
   const recent: number[] = []
   let previous: IndexOrders | undefined
   let lastMinute: number | undefined
@@ -47,18 +47,40 @@ export function indexActivity(points: readonly FlowPoint[], symbol: string) {
     }
     const median = recent.length === baselineMinutes ? recent.toSorted((a, b) => a - b)[Math.floor(baselineMinutes / 2)] : undefined
     const multiple = median ? change.rate / median : undefined
-    if (multiple != null && multiple >= surgeMultiple) {
-      const slot = tradingMinute(position)
-      bands.push({ start: slot - 0.5, end: slot + 0.5, count: 1 })
-    }
     minutes.set(point.time, { ...change, multiple })
     recent.push(change.rate)
     if (recent.length > baselineMinutes) recent.shift()
   }
-  return { latest, minutes, bands }
+  return { latest, minutes }
 }
 
 export type IndexActivity = ReturnType<typeof indexActivity>
+
+// Scale area within each index so smaller markets remain legible.
+const maxBubbleRadius = 17
+const radiusHeightRatio = 0.085
+const balancedOpacity = 0.12
+const oneSidedOpacity = 0.44
+
+export function orderBubbles(activity: IndexActivity, points: readonly PricePoint[], frame: PlotFrame) {
+  const surges = []
+  let peak = 0
+  for (const [index, { time, price }] of points.entries()) {
+    const minute = activity.minutes.get(time)
+    if (minute?.multiple == null || minute.multiple < surgeMultiple) continue
+    const { rate, net } = minute
+    peak = Math.max(peak, rate)
+    surges.push({ time, cx: frame.x(index), cy: frame.y(price), rate, strength: net / (2 * rate) })
+  }
+  const radius = Math.min(maxBubbleRadius, (frame.bottom - frame.top) * radiusHeightRatio)
+  return surges.map(({ rate, strength, ...point }) => ({
+    ...point,
+    r: radius * Math.sqrt(rate / peak),
+    strength,
+    // Keep small imbalances visible without hiding the price line.
+    fillOpacity: balancedOpacity + (oneSidedOpacity - balancedOpacity) * Math.sqrt(Math.abs(strength)),
+  }))
+}
 
 export function orderDetails(activity: IndexActivity, time: string) {
   const minute = activity.minutes.get(time)
