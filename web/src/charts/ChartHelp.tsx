@@ -1,6 +1,6 @@
 import { chartTitles, dialogs } from '../copy'
 import { ProfileExample } from './ProfileExample'
-import { modeLabels, traceLabels } from './profile-labels'
+import { largeRule, modeLabels, traceLabels } from './profile-labels'
 import { createPortal } from 'react-dom'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import '../styles/help-dialog.css'
@@ -47,7 +47,7 @@ function ProfileGuide({ demo = false }: { demo?: boolean }) {
           4.32 元就落在紫色带内。换档后区间可能改变。
         </dd>
         <dt>{traceLabels.average}</dt>
-        <dd>按成交量加权的每日均价。切到「{traceLabels.peak}」看每天成交最多的价位。再点一次隐藏。</dd>
+        <dd>按成交量加权的每日均价。切到「{traceLabels.peak}」看每天成交手数最多的价位。</dd>
         <dt>{modeLabels.comparison}</dt>
         <dd>
           左右拖动 A 或 B 的日期可平移整段。点一下，再在热图中横拖可重新选日。蓝条和橙条分别表示这档占各段全股成交的比例。4.21 元在前 15
@@ -55,6 +55,14 @@ function ProfileGuide({ demo = false }: { demo?: boolean }) {
         </dd>
         {!demo && (
           <>
+            <dt>{modeLabels.amount}</dt>
+            <dd>按原价和手数估算每档成交额，含开收盘撮合。合档时先算金额再相加。</dd>
+            <dt>大额筛选</dt>
+            <dd>
+              在成交量或成交额下拖动「大额」滑块调整最低金额，最左端关闭筛选，拖到菱形刻度会吸附到推荐门槛。推荐值取所选交易日成交记录金额的第
+              95 百分位，向下取两位有效数字。
+              {largeRule}
+            </dd>
             <dt>{modeLabels.activity}</dt>
             <dd>
               横条显示有成交的 5
@@ -66,7 +74,7 @@ function ProfileGuide({ demo = false }: { demo?: boolean }) {
       <h3>试试这几个动作</h3>
       <dl className='profile-help-actions'>
         <dt>点格子</dt>
-        <dd>锁定当天这一档。{!demo && '下方展开这格的 5 分钟成交。'}点右边的横条，跳到这档成交最多的一天。</dd>
+        <dd>锁定当天这一档。{!demo && '下方展开这格的 5 分钟成交。'}点右边的横条，跳到这档所选指标最高的一天。</dd>
         <dt>档位条</dt>
         <dd>
           点击或滚轮切换。选 0.05 元，4.20 这一行就包含 4.20 至 4.24 元。自动档随视野调整，放大时按收盘价的万分之一向下取标准档，最细 0.01

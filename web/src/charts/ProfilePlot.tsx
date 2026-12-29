@@ -31,6 +31,7 @@ export type ProfileDetailProps = {
   day: ProfileDay
   row: PriceRow
   step: number
+  metric: PriceHistory['metric']
   volume: number
   navigation: ReactNode
 }
@@ -38,6 +39,7 @@ export type ProfileDetailProps = {
 type Props = {
   views: ProfileViewState
   history: PriceHistory
+  filter?: ReactNode
   periods?: ReactNode
   stepChoice: StepChoice
   notice?: ReactNode
@@ -56,7 +58,7 @@ function useSelection(bands: PriceBands, focus?: Annotation, onPick?: Props['onP
   const row = bands.at(selected.index)
   const { days } = bands.history
   const current = days[selected.day]!
-  const label = `${range(row.low, bands.step)} 元，${current.date}，${dayVolume(days, row, selected.day)}`
+  const label = `${range(row.low, bands.step)} 元，${current.date}，${dayVolume(days, row, selected.day, bands.history.metric)}`
 
   function pick(price: number, day: number) {
     preview(undefined)
@@ -98,7 +100,7 @@ function useZones(bands: PriceBands, density: boolean, active: Cell) {
   }
 }
 
-export function ProfilePlot({ views, history, periods, notice, stepChoice, detail: Detail, levels, focus, onPick }: Props) {
+export function ProfilePlot({ views, history, periods, filter, notice, stepChoice, detail: Detail, levels, focus, onPick }: Props) {
   const [view, setView] = useState<ProfileView>({})
   const [tool, setTool] = useState<Tool>()
   const { area, windows, previous } = view
@@ -108,7 +110,7 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, detai
   const step = stepChoice.manual ?? automatic
   const bands = useMemo(() => priceBands(period, step, area), [period, step, area])
   const bars = useMemo(() => profileBars(bands, views.mode, windows), [bands, views.mode, windows])
-  const line = useMemo(() => views.trace && dailyTrace(period, views.trace), [period, views.trace])
+  const line = useMemo(() => dailyTrace(period, views.trace), [period, views.trace])
   const cursor = useSelection(bands, focus, onPick)
   const zones = useZones(bands, views.density, cursor.active)
   const { selected, current, row, choose } = cursor
@@ -215,7 +217,7 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, detai
           }}
         />
       </div>
-      <ProfileViews {...views} mode={bars.mode} change={changeMode} hasSlots={!!Detail} canCompare={days.length > 1} />
+      <ProfileViews filter={filter} {...views} mode={bars.mode} change={changeMode} hasSlots={!!Detail} canCompare={days.length > 1} />
       <ProfileSummary bars={bars} active={cursor.active} zone={zones.map.activeZone} />
       <ProfileLegend bars={bars} zoneKey={zones.key} notice={notice} editing={editing} edit={setTool} shift={changeWindows} />
       <ProfileMap
@@ -234,10 +236,11 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, detai
       {Detail && (
         <div className='profile-detail'>
           <Detail
-            key={`${current.date}/${row.low}/${step}`}
+            key={`${current.date}/${row.low}/${step}/${period.metric}`}
             day={current}
             row={row}
             step={step}
+            metric={period.metric}
             volume={row.volumes[day]!}
             navigation={navigation}
           />

@@ -18,18 +18,24 @@ export function ProfileActions({ actions }: { actions?: Actions }) {
   const closeDate = closeDay && closeDay !== days?.at(-1) ? date(closeDay) : undefined
   const closePrice = close === undefined ? '—' : price(close)
   const placeholder = <i className='profile-value-placeholder' />
+  const emptyPeak = bands ? ' —' : placeholder
   return (
     <div className='profile-controls profile-actions'>
-      <button className='profile-peak' disabled={!bands} title={bands && `${range(bands.peak.low, bands.step)} 元`} onClick={pickPeak}>
+      <button
+        className='profile-peak'
+        disabled={!bands?.peak.total}
+        title={bands?.peak.total ? `${range(bands.peak.low, bands.step)} 元` : undefined}
+        onClick={pickPeak}
+      >
         峰值
-        {bands ? (
+        {bands?.peak.total ? (
           <>
             {' '}
             {price(bands.peak.low)}
             <span>{rangeEnd(bands.peak.low, bands.step)}</span>
           </>
         ) : (
-          placeholder
+          emptyPeak
         )}
       </button>
       <button className='profile-close' disabled={close === undefined} title={closeDate} onClick={pickClose}>

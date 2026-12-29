@@ -1,9 +1,19 @@
 import type { ProfileDay } from './profile-data'
 import { formatInteger, formatPrice } from '../presentation.ts'
+import { formatYuan, hundredMillion, tenThousand } from '../market/amount.ts'
 import type { Mode, ProfileBars, Trace, Zone } from './profile-analysis'
-import { recentDays, type PriceRow } from './price-profile.ts'
+import { recentDays, type Metric, type PriceRow } from './price-profile.ts'
 
-export const modeLabels = { volume: '成交量', comparison: '两段对比', activity: '活跃时段' } satisfies Record<Mode, string>
+export const modeLabels = {
+  volume: '成交量',
+  amount: '成交额',
+  comparison: '两段对比',
+  activity: '活跃时段',
+} satisfies Record<Mode, string>
+export const largeRule = '按通达信每条汇总记录的金额筛选，剔除开收盘撮合。每条记录可含多笔成交。'
+export function minimumLabel(yuan: number) {
+  return yuan >= tenThousand ? yuan / tenThousand + ' 万元' : formatInteger(yuan) + ' 元'
+}
 export const traceLabels = { average: '日均价', peak: '日峰值' } satisfies Record<Trace, string>
 export const zoneLabels = { dense: '密集', sparse: '稀疏' } satisfies Record<Zone['kind'], string>
 export const recentLabel = `近 ${recentDays} 日`
@@ -27,8 +37,15 @@ export const pct = (value: number, total: number) => (total ? ((100 * value) / t
 export const rangeEnd = (low: number, step: number) => (step === 1 ? '' : `–${price(low + step - 1)}`)
 export const range = (low: number, step: number) => price(low) + rangeEnd(low, step)
 
-export function dayVolume(days: ProfileDay[], row: PriceRow, index: number) {
-  return dayNotice(days[index]!) ?? lots(row.volumes[index]!)
+export function displayValue(metric: Metric, value: number, full = false) {
+  if (metric === 'volume') return full ? lots(value) : compact(value)
+  return full ? formatInteger(value) + ' 元' : formatYuan(value)
+}
+
+export function dayVolume(days: ProfileDay[], row: PriceRow, index: number, metric: Metric = 'volume') {
+  const notice = dayNotice(days[index]!)
+  if (notice) return notice
+  return displayValue(metric, row.volumes[index]!, metric === 'volume')
 }
 
 function ticks(total: number, unit: string, digits: number) {
@@ -43,6 +60,10 @@ export function barTicks({ mode, max }: Pick<ProfileBars, 'mode' | 'max'>) {
   switch (mode) {
     case 'comparison':
       return ticks(max * 100, '%', 2)
+    case 'amount':
+      if (max >= hundredMillion) return ticks(max / hundredMillion, '亿元', 2)
+      if (max >= tenThousand) return ticks(max / tenThousand, '万元', 2)
+      return ticks(max, '元', 0)
     case 'activity':
       return ticks(max, '段', 0)
     case 'volume':

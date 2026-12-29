@@ -2,35 +2,44 @@ import { useRef, type PointerEvent, type ReactNode } from 'react'
 import type { ProfileViewState } from './useProfileViews'
 import { recentDays, type PriceHistory, type PriceRow } from './price-profile'
 import type { Cell } from './profile-viewport'
-import { compact, date, dayVolume, lots, modeLabels, pct, range, recentLabel, traceLabels, zoneLabels } from './profile-labels'
+import { compact, date, dayVolume, displayValue, modeLabels, pct, range, recentLabel, traceLabels, zoneLabels } from './profile-labels'
 import { concentration, windowKeys, type Mode, type ProfileBars, type Trace, type Windows, type Zone } from './profile-analysis'
 
-type Tools = ProfileViewState & { hasSlots: boolean; canCompare: boolean }
+type Tools = ProfileViewState & { filter?: ReactNode; hasSlots: boolean; canCompare: boolean }
 const modes = Object.keys(modeLabels) as Mode[]
 const traces = Object.keys(traceLabels) as Trace[]
 const kinds = Object.keys(zoneLabels) as Zone['kind'][]
 
-export function ProfileViews({ mode, change, canCompare, hasSlots, density, toggleDensity, trace, toggleTrace }: Tools) {
+export function ProfileViews({ filter, mode, change, canCompare, hasSlots, density, toggleDensity, trace, setTrace }: Tools) {
   return (
     <div className='profile-line profile-views'>
-      <div className='profile-segments' role='group' aria-label='横条统计'>
+      <div className='profile-segments' role='group' aria-label='分价统计'>
         {modes
-          .filter(view => hasSlots || view !== 'activity')
+          .filter(view => hasSlots || view === 'volume' || view === 'comparison')
           .map(view => (
             <button key={view} disabled={view === 'comparison' && !canCompare} aria-pressed={mode === view} onClick={() => change(view)}>
               {modeLabels[view]}
             </button>
           ))}
       </div>
+      {filter}
       <div className='profile-controls'>
-        <button aria-pressed={density} onClick={toggleDensity} title='成交密集区与稀疏区'>
+        <button type='button' aria-pressed={density} onClick={toggleDensity} title='成交密集区与稀疏区'>
           疏密区
         </button>
-        {traces.map(line => (
-          <button key={line} aria-pressed={trace === line} onClick={() => toggleTrace(trace === line ? undefined : line)}>
-            {traceLabels[line]}
-          </button>
-        ))}
+        <div className='profile-trace' role='group' aria-label={`${traceLabels.average}与${traceLabels.peak}`} data-trace={trace}>
+          {traces.map(line => (
+            <button
+              key={line}
+              type='button'
+              title={line === 'peak' ? '每天成交手数最多的原价' : '按成交量加权的每日均价'}
+              aria-pressed={trace === line}
+              onClick={() => setTrace(line)}
+            >
+              {traceLabels[line]}
+            </button>
+          ))}
+        </div>
       </div>
     </div>
   )
@@ -149,16 +158,17 @@ function ProfileStats({ row, bars, zone }: { row: PriceRow; bars: ProfileBars; z
 export function ProfileSummary({ bars, active, zone }: { bars: ProfileBars; active: Cell & { bar?: boolean }; zone?: Zone }) {
   const { history, step } = bars.bands
   const row = bars.bands.at(active.index)
+  const { metric } = history
   return (
     <div className='profile-line profile-summary'>
       <strong>{range(row.low, step)} 元</strong>
-      <span title={lots(row.total)}>
-        累计 <b>{compact(row.total)}</b>
+      <span title={displayValue(metric, row.total, true)}>
+        累计 <b>{displayValue(metric, row.total)}</b>
       </span>
       <ProfileStats row={row} bars={bars} zone={zone} />
       <span className='profile-day'>
-        {active.bar && '最多 '}
-        {date(history.days[active.day]!)}　<b>{dayVolume(history.days, row, active.day)}</b>
+        {active.bar && !!row.max && '最高 '}
+        {date(history.days[active.day]!)}　<b>{dayVolume(history.days, row, active.day, metric)}</b>
       </span>
     </div>
   )
@@ -204,21 +214,20 @@ export function ProfileLegend({
   notice?: ReactNode
 }) {
   const { history, step } = bars.bands
-  const { days, total, recent } = history
+  const { days, total, recent, metric } = history
   const split = days.length > recentDays
   return (
     <div className='profile-line profile-legend'>
       <span>{step === 1 ? '元' : '档底 / 元'}</span>
       {bars.mode !== 'comparison' && (
-        <span className='profile-total' title={lots(total)}>
-          {date(days[0]!)} – {date(days.at(-1)!)} · {compact(total)}
+        <span className='profile-total' title={displayValue(metric, total, true)}>
+          {date(days[0]!)} – {date(days.at(-1)!)} · {displayValue(metric, total)}
         </span>
       )}
       {zoneKey && <ZoneLegend {...zoneKey} />}
       {notice}
-      {bars.mode === 'comparison' ? (
-        <WindowButtons period={history} windows={bars.windows} {...controls} />
-      ) : (
+      {bars.mode === 'comparison' && <WindowButtons period={history} windows={bars.windows} {...controls} />}
+      {bars.mode !== 'comparison' && (
         <span className='profile-key'>
           {split && (
             <>
@@ -228,7 +237,7 @@ export function ProfileLegend({
           )}
           <i />
           {split ? recentLabel : '累计'}
-          {split && bars.mode === 'volume' && <span title={`全股${recentLabel}成交占比`}>{pct(recent, total)}</span>}
+          {split && bars.mode !== 'activity' && <span title={`全股${recentLabel}成交占比`}>{pct(recent, total)}</span>}
         </span>
       )}
     </div>

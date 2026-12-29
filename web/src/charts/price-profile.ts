@@ -3,6 +3,8 @@ import type { ProfileDay } from './profile-data'
 export const recentDays = 5
 const overviewRows = 40
 
+export type Metric = 'volume' | 'amount'
+
 function row(low: number, volumes: number[]) {
   let max = 0,
     best = 0,
@@ -10,12 +12,12 @@ function row(low: number, volumes: number[]) {
     recent = 0,
     active = 0
   for (let i = 0; i < volumes.length; i++) {
-    const lots = volumes[i]!
-    total += lots
-    if (i >= volumes.length - recentDays) recent += lots
-    if (lots) active++
-    if (lots >= max) {
-      max = lots
+    const value = volumes[i]!
+    total += value
+    if (i >= volumes.length - recentDays) recent += value
+    if (value) active++
+    if (value >= max) {
+      max = value
       best = i
     }
   }
@@ -29,7 +31,7 @@ export function peakRow(rows: PriceRow[]) {
 }
 
 // Use integer cents throughout. A suspended day still occupies one column.
-export function priceHistory(days: ProfileDay[]) {
+export function priceHistory(days: ProfileDay[], metric: Metric = 'volume') {
   const byPrice = new Map<number, number[]>()
   days.forEach((day, i) => {
     for (let j = 0; j < day.totals.length; j += 2) {
@@ -39,7 +41,8 @@ export function priceHistory(days: ProfileDay[]) {
         volumes = Array<number>(days.length).fill(0)
         byPrice.set(price, volumes)
       }
-      volumes[i] = day.totals[j + 1]!
+      const lots = day.totals[j + 1]!
+      volumes[i] = metric === 'amount' ? price * lots : lots
     }
   })
   if (!byPrice.size) return
@@ -58,8 +61,9 @@ export function priceHistory(days: ProfileDay[]) {
     closeDay,
     steps,
     peak: peakRow(rows),
-    total: days.reduce((sum, d) => sum + d.lots, 0),
-    recent: days.slice(-recentDays).reduce((sum, d) => sum + d.lots, 0),
+    metric,
+    total: rows.reduce((sum, row) => sum + row.total, 0),
+    recent: rows.reduce((sum, row) => sum + row.recent, 0),
   }
 }
 

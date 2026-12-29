@@ -17,7 +17,7 @@ import {
   zoomView,
 } from '../src/charts/profile-viewport.ts'
 import { profileHistory, snapshot } from '../src/analysis-demo/sample.ts'
-import { barTicks, dayVolume } from '../src/charts/profile-labels.ts'
+import { barTicks, dayVolume, displayValue } from '../src/charts/profile-labels.ts'
 import {
   profileBars,
   concentration,
@@ -27,7 +27,17 @@ import {
   volumeParts,
   volumeZones,
 } from '../src/charts/profile-analysis.ts'
-import { activeSlots, intraday, slotLabel } from '../src/charts/profile-intraday.ts'
+import {
+  activeSlots,
+  filterDay,
+  intraday,
+  largeFilterForIndex,
+  largeThresholds,
+  resetLargeFilter,
+  resolveLargeFilter,
+  slotLabel,
+  snapLargeIndex,
+} from '../src/charts/profile-intraday.ts'
 import { bandWidths, priceBands, priceHistory } from '../src/charts/price-profile.ts'
 
 function day(date, cells, state = 'ready') {
@@ -36,6 +46,129 @@ function day(date, cells, state = 'ready') {
   )
   return prepareDay({ date, cells: prints, state, close: null })
 }
+
+test('大额筛选先逐条比较再合档，成交量和成交额同步排除撮合，原始数据不变', () => {
+  const first = prepareDay({
+    date: '2026-12-24',
+    state: 'ready',
+    close: 5,
+    cells: { 500: { 0: [10000], 1: [1000, 1000, 2000] }, 501: { 1: [2000], 49: [5000] } },
+  })
+  const second = day('2026-12-25', { 501: { 2: 5000 } })
+  const days = [first, second].map(d => filterDay(d, 1000000))
+  const amount = priceHistory(days, 'amount')
+  const bands = priceBands(amount, 5)
+  assert.deepEqual(bands.peak.volumes, [2002000, 2505000])
+  assert.equal(intraday(days[0], 500, 5, 'amount')[1], 2002000)
+  assert.equal(intraday(days[0], 500, 5)[1], 4000)
+  assert.equal(visibleHistory(amount, { first: 1, last: 1 }).total, 2505000)
+  assert.deepEqual(profileBars(bands, 'amount').values(bands.peak), [0, 4507000])
+  assert.equal(priceHistory(days).total, 9000)
+  assert.equal(first.lots, 21000)
+  assert.equal(priceHistory([first], 'amount').total, 500 * 14000 + 501 * 7000)
+  const none = priceHistory([filterDay(first, 2000000)])
+  assert.equal(none.total, 0)
+  assert.equal(none.high, 501)
+  assert.equal(none.low, 500)
+  assert.equal(displayValue('amount', 100000000), '1.00亿元')
+})
+
+test('推荐门槛取标的连续交易金额第 95 百分位，忽略撮合与缺失，保留两位有效数字', () => {
+  const days = [day('2026-12-25', { 501: { 0: 1000000, 49: 1000000 } }), day('2026-12-26', {}, 'missing')]
+  assert.equal(largeThresholds(days), undefined)
+  const sample = price =>
+    prepareDay({
+      date: '2026-12-24',
+      state: 'ready',
+      close: null,
+      cells: { [price]: { 1: Array.from({ length: 20 }, (_, i) => (i + 1) * 100) } },
+    })
+  const { recommended, steps } = largeThresholds([...days, sample(501)])
+  assert.equal(recommended, 950000)
+  assert.ok(steps.includes(recommended))
+  assert.deepEqual(
+    steps,
+    [...new Set(steps)].sort((a, b) => a - b),
+  )
+  assert.equal(largeThresholds([sample(1002)]).recommended, 1900000)
+})
+
+test('大额筛选滑块左端默认关闭，推荐点可吸附且不吞掉邻近档位和键盘微调，切换周期保留开关状态', () => {
+  const sample = price =>
+    prepareDay({
+      date: '2026-12-24',
+      state: 'ready',
+      close: null,
+      cells: { [price]: { 1: Array.from({ length: 20 }, (_, i) => (i + 1) * 100) } },
+    })
+  const first = largeThresholds([sample(501)])
+  const second = largeThresholds([sample(1002)])
+  assert.deepEqual(resolveLargeFilter({ kind: 'off' }, undefined), {
+    max: 1,
+    index: 0,
+    recommendedIndex: undefined,
+    minimum: undefined,
+    isRecommended: false,
+  })
+  const initial = resolveLargeFilter({ kind: 'off' }, first)
+  assert.equal(initial.index, 0)
+  assert.equal(initial.minimum, undefined)
+  assert.equal(initial.isRecommended, false)
+  assert.equal(initial.max, first.steps.length)
+  assert.equal(first.steps[initial.recommendedIndex - 1], first.recommended)
+
+  const rec = largeFilterForIndex(initial.recommendedIndex, first)
+  assert.deepEqual(rec, { kind: 'recommended' })
+  assert.equal(resolveLargeFilter(rec, first).isRecommended, true)
+  assert.equal(resolveLargeFilter(rec, second).minimum, second.recommended)
+
+  const manualIndex = initial.recommendedIndex - 1
+  const manual = largeFilterForIndex(manualIndex, first)
+  assert.deepEqual(manual, { kind: 'manual', minimum: first.steps[manualIndex - 1] })
+  assert.equal(resolveLargeFilter(manual, first).isRecommended, false)
+  assert.equal(resolveLargeFilter(manual, first).index, manualIndex)
+  assert.deepEqual(largeFilterForIndex(0, first), { kind: 'off' })
+  assert.deepEqual(resetLargeFilter({ kind: 'off' }), { kind: 'off' })
+  assert.deepEqual(resetLargeFilter(manual), { kind: 'recommended' })
+  assert.deepEqual(resetLargeFilter(rec), { kind: 'recommended' })
+
+  const thumbSize = 14
+  const trackWidth = 214
+  const travel = trackWidth - thumbSize
+  const stepWidth = travel / initial.max
+  const recX = thumbSize / 2 + initial.recommendedIndex * stepWidth
+  // Pointer within capture radius snaps to recommended even when browser rounds to adjacent step.
+  assert.equal(
+    snapLargeIndex(manualIndex, recX - stepWidth * 0.7, trackWidth, thumbSize, initial.max, initial.recommendedIndex),
+    initial.recommendedIndex,
+  )
+  assert.equal(
+    snapLargeIndex(initial.recommendedIndex + 1, recX + stepWidth * 0.7, trackWidth, thumbSize, initial.max, initial.recommendedIndex),
+    initial.recommendedIndex,
+  )
+  // Exact adjacent steps and the 0 (off) endpoint remain reachable.
+  assert.equal(snapLargeIndex(manualIndex, recX - stepWidth, trackWidth, thumbSize, initial.max, initial.recommendedIndex), manualIndex)
+  assert.equal(
+    snapLargeIndex(initial.recommendedIndex + 1, recX + stepWidth, trackWidth, thumbSize, initial.max, initial.recommendedIndex),
+    initial.recommendedIndex + 1,
+  )
+  assert.equal(snapLargeIndex(0, thumbSize / 2, trackWidth, thumbSize, 10, 1), 0)
+
+  // Recommended equals largest (right endpoint): both multi-step and single-step cases keep 0 as off and max as recommended.
+  const uniform = largeThresholds([day('2026-12-24', { 500: { 1: 200 } })])
+  const rightEnd = resolveLargeFilter({ kind: 'recommended' }, uniform)
+  assert.equal(rightEnd.recommendedIndex, rightEnd.max)
+  assert.equal(rightEnd.index, rightEnd.max)
+  assert.equal(rightEnd.isRecommended, true)
+  const minimal = largeThresholds([day('2026-12-24', { 1: { 1: 1 } })])
+  const only = resolveLargeFilter({ kind: 'recommended' }, minimal)
+  assert.equal(only.max, 1)
+  assert.equal(only.recommendedIndex, 1)
+  assert.equal(only.index, 1)
+  assert.equal(only.isRecommended, true)
+  assert.equal(snapLargeIndex(0, thumbSize / 2, trackWidth, thumbSize, only.max, only.recommendedIndex), 0)
+  assert.equal(snapLargeIndex(0, trackWidth - thumbSize / 2 - 4, trackWidth, thumbSize, only.max, only.recommendedIndex), 1)
+})
 
 test('分价成交按市场日保留缺列，近五日不向前补，最大日并列取最近一天', () => {
   const history = priceHistory([
@@ -370,6 +503,7 @@ test('标注定位合档中的峰值，方向键可进空档和缺失日，回�
 test('横条刻度随统计方式换算，空档不伪造非零刻度', () => {
   assert.deepEqual(barTicks({ mode: 'volume', max: 9999 }), { middle: 5000, end: '9999 手' })
   assert.deepEqual(barTicks({ mode: 'volume', max: 25300 }), { middle: 1.3, end: '2.5 万手' })
+  assert.deepEqual(barTicks({ mode: 'amount', max: 250000000 }), { middle: 1.25, end: '2.5 亿元' })
   assert.deepEqual(barTicks({ mode: 'comparison', max: 0.25167 }), { middle: 12.58, end: '25.17 %' })
   assert.deepEqual(barTicks({ mode: 'activity', max: 4 }), { middle: 2, end: '4 段' })
   assert.deepEqual(barTicks({ mode: 'activity', max: 0 }), { middle: undefined, end: '—' })

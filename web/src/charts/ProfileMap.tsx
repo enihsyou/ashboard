@@ -10,7 +10,7 @@ import type { Annotation } from './ProfilePlot'
 
 type Layers = {
   bars: ProfileBars
-  line?: (number | undefined)[]
+  line: (number | undefined)[]
   levels?: Annotation[]
   focus?: Annotation
 }
@@ -174,25 +174,23 @@ const Grid = memo(function Grid({ bars, levels, focus, grid, line }: GridProps) 
       {closeY !== undefined && closeY >= 0 && closeY <= height && (
         <path d={`M${left} ${closeY}H${end}`} stroke='var(--ink)' strokeOpacity='.65' strokeDasharray='4 3' />
       )}
-      {line && (
-        <svg width={end} height={height} overflow='hidden'>
-          {line.map((value, i) => {
-            if (value === undefined) return null
-            const prev = line[i - 1]
-            const cx = x(i) + column / 2
-            const cy = boundary(value + 0.5)
-            return (
-              <g key={i} stroke='var(--surface)'>
-                {prev !== undefined && (
-                  <path d={`M${cx - column} ${boundary(prev + 0.5)}L${cx} ${cy}`} stroke='var(--ink)' strokeWidth={1.5} />
-                )}
-                <circle cx={cx} cy={cy} r={2.8} fill='var(--ink)' />
-              </g>
-            )
-          })}
-        </svg>
-      )}
-      <path d={`M${start - 5} ${peakY - 4}l4 4-4 4-4-4z`} fill='var(--ink)' />
+      <svg width={end} height={height} overflow='hidden'>
+        {line.map((value, i) => {
+          if (value === undefined) return null
+          const prev = line[i - 1]
+          const cx = x(i) + column / 2
+          const cy = boundary(value + 0.5)
+          return (
+            <g key={i} stroke='var(--surface)'>
+              {prev !== undefined && (
+                <path d={`M${cx - column} ${boundary(prev + 0.5)}L${cx} ${cy}`} stroke='var(--ink)' strokeWidth={1.5} />
+              )}
+              <circle cx={cx} cy={cy} r={2.8} fill='var(--ink)' />
+            </g>
+          )
+        })}
+      </svg>
+      {peak.total > 0 && <path d={`M${start - 5} ${peakY - 4}l4 4-4 4-4-4z`} fill='var(--ink)' />}
     </>
   )
 })
@@ -332,6 +330,11 @@ export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navig
         >
           <Background grid={grid} bands={bands} {...zones} />
           <Grid grid={grid} {...layers} />
+          {!bands.peak.total && (
+            <text x={(left + right) / 2} y={grid.height / 2} className='middle'>
+              当前范围无大额成交
+            </text>
+          )}
           <rect x={left} width={grid.end - left} y={y(active.index)} height={strokeHeight} fill='var(--ink)' opacity='.09' />
           <rect x={x(active.day)} width={column} height={grid.height} fill='var(--ink)' opacity='.08' />
           {[selected, active].map((cell, i) => (

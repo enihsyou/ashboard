@@ -1,18 +1,25 @@
-import { recentDays, type PriceBands, type PriceHistory, type PriceRow } from './price-profile.ts'
+import { recentDays, type Metric, type PriceBands, type PriceHistory, type PriceRow } from './price-profile.ts'
 import { activeSlots } from './profile-intraday.ts'
 
 export type Zone = { low: number; high: number; kind: 'dense' | 'sparse' }
 export type DayRange = { first: number; last: number }
 export const windowKeys = ['a', 'b'] as const
 export type Windows = Record<(typeof windowKeys)[number], DayRange>
-export type Mode = 'volume' | 'comparison' | 'activity'
+export type Mode = Metric | 'comparison' | 'activity'
 export type Trace = 'average' | 'peak'
+
+export function heatMetric(mode: Mode): Metric {
+  return mode === 'comparison' || mode === 'activity' ? 'volume' : mode
+}
 
 // Normalize to the cells actually drawn, including when several bands share a pixel.
 export function heatScale(rows: readonly PriceRow[]) {
   const max = Math.max(1, ...rows.map(row => row.max))
   const minOpacity = 0.14
-  return (lots: number) => (lots ? minOpacity + (1 - minOpacity) * Math.sqrt(lots / max) : 0)
+  return (value: number) => {
+    if (!value) return 0
+    return minOpacity + (1 - minOpacity) * Math.sqrt(value / max)
+  }
 }
 
 export function volumeParts(row: PriceRow) {
@@ -127,7 +134,7 @@ export function profileBars(bands: PriceBands, mode: Mode, windows?: Windows) {
     return compareWindows(bands, windows ?? defaultWindows(days))
   }
   return {
-    mode: 'volume' as const,
+    mode: bands.history.metric,
     bands,
     max: bands.peak.total,
     values: volumeParts,

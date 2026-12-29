@@ -27,8 +27,7 @@ export function zoomView(view: ProfileView, history: PriceHistory, target: Profi
 
   // Empty selections have no peak and cannot be inspected.
   const traded = history.rows.some(
-    row =>
-      row.low >= next.low && row.low <= next.high && row.volumes.some((volume, day) => volume && day >= next.first && day <= next.last),
+    row => row.low >= next.low && row.low <= next.high && row.volumes.some((value, day) => value && day >= next.first && day <= next.last),
   )
   if (!traded) return view
   return { area: next, windows, previous: view }
@@ -36,7 +35,7 @@ export function zoomView(view: ProfileView, history: PriceHistory, target: Profi
 
 export function visibleHistory(history: PriceHistory, area?: ProfileArea) {
   if (!area || (area.first === 0 && area.last === history.days.length - 1)) return history
-  return priceHistory(history.days.slice(area.first, area.last + 1))!
+  return priceHistory(history.days.slice(area.first, area.last + 1), history.metric)!
 }
 
 export function automaticStep(period: PriceHistory, area?: ProfileView['area']) {

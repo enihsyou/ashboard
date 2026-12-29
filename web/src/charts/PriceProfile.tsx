@@ -8,12 +8,15 @@ import { profileLoader } from './profile-loader'
 import { useResource } from '../use-json'
 import { inspectionIndex } from '../keyboard-nav'
 import { priceHistory } from './price-profile'
-import { intraday, slotLabel } from './profile-intraday'
-import { date, dayNotice, lots, pct } from './profile-labels'
+import type { ProfileDay } from './profile-data'
+import { heatMetric, type Mode } from './profile-analysis'
+import { intraday, slotLabel, largeThresholds, filterDay, resetLargeFilter, resolveLargeFilter, type LargeFilter } from './profile-intraday'
+import { date, dayNotice, displayValue, pct } from './profile-labels'
 import { ProfileStep } from './ProfileStep'
 import { useProfileViews } from './useProfileViews'
 import { ProfileViews } from './ProfileMetrics'
 import { ProfilePlot, type ProfileDetailProps } from './ProfilePlot'
+import { ProfileFilter } from './ProfileFilter'
 
 export default function PriceProfile({ symbol }: { symbol: string }) {
   const store = useMemo(
@@ -39,10 +42,13 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   const load = useMemo(() => profileLoader(symbol), [symbol])
   const { data, retry } = useResource(String(requested), load)
   const days = useMemo(() => data?.slice(-period) ?? [], [data, period])
-  const history = useMemo(() => priceHistory(days), [days])
+  const metric = heatMetric(views.mode)
+  const { filtered, filter, resetMinimum } = useLargeFilter(days, views.mode)
+  const history = useMemo(() => priceHistory(filtered, metric), [filtered, metric])
   const gaps = days.filter(day => day.state !== 'ready')
   function choosePeriod(days: number) {
     setPeriod(days)
+    if (days !== period) resetMinimum()
     if (days <= requested && data) return
     if (history) setPendingSteps(history.steps)
     request(days)
@@ -84,6 +90,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
         <ProfilePlot
           key={period}
           history={history}
+          filter={filter}
           periods={periods}
           notice={notice}
           views={views}
@@ -96,7 +103,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
       <ProfilePlaceholder
         periods={periods}
         steps={<ProfileStep steps={pendingSteps} {...stepChoice} />}
-        views={<ProfileViews {...views} hasSlots canCompare />}
+        views={<ProfileViews {...views} filter={filter} hasSlots canCompare />}
       >
         {loading ? undefined : (
           <>
@@ -114,12 +121,25 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   )
 }
 
-function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
+function useLargeFilter(days: ProfileDay[], mode: Mode) {
+  const [state, setState] = useState<LargeFilter>({ kind: 'off' })
+  const thresholds = useMemo(() => largeThresholds(days), [days])
+  const supported = mode === 'volume' || mode === 'amount'
+  const { minimum } = resolveLargeFilter(state, thresholds)
+  const cutoff = supported ? minimum : undefined
+  const filtered = useMemo(() => (cutoff ? days.map(day => filterDay(day, cutoff)) : days), [days, cutoff])
+  const filter = <ProfileFilter filter={state} thresholds={thresholds} supported={supported} onChange={setState} />
+  return { filtered, filter, resetMinimum: () => setState(resetLargeFilter) }
+}
+
+function Intraday({ day, row, step, metric, volume, navigation }: ProfileDetailProps) {
   const [selected, select] = useState<number>()
   const [hover, preview] = useState<number>()
-  const slots = useMemo(() => intraday(day, row.low, step), [day, row.low, step])
+  const slots = useMemo(() => intraday(day, row.low, step, metric), [day, row.low, step, metric])
   const max = Math.max(...slots)
-  const active = hover ?? selected ?? slots.indexOf(max)
+  const available = volume > 0
+  const active = hover ?? selected ?? Math.max(0, slots.indexOf(max))
+  const value = slots[active]
   const { ref: timelineRef, style: timeStyle, slotAt: slotAtTrack } = useSlotColumns(slots.length)
   function slotAt(event: MouseEvent) {
     const box = event.currentTarget.getBoundingClientRect()
@@ -139,9 +159,10 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
       <div className='profile-line'>
         {navigation}
         <span className='profile-readout' aria-live='polite'>
-          {volume ? (
+          {available ? (
             <>
-              {slotLabel(active)} · <b>{lots(slots[active]!)}</b> ({pct(slots[active]!, volume)})
+              {slotLabel(active)} · <b>{value === undefined ? '—' : displayValue(metric, value, metric === 'volume')}</b>
+              {value !== undefined && ` (${pct(value, volume)})`}
             </>
           ) : (
             (dayNotice(day) ?? '当日该档无成交')
@@ -152,7 +173,7 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
         ref={timelineRef}
         className='profile-time'
         style={timeStyle}
-        tabIndex={volume ? 0 : -1}
+        tabIndex={available ? 0 : -1}
         role='group'
         aria-label='分时成交，左右键查看各时段'
         onPointerMove={event => preview(slotAt(event))}
@@ -162,8 +183,8 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
         onKeyDown={navigateSlots}
       >
         {slots.map((v, i) => (
-          <div key={i} className={i === active && volume ? 'active' : ''}>
-            <i style={{ height: max ? (v / max) * 100 + '%' : 0 }} />
+          <div key={i} className={i === active && available ? 'active' : ''}>
+            <i style={{ height: max && v ? (v / max) * 100 + '%' : 0 }} />
           </div>
         ))}
       </div>
