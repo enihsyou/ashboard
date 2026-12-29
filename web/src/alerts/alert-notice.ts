@@ -2,6 +2,7 @@ import type { Anomaly, Direction, LimitWave, SecurityRef } from '../contract'
 import type { QuietReason } from './announcement-policy'
 import type { ruleSpecs, Rule } from './alert-book.ts'
 import type { Tick } from './alert-engine'
+import { hasThresholdEvent, ruleEvents } from './rule-events.ts'
 import { breakoutMovement, flipLabel, targetBreakoutLabel, type Period } from './breakout.ts'
 import { formatNoticeAmount } from '../market/amount.ts'
 import { speechLimit } from './alert-constants.ts'
@@ -67,8 +68,8 @@ export function thresholdNotice(rule: Rule, spec: Spec, value: number, direction
   if (spec.editor === 'flow') {
     return { priority, name, security, direction, event, speech: direction === 'up' ? '主力资金快速流入！' : '主力资金快速流出！' }
   }
-  if (!('speech' in spec)) throw new Error('非阈值规则')
-  const speech = shortSpeech(name, rule.target.symbol, (security ? '，' : '') + spec.speech)
+  if (!hasThresholdEvent(rule.kind)) throw new Error('非阈值规则')
+  const speech = shortSpeech(name, rule.target.symbol, (security ? '，' : '') + ruleEvents[rule.kind].label)
   return { priority, name, security, direction, event, speech }
 }
 
@@ -99,7 +100,7 @@ function breakoutValue(kind: Rule['target']['kind'], current: number, peak?: num
 export function breakoutNotice(rule: Rule, { name, security, current }: Tick, period: Period,
   deferred?: { base: number; value: number }, quiet?: QuietReason) {
   const retraced = deferred ? (deferred.value - current) / (deferred.value - deferred.base) : 0
-  const { label, direction, reversed } = breakoutMovement(period, rule.kind === 'newHigh', retraced)
+  const { eventKey, label, direction, reversed } = breakoutMovement(period, rule.kind === 'newHigh', retraced)
   const { kind, symbol } = rule.target
   const breadth = kind === 'breadth'
   const value = breakoutValue(kind, current, deferred?.value)
@@ -109,22 +110,22 @@ export function breakoutNotice(rule: Rule, { name, security, current }: Tick, pe
     speech: shortSpeech(breadth ? '上涨家数' : name, symbol, '，' + label),
     ...(quiet && { quiet }),
   }
-  return { label, notice, reversed }
+  return { eventKey, label, notice, reversed }
 }
 
-export function flipNotice({ target }: Rule, { name, security, current, breadth }: Tick, direction: 'up' | 'down') {
+export function flipNotice({ target }: Rule, { name, security, current, breadth }: Tick, direction: 'up' | 'down'): Notice {
   const label = flipLabel(target.symbol, direction)
   const common = { priority: 0, name, direction } as const
   if (target.kind === 'funding') {
     const event = `${label}，${formatNoticeAmount(current)}`
-    return { label, notice: { ...common, event, speech: `${name}${label}！` } }
+    return { ...common, event, speech: `${name}${label}！` }
   }
   if (breadth) {
     const event = `${label}，涨 ${breadth.up} 跌 ${breadth.down}`
-    return { label, notice: { ...common, event, speech: `${label}！` } }
+    return { ...common, event, speech: `${label}！` }
   }
   const speech = shortSpeech(name, target.symbol, '，' + label)
-  return { label, notice: { ...common, security, event: `${label}，${current}`, speech } }
+  return { ...common, security, event: `${label}，${current}`, speech }
 }
 
 const waves = {

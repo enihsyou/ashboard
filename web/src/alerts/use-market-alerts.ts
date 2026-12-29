@@ -3,7 +3,7 @@ import { AlertEngine } from './alert-engine'
 import { AlertSources } from './alert-sources'
 import type { AnnouncementScheduler } from './announcement-scheduler'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
-import type { Anomaly } from '../contract'
+import type { StockAnomaly } from './rule-events'
 import { compactIntradayAnomalies, recordIntradayAnomalies } from '../market/intraday-history'
 import type { MarketAlert } from '../market/market-stream'
 import type { MarketView } from '../market/market-sync'
@@ -25,7 +25,7 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     const notices = session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow())
     scheduler.publish(notices, marketAnomalies.etfVoice ? undefined : { audible: false })
   })
-  const [intraday, setIntraday] = useState<{ date: string; items: Anomaly[] }>()
+  const [intraday, setIntraday] = useState<{ date: string; items: StockAnomaly[] }>()
   const evaluate = useEffectEvent((alerts?: MarketAlert) => {
     if (!session.current || !snapshot) return
     const { engine, sources } = session.current

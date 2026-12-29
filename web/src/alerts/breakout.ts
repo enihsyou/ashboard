@@ -1,3 +1,4 @@
+import { flipEvent, ruleEvents } from './rule-events.ts'
 import { linearScale } from '../charts/kernel.ts'
 import { epsilon, minimumStep, retracement } from './alert-constants.ts'
 import type { Target } from './target-catalog'
@@ -25,10 +26,9 @@ const flipLabels: Record<string, Record<FlipSide, string>> = {
   funding: { up: '转正', down: '转负' },
   breadth: { up: '上涨家数反超', down: '下跌家数反超' },
 }
-const defaultFlipLabels: Record<FlipSide, string> = { up: '由跌转涨', down: '由涨转跌' }
 
 export function flipLabel(symbol: string, side: FlipSide) {
-  return (flipLabels[symbol] ?? defaultFlipLabels)[side]
+  return flipLabels[symbol]?.[side] ?? ruleEvents[flipEvent(side)].label
 }
 
 export function flipPreview(symbol: string, current: number, preview: number, level: number) {
@@ -50,22 +50,25 @@ export function targetBreakoutLabel(target: Target, label: string) {
   return target.kind === 'breadth' ? '上涨' + label : label
 }
 
+function breakoutKey(period: Period, high: boolean) {
+  return `${high ? 'newHigh' : 'newLow'}${period}` as const
+}
+
 export function breakoutLabel(period: Period, high: boolean) {
-  return periodLabel(period) + (high ? '新高' : '新低')
+  return ruleEvents[breakoutKey(period, high)].label
 }
 
 const reversals = [
-  { ratio: retracement.reversed, high: '触顶反转', low: '触底反弹' },
-  { ratio: retracement.returned, high: '冲高回落', low: '探低回升' },
-  { ratio: retracement.unstable, high: '日内高点', low: '日内低点' },
-]
+  { ratio: retracement.reversed, high: 'topReversal', low: 'bottomReversal' },
+  { ratio: retracement.returned, high: 'pullback', low: 'rebound' },
+  { ratio: retracement.unstable, high: 'highPoint', low: 'lowPoint' },
+] as const
 
 export function breakoutMovement(period: Period, high: boolean, retraced: number) {
   const reversal = reversals.find(step => reached(retraced, step.ratio))
-  const label = reversal?.[high ? 'high' : 'low'] ?? breakoutLabel(period, high)
-  const rising = reversal ? !high : high
-  const direction: FlipSide = rising ? 'up' : 'down'
-  return { label, direction, reversed: !!reversal }
+  const eventKey = reversal?.[high ? 'high' : 'low'] ?? breakoutKey(period, high)
+  const { label, direction } = ruleEvents[eventKey]
+  return { eventKey, label, direction, reversed: !!reversal }
 }
 
 // Today contributes the live record. Only completed sessions go into the fixed part.

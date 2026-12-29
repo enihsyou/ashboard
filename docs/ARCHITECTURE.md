@@ -65,7 +65,7 @@
 - 全部可导入导出的用户配置（主题、布局、自选关注、异动类型、全市场异动（含宽基 ETF 放量、炸板潮和翘板潮播报）、报警规则、自选模板、语音播报、个股指标）合并保存在单一版本键 `ashboard:config:v5` 中，内容与导入导出 JSON 完全一致，读取或导入 `v5` 时会自动忽略已移除的旧 ETF 逐只放量规则，保留 ETF 自选关注及其他报警；版本升级时，首次读取自动将最新旧键（如 `ashboard:config:v4`）中仍通过当前模块校验的模块移入新版，旧键原封不动留存至用户在「配置管理 → 旧版」手动清除，并支持查看原文或一键复制附带当前源码链接的转换提示交给 AI 处理；
 - 运行统计（`ashboard:diagnostics:v2`）、画中画设置、大屏接收与配对凭据等设备私有状态各自使用独立的 `createStore<T>`（键名带 `:v<N>`）；
 - 行情快照与上日成交额各保留最近 1 个有效交易日（8 天内有效），快照每 15 秒及离开页面时写入，重新打开时先显示未过期缓存，再接收服务端快照与补丁；
-- 报警历史（按北京时间日期）和个股日内新高新低记录（按交易日）使用 `DatedLog<T>`，各自保留最近 50 个有记录的日期，不限单日条数。实时列表只显示当前交易日，复盘时可查看本浏览器保留的所选日期条目。
+- 报警历史（按北京时间日期）和个股日内新高新低记录（按交易日）使用 `DatedLog<T>`，各自保留最近 50 个有记录的日期，不限单日条数。实时列表只显示当前交易日，复盘时可查看本浏览器保留的所选日期条目。旧版个股记录只存名称，读取时将旧称归到事件键。新记录直接保存事件键，改名不影响冷却。播报结果在内存里用状态键，[读写历史](../web/src/alerts/alert-history.ts)时与原有存储值互转。
 
 在时钟设置中展开「开发模式」，点击「清理并刷新」会清除本地快照、上日成交额、报警历史和新高新低记录，并随页面刷新释放内存中的证券名录与语音缓存；自选关注、报警规则、偏好设置、运行统计和服务端缓存均保留。
 
@@ -145,7 +145,7 @@
 - [breakout-view.ts](../web/src/alerts/breakout-view.ts) 为报警预览准备分时、日 K 和参考线。[breakout-monitor.ts](../web/src/alerts/breakout-monitor.ts) 跟踪实时极值和待播提醒。两者共用 [breakout.ts](../web/src/alerts/breakout.ts) 的周期与突破判定，预览不改动实时状态。
 - [subscription-plan.ts](../web/src/market/subscription-plan.ts) 汇总 `AlertBook` 与排行榜、异动、自选和画中画的可见需求，输出统一的报价、分时和日 K 订阅清单；
 - 规则在 `ruleSpecs`、异动在 [anomaly-types.ts](../web/src/alerts/anomaly-types.ts) 声明 `silence`。默认 `none`，`atOpen` 表示开盘静默，`atOpenExceptMultiDay` 只对实际命中的日内周期生效。[announcement-policy.ts](../web/src/alerts/announcement-policy.ts) 按事件发生时的交易时间判断静默。延后结算的极值保留突破时间。静默提醒更新行情状态、弹窗和历史，跳过全市场播报冷却和语音排队。
-- [alert-engine.ts](../web/src/alerts/alert-engine.ts) 检测报警并应用静默策略，[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts) 按优先级调度和合并播报，[audio-player.ts](../web/src/alerts/audio-player.ts) 负责流式合成与播放。合并语音使用独立去重键 `merged:${label}:${batchAt}`，不会被已排队的领衔股语音吞掉。[use-market-alerts.ts](../web/src/alerts/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/alerts/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
+- [alert-engine.ts](../web/src/alerts/alert-engine.ts) 检测报警并应用静默策略，[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts) 按优先级调度和合并播报，[audio-player.ts](../web/src/alerts/audio-player.ts) 负责流式合成与播放。本地规则按 [rule-events.ts](../web/src/alerts/rule-events.ts) 的事件键合并，行情源异动按接口中的 `label` 合并。两类汇总语音分别带 `merged` 和 `merged-anomaly` 前缀，避免和已排队的领衔股去重。[use-market-alerts.ts](../web/src/alerts/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/alerts/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
 
 新增报警时先看数据需求。已有报价和分时能直接计算的规则留在浏览器。只缺少历史数据时，优先扩展通用行情接口。需要多步查询、跨标的统计或维护公共基准的事件由后端按需统一检测。各设备独立保存个人阈值，决定如何展示、合并与播报。接入时同步当前状态，不补播过期事件。
 
@@ -285,7 +285,7 @@ Instrument（行情标的）
 - **`float` + `price_decimals(kind)` 取代 `Decimal`**：行情显示与涨跌幅计算在 2–3 位小数精度下用 IEEE 754 `float` 配合 `round(..., decimals)` 足够准确，且避免 Pydantic 序列化为字符串导致前端二次解析。
 - **标量补丁（Scheme β）+ 独立 `alerts` 事件**：`MarketState` 只保存标量快照和 `charts[key].rev`，单个指数跳价补丁只传变化标的（约 268 字节）；前端合并函数 `applyMarketPatch` 保持极简，点列统一走 `/api/series` 游标增量拉取。
 - **无状态 BLAKE2s 游标**：服务端用进程随机密钥对曲线前缀摘要签名，重发末尾形成中的一分钟，既支持前段修正回退全量，又无需为每个浏览器维护历史版本内存。
-- **`SecurityRef` 与 `TargetCatalog` 统一身份**：配置导入导出直接携带完整标的与规则对象，消除异步查表和移除自选时丢失规则标的的问题。
+- **`SecurityRef` 与 `TargetCatalog` 统一身份**：配置导入导出直接携带完整标的与规则对象，消除异步查表和移除自选时丢失规则标的的问题。读取配置时，大盘指标和指数按 `kind`、`symbol` 匹配当前目录并更新名称。股票和 ETF 保留配置中的名称。
 - **可插拔 `DaySeriesLog` 取代数据库**：延续单实例无数据库定位，按日追加的 JSONL 与原子替换的 `state-{day}.json` 职责清晰、易于排查和容器卷挂载。
 - **轻量节流统计取代逐帧采样**：热路径只记内存计数并按 2000 毫秒合并落盘，只在展开面板时渲染，保持诊断模块极简且不干扰主线程。
 

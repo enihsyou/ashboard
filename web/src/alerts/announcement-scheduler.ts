@@ -1,4 +1,5 @@
 import { recordAlertCount } from '../telemetry.ts'
+import { ruleEvents } from './rule-events.ts'
 import { AudioPlayer } from './audio-player.ts'
 import { intradayMergeThreshold } from './alert-constants.ts'
 import { fallbackAnomalyPriority, type AlertPriority } from './anomaly-types.ts'
@@ -25,12 +26,18 @@ function noticePriority(notice: Notice, record: boolean): AlertPriority {
 
 type Candidate = MarketAnomalyNotice | IntradayCandidate
 
+// 行情源以接口 label 标识异动，本地规则有独立的事件键。
+function groupKey(item: Candidate) {
+  return 'eventKey' in item ? item.eventKey : item.label
+}
+
 function mergeableGroups<T extends Candidate>(items: T[]) {
   const groups = new Map<string, T[]>()
   for (const item of items) {
-    const group = groups.get(item.label)
+    const key = groupKey(item)
+    const group = groups.get(key)
     if (group) group.push(item)
-    else groups.set(item.label, [item])
+    else groups.set(key, [item])
   }
   return [...groups.values()].filter(group => group.length >= intradayMergeThreshold)
 }
@@ -55,14 +62,15 @@ function intradayBatch(items: IntradayCandidate[]) {
 }
 
 function batchNotices(batch: Candidate[], prefix: 'merged' | 'merged-anomaly'): Notice[] {
-  const [lead, ...others] = batch
-  const { label, notice } = lead!
-  if (!others.length) return [notice]
+  const lead = batch[0]!
+  const { notice } = lead
+  if (batch.length === 1) return [notice]
+  const label = 'eventKey' in lead ? ruleEvents[lead.eventKey].label : lead.label
   const speech = mergedSpeech(notice.name, batch.length, label)
   const batchAt = Math.max(...batch.map(item => item.at))
   return [
-    ...others.map(item => ({ ...item.notice, quiet: 'merged' as const })),
-    { ...notice, speech, speechKey: `${prefix}:${label}:${batchAt}` },
+    ...batch.slice(1).map(item => ({ ...item.notice, quiet: 'merged' as const })),
+    { ...notice, speech, speechKey: `${prefix}:${groupKey(lead)}:${batchAt}` },
   ]
 }
 

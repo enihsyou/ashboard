@@ -38,7 +38,6 @@ type RuleKindSpec = {
   supports: (target: Target) => boolean
   validate: (value: Params, target: Target) => boolean
   limits?: typeof up[]
-  speech?: string
 }
 
 // A lower price is still positive. Only losses and outflows invert the axis.
@@ -64,12 +63,12 @@ const extreme = {
 } as const
 
 export const ruleSpecs = {
-  above: { ...threshold, editor: 'price', label: '上穿', limits: [up], speech: '突破目标位' },
-  below: { ...threshold, editor: 'price', label: '下穿', limits: [{ ...down, sign: 1 }], speech: '跌破目标位' },
-  gain: { ...threshold, editor: 'daily', label: '日涨幅', limits: [up], speech: '涨幅达标' },
-  loss: { ...threshold, editor: 'daily', label: '日跌幅', limits: [down], speech: '跌幅达标' },
-  rise: { ...threshold, editor: 'speed', history: true, label: '涨幅', limits: [up], speech: '快速拉升' },
-  fall: { ...threshold, editor: 'speed', history: true, label: '跌幅', limits: [down], speech: '快速下跌' },
+  above: { ...threshold, editor: 'price', label: '上穿', limits: [up] },
+  below: { ...threshold, editor: 'price', label: '下穿', limits: [{ ...down, sign: 1 }] },
+  gain: { ...threshold, editor: 'daily', label: '日涨幅', limits: [up] },
+  loss: { ...threshold, editor: 'daily', label: '日跌幅', limits: [down] },
+  rise: { ...threshold, editor: 'speed', history: true, label: '涨幅', limits: [up] },
+  fall: { ...threshold, editor: 'speed', history: true, label: '跌幅', limits: [down] },
   flow: { ...threshold, silence: 'atOpen', editor: 'flow', history: true, label: '净流速', limits: [up, down],
     supports: target => target.kind === 'funding' },
   newHigh: { ...extreme, label: '新高' },

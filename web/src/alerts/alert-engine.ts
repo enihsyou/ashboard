@@ -1,4 +1,5 @@
 import { minAlertStep, reached, type DailyRanges } from './breakout.ts'
+import { flipEvent, hasThresholdEvent, ruleEvents, type StockAnomaly, type RuleEventKey } from './rule-events.ts'
 import { BreakoutMonitor } from './breakout-monitor.ts'
 import { anomalySpec, availableTypes, followsAnomaly, intradayAnomalyPrefix, type AlertPriority } from './anomaly-types.ts'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
@@ -34,7 +35,7 @@ export type MarketAnomalyNotice = TimedNotice & {
   priority: AlertPriority
 }
 export type IntradayCandidate = TimedNotice & {
-  label: string
+  eventKey: RuleEventKey
   dueAt: number
   ratio: number
   settle: () => void
@@ -44,7 +45,7 @@ export type Detection = {
   immediate: TimedNotice[]
   marketAnomalies: MarketAnomalyNotice[]
   candidates: IntradayCandidate[]
-  anomalies: Anomaly[]
+  anomalies: StockAnomaly[]
 }
 
 type Inputs = {
@@ -68,13 +69,14 @@ type State = {
   last: Partial<Record<Direction, number>>
 }
 
-function pushStockAnomaly(anomalies: Anomaly[], { name, security, direction }: Notice, at: number,
-  key: string, label: string, value: number) {
+function pushStockAnomaly(anomalies: StockAnomaly[], { name, security }: Notice, at: number,
+  eventKey: RuleEventKey, value: number, key: string = eventKey) {
   if (security?.kind !== 'stock') return
   const time = formatMarketTime(new Date(at).toISOString())
+  const { label, direction } = ruleEvents[eventKey]
   anomalies.push({
     id: `${intradayAnomalyPrefix}${security.symbol}-${key}-${time}-${value}`,
-    symbol: security.symbol, name, time, kind: 'stock', value: String(value), direction, label,
+    symbol: security.symbol, name, time, kind: 'stock', value: String(value), eventKey, label, direction,
   })
 }
 
@@ -231,14 +233,14 @@ function breadthObservation(breadth: MarketView['breadth']): Observation | undef
 
 export type Tick = Omit<Observation, 'feed'> & { at: number; elapsed: number }
 
-function evaluateBreakout(rule: Rule, state: State, tick: Tick, anomalies: Anomaly[]) {
+function evaluateBreakout(rule: Rule, state: State, tick: Tick, anomalies: StockAnomaly[]) {
   if (!state.breakout && !tick.points.length && tick.elapsed >= minute) return
   const monitor = state.breakout ??= new BreakoutMonitor(rule)
   state.at = tick.at
   const event = monitor.observe(tick)
   if (!event) return
-  const { notice, label, stockValue } = event
-  if (stockValue != null) pushStockAnomaly(anomalies, notice, tick.at, `${rule.kind}-${label}`, label, stockValue)
+  const { notice, eventKey, stockValue } = event
+  if (stockValue != null) pushStockAnomaly(anomalies, notice, tick.at, eventKey, stockValue)
   if (!monitor.candidate) return { at: tick.at, notice }
 }
 
@@ -249,7 +251,7 @@ function flipDistance({ kind }: Rule['target'], { current, breadth, quote }: Tic
   return quote?.change_pct
 }
 
-function evaluateFlip(rule: Rule, state: State, tick: Tick, anomalies: Anomaly[]): Notice | undefined {
+function evaluateFlip(rule: Rule, state: State, tick: Tick, anomalies: StockAnomaly[]): Notice | undefined {
   const { at, elapsed } = tick
   const signed = flipDistance(rule.target, tick)
   if (signed == null) return
@@ -271,12 +273,12 @@ function evaluateFlip(rule: Rule, state: State, tick: Tick, anomalies: Anomaly[]
     if (elapsed - flip.oppositeSince < flipConfirmation && !reached(Math.abs(signed), step)) return
   }
   state.flip = { side, hasFlipped: true }
-  const { label, notice } = flipNotice(rule, tick, side)
-  pushStockAnomaly(anomalies, notice, at, `${rule.kind}-${side}`, label, tick.current)
+  const notice = flipNotice(rule, tick, side)
+  pushStockAnomaly(anomalies, notice, at, flipEvent(side), tick.current, `flip-${side}`)
   return notice
 }
 
-function evaluateThreshold(rule: Rule, state: State, tick: Tick, anomalies: Anomaly[]): Notice | undefined {
+function evaluateThreshold(rule: Rule, state: State, tick: Tick, anomalies: StockAnomaly[]): Notice | undefined {
   const { quote, current, points, security, at, elapsed } = tick
   const spec = ruleSpecs[rule.kind]
   const value = measure(rule, state, elapsed, current, quote?.change_pct, points)
@@ -285,15 +287,15 @@ function evaluateThreshold(rule: Rule, state: State, tick: Tick, anomalies: Anom
   const direction = trigger(rule, state, at, value)
   if (!direction || value == null) return
   const notice = thresholdNotice(rule, spec, value, direction, tick)
-  if ('speech' in spec) {
-    pushStockAnomaly(anomalies, notice, at, `${rule.kind}-${rule.id}`,
-      spec.speech, spec.editor === 'price' ? current : Number(value.toFixed(2)))
+  if (hasThresholdEvent(rule.kind)) {
+    const reading = spec.editor === 'price' ? current : Number(value.toFixed(2))
+    pushStockAnomaly(anomalies, notice, at, rule.kind, reading, `${rule.kind}-${rule.id}`)
   }
   return notice
 }
 
 function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number,
-  anomalies: Anomaly[]): TimedNotice | undefined {
+  anomalies: StockAnomaly[]): TimedNotice | undefined {
   const { feed, quote } = observation
   if (!liveFeed(feed)) return
   // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.

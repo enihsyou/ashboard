@@ -100,7 +100,7 @@ test('merged 5-stock intraday breakout speech is not dropped when the lead stock
   const group = batches[1]
   assert.equal(group.length, 5)
   assert.equal(group.at(-1).security.symbol, 'sz300750')
-  assert.equal(noticeSpeechKey(group.at(-1)), 'merged:日内新高:' + (start + 120_000))
+  assert.equal(noticeSpeechKey(group.at(-1)), 'merged:newHigh1:' + (start + 120_000))
   assert.ok(group.slice(0, 4).every(item => item.quiet === 'merged' && item.speechKey === undefined))
   assert.deepEqual(history().map(row => row.status), [undefined, ...Array(4).fill('merged'), 'started'])
   scheduler.publish([{ ...batches[0][0], speech: '宁德时代，涨幅达标！' }])
@@ -274,7 +274,7 @@ test('market anomalies yield to immediate alerts, precede intraday breakouts and
   const immediateNotice = { at: start + 1000, notice: anomaly(0, '封涨停板') }
   let settled = false
   const candidate = {
-    at: start + 2000, dueAt: start + 2000, label: '日内新高', ratio: 0.02,
+    at: start + 2000, dueAt: start + 2000, eventKey: 'newHigh1', ratio: 0.02,
     notice: { priority: 5, name: '浦发银行', security: stocks[1], direction: 'up', event: '日内新高，10.5', speech: '浦发银行，日内新高！' },
     settle() { settled = true },
   }

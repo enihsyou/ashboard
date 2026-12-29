@@ -967,9 +967,12 @@ test('detection emits unsettled candidates and uses an explicit clock independen
   assert.deepEqual(detect(0, 100), { immediate: [], marketAnomalies: [], candidates: [], anomalies: [] })
   const first = detect(120, 101)
   assert.equal(first.immediate.length, 0)
-  assert.equal(first.candidates[0].label, '日内新高')
+  assert.equal(first.candidates[0].eventKey, 'newHigh1')
+  assert.equal(first.anomalies[0].eventKey, 'newHigh1')
+  assert.ok(!first.anomalies[0].id.includes('日内新高'))
   assert.equal(first.anomalies[0].label, '日内新高')
   const revised = detect(122, 100.4).candidates[0]
+  assert.equal(revised.eventKey, 'highPoint')
   assert.equal(revised.notice.event, '日内高点，101，现价 100.4')
   assert.equal(revised.dueAt, first.candidates[0].dueAt)
   first.candidates[0].settle()
