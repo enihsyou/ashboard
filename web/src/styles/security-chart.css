@@ -94,7 +94,7 @@
   color: var(--muted);
 }
 
-.security-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *)) {
+.security-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *, .segmented-control > button)) {
   padding: var(--space-tight) var(--space-md);
   border: 1px solid var(--rule);
   border-radius: var(--radius-control);
@@ -103,7 +103,8 @@
   cursor: pointer;
 }
 
-.security-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *)):is(:hover, [aria-pressed='true']) {
+.security-chart
+  button:where(:not(.candle-days button, .ad-demo *, .price-profile *, .segmented-control > button)):is(:hover, [aria-pressed='true']) {
   border-color: var(--accent);
   color: var(--accent);
 }
@@ -183,24 +184,9 @@
   }
 }
 
-.stock-views {
-  display: flex;
+.security-chart header .stock-views {
   gap: var(--space-hair);
-  padding: var(--space-hair);
   background: var(--rule);
-  border-radius: var(--radius-control);
-  white-space: nowrap;
-}
-.security-chart .stock-views button {
-  border: 0;
-  background: transparent;
-  min-height: 24px;
-  font-size: var(--font-caption);
-}
-.security-chart .stock-views [aria-pressed='true'] {
-  background: var(--surface);
-  box-shadow: 0 1px 3px #0001;
-  font-weight: 600;
 }
 .security-chart header > :is(button, .security-watch) {
   flex: none;
@@ -211,13 +197,13 @@
     padding-inline: var(--space-md);
     gap: var(--space-xs);
   }
-  .security-chart .stock-views button {
+  .security-chart header > .stock-views button {
     padding-inline: var(--space-sm);
   }
   .security-chart header:has(.stock-views) span {
     display: none;
   }
-  .stock-views {
+  .security-chart header > .stock-views {
     margin-left: auto;
   }
 }
@@ -237,7 +223,7 @@
 .security-chart[data-expanded='false'] header:has(.stock-views) span {
   display: none;
 }
-.security-chart[data-expanded='false'] .stock-views {
+.security-chart[data-expanded='false'] header > .stock-views {
   margin-left: auto;
 }
 @media (max-width: 425px) {
@@ -247,11 +233,11 @@
   .security-chart header:has(.stock-views) span {
     display: inline;
   }
-  .security-chart .stock-views {
+  .security-chart header > .stock-views {
     order: 1;
     flex: 1 1 100%;
   }
-  .security-chart .stock-views button {
+  .security-chart header > .stock-views button {
     flex: 1;
   }
 }

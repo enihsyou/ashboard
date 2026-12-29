@@ -27,10 +27,10 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
   })
 
   const options = choices.map(value => ({
-    value,
-    label: price(value),
+    key: value,
+    title: price(value),
     ariaLabel: price(value) + ' 元/档' + (value === automatic ? '，自动' : ''),
-    title: value === automatic ? '随视野自动调整' : undefined,
+    hint: value === automatic ? '随视野自动调整' : undefined,
     recommended: value === automatic,
   }))
   return <SegmentedControl ref={ref} label={stepLabel} unit='元' options={options} value={selected} onChange={choose} />

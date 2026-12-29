@@ -1,3 +1,4 @@
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { copy, dialogs } from '../copy'
 import { Icon, HistoryIcon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
@@ -17,7 +18,7 @@ import { SecurityPicker } from '../securities/SecurityPicker'
 import { useSecuritySearch } from '../securities/use-security-search'
 import type { AlertBook, Rule } from './alert-book'
 import type { MarketView } from '../market/market-sync'
-import { Choices, SettingsDialog } from '../ui/SettingsDialog'
+import { SettingsDialog } from '../ui/SettingsDialog'
 import { targetScope, targetScopes, type Target, type TargetScope } from './target-catalog'
 
 const scopes = [...targetScopes, { key: 'anomaly', title: '异动' }] as const
@@ -206,8 +207,8 @@ export function AlertDialog({
       case 'anomaly':
         return (
           <>
-            <Choices
-              label='异动范围'
+            <SegmentedControl
+              aria-label='异动范围'
               className='alert-scopes anomaly-scopes'
               options={anomalyScopes}
               value={anomalyScope}
@@ -241,7 +242,7 @@ export function AlertDialog({
 
   const controls = (
     <>
-      <Choices label='报警范围' options={scopes} value={scope} onChange={setScope} />
+      <SegmentedControl className='alert-scopes' aria-label='报警范围' options={scopes} value={scope} onChange={setScope} />
       <button
         type='button'
         className='alert-batch-trigger'

@@ -132,7 +132,7 @@
     order: 1;
     flex-basis: 100%;
   }
-  .config-modes button {
+  .alert-dialog .config-modes button {
     flex: 1;
     padding: var(--space-md) 0;
   }
@@ -144,33 +144,24 @@
 .config-legacy-note {
   margin: 0 0 var(--space-control);
 }
-.config-modes button[data-attention='true']::after {
-  content: '';
-  display: inline-block;
+.config-attention {
   width: 6px;
   height: 6px;
   margin-inline-start: var(--space-xs);
   border-radius: 50%;
   background: var(--up);
-  vertical-align: middle;
 }
-.config-targets {
+.alert-dialog .config-targets {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-sm);
+  width: fit-content;
   margin-bottom: var(--space-control);
+  font-size: var(--font-row);
 }
-.config-targets button {
-  display: inline-flex;
-  align-items: center;
+.config-targets.segmented-control button {
   gap: var(--space-xs);
+  height: auto;
   padding: var(--space-sm) var(--space-control);
-  background: var(--surface-alt);
-}
-.config-targets button[aria-pressed='true'] {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
-  font-weight: 580;
 }
 .config-targets button[aria-pressed='true'] small {
   color: inherit;

@@ -1,4 +1,5 @@
-import { chartTitles } from '../copy'
+import { StockChartViews } from '../securities/StockChartViews'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChartHelp } from '../charts/ChartHelp'
 import { HelpIcon, HistoryIcon, Icon } from '../ui/Icon'
@@ -8,6 +9,7 @@ import { Candles, Profile } from './Charts'
 import { latest, prior, sampleReport, snapshot, type Level, type Report } from './sample'
 import './demo.css'
 
+const horizons = [1, 5, 10].map(key => ({ key, title: String(key) }))
 const steps = ['等待 Webhook 接收', '已领取任务，正在分析', '正在回传报告']
 const stepDuration = 1300
 const example = 'https://example.invalid/hooks/ashboard'
@@ -28,7 +30,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   const [reports, setReports] = useState([latest, prior])
   const [report, show] = useState(latest)
   const [panel, setPanel] = useState<Panel>('report')
-  const [profile, setProfile] = useState(false)
+  const [view, setView] = useState<'candles' | 'profile'>('candles')
   const [manual, changeStep] = useState<number>()
   const [overlay, annotate] = useState(true)
   const [focus, highlight] = useState<Level>()
@@ -41,7 +43,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   const days = useMemo(() => snapshot(report.date), [report.date])
   const end = days.at(-1)!
   const change = (end.close / days.at(-2)!.close - 1) * 100
-  const Chart = profile ? Profile : Candles
+  const Chart = view === 'profile' ? Profile : Candles
 
   function read(next: Report) {
     show(next)
@@ -102,14 +104,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
         </b>
         <span className='ad-tag'>演示</span>
         <div className='ad-toolbar'>
-          <div className='ad-tabs'>
-            <button aria-pressed={!profile} onClick={() => setProfile(false)}>
-              {chartTitles.candles}
-            </button>
-            <button aria-pressed={profile} onClick={() => setProfile(true)}>
-              {chartTitles.profile}
-            </button>
-          </div>
+          <StockChartViews value={view} onChange={setView} />
           <button className='ad-toggle' aria-pressed={overlay} onClick={() => annotate(!overlay)}>
             <Icon size={15}>
               <path d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z' />
@@ -197,16 +192,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
                   placeholder={example}
                 />
               </label>
-              <div className='ad-line'>
-                分析周期
-                <div className='ad-tabs'>
-                  {[1, 5, 10].map(n => (
-                    <button key={n} type='button' aria-pressed={horizon === n} onClick={() => setHorizon(n)}>
-                      {n} 日
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <SegmentedControl label='分析周期' unit='日' options={horizons} value={horizon} onChange={setHorizon} />
               <button className='ad-primary' disabled={!service.trim() || !address.trim()}>
                 模拟发送
               </button>

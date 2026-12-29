@@ -48,14 +48,14 @@
   white-space: nowrap;
 }
 
-.alert-dialog button,
+.alert-dialog button:where(:not(.segmented-control > button)),
 .alert-dialog input {
   color: inherit;
   font: inherit;
   cursor: pointer;
 }
 
-.alert-dialog button {
+.alert-dialog button:where(:not(.segmented-control > button)) {
   padding: var(--space-inset);
   border: none;
   border-radius: var(--radius-field);
@@ -66,7 +66,7 @@
 }
 
 @media (hover: hover) {
-  :where(.alert-dialog) button:enabled:hover {
+  :where(.alert-dialog) button:where(:not(.segmented-control > button)):enabled:hover {
     background: var(--rule);
     color: var(--ink);
   }
@@ -360,24 +360,15 @@
   }
 }
 
-.alert-scopes {
+.alert-dialog .alert-scopes {
   display: flex;
   padding: var(--space-tight);
   border-radius: var(--radius-card);
-  background: var(--surface-alt);
+  font-size: var(--font-row);
 }
-
-.alert-scopes button {
+.alert-dialog .alert-scopes button {
+  height: auto;
   padding: var(--space-inset) var(--space-lg);
-}
-.alert-dialog .alert-scopes button:focus-visible {
-  outline-offset: -2px;
-}
-.alert-scopes button[aria-pressed='true'] {
-  color: var(--accent);
-  background: var(--surface);
-  box-shadow: 0 1px 4px #0002;
-  font-weight: 600;
 }
 
 .alert-anomaly {
@@ -697,8 +688,7 @@
   }
 }
 
-.alert-target,
-.alert-types {
+.alert-target {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -709,11 +699,16 @@
   flex: 1;
   font-weight: 600;
 }
-.alert-types button {
-  background: var(--surface-alt);
+.alert-dialog .alert-types {
+  display: flex;
+  width: fit-content;
+  margin-bottom: var(--space-lg);
+  font-size: var(--font-row);
+}
+.alert-dialog .alert-types button {
+  height: auto;
   padding: var(--space-sm) var(--space-control);
 }
-.alert-types button[aria-pressed='true'],
 .alert-link[aria-pressed='true'] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
@@ -739,10 +734,7 @@
     flex-basis: 100%;
     justify-content: space-between;
   }
-  .alert-types {
-    gap: var(--space-xs);
-  }
-  .alert-types button {
+  .alert-dialog .alert-types button {
     padding: var(--space-sm);
     font-size: var(--font-caption);
   }
@@ -935,20 +927,6 @@
   flex: none;
   accent-color: var(--accent);
 }
-.batch-filters {
-  display: flex;
-  gap: var(--space-xs);
-}
-.batch-filters button {
-  padding: var(--space-xs) var(--space-md);
-  font-size: var(--font-caption);
-}
-.batch-filters button[aria-pressed='true'] {
-  color: var(--ink);
-  background: var(--surface-alt);
-  font-weight: 580;
-}
-
 .batch-empty-list {
   padding: 28px 0;
   text-align: center;

@@ -1,3 +1,4 @@
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { copy, dialogs } from '../copy'
 import { useMemo, useState } from 'react'
 import {
@@ -20,7 +21,7 @@ import { windowMinutes } from './alert-constants'
 import { periodLabel, periods } from './breakout'
 import { buildRecipe, draftFromRecipe, type Draft } from './batch-draft'
 import { ConfirmButton } from '../ui/ConfirmButton'
-import { Choices, SettingsDialog } from '../ui/SettingsDialog'
+import { SettingsDialog } from '../ui/SettingsDialog'
 import { Switch } from '../ui/Switch'
 import { isSecurityTarget, marketTargets, type Target, type TargetScope } from './target-catalog'
 
@@ -139,7 +140,7 @@ export function AlertBatch({ book, hidden, initialScope, template, onTemplateCha
   }
 
   const controls = scopes.length > 1 && (
-    <Choices label='批量范围' className='alert-scopes batch-scopes' options={scopes} value={key} onChange={switchScope} />
+    <SegmentedControl aria-label='批量范围' className='alert-scopes batch-scopes' options={scopes} value={key} onChange={switchScope} />
   )
 
   function renderComposer() {
@@ -159,7 +160,7 @@ export function AlertBatch({ book, hidden, initialScope, template, onTemplateCha
           {isTemplate ? (
             <strong>{copy.watchTemplate}</strong>
           ) : (
-            <Choices label='批量动作' options={modes} value={mode} onChange={setMode} />
+            <SegmentedControl className='alert-scopes' aria-label='批量动作' options={modes} value={mode} onChange={setMode} />
           )}
           <button type='button' onClick={() => setComposer(undefined)}>
             收起
@@ -320,7 +321,7 @@ export function AlertBatch({ book, hidden, initialScope, template, onTemplateCha
           />
           <span>全选{visible.length > 0 && <small> ({visible.length})</small>}</span>
         </label>
-        <Choices label='筛选规则状态' className='batch-filters' options={filters} value={filter} onChange={setFilter} />
+        <SegmentedControl aria-label='筛选规则状态' options={filters} value={filter} onChange={setFilter} />
       </div>
 
       {visible.length === 0 ? (

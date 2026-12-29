@@ -1,3 +1,4 @@
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { copy, dialogs } from '../copy'
 import { formatRecipeSummary } from '../alerts/alert-batch'
 import { ConfirmButton } from '../ui/ConfirmButton'
@@ -303,22 +304,20 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     return (
       <>
         {legacy.length > 1 && (
-          <div className='config-targets' role='group' aria-label='旧版配置版本'>
-            {legacy.map(item => (
-              <button
-                key={item.key}
-                type='button'
-                aria-pressed={item.key === activeLegacy.key}
-                onClick={() => {
-                  setLegacyKey(item.key)
-                  setMessage('')
-                }}
-              >
-                v{item.version}
-                {(item.malformed || item.failedModules.length > 0) && <small>待转换</small>}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            className='config-targets'
+            aria-label='旧版配置版本'
+            options={legacy.map(item => ({
+              key: item.key,
+              title: 'v' + item.version,
+              suffix: (item.malformed || item.failedModules.length > 0) && <small>待转换</small>,
+            }))}
+            value={activeLegacy.key}
+            onChange={key => {
+              setLegacyKey(key)
+              setMessage('')
+            }}
+          />
         )}
         <p className='config-legacy-note'>
           v{activeLegacy.version} ·{' '}
@@ -402,24 +401,24 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     }
   }
 
+  const operations = modes
+    .filter(key => key !== 'legacy' || legacy.length > 0)
+    .map(key => ({
+      key,
+      title: operationLabels[key],
+      suffix: key === 'legacy' && legacyNeedsAttention && <i className='config-attention' aria-hidden='true' />,
+    }))
   const controls = (
-    <div className='alert-scopes config-modes' role='group' aria-label='配置操作'>
-      {modes
-        .filter(key => key !== 'legacy' || legacy.length > 0)
-        .map(item => (
-          <button
-            key={item}
-            aria-pressed={mode === item}
-            data-attention={item === 'legacy' && legacyNeedsAttention ? 'true' : undefined}
-            onClick={() => {
-              setMode(item)
-              setMessage('')
-            }}
-          >
-            {operationLabels[item]}
-          </button>
-        ))}
-    </div>
+    <SegmentedControl
+      className='alert-scopes config-modes'
+      aria-label='配置操作'
+      options={operations}
+      value={mode}
+      onChange={key => {
+        setMode(key)
+        setMessage('')
+      }}
+    />
   )
 
   return (

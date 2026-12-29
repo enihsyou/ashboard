@@ -1,3 +1,4 @@
+import { StockChartViews } from './StockChartViews'
 import { chartTitles, copy } from '../copy'
 import { HelpIcon } from '../ui/Icon'
 import { ProfilePlaceholder } from '../charts/ProfilePlaceholder'
@@ -135,6 +136,12 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
   const title = chartTitles[topic]
   const [selected, select] = useState<string>()
 
+  function changeView(next: typeof topic) {
+    if (next === topic) return
+    if (view === 'initial') setExpanded(true)
+    setView(next)
+  }
+
   useLayoutEffect(() => {
     const box = dialog.current!
     if (expanded) {
@@ -226,27 +233,7 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
             {target.symbol.slice(2)}
             {target.kind === 'etf' && ` · ${chartTitles.candles}`}
           </span>
-          {target.kind === 'stock' && (
-            <div className='stock-views' role='group' aria-label='个股图表'>
-              <button
-                aria-pressed={!profile}
-                onClick={() => {
-                  if (profile) setView('candles')
-                }}
-              >
-                {chartTitles.candles}
-              </button>
-              <button
-                aria-pressed={profile}
-                onClick={() => {
-                  if (view === 'initial') setExpanded(true)
-                  setView('profile')
-                }}
-              >
-                {chartTitles.profile}
-              </button>
-            </div>
-          )}
+          {target.kind === 'stock' && <StockChartViews value={topic} onChange={changeView} />}
           {target.kind === 'stock' && (
             <button
               className='demo-entry'

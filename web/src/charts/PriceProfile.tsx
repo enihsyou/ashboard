@@ -19,7 +19,7 @@ import { ProfileViews } from './ProfileMetrics'
 import { ProfilePlot, type ProfileDetailProps } from './ProfilePlot'
 import { ProfileFilter } from './ProfileFilter'
 
-const periodOptions = profilePeriods.map(value => ({ value, label: value + ' 日' }))
+const periodOptions = profilePeriods.map(key => ({ key, title: key + ' 日' }))
 
 export default function PriceProfile({ symbol }: { symbol: string }) {
   const store = useMemo(

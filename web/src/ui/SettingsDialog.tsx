@@ -48,27 +48,3 @@ export function SettingsDialog({ title, controls, children, onClose, onCancel, .
     </CloseDialog>
   )
 }
-
-export function Choices<T extends string>({
-  label,
-  options,
-  value,
-  onChange,
-  className = 'alert-scopes',
-}: {
-  label: string
-  options: readonly { key: T; title: string }[]
-  value: T
-  onChange: (key: T) => void
-  className?: string
-}) {
-  return (
-    <div className={className} role='group' aria-label={label}>
-      {options.map(({ key, title }) => (
-        <button key={key} type='button' aria-pressed={value === key} onClick={() => onChange(key)}>
-          {title}
-        </button>
-      ))}
-    </div>
-  )
-}

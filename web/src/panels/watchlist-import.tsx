@@ -1,9 +1,10 @@
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { copy, dialogs } from '../copy'
 import { Icon } from '../ui/Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecurityRef } from '../contract'
-import { Choices, SettingsDialog } from '../ui/SettingsDialog'
+import { SettingsDialog } from '../ui/SettingsDialog'
 import { loadCatalog, planWatchImport, type WatchImportMode } from '../securities/security-catalog'
 import { useResource } from '../use-json'
 
@@ -135,7 +136,7 @@ function WatchlistImportDialog({
     <SettingsDialog
       title={dialogs.watchImport}
       onClose={onClose}
-      controls={<Choices label='导入方式' options={modes} value={mode} onChange={setMode} />}
+      controls={<SegmentedControl className='alert-scopes' aria-label='导入方式' options={modes} value={mode} onChange={setMode} />}
     >
       <textarea
         className='watchlist-import-text'

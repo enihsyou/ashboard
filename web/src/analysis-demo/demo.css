@@ -20,11 +20,11 @@
 .ad-demo [data-kind='压力'] {
   --level: var(--gold);
 }
-.ad-demo :where(button, input):where(:not(.price-profile *)) {
+.ad-demo :where(button, input):where(:not(.price-profile *, .segmented-control > button)) {
   font: inherit;
   color: inherit;
 }
-.ad-demo button:where(:not(.price-profile *)) {
+.ad-demo button:where(:not(.price-profile *, .segmented-control > button)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -37,7 +37,7 @@
   cursor: pointer;
   color: var(--muted);
 }
-.ad-demo button:where(:not(.price-profile *)):is(:hover, [aria-pressed='true']) {
+.ad-demo button:where(:not(.price-profile *, .segmented-control > button)):is(:hover, [aria-pressed='true']) {
   background: var(--tint);
   color: var(--accent);
 }
@@ -108,21 +108,8 @@
 .ad-demo .ad-side .ad-record[aria-pressed='true'] {
   border-left: 2px solid var(--accent);
 }
-.ad-demo .ad-tabs {
-  display: inline-flex;
-  border-radius: 7px;
-  padding: 2px;
+.ad-demo .stock-views {
   background: var(--rule);
-}
-.ad-demo .ad-tabs button {
-  padding: 2px 9px;
-  min-height: 24px;
-}
-.ad-demo .ad-tabs button[aria-pressed='true'] {
-  background: var(--surface);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: 0 1px 4px #0001;
 }
 .ad-demo .ad-toolbar .ad-toggle {
   margin-right: auto;
@@ -356,7 +343,9 @@
   border: 1px solid var(--rule);
   border-radius: 6px;
 }
-.ad-side form .ad-line {
+.ad-side form .segmented-field {
+  display: flex;
+  width: fit-content;
   margin: 16px 0;
 }
 .ad-side form .ad-primary {
@@ -461,9 +450,6 @@
   }
   .ad-head b {
     font-size: 13px;
-  }
-  .ad-demo .ad-tabs button {
-    padding-inline: 8px;
   }
   .ad-demo button.ad-primary {
     padding-inline: 9px;

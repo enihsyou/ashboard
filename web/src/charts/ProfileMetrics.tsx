@@ -14,7 +14,7 @@ const kinds = Object.keys(zoneLabels) as Zone['kind'][]
 export function ProfileViews({ filter, mode, change, canCompare, hasSlots, density, toggleDensity, trace, setTrace }: Tools) {
   const options = modes
     .filter(view => hasSlots || view === 'volume' || view === 'comparison')
-    .map(value => ({ value, label: modeLabels[value], disabled: value === 'comparison' && !canCompare }))
+    .map(key => ({ key, title: modeLabels[key], disabled: key === 'comparison' && !canCompare }))
   return (
     <div className='profile-line profile-views'>
       <SegmentedControl aria-label='分价统计' options={options} value={mode} onChange={change} />

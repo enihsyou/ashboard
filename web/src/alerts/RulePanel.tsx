@@ -1,3 +1,4 @@
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { copy } from '../copy'
 import { Switch } from '../ui/Switch'
 import { BreakoutEditor } from './BreakoutEditor'
@@ -148,17 +149,15 @@ export function RuleTabs({
   group: Group | 'breakout'
   onChange: (group: Group | 'breakout') => void
 }) {
+  const options = [...groups.map(({ id, title }) => ({ key: id, title })), { key: 'breakout', title: '涨跌平' }] as const
   return (
-    <div className='alert-types'>
-      {groups.map(tab => (
-        <button key={tab.id} type='button' aria-pressed={group === tab} onClick={() => onChange(tab)}>
-          {tab.title}
-        </button>
-      ))}
-      <button type='button' aria-pressed={group === 'breakout'} onClick={() => onChange('breakout')}>
-        涨跌平
-      </button>
-    </div>
+    <SegmentedControl
+      className='alert-types'
+      aria-label='报警类型'
+      options={options}
+      value={group === 'breakout' ? group : group.id}
+      onChange={key => onChange(key === 'breakout' ? key : groups.find(item => item.id === key)!)}
+    />
   )
 }
 

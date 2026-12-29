@@ -1,3 +1,4 @@
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { useEffect, useState } from 'react'
 import { fetchApi } from '../telemetry'
 import { fetchJson } from '../fetch-json'
@@ -98,17 +99,16 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
       }}
     >
       {devices.length > 0 && (
-        <div className='config-targets' role='group' aria-label='发送目标'>
-          <button type='button' aria-pressed={!target} disabled={sending} onClick={() => select('')}>
-            接收码
-          </button>
-          {devices.map(([key, name]) => (
-            <button key={key} type='button' aria-pressed={target === key} disabled={sending} onClick={() => select(key)}>
-              {name}
-              {tokens[key] && <small>已配对</small>}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          className='config-targets'
+          aria-label='发送目标'
+          options={[
+            { key: '', title: '接收码', disabled: sending },
+            ...devices.map(([key, title]) => ({ key, title, disabled: sending, suffix: tokens[key] && <small>已配对</small> })),
+          ]}
+          value={target}
+          onChange={select}
+        />
       )}
       <div className='alert-actions config-actions'>
         <small role='status'>{hint}</small>
