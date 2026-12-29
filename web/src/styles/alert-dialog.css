@@ -136,7 +136,6 @@
   min-height: 38px;
 }
 
-.alert-direction label:has(:focus-visible),
 .alert-number:focus-within,
 .alert-window:focus-within {
   outline: 2px solid var(--accent);
@@ -213,16 +212,14 @@
 }
 .alert-direction,
 .alert-pair {
-  display: grid;
   flex: 1;
   min-width: 0;
 }
-.alert-direction {
-  position: relative;
-  grid-template-columns: 1fr 1fr;
-  padding: var(--space-tight);
-  border-radius: 9px;
+.alert-fields .alert-direction {
+  --segment-inset: var(--space-tight);
   background: var(--rule);
+  border-radius: 9px;
+  font-size: inherit;
 }
 .alert-direction label,
 .alert-threshold {
@@ -232,42 +229,14 @@
 .alert-threshold:nth-child(2) {
   --side: var(--down);
 }
-.alert-direction label {
-  position: relative;
-  justify-content: center;
+.alert-fields .alert-direction label {
+  --segment-color: var(--side);
   height: 32px;
-  cursor: pointer;
-  color: var(--muted);
-  border-radius: var(--radius-control);
-  white-space: nowrap;
-}
-.alert-direction input {
-  position: absolute;
-  opacity: 0;
-  margin: 0;
-}
-.alert-direction label:hover {
-  color: var(--side);
-}
-.alert-direction label:has(:checked) {
-  color: var(--side);
-  font-weight: 600;
-}
-.alert-direction::before {
-  content: '';
-  position: absolute;
-  inset: 3px 50% 3px 3px;
-  border-radius: var(--radius-control);
-  background: var(--surface);
-  box-shadow: 0 1px 4px #0002;
-}
-.alert-direction:has(label:last-child :checked)::before {
-  transform: translateX(100%);
-}
-.alert-direction::before {
-  transition: transform var(--motion-toggle) ease-out;
+  min-width: 0;
+  padding: 0;
 }
 .alert-pair {
+  display: grid;
   grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
   align-items: center;
   gap: var(--space-sm);
@@ -722,7 +691,7 @@
     flex-basis: 100%;
     justify-content: center;
   }
-  .alert-direction {
+  .alert-fields .alert-direction {
     flex: 1.35;
     font-size: var(--font-row);
   }

@@ -16,8 +16,9 @@
   border: 1px solid var(--rule);
 }
 .segmented-control {
+  --segment-inset: var(--space-hair);
   position: relative;
-  padding: var(--space-hair);
+  padding: var(--segment-inset);
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
@@ -28,7 +29,7 @@
   border-radius: 0;
   background: transparent;
 }
-.segmented-control > button {
+.segmented-control > :is(button, label) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -44,23 +45,67 @@
   font: inherit;
   white-space: nowrap;
 }
-.segmented-control > button:disabled {
+.segmented-control > label {
+  position: relative;
+}
+.segmented-control > label input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.segmented-control > button:disabled,
+.segmented-control > label:has(:disabled) {
   opacity: 0.5;
   cursor: default;
 }
-.segmented-control > button:focus-visible {
+.segmented-control > button:focus-visible,
+.segmented-control > label:has(:focus-visible) {
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.segmented-control > button[data-recommended] {
+.segmented-control > [data-recommended] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
-.segmented-control > button[aria-pressed='true'],
-.segmented-control > button:enabled:hover {
-  color: var(--accent);
+.segmented-control > button:enabled:hover,
+.segmented-control > label:has(:enabled):hover {
+  color: var(--segment-color, var(--accent));
 }
-.segmented-control > button[aria-pressed='true'] {
+.segmented-control > :is([aria-pressed='true'], label:has(:checked)) {
+  color: var(--segment-color, var(--accent));
   background: var(--surface);
   box-shadow: 0 1px 3px #0002;
   font-weight: 600;
+}
+
+.segmented-control[data-slide] {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.segmented-control[data-slide]::before {
+  content: '';
+  position: absolute;
+  inset: var(--segment-inset) 50% var(--segment-inset) var(--segment-inset);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  box-shadow: 0 1px 3px #0002;
+  transition: transform var(--motion-toggle) ease-out;
+}
+.segmented-control[data-slide='1']::before {
+  transform: translateX(100%);
+}
+.segmented-control[data-slide] > :is(button, label) {
+  position: relative;
+  background: transparent;
+  box-shadow: none;
+}
+@media (forced-colors: active) {
+  .segmented-control[data-slide] > :is([aria-pressed='true'], label:has(:checked)) {
+    background: Highlight;
+    color: HighlightText;
+  }
 }

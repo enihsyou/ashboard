@@ -1,4 +1,5 @@
 import { breadthLabels, copy } from '../copy'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { Icon } from '../ui/Icon'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -231,15 +232,7 @@ function Simulator({ events, quotes, stocks, onSend }: Props) {
         send(1)
       }}
     >
-      <fieldset disabled={sending}>
-        <legend>异动来源</legend>
-        {modes.map(({ key, title }) => (
-          <label key={key}>
-            <input type='radio' name='source' checked={mode === key} onChange={() => setMode(key)} />
-            <span>{title}</span>
-          </label>
-        ))}
-      </fieldset>
+      <SegmentedControl name='source' label='异动来源' options={modes} value={mode} disabled={sending} onChange={setMode} />
       <fieldset className='developer-fields' disabled={sending}>
         {fields}
       </fieldset>

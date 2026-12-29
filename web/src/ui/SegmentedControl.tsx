@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
+import { useId, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
 import '../styles/segmented-control.css'
 
 type Option<T> = {
@@ -12,6 +12,10 @@ type Option<T> = {
 }
 
 type Props<T> = {
+  // A named group uses native radios, including arrow navigation and form submission.
+  name?: string
+  sliding?: boolean
+  disabled?: boolean
   className?: string
   ref?: Ref<HTMLDivElement>
   options: readonly Option<T>[]
@@ -19,53 +23,82 @@ type Props<T> = {
   onChange: (value: T) => void
 } & ({ label: string; unit?: string } | { 'aria-label': string })
 
-export function SegmentedControl<T extends string | number>({ className, ref, options, value, onChange, ...name }: Props<T>) {
+export function SegmentedControl<T extends string | number>({
+  className,
+  name,
+  sliding,
+  disabled,
+  ref,
+  options,
+  value,
+  onChange,
+  ...caption
+}: Props<T>) {
   const labelId = useId()
-  const field = 'label' in name ? name : undefined
-  const selected = useRef<HTMLButtonElement>(null)
+  const field = 'label' in caption ? caption : undefined
+  const container = useRef<HTMLDivElement>(null)
   const current = options.findIndex(option => option.key === value)
+  useImperativeHandle(ref, () => container.current!)
 
   useLayoutEffect(() => {
-    const button = selected.current
-    if (!button) return
-    const strip = button.parentElement!
-    if (button.offsetLeft < strip.scrollLeft) strip.scrollLeft = button.offsetLeft
-    else if (button.offsetLeft + button.offsetWidth > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = button.offsetLeft + button.offsetWidth - strip.clientWidth
+    if (current < 0) return
+    const strip = container.current!
+    const item = strip.children[current] as HTMLElement
+    if (item.offsetLeft < strip.scrollLeft) strip.scrollLeft = item.offsetLeft
+    else if (item.offsetLeft + item.offsetWidth > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollLeft = item.offsetLeft + item.offsetWidth - strip.clientWidth
     }
   }, [current, value, options.length])
 
-  const buttons = (
+  function segment(option: Option<T>) {
+    const { key, title, suffix, hint, recommended } = option
+    const selected = key === value
+    const attributes = {
+      disabled: disabled || option.disabled,
+      'aria-label': option.ariaLabel ?? (field?.unit ? `${title} ${field.unit}` : undefined),
+    }
+    if (name) {
+      return (
+        <label key={key} title={hint} data-recommended={recommended || undefined}>
+          <input type='radio' name={name} value={key} checked={selected} {...attributes} onChange={() => onChange(key)} />
+          {title}
+          {suffix}
+        </label>
+      )
+    }
+    return (
+      <button
+        key={key}
+        type='button'
+        title={hint}
+        data-recommended={recommended || undefined}
+        aria-pressed={selected}
+        {...attributes}
+        onClick={() => onChange(key)}
+      >
+        {title}
+        {suffix}
+      </button>
+    )
+  }
+
+  const strip = (
     <div
-      ref={ref}
+      ref={container}
       className={className ? 'segmented-control ' + className : 'segmented-control'}
-      role='group'
-      aria-label={'aria-label' in name ? name['aria-label'] : undefined}
+      data-slide={sliding && options.length === 2 && current >= 0 ? current : undefined}
+      role={name ? 'radiogroup' : 'group'}
+      aria-label={'aria-label' in caption ? caption['aria-label'] : undefined}
       aria-labelledby={field && labelId}
     >
-      {options.map(option => (
-        <button
-          key={option.key}
-          ref={option.key === value ? selected : undefined}
-          type='button'
-          aria-label={option.ariaLabel ?? (field?.unit ? `${option.title} ${field.unit}` : undefined)}
-          title={option.hint}
-          disabled={option.disabled}
-          data-recommended={option.recommended || undefined}
-          aria-pressed={option.key === value}
-          onClick={() => onChange(option.key)}
-        >
-          {option.title}
-          {option.suffix}
-        </button>
-      ))}
+      {options.map(segment)}
     </div>
   )
-  if (!field) return buttons
+  if (!field) return strip
   return (
     <div className='segmented-field'>
       <span id={labelId}>{field.label}</span>
-      {buttons}
+      {strip}
       {field.unit && <span aria-hidden='true'>{field.unit}</span>}
     </div>
   )

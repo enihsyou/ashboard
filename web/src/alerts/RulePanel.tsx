@@ -198,19 +198,15 @@ function Thresholds({
         {group.kinds.length === 1 ? (
           <span>{group.title}</span>
         ) : (
-          <div className='alert-direction' role='radiogroup' aria-label='报警方向'>
-            {group.kinds.map(kind => (
-              <label key={kind}>
-                <input
-                  type='radio'
-                  name='direction'
-                  checked={input.kind === kind}
-                  onChange={() => onChange(changeThreshold(fields, kind, value(input)))}
-                />
-                {ruleSpecs[kind].label}
-              </label>
-            ))}
-          </div>
+          <SegmentedControl
+            className='alert-direction'
+            sliding
+            name='direction'
+            aria-label='报警方向'
+            options={group.kinds.map(key => ({ key, title: ruleSpecs[key].label }))}
+            value={input.kind}
+            onChange={kind => onChange(changeThreshold(fields, kind, value(input)))}
+          />
         )}
         {threshold(input)}
       </>

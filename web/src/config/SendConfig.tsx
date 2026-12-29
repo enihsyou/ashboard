@@ -102,9 +102,10 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
         <SegmentedControl
           className='config-targets'
           aria-label='发送目标'
+          disabled={sending}
           options={[
-            { key: '', title: '接收码', disabled: sending },
-            ...devices.map(([key, title]) => ({ key, title, disabled: sending, suffix: tokens[key] && <small>已配对</small> })),
+            { key: '', title: '接收码' },
+            ...devices.map(([key, title]) => ({ key, title, suffix: tokens[key] && <small>已配对</small> })),
           ]}
           value={target}
           onChange={select}

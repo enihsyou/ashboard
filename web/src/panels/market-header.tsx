@@ -2,6 +2,7 @@ import { copy, dialogs } from '../copy'
 import { configLabels, layouts, themes, type Layout, type Theme } from '../config/config-labels'
 import { HelpIcon, HistoryIcon } from '../ui/Icon'
 import { speechSpeed } from '../alerts/alert-constants'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { Switch } from '../ui/Switch'
 import type { Card } from '../app'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
@@ -15,6 +16,9 @@ import { usePopoverDismiss } from '../ui/use-popover-dismiss'
 import favicon from '../favicon.svg?no-inline'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
+
+const layoutOptions = (Object.keys(layouts) as Layout[]).map(key => ({ key, title: layouts[key] }))
+const themeOptions = (Object.keys(themes) as Theme[]).map(key => ({ key, title: themes[key] }))
 
 const repository = import.meta.env.ASHBOARD_REPOSITORY_URL
 const tag = import.meta.env.ASHBOARD_BUILD_VERSION
@@ -205,8 +209,20 @@ export function MarketHeader({
 
       <div id='clock-options' className='clock-options' data-open={open} data-media={media} inert={!open}>
         <div>
-          <RadioGroup name='dashboard-layout' legend={configLabels.layout} options={layouts} value={layout} onChange={onLayoutChange} />
-          <RadioGroup name='dashboard-theme' legend={configLabels.theme} options={themes} value={theme} onChange={onThemeChange} />
+          <SegmentedControl
+            name='dashboard-layout'
+            label={configLabels.layout}
+            options={layoutOptions}
+            value={layout}
+            onChange={onLayoutChange}
+          />
+          <SegmentedControl
+            name='dashboard-theme'
+            label={configLabels.theme}
+            options={themeOptions}
+            value={theme}
+            onChange={onThemeChange}
+          />
         </div>
         <button className='clock-media' type='button' aria-controls='media-options' aria-expanded={media} onClick={() => setMedia(!media)}>
           <svg
@@ -321,31 +337,5 @@ export function MarketHeader({
           document.body,
         )}
     </header>
-  )
-}
-
-function RadioGroup<T extends string>({
-  name,
-  legend,
-  options,
-  value,
-  onChange,
-}: {
-  name: string
-  legend: string
-  options: Record<T, string>
-  value: T
-  onChange: (value: T) => void
-}) {
-  return (
-    <fieldset>
-      <legend>{legend}</legend>
-      {(Object.keys(options) as T[]).map(key => (
-        <label key={key}>
-          <input type='radio' name={name} checked={value === key} onChange={() => onChange(key)} />
-          <span>{options[key]}</span>
-        </label>
-      ))}
-    </fieldset>
   )
 }

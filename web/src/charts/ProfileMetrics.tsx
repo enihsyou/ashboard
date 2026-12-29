@@ -8,7 +8,11 @@ import { concentration, windowKeys, type Mode, type ProfileBars, type Trace, typ
 
 type Tools = ProfileViewState & { filter?: ReactNode; hasSlots: boolean; canCompare: boolean }
 const modes = Object.keys(modeLabels) as Mode[]
-const traces = Object.keys(traceLabels) as Trace[]
+const traces = (Object.keys(traceLabels) as Trace[]).map(key => ({
+  key,
+  title: traceLabels[key],
+  hint: key === 'peak' ? '全天成交手数最多的原价' : '按全天成交量加权的均价',
+}))
 const kinds = Object.keys(zoneLabels) as Zone['kind'][]
 
 export function ProfileViews({ filter, mode, change, canCompare, hasSlots, density, toggleDensity, trace, setTrace }: Tools) {
@@ -23,19 +27,14 @@ export function ProfileViews({ filter, mode, change, canCompare, hasSlots, densi
         <button type='button' aria-pressed={density} onClick={toggleDensity} title='成交密集区与稀疏区'>
           疏密区
         </button>
-        <div className='profile-trace' role='group' aria-label={`${traceLabels.average}与${traceLabels.peak}`} data-trace={trace}>
-          {traces.map(line => (
-            <button
-              key={line}
-              type='button'
-              title={line === 'peak' ? '全天成交手数最多的原价' : '按全天成交量加权的均价'}
-              aria-pressed={trace === line}
-              onClick={() => setTrace(line)}
-            >
-              {traceLabels[line]}
-            </button>
-          ))}
-        </div>
+        <SegmentedControl
+          className='profile-trace'
+          sliding
+          aria-label={`${traceLabels.average}与${traceLabels.peak}`}
+          options={traces}
+          value={trace}
+          onChange={setTrace}
+        />
       </div>
     </div>
   )
