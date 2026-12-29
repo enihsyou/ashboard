@@ -204,11 +204,36 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 
 以下约定用于确保后续功能迭代与多代理协作不引入重复定义、隐式状态或过度抽象。
 
+### 行情领域模型
+
+在 ashboard 当前支持的品种里，指数、股票和 ETF 都有行情。股票和 ETF 还共用证券名录、搜索、自选与独立报价。这张图描述业务范围，代码中不要求建立对应的继承树。
+
+```text
+Instrument（行情标的）
+├── Index（指数）
+└── Security（证券）
+    ├── Stock（股票）
+    └── ETF（交易型开放式基金）
+```
+
+| 实际处理的对象 | 名称 | 项目里的例子 |
+| --- | --- | --- |
+| 仅指数 | `index` | 主指数、领先指数、指数轮播 |
+| 仅股票 | `stock` | 涨跌速榜、个股异动、分价成交 |
+| 仅 ETF | `etf` | 宽基 ETF 分钟数据和放量提醒 |
+| 股票和 ETF | `security` | `SecurityRef`、`SecurityQuote`、`SecurityPicker` |
+| 指数、股票和 ETF | `instrument` | [标的精度](../backend/ashboard/instruments.py)、[行情序列](../backend/ashboard/sources/instrument_series.py) |
+
+**先核实数据来源。** 公共行情的 `snapshot.stocks` 只收录股票榜单和个股异动涉及的股票。独立报价接口 `/api/stock-quotes` 和它的事件流同时支持股票和 ETF，内部模型用 `SecurityQuote`。接口路径、已保存配置中的 `stockIndicators` 和报警历史中的 `stockSymbol` 保留原名以兼容旧数据。判断证券品种读 `SecurityRef.kind`，历史字段名和代码前缀都不能代替它。
+
+**名称也可以直接说明职责或结构。** 自选集合叫 `watchlist`。[报警目标](../web/src/alerts/target-catalog.ts)叫 `Target`，它还包括主力净流入和涨跌家数等市场指标。用 `instrument` 会漏掉这些对象。
+
+例如在 [models.py](../backend/ashboard/models.py) 里，`Candle` 包含日期和开高低收四个价格，`VolumeCandle` 在此基础上增加成交量（`volume_lots`）和成交额（`amount`）。读者看到名字就知道可以取哪些数据，品种由使用这根 K 线的上下文决定。
+
 ### 目录与职责地图
 
 `web/src` 根目录保留应用入口、看板视图和全局基础能力。同一功能的组件、Hook 和业务逻辑放在一起，跨功能复用的控件放在 [ui](../web/src/ui)。
 
-- 名称按实际覆盖范围区分。股票专用逻辑用 `stock`，ETF 专用逻辑用 `etf`，两者共用的引用与报价用 `SecurityRef` 和 `SecurityQuote`。指数另算，跨股票、ETF 和指数的行情序列用 `InstrumentSeries`。公共行情的 `stocks` 来自股票榜单与个股异动，独立的 `/api/stock-quotes` 接口同时支持股票和 ETF。
 - [market](../web/src/market) 管行情同步、交易时段和订阅计划，[securities](../web/src/securities) 管股票和 ETF 共用的搜索、行情和详情，[etf](../web/src/etf) 管 ETF 分钟数据、放量和规则编辑。
 - [alerts](../web/src/alerts) 管报警设置、检测、播报和历史，[config](../web/src/config) 管偏好、配置传输和设备配对。
 - [pip](../web/src/pip) 管画中画布局、绘制和会话，[playback](../web/src/playback) 管历史复盘、分时回放和模拟。
@@ -232,6 +257,8 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 - **分支放在能看懂它的地方。** 简单显隐用 `&&`，数量要写成 `count > 0`，避免把零渲染到页面上。几个互斥页面用一个 `switch` 分派，见[配置管理](../web/src/config/ConfigDialog.tsx)的 `content()`。
 - **同一结构只写一次。** [批量报警](../web/src/alerts/AlertBatch.tsx)用 `ThresholdFields` 画四种阈值，[草稿](../web/src/alerts/batch-draft.ts)负责默认值和校验。只在当前视图使用、需要读取局部变量的片段可以写成渲染函数，例如[分价成交](../web/src/charts/ProfileMap.tsx)的 `renderPriceRow`。有独立状态或需要复用时再拆组件。
 - **让数据决定画面。** [突破编辑器](../web/src/alerts/BreakoutEditor.tsx)先算各周期的价位和选中状态，再分别生成参考线和按钮。调整按钮布局时，重合价位仍按最长周期显示。列表的 `key` 要对应希望保留的状态，切换标的时再按需要重置草稿或图表。
+
+看板级弹窗的目标和切换规则集中在 [dashboard-dialog.ts](../web/src/dashboard-dialog.ts)，[SettingsDialog](../web/src/ui/SettingsDialog.tsx) 负责原生弹窗与焦点。如何区分替换和嵌套、处理取消事件及验证返回路径，见 [ashboard-dialogs](../.agents/skills/ashboard-dialogs/SKILL.md)。
 
 ### 标准开发顺序
 
