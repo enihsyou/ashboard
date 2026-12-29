@@ -9,6 +9,7 @@ import { ChartHelp } from '../charts/ChartHelp'
 import { StockChartViews } from '../securities/StockChartViews'
 import { Candles, Profile } from './Charts'
 import { Analysts } from './Analysts'
+import type { ReportMark } from './report-links'
 import { ReportBody } from './ReportBody'
 import { change, horizons, initialTask, pending, preference, root, stages } from './tasks'
 import './report.css'
@@ -49,6 +50,7 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
   const [manual, changeStep] = useState<number>()
   const [overlay, annotate] = useState(true)
   const [focus, highlight] = useState<AnalysisLevel>()
+  const [mark, preview] = useState<ReportMark>()
   const [selection, resetSelection] = useState(0)
   const chart = useRef<HTMLDivElement>(null)
   const cutoff = live.data?.at(-1)?.date
@@ -131,7 +133,7 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
     const props = { levels, focus: overlay ? focus : undefined, select: highlight }
     if (view === 'profile' && snapshot.data)
       return <Profile key={selection} {...props} days={snapshot.data.days} stepChoice={{ manual, change: changeStep }} />
-    return <Candles key={days.at(-1)!.date} {...props} days={days} />
+    return <Candles key={days.at(-1)!.date} {...props} days={days} mark={mark} />
   }
 
   function form() {
@@ -246,7 +248,14 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
                 {task.as_of} · {task.analyst} · 未来 {task.horizon} 个交易日
               </small>
               {report ? (
-                <ReportBody report={report} focus={overlay ? focus : undefined} locate={locate} />
+                <ReportBody
+                  report={report}
+                  focus={overlay ? focus : undefined}
+                  locate={locate}
+                  days={view === 'candles' ? snapshot.data?.days : undefined}
+                  preview={preview}
+                  chart={chart}
+                />
               ) : (
                 <>
                   <h3>{stages[task.state]}</h3>

@@ -156,6 +156,12 @@
 .ad-readout b {
   color: var(--ink);
 }
+.ad-readout span {
+  min-width: calc(var(--price-width) + 1.5em);
+}
+.ad-readout span:last-child {
+  min-width: calc(var(--volume-width) + 2.5em);
+}
 .ad-plot {
   position: relative;
   height: 300px;
@@ -167,6 +173,7 @@
   border-top: 1px solid var(--rule);
 }
 .ad-grid span,
+.ad-price,
 .ad-volume {
   position: absolute;
   right: calc(100% + 6px);
@@ -179,6 +186,18 @@
   transform: none;
   text-align: right;
   white-space: nowrap;
+}
+.ad-guide {
+  position: absolute;
+  width: 100%;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-block: 1px solid var(--accent);
+}
+.ad-price {
+  font-weight: 700;
+  color: var(--accent);
+  font-feature-settings: 'ss01';
 }
 .ad-band {
   position: absolute;
@@ -231,8 +250,19 @@
 .ad-demo .ad-bars button.negative {
   color: var(--down);
 }
-.ad-demo .ad-bars button:is(:hover, [aria-pressed='true']) {
+.ad-demo .ad-bars button[aria-pressed] {
+  background: none;
+}
+.ad-demo .ad-bars button[data-active='true'] {
   background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+.ad-bars button[data-linked='true']::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 -56px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  border-inline: 1px solid var(--accent);
+  pointer-events: none;
 }
 .ad-bars i {
   position: absolute;
@@ -295,11 +325,10 @@
 .ad-levels {
   margin-top: 12px;
 }
-.ad-demo .ad-levels button {
+.ad-level {
+  position: relative;
   display: grid;
-  grid-template-columns: auto 1fr;
-  width: 100%;
-  text-align: left;
+  grid-template-columns: 1fr;
   padding: 7px 8px;
   gap: 1px 8px;
   margin: 4px 0;
@@ -308,7 +337,20 @@
   background: color-mix(in srgb, var(--level) 6%, transparent);
   color: var(--ink);
 }
-.ad-demo .ad-levels button:is(:hover, [aria-pressed='true']) {
+.ad-demo .ad-level > button {
+  justify-content: start;
+  gap: 8px;
+  min-height: 0;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+}
+.ad-level > button::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.ad-level:has(> button:is(:hover, [aria-pressed='true'])) {
   background: color-mix(in srgb, var(--level) 14%, transparent);
   color: var(--ink);
   box-shadow: inset 0 0 0 1px var(--level);
@@ -320,9 +362,23 @@
   font-size: 14px;
 }
 .ad-levels span {
-  grid-column: 1/-1;
   color: var(--muted);
   font-size: 12px;
+}
+.ad-demo button.ad-reference {
+  position: relative;
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border-radius: 2px;
+  color: inherit;
+  text-decoration: underline dotted var(--accent);
+  text-underline-offset: 0.2em;
+}
+.ad-demo button.ad-reference:is(:hover, :focus) {
+  background: var(--tint);
+  color: var(--accent);
+  text-decoration-style: solid;
 }
 .ad-risk {
   margin-top: 10px;
@@ -427,19 +483,13 @@
   .ad-plot {
     height: 258px;
   }
-  .ad-demo .ad-levels button {
-    grid-template-columns: 32px 80px 1fr;
-  }
-  .ad-levels span {
-    grid-column: 3;
+  .ad-level {
+    grid-template-columns: 120px 1fr;
   }
 }
 @container demo (max-width: 475px) {
-  .ad-demo .ad-levels button {
-    grid-template-columns: auto 1fr;
-  }
-  .ad-levels span {
-    grid-column: 1/-1;
+  .ad-level {
+    grid-template-columns: 1fr;
   }
   .ad-demo .ad-head,
   .ad-toolbar {

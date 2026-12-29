@@ -1,6 +1,7 @@
+import { candleBounds, type Bar, type ReportMark } from './report-links'
 import { price, range } from './price'
 import { useMemo, useState } from 'react'
-import { linearScale } from '../charts/kernel'
+import { linearScale, relaxPositions } from '../charts/kernel'
 import { formatPrice } from '../presentation'
 import { profileHistory, type Day } from './profile'
 import type { AnalysisLevel as Level } from '../contract'
@@ -10,7 +11,6 @@ import { ProfilePlot } from '../charts/ProfilePlot'
 
 const wan = (lots: number) => (lots / 10000).toFixed(2)
 const percent = (value: number) => value * 100 + '%'
-type Bar = Omit<Day, 'prices'>
 const shortDate = (day: Bar) => day.date.slice(5).replace('-', '/')
 
 type ChartProps = {
@@ -30,19 +30,28 @@ function Dates({ days }: { days: Bar[] }) {
   )
 }
 
-export function Candles({ days, focus, levels, select }: ChartProps) {
+// 最矮的日 K 图高 258px，价签上下间隔至少一行。
+const labelGap = 0.075
+
+export function Candles({ days, focus, levels, select, mark }: ChartProps & { mark?: ReportMark }) {
   const [selected, pick] = useState(days.length - 1)
   const [hover, preview] = useState<number>()
-  const day = days[hover ?? selected]!
+  const linked = mark?.kind === 'day' ? days.find(d => d.date === mark.date) : undefined
+  const day = linked ?? days[hover ?? selected]!
   const maxVolume = Math.max(1, ...days.map(d => d.vol))
-  const high = Math.round(Math.max(...days.map(d => d.high)) * 100) + 2
-  const low = Math.round(Math.min(...days.map(d => d.low)) * 100) - 2
+  const { high, low } = candleBounds(days)
   const y = linearScale(high, low, 0, 1)
+  const band = mark?.kind === 'price' ? mark : undefined
+  const ticks = band ? [...new Set([band.high, band.low])] : []
+  const labels = relaxPositions(ticks.map(y), 0, 1, labelGap)
   const grid = Array.from({ length: 5 }, (_, i) => Math.round(low + (i * (high - low)) / 4))
 
   return (
     <div className='ad-candles'>
-      <div className='ad-readout'>
+      <div
+        className='ad-readout'
+        style={{ '--price-width': price(high).length + 'ch', '--volume-width': wan(maxVolume).length + 'ch' } as React.CSSProperties}
+      >
         <b>{shortDate(day)}</b>
         <span>开 {formatPrice(day.open)}</span>
         <span>高 {formatPrice(day.high)}</span>
@@ -53,7 +62,7 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
       <div className='ad-plot' onPointerLeave={() => preview(undefined)}>
         {grid.map(tick => (
           <div className='ad-grid' key={tick} style={{ top: percent(y(tick)) }}>
-            <span>{price(tick)}</span>
+            {labels.every(pos => Math.abs(pos - y(tick)) >= labelGap) && <span>{price(tick)}</span>}
           </div>
         ))}
         {levels
@@ -78,6 +87,12 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
               </button>
             </div>
           ))}
+        {band && <div className='ad-guide' style={{ top: percent(y(band.high)), height: percent(y(band.low) - y(band.high)) }} />}
+        {ticks.map((tick, i) => (
+          <span key={tick} className='ad-price' style={{ top: percent(labels[i]!) }}>
+            {price(tick)}
+          </span>
+        ))}
         <div className='ad-bars'>
           {days.map((d, i) => {
             const top = Math.max(d.open, d.close)
@@ -86,7 +101,9 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
                 key={d.date}
                 className={d.close >= d.open ? 'positive' : 'negative'}
                 aria-label={d.date + ' 收盘 ' + formatPrice(d.close) + ' 元'}
-                aria-pressed={(hover ?? selected) === i}
+                aria-pressed={selected === i}
+                data-active={day === d}
+                data-linked={linked === d}
                 onPointerEnter={event => {
                   if (event.pointerType === 'mouse') preview(i)
                 }}

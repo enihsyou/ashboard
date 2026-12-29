@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChartHelp } from '../charts/ChartHelp'
 import { HelpIcon, HistoryIcon, Icon } from '../ui/Icon'
 import { formatDelta, formatPrice } from '../presentation'
+import type { ReportMark } from '../analysis/report-links'
 import { ReportBody } from '../analysis/ReportBody'
 import { Candles, Profile } from '../analysis/Charts'
 import { latest, prior, sampleReport, snapshot, type Level, type Report } from './sample'
@@ -35,6 +36,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   const [manual, changeStep] = useState<number>()
   const [overlay, annotate] = useState(true)
   const [focus, highlight] = useState<Level>()
+  const [mark, preview] = useState<ReportMark>()
   const [selection, resetSelection] = useState(0)
   const [service, setService] = useState(latest.service)
   const [address, setAddress] = useState(example)
@@ -147,6 +149,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
           <Chart
             key={report.date + '/' + selection}
             days={days}
+            mark={mark}
             stepChoice={{ manual, change: changeStep }}
             levels={overlay ? report.levels : []}
             focus={overlay ? focus : undefined}
@@ -242,7 +245,14 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
               <small>
                 {report.date} · {report.service} · 未来 {report.horizon} 个交易日
               </small>
-              <ReportBody report={report} focus={overlay ? focus : undefined} locate={locate} />
+              <ReportBody
+                report={report}
+                focus={overlay ? focus : undefined}
+                locate={locate}
+                days={view === 'candles' ? days : undefined}
+                preview={preview}
+                chart={chart}
+              />
             </div>
           )}
         </section>
