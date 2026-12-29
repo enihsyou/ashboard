@@ -4,12 +4,10 @@ import type { Feed, LoadState } from '../contract'
 import { DashboardCapabilities, useMarketFlag } from '../dashboard-view'
 import { feedLabel, feedLoadState, loadMessage } from '../market/data-status'
 import { marketSession, sessionLabels } from '../market/market-session'
-import { DelayClock } from './delay-clock'
 
 export function Panel({
   title,
   feed,
-  delayAsOf,
   meta,
   headerEnd,
   className = '',
@@ -17,7 +15,6 @@ export function Panel({
 }: {
   title: ReactNode
   feed?: Feed
-  delayAsOf?: string | null
   meta?: string
   headerEnd?: ReactNode
   className?: string
@@ -27,10 +24,7 @@ export function Panel({
   return (
     <section className={`dashboard-panel ${className}`}>
       <header className='panel-title'>
-        <h2>
-          {title}
-          {delayAsOf && <DelayClock asOf={delayAsOf} />}
-        </h2>
+        <h2>{title}</h2>
         {metadata && <span className='panel-meta'>{metadata}</span>}
         {headerEnd}
       </header>

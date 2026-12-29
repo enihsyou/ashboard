@@ -9,6 +9,7 @@ import type { FlowPoint, IndexFunding, PricePoint } from '../contract'
 import { formatAmount, formatYuan } from '../market/amount'
 import { formatDelta, formatPercent, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { IndexQuote } from './index-quote'
+import { MarketLabel } from './market-label'
 import { Panel } from './shared'
 
 const priceSeries: Series<PricePoint> = {
@@ -49,8 +50,7 @@ export function MainIndexPanel({
 
   return (
     <Panel
-      title={name}
-      delayAsOf={oldestQuoteTimestamp(quote)}
+      title={<MarketLabel name={name} asOf={oldestQuoteTimestamp(quote)} />}
       className='panel-main-index'
       headerEnd={
         <>

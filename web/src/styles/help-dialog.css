@@ -89,12 +89,6 @@ button.help-entry strong::after {
   font-weight: 600;
 }
 
-.help-delay .delay-clock {
-  margin: var(--space-xs) var(--space-tight) 0;
-  font-size: var(--font-title);
-  color: var(--accent);
-}
-
 .help-content details {
   border-top: 1px solid var(--rule);
   color: var(--muted);

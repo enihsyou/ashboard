@@ -9,6 +9,7 @@ import type { Breadth } from '../market/market-sync'
 import type { BreadthDistribution as Distribution } from '../contract'
 import { formatInteger } from '../presentation'
 import { RollingNumber } from '../ui/RollingNumber'
+import { MarketLabel } from './market-label'
 import { Empty, OpeningEmpty, Panel } from './shared'
 
 function BreadthCount({ value, label, tone }: { value?: number | null; label: string; tone: string }) {
@@ -87,10 +88,10 @@ export const BreadthPanel = memo(function BreadthPanel({
   }, [open, polling])
 
   const currentFeed = open ? cached?.feed : feed
-  const title = open ? (
+  const title = (
     <>
-      {breadthLabels.distribution}
-      {status === 'loading' && (
+      <MarketLabel name={open ? breadthLabels.distribution : panels.breadth} asOf={currentFeed?.as_of} />
+      {open && status === 'loading' && (
         <svg className='breadth-hourglass' viewBox='0 0 20 20' role='img' aria-label={copy.loading}>
           <path
             d='M4 2h12M4 18h12M5 2v3c0 3 5 4 5 5s-5 2-5 5v3m10 0v-3c0-3-5-4-5-5s5-2 5-5V2'
@@ -103,8 +104,6 @@ export const BreadthPanel = memo(function BreadthPanel({
         </svg>
       )}
     </>
-  ) : (
-    panels.breadth
   )
   function renderChart() {
     if (open && cached) return <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
@@ -168,7 +167,6 @@ export const BreadthPanel = memo(function BreadthPanel({
       className='breadth-panel'
       title={title}
       feed={currentFeed}
-      delayAsOf={currentFeed?.as_of}
       meta={open && cached && status === 'failed' ? copy.loadFailed : undefined}
       headerEnd={limits}
     >

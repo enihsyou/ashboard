@@ -167,6 +167,20 @@
   color: var(--warn);
 }
 
+.clock-delay {
+  display: none;
+}
+
+/* 只汇总当前展示的指标，海外轮播切换时跟随标题。 */
+.dashboard-grid:has(h2 .market-delayed) {
+  .clock-phase {
+    display: none;
+  }
+  .clock-delay {
+    display: inline;
+  }
+}
+
 .clock-options {
   anchor-name: --clock-menu;
   --clock-row-inset: 9px;

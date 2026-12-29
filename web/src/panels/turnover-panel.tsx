@@ -11,7 +11,7 @@ import { formatAmount, formatTurnoverDifference } from '../market/amount'
 import { tone } from '../presentation'
 import { forecastTurnover, formatTurnoverChange, turnoverByTime, turnoverChangePercent } from '../market/turnover'
 import { RollingNumber } from '../ui/RollingNumber'
-import { DelayClock } from './delay-clock'
+import { MarketLabel } from './market-label'
 import { Empty, Panel } from './shared'
 
 export const TurnoverPanel = memo(function TurnoverPanel({
@@ -68,8 +68,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({
     <Panel
       title={
         <>
-          {panels.turnover}
-          {latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
+          <MarketLabel name={panels.turnover} asOf={latest && turnover?.feed.as_of} />
           <strong>
             <RollingNumber key={tradeDate} value={latest?.today} displayed={displayed} />
           </strong>

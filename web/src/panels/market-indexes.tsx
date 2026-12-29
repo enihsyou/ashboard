@@ -6,7 +6,7 @@ import { overseasIndexes, type mainlandIndexes } from '../market/index-catalog'
 import { QuoteSparkline } from '../charts'
 import type { MarketView } from '../market/market-sync'
 import { oldestQuoteTimestamp } from '../presentation'
-import { DelayClock } from './delay-clock'
+import { MarketLabel } from './market-label'
 import { IndexQuote } from './index-quote'
 import { OverseasCarousel } from './overseas-carousel'
 
@@ -50,8 +50,7 @@ export function MarketIndexes({
           >
             <div className='index-quote-column'>
               <h2>
-                <span>{name}</span>
-                {asOf && <DelayClock asOf={asOf} />}
+                <MarketLabel name={name} asOf={asOf} />
               </h2>
               <IndexQuote quote={quote} fitRows />
             </div>

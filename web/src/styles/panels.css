@@ -37,29 +37,18 @@
   vertical-align: -0.14em;
 }
 
-.delay-clock {
-  position: relative;
-  display: inline-block;
-  flex: none;
-  inline-size: 0.85em;
-  block-size: 0.85em;
-  margin-inline-start: 0.3em;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
+.market-delayed {
+  --stripe: color-mix(in srgb, var(--warn) 19%, transparent);
   color: var(--warn);
-  vertical-align: -0.06em;
+  background-image: repeating-linear-gradient(135deg, transparent 0 15%, var(--stripe) 15% 25%);
+  background-size: 1em 1em;
+  animation: delay-stripes var(--motion-highlight) linear var(--motion-repeat);
 }
 
-.delay-clock::before {
-  content: '';
-  position: absolute;
-  inset: 14% 16% 50% 42%;
-  border-inline-start: 1px solid currentColor;
-  border-block-end: 1px solid currentColor;
-}
-
-.panel-title .delay-clock {
-  margin-inline-start: 0;
+@keyframes delay-stripes {
+  to {
+    background-position-x: 1em;
+  }
 }
 
 .carousel-chart {
@@ -382,10 +371,6 @@ button.breadth-summary[aria-pressed='true'] {
   /* 按「累计成交额 9.99万亿 +100.00% 预计 9.99万亿」预留，盘中只随卡片宽度缩放。 */
   --turnover-size: min(3.75cqi, var(--font-caption));
   gap: min(1cqi, var(--space-xs));
-}
-
-.turnover-panel .panel-title:has(.delay-clock) {
-  --turnover-size: min(3.55cqi, var(--font-caption));
 }
 
 .turnover-panel .panel-title h2 {

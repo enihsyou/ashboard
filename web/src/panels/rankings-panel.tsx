@@ -7,6 +7,7 @@ import type { SecurityRef, LoadState, Rank, Rankings } from '../contract'
 import { feedLabel } from '../market/data-status'
 import { formatDelta, tone } from '../presentation'
 import { QuoteDetails } from './quote-details'
+import { MarketLabel } from './market-label'
 import { Empty, OpeningEmpty, Panel } from './shared'
 
 const groupSize = 5
@@ -162,9 +163,10 @@ export const RankingsPanel = memo(function RankingsPanel({
   )
   return (
     <Panel
-      title={<span title={feedLabel(data?.feed) || undefined}>{panels.rankings}</span>}
+      title={
+        <MarketLabel name={panels.rankings} asOf={hasRows ? data?.feed.as_of : undefined} title={feedLabel(data?.feed) || undefined} />
+      }
       feed={data?.feed}
-      delayAsOf={hasRows ? data?.feed.as_of : undefined}
       meta={hasRows ? '' : undefined}
       headerEnd={
         hasRows && (

@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import type { Connection } from '../market/market-stream'
 import { useDashboardTime } from '../dashboard-view'
 import { formatMarketTime } from '../presentation'
@@ -34,9 +35,12 @@ export function MarketClock({ connection }: { connection: Connection }) {
       {paused ? (
         <span className='clock-status'>已暂停</span>
       ) : connection === 'reconnecting' ? (
-        <span className='clock-warning'>行情重连中</span>
+        <span className='clock-warning'>重连中</span>
       ) : (
-        <span className='clock-status'>{sessionLabels[session.phase]}</span>
+        <>
+          <span className='clock-status clock-phase'>{sessionLabels[session.phase]}</span>
+          <span className='clock-warning clock-delay'>{copy.delayed}</span>
+        </>
       )}
     </>
   )

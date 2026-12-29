@@ -6,7 +6,7 @@ import type { MarketView, PlottedQuote as Quote } from '../market/market-sync'
 import { overseasIndexes } from '../market/index-catalog'
 import { DashboardCapabilities } from '../dashboard-view'
 import { formatMarketTime } from '../presentation'
-import { DelayClock } from './delay-clock'
+import { MarketLabel } from './market-label'
 import { IndexQuote } from './index-quote'
 
 const beijingDate = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', dateStyle: 'short' })
@@ -31,8 +31,7 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: { ma
     <div className='carousel-slide'>
       <div className='index-quote-column'>
         <h2 title={headingDetails.join(' · ')}>
-          <span>{name}</span>
-          <DelayClock asOf={asOf ?? undefined} sessionKey={market.session_key} />
+          <MarketLabel name={name} asOf={asOf} sessionKey={market.session_key} />
         </h2>
         <IndexQuote quote={quote} fitRows />
       </div>

@@ -22,6 +22,7 @@ export function dashboardCapabilities(
     canReplay: canPause || mode === 'review',
     liveClock: live,
     liveQuotes: live,
+    showQuoteDelay: live && connection === 'connected',
     liveCharts: live && !suspended,
     backgroundAlerts: connection === 'connected',
     pipLive: phase === 'open',

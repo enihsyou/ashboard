@@ -113,11 +113,12 @@ export function HelpDialog({
             </Guide>
           )}
           {!reviewing && onReview && (
-            <div className='help-entry help-delay'>
-              <span className='delay-clock' aria-hidden='true' />
+            <div className='help-entry'>
               <span>
-                <strong>{copy.delayed}</strong>
-                盘中延迟超过 {Math.round(marketMeta.quote_delay_ms / 60_000)} 分钟时显示小钟。
+                <strong>
+                  <span className='market-delayed'>{copy.delayed}</span>
+                </strong>
+                盘中数据落后超过 {Math.round(marketMeta.quote_delay_ms / 60_000)} 分钟时，指标名显示橙色斜纹。
                 <span className='help-pointer'>悬停查看数据截至时间。</span>
               </span>
             </div>

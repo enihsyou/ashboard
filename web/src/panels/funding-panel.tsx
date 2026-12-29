@@ -7,7 +7,7 @@ import { matchingHs300 } from '../market/funding'
 import { formatAmount } from '../market/amount'
 import { tone } from '../presentation'
 import { RollingNumber } from '../ui/RollingNumber'
-import { DelayClock } from './delay-clock'
+import { MarketLabel } from './market-label'
 import { Empty, Panel } from './shared'
 
 export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { data?: Funding; tradeDate?: string | null }) {
@@ -26,8 +26,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
     <Panel
       title={
         <>
-          {panels.funding}
-          {data?.points.length ? data.feed.as_of && <DelayClock asOf={data.feed.as_of} /> : null}
+          <MarketLabel name={panels.funding} asOf={data?.points.length ? data.feed.as_of : undefined} />
           <strong className={tone(net)}>
             <RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, 'signed')} />
           </strong>
