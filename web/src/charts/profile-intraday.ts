@@ -1,5 +1,5 @@
 import { recentDays, type Metric } from './price-profile.ts'
-import { profileDay, type ProfileDay } from './profile-data.ts'
+import type { ProfileDay } from './profile-data.ts'
 import { marketMeta } from '../market/market-meta.ts'
 import { afternoonClose, afternoonOpen, beijingTime, morningClose, morningOpen } from './geometry.ts'
 
@@ -75,11 +75,14 @@ export function largeThresholds(days: ProfileDay[]) {
   const recommended = Math.floor(cutoff / unit) * unit
   const largest = sorted[count - 1]!
   const steps = new Set([recommended])
-  // Use finer steps near the recommendation, even for stocks with extreme outliers.
-  for (let scale = unit; scale <= largest; scale *= 10) {
-    for (let n = 1; n <= 9 && n * scale <= largest; n++) steps.add(n * scale)
+  for (let n = 1; n < 10 && n * unit <= largest; n++) steps.add(n * unit)
+  // Above 10 units, limit each increase to 25% even across powers of ten.
+  for (let scale = unit; 10 * scale <= largest; scale *= 10) {
+    for (const n of [10, 12, 15, 18]) {
+      if (n * scale <= largest) steps.add(n * scale)
+    }
+    for (let n = 20; n < 100 && n * scale <= largest; n += 5) steps.add(n * scale)
   }
-  for (let n = 10; n < 100 && n * unit <= largest; n += 5) steps.add(n * unit)
   return { recommended, steps: [...steps].sort((a, b) => a - b) }
 }
 
@@ -89,6 +92,7 @@ export function filterDay(day: ProfileDay, minimum: number) {
   const totals = day.totals.slice()
   for (let j = 1; j < totals.length; j += 2) totals[j] = 0
   const included: number[] = []
+  let includedLots = 0
   let j = 0
   for (let i = 0; i < trades.length; i += 3) {
     if (printAmount(trades, i) < minimum) continue
@@ -96,9 +100,11 @@ export function filterDay(day: ProfileDay, minimum: number) {
     while (totals[j]! < price) j += 2
     const lots = trades[i + 2]!
     totals[j + 1]! += lots
+    includedLots += lots
     included.push(price, trades[i + 1]!, lots)
   }
-  return profileDay(day, totals, new Float64Array(included))
+  // Keep the full-session average and peak as fixed references for the filtered trades.
+  return { ...day, totals, trades: new Float64Array(included), lots: includedLots }
 }
 
 export type LargeThresholds = NonNullable<ReturnType<typeof largeThresholds>>

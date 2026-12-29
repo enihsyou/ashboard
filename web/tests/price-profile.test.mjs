@@ -73,6 +73,37 @@ test('大额筛选先逐条比较再合档，成交量和成交额同步排除�
   assert.equal(displayValue('amount', 100000000), '1.00亿元')
 })
 
+test('大额筛选只改变入选成交，日均价和日峰值始终取全天，缺数日仍断线', () => {
+  const days = [
+    day('2026-12-23', { 500: { 1: 1000, 2: 1000 }, 510: { 3: 1500 } }),
+    day('2026-12-24', { 515: { 1: 10 } }),
+    day('2026-12-25', {}, 'missing'),
+  ]
+  const filtered = days.map(d => filterDay(d, 600000))
+  assert.deepEqual(
+    filtered.map(d => d.lots),
+    [1500, 0, 0],
+  )
+  for (const metric of ['volume', 'amount']) {
+    const history = priceHistory(filtered, metric)
+    assert.equal(history.peak.low, 510)
+    assert.deepEqual(dailyTrace(history, 'peak'), [500, 515, undefined])
+    assert.deepEqual(dailyTrace(history, 'average'), [days[0].average, 515, undefined])
+    assert.deepEqual(dailyTrace(visibleHistory(history, { first: 1, last: 2 }), 'average'), [515, undefined])
+  }
+})
+
+test('大额筛选在千万以上仍有中间档位，不从一千万直接跳到两千万', () => {
+  const prints = [...Array(20).fill(3800), 25000]
+  const sample = prepareDay({ date: '2026-12-24', state: 'ready', close: 10, cells: { 1000: { 1: prints } } })
+  const { steps, recommended } = largeThresholds([sample])
+  assert.equal(recommended, 3800000)
+  const high = steps.filter(amount => amount >= 10000000)
+  assert.ok(high.includes(15000000))
+  assert.ok(high.every((amount, i) => !i || amount <= high[i - 1] * 1.25))
+  assert.ok(steps.at(-1) <= 25000000)
+})
+
 test('推荐门槛取标的连续交易金额第 95 百分位，忽略撮合与缺失，保留两位有效数字', () => {
   const days = [day('2026-12-25', { 501: { 0: 1000000, 49: 1000000 } }), day('2026-12-26', {}, 'missing')]
   assert.equal(largeThresholds(days), undefined)

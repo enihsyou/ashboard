@@ -10,13 +10,22 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
   // step even when fewer trading days would normally omit it.
   const widths = new Set([...steps, 1, 2, 5, 10])
   if (manual) widths.add(manual)
-  const choices = [undefined, ...[...widths].sort((a, b) => b - a)]
-  const current = choices.indexOf(manual)
+  if (automatic) widths.add(automatic)
+  const choices = [...widths].sort((a, b) => b - a)
+  const selected = manual ?? automatic
+  const current = selected === undefined ? -1 : choices.indexOf(selected)
+
+  function choose(width: number) {
+    change(width === automatic ? undefined : width)
+  }
+
   useProfileWheel(ref, (_, inward) => {
-    const next = current + (inward ? -1 : 1)
-    if (next >= 0 && next < choices.length) change(choices[next])
+    if (current < 0) return
+    const next = choices[current + (inward ? -1 : 1)]
+    if (next !== undefined) choose(next)
   })
   useLayoutEffect(() => {
+    if (current < 0) return
     const strip = ref.current!
     const button = strip.children[current] as HTMLElement
     if (button.offsetLeft < strip.scrollLeft) strip.scrollLeft = button.offsetLeft
@@ -28,14 +37,14 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
     <div ref={ref} className='profile-segments profile-steps' role='group' aria-label='每档价格（元）'>
       {choices.map(s => (
         <button
-          key={s ?? 'auto'}
-          aria-label={s ? price(s) + ' 元/档' : '自动档'}
-          title={s || !automatic ? undefined : '自动 · ' + price(automatic) + ' 元/档'}
-          data-current={!manual && !!s && s === automatic}
-          aria-pressed={s === manual}
-          onClick={() => change(s)}
+          key={s}
+          aria-label={price(s) + ' 元/档' + (s === automatic ? '，自动' : '')}
+          title={s === automatic ? '随视野自动调整' : undefined}
+          data-automatic={s === automatic || undefined}
+          aria-pressed={s === selected}
+          onClick={() => choose(s)}
         >
-          {s ? price(s) : '自动'}
+          {price(s)}
         </button>
       ))}
     </div>

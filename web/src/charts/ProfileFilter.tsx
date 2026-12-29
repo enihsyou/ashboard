@@ -110,10 +110,7 @@ export function ProfileFilter({ filter, thresholds, supported, onChange }: Props
           )}
         </div>
       </div>
-      <span className='profile-filter-value'>
-        {active && isRecommended && <span className='profile-filter-badge'>推荐</span>}
-        {label}
-      </span>
+      <span className='profile-filter-value'>{label}</span>
     </div>
   )
 }

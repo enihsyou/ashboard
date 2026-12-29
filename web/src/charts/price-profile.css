@@ -129,7 +129,7 @@
   background: transparent;
   height: 24px;
 }
-.profile-steps [data-current='true'] {
+.profile-steps [data-automatic] {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -192,6 +192,11 @@
 .profile-views {
   height: 28px;
   margin-top: var(--space-sm);
+  justify-content: start;
+  column-gap: var(--space-lg);
+}
+.profile-views > .profile-controls {
+  margin-left: auto;
 }
 .profile-trace {
   --trace-pad: var(--space-md);
@@ -391,12 +396,9 @@
   border-radius: var(--radius-small);
 }
 .profile-filter-value {
-  flex: 0 0 9.6em;
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-xs);
-  text-align: right;
+  /* Keep the track fixed as the amount changes, with the digits next to the thumb end. */
+  flex: 0 0 7em;
+  text-align: left;
   color: var(--accent);
   font-weight: 600;
   font-feature-settings: 'ss01';
@@ -404,15 +406,6 @@
 .profile-filter:not([data-active='true']) .profile-filter-value {
   color: var(--muted);
   font-weight: 400;
-}
-.profile-filter-badge {
-  padding: 0 var(--space-xs);
-  border-radius: var(--radius-small);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  color: var(--accent);
-  font-size: var(--font-micro);
-  font-weight: 600;
-  line-height: 1.5;
 }
 @media (forced-colors: active) {
   .profile-filter-recommended {
@@ -726,6 +719,7 @@
     align-items: stretch;
   }
   .profile-filter {
+    order: 0;
     flex: none;
   }
   .profile-tools > :first-child:has(.profile-segments + *, .profile-skeleton) {

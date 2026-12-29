@@ -32,7 +32,7 @@ export function ProfileViews({ filter, mode, change, canCompare, hasSlots, densi
             <button
               key={line}
               type='button'
-              title={line === 'peak' ? '每天成交手数最多的原价' : '按成交量加权的每日均价'}
+              title={line === 'peak' ? '全天成交手数最多的原价' : '按全天成交量加权的均价'}
               aria-pressed={trace === line}
               onClick={() => setTrace(line)}
             >
@@ -221,7 +221,7 @@ export function ProfileLegend({
       <span>{step === 1 ? '元' : '档底 / 元'}</span>
       {bars.mode !== 'comparison' && (
         <span className='profile-total' title={displayValue(metric, total, true)}>
-          {date(days[0]!)} – {date(days.at(-1)!)} · {displayValue(metric, total)}
+          {displayValue(metric, total)}
         </span>
       )}
       {zoneKey && <ZoneLegend {...zoneKey} />}
