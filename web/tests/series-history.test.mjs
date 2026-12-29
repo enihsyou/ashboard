@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { prepareSeries } from '../src/charts/series-layout.ts'
 import { createSeriesHistory } from '../src/charts/series-history.ts'
 import { intradayPriceRange, seriesPath } from '../src/charts/geometry.ts'
 import { plotFrame, plotTimeAxis } from '../src/charts/plot-layout.ts'
@@ -70,4 +71,47 @@ test('minute highs and lows scale the price line while the endpoint follows the 
   assert.equal(retreat.marker.cy, retreat.frame.y(closed.price))
   const next = draw([...history, closed, { time: '09:34', price: 10.2 }])
   assert.deepEqual(next.range, spike.range)
+})
+
+test('叠加曲线独立缩放，主轴和极值位置不变，成交柱与末点共用分钟坐标', () => {
+  const series = { label: '指数', color: 'accent', value: p => p.price, showExtrema: true }
+  const overlay = { label: '叠加', color: 'up', value: p => p.count, overlayScale: true, behind: true }
+  const points = [
+    { time: '09:31', price: 10, count: 1000, change: null, amount: 12 },
+    { time: '09:32', price: 12, count: 3000, change: 2, amount: 16 },
+    { time: '09:33', price: 11, count: 2000, change: -1, amount: 14 },
+  ]
+  const props = {
+    preset: 'full', session: 'mainland', format: String, formatChange: String, reference: 10,
+    baselineBars: p => p.change,
+    bottomBars: { label: '成交额', value: p => p.amount, color: p => p.change < 0 ? 'down' : 'up' },
+  }
+  const histories = []
+  const draw = (points, series) => prepareSeries({ ...props, points, series }, 400, 200, histories)
+  const plain = draw(points, [series])
+  const plot = draw(points, [series, overlay])
+  assert.deepEqual(plot.frame.gridValues, plain.frame.gridValues)
+  assert.deepEqual(plot.paths.map(line => line.item.label), ['叠加', '指数'])
+  assert.equal(plot.paths[0].marker.cy, (plot.frame.top + plot.frame.bottom) / 2)
+  assert.deepEqual(plot.labels.map(({ value, level }) => [value, level]), [[12, plot.frame.y(12)], [10, plot.frame.y(10)]])
+  assert.deepEqual(plot.baseline.values, [0, 2, -1])
+  assert.deepEqual(plot.volume.colors, ['up', 'up', 'down'])
+  assert.equal(plot.volume.label, '成交额')
+  assert.equal(plot.volume.origin + plot.volume.positions[2] * plot.volume.pixels, plot.paths[1].marker.cx)
+  const update = draw(points.with(2, { ...points[2], price: 10.5 }), [series, overlay])
+  assert.equal(plot.paths[1].path, update.paths[1].path)
+  assert.notEqual(plot.paths[1].tail, update.paths[1].tail)
+})
+
+test('挂载前不生成路径，空的海外小图仍显示当地交易时段对应的北京时间', () => {
+  const plot = { preset: 'spark', points: [], series: [], format: String }
+  assert.equal(prepareSeries(plot, 200, 80, []).visible, false)
+  const market = { ...plot, timeAxis: { sessions: [[1380, 1530]], minutes: [] } }
+  assert.equal(prepareSeries(market, 0, 0, []).visible, false)
+  const empty = prepareSeries(market, 200, 80, [])
+  assert.equal(empty.visible, true)
+  assert.deepEqual(empty.frame.ticks.map(t => t.time), ['23:00', '01:30'])
+  assert.deepEqual(empty.paths, [])
+  assert.equal(empty.volume, undefined)
+  assert.equal(empty.baseline, undefined)
 })

@@ -3,6 +3,7 @@ export interface PlotStyle {
   sideAxis?: { minWidth: number; top: number; left: number; right: number };
   timeAxis?: { height: number; marketOnly?: boolean; className?: string };
   markerRadius: number;
+  keepMarkersInside?: boolean;
   dividers: boolean;
   volume: "strip" | "overlay";
   grid: (reference: number | undefined, low: number, high: number) => number[];
@@ -34,6 +35,7 @@ const compact: PlotStyle = {
   ...spark,
   className: "charts-plot charts-spark charts-spark-compact",
   timeAxis: undefined,
+  keepMarkersInside: true,
   dividers: false,
 };
 

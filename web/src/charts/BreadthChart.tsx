@@ -36,16 +36,14 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
       const index = Math.floor((pointerX - left) / columnWidth);
       return orderedBins[index] ? index : undefined;
     },
-    count: bins.length, initial: Math.floor(bins.length / 2),
+    items: orderedBins, initial: Math.floor(bins.length / 2),
   });
-  const activeBin = active ? orderedBins[active.index] : undefined;
   const tickStep = right - left >= 155 ? 5 : 10;
 
   return (
     <div
       ref={ref}
       className="charts-plot charts-full-plot"
-      role="group"
       aria-label="最新涨跌幅分布，按回车查看各档"
       aria-describedby={stats ? legendId : undefined}
       tabIndex={0}
@@ -97,7 +95,7 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
               </g>
             );
           })}
-          {activeBin && active && <line className="charts-crosshair" x1={x(active.index)} x2={x(active.index)} y1={top} y2={bottom} />}
+          {active && <line className="charts-crosshair" x1={x(active.index)} x2={x(active.index)} y1={top} y2={bottom} />}
           {markers.map(({ label, value, color, offset }) => {
             // Integer ticks sit at bin centers, with zero in the middle.
             const index = Math.max(0, Math.min(bins.length - 1, (bins.length - 1) / 2 + value));
@@ -109,9 +107,9 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
           })}
         </svg>
       )}
-      {active && activeBin && (
-        <ChartTip heading={activeBin.range} position={active.position}
-          rows={[{ name: "家数", value: formatInteger(activeBin.count) }]} />
+      {active && (
+        <ChartTip heading={active.item.range} position={active.position}
+          rows={[{ name: "家数", value: formatInteger(active.item.count) }]} />
       )}
     </div>
   );
