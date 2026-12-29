@@ -1,6 +1,6 @@
 import { chartTitles, dialogs } from '../copy'
 import { ProfileExample } from './ProfileExample'
-import { largeRule, modeLabels, traceLabels } from './profile-labels'
+import { largeRule, modeLabels, stepLabel, traceLabels } from './profile-labels'
 import { createPortal } from 'react-dom'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import '../styles/help-dialog.css'
@@ -75,7 +75,7 @@ function ProfileGuide({ demo = false }: { demo?: boolean }) {
       <dl className='profile-help-actions'>
         <dt>点格子</dt>
         <dd>锁定当天这一档。{!demo && '下方展开这格的 5 分钟成交。'}点右边的横条，跳到这档所选指标最高的一天。</dd>
-        <dt>档位条</dt>
+        <dt>{stepLabel}</dt>
         <dd>
           点击或滚轮切换。选 0.05 元，4.20 这一行就包含 4.20 至 4.24
           元。带下划线的档宽随视野调整。手选其他档宽后，点回带下划线的数字即可恢复自动调整。

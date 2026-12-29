@@ -10,6 +10,7 @@ export const modeLabels = {
   comparison: '两段对比',
   activity: '活跃时段',
 } satisfies Record<Mode, string>
+export const stepLabel = '价格间距'
 export const largeRule = '按通达信每条汇总记录的金额筛选，剔除开收盘撮合。每条记录可含多笔成交。'
 export function minimumLabel(yuan: number) {
   return yuan >= tenThousand ? yuan / tenThousand + ' 万元' : formatInteger(yuan) + ' 元'

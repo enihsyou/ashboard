@@ -13,6 +13,7 @@
 }
 .profile-line,
 .profile-controls,
+.profile-steps,
 .profile-segments,
 .profile-key,
 .profile-axis {
@@ -116,9 +117,12 @@
   padding: var(--space-hair);
 }
 .profile-steps {
-  position: relative;
   flex: 0 1 auto;
   min-width: 0;
+  font-size: var(--font-caption);
+}
+.profile-steps .profile-segments {
+  position: relative;
   overflow-x: auto;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
@@ -740,8 +744,8 @@
   .profile-actions span {
     display: none;
   }
-  .profile-tools .profile-steps {
-    width: 100%;
+  .profile-steps .profile-segments {
+    flex: 1;
   }
   .profile-key {
     gap: var(--space-hair);

@@ -1,10 +1,11 @@
-import { useLayoutEffect, useRef } from 'react'
-import { price } from './profile-labels'
+import { useId, useLayoutEffect, useRef } from 'react'
+import { price, stepLabel } from './profile-labels'
 import { useProfileWheel } from './useProfileWheel'
 
 export type StepChoice = { manual?: number; change: (step?: number) => void }
 
 export function ProfileStep({ steps, automatic, manual, change }: StepChoice & { steps: number[]; automatic?: number }) {
+  const labelId = useId()
   const ref = useRef<HTMLDivElement>(null)
   // Keep common widths available on quiet stocks and retain a saved wider
   // step even when fewer trading days would normally omit it.
@@ -34,19 +35,22 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
     }
   }, [current, automatic, steps.length])
   return (
-    <div ref={ref} className='profile-segments profile-steps' role='group' aria-label='每档价格（元）'>
-      {choices.map(s => (
-        <button
-          key={s}
-          aria-label={price(s) + ' 元/档' + (s === automatic ? '，自动' : '')}
-          title={s === automatic ? '随视野自动调整' : undefined}
-          data-automatic={s === automatic || undefined}
-          aria-pressed={s === selected}
-          onClick={() => choose(s)}
-        >
-          {price(s)}
-        </button>
-      ))}
+    <div className='profile-steps'>
+      <span id={labelId}>{stepLabel}（元）</span>
+      <div ref={ref} className='profile-segments' role='group' aria-labelledby={labelId}>
+        {choices.map(s => (
+          <button
+            key={s}
+            aria-label={price(s) + ' 元/档' + (s === automatic ? '，自动' : '')}
+            title={s === automatic ? '随视野自动调整' : undefined}
+            data-automatic={s === automatic || undefined}
+            aria-pressed={s === selected}
+            onClick={() => choose(s)}
+          >
+            {price(s)}
+          </button>
+        ))}
+      </div>
     </div>
   )
 }
