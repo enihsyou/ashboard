@@ -6,7 +6,7 @@ ashboard 是装在家里的 A 股看盘网页，打开浏览器就能在电视�
 
 与常见的炒股软件相比，ashboard 更侧重长时间开着、不用一直动手操作。东方财富 App 的画中画一次只能看一只股票，而在手机浏览器里打开 ashboard 开启画中画后，可以把重点关注的自选股置顶，其余分组轮播，切到别的应用也能同时盯住多只标的。大盘、个股或宽基 ETF 出现异动和放量时，页面会弹窗并语音播报，人在房间另一头也能听清哪只标的出了状况。手机和电视连着同一个服务配对后，自选股和提醒规则也能直接从手机发到大屏上。
 
-[行情报警与语音播报指南](docs/ALERTS.md) · [手机远程配置](docs/REMOTE.md) · [行情来源与统计口径](docs/MARKET_DATA.md) · [架构与开发](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
+[行情报警与语音播报指南](docs/ALERTS.md) · [手机远程配置](docs/REMOTE.md) · [AI 分析服务](docs/ANALYSIS.md) · [行情来源与统计口径](docs/MARKET_DATA.md) · [架构与开发](docs/ARCHITECTURE.md) · [更新日志](CHANGELOG.md)
 
 ## 界面预览
 

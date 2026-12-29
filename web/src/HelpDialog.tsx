@@ -184,6 +184,9 @@ export function HelpDialog({
           <Guide title={dialogs.config} target={{ kind: 'config' }} icon='M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5'>
             备份或恢复配置，向已配对的大屏发送自选和报警规则。
           </Guide>
+          <Guide title={dialogs.analysts} target={{ kind: 'analysts' }} icon='M10 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6'>
+            接入外部分析师后，点击股票名打开「{chartTitles.analysis}」。分析期间，自选股名周围会亮起彩色光圈。
+          </Guide>
           <Guide title={dialogs.shortcuts} target={{ kind: 'shortcuts' }} icon='M2 5h20v14H2zM6 9h1m4 0h2m4 0h1M6 12h1m4 0h2m4 0h1M8 15h8'>
             按 <kbd>?</kbd> 查看移动焦点、切换图表等快捷键。
           </Guide>

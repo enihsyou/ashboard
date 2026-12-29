@@ -1,11 +1,15 @@
-.analyst-settings {
+.analyst-settings,
+.analyst-settings form {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-lg);
   overflow-wrap: anywhere;
 }
-.analyst-settings form {
-  display: grid;
-  gap: var(--space-lg);
+.analyst-settings .alert-actions {
+  flex-wrap: wrap;
+}
+.analyst-settings .alert-actions small {
+  margin-right: auto;
 }
 .analyst-settings input,
 .analysis .ad-side select {
@@ -20,21 +24,18 @@
   font: inherit;
   cursor: text;
 }
-.analyst-settings :is(form, .analyst-secret) button {
-  background: var(--accent);
-  color: var(--surface);
-  padding: var(--space-md);
+.analyst-settings input {
+  font-size: var(--font-input);
 }
-.analyst-settings button:disabled {
-  opacity: 0.55;
+.analyst-settings p {
+  line-height: var(--line-relaxed);
 }
-.analyst-settings p,
+.analyst-settings .alert-editor p {
+  margin-top: var(--space-md);
+}
 .analysis .ad-side p {
   margin-block: var(--space-md);
   line-height: 1.7;
-}
-.analyst-settings a {
-  color: var(--accent);
 }
 .analyst-settings [role='alert'],
 .analysis [role='alert'] {

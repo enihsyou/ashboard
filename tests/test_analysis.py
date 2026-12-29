@@ -227,6 +227,25 @@ class AnalysisTest(unittest.TestCase):
         )
         self.assertEqual(self.deliveries, [])
 
+    def test_remove_analyst_keeps_reports_and_revokes_access(self):
+        analyst = ANALYSTS + "/" + self.body["analyst_id"]
+        path = self.start()
+        data, auth = self.claim(path)
+        self.assertEqual(self.client.delete(analyst, headers=ADMIN).status_code, 409)
+        self.assertEqual(
+            self.client.put(path + "/report", headers=auth, json=REPORT).status_code,
+            200,
+        )
+        self.assertEqual(self.client.delete(analyst, headers=ADMIN).status_code, 200)
+        self.reopen()
+        self.assertEqual(self.client.get(ANALYSTS).json()["analysts"], [])
+        self.assertEqual(self.client.get(path).json()["report"], REPORT)
+        self.assertEqual(self.client.get(path + "/snapshot").json(), data)
+        self.assertEqual(
+            self.client.post(TASKS, headers=DASHBOARD, json=self.body).status_code, 409
+        )
+        self.assertEqual(len(self.deliveries), 1)
+
     def test_configuration_and_redirects(self):
         body = {"name": "外部", "webhook": "https://example.invalid/hook"}
         self.assertEqual(

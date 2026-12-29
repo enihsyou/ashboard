@@ -28,8 +28,9 @@ test('个股分析只向同源接口提交股票、分析师、截止日和期�
   assert.deepEqual(await change('/tasks', 'POST', choice), { id: 'task' })
 })
 
-test('分析服务设置不受设备配置接收影响，关闭后返回看板', () => {
-  const settings = dashboardDialog(undefined, { kind: 'analysts' })
+test('从帮助打开 AI 分析服务，接收设备配置不打断设置，关闭后返回看板', () => {
+  const settings = dashboardDialog({ kind: 'help' }, { kind: 'analysts' })
+  assert.equal(settings.kind, 'analysts')
   assert.equal(dashboardDialog(settings, { kind: 'close', target: 'config' }), settings)
   assert.equal(dashboardDialog(settings, { kind: 'close', target: 'analysts' }), undefined)
 })

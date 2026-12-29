@@ -40,7 +40,7 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
   const task = tasks.find(t => t.id === selected)
   const report = task?.report
   const active = task && pending(task) ? task : tasks.find(pending)
-  const services = useJson<AnalystList>(!task && !settings ? root + '/analysts' : undefined)
+  const services = useJson<AnalystList>(!task ? root + '/analysts' : undefined)
   const analysts = services.data?.analysts ?? []
   const analyst = analysts.find(a => a.id === choice.analyst_id) ?? analysts[0]
   const live = useJson<VolumeCandle[]>(!report ? '/api/candles/' + target.symbol + '?review=true&limit=20' : undefined)
@@ -136,12 +136,12 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
 
   function form() {
     if (services.data === undefined) return <p>{copy.loading}</p>
-    if (services.data === null) return <button onClick={services.retry}>读取分析服务失败，点击重试</button>
+    if (services.data === null) return <button onClick={services.retry}>无法读取分析师，点击重试</button>
     if (!services.data.enabled || !analyst)
       return (
         <>
-          <p>请先在看板设置中配置分析师。</p>
-          <button className='ad-primary' onClick={() => configure(true)}>
+          <p>{services.data.enabled ? '请先添加一位分析师。' : '看板尚未启用外部分析。'}</p>
+          <button className='ad-primary' aria-haspopup='dialog' onClick={() => configure(true)}>
             {dialogs.analysts}
           </button>
         </>
