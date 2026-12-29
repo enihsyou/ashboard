@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent, type ReactNode } from 'react'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import type { ProfileViewState } from './useProfileViews'
 import { recentDays, type PriceHistory, type PriceRow } from './price-profile'
 import type { Cell } from './profile-viewport'
@@ -11,17 +12,12 @@ const traces = Object.keys(traceLabels) as Trace[]
 const kinds = Object.keys(zoneLabels) as Zone['kind'][]
 
 export function ProfileViews({ filter, mode, change, canCompare, hasSlots, density, toggleDensity, trace, setTrace }: Tools) {
+  const options = modes
+    .filter(view => hasSlots || view === 'volume' || view === 'comparison')
+    .map(value => ({ value, label: modeLabels[value], disabled: value === 'comparison' && !canCompare }))
   return (
     <div className='profile-line profile-views'>
-      <div className='profile-segments' role='group' aria-label='分价统计'>
-        {modes
-          .filter(view => hasSlots || view === 'volume' || view === 'comparison')
-          .map(view => (
-            <button key={view} disabled={view === 'comparison' && !canCompare} aria-pressed={mode === view} onClick={() => change(view)}>
-              {modeLabels[view]}
-            </button>
-          ))}
-      </div>
+      <SegmentedControl aria-label='分价统计' options={options} value={mode} onChange={change} />
       {filter}
       <div className='profile-controls'>
         <button type='button' aria-pressed={density} onClick={toggleDensity} title='成交密集区与稀疏区'>

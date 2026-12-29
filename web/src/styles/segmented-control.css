@@ -1,0 +1,66 @@
+.segmented-field,
+.segmented-control {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  border-radius: var(--radius-control);
+  background: var(--surface-alt);
+  color: var(--muted);
+  font-size: var(--font-caption);
+  white-space: nowrap;
+}
+.segmented-field {
+  gap: var(--space-xs);
+  padding-inline: var(--space-md);
+  border: 1px solid var(--rule);
+}
+.segmented-control {
+  position: relative;
+  padding: var(--space-hair);
+  overflow-x: auto;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+.segmented-field > .segmented-control {
+  flex: 1 1 auto;
+  padding-block: 1px;
+  border-radius: 0;
+  background: transparent;
+}
+.segmented-control > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 28px;
+  height: 24px;
+  padding: 0 var(--space-md);
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  white-space: nowrap;
+}
+.segmented-control > button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.segmented-control > button:focus-visible {
+  outline-offset: -2px;
+}
+.segmented-control > button[data-recommended] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.segmented-control > button[aria-pressed='true'],
+.segmented-control > button:enabled:hover {
+  color: var(--accent);
+}
+.segmented-control > button[aria-pressed='true'] {
+  background: var(--surface);
+  box-shadow: 0 1px 3px #0002;
+  font-weight: 600;
+}

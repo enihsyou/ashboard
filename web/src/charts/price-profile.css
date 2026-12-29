@@ -13,8 +13,6 @@
 }
 .profile-line,
 .profile-controls,
-.profile-steps,
-.profile-segments,
 .profile-key,
 .profile-axis {
   display: flex;
@@ -39,7 +37,7 @@
 .profile-controls {
   height: 28px;
 }
-.profile-controls > * {
+.profile-controls > :not(.segmented-field) {
   flex: none;
 }
 .profile-gaps {
@@ -79,7 +77,7 @@
 .price-profile :is(strong, b, svg, .profile-tools) {
   font-feature-settings: 'ss01';
 }
-.price-profile button {
+.price-profile button:where(:not(.segmented-control > button)) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -94,61 +92,21 @@
   background: var(--surface);
   cursor: pointer;
   white-space: nowrap;
-}
-.price-profile button:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-.price-profile button:is(:enabled:hover, [aria-pressed='true']) {
-  color: var(--accent);
-  border-color: var(--accent);
-}
-.price-profile button[aria-pressed='true'] {
-  background: color-mix(in srgb, var(--accent) 9%, var(--surface));
-}
-.price-profile button:has(svg) {
-  width: 28px;
-  padding: 0;
-}
-.profile-segments {
-  border-radius: var(--radius-control);
-  gap: 0;
-  background: var(--surface-alt);
-  padding: var(--space-hair);
-}
-.profile-steps {
-  flex: 0 1 auto;
-  min-width: 0;
-  padding-inline: var(--space-md);
-  border: 1px solid var(--rule);
-  border-radius: var(--radius-control);
-  background: var(--surface-alt);
-  font-size: var(--font-caption);
-}
-.profile-steps .profile-segments {
-  position: relative;
-  padding-block: 1px;
-  border-radius: 0;
-  background: transparent;
-  overflow-x: auto;
-  scrollbar-width: none;
-  overscroll-behavior-x: contain;
-}
-.profile-segments button {
-  flex: none;
-  border: 0;
-  background: transparent;
-  height: 24px;
-}
-.profile-steps [data-automatic] {
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-.profile-segments button[aria-pressed='true'] {
-  background: var(--surface);
-  box-shadow: 0 1px 3px #0002;
-  font-weight: 600;
-  color: var(--ink);
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  &:is(:enabled:hover, [aria-pressed='true']) {
+    color: var(--accent);
+    border-color: var(--accent);
+  }
+  &[aria-pressed='true'] {
+    background: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  }
+  &:has(svg) {
+    width: 28px;
+    padding: 0;
+  }
 }
 .profile-actions .profile-peak {
   width: 12.5em;
@@ -660,12 +618,12 @@
   }
 }
 @container profile (min-width: 580px) {
-  .profile-tools:has(.profile-steps:only-child) {
+  .profile-tools:has(.segmented-field:only-child) {
     display: flex;
   }
 }
 @container profile (max-width: 720px) {
-  .profile-views .profile-segments button {
+  .profile-views .segmented-control button {
     flex: 1 0 auto;
   }
   .profile-views .profile-controls {
@@ -702,7 +660,7 @@
   .price-profile button {
     padding-inline: var(--space-inset);
   }
-  .profile-segments button {
+  .price-profile .segmented-control button {
     padding-inline: var(--space-xs);
   }
   .profile-trace {
@@ -733,12 +691,12 @@
     order: 0;
     flex: none;
   }
-  .profile-tools > :first-child:has(> .profile-segments + *, > .profile-skeleton) {
+  .profile-tools > :first-child:has(> .segmented-control + *, > .profile-skeleton) {
     flex-direction: column;
     height: 60px;
     align-items: stretch;
   }
-  .profile-segments button {
+  .price-profile .segmented-control button {
     flex: 1 0 auto;
   }
   .profile-tools .profile-controls:last-child {
@@ -750,9 +708,6 @@
   }
   .profile-actions span {
     display: none;
-  }
-  .profile-steps .profile-segments {
-    flex: 1;
   }
   .profile-key {
     gap: var(--space-hair);
@@ -786,7 +741,8 @@
   .profile-legend > span:first-child {
     display: none;
   }
-  .profile-tools button {
+  .profile-tools button,
+  .profile-tools .segmented-control button {
     padding-inline: var(--space-tight);
   }
   .profile-peak::before,
@@ -813,6 +769,7 @@
 }
 @container profile (max-width: 370px) {
   .profile-views button,
+  .profile-views .segmented-control button,
   .profile-windows button {
     font-size: var(--font-tick);
     padding-inline: var(--space-hair);

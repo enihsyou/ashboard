@@ -1,5 +1,6 @@
 import { chartTitles, copy } from '../copy'
 import { useMemo, useState, type MouseEvent } from 'react'
+import { SegmentedControl } from '../ui/SegmentedControl'
 import { usePlotSize } from './usePlotSize'
 import { plotCell, slotAtOffset, slotColumns } from './profile-viewport'
 import { createStore } from '../storage'
@@ -17,6 +18,8 @@ import { useProfileViews } from './useProfileViews'
 import { ProfileViews } from './ProfileMetrics'
 import { ProfilePlot, type ProfileDetailProps } from './ProfilePlot'
 import { ProfileFilter } from './ProfileFilter'
+
+const periodOptions = profilePeriods.map(value => ({ value, label: value + ' 日' }))
 
 export default function PriceProfile({ symbol }: { symbol: string }) {
   const store = useMemo(
@@ -59,15 +62,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
     retry()
   }
 
-  const periods = (
-    <div className='profile-segments' role='group' aria-label='交易日范围'>
-      {profilePeriods.map(n => (
-        <button key={n} aria-pressed={n === period} onClick={() => choosePeriod(n)}>
-          {n} 日
-        </button>
-      ))}
-    </div>
-  )
+  const periods = <SegmentedControl aria-label='交易日范围' options={periodOptions} value={period} onChange={choosePeriod} />
 
   const notice = gaps.length > 0 && (
     <details className='profile-gaps'>
