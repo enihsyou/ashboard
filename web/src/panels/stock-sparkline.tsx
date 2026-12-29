@@ -3,7 +3,7 @@ import { Sparkline } from '../charts'
 import { usePlotSize } from '../charts/usePlotSize'
 import { DashboardCapabilities } from '../dashboard-view'
 import { loadMessage } from '../market/data-status'
-import { subscribeChart, type StockView } from '../securities/stock-series'
+import { subscribeChart, type SecurityView } from '../securities/security-series'
 
 // 窄于这个宽度的分时小图读不出形状，不显示也不请求。
 const minSparklineWidth = 24
@@ -18,7 +18,7 @@ export const StockSparkline = memo(function StockSparkline({ source, name, symbo
 }) {
   const { liveQuotes } = use(DashboardCapabilities)
   const { ref: container, width } = usePlotSize()
-  const [history, setHistory] = useState<StockView>()
+  const [history, setHistory] = useState<SecurityView>()
   const state = history?.state ?? 'loading'
   const narrow = width < minSparklineWidth
   const [visible, setVisible] = useState(false)

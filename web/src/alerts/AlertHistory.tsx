@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import type { AlertEntry } from './alert-history'
 import { SettingsDialog } from '../ui/SettingsDialog'
-import { StockName } from '../securities/StockChart'
+import { SecurityName } from '../securities/SecurityChart'
 
 const stamp = new Intl.DateTimeFormat('zh-CN', {
   timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit',
@@ -18,7 +18,7 @@ export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onCl
     {entries.length ? <ol className="alert-history">
       {entries.slice(0, visibleCount).map(({ id, at, name, stockSymbol, kind, event, status }) => <li key={id}>
         <time dateTime={new Date(at).toISOString()}>{stamp.format(at)}</time>
-        {stockSymbol ? <StockName symbol={stockSymbol} kind={kind} name={name} /> : <strong className="stock-name-text">{name}</strong>}
+        {stockSymbol ? <SecurityName symbol={stockSymbol} kind={kind} name={name} /> : <strong className="security-name-text">{name}</strong>}
         <span>{event}<small data-status={status && speechErrors.has(status) ? 'error' : status && speechWarnings.has(status) ? 'warning' : status === '已播报' ? 'success' : undefined}>
           {status === '同标的已排队' ? '跳过播报（同标的语音未播完）' : status ?? '未记录结果'}
         </small></span>

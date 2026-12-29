@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { SecurityRef } from '../contract'
 import { Choices, SettingsDialog } from '../ui/SettingsDialog'
-import { loadCatalog, planWatchImport, type WatchImportMode } from '../securities/stock-catalog'
+import { loadCatalog, planWatchImport, type WatchImportMode } from '../securities/security-catalog'
 import { useResource } from '../use-json'
 
 const loadStocks = () => loadCatalog('stock')
@@ -16,9 +16,9 @@ const modes: readonly { key: WatchImportMode; title: string }[] = [
 
 const maxUnknownShown = 8
 
-export function WatchlistImport({ stocks, onChange, onOpen }: {
-  stocks: SecurityRef[]
-  onChange: (stocks: SecurityRef[]) => void
+export function WatchlistImport({ watchlist, onChange, onOpen }: {
+  watchlist: SecurityRef[]
+  onChange: (watchlist: SecurityRef[]) => void
   onOpen: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -32,14 +32,14 @@ export function WatchlistImport({ stocks, onChange, onOpen }: {
         <path d="M3 6h12M3 12h12M3 18h7M18 14v6M15 17h6" />
       </Icon>
     </button>
-    {open && createPortal(<WatchlistImportDialog stocks={stocks} onChange={onChange}
+    {open && createPortal(<WatchlistImportDialog watchlist={watchlist} onChange={onChange}
       onClose={() => setOpen(false)} />, document.body)}
   </>
 }
 
-function WatchlistImportDialog({ stocks, onChange, onClose }: {
-  stocks: SecurityRef[]
-  onChange: (stocks: SecurityRef[]) => void
+function WatchlistImportDialog({ watchlist, onChange, onClose }: {
+  watchlist: SecurityRef[]
+  onChange: (watchlist: SecurityRef[]) => void
   onClose: () => void
 }) {
   const [mode, setMode] = useState<WatchImportMode>('append')
@@ -57,8 +57,8 @@ function WatchlistImportDialog({ stocks, onChange, onClose }: {
   const loading = !failed && (shares.data === undefined || funds.data === undefined)
   const ready = !!shares.data && !!funds.data
   const hasInput = text.trim().length > 0
-  const plan = useMemo(() => (hasInput && ready ? planWatchImport(text, catalog, stocks, mode) : undefined),
-    [hasInput, ready, text, catalog, stocks, mode])
+  const plan = useMemo(() => (hasInput && ready ? planWatchImport(text, catalog, watchlist, mode) : undefined),
+    [hasInput, ready, text, catalog, watchlist, mode])
 
   const canSubmit = !!plan && (mode === 'replace' ? plan.matched.length > 0 : plan.added.length > 0)
 
@@ -85,8 +85,8 @@ function WatchlistImportDialog({ stocks, onChange, onClose }: {
       status = plan.unknown.length ? `未匹配到有效标的（${plan.unknown.length} 个代码无效或不支持）` : '未识别到 6 位证券或 ETF 代码'
       statusError = true
     } else if (mode === 'replace') {
-      status = stocks.length
-        ? `将替换为 ${plan.matched.length} 只（覆盖现有 ${stocks.length} 只）`
+      status = watchlist.length
+        ? `将替换为 ${plan.matched.length} 只（覆盖现有 ${watchlist.length} 只）`
         : `将导入 ${plan.matched.length} 只`
     } else if (!plan.added.length) {
       status = `识别到 ${plan.matched.length} 只，均已在自选中`
@@ -95,7 +95,7 @@ function WatchlistImportDialog({ stocks, onChange, onClose }: {
     }
   }
 
-  const watched = useMemo(() => new Set(stocks.map(stock => stock.symbol)), [stocks])
+  const watched = useMemo(() => new Set(watchlist.map(security => security.symbol)), [watchlist])
   const submitLabel = !canSubmit || !plan
     ? (mode === 'replace' ? '确认覆盖' : '确认追加')
     : (mode === 'replace' ? `覆盖为 ${plan.matched.length} 只` : `追加 ${plan.added.length} 只`)
@@ -117,7 +117,7 @@ function WatchlistImportDialog({ stocks, onChange, onClose }: {
       {plan.matched.map(item => {
         const duplicate = mode === 'append' && watched.has(item.symbol)
         return <li key={item.symbol} data-existing={duplicate || undefined}>
-          <span className="stock-name-text">{item.name}</span>
+          <span className="security-name-text">{item.name}</span>
           <small>{item.kind === 'etf' ? 'ETF ' : ''}{item.symbol.slice(2)}</small>
           {duplicate && <small>已关注</small>}
         </li>

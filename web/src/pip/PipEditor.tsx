@@ -2,7 +2,7 @@ import { Icon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
 import { useEffect, useRef, useState } from 'react'
 import { drawPip, type PipQuote, type PipScheme } from './pip-canvas'
-import { loadQuotes, stockSeries } from '../securities/stock-series'
+import { loadQuotes, securitySeries } from '../securities/security-series'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import { movePip, pipZones, restorePip, type PipSettings, type PipZone } from './pip-pages'
 import { SecurityPicker } from '../securities/SecurityPicker'
@@ -39,7 +39,7 @@ function PipRow({ day, scheme, stock }: Preview & { stock: SecurityRef }) {
     const observer = new IntersectionObserver(([entry]) => {
       if (!entry?.isIntersecting) return
       observer.disconnect()
-      stop = stockSeries(day, symbol).subscribe('once', ({ quote, points, previousClose }) => {
+      stop = securitySeries(day, symbol).subscribe('once', ({ quote, points, previousClose }) => {
         quotes.set(symbol, {
           points, price: quote?.price ?? points.at(-1)?.price ?? null, previous_close: previousClose ?? null,
           change: quote?.change ?? null, change_pct: quote?.change_pct ?? null,

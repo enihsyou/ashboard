@@ -1,5 +1,5 @@
 import { linearScale } from './kernel'
-import { priceDecimals } from '../securities/stock-catalog'
+import { priceDecimals } from '../securities/security-catalog'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultStockIndicators, readConfig, updateConfig } from '../config/preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'

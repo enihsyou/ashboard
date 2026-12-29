@@ -2,7 +2,7 @@ import type { Anomaly, Direction, SecurityRef } from '../contract'
 import type { ruleSpecs, Rule } from './alert-book.ts'
 import { speechLimit } from './alert-constants.ts'
 import { anomalyPriority, type AlertPriority } from './anomaly-types.ts'
-import { priceDecimals } from '../securities/stock-catalog.ts'
+import { priceDecimals } from '../securities/security-catalog.ts'
 
 type QuietReason = '开盘静默' | '幅度过小' | '合并播报'
 

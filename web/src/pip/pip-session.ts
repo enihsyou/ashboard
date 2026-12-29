@@ -1,5 +1,5 @@
 import { recordPipFrame } from '../telemetry.ts'
-import { loadQuotes, stockSeries, subscribeView, type StockView } from '../securities/stock-series.ts'
+import { loadQuotes, securitySeries, subscribeView, type SecurityView } from '../securities/security-series.ts'
 import { drawPip, slideDuration, type PipQuote, type PipRoll, type PipScheme } from './pip-canvas.ts'
 import type { pipPages } from './pip-pages'
 
@@ -48,7 +48,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     frame = window.setTimeout(draw, delay)
   }
 
-  function display({ symbol, quote, points, previousClose }: StockView) {
+  function display({ symbol, quote, points, previousClose }: SecurityView) {
     const price = quote?.price ?? points.at(-1)?.price
     if (price == null) return
     const old = quotes.get(symbol)
@@ -81,7 +81,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     }
     for (const symbol of visible) {
       if (!subscriptions.has(symbol)) {
-        subscriptions.set(symbol, stockSeries(day, symbol).subscribe(live ? 'passive' : 'once', display))
+        subscriptions.set(symbol, securitySeries(day, symbol).subscribe(live ? 'passive' : 'once', display))
       }
     }
     // Give the stream's initial batch a chance to arrive before requesting missing quotes.

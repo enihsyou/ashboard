@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { anomalyNotice, noticeText } from '../src/alerts/alert-notice.ts'
-import { addWatchStock } from '../src/securities/stock-catalog.ts'
+import { addToWatchlist } from '../src/securities/security-catalog.ts'
 import { etfNotice } from '../src/etf/etf.ts'
 import { serializeConfig, parseConfig } from '../src/config/config-transfer.ts'
 import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alerts/alert-history.ts'
@@ -38,7 +38,7 @@ test('a saved ETF remains eligible for the watchlist when reopened from alert hi
   const fund = { ...etfNotice(security, { minutes: 3, amount: 1e9, ratio: 5 }), id: 2 }
   recordAlerts([], [stock, fund], at, '已播报')
   const watchlist = readAlertHistory().reduce((list, { stockSymbol: symbol, kind, name }) =>
-    addWatchStock(list, { symbol, kind, name }), [])
+    addToWatchlist(list, { symbol, kind, name }), [])
   assert.deepEqual(watchlist, [security, stock.security])
   assert.deepEqual(parseConfig(serializeConfig({ watchlist })), { watchlist })
 })

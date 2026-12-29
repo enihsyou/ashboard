@@ -208,7 +208,7 @@ function TargetRow({ row, checked, onSelect, onOpenTarget, onToggle, onRemove }:
     <div className="batch-row-head">
       <input type="checkbox" aria-label={`选择 ${target.name}`} checked={checked} onChange={() => onSelect(checked)} />
       <button type="button" className="batch-target" onClick={() => onOpenTarget(target)}>
-        <span className="stock-name-text">{target.name}</span>
+        <span className="security-name-text">{target.name}</span>
         {showCode && <small>{target.symbol.slice(2)}</small>}
       </button>
       {showCode && !watched && <small className="batch-detached">未关注</small>}

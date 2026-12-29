@@ -1,10 +1,10 @@
 import { DashboardCapabilities } from '../dashboard-view'
 import { use, useLayoutEffect, useState } from 'react'
-import { loadQuotes, subscribeChart, type StockView } from './stock-series'
+import { loadQuotes, subscribeChart, type SecurityView } from './security-series'
 
 export function useQuoteView(date: string | null | undefined, symbol: string, live: boolean) {
   const { snapshotQuotes } = use(DashboardCapabilities)
-  const [view, setView] = useState<StockView>()
+  const [view, setView] = useState<SecurityView>()
   useLayoutEffect(() => {
     if (!date) return
     if (snapshotQuotes) return subscribeChart(date, 'history', symbol, false, setView)

@@ -2,7 +2,7 @@ import type { SecurityRef } from './contract'
 import { dashboardKey } from './keyboard-nav'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { AlertHistory } from './alerts/AlertHistory'
-import { StockCharts } from './securities/StockChart'
+import { SecurityCharts } from './securities/SecurityChart'
 import { Activity, memo, useEffect, useLayoutEffect, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './market/index-catalog'
 import { useDashboardView, type DashboardView } from './use-dashboard-view'
@@ -268,7 +268,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   return (
     <DashboardCapabilities value={capabilities}>
       <DashboardPausedAt value={view.pausedAt}>
-        <StockCharts watchlist={watchlist} onChange={updateWatchlist} onRemove={removeWatch}
+        <SecurityCharts watchlist={watchlist} onChange={updateWatchlist} onRemove={removeWatch}
           hasRules={symbol => alerts.plan.book.bySymbol.has(symbol)}>
           <main className="dashboard-frame" data-layout={layout}>
             <div className="dashboard-grid">
@@ -283,7 +283,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
             {pip ? '画中画节能模式中' : '节能模式中'}
           </div>}
           {dialogs}
-        </StockCharts>
+        </SecurityCharts>
         {current && <ConfigDialog current={current} screen={screen}
           onReceive={receiveConfig} onImport={importConfig} onClose={() => setTransferring(false)} />}
         {screen.pairing && <div className="screen-pairing" role="status">

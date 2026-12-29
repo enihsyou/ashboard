@@ -1,7 +1,7 @@
 import { AlertBook, flipRuleLabel, ruleKey, ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
 import { breakoutMinutes } from './alert-constants.ts'
 import { periodLabel, periods, type BreakoutKind, type Period } from './breakout.ts'
-import { priceDecimals } from '../securities/stock-catalog.ts'
+import { priceDecimals } from '../securities/security-catalog.ts'
 import { isObject } from '../storage.ts'
 import { capabilities, type Target } from './target-catalog.ts'
 

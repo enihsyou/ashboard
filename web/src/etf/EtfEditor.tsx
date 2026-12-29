@@ -24,7 +24,7 @@ export function EtfEditor({ funds, initialFund, live, rules, onChange, date }: P
   const [group, setGroup] = useState<Group | 'breakout'>(groups[0]!)
   const [selected, select] = useState(initialFund ?? funds[0])
   const targets = selected && !funds.some(item => item.symbol === selected.symbol) ? [selected, ...funds] : funds
-  const search = useSecuritySearch({ targets, category: 'ETF' })
+  const search = useSecuritySearch({ targets, category: 'etf' })
   const editor = group === 'breakout' ? group : group.id
 
   return <>

@@ -1,4 +1,4 @@
-import { priceDecimals } from '../securities/stock-catalog'
+import { priceDecimals } from '../securities/security-catalog'
 import { seriesUrl } from "../market/intraday";
 import { useJson } from "../use-json";
 import { useState } from "react";

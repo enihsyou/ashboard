@@ -2,7 +2,7 @@ import { ruleSpecs, type Rule } from './alert-book.ts'
 import { dailyRetryDelay } from './alert-constants.ts'
 import { dailyRanges, type DailyRanges } from './breakout.ts'
 import type { PricePoint, Quote } from '../contract'
-import { stockSeries, subscribeAlertPlan } from '../securities/stock-series.ts'
+import { securitySeries, subscribeAlertPlan } from '../securities/security-series.ts'
 import { needsDaily, type SubscriptionPlan } from '../market/subscription-plan.ts'
 
 // One connected trading day. A lunch break detaches listeners without losing completed reads.
@@ -17,7 +17,7 @@ export class AlertSources {
     this.loaded = new Set(plan.book.active.filter(rule => this.loaded.has(rule)))
     for (const symbol of plan.daily) {
       if (this.daily.get(symbol)) continue
-      const series = stockSeries(day, symbol)
+      const series = securitySeries(day, symbol)
       const load = async () => {
         const rows = await series.closedCandles().catch(() => undefined)
         if (!active) return
@@ -31,7 +31,7 @@ export class AlertSources {
     for (const [symbol, group] of plan.history) {
       const added = group.filter(rule => !this.loaded.has(rule))
       if (!added.length) continue
-      void stockSeries(day, symbol).read().then(() => {
+      void securitySeries(day, symbol).read().then(() => {
         if (!active) return
         for (const rule of added) this.loaded.add(rule)
         evaluate()
@@ -53,7 +53,7 @@ export class AlertSources {
     const quotes: Quote[] = []
     const history = new Map<string, PricePoint[]>()
     if (day) for (const symbol of plan.symbols) {
-      const entry = stockSeries(day, symbol)
+      const entry = securitySeries(day, symbol)
       if (entry.liveQuote) quotes.push(entry.liveQuote)
       if (plan.history.has(symbol)) history.set(symbol, entry.officialPoints)
     }

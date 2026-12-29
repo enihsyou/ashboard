@@ -1,7 +1,7 @@
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import type { Rule } from '../alerts/alert-book'
 import { followsAnomaly, anomalyLabels, intradayAnomalyPrefix } from '../alerts/anomaly-types'
-import { StockName } from '../securities/StockChart'
+import { SecurityName } from '../securities/SecurityChart'
 import { memo, use, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
@@ -10,8 +10,8 @@ import type { MarketView } from '../market/market-sync'
 import type { SecurityRef, Anomalies, Anomaly, StockQuote } from '../contract'
 import { copy } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
-import { fetchAnomalyPage } from '../securities/stock-series'
-import { useStockView } from '../securities/use-stock-view'
+import { fetchAnomalyPage } from '../securities/security-series'
+import { useSecurityView } from '../securities/use-security-view'
 import { formatDelta, tone } from '../presentation'
 import '../styles/anomalies.css'
 import { QuoteDetails } from './quote-details'
@@ -28,7 +28,7 @@ function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   detailsId: string
   detailStyle?: CSSProperties
 }) {
-  const view = useStockView(day, item.symbol)
+  const view = useSecurityView(day, item.symbol)
   const quote = view?.quote ?? fallback
   const percent = quote?.change_pct
   return <>
@@ -64,7 +64,7 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
         <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
       </svg>
     </button>}
-    <Watchlist hidden={hidden} onAlerts={onAlerts} stocks={watchlist} anomalyRules={anomalyRules}
+    <Watchlist hidden={hidden} onAlerts={onAlerts} watchlist={watchlist} anomalyRules={anomalyRules}
       onChange={onWatchlistChange} />
   </div>
 
@@ -72,7 +72,7 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel" headerEnd={tools}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
-          <time>{sample.time}</time><StockName tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
+          <time>{sample.time}</time><SecurityName tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
           <span /><span className="anomaly-type">{sample.label}</span>
         </li>
       </ol>}
@@ -233,7 +233,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
             onBlur={() => setDetails(undefined)}
             onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
             <time dateTime={item.time}>{item.time}</time>
-            <StockName tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
+            <SecurityName tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {snapshotQuotes ? <div className="anomaly-chart">{!!quote?.points?.length &&
               <Sparkline preset="compact" points={quote.points} previousClose={quote.previous_close} label={name + '分时'} session="mainland" />}
             </div> : <StockSparkline source="anomalies" className="anomaly-chart" key={data.trade_date + item.symbol} name={name}

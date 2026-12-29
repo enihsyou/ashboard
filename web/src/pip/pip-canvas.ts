@@ -1,7 +1,7 @@
 import { diffSeriesPoints, linearScale } from '../charts/kernel.ts'
 import { marketDigitChanges, marketRollDuration, sampleDigitRoll } from '../ui/number-roll.ts'
 import type { SecurityRef, Quote, PricePoint } from '../contract'
-import { priceDecimals } from '../securities/stock-catalog.ts'
+import { priceDecimals } from '../securities/security-catalog.ts'
 import { formatDelta, formatPrice } from '../presentation.ts'
 import type { pipPages } from './pip-pages'
 import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSessions } from '../charts/geometry.ts'

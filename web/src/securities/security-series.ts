@@ -12,7 +12,7 @@ import { fetchLine } from '../market/intraday.ts'
 
 const interval = 30_000
 const minimum = 5_000
-const pool = new Map<string, StockSeries>()
+const pool = new Map<string, SecuritySeries>()
 let session = ''
 
 const emptyBook = new AlertBook([], [])
@@ -37,42 +37,42 @@ function selectDay(day: string) {
   session = day
 }
 
-export function stockSeries(day: string, symbol: string) {
+export function securitySeries(day: string, symbol: string) {
   selectDay(day)
-  return currentStockSeries(symbol)
+  return currentSecuritySeries(symbol)
 }
 
 // Opening a daily chart must not switch the live quote session to a replay date.
-function currentStockSeries(symbol: string) {
+function currentSecuritySeries(symbol: string) {
   let entry = pool.get(symbol)
   if (!entry) {
-    entry = new StockSeries(session, symbol)
+    entry = new SecuritySeries(session, symbol)
     pool.set(symbol, entry)
   }
   return entry
 }
 
 export function readCandles(symbol: string) {
-  return currentStockSeries(symbol).readCandles()
+  return currentSecuritySeries(symbol).readCandles()
 }
 
-export function receiveStockQuotes(day: string, quotes: Record<string, StockQuote | null>) {
+export function receiveSecurityQuotes(day: string, quotes: Record<string, StockQuote | null>) {
   selectDay(day)
-  for (const quote of Object.values(quotes)) if (quote) currentStockSeries(quote.symbol).receive(quote)
+  for (const quote of Object.values(quotes)) if (quote) currentSecuritySeries(quote.symbol).receive(quote)
 }
 
-export function finishStockSession(day: string) {
+export function finishSecuritySession(day: string) {
   if (day === session) for (const entry of pool.values()) entry.finish()
 }
 
 export async function fetchAnomalyPage(day: string, cursor: string) {
   const page = await fetchJson<AnomalyPage>(`/api/anomalies/${day}/history?before=${encodeURIComponent(cursor)}`)
   if (page.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
-  receiveStockQuotes(day, page.stock_quotes)
+  receiveSecurityQuotes(day, page.stock_quotes)
   return page
 }
 
-export function replayStocks(snapshot: MarketView) {
+export function replaySecurities(snapshot: MarketView) {
   return Object.fromEntries(Object.entries(snapshot.stocks).map(([symbol, quote]) =>
     [symbol, { ...quote, points: session === snapshot.trade_date ? pool.get(symbol)?.officialPoints ?? [] : [] }]))
 }
@@ -98,7 +98,7 @@ function syncLiveSeries(series: Set<string>) {
     liveSeries.delete(symbol)
   }
   for (const symbol of series) {
-    if (!liveSeries.has(symbol)) liveSeries.set(symbol, currentStockSeries(symbol).subscribe('live', () => {}))
+    if (!liveSeries.has(symbol)) liveSeries.set(symbol, currentSecuritySeries(symbol).subscribe('live', () => {}))
   }
 }
 
@@ -120,7 +120,7 @@ function syncQuoteStream(next: string) {
 function receiveTicks(quotes: StockQuote[]) {
   const changed: string[] = []
   for (const quote of quotes) {
-    if (currentStockSeries(quote.symbol).receive(quote, true)) changed.push(quote.symbol)
+    if (currentSecuritySeries(quote.symbol).receive(quote, true)) changed.push(quote.symbol)
   }
   // Evaluate alerts once per batch, including ticks with an unchanged price.
   const request = alerts
@@ -148,7 +148,7 @@ export function subscribeView(day: string, view: ViewDemand) {
   }
 }
 
-export interface StockView {
+export interface SecurityView {
   symbol: string
   points: PricePoint[]
   quote?: StockQuote
@@ -156,12 +156,12 @@ export interface StockView {
   state: 'loading' | 'ready' | 'failed'
 }
 
-type Listener = (view: StockView) => void
+type Listener = (view: SecurityView) => void
 
 export function subscribeChart(day: string, source: 'rankings' | 'anomalies' | 'watchlist' | 'history',
   symbol: string, live: boolean, listener: Listener) {
-  if (source === 'history') return new StockSeries(day, symbol).subscribe('review', listener)
-  const stop = stockSeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
+  if (source === 'history') return new SecuritySeries(day, symbol).subscribe('review', listener)
+  const stop = securitySeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
   if (!live) return stop
   const leave = subscribeView(day, { source, symbol })
   return () => {
@@ -180,7 +180,7 @@ function tradingMinuteEnd(stamp: string, day: string) {
   }
 }
 
-class StockSeries {
+class SecuritySeries {
   readonly day: string
   readonly symbol: string
   private daily?: { bucket: number; rows: StockCandle[] }
@@ -190,7 +190,7 @@ class StockSeries {
   private points: PricePoint[] = []
   private metricsAt?: string | null
   private tick?: { version: number; quote: StockQuote }
-  view: StockView
+  view: SecurityView
   loadingQuote = false
   private tail: PricePoint[] = []
   private listeners = new Map<Listener, boolean>()
@@ -378,7 +378,7 @@ class StockSeries {
     })
   }
 
-  private publish(quote: StockQuote | undefined, state: StockView['state']) {
+  private publish(quote: StockQuote | undefined, state: SecurityView['state']) {
     const points = this.points
     // A quote can update the price immediately, but a lone provisional point would rescale the first frame.
     const tail = points.length ? this.tail : []
@@ -393,7 +393,7 @@ class StockSeries {
 }
 
 export async function loadQuotes(day: string, symbols: string[]) {
-  const missing = symbols.map(symbol => stockSeries(day, symbol)).filter(entry => {
+  const missing = symbols.map(symbol => securitySeries(day, symbol)).filter(entry => {
     const quote = entry.view.quote
     return !entry.loadingQuote && (!quote?.previous_close || !quote.feed?.as_of
       || marketNow() - Date.parse(quote.feed.as_of) > interval)
@@ -403,7 +403,7 @@ export async function loadQuotes(day: string, symbols: string[]) {
   try {
     const symbolsQuery = missing.map(entry => entry.symbol).join(',')
     const quotes = await fetchJson<StockQuote[]>('/api/stock-quotes?symbols=' + symbolsQuery)
-    if (session === day) for (const quote of quotes) stockSeries(day, quote.symbol).receive(quote)
+    if (session === day) for (const quote of quotes) securitySeries(day, quote.symbol).receive(quote)
   } finally {
     for (const entry of missing) entry.loadingQuote = false
   }

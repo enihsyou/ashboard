@@ -55,7 +55,7 @@
   to { transform: rotate(1turn); }
 }
 
-.anomaly-list li .stock-name {
+.anomaly-list li .security-name {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -281,7 +281,7 @@
   width: 100%;
   padding: var(--space-inset) var(--space-xs);
 }
-:where(.watchlist-selected li > button:not(.stock-name), .watchlist-selected .stock-watch > button) {
+:where(.watchlist-selected li > button:not(.security-name), .watchlist-selected .security-watch > button) {
   display: grid;
   place-items: center;
   padding: var(--space-hair);
@@ -307,12 +307,12 @@
     width: 32px;
     height: 28px;
   }
-  :where(.watchlist-selected li > button:not(.stock-name), .watchlist-selected .stock-watch > button) {
+  :where(.watchlist-selected li > button:not(.security-name), .watchlist-selected .security-watch > button) {
     min-width: 32px;
     min-height: 32px;
   }
 }
-.dashboard-frame .watched-name, .anomaly-list li .stock-name.watched-name { color: var(--accent); font-weight: 650; }
+.dashboard-frame .watched-name, .anomaly-list li .security-name.watched-name { color: var(--accent); font-weight: 650; }
 .anomaly-list .watched-anomaly {
   border-radius: var(--radius-small);
   background: color-mix(in srgb, var(--accent) 9%, transparent);

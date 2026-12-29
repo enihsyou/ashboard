@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AlertBook, isRule, ruleKinds } from '../src/alerts/alert-book.ts'
-import { priceDecimals } from '../src/securities/stock-catalog.ts'
+import { priceDecimals } from '../src/securities/security-catalog.ts'
 import { marketTargets, capabilities } from '../src/alerts/target-catalog.ts'
 import { subscriptionPlan } from '../src/market/subscription-plan.ts'
 

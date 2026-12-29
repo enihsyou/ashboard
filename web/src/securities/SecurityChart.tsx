@@ -3,12 +3,12 @@ import { ProfilePlaceholder } from '../charts/ProfilePlaceholder'
 import { ChartHelp } from '../charts/ChartHelp'
 import type { SecurityRef } from '../contract'
 import { lazy, Suspense, createContext, use, useEffectEvent, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { addWatchStock } from './stock-catalog'
+import { addToWatchlist } from './security-catalog'
 import { ConfirmButton } from '../ui/ConfirmButton'
-import { readCandles } from './stock-series'
+import { readCandles } from './security-series'
 import { ReviewCandles } from '../charts/ReviewCandles'
 import { useResource } from '../use-json'
-import '../styles/stock-chart.css'
+import '../styles/security-chart.css'
 
 const AnalysisDemo = lazy(() => import('../analysis-demo/AnalysisDemo'))
 const PriceProfile = lazy(() => import('../charts/PriceProfile'))
@@ -16,14 +16,14 @@ const PriceProfile = lazy(() => import('../charts/PriceProfile'))
 type Target = SecurityRef & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
 const OpenChart = createContext<(target: Target) => void>(() => {})
 
-type StockNameProps = Omit<SecurityRef, 'kind'> & {
+type SecurityNameProps = Omit<SecurityRef, 'kind'> & {
   kind?: SecurityRef['kind']
   tabIndex?: number
   className?: string
   children?: ReactNode
 }
 
-export function StockName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: StockNameProps) {
+export function SecurityName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: SecurityNameProps) {
   const open = use(OpenChart)
   function openChart(event: React.MouseEvent<HTMLButtonElement>) {
     const anchor = event.currentTarget
@@ -34,39 +34,39 @@ export function StockName({ symbol, name, kind = 'stock', className = '', tabInd
       y: event.detail ? event.clientY : rect.bottom })
   }
 
-  return <button type="button" tabIndex={tabIndex} className={`stock-name ${className}`} aria-haspopup="dialog"
+  return <button type="button" tabIndex={tabIndex} className={`security-name ${className}`} aria-haspopup="dialog"
     aria-label={`${name} 日 K 线`} onClick={openChart}>{children ?? name}</button>
 }
 
 type WatchActions = {
   watchlist: SecurityRef[]
-  onChange: (stocks: SecurityRef[]) => void
+  onChange: (watchlist: SecurityRef[]) => void
   onRemove: (target: SecurityRef, deleteRules: boolean) => void
   hasRules: (symbol: string) => boolean
 }
 
 const WatchContext = createContext<WatchActions | null>(null)
 
-export function StockCharts({ children, ...actions }: WatchActions & { children: ReactNode }) {
+export function SecurityCharts({ children, ...actions }: WatchActions & { children: ReactNode }) {
   const [target, setTarget] = useState<Target>()
   return <OpenChart value={setTarget}>
     <WatchContext value={actions}>
       {children}
-      {target && <StockChart key={target.symbol} target={target} close={setTarget} />}
+      {target && <SecurityChart key={target.symbol} target={target} close={setTarget} />}
     </WatchContext>
   </OpenChart>
 }
 
 function WatchButton({ target }: { target: SecurityRef }) {
   const { watchlist, onChange } = use(WatchContext)!
-  const watched = watchlist.some(stock => stock.symbol === target.symbol)
+  const watched = watchlist.some(security => security.symbol === target.symbol)
   const icon = <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor"
     strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
     <path d={watched ? 'M2 8h12' : 'M2 8h12M8 2v12'} />
   </svg>
 
   if (!watched) return <button type="button" aria-label="加入自选" title="加入自选"
-    onClick={() => onChange(addWatchStock(watchlist, target))}>{icon}</button>
+    onClick={() => onChange(addToWatchlist(watchlist, target))}>{icon}</button>
 
   return <RemoveWatchButton target={target}>{icon}</RemoveWatchButton>
 }
@@ -74,14 +74,14 @@ function WatchButton({ target }: { target: SecurityRef }) {
 export function RemoveWatchButton({ target, children }: { target: SecurityRef; children: ReactNode }) {
   const { onRemove, hasRules } = use(WatchContext)!
   const configured = hasRules(target.symbol)
-  return <ConfirmButton className="stock-watch" label={`将${target.name}移出自选`} question={`将「${target.name}」移出自选？`}
+  return <ConfirmButton className="security-watch" label={`将${target.name}移出自选`} question={`将「${target.name}」移出自选？`}
     alternative={configured ? { label: '删除自选', action: () => onRemove(target, false) } : undefined}
     confirm={configured ? '删除自选与报警规则' : '删除自选'} onConfirm={() => onRemove(target, configured)}>
     {children}
   </ConfirmButton>
 }
 
-function StockChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
+function SecurityChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [demo, setDemo] = useState(false)
   const [help, setHelp] = useState(false)
@@ -160,7 +160,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
   }, [target, expanded, close])
 
   const resizeLabel = expanded ? '缩小' : '放大'
-  return <dialog ref={dialog} className="stock-chart" data-expanded={expanded}
+  return <dialog ref={dialog} className="security-chart" data-expanded={expanded}
     aria-label={demo ? '中国联通分析演示' : `${target.name} ${title}`} onCancel={event => {
       if (event.target !== event.currentTarget) return
       if (!demo) return close()
@@ -173,7 +173,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
     </Suspense>}
     <section hidden={demo}>
       <header>
-        <strong className="stock-name-text">{target.name}</strong>
+        <strong className="security-name-text">{target.name}</strong>
         <span>{target.symbol.slice(2)}{target.kind === 'etf' && ' · 日 K'}</span>
         {target.kind === 'stock' && <div className="stock-views" role="group" aria-label="个股图表">
           <button aria-pressed={!profile} onClick={() => { if (profile) setView('candles') }}>日 K</button>
@@ -188,7 +188,7 @@ function StockChart({ target, close }: { target: Target; close: (value?: undefin
         }}>AI 演示</button>}
         <WatchButton target={target} />
         <button aria-label="图表帮助" title="图表帮助" aria-haspopup="dialog" onClick={() => setHelp(true)}><HelpIcon /></button>
-        <button className="stock-resize" aria-label={resizeLabel} title={resizeLabel}
+        <button className="security-resize" aria-label={resizeLabel} title={resizeLabel}
           onClick={() => setExpanded(!expanded)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

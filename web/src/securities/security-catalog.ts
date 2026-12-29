@@ -8,15 +8,17 @@ export function priceDecimals(kind: SecurityRef['kind'] | 'index' | 'funding' | 
   return kind === 'breadth' ? 0 : kind === 'etf' ? 3 : 2
 }
 
+export type WatchCategory = SecurityRef['kind'] | 'all'
+
 export function watchCategory(query: string) {
   const code = query.trim().toLowerCase()
-  if (/^(?:(?:sh)?5|(?:sz)?15)\d*$/.test(code)) return 'ETF'
-  if (/^(?:(?:sh)?6|(?:sz)?[03])\d*$/.test(code)) return '证券'
+  if (/^(?:(?:sh)?5|(?:sz)?15)\d*$/.test(code)) return 'etf'
+  if (/^(?:(?:sh)?6|(?:sz)?[03])\d*$/.test(code)) return 'stock'
 }
 
-export function addWatchStock(stocks: SecurityRef[], { symbol, name, kind }: SecurityRef) {
-  if (stocks.some(stock => stock.symbol === symbol)) return stocks
-  return [...stocks, { symbol, name, kind }]
+export function addToWatchlist(watchlist: SecurityRef[], { symbol, name, kind }: SecurityRef) {
+  if (watchlist.some(security => security.symbol === symbol)) return watchlist
+  return [...watchlist, { symbol, name, kind }]
 }
 
 export type WatchImportMode = 'append' | 'replace'
@@ -74,9 +76,9 @@ export function planWatchImport(
     }
   }
 
-  const watched = new Set(current.map(stock => stock.symbol))
-  const added = matched.filter(stock => !watched.has(stock.symbol))
-  const existing = matched.filter(stock => watched.has(stock.symbol))
+  const watched = new Set(current.map(security => security.symbol))
+  const added = matched.filter(security => !watched.has(security.symbol))
+  const existing = matched.filter(security => watched.has(security.symbol))
   const next = mode === 'replace' ? matched : [...current, ...added]
   return { matched, added, existing, unknown, next }
 }
@@ -93,16 +95,16 @@ export function loadCatalog(kind: Kind, now = marketNow()) {
   if (day !== cachedDay) {
     cachedDay = day
     catalogs.clear()
-    setCacheBytes('stockCatalog', 0)
+    setCacheBytes('securityCatalog', 0)
   }
   const cached = catalogs.get(kind)
-  recordCacheLookup('stockCatalog', !!cached)
+  recordCacheLookup('securityCatalog', !!cached)
   if (cached) return cached.request
 
   const request = fetchJson<SecurityRef[]>('/api/catalog?kind=' + kind).then(rows => {
     if (catalogs.get(kind) === entry) {
       entry.bytes = payloadBytes(JSON.stringify(rows))
-      setCacheBytes('stockCatalog', [...catalogs.values()].reduce((total, item) => total + item.bytes, 0))
+      setCacheBytes('securityCatalog', [...catalogs.values()].reduce((total, item) => total + item.bytes, 0))
     }
     return rows
   }).catch(error => {
@@ -119,37 +121,37 @@ export function searchStocks(term: string, selectedCount: number, signal: AbortS
   return fetchJson<SecurityRef[]>('/api/catalog?kind=stock' + query, signal)
 }
 
-export function matchesStock(stock: SecurityRef, term: string) {
-  return stock.symbol.includes(term) || stock.name.toLowerCase().includes(term)
+function matchesSecurity(security: SecurityRef, term: string) {
+  return security.symbol.includes(term) || security.name.toLowerCase().includes(term)
 }
 
 export function targetChoices(targets: SecurityRef[], term: string, catalog?: SecurityRef[]) {
-  const matches = targets.filter(item => matchesStock(item, term))
-  return catalog && term ? [...matches, ...stockSuggestions(catalog, targets, term)] : matches
+  const matches = targets.filter(item => matchesSecurity(item, term))
+  return catalog && term ? [...matches, ...securitySuggestions(catalog, targets, term)] : matches
 }
 
-export function watchResults(stocks: SecurityRef[], shares: SecurityRef[], funds: SecurityRef[],
-  category: '全部' | '证券' | 'ETF', term: string) {
-  const selected = stocks.filter(stock =>
-    (category === '全部' || (stock.kind === 'etf') === (category === 'ETF')) && matchesStock(stock, term))
+export function watchResults(watchlist: SecurityRef[], shares: SecurityRef[], funds: SecurityRef[],
+  category: WatchCategory, term: string) {
+  const selected = watchlist.filter(security =>
+    (category === 'all' || security.kind === category) && matchesSecurity(security, term))
   // Enter must not add a different security when the exact match is already watched.
   const exact = selected.some(({ symbol, name }) =>
     symbol === term || symbol.slice(2) === term || name.toLowerCase() === term)
   const suggestions = exact ? [] : [
-    ...(category === 'ETF' ? [] : stockSuggestions(shares, stocks, term)),
-    ...(category === '证券' ? [] : stockSuggestions(funds, stocks, term)),
+    ...(category === 'etf' ? [] : securitySuggestions(shares, watchlist, term)),
+    ...(category === 'stock' ? [] : securitySuggestions(funds, watchlist, term)),
   ]
   return { selected, suggestions }
 }
 
-export function stockSuggestions(rows: SecurityRef[], stocks: Pick<SecurityRef, 'symbol'>[], term: string) {
+export function securitySuggestions(rows: SecurityRef[], watchlist: Pick<SecurityRef, 'symbol'>[], term: string) {
   term = term.trim().toLowerCase()
   if (!term) return []
-  const selected = new Set(stocks.map((stock) => stock.symbol))
+  const selected = new Set(watchlist.map(item => item.symbol))
   const matches: SecurityRef[] = []
-  for (const stock of rows) {
-    if (selected.has(stock.symbol)) continue
-    if (matchesStock(stock, term)) matches.push(stock)
+  for (const security of rows) {
+    if (selected.has(security.symbol)) continue
+    if (matchesSecurity(security, term)) matches.push(security)
     if (matches.length === maxSuggestions) break
   }
   return matches

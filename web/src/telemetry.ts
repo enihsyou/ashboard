@@ -3,7 +3,7 @@ import { clockSample } from './market/market-time.ts'
 import { createStore, isObject } from './storage.ts'
 
 const cacheLabels = {
-  snapshot: '行情快照', previousTurnover: '上日成交额', stockCatalog: '证券名录',
+  snapshot: '行情快照', previousTurnover: '上日成交额', securityCatalog: '证券名录',
   reviewDays: '复盘日 K', speech: '语音音频', pendingCharts: '个股分时复用',
 }
 type Cache = keyof typeof cacheLabels

@@ -124,11 +124,11 @@ export const scenes = {
     },
   },
   stock: {
-    target: '.stock-chart', padding: 16, watchlist: true,
+    target: '.security-chart', padding: 16, watchlist: true,
     async prepare(page) {
       await watchlist(page)
-      await click(page, '.watchlist-selected .stock-name')
-      await click(page, '.stock-resize')
+      await click(page, '.watchlist-selected .security-name')
+      await click(page, '.security-resize')
       await click(page, '.candle-indicators button[aria-pressed="false"]')
       await page.waitForFunction(() => !!document.querySelector('.candle-lines .BBI path'))
       await selectedCandle(page)

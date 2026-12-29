@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { SecurityRef } from '../contract'
-import { loadCatalog, searchStocks, targetChoices, watchResults } from './stock-catalog'
+import { type WatchCategory, loadCatalog, searchStocks, targetChoices, watchResults } from './security-catalog'
 import { useResource } from '../use-json'
 
 const debounceMs = 100
@@ -8,18 +8,18 @@ const loadStocks = () => loadCatalog('stock')
 const loadFunds = () => loadCatalog('etf')
 
 type Source =
-  | { targets: SecurityRef[]; category?: 'ETF' }
-  | { exclude: SecurityRef[]; category?: '全部' | '证券' | 'ETF'; enabled?: boolean }
+  | { targets: SecurityRef[]; category?: 'etf' }
+  | { exclude: SecurityRef[]; category?: WatchCategory; enabled?: boolean }
 
 export function useSecuritySearch(source: Source) {
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()
   const [settled, setSettled] = useState('')
   const local = 'targets' in source
-  const enabled = local ? source.category === 'ETF' : source.enabled !== false
-  const category = source.category ?? (local ? '证券' : '全部')
-  const shares = useResource(enabled && category !== 'ETF' ? 'stock' : undefined, loadStocks)
-  const funds = useResource(enabled && category !== '证券' ? 'etf' : undefined, loadFunds)
+  const enabled = local ? source.category === 'etf' : source.enabled !== false
+  const category = source.category ?? (local ? 'stock' : 'all')
+  const shares = useResource(enabled && category !== 'etf' ? 'stock' : undefined, loadStocks)
+  const funds = useResource(enabled && category !== 'stock' ? 'etf' : undefined, loadFunds)
   const [remote, setRemote] = useState<{ term: string; rows: SecurityRef[] | null }>()
   const excluded = 'exclude' in source ? source.exclude.length : 0
 
@@ -31,7 +31,7 @@ export function useSecuritySearch(source: Source) {
 
   const ready = !enabled || term === settled
   useEffect(() => {
-    if (!enabled || !ready || !term || category === 'ETF' || shares.data) return
+    if (!enabled || !ready || !term || category === 'etf' || shares.data) return
     const controller = new AbortController()
     const { signal } = controller
     void searchStocks(term, excluded, signal).then(rows => {
@@ -48,8 +48,8 @@ export function useSecuritySearch(source: Source) {
     : { selected: [], suggestions: [] }
   const choices = local ? targetChoices(source.targets, term, ready ? funds.data ?? undefined : undefined)
     : matches.suggestions
-  const failed = (category !== 'ETF' && rows === null) || funds.data === null
-  const loaded = !enabled || (ready && (category === 'ETF' || !!rows) && (category === '证券' || !!funds.data))
+  const failed = (category !== 'etf' && rows === null) || funds.data === null
+  const loaded = !enabled || (ready && (category === 'etf' || !!rows) && (category === 'stock' || !!funds.data))
 
   return {
     query, setQuery, choices, selected: matches.selected,

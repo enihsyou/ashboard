@@ -1,5 +1,5 @@
 import { ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
-import { priceDecimals } from '../securities/stock-catalog.ts'
+import { priceDecimals } from '../securities/security-catalog.ts'
 
 export type Kind = { [K in RuleKind]: typeof ruleSpecs[K]['batch'] extends 'custom' ? K : never }[RuleKind]
 

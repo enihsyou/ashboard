@@ -104,7 +104,7 @@ export function SecurityPicker({ label, placeholder, children, search, onSelect,
         return <button type="button" key={item.symbol} id={id + '-' + index} role="option" tabIndex={inline ? 0 : -1}
           aria-selected={value ? value.symbol === item.symbol : active === index} data-active={active === index}
           onPointerMove={inline ? undefined : () => highlight(index)} onClick={() => choose(item)}>
-          <span className="stock-name-text">{item.name}</span>
+          <span className="security-name-text">{item.name}</span>
           <span className="security-code">{item.kind === 'etf' && inline && <small>ETF </small>}{item.symbol.slice(2)}</span>
           {!!rules && <small>({rules})</small>}
         </button>

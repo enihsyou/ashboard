@@ -50,7 +50,7 @@
   cursor: pointer;
   outline-offset: -2px;
 }
-.security-options .stock-name-text {
+.security-options .security-name-text {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

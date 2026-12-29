@@ -5,14 +5,18 @@ import { availableTypes } from '../alerts/anomaly-types'
 import type { Rule } from '../alerts/alert-book'
 import { AnomalyFilter } from './anomaly-filter'
 import { WatchlistImport } from './watchlist-import'
-import { RemoveWatchButton, StockName } from '../securities/StockChart'
+import { RemoveWatchButton, SecurityName } from '../securities/SecurityChart'
 import { useEffect, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../ui/use-popover-dismiss'
 import { SecurityPicker } from '../securities/SecurityPicker'
 import { useSecuritySearch } from '../securities/use-security-search'
-import { watchCategory, addWatchStock } from '../securities/stock-catalog'
+import { type WatchCategory, watchCategory, addToWatchlist } from '../securities/security-catalog'
 
-const categories = ['全部', '证券', 'ETF'] as const
+const categories = [
+  { value: 'all', label: '全部' },
+  { value: 'stock', label: '股票' },
+  { value: 'etf', label: 'ETF' },
+] as const
 
 function fitWatchName(box: HTMLSpanElement | null) {
   if (!box) return
@@ -27,7 +31,7 @@ function fitWatchName(box: HTMLSpanElement | null) {
 }
 
 function WatchName({ name }: { name: string }) {
-  return <span className="watch-name stock-name-text" title={name} ref={fitWatchName}><span>{name}</span></span>
+  return <span className="watch-name security-name-text" title={name} ref={fitWatchName}><span>{name}</span></span>
 }
 
 function WatchCode({ symbol, kind }: SecurityRef) {
@@ -39,18 +43,18 @@ function WatchCode({ symbol, kind }: SecurityRef) {
     </svg>}{symbol.slice(2)}</span>
 }
 
-export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: {
+export function Watchlist({ hidden, watchlist, anomalyRules, onChange, onAlerts }: {
   hidden: string[]
-  stocks: SecurityRef[]
+  watchlist: SecurityRef[]
   anomalyRules: ReadonlyMap<string, Rule>
   onAlerts: (symbol: string) => void
-  onChange: (stocks: SecurityRef[]) => void
+  onChange: (watchlist: SecurityRef[]) => void
 }) {
   const [open, setOpen] = useState(false)
-  const [filterTab, setFilterTab] = useState<typeof categories[number]>('全部')
+  const [filterTab, setFilterTab] = useState<WatchCategory>('all')
   const [inferred, setInferred] = useState<ReturnType<typeof watchCategory>>()
   const category = inferred ?? filterTab
-  const search = useSecuritySearch({ enabled: open, exclude: stocks, category })
+  const search = useSecuritySearch({ enabled: open, exclude: watchlist, category })
   const { selected, query } = search
   const input = useRef<HTMLInputElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
@@ -62,9 +66,9 @@ export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: 
     if (open) input.current?.focus()
   }, [open])
 
-  function add(stock: SecurityRef) {
-    onChange(addWatchStock(stocks, stock))
-    if (filterTab !== '全部') setFilterTab(category)
+  function add(security: SecurityRef) {
+    onChange(addToWatchlist(watchlist, security))
+    if (filterTab !== 'all') setFilterTab(category)
   }
 
   function closeOnEscape(event: React.KeyboardEvent<HTMLDivElement>) {
@@ -92,7 +96,7 @@ export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: 
       }} />
       <div className="watchlist-title">
         <span>自选关注</span>
-        <WatchlistImport stocks={stocks} onChange={onChange} onOpen={() => {
+        <WatchlistImport watchlist={watchlist} onChange={onChange} onOpen={() => {
           setOpen(false)
           toggle.current?.focus()
         }} />
@@ -100,35 +104,35 @@ export function Watchlist({ hidden, stocks, anomalyRules, onChange, onAlerts }: 
       <SecurityPicker label="自选关注搜索" inline inputRef={input} search={search} onSelect={add}
         onQuery={text => setInferred(watchCategory(text))}>
         <select aria-label="自选分类" value={category} onChange={event => {
-          setFilterTab(categories[event.target.selectedIndex]!)
+          setFilterTab(categories[event.target.selectedIndex]!.value)
           setInferred(undefined)
           input.current?.focus()
         }}>
-          {categories.map(item => <option key={item}>{item}</option>)}
+          {categories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </SecurityPicker>
       {query.trim() && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}
-      <ul className="watchlist-selected">{selected.map(stock => {
-        const etf = stock.kind === 'etf'
-        const rule = anomalyRules.get(stock.symbol)
+      <ul className="watchlist-selected">{selected.map(security => {
+        const etf = security.kind === 'etf'
+        const rule = anomalyRules.get(security.symbol)
         const { count, total } = availableTypes(hidden, rule?.excludedTypes)
         const muted = !etf && (rule?.enabled === false || !count)
         const mode = muted ? '已关闭' : count < total ? `已选 ${count} 种` : '全部开启'
-        const alertLabel = etf ? `配置 ${stock.name} ETF 报警` : `配置 ${stock.name} 异动（即时提醒${mode}）`
-        return <li key={stock.symbol}>
-          <StockName {...stock} className="watched-name"><WatchName name={stock.name} /></StockName>
-          <WatchCode {...stock} />
+        const alertLabel = etf ? `配置 ${security.name} ETF 报警` : `配置 ${security.name} 异动（即时提醒${mode}）`
+        return <li key={security.symbol}>
+          <SecurityName {...security} className="watched-name"><WatchName name={security.name} /></SecurityName>
+          <WatchCode {...security} />
           <button type="button" data-custom={!muted && count < total} aria-label={alertLabel} title={alertLabel} aria-haspopup="dialog" onClick={() => {
             setOpen(false)
             toggle.current?.focus()
-            onAlerts(stock.symbol)
+            onAlerts(security.symbol)
           }}>
             <Icon size={16}>
               {muted ? <path d="M12 4a5 5 0 0 0-6 5c0 5-2 5-2 8h16c0-2-2-3-2-7M10 20a2.5 2.5 0 0 0 4 0M15 2h6l-6 6h6" />
                 : <path d="M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0" />}
             </Icon>
           </button>
-          <RemoveWatchButton target={stock}>×</RemoveWatchButton>
+          <RemoveWatchButton target={security}>×</RemoveWatchButton>
         </li>
       })}</ul>
       <OverlayScrollbar />

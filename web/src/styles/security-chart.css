@@ -1,0 +1,142 @@
+.security-name {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.security-name:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* ss08 把名称里的 * 换成大号居中的星号，*ST 一眼可辨；数字的等宽由根节点的 tabular-nums 保持。 */
+.security-name, .security-name-text { font-feature-settings: 'ss08'; }
+
+.security-chart {
+  position: fixed;
+  inset: auto;
+  z-index: 40;
+  width: min(464px, 100vw - 12px);
+  max-height: calc(100dvh - 12px);
+  margin: 0;
+  padding: 0;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-dialog);
+  box-shadow: 0 12px 42px #0003, 0 2px 6px #0001;
+  font-size: var(--font-row);
+  font-variant-numeric: tabular-nums;
+}
+
+.security-chart[data-expanded=true] {
+  inset: 0;
+  margin: auto;
+  width: min(1040px, 96vw);
+}
+
+.security-chart::backdrop { background: transparent; }
+.security-chart[data-expanded=true]::backdrop { background: #070b1466; }
+
+.security-chart header, .candle-indicators, .security-chart [role=status] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.security-chart header {
+  gap: var(--space-sm);
+  padding: 9px var(--space-lg);
+  border-bottom: 1px solid var(--rule);
+  background: var(--surface-alt);
+}
+
+.security-chart header > button, .security-chart .security-watch > button { display: grid; place-items: center; width: 28px; height: 28px; padding: 0; }
+.security-chart header strong { font-size: var(--font-input); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.security-chart header span { white-space: nowrap; margin-right: auto; color: var(--muted); }
+.security-chart [role=status]:not(.profile-map) { height: 220px; justify-content: center; color: var(--muted); }
+
+.security-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *)) {
+  padding: var(--space-tight) var(--space-md);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.security-chart button:where(:not(.candle-days button, .ad-demo *, .price-profile *)):is(:hover, [aria-pressed=true]) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.security-chart .candle-detail { column-gap: var(--space-control); }
+.security-chart .candle-plot { --plot-height: clamp(100px, 35dvh, 172px); }
+.security-chart[data-expanded=true] .candle-plot { --plot-height: clamp(130px, 56dvh, 540px); }
+.security-chart[data-expanded=true] .review-candles { padding: var(--space-xl); font-size: var(--font-label); }
+.security-chart .candle-days button { cursor: grab; }
+.security-chart .candle-days[data-dragging] button { cursor: grabbing; }
+.security-chart .candle-date { font-size: var(--font-tick); }
+.candle-indicators { flex-wrap: wrap; margin-top: var(--space-control); }
+.candle-indicators span { margin-left: var(--space-inset); }
+.candle-lines {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: var(--plot-height);
+  pointer-events: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.candle-lines path { stroke: currentColor; vector-effect: non-scaling-stroke; }
+.security-chart .MA5 { color: var(--gold); }
+.security-chart .MA10 { color: var(--sky); }
+.security-chart .MA20 { color: var(--purple); }
+.security-chart .BBI { color: white; }
+.candle-lines .bbi-outline { stroke: var(--bbi-outline); stroke-width: 3.3; }
+.candle-indicators .BBI { background: #394351; padding: var(--space-hair) var(--space-sm); border-radius: var(--radius-small); }
+
+@media (max-width: 390px) {
+  .security-chart .candle-detail { column-gap: var(--space-sm); }
+  .security-chart .candle-date { font-size: 9px; }
+}
+
+.stock-views {
+  display: flex;
+  gap: var(--space-hair);
+  padding: var(--space-hair);
+  background: var(--rule);
+  border-radius: var(--radius-control);
+  white-space: nowrap;
+}
+.security-chart .stock-views button { border: 0; background: transparent; min-height: 24px; font-size: var(--font-caption); }
+.security-chart .stock-views [aria-pressed=true] { background: var(--surface); box-shadow: 0 1px 3px #0001; font-weight: 600; }
+.security-chart header > :is(button, .security-watch) { flex: none; }
+
+@media (max-width: 490px) {
+  .security-chart header { padding-inline: var(--space-md); gap: var(--space-xs); }
+  .security-chart .stock-views button { padding-inline: var(--space-sm); }
+  .security-chart header:has(.stock-views) span { display: none; }
+  .stock-views { margin-left: auto; }
+}
+
+.security-chart[data-expanded=true]:has(.ad-demo) { width: min(1120px, 96vw); }
+.security-chart header > .demo-entry { width: auto; padding-inline: var(--space-sm); white-space: nowrap; font-size: var(--font-caption); }
+.security-chart .candle-indicators button { height: 28px; }
+.security-chart[data-expanded=false] header:has(.stock-views) span { display: none; }
+.security-chart[data-expanded=false] .stock-views { margin-left: auto; }
+@media (max-width: 425px) {
+  .security-chart header:has(.stock-views) { flex-wrap: wrap; }
+  .security-chart header:has(.stock-views) span { display: inline; }
+  .security-chart .stock-views { order: 1; flex: 1 1 100%; }
+  .security-chart .stock-views button { flex: 1; }
+}
+@media (max-width: 355px) {
+  .security-chart header:has(.stock-views) span { display: none; }
+}

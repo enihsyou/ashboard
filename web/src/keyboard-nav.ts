@@ -83,7 +83,7 @@ export function dashboardKey(event: KeyboardEvent, showHelp: () => void) {
   } else if (key === 'escape' && active) {
     active.blur()
   } else if (event.key === 'Enter' && active?.matches(rows)) {
-    active.querySelector<HTMLButtonElement>('.stock-name')?.click()
+    active.querySelector<HTMLButtonElement>('.security-name')?.click()
   } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight' || event.key === 'ArrowUp' || event.key === 'ArrowDown') {
     moveFocus(frame, active, event.key)
   } else return

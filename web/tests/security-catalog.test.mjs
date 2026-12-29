@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { targetChoices, watchResults, priceDecimals, watchCategory, addWatchStock, planWatchImport, searchStocks, loadCatalog, stockSuggestions } from '../src/securities/stock-catalog.ts'
+import { targetChoices, watchResults, priceDecimals, watchCategory, addToWatchlist, planWatchImport, searchStocks, loadCatalog, securitySuggestions } from '../src/securities/security-catalog.ts'
 
 test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
@@ -28,10 +28,10 @@ test('local and remote matches skip selected stocks and preserve catalog order',
   const rows = Array.from({ length: 12 }, (_, index) => ({ symbol: `sh6000${10 + index}`, name: `银行${index}` }))
   const selected = [rows[0], rows[3]]
   const expected = [rows[1], rows[2], ...rows.slice(4, 10)]
-  assert.deepEqual(stockSuggestions(rows, selected, '银行'), expected)
-  assert.deepEqual(stockSuggestions(rows.slice(0, 10), selected, '600'), expected)
-  assert.deepEqual(stockSuggestions(rows, selected, '600010'), [])
-  assert.deepEqual(stockSuggestions([{ symbol: 'sz000001', name: 'ST示例' }], [], 'st').length, 1)
+  assert.deepEqual(securitySuggestions(rows, selected, '银行'), expected)
+  assert.deepEqual(securitySuggestions(rows.slice(0, 10), selected, '600'), expected)
+  assert.deepEqual(securitySuggestions(rows, selected, '600010'), [])
+  assert.deepEqual(securitySuggestions([{ symbol: 'sz000001', name: 'ST示例' }], [], 'st').length, 1)
 })
 
 test('remote search has room for excluded stocks', async (t) => {
@@ -46,23 +46,23 @@ test('remote search has room for excluded stocks', async (t) => {
   assert.deepEqual(requests, ['/api/catalog?kind=stock&q=银行&limit=10'])
 })
 
-test('quick add stores only stock fields and preserves existing watchlist entries', () => {
+test('quick add stores only security fields and preserves existing watchlist entries', () => {
   const stocks = [{ symbol: 'sh600000', name: '浦发银行', kind: 'stock' }]
   const target = { symbol: 'sz000001', name: '平安银行', kind: 'stock', anchor: {}, x: 10, y: 20 }
-  const next = addWatchStock(stocks, target)
+  const next = addToWatchlist(stocks, target)
   assert.deepEqual(next, [...stocks, { symbol: target.symbol, name: target.name, kind: target.kind }])
-  assert.equal(addWatchStock(next, target), next)
+  assert.equal(addToWatchlist(next, target), next)
 })
 
 test('watch categories follow numeric prefixes and ETF codes survive selection', () => {
-  for (const term of ['5', '51', 'SH588000', '15', 'sz159915']) assert.equal(watchCategory(term), 'ETF')
-  for (const term of ['00', '30', '68', 'sh600000']) assert.equal(watchCategory(term), '证券')
+  for (const term of ['5', '51', 'SH588000', '15', 'sz159915']) assert.equal(watchCategory(term), 'etf')
+  for (const term of ['00', '30', '68', 'sh600000']) assert.equal(watchCategory(term), 'stock')
   for (const term of ['', '1', '沪深300', '50ETF']) assert.equal(watchCategory(term), undefined)
   for (const symbol of ['sh510300', 'sh551580', 'sh588000', 'sz158001', 'sz159915']) {
     const fund = { symbol, name: '示例ETF', kind: 'etf' }
     assert.equal(priceDecimals(fund.kind), 3)
-    assert.deepEqual(stockSuggestions([fund], [], symbol.slice(2)), [fund])
-    assert.deepEqual(stockSuggestions([fund], addWatchStock([], fund), 'ETF'), [])
+    assert.deepEqual(securitySuggestions([fund], [], symbol.slice(2)), [fund])
+    assert.deepEqual(securitySuggestions([fund], addToWatchlist([], fund), 'ETF'), [])
   }
   assert.equal(priceDecimals('stock'), 2)
   assert.equal(priceDecimals('index'), 2)
@@ -83,13 +83,15 @@ test('watch search separates existing matches from new choices even before the c
   const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
   const other = { symbol: 'sz159919', name: '沪深300ETF嘉实', kind: 'etf' }
   const stocks = [stock, fund]
+  assert.deepEqual(watchResults(stocks, [], [], 'stock', '').selected, [stock])
+  assert.deepEqual(watchResults(stocks, [], [], 'etf', '').selected, [fund])
   for (const term of ['510300', 'sh510300', '沪深300etf']) {
-    assert.deepEqual(watchResults(stocks, [], [other], 'ETF', term), { selected: [fund], suggestions: [] })
+    assert.deepEqual(watchResults(stocks, [], [other], 'etf', term), { selected: [fund], suggestions: [] })
   }
-  assert.deepEqual(watchResults(stocks, [], [fund, other], '全部', '沪深'), { selected: [fund], suggestions: [other] })
-  assert.deepEqual(watchResults(stocks, [], [], '证券', '浦发').selected, [stock])
-  assert.deepEqual(watchResults(stocks, [], [], '全部', '不存在'), { selected: [], suggestions: [] })
-  assert.deepEqual(watchResults(stocks, [], [], '全部', '').selected, stocks)
+  assert.deepEqual(watchResults(stocks, [], [fund, other], 'all', '沪深'), { selected: [fund], suggestions: [other] })
+  assert.deepEqual(watchResults(stocks, [], [], 'stock', '浦发').selected, [stock])
+  assert.deepEqual(watchResults(stocks, [], [], 'all', '不存在'), { selected: [], suggestions: [] })
+  assert.deepEqual(watchResults(stocks, [], [], 'all', '').selected, stocks)
 })
 
 test('batch watch import parses mixed code formats, deduplicates, and supports append and replace', () => {

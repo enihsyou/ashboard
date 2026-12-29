@@ -46,7 +46,7 @@
 
 首次采集个股异动时，后端定位通达信当天记录的末尾，复用已读尾页，个股记录不足时再向前补读，推送最近 24 条。每轮新增但未进入前 24 条的个股异动通过独立的 SSE `alerts` 事件交给报警引擎，不为这些记录额外查询报价。列表滚到末尾时，浏览器通过 `GET /api/anomalies/{trade_date}/history` 按页请求更早的异动。
 
-个股报价和分时由 [stock-series.ts](../web/src/securities/stock-series.ts) 按交易日和股票代码共享，并与 [subscription-plan.ts](../web/src/market/subscription-plan.ts) 配合决定实际订阅集合。公共行情的 `snapshot`、`update` 和异动历史页都用 `stocks` 映射按代码传送报价，异动与榜单行只保留事件或排名信息，入口层把报价交给共享池。两个采集器命中同股时取较新的价格，并保留榜单提供的换手率。缓存和历史分页只用于显示，个人订阅的实时报价独立驱动价格报警。已到达的正式分时与游标会被保留，避免较慢的旧请求覆盖更新的曲线。可见的涨跌速榜和异动行按交易日订阅分时，休市只读一次，暂停或离开可见区域时停止订阅；仅查看报价不会拉取分时。报价按分钟结束时间更新临时点，跨分钟时增量校准一次，午休和收盘时各补一次；同股请求至少间隔 5 秒，换交易日清空。临时点只用于展示，正式分时返回后覆盖对应分钟，报警引擎读取正式分钟点作为涨速基线。
+股票和 ETF 的报价与分时由 [security-series.ts](../web/src/securities/security-series.ts) 按交易日和证券代码共享，并与 [subscription-plan.ts](../web/src/market/subscription-plan.ts) 配合决定实际订阅集合。公共行情的 `snapshot`、`update` 和异动历史页都用 `stocks` 映射按代码传送报价，异动与榜单行只保留事件或排名信息，入口层把报价交给共享池。两个采集器命中同股时取较新的价格，并保留榜单提供的换手率。缓存和历史分页只用于显示，个人订阅的实时报价独立驱动价格报警。已到达的正式分时与游标会被保留，避免较慢的旧请求覆盖更新的曲线。可见的涨跌速榜和异动行按交易日订阅分时，休市只读一次，暂停或离开可见区域时停止订阅；仅查看报价不会拉取分时。报价按分钟结束时间更新临时点，跨分钟时增量校准一次，午休和收盘时各补一次；同股请求至少间隔 5 秒，换交易日清空。临时点只用于展示，正式分时返回后覆盖对应分钟，报警引擎读取正式分钟点作为涨速基线。
 
 服务端首次从分钟 K 线提取当日完整曲线，后续按交易分钟缺口补齐并覆盖末尾仍在形成的两根分钟线。个股分时缓存按交易日隔离，最多保留 5000 只，3 秒内复用同股结果。浏览器不额外缓存分时响应，增量游标始终基于正式分时。
 
@@ -117,7 +117,7 @@
 
 复盘通过 `GET /api/candles/sh000001?review=true` 读取最近 50 个已收盘交易日的上证日 K（默认显示最近 25 日），通过 `GET /api/state/{trade_date}` 读取当日标量摘要，并经 `GET /api/series?symbols=...&date=YYYY-MM-DD&review=true` 补齐当日曲线，确保即使选中刚收盘的当日也使用复盘补齐的分时。摘要与分时共用一次按日批量读取，服务端通过 [SingleFlightCache](../backend/ashboard/cache_utils.py) 最多保留 8 个交易日，黄线与资金完整时缓存 1 小时，缺失或当日复盘仅缓存 30 秒。四个 A 股指数的动量优先从当日归档恢复，黄线和缺失的动量从同日快照、通达信 MAC 单日分时补齐；MAC 按分钟起点标记时间，合并前向后移一分钟与分钟 K 线终点对齐。历史动量全天为零时视为缺失，底部成交额柱仍使用分钟 K 线的成交额；黄线缺点时用同日对应指数的逐笔行情补齐。上证复盘日 K 在浏览器内存缓存 5 分钟，复盘状态响应带 `Cache-Control: no-store`。
 
-点击股票名称时，[StockChart.tsx](../web/src/securities/StockChart.tsx) 通过 `GET /api/candles/{symbol}` 按需加载日 K 线。后端从通达信读取最多 143 根日 K 线，前端最多展示 120 根，额外的 23 根为可见窗口起点的 BBI 计算提供收盘价。个股日 K 与整板复盘的上证日 K 共用 [ReviewCandles.tsx](../web/src/charts/ReviewCandles.tsx)。
+点击股票或 ETF 名称时，[SecurityChart.tsx](../web/src/securities/SecurityChart.tsx) 通过 `GET /api/candles/{symbol}` 按需加载日 K 线。后端从通达信读取最多 143 根日 K 线，前端最多展示 120 根，额外的 23 根为可见窗口起点的 BBI 计算提供收盘价。个股日 K 与整板复盘的上证日 K 共用 [ReviewCandles.tsx](../web/src/charts/ReviewCandles.tsx)。
 
 个股详情首次切入「分价成交」才加载[独立图表](../web/src/charts/PriceProfile.tsx)和数据。窗口缩短时截取已加载的日期，切回日 K 保留两图各自的选择。[价档计算](../web/src/charts/price-profile.ts)始终以分为单位，默认按 1、2、5 的十进制倍数合成最多 40 档。自动档的最小档宽按当前窗口末次收盘价的万分之一向下取标准档，最低 0.01 元。手动仍可选 0.01 元。切换档宽保持图高，价档多于像素时，每个像素行绘制该行内累计手数最多的一档，方向键仍可逐档查看。左轴标档底，顶部显示完整区间。色块深浅按单格手数的平方根映射，右侧横条按可见档最大累计手数线性缩放。菱形标记当前档宽下的峰值，虚线标记区间末次收盘。点击只定位，不改变档宽。
 
@@ -208,7 +208,7 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 
 `web/src` 根目录保留应用入口、看板视图和全局基础能力。同一功能的组件、Hook 和业务逻辑放在一起，跨功能复用的控件放在 [ui](../web/src/ui)。
 
-- [market](../web/src/market) 管行情同步、交易时段和订阅计划，[securities](../web/src/securities) 管证券搜索、个股行情和详情，[etf](../web/src/etf) 管 ETF 分钟数据、放量和规则编辑。
+- [market](../web/src/market) 管行情同步、交易时段和订阅计划，[securities](../web/src/securities) 管股票和 ETF 共用的搜索、行情和详情，[etf](../web/src/etf) 管 ETF 分钟数据、放量和规则编辑。
 - [alerts](../web/src/alerts) 管报警设置、检测、播报和历史，[config](../web/src/config) 管偏好、配置传输和设备配对。
 - [pip](../web/src/pip) 管画中画布局、绘制和会话，[playback](../web/src/playback) 管历史复盘、分时回放和模拟。
 
@@ -216,7 +216,7 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 | --- | --- | --- |
 | 常量、时钟与标的 | [constants.py](../backend/ashboard/constants.py)、[calendar.py](../backend/ashboard/calendar.py)、[instruments.py](../backend/ashboard/instruments.py) | [market-meta.ts](../web/src/market/market-meta.ts)、[market-time.ts](../web/src/market/market-time.ts)、[index-catalog.ts](../web/src/market/index-catalog.ts) |
 | 契约模型与增量 | [models.py](../backend/ashboard/models.py)、[schema.py](../backend/ashboard/schema.py)、[incremental.py](../backend/ashboard/incremental.py)、[intraday.py](../backend/ashboard/intraday.py) | [contract.ts](../web/src/contract.ts)（生成物）、[market-sync.ts](../web/src/market/market-sync.ts)、[intraday.ts](../web/src/market/intraday.ts) |
-| 采集、连接池与镜像 | [scheduler.py](../backend/ashboard/scheduler.py)、[http.py](../backend/ashboard/http.py)、[cache_utils.py](../backend/ashboard/cache_utils.py)、[sources/](../backend/ashboard/sources) | [market-stream.ts](../web/src/market/market-stream.ts)、[stock-series.ts](../web/src/securities/stock-series.ts)、[fetch-json.ts](../web/src/fetch-json.ts) |
+| 采集、连接池与镜像 | [scheduler.py](../backend/ashboard/scheduler.py)、[http.py](../backend/ashboard/http.py)、[cache_utils.py](../backend/ashboard/cache_utils.py)、[sources/](../backend/ashboard/sources) | [market-stream.ts](../web/src/market/market-stream.ts)、[security-series.ts](../web/src/securities/security-series.ts)、[fetch-json.ts](../web/src/fetch-json.ts) |
 | 缓存与历史归档 | [cache.py](../backend/ashboard/cache.py)、[history.py](../backend/ashboard/history.py)、[closing.py](../backend/ashboard/closing.py) | [storage.ts](../web/src/storage.ts)、[market-cache.ts](../web/src/market/market-cache.ts) |
 | 视图模式与交互 | — | [dashboard-view.ts](../web/src/dashboard-view.ts)、[use-dashboard-view.ts](../web/src/use-dashboard-view.ts)、[page-activity.ts](../web/src/page-activity.ts) |
 | 报警与语音 | [api/speech.py](../backend/ashboard/api/speech.py)、[api/stocks.py](../backend/ashboard/api/stocks.py) | [target-catalog.ts](../web/src/alerts/target-catalog.ts)、[alert-book.ts](../web/src/alerts/alert-book.ts)、[subscription-plan.ts](../web/src/market/subscription-plan.ts)、[alert-engine.ts](../web/src/alerts/alert-engine.ts)、[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts)、[audio-player.ts](../web/src/alerts/audio-player.ts)、[etf.ts](../web/src/etf/etf.ts) |

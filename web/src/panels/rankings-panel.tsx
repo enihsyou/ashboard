@@ -1,6 +1,6 @@
-import { StockName } from '../securities/StockChart'
+import { SecurityName } from '../securities/SecurityChart'
 import { memo, useId, useState } from 'react'
-import { useStockView } from '../securities/use-stock-view'
+import { useSecurityView } from '../securities/use-security-view'
 import { StockSparkline } from './stock-sparkline'
 import type { SecurityRef, LoadState, Rank, Rankings } from '../contract'
 import { copy } from '../copy'
@@ -24,14 +24,14 @@ function RankRow({
   watched: boolean
 }) {
   const detailsId = useId()
-  const view = useStockView(day, quote.symbol)
+  const view = useSecurityView(day, quote.symbol)
   const current = view?.quote
   const [initial, setInitial] = useState(quote.symbol)
   if (initial && initial !== quote.symbol) setInitial('')
   return (
     <li className="rank-row" tabIndex={active ? 0 : -1} onFocus={onFocus} aria-describedby={detailsId}>
       <span key={quote.symbol} className="neutral" data-replaced={!initial} aria-hidden="true">{rank}</span>
-      <StockName tabIndex={-1} symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
+      <SecurityName tabIndex={-1} symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
       <StockSparkline source="rankings" key={day + quote.symbol} className="rank-chart" tradeDate={day} live={live} symbol={quote.symbol} name={quote.name} />
       <strong className={`rank-speed ${tone(quote.speed_pct)}`}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(current?.change_pct)}`}>{formatDelta(current?.change_pct, '%')}</span>
