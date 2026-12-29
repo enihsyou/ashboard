@@ -110,9 +110,13 @@ export function nearestIndex(values: readonly number[], target: number): number 
   return nearest;
 }
 
+export function adjacentMinutes(positions: readonly number[], index: number) {
+  return positions[index]! - positions[index - 1]! <= 1;
+}
+
 export function joinsPrevious(values: readonly (number | null)[], index: number, positions?: readonly number[]) {
   if (values[index - 1] == null || values[index] == null) return false;
-  return !positions || positions[index]! - positions[index - 1]! <= 1;
+  return !positions || adjacentMinutes(positions, index);
 }
 
 export function seriesPath(
@@ -258,12 +262,6 @@ export function chartDomain(values: readonly number[], reference?: number, paddi
     ? Math.max(Math.abs(min) * flatSeriesSpanRatio, minFlatSeriesSpan) * defaultDomainPadding
     : (max - min) * paddingRatio;
   return [min - padding, max + padding];
-}
-
-export const decimalNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2, useGrouping: false });
-
-export function formatAmount(value: number): string {
-  return `${decimalNumber.format(value / 1e8)} 亿`;
 }
 
 // Preserve the date under the pointer as the candle spacing changes.

@@ -21,19 +21,26 @@ interface ChartTipProps {
   rows: readonly TipRow[];
 }
 
-export function ChartTip({ position, heading, rows, content, pinned }: ChartTipProps) {
-  const width = Math.min(content ? 354 : 196, window.innerWidth - 12);
-  const left = Math.min(position.x + 12, window.innerWidth - width - 6);
+const margin = 6;
+
+function tipStyle({ position, rows, content }: ChartTipProps) {
+  const width = Math.min(content ? 354 : 196, window.innerWidth - 2 * margin);
+  const left = Math.max(margin, Math.min(position.x + 12, window.innerWidth - width - margin));
+  // The expanded ETF detail reserves space for the list and minute chart.
+  if (content) return { width, left, top: Math.max(margin, Math.min(position.y + 8, window.innerHeight - 495)) };
   const fitsBelow = position.y + 42 + rows.length * 24 < window.innerHeight;
-  const vertical = content
-    ? { top: Math.max(6, Math.min(position.y + 8, window.innerHeight - 495)) }
-    : fitsBelow ? { top: position.y + 10 } : { bottom: window.innerHeight - position.y + 6 };
+  if (fitsBelow) return { width, left, top: position.y + 10 };
+  return { width, left, bottom: window.innerHeight - position.y + margin };
+}
+
+export function ChartTip(props: ChartTipProps) {
+  const { position, heading, rows, content, pinned } = props;
 
   return createPortal(
     <div className="charts-tip" data-interactive={!!content && pinned} role="tooltip"
       onPointerDown={event => event.preventDefault()} onClick={event => event.stopPropagation()}
-      onDoubleClick={event => event.stopPropagation()} style={{ left: Math.max(6, left), width, ...vertical }}>
-      <strong className={heading.includes('.') ? 'decimal' : undefined}>{heading}</strong>
+      onDoubleClick={event => event.stopPropagation()} style={tipStyle(props)}>
+      <strong>{heading}</strong>
       <dl>
         {rows.map(({ name, value, color }, index) => (
           <div key={`${name}-${index}`}>

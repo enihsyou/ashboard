@@ -1,5 +1,5 @@
 import { linearScale } from './kernel'
-import { priceDecimals } from '../securities/stock-catalog'
+import { formatEtfPrice } from './chart-labels'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultStockIndicators, readConfig, updateConfig } from '../config/preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
@@ -8,20 +8,23 @@ import './review-candles.css'
 
 import type { Candle, StockCandle } from '../contract'
 
-type Props = { etf?: boolean } & ({
-  expanded?: never
-  candles: Candle[]
+type Props = {
+  etf?: boolean
   selected: string
   onSelect: (date: string) => void
-} | {
-  expanded: boolean
-  candles: StockCandle[]
-  selected: string
-  onSelect: (date: string) => void
-})
+} & ({ expanded?: never; candles: Candle[] } | { expanded: boolean; candles: StockCandle[] })
+
+function wheelPixels(event: WheelEvent, pageWidth: number) {
+  // Convert line and page scrolling to the same units as a trackpad.
+  switch (event.deltaMode) {
+    case WheelEvent.DOM_DELTA_LINE: return event.deltaY * 16
+    case WheelEvent.DOM_DELTA_PAGE: return event.deltaY * pageWidth
+    default: return event.deltaY
+  }
+}
 
 export function ReviewCandles({ etf, candles: history, selected, onSelect, expanded }: Props) {
-  const formatPrice = etf ? (value: number | null | undefined) => value?.toFixed(priceDecimals('etf')) ?? '—' : defaultPrice
+  const formatPrice = etf ? formatEtfPrice : defaultPrice
   const stock = expanded !== undefined
   const [{ ma, bbi }, setIndicators] = useState(() =>
     stock ? readConfig().stockIndicators : defaultStockIndicators,
@@ -84,10 +87,9 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
     const zoom = (event: WheelEvent) => {
       if (event.ctrlKey || !event.deltaY) return
       event.preventDefault()
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? box.clientWidth : 1
+      const delta = wheelPixels(event, box.clientWidth)
       const pointer = event.clientX - box.getBoundingClientRect().left
-      const next = zoomCandles(scale, box.scrollLeft, pointer, event.deltaY * unit, stock ? visible / candles.length : 1)
+      const next = zoomCandles(scale, box.scrollLeft, pointer, delta, stock ? visible / candles.length : 1)
       scale = next.scale
       box.style.setProperty('--day-width', `${100 * scale / visible}%`)
       box.scrollLeft = next.left
