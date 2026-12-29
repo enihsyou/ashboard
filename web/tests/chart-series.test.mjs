@@ -2,7 +2,14 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breadthSegments, breadthSeries, distributionAxis } from '../src/charts/breadth-layout.ts'
 import { indexActivity, orderBubbles, orderDetails } from '../src/charts/index-orders.ts'
-import { fundingSeries, remainingNet, fundingPoints, turnoverChangeAmount, turnoverView } from '../src/charts/capital-series.ts'
+import {
+  fundingSeries,
+  remainingNet,
+  fundingPoints,
+  turnoverChangeAmount,
+  turnoverView,
+  visibleFundingSeries,
+} from '../src/charts/capital-series.ts'
 import { formatEtfPrice } from '../src/charts/chart-labels.ts'
 import { prepareSeries } from '../src/charts/series-layout.ts'
 
@@ -87,8 +94,11 @@ test('资金流只与前一交易分钟比较，ETF 明细与日 K 使用相同�
 
 test('资金图叠加沪深 300 黄线，缺失不按零计算，午休两侧连续', () => {
   assert.deepEqual(
-    fundingSeries.slice(0, 2).map(s => s.color),
-    ['accent', 'amber'],
+    fundingSeries.slice(0, 2).map(s => ({ color: s.color, behind: !!s.behind })),
+    [
+      { color: 'accent', behind: false },
+      { color: 'amber', behind: true },
+    ],
   )
   assert.equal(fundingSeries.filter(s => s.color === 'amber').length, 1)
   const rows = fundingPoints([
@@ -98,6 +108,25 @@ test('资金图叠加沪深 300 黄线，缺失不按零计算，午休两侧连
     { time: '13:03', main_net: 5, hs300_net: 0 },
     { time: '13:05', main_net: 6, hs300_net: 3 },
   ])
+  const { paths } = prepareSeries(
+    { points: rows, series: visibleFundingSeries(false), preset: 'full', session: 'mainland', format: String },
+    245,
+    120,
+    [],
+  )
+  assert.deepEqual(
+    paths.map(path => path.item.color),
+    ['amber', 'accent'],
+  )
+  assert.deepEqual(
+    visibleFundingSeries(true).map(s => ({ color: s.color, behind: !!s.behind, width: s.width })),
+    [
+      { color: 'up', behind: false, width: undefined },
+      { color: 'muted', behind: false, width: undefined },
+      { color: 'violet', behind: false, width: undefined },
+      { color: 'down', behind: false, width: undefined },
+    ],
+  )
   assert.deepEqual(
     rows.map(point => [fundingSeries[1].value(point), remainingNet(point)]),
     [

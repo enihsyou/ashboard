@@ -8,7 +8,14 @@ import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from
 import type { TurnoverComparison } from '../market/turnover'
 import type { EtfSeries, FlowPoint } from '../contract'
 import { indexActivity, orderDetails } from './index-orders'
-import { fundingPoints, fundingSeries, remainingNet, turnoverChangeAmount, turnoverView, type TurnoverProjection } from './capital-series'
+import {
+  fundingPoints,
+  remainingNet,
+  turnoverChangeAmount,
+  turnoverView,
+  visibleFundingSeries,
+  type TurnoverProjection,
+} from './capital-series'
 import { SeriesPlot } from './SeriesPlot'
 
 function EtfDetail({ hits }: { hits: EtfHit[] }) {
@@ -108,28 +115,46 @@ export function TurnoverChart({
   )
 }
 
-export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
-  const [showOrders, setShowOrders] = useState(false)
+export function FundingChart({
+  points,
+  showOrders,
+  onToggle,
+}: {
+  points: readonly FlowPoint[]
+  showOrders: boolean
+  onToggle: () => void
+}) {
   const series = useMemo(() => fundingPoints(points), [points])
   const activity = useMemo(() => indexActivity(points, 'sh000300'), [points])
   return (
     <SeriesPlot
       preset='full'
-      label={`${panels.funding}与沪深 300 分时，双击或按空格${showOrders ? '隐藏' : '显示'}各档订单净流入曲线`}
-      onToggle={() => setShowOrders(current => !current)}
+      label={
+        showOrders
+          ? `各档订单净流入分时，双击或按空格切换至${panels.funding}与沪深 300`
+          : `${panels.funding}与沪深 300 分时，双击或按空格切换至各档订单净流入`
+      }
+      onToggle={onToggle}
       points={series}
       session='mainland'
       reference={0}
       format={formatNetFlow}
-      series={showOrders ? fundingSeries : fundingSeries.slice(0, 2)}
+      series={visibleFundingSeries(showOrders)}
       baselineBars={point => point.minuteChange}
-      detail={point => [
-        { name: flowLabels.rest, value: formatNetFlow(remainingNet(point)) },
-        { name: '主力较前一分钟', value: formatNetFlow(point.minuteChange) },
-        { name: '沪深 300 分钟净额', value: formatNetFlow(point.hs300Change) },
-        { name: '其余分钟净额', value: formatNetFlow(point.restChange) },
-        ...orderDetails(activity, point.time).map(row => ({ ...row, name: '沪深 300 ' + row.name })),
-      ]}
+      detail={point =>
+        showOrders
+          ? [
+              { name: panels.funding, value: formatNetFlow(point.main_net) },
+              { name: '主力较前一分钟', value: formatNetFlow(point.minuteChange) },
+            ]
+          : [
+              { name: flowLabels.rest, value: formatNetFlow(remainingNet(point)) },
+              { name: '主力较前一分钟', value: formatNetFlow(point.minuteChange) },
+              { name: '沪深 300 分钟净额', value: formatNetFlow(point.hs300Change) },
+              { name: '其余分钟净额', value: formatNetFlow(point.restChange) },
+              ...orderDetails(activity, point.time).map(row => ({ ...row, name: '沪深 300 ' + row.name })),
+            ]
+      }
     />
   )
 }

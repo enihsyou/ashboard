@@ -1,6 +1,6 @@
 import { flowLabels, panels } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
-import { memo, use } from 'react'
+import { memo, use, useState } from 'react'
 import { FundingChart } from '../charts'
 import type { Funding } from '../market/market-sync'
 import { matchingHs300 } from '../market/funding'
@@ -12,10 +12,13 @@ import { Empty, Panel } from './shared'
 
 export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { data?: Funding; tradeDate?: string | null }) {
   const { historicalEmptyState, delayPreview } = use(DashboardCapabilities)
+  const [showOrders, setShowOrders] = useState(false)
   const current = data?.current
   const net = current?.main_net
   const orders = [
-    { label: flowLabels.hs300, key: 'hs300', value: data && tradeDate ? matchingHs300(data, tradeDate) : undefined },
+    ...(showOrders
+      ? []
+      : [{ label: flowLabels.hs300, key: 'hs300', value: data && tradeDate ? matchingHs300(data, tradeDate) : undefined }]),
     { label: '超大单', value: current?.super_large_net },
     { label: '大单', value: current?.large_net },
     { label: '中单', value: current?.medium_net },
@@ -53,7 +56,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
       }
     >
       {data?.points.length ? (
-        <FundingChart points={data.points} />
+        <FundingChart points={data.points} showOrders={showOrders} onToggle={() => setShowOrders(current => !current)} />
       ) : (
         <Empty feed={data?.feed} label={historicalEmptyState ? '历史分时不可用' : undefined} />
       )}

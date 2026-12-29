@@ -78,15 +78,18 @@ export function remainingNet(point: FlowPoint) {
   return point.hs300_net == null ? null : point.main_net - point.hs300_net
 }
 
-const orderLine = { behind: true, width: 0.8 }
 export const fundingSeries: Series<FundingPoint>[] = [
   { label: panels.funding, color: 'accent', showExtrema: true, value: point => point.main_net },
-  { label: flowLabels.hs300, color: 'amber', value: point => point.hs300_net ?? null },
-  { ...orderLine, label: '超大单净流入', color: 'up', value: point => point.super_large_net },
-  { ...orderLine, label: '大单净流入', color: 'muted', value: point => point.large_net },
-  { ...orderLine, label: '中单净流入', color: 'violet', value: point => point.medium_net },
-  { ...orderLine, label: '小单净流入', color: 'down', value: point => point.small_net },
+  { label: flowLabels.hs300, color: 'amber', behind: true, value: point => point.hs300_net ?? null },
+  { label: '超大单净流入', color: 'up', value: point => point.super_large_net },
+  { label: '大单净流入', color: 'muted', value: point => point.large_net },
+  { label: '中单净流入', color: 'violet', value: point => point.medium_net },
+  { label: '小单净流入', color: 'down', value: point => point.small_net },
 ]
+
+export function visibleFundingSeries(showOrders: boolean): Series<FundingPoint>[] {
+  return showOrders ? fundingSeries.slice(2) : fundingSeries.slice(0, 2)
+}
 
 export function fundingPoints(points: readonly FlowPoint[]): FundingPoint[] {
   const positions = timePositions(points, 'mainland')
