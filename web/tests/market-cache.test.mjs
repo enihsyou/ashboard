@@ -17,6 +17,7 @@ test.beforeEach((t) => {
     removeItem: (key) => entries.delete(key),
   } })
   t.after(() => { delete globalThis.localStorage })
+  clearMarketCache()
   t.mock.method(Date, 'now', () => Date.parse('2026-12-14T09:30:00+08:00'))
 })
 
@@ -68,6 +69,23 @@ test('date buckets prune by trading date, including late backfills, without touc
   assert.equal(localStorage.getItem('test:history-other:2026-12-11'), 'untouched')
 })
 
+test('列出日期和读取最新缓存只看保留范围，主动清理时才移除全部日期', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const log = DatedLog({ prefix: 'test:history', maxDays: 1, validate: Array.isArray })
+  const older = 'test:history:2026-12-11'
+  const newer = 'test:history:2026-12-14'
+  localStorage.setItem(older, '{"version":1,"data":[1]}')
+  localStorage.setItem(newer, '{')
+  assert.deepEqual(log.dates(), ['2026-12-14'])
+  assert.equal(log.latest(), undefined)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.equal(localStorage.getItem(newer), '{')
+  assert.deepEqual(log.read('2026-12-11'), [1])
+  log.clear()
+  assert.equal(localStorage.getItem(older), null)
+  assert.equal(localStorage.getItem(newer), null)
+})
+
 test('intraday history isolates invalid dates and stores more than 100 rows per day', t => {
   const warn = t.mock.method(console, 'warn', () => {})
   const older = '2026-12-11'
@@ -84,8 +102,9 @@ test('intraday history isolates invalid dates and stores more than 100 rows per 
   assert.equal(intradayHistory.read(newer), undefined)
   assert.deepEqual(intradayHistory.read(older), [item])
   for (const eventKey of [undefined, 'unknown', 'constructor']) {
-    intradayHistory.write(newer, [{ ...item, eventKey, label: '日内新高', direction: 'up' }])
+    const raw = intradayHistory.write(newer, [{ ...item, eventKey, label: '日内新高', direction: 'up' }])
     assert.equal(readIntradayAnomalies(newer), undefined)
+    assert.equal(localStorage.getItem('ashboard:intraday-anomalies:' + newer), raw)
   }
   assert.equal(warn.mock.callCount(), 4)
 })
@@ -170,7 +189,7 @@ test('intraday anomaly compaction collapses burst repeats across reloads and lun
   ])
 })
 
-test('snapshot and turnover keep one trading date each and expire after eight calendar days', () => {
+test('snapshot and turnover keep one trading date each and expire after eight calendar days', t => {
   saveSnapshot(friday)
   saveSnapshot({ trade_date: null })
   assert.deepEqual(readSnapshot(), friday)
@@ -184,12 +203,39 @@ test('snapshot and turnover keep one trading date each and expire after eight ca
   assert.equal(readSnapshot().trade_date, '2026-12-14')
   assert.equal(readTurnover('2026-12-14').points[0].total, 80)
   flushTelemetry()
+  const warn = t.mock.method(console, 'warn', () => {})
   Date.now.mock.mockImplementation(() => Date.parse('2026-12-22T00:00:00+08:00'))
   assert.equal(readSnapshot(), undefined)
   assert.equal(readTurnover('2026-12-14'), undefined)
-  assert.equal(localStorage.getItem('ashboard:snapshot:2026-12-14'), null)
-  assert.equal(localStorage.getItem('ashboard:previousTurnover:2026-12-14'), null)
+  assert.equal(warn.mock.callCount(), 2)
+  assert.ok(localStorage.getItem('ashboard:snapshot:2026-12-14'))
+  assert.ok(localStorage.getItem('ashboard:previousTurnover:2026-12-14'))
   assert.ok(localStorage.getItem('ashboard:diagnostics:v2'))
+})
+
+test('未来日期的快照留在原处，后续有效快照仍能写入和读取', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const key = 'ashboard:snapshot:2026-12-15'
+  const raw = JSON.stringify({ version: 1, data: { ...friday, trade_date: '2026-12-15' } })
+  localStorage.setItem(key, raw)
+  assert.equal(readSnapshot(), undefined)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.equal(localStorage.getItem(key), raw)
+  saveSnapshot(friday)
+  assert.deepEqual(readSnapshot(), friday)
+})
+
+test('快照内容与键上的交易日不符时只警告，写入同日快照后可正常读取', t => {
+  const warn = t.mock.method(console, 'warn', () => {})
+  const key = 'ashboard:snapshot:2026-12-14'
+  const raw = JSON.stringify({ version: 1, data: friday })
+  localStorage.setItem(key, raw)
+  assert.equal(readSnapshot(), undefined)
+  assert.equal(warn.mock.callCount(), 1)
+  assert.equal(localStorage.getItem(key), raw)
+  const monday = { ...friday, trade_date: '2026-12-14' }
+  saveSnapshot(monday)
+  assert.deepEqual(readSnapshot(), monday)
 })
 
 test('malformed cache buckets cannot seed the dashboard', t => {

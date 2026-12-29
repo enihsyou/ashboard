@@ -83,6 +83,8 @@ test('a broken day or unknown speech status does not hide other dates', t => {
     JSON.stringify({ version: 1, data: [{ ...rows[0], status: 'unknown' }] }))
   assert.deepEqual(readAlertHistory(), rows)
   assert.equal(warn.mock.callCount(), 2)
+  assert.equal(localStorage.getItem('ashboard:alert-history:2026-12-13'), '{')
+  assert.ok(localStorage.getItem('ashboard:alert-history:2026-12-12'))
 })
 
 test('blocked storage leaves the in-memory history available', t => {

@@ -7,8 +7,13 @@ import { DatedLog, isObject } from '../storage.ts'
 
 const cacheLifetimeMs = 8 * 86_400_000
 
+function withinCacheLifetime(date: string) {
+  const age = marketNow() - Date.parse(date + 'T00:00:00+08:00')
+  return age >= 0 && age < cacheLifetimeMs
+}
+
 function marketCache<T>(kind: 'snapshot' | 'previousTurnover', validate: (value: unknown) => value is T) {
-  const log = DatedLog<T>({ prefix: 'ashboard:' + kind, maxDays: 1, validate })
+  const log = DatedLog<T>({ prefix: 'ashboard:' + kind, maxDays: 1, validate, keepDate: withinCacheLifetime })
   function clear() {
     log.clear()
     setCacheBytes(kind, 0)
@@ -19,9 +24,8 @@ function marketCache<T>(kind: 'snapshot' | 'previousTurnover', validate: (value:
       const cached = log.latest()
       setCacheBytes(kind, cached ? payloadBytes(cached.raw) : 0)
       if (!cached) return
-      const age = marketNow() - Date.parse(cached.date + 'T00:00:00+08:00')
-      if (age >= 0 && age < cacheLifetimeMs) return cached
-      clear()
+      if (withinCacheLifetime(cached.date)) return cached
+      console.warn('行情缓存日期超出有效范围', kind, cached.date)
     },
     write(date: string, data: T) {
       const raw = log.write(date, data)
@@ -52,6 +56,7 @@ export function readSnapshot() {
   const valid = !!cached && cached.data.trade_date === cached.date
   recordCacheLookup('snapshot', valid)
   if (valid) return cached.data
+  if (cached) console.warn('行情快照与缓存日期不符', cached.date, cached.data.trade_date)
 }
 
 export function saveSnapshot(snapshot: MarketState) {

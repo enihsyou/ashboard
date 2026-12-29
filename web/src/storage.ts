@@ -143,15 +143,15 @@ export function createVersionedRawStore({ prefix, version }: { prefix: string; v
 // Match the 50-session review window. Days with no records consume no buckets.
 export const historyDays = 50
 
-export function DatedLog<T>({ prefix, maxDays, validate }: {
-  prefix: string; maxDays: number; validate: Validator<T>
+export function DatedLog<T>({ prefix, maxDays, validate, keepDate }: {
+  prefix: string; maxDays: number; validate: Validator<T>; keepDate?: (date: string) => boolean
 }) {
   const namespace = prefix + ':'
   const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
   const bucket = (date: string) => envelopeStore<T | undefined>(namespace + date, 1, undefined, validate)
   let latestWrite: string | undefined
 
-  function dates() {
+  function storedDates() {
     const days: string[] = []
     try {
       const storage = globalThis.localStorage
@@ -166,18 +166,24 @@ export function DatedLog<T>({ prefix, maxDays, validate }: {
       console.warn('无法列出本地记录', prefix, error)
       return []
     }
-    days.sort().reverse()
-    for (const date of days.splice(maxDays)) bucket(date).remove()
-    return days
+    return days.sort().reverse()
+  }
+
+  function prune() {
+    const days = storedDates()
+    const eligible = keepDate ? days.filter(keepDate) : days
+    const retained = new Set(eligible.slice(0, maxDays))
+    for (const day of days) if (!retained.has(day)) bucket(day).remove()
+    latestWrite = eligible[0]
   }
 
   return {
-    dates,
+    dates: () => storedDates().slice(0, maxDays),
     read(date: string) {
       return bucket(date).read()
     },
     latest() {
-      const date = dates()[0]
+      const date = storedDates()[0]
       if (!date) return
       const saved = bucket(date).load()
       if (saved?.data !== undefined) return { date, data: saved.data, raw: saved.raw }
@@ -186,11 +192,11 @@ export function DatedLog<T>({ prefix, maxDays, validate }: {
       if (!validDate(date)) throw new Error('记录日期无效')
       const raw = bucket(date).write(data)
       // Alert and speech-status writes often touch the same day in quick succession.
-      if (raw && date !== latestWrite) latestWrite = dates()[0]
+      if (raw && date !== latestWrite) prune()
       return raw
     },
     clear() {
-      for (const date of dates()) bucket(date).remove()
+      for (const date of storedDates()) bucket(date).remove()
       latestWrite = undefined
     },
   }
