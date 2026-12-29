@@ -38,7 +38,7 @@ function layout(series: ReturnType<typeof previewRule>, rules: ThresholdRule[], 
     const at = y(line.value)
     return { ...line, at, start: line.down ? at : top, height: Math.max(0, line.down ? bottom - at : at - top) }
   })
-  return { top, right, bottom, style, domain, lines, values, second, baseline, duration, x, y, position, axis: group.axis }
+  return { top, right, bottom, style, domain, lines, minutes, values, second, baseline, duration, x, y, position, axis: group.axis }
 }
 
 type Plot = ReturnType<typeof layout>
@@ -51,10 +51,10 @@ function Trace({ plot }: { plot: Plot }) {
       <rect key={i} width={right} y={start} height={height} fill={color} opacity=".08" />)}
     {axis.bars ? values.map((value, i) => <line key={i} x1={x(i)} x2={x(i)} y1={y(0)} y2={y(value)}
       stroke={value < 0 ? 'var(--down)' : 'var(--up)'} strokeWidth={Math.min(12, Math.max(1, right / duration * .72))} />)
-      : <path d={seriesPath(values, x, y).path} fill="none" stroke={plot.second ? lines[0]!.color : "var(--accent)"}
-          strokeLinejoin="round" strokeWidth={style.stroke} />}
-    {plot.second && <path d={seriesPath(plot.second, x, y).path} fill="none" stroke={lines[1]!.color}
-      strokeLinejoin="round" strokeWidth={style.stroke} />}
+      : <path d={seriesPath(values, x, y, plot.minutes).path} fill="none" stroke={plot.second ? lines[0]!.color : "var(--accent)"}
+          strokeLinecap="round" strokeLinejoin="round" strokeWidth={style.stroke} />}
+    {plot.second && <path d={seriesPath(plot.second, x, y, plot.minutes).path} fill="none" stroke={lines[1]!.color}
+      strokeLinecap="round" strokeLinejoin="round" strokeWidth={style.stroke} />}
     {lines.map(({ color, at }, i) => <line key={i} x2={right} y1={at} y2={at} stroke={color} strokeDasharray={style.dash} />)}
   </>
 }

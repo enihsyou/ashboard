@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { profileHistory, snapshot } from '../analysis-demo/sample'
-import { concentration } from './profile-analysis'
+import { concentration, heatScale, volumeParts } from './profile-analysis'
 import { compact, pct, price } from './profile-labels'
 
 // Keep the comparison tied to the same 20 sessions even if a newer demo report is added.
 const history = profileHistory(snapshot('2026-12-25'))
 const rows = history.rows.filter(row => row.low >= 418 && row.low <= 423)
-const max = Math.max(...rows.map(row => row.max))
+const heat = heatScale(rows)
 
 export function ProfileExample() {
   const [active, select] = useState(421)
@@ -22,11 +22,10 @@ export function ProfileExample() {
       onClick={() => select(row.low)}>
       <b>{price(row.low)}</b>
       <span className="example-grid">
-        {row.volumes.map((v, i) => <i key={i} style={{ opacity: v ? .14 + .86 * Math.sqrt(v / max) : 0 }} />)}
+        {row.volumes.map((v, i) => <i key={i} style={{ opacity: heat(v) }} />)}
       </span>
       <span className="example-volume" data-peak={row.low === peak}>
-        <i style={{ width: pct(row.total - row.recent, history.peak.total) }} />
-        <i style={{ width: pct(row.recent, history.peak.total) }} />
+        {volumeParts(row).map((lots, i) => <i key={i} style={{ width: pct(lots, history.peak.total) }} />)}
       </span>
       <b>{pct(row.recent, row.total)}</b>
     </button>)}

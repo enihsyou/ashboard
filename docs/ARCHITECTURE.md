@@ -82,8 +82,8 @@
 前端图表坚持三层边界，避免强行抽象出难以维护的万能图表基类：
 
 1. **数学核** [charts/kernel.ts](../web/src/charts/kernel.ts)：只提供 `linearScale`（线性映射）、`relaxPositions`（重叠标签避让，保持原索引顺序）和 `diffSeriesPoints`（路径前缀比较），不碰 DOM、Canvas 或业务状态；
-2. **通用分时壳** [charts/SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx)：按 `preset` 读取 [plot-presets.ts](../web/src/charts/plot-presets.ts) 的三套样式，复用 [plot-layout.ts](../web/src/charts/plot-layout.ts) 的自适应纵轴与柱高计算和 [useInspection.ts](../web/src/charts/useInspection.ts) 的指针交互；
-3. **独立特化绘制器**：[AlertPlot.tsx](../web/src/alerts/AlertPlot.tsx)（可拖拽阈值线与触发点回放）、[BreakoutExample.tsx](../web/src/alerts/BreakoutExample.tsx)（日内极值与回撤示意）、[ReviewCandles.tsx](../web/src/charts/ReviewCandles.tsx)（日 K 拖拽缩放与 MA/BBI）、[pip-canvas.ts](../web/src/pip/pip-canvas.ts)（画中画 2D Canvas），各自只复用底层的数学核和格式化工具。
+2. **通用分时图** [SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx) 按 [预设样式](../web/src/charts/plot-presets.ts) 绘制图形。[series-layout.ts](../web/src/charts/series-layout.ts) 先采样，再用 [plot-layout.ts](../web/src/charts/plot-layout.ts) 计算坐标轴和柱高，最后生成路径与极值标签。[useInspection.ts](../web/src/charts/useInspection.ts) 管理选点和固定状态。
+3. **独立绘制器** 各自管理交互，包括 [报警阈值拖动](../web/src/alerts/AlertPlot.tsx)、[突破预览](../web/src/alerts/BreakoutEditor.tsx)、[日 K 缩放](../web/src/charts/ReviewCandles.tsx) 和 [画中画](../web/src/pip/pip-canvas.ts)。分时图与报警预览共用 [geometry.ts](../web/src/charts/geometry.ts) 的交易分钟坐标和连线规则。午休前后的相邻交易分钟可以相连，缺分钟时断线。日 K 的均线按交易日排列，无需传入分钟坐标。
 
 | 样式 | 使用位置 | 显示内容 |
 | --- | --- | --- |
@@ -121,7 +121,7 @@
 
 个股详情首次切入「分价成交」才加载[独立图表](../web/src/charts/PriceProfile.tsx)和数据。窗口缩短时截取已加载的日期，切回日 K 保留两图各自的选择。[价档计算](../web/src/charts/price-profile.ts)始终以分为单位，默认按 1、2、5 的十进制倍数合成最多 40 档。自动档的最小档宽按当前窗口末次收盘价的万分之一向下取标准档，最低 0.01 元。手动仍可选 0.01 元。切换档宽保持图高，价档多于像素时，每个像素行绘制该行内累计手数最多的一档，方向键仍可逐档查看。左轴标档底，顶部显示完整区间。色块深浅按单格手数的平方根映射，右侧横条按可见档最大累计手数线性缩放。菱形标记当前档宽下的峰值，虚线标记区间末次收盘。点击只定位，不改变档宽。
 
-[分价成交图](../web/src/charts/ProfilePlot.tsx)将悬停预览与点击选定分开。鼠标拖框或开启框选后单指拖动可放大日期、价格或两者，累计和近 5 日按框内日期重算。热图上的滚轮以指针位置缩放两轴，在右侧横条上只缩放价格。点上一步或在图中按 Esc 回到上一视野，双击或点全景清除缩放历史。切换交易日范围时使用与图表同尺寸的骨架，标注直接绘在色带上，开关不改变坐标轴位置。
+[分价成交图](../web/src/charts/ProfilePlot.tsx)将悬停预览与点击选定分开。鼠标拖框或开启框选后单指拖动可放大日期、价格或两者，累计和近 5 日按框内日期重算。热图上的滚轮以指针位置缩放两轴，在右侧横条上只缩放价格。点上一步或在图中按 Esc 恢复上一视野和当时的 A/B 选段。双击或点全景清除缩放历史和选段，保留手选档宽。切换交易日范围时使用与图表同尺寸的骨架，标注直接绘在色带上，开关不改变坐标轴位置。
 
 [分价统计](../web/src/charts/profile-analysis.ts)只使用当前已加载的成交明细。近 5 日集中倍数等于该档近 5 日成交占比除以同期全股近 5 日成交占比。左右拖动 A/B 图例可平移等长窗口，点选后在热图横拖可重新划定日期。两段对比按各自所选日期的全股成交量归一化，价格缩放不改变分母。日均价和日峰值用原始分价，不受合档影响，缺成交的日期断线。疏密区对可见档位按 1、2、1 平滑，达到平滑峰值 50% 的价档归为密集区，夹在密集区之间、不超过峰值 30% 的连续低量档归为稀疏区，遇空档截断。两者均为描述性标记。当前价档所在色带突出上下边界，悬停图例可预览同类区间，点按可固定或取消高亮。活跃时段按价档、日期、连续交易的 5 分钟时段去重，段均手数剔除开收盘撮合。联通演示只存日汇总，隐藏时段统计。
 
@@ -139,8 +139,10 @@
 
 报警子系统按职责拆成彼此正交的模块：
 
-- [target-catalog.ts](../web/src/alerts/target-catalog.ts) 定义 `Target`（`index`、`funding`、`breadth`、`stock`、`etf`）及其能力矩阵，同时区分仍在自选里的标的（`watched`）和脱离自选但仍挂有规则的标的（`securities`）；
+- [target-catalog.ts](../web/src/alerts/target-catalog.ts) 定义 `Target`（`index`、`funding`、`breadth`、`stock`、`etf`）及其能力矩阵，`watched` 只包含当前自选，`securities` 还包含移出自选后仍有规则的股票和 ETF。
 - [alert-book.ts](../web/src/alerts/alert-book.ts) 通过 `ruleSpecs` 规格表统一驱动校验、编辑、批量管理与订阅元数据，并构造只读索引 `AlertBook`；
+- [RuleBatch](../web/src/alerts/alert-batch.ts) 统一处理批量操作、单股异动设置和新加自选模板。自选股票默认开启异动，未关注股票需要显式规则才能保留在目录中。暂停必须保留这条规则。
+- [breakout-view.ts](../web/src/alerts/breakout-view.ts) 为报警预览准备分时、日 K 和参考线。[breakout-monitor.ts](../web/src/alerts/breakout-monitor.ts) 跟踪实时极值和待播提醒。两者共用 [breakout.ts](../web/src/alerts/breakout.ts) 的周期与突破判定，预览不改动实时状态。
 - [subscription-plan.ts](../web/src/market/subscription-plan.ts) 汇总 `AlertBook` 与排行榜、异动、自选和画中画的可见需求，输出统一的报价、分时和日 K 订阅清单；
 - 规则在 `ruleSpecs`、异动在 [anomaly-types.ts](../web/src/alerts/anomaly-types.ts) 声明 `silence`。默认 `none`，`atOpen` 表示开盘静默，`atOpenExceptMultiDay` 只对实际命中的日内周期生效。[announcement-policy.ts](../web/src/alerts/announcement-policy.ts) 按事件发生时的交易时间判断静默。延后结算的极值保留突破时间。静默提醒更新行情状态、弹窗和历史，跳过全市场播报冷却和语音排队。
 - [alert-engine.ts](../web/src/alerts/alert-engine.ts) 检测报警并应用静默策略，[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts) 按优先级调度和合并播报，[audio-player.ts](../web/src/alerts/audio-player.ts) 负责流式合成与播放。合并语音使用独立去重键 `merged:${label}:${batchAt}`，不会被已排队的领衔股语音吞掉。[use-market-alerts.ts](../web/src/alerts/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/alerts/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。

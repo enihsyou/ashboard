@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 import { anomalyNotice, noticeText } from '../src/alerts/alert-notice.ts'
 import { addToWatchlist } from '../src/securities/security-catalog.ts'
 import { etfNotice } from '../src/etf/etf.ts'
 import { serializeConfig, parseConfig } from '../src/config/config-transfer.ts'
-import { setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alerts/alert-history.ts'
+import { speechStatusView, setSpeechStatus, readAlertHistory, recordAlerts } from '../src/alerts/alert-history.ts'
 
 const at = Date.parse('2026-12-14T10:00:00+08:00')
 const stock = { id: 1, ...anomalyNotice({ name: '平安银行', symbol: 'sz000001', label: '快速拉升', direction: 'up' }) }
@@ -107,3 +109,20 @@ test('a per-notice reason marks only the quiet alerts', () => {
   assert.deepEqual(rows.map(row => row.status), ['合并播报', '幅度过小', '开盘静默', undefined])
 })
 
+
+test('history displays saved status values without changing the stored reason', () => {
+  const rows = recordAlerts([], [stock], at, '同标的已排队')
+  assert.deepEqual(speechStatusView(rows[0].status), { tone: 'warning', text: '跳过播报（同标的语音未播完）' })
+  assert.equal(readAlertHistory()[0].status, '同标的已排队')
+  assert.deepEqual(speechStatusView('已播报'), { tone: 'success', text: '已播报' })
+  assert.deepEqual(speechStatusView('音频播放失败'), { tone: 'error', text: '音频播放失败' })
+  assert.equal(speechStatusView().text, '未记录结果')
+})
+
+test('the standalone alert renderer works without the dashboard calendar', () => {
+  const event = { name: '平安银行', symbol: 'sz000001', label: '高位回落', direction: 'down' }
+  const renderer = fileURLToPath(new URL('../scripts/render-alert.mjs', import.meta.url))
+  const html = execFileSync(process.execPath, [renderer], { input: JSON.stringify({ event, changePct: -1.5 }), encoding: 'utf8' })
+  assert.ok(html.includes(noticeText(anomalyNotice(event, -1.5))))
+  assert.match(html, /data-direction="down"/)
+})

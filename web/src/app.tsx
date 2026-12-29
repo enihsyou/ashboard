@@ -15,7 +15,7 @@ import { Panel } from './panels/shared'
 import { copy } from './copy'
 import type { MarketView } from './market/market-sync'
 import { AlertDialog } from './alerts/AlertDialog'
-import { applyBatchRecipe, hasBatchRecipe } from './alerts/alert-batch'
+import { RuleBatch } from './alerts/alert-batch'
 import { configLabels, configModules, receivedConfig, type Config, type Module } from './config/config-transfer'
 import { useConfigScreen } from './config/use-config-screen'
 import { ConfigDialog } from './config/ConfigDialog'
@@ -134,10 +134,8 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     const existing = new Set(watchlist.map(item => item.symbol))
     const added = next.filter(item => !existing.has(item.symbol))
     changeConfig({ watchlist: next })
-    if (added.length && hasBatchRecipe(watchTemplate)) {
-      const watchedSymbols = new Set(next.map(item => item.symbol))
-      alerts.configure({ rules: applyBatchRecipe(alerts.rules, added, watchTemplate, 'append', watchedSymbols) })
-    }
+    const rules = RuleBatch.addWatches(alerts.rules, added, watchTemplate)
+    if (rules !== alerts.rules) alerts.configure({ rules })
   }
 
   function removeWatch(target: SecurityRef, deleteRules: boolean) {
@@ -253,7 +251,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const dialogs = <DisplayOnly suspended={suspended}>
     {dialog?.kind === 'history' && <AlertHistory entries={alerts.alertHistory} onClose={closeCurrent} />}
     {dialog?.kind === 'alerts' && <AlertDialog
-      initialSymbol={dialog.symbol} snapshot={view.editorSnapshot} rules={alerts.rules} book={alerts.plan.book}
+      initialSymbol={dialog.symbol} snapshot={view.editorSnapshot} book={alerts.plan.book}
       history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })}
       hidden={hidden} onHiddenChange={hiddenAnomalies => changeConfig({ hiddenAnomalies })}
       template={watchTemplate} onTemplateChange={watchTemplate => changeConfig({ watchTemplate })}

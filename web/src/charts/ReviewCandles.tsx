@@ -1,5 +1,5 @@
 import { linearScale } from './kernel'
-import { priceDecimals } from '../securities/security-catalog'
+import { formatEtfPrice } from './chart-labels'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultCandleIndicators, readConfig, updateConfig } from '../config/preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
@@ -16,6 +16,15 @@ type Props = {
   | { kind: SecurityRef['kind']; candles: VolumeCandle[]; expanded: boolean }
 )
 
+function wheelPixels(event: WheelEvent, pageWidth: number) {
+  // Convert line and page scrolling to the same units as a trackpad.
+  switch (event.deltaMode) {
+    case WheelEvent.DOM_DELTA_LINE: return event.deltaY * 16
+    case WheelEvent.DOM_DELTA_PAGE: return event.deltaY * pageWidth
+    default: return event.deltaY
+  }
+}
+
 const chartLabels = {
   index: '上证指数日 K 线，选择复盘日期',
   stock: '个股日 K 线',
@@ -23,7 +32,7 @@ const chartLabels = {
 }
 
 export function ReviewCandles({ kind, candles: history, selected, onSelect, expanded }: Props) {
-  const formatPrice = kind === 'etf' ? (value: number | null | undefined) => value?.toFixed(priceDecimals(kind)) ?? '—' : defaultPrice
+  const formatPrice = kind === 'etf' ? formatEtfPrice : defaultPrice
   const isSecurity = kind !== 'index'
   const [{ ma, bbi }, setIndicators] = useState(() =>
     isSecurity ? readConfig().stockIndicators : defaultCandleIndicators,
@@ -86,10 +95,9 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
     const zoom = (event: WheelEvent) => {
       if (event.ctrlKey || !event.deltaY) return
       event.preventDefault()
-      const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? box.clientWidth : 1
+      const delta = wheelPixels(event, box.clientWidth)
       const pointer = event.clientX - box.getBoundingClientRect().left
-      const next = zoomCandles(scale, box.scrollLeft, pointer, event.deltaY * unit, isSecurity ? visible / candles.length : 1)
+      const next = zoomCandles(scale, box.scrollLeft, pointer, delta, isSecurity ? visible / candles.length : 1)
       scale = next.scale
       box.style.setProperty('--day-width', `${100 * scale / visible}%`)
       box.scrollLeft = next.left

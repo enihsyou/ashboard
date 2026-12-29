@@ -1,5 +1,5 @@
 import { diffSeriesPoints } from "./kernel.ts";
-import { seriesPath } from "./geometry.ts";
+import { joinsPrevious, seriesPath } from "./geometry.ts";
 
 type Values = readonly (number | null)[];
 
@@ -34,7 +34,7 @@ export function createSeriesHistory() {
       if (last == null) return { ...history, tail: undefined };
       const i = prefix.length;
       const marker = { cx: x(i), cy: y(last) };
-      const connected = prefix.at(-1) != null && positions[i]! - positions[i - 1]! <= 1;
+      const connected = joinsPrevious(values, i, positions);
       const tail = connected
         ? `M${history.marker!.cx.toFixed(1)} ${history.marker!.cy.toFixed(1)}L${marker.cx.toFixed(1)} ${marker.cy.toFixed(1)}`
         : undefined;

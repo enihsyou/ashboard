@@ -1,4 +1,3 @@
-import type { Activities } from './profile-analysis'
 import { recentDays } from './price-profile.ts'
 import type { ProfileDay } from './profile-data'
 import { marketMeta } from '../market/market-meta.ts'
@@ -29,7 +28,7 @@ export function intraday(day: ProfileDay, low: number, step: number) {
 
 // Each day's prices are sorted, so a slot only needs the last band it counted.
 export function activeSlots(days: ProfileDay[], step: number) {
-  const bands: Activities = new Map()
+  const bands = new Map<number, { count: number; lots: number; recent: number }>()
   for (const [day, { trades }] of days.entries()) {
     const seen = Array<number>(closeSlot).fill(-1)
     for (let i = 0; i < trades.length; i += 3) {

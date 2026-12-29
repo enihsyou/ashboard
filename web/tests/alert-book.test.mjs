@@ -12,8 +12,8 @@ test('catalog keeps detached securities available without opting them into watch
   const book = new AlertBook([{ id: 'flip', target: etf, kind: 'flip', enabled: true, minutes: 1, threshold: 0 }], [stock])
   assert.deepEqual([...book.catalog.securities.values()], [stock, etf])
   assert.deepEqual([...book.catalog.watched.values()], [stock])
-  assert.equal(book.catalog.indexes.length, 4)
-  assert.deepEqual([...book.catalog.market, ...book.catalog.indexes, stock, etf].map(t => priceDecimals(t.kind)),
+  assert.equal(book.catalog.index.length, 4)
+  assert.deepEqual([...book.catalog.market, ...book.catalog.index, stock, etf].map(t => priceDecimals(t.kind)),
     [2, 0, 2, 2, 2, 2, 2, 3])
   assert.equal(capabilities(stock).supportsAnomaly, true)
   assert.equal(capabilities(etf).supportsAnomaly, false)

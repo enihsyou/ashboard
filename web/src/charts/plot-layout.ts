@@ -1,7 +1,7 @@
 import { linearScale } from "./kernel.ts";
-import { plotPresets, type PlotStyle } from "./plot-presets.ts";
+import type { PlotStyle } from "./plot-presets.ts";
 import {
-  beijingTime, chartDomain, labelEdgeInset, marketTimeLayout, timePositions, tradingSessions,
+  beijingTime, chartDomain, labelEdgeInset, marketTimeLayout, nearestIndex, timePositions, tradingSessions,
   type MarketTimeAxis, type TimedPoint, type TradingSession,
 } from "./geometry.ts";
 
@@ -46,10 +46,10 @@ export function plotTimeAxis(
 
   const from = positions[0] ?? 0;
   const to = positions.at(-1) ?? from;
-  return {
-    timed: false, from, to, positions, dividers: [], dimmed: [],
-    ticks: [{ minute: from, time: points[0]?.time }, { minute: to, time: points.at(-1)?.time }],
-  };
+  const ticks = [];
+  if (points.length) ticks.push({ minute: from, time: points[0]!.time.slice(0, 5) });
+  if (to !== from) ticks.push({ minute: to, time: points.at(-1)!.time.slice(0, 5) });
+  return { timed: false, from, to, positions, dividers: [], dimmed: [], ticks };
 }
 
 function plotDomain(
@@ -100,67 +100,93 @@ interface FrameInput {
 
 const defaultInsets = { top: 0, left: 2, right: 3 };
 
-export function plotFrame({
-  axis, style, width, height, samples, extrema = [], reference, priceRange, domain, barValues, bottomValues, formatChange,
-}: FrameInput) {
-  let { timeAxis, className } = style;
-  if (timeAxis?.marketOnly && !axis.timed) timeAxis = undefined;
-  if (timeAxis?.className) className += ` ${timeAxis.className}`;
-
-  const priceAxis = formatChange && style.sideAxis;
-  let insets = defaultInsets;
-  let changeLabel;
-  if (priceAxis && width >= priceAxis.minWidth) {
-    insets = priceAxis;
-    changeLabel = formatChange;
-  }
-  const { left, top, right: insetRight } = insets;
+function plotBounds({ axis, style, width, height, bottomValues, formatChange }: FrameInput) {
+  const time = style.timeAxis;
+  const showTime = time && (!time.marketOnly || axis.timed);
+  const side = style.sideAxis;
+  const showPrice = side && formatChange && width >= side.minWidth;
+  const { left, top, right: insetRight } = showPrice ? side : defaultInsets;
   const right = Math.max(left, width - insetRight);
-  const plotEnd = Math.max(top + 1, height - (timeAxis?.height ?? 0));
+  const plotEnd = Math.max(top + 1, height - (showTime ? time.height : 0));
   const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, style.volume);
-  const bottom = plotEnd - stripHeight;
-
-  const pixelsPerMinute = (right - left) / Math.max(1, axis.to - axis.from);
-  const xPosition = linearScale(axis.from, Math.max(axis.from + 1, axis.to), left, right);
-  const x = (index: number) => xPosition(axis.positions[index] ?? axis.from);
-
-  const positive = Math.max(0, ...barValues);
-  const negative = -Math.min(0, ...barValues);
-  const peak = Math.max(positive, negative);
-  const barRatio = peak ? maxBarHeightRatio / peak : 0;
-  let [low, high] = domain
-    ? [domain[0], domain[1]]
-    : priceRange ? chartDomain(priceRange, undefined, axisPaddingRatio) : plotDomain(samples, reference, peak ? {
-        above: positive * barRatio, below: negative * barRatio,
-      } : undefined);
-  // Expand around the midpoint so the baseline can only move toward the center.
-  // This preserves the space already reserved for bars on either side.
-  // Near the previous close, proportional padding can be thinner than the stroke.
-  const edgeValues = style === plotPresets.compact && !extrema.length ? priceRange ?? samples : extrema;
-  const edgeInset = extrema.length ? labelEdgeInset : style.markerRadius;
-  const dataHeight = bottom - top - 2 * edgeInset;
-  if (!domain && edgeValues.length && dataHeight > 0) {
-    const center = (high + low) / 2;
-    const radius = Math.max(...edgeValues.map(value => Math.abs(value - center)));
-    const extra = radius * (bottom - top) / dataHeight - (high - low) / 2;
-    if (extra > 0) {
-      low -= extra;
-      high += extra;
-    }
-  }
-  const y = linearScale(high, low, top, bottom);
-
-  const barZero = reference !== undefined && peak > 0 ? y(reference) : undefined;
-  const barScale = (bottom - top) * barRatio;
-
   return {
-    className, left, top, right, bottom, plotEnd, xPosition, x, y, low, high, pixelsPerMinute,
-    formatChange: changeLabel,
-    ticks: timeAxis ? axis.ticks : [],
+    left, top, right, plotEnd, stripHeight, volumeScale, bottom: plotEnd - stripHeight,
+    className: showTime && time.className ? `${style.className} ${time.className}` : style.className,
+    formatChange: showPrice ? formatChange : undefined,
+    ticks: showTime ? axis.ticks : [],
     dividers: style.dividers ? axis.dividers : [],
-    gridValues: style.grid((domain || priceRange) && reference !== undefined && (reference < low || reference > high)
-      ? undefined : reference, low, high),
-    barZero, barScale, barWidth: Math.min(maxBarWidth, pixelsPerMinute * barWidthRatio),
-    stripHeight, volumeScale,
   };
 }
+
+function minuteScale({ from, to, positions }: FrameInput["axis"], left: number, right: number) {
+  const pixelsPerMinute = (right - left) / Math.max(1, to - from);
+  const xPosition = linearScale(from, Math.max(from + 1, to), left, right);
+  const x = (index: number) => xPosition(positions[index] ?? from);
+  const minuteAt = linearScale(left, right, from, to);
+
+  function indexAt(pointerX: number) {
+    if (!positions.length || right <= left) return;
+    const minute = minuteAt(pointerX);
+    const index = nearestIndex(positions, minute);
+    // Snap outside the series, but don't invent a quote inside a missing minute.
+    if (minute > positions[0]! && minute < positions.at(-1)! && Math.abs(positions[index]! - minute) > 0.5) return;
+    return index;
+  }
+
+  return { x, xPosition, indexAt, positions, pixelsPerMinute, barWidth: Math.min(maxBarWidth, pixelsPerMinute * barWidthRatio) };
+}
+
+function baselineBars(values: number[]) {
+  const positive = Math.max(0, ...values);
+  const negative = -Math.min(0, ...values);
+  const peak = Math.max(positive, negative);
+  if (!peak) return;
+  const ratio = maxBarHeightRatio / peak;
+  return { ratio, above: positive * ratio, below: negative * ratio };
+}
+
+type Domain = readonly [number, number];
+
+// Expand around the midpoint to preserve room already reserved on both sides of the baseline.
+function insetDomain([low, high]: Domain, values: readonly number[], height: number, inset: number): Domain {
+  const dataHeight = height - 2 * inset;
+  if (dataHeight <= 0 || !values.length) return [low, high];
+  const center = (high + low) / 2;
+  const radius = Math.max(...values.map(value => Math.abs(value - center)));
+  const extra = Math.max(0, radius * height / dataHeight - (high - low) / 2);
+  return [low - extra, high + extra];
+}
+
+function verticalDomain(
+  { domain, priceRange, samples, reference, style, extrema }: FrameInput,
+  height: number, bars: ReturnType<typeof baselineBars>,
+): Domain {
+  if (domain) return domain;
+  const range = priceRange
+    ? chartDomain(priceRange, undefined, axisPaddingRatio)
+    : plotDomain(samples, reference, bars);
+  if (extrema?.length) return insetDomain(range, extrema, height, labelEdgeInset);
+  if (style.keepMarkersInside) return insetDomain(range, priceRange ?? samples, height, style.markerRadius);
+  return range;
+}
+
+export function plotFrame(input: FrameInput) {
+  const { axis, style, reference, barValues } = input;
+  const bounds = plotBounds(input);
+  const { top, bottom, left, right } = bounds;
+  const minutes = minuteScale(axis, left, right);
+  const bars = baselineBars(barValues);
+  const [low, high] = verticalDomain(input, bottom - top, bars);
+  const y = linearScale(high, low, top, bottom);
+  const visibleReference = reference !== undefined && reference >= low && reference <= high ? reference : undefined;
+
+  return {
+    ...bounds, ...minutes, y, low, high,
+    projection: [left, right, top, bottom, axis.from, axis.to],
+    gridValues: style.grid(visibleReference, low, high),
+    barZero: bars && visibleReference !== undefined ? y(visibleReference) : undefined,
+    barScale: (bottom - top) * (bars?.ratio ?? 0),
+  };
+}
+
+export type PlotFrame = ReturnType<typeof plotFrame>;

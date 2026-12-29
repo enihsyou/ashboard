@@ -3,10 +3,6 @@ import type { ProfileDay } from './profile-data'
 export const recentDays = 5
 const overviewRows = 40
 
-export const dayStatus = {
-  ready: '', inactive: '当日无成交', no_bar: '停牌或缺日 K', missing: '缺成交明细', mismatch: '明细未通过核对',
-}
-
 function row(low: number, volumes: number[]) {
   let max = 0, best = 0, total = 0, recent = 0, active = 0
   for (let i = 0; i < volumes.length; i++) {
@@ -95,7 +91,7 @@ export function priceBands(history: PriceHistory, step: number, domain: { low: n
   const populated = [...rows.values()]
   const empty = Array<number>(history.days.length).fill(0)
   return {
-    step, count, populated, peak: peakRow(populated), max: populated.reduce((v, r) => Math.max(v, r.max), 0),
+    history, step, count, populated, peak: peakRow(populated), max: populated.reduce((v, r) => Math.max(v, r.max), 0),
     index: (price: number) => (high - floor(price)) / step,
     at(index: number) {
       const low = high - index * step

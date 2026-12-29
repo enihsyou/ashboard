@@ -1,7 +1,8 @@
 import { memo } from 'react'
 import type { PlottedQuote as Quote } from '../market/market-sync'
 import type { LoadState, PricePoint } from '../contract'
-import { decimalNumber, intradayPriceRange, type MarketTimeAxis, type TradingSession } from "./geometry";
+import { decimalNumber } from "./chart-labels";
+import { intradayPriceRange, type MarketTimeAxis, type TradingSession } from "./geometry";
 import { SeriesPlot } from "./SeriesPlot";
 
 interface SparklineProps {
@@ -21,32 +22,23 @@ export function QuoteSparkline({ quote, ...props }: Pick<SparklineProps, "label"
     chartState={quote?.chart_state ?? "loading"} previousClose={quote?.previous_close} />;
 }
 
-export const Sparkline = memo(function Sparkline({
-  points,
-  chartState,
-  previousClose,
-  label,
-  preset,
-  session,
-  timeAxis,
-}: SparklineProps) {
+function lineColor(points: readonly PricePoint[], previousClose?: number | null) {
   const last = points.at(-1)?.price;
   const baseline = previousClose ?? points[0]?.price;
-  const delta = last === undefined || baseline === undefined ? 0 : last - baseline;
-  const color = delta === 0 ? "muted" : delta > 0 ? "up" : "down";
+  if (last === undefined || baseline === undefined || last === baseline) return "muted";
+  return last > baseline ? "up" : "down";
+}
+
+export const Sparkline = memo(function Sparkline({ points, previousClose, ...props }: SparklineProps) {
+  const color = lineColor(points, previousClose);
   return (
-    <SeriesPlot
+    <SeriesPlot {...props}
       tabIndex={-1}
-      label={label}
       points={points}
-      chartState={chartState}
       reference={previousClose ?? undefined}
       priceRange={intradayPriceRange(points)}
-      session={session}
-      timeAxis={timeAxis}
-      preset={preset}
-      format={(price) => decimalNumber.format(price)}
-      series={[{ label: "价格", color, value: (point) => point.price }]}
+      format={decimalNumber.format}
+      series={[{ label: "价格", color, value: point => point.price }]}
     />
   );
 })

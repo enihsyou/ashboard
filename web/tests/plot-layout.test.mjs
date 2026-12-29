@@ -216,3 +216,22 @@ test('explicit domain locks both edges without padding so breadth lines align wi
   assert.equal(compact.y(0), compact.bottom)
   assert.deepEqual(compact.gridValues, [])
 })
+
+test('自由时间轴只有一个分钟时只画一次刻度，空数据不生成空标签', () => {
+  assert.deepEqual(plotTimeAxis([], 200).ticks, [])
+  const axis = plotTimeAxis([{ time: '09:35:00' }, { time: '09:35:30' }], 200)
+  assert.deepEqual(axis.ticks, [{ minute: 575, time: '09:35' }])
+})
+
+test('指针与曲线共用分钟坐标，区间外吸附端点，缺失分钟不显示明细', () => {
+  const points = ['11:29', '11:30', '13:00', '13:03'].map(time => ({ time }))
+  const axis = plotTimeAxis(points, 360, 'mainland')
+  const { indexAt, x, xPosition } = frame('full', { axis, width: 360, formatChange: String })
+  assert.equal(indexAt(x(0)), 0)
+  assert.equal(indexAt(x(1)), 2)
+  assert.equal(indexAt(xPosition(121)), undefined)
+  assert.equal(indexAt(xPosition(122)), undefined)
+  assert.equal(indexAt(0), 0)
+  assert.equal(indexAt(360), 3)
+  assert.equal(frame('full').indexAt(10), undefined)
+})

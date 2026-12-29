@@ -2,11 +2,10 @@ import { Icon, HistoryIcon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
 import { AlertBatch } from './AlertBatch'
-import type { BatchRecipe, BatchScopeKey } from './alert-batch'
+import type { BatchRecipe } from './alert-batch'
 import { useState } from 'react'
 import { shanghai } from '../market/index-catalog'
 import { useQuoteView } from '../securities/use-quote-view'
-import { availableTypes } from './anomaly-types'
 import { AnomalyPreferenceEditor, MarketVoiceEditor, StockAnomalyEditor } from '../panels/anomaly-filter'
 import { AlertHistory } from './AlertHistory'
 import type { AlertEntry } from './alert-history'
@@ -18,20 +17,34 @@ import { useSecuritySearch } from '../securities/use-security-search'
 import type { AlertBook, Rule } from './alert-book'
 import type { MarketView } from '../market/market-sync'
 import { Choices, SettingsDialog } from '../ui/SettingsDialog'
-import type { Target as AlertTarget } from './target-catalog'
+import { targetScope, targetScopes, type Target, type TargetScope } from './target-catalog'
 
-const scopes = ['大盘', '指数', '个股', 'ETF', '异动'] as const
-const anomalyScopes = ['全市场', '市场异动', '按个股'] as const
-type Scope = typeof scopes[number]
-const batchScopeKey: Record<Scope, BatchScopeKey> = { 大盘: 'market', 指数: 'index', 个股: 'stock', ETF: 'etf', 异动: 'stock' }
+const scopes = [...targetScopes, { key: 'anomaly', title: '异动' }] as const
+const anomalyScopes = [
+  { key: 'all', title: '全市场' },
+  { key: 'market', title: '市场异动' },
+  { key: 'stock', title: '按个股' },
+] as const
+type Selection = { [K in TargetScope]?: AlertBook['catalog'][K][number] }
+type Scope = typeof scopes[number]['key']
+type AnomalyScope = typeof anomalyScopes[number]['key']
+
+function initialScope(book: AlertBook, symbol: string): Scope {
+  if (symbol === 'marketAnomalies') return 'anomaly'
+  const { catalog } = book
+  if (catalog.market.some(item => item.symbol === symbol)) return 'market'
+  if (catalog.index.some(item => item.symbol === symbol)) return 'index'
+  const security = catalog.securities.get(symbol)
+  if (!security) return 'stock'
+  return security.kind === 'stock' ? 'anomaly' : 'etf'
+}
 
 const stocks = quoteGroups('stock')
 const indexes = quoteGroups('index')
-const funding = [flow]
+const fundingGroups = [flow]
 
 type Props = {
   snapshot?: MarketView
-  rules: Rule[]
   book: AlertBook
   hidden: string[]
   onHiddenChange: (hidden: string[]) => void
@@ -46,119 +59,117 @@ type Props = {
 }
 
 export function AlertDialog({
-  hidden, onHiddenChange, marketAnomalies, onMarketAnomaliesChange, snapshot, rules, book, initialSymbol, history, template, onTemplateChange, onChange, onClose,
+  hidden, onHiddenChange, marketAnomalies, onMarketAnomaliesChange, snapshot, book,
+  initialSymbol, history, template, onTemplateChange, onChange, onClose,
 }: Props) {
-  const { catalog } = book
-  const securities = [...catalog.securities.values()]
-  const targets = securities.filter(item => item.kind === 'stock')
-  const funds = securities.filter(item => item.kind === 'etf')
+  const { catalog, rules } = book
   const [panel, setPanel] = useState<'batch' | 'history'>()
-  const initialKind = catalog.securities.get(initialSymbol)?.kind
-  const [anomalyScope, setAnomalyScope] = useState<typeof anomalyScopes[number]>(initialKind === 'stock' ? '按个股' : '全市场')
-  const initialMarket = catalog.market.find(item => item.symbol === initialSymbol)
-  const [scope, setScope] = useState<Scope>(
-    initialMarket ? '大盘'
-      : initialSymbol === 'marketAnomalies' || initialKind === 'stock' ? '异动'
-      : initialKind === 'etf' ? 'ETF' : '个股',
-  )
-  const [index, setIndex] = useState(shanghai.symbol)
-  const [market, setMarket] = useState<typeof catalog.market[number]>(initialMarket ?? catalog.market[0])
-  const [selection, setStock] = useState(initialSymbol)
-  const [fundSelection, setFund] = useState(initialSymbol)
-  const initialFund = funds.find(item => item.symbol === fundSelection)
-  const search = useSecuritySearch({ targets })
-  const stock = targets.find(item => item.symbol === selection) ?? targets[0]
-  const common = { rules, onChange, date: snapshot?.trade_date }
+  const [scope, setScope] = useState<Scope>(() => initialScope(book, initialSymbol))
+  const [anomalyScope, setAnomalyScope] = useState<AnomalyScope>(() =>
+    catalog.securities.get(initialSymbol)?.kind === 'stock' ? 'stock' : 'all')
+  const activeScope = scope === 'anomaly' ? 'stock' : scope
+  const [selected, setSelected] = useState<Selection>(() => ({
+    [activeScope]: catalog[activeScope].find(item => item.symbol === initialSymbol),
+  }))
+  const market = selected.market ?? catalog.market[0]
+  const index = selected.index ?? catalog.index.find(item => item.symbol === shanghai.symbol)!
+  const stock = catalog.stock.find(item => item.symbol === selected.stock?.symbol) ?? catalog.stock[0]
+  const fund = selected.etf ?? catalog.etf[0]
+  const search = useSecuritySearch({ targets: catalog.stock })
+  const changes = { rules, onChange }
+  const common = { ...changes, date: snapshot?.trade_date }
+  const nestedDialog = { onClose: () => setPanel(undefined) }
 
-  function openTarget(target: AlertTarget) {
-    setPanel(undefined)
-    if (target.kind === 'stock') {
-      setScope('个股')
-      setStock(target.symbol)
-    } else if (target.kind === 'etf') {
-      setScope('ETF')
-      setFund(target.symbol)
-    } else if (target.kind === 'index') {
-      setScope('指数')
-      setIndex(target.symbol)
-    } else if (target.kind === 'funding' || target.kind === 'breadth') {
-      setScope('大盘')
-      setMarket(target)
-    }
+  function selectTarget(target: Target) {
+    const key = targetScope(target)
+    setSelected({ ...selected, [key]: target })
+    return key
   }
 
-  function targetSelect<T extends AlertTarget>(options: readonly T[], value: string, select: (target: T) => void) {
+  function openTarget(target: Target) {
+    nestedDialog.onClose()
+    const key = selectTarget(target)
+    setScope(key)
+  }
+
+  function ruleCount(symbol: string) {
+    return book.bySymbol.get(symbol)?.filter(rule => rule.kind !== 'anomaly').length ?? 0
+  }
+
+  function targetSelect(options: readonly Target[], value: string) {
     return <div className="alert-target">
-      <select value={value} aria-label="监控对象" onChange={event => select(options[event.target.selectedIndex]!)}>
+      <select value={value} aria-label="监控对象" onChange={event => selectTarget(options[event.target.selectedIndex]!)}>
         {options.map(({ symbol, name }) => {
-          const count = ruleCount(symbol, book)
-          return <option key={symbol} value={symbol}>{name}{count ? ' (' + count + ')' : ''}</option>
+          const count = ruleCount(symbol)
+          return <option key={symbol} value={symbol}>{name}{count > 0 && ` (${count})`}</option>
         })}
       </select>
     </div>
   }
 
   function openStockAnomalies() {
-    setAnomalyScope('按个股')
-    setScope('异动')
+    setAnomalyScope('stock')
+    setScope('anomaly')
   }
 
   function selectStock(item: SecurityRef) {
-    setStock(item.symbol)
-    if (scope === '异动') setAnomalyScope('按个股')
+    selectTarget(item)
+    if (scope === 'anomaly') setAnomalyScope('stock')
   }
 
   function stockTarget() {
     if (!stock) return <div className="alert-target stock-target">
-      {scope === '异动' ? '添加自选股后可设置本股提醒' : '请先在自选关注中添加股票'}
+      {scope === 'anomaly' ? '添加自选股后可设置本股提醒' : '请先在自选关注中添加股票'}
     </div>
-    const selecting = scope === '异动' && anomalyScope !== '按个股'
+    const selecting = scope === 'anomaly' && anomalyScope !== 'stock'
     return <div className="alert-target stock-target">
       <SecurityPicker label="监控对象" value={selecting ? undefined : stock} search={search} onSelect={selectStock}
         placeholder="选择自选股设置本股提醒"
-        count={scope === '个股' ? symbol => ruleCount(symbol, book) : undefined} />
-      {scope === '个股'
+        count={scope === 'stock' ? ruleCount : undefined} />
+      {scope === 'stock'
         ? <button type="button" title="本股异动提醒" aria-label="本股异动提醒"
             onClick={openStockAnomalies}>
             <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>异动提醒
           </button>
-        : !selecting && <button type="button" onClick={() => setScope('个股')}>自定义报警 ›</button>}
+        : !selecting && <button type="button" onClick={() => setScope('stock')}>自定义报警 ›</button>}
     </div>
+  }
+
+  function marketSource() {
+    if (market.kind === 'breadth') return { groups: [], breadth: snapshot?.breadth, points: [] }
+    const funding = snapshot?.funding
+    return {
+      groups: fundingGroups, fundingTime: funding?.feed.as_of, price: funding?.current?.main_net,
+      points: funding?.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? [],
+    }
   }
 
   function content() {
     switch (scope) {
-      case 'ETF':
-        return <EtfEditor {...common} key={fundSelection} funds={funds} initialFund={initialFund}
+      case 'etf':
+        return <EtfEditor {...common} funds={catalog.etf} selected={fund} onSelect={selectTarget}
           live={snapshot?.phase === 'open'} />
-      case '大盘':
+      case 'market':
         return <>
-          {targetSelect(catalog.market, market.symbol, setMarket)}
-          <RulePanel {...common} resetKey={market.symbol + snapshot?.trade_date}
-            target={market} groups={market.kind === 'funding' ? funding : []}
-            breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
-            points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
+          {targetSelect(catalog.market, market.symbol)}
+          <RulePanel {...common} target={market} {...marketSource()} />
         </>
-      case '指数':
+      case 'index':
         return <>
-          {targetSelect(catalog.indexes, index, item => setIndex(item.symbol))}
-          <QuoteRules {...common} target={catalog.indexes.find(item => item.symbol === index)!} groups={indexes} quote={snapshot?.quotes[index]} />
+          {targetSelect(catalog.index, index.symbol)}
+          <QuoteRules {...common} target={index} groups={indexes} quote={snapshot?.quotes[index.symbol]} />
         </>
-      case '个股':
+      case 'stock':
+        return stock && <StockRules {...changes} snapshot={snapshot} target={stock} />
+      case 'anomaly':
         return <>
-          {stockTarget()}
-          {stock && <StockRules rules={rules} snapshot={snapshot} target={stock} onChange={onChange} />}
-        </>
-      case '异动':
-        return <>
-          {stockTarget()}
           <Choices label="异动范围" className="alert-scopes anomaly-scopes"
             options={anomalyScopes} value={anomalyScope} onChange={setAnomalyScope} />
-          {anomalyScope === '按个股' && stock && <StockAnomalyEditor target={stock} hidden={hidden}
-            marketAnomalies={marketAnomalies} book={book} rules={rules} onChange={onChange} />}
-          {anomalyScope === '全市场' && <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
+          {anomalyScope === 'stock' && stock && <StockAnomalyEditor target={stock} hidden={hidden}
+            marketAnomalies={marketAnomalies} book={book} onChange={onChange} />}
+          {anomalyScope === 'all' && <AnomalyPreferenceEditor hidden={hidden} onChange={onHiddenChange}
             marketAnomalies={marketAnomalies} onMarketAnomaliesChange={onMarketAnomaliesChange} />}
-          {anomalyScope === '市场异动' && <MarketVoiceEditor value={marketAnomalies} onChange={onMarketAnomaliesChange} />}
+          {anomalyScope === 'market' && <MarketVoiceEditor value={marketAnomalies} onChange={onMarketAnomaliesChange} />}
         </>
     }
   }
@@ -187,19 +198,17 @@ export function AlertDialog({
   </>
 
   return <SettingsDialog title="报警设置" onClose={onClose} onCancel={cancel} controls={controls}>
-    {panel === 'batch' && <AlertBatch rules={rules} book={book} anomalyTotal={availableTypes(hidden).total}
-      initialScope={batchScopeKey[scope]} template={template} onTemplateChange={onTemplateChange}
-      onOpenTarget={openTarget} onChange={onChange} onClose={() => setPanel(undefined)} />}
-    {panel === 'history' && <AlertHistory entries={history} onClose={() => setPanel(undefined)} />}
+    {panel === 'batch' && <AlertBatch {...nestedDialog} book={book} hidden={hidden}
+      initialScope={activeScope} template={template} onTemplateChange={onTemplateChange}
+      onOpenTarget={openTarget} onChange={onChange} />}
+    {panel === 'history' && <AlertHistory {...nestedDialog} entries={history} />}
+    {activeScope === 'stock' && stockTarget()}
     {content()}
   </SettingsDialog>
 }
 
-function ruleCount(symbol: string, book: AlertBook) {
-  return book.bySymbol.get(symbol)?.filter(rule => rule.kind !== 'anomaly').length ?? 0
-}
-
-function StockRules({ rules, onChange, snapshot, target }: Pick<Props, 'snapshot' | 'rules' | 'onChange'> & {
+function StockRules({ rules, onChange, snapshot, target }: Pick<Props, 'snapshot' | 'onChange'> & {
+  rules: Rule[]
   target: SecurityRef
 }) {
   const { quote, loading } = useQuoteView(snapshot?.trade_date, target.symbol, snapshot?.phase === 'open')

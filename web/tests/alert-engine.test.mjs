@@ -4,7 +4,8 @@ import { AlertBook, validRules } from '../src/alerts/alert-book.ts'
 import { indexTargets, marketTargets } from '../src/alerts/target-catalog.ts'
 import { subscriptionPlan } from '../src/market/subscription-plan.ts'
 import { anomalyNotice, noticeText } from '../src/alerts/alert-notice.ts'
-import { AlertEngine, previewBreakouts, previewRule } from '../src/alerts/alert-engine.ts'
+import { previewBreakouts } from '../src/alerts/breakout-monitor.ts'
+import { AlertEngine, previewRule } from '../src/alerts/alert-engine.ts'
 
 const date = '2026-12-11'
 const stock = { symbol: 'sz000001', name: '平安银行', kind: 'stock' }
@@ -845,17 +846,17 @@ test('drawing above and below the baseline previews independent settlements at t
   const highs = previewBreakouts(line, 'newHigh', 30)
   const lows = previewBreakouts(line, 'newLow', 30)
   assert.equal(highs[0], undefined)
-  assert.deepEqual(highs[1], { label: '等待', spoken: false })
-  assert.deepEqual(lows[2], { label: '等待', spoken: false })
-  assert.deepEqual(highs[4], { label: '冲高回落', spoken: true })
-  assert.deepEqual(lows[4], { label: '探低回升', spoken: true })
+  assert.deepEqual(highs[1], { label: '等待', state: 'wait' })
+  assert.deepEqual(lows[2], { label: '等待', state: 'wait' })
+  assert.deepEqual(highs[4], { label: '冲高回落', state: 'speech' })
+  assert.deepEqual(lows[4], { label: '探低回升', state: 'speech' })
   assert.deepEqual(previewBreakouts([10, 10, 10], 'newHigh', 60), [undefined, undefined, undefined])
 })
 
 test('a one-cent high is quiet at two minutes and eligible after four', () => {
   const events = previewBreakouts([10, 10.01, 10, 10.02], 'newHigh', 120)
-  assert.deepEqual(events[1], { label: '幅度过小', spoken: false })
-  assert.deepEqual(events[3], { label: '日内新高', spoken: true })
+  assert.deepEqual(events[1], { label: '幅度过小', state: 'quiet' })
+  assert.deepEqual(events[3], { label: '日内新高', state: 'speech' })
 })
 
 test('help chart shows a retraced breakout, a muted cent and a fresh high after four minutes', () => {
@@ -1326,4 +1327,21 @@ test('limit waves are independent, short-lived and deduplicated by direction and
   assert.equal(boundary.evaluateWave(wave, date, now + 60000), undefined)
   assert.equal(boundary.evaluateWave(wave, date, now + 59999).direction, 'down')
   assert.equal(new AlertEngine().evaluateWave(wave, '2026-12-14', now), undefined)
+})
+
+test('future events cannot consume a watched alert or the only market broadcast of the day', () => {
+  const engine = new AlertEngine()
+  const book = new AlertBook([], [stock])
+  const marketAnomalies = { enabled: true, types: ['封涨停板'], cooldownMinutes: null }
+  const run = (at, items) => engine.evaluate(book, snapshot(at, items), { now: Date.parse(iso(at)), marketAnomalies })
+  const pair = seconds => [
+    event(seconds), event(seconds, { id: 'market-' + seconds, label: '封涨停板', symbol: 'sh600000' }),
+  ]
+  run(0, [])
+  const future = run(1, pair(62))
+  assert.deepEqual(future.immediate, [])
+  assert.deepEqual(future.marketAnomalies, [])
+  const current = run(2, pair(2))
+  assert.deepEqual(current.immediate.map(item => item.notice.security.symbol), [stock.symbol])
+  assert.deepEqual(current.marketAnomalies.map(item => item.symbol), ['sh600000'])
 })

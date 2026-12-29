@@ -10,12 +10,27 @@ export const indexTargets = mainlandIndexes.map(({ symbol, name }) => ({ symbol,
 const fixedTargets = [...marketTargets, ...indexTargets]
 export type Target = SecurityRef | typeof fixedTargets[number]
 
-export function capabilities({ kind }: Target) {
+export const targetScopes = [
+  { key: 'market', title: '大盘' },
+  { key: 'index', title: '指数' },
+  { key: 'stock', title: '个股' },
+  { key: 'etf', title: 'ETF' },
+] as const
+export type TargetScope = typeof targetScopes[number]['key']
+
+export function targetScope({ kind }: Target): TargetScope {
+  if (kind === 'funding' || kind === 'breadth') return 'market'
+  return kind
+}
+
+export function capabilities(target: Target | TargetScope) {
+  const scope = typeof target === 'string' ? target : targetScope(target)
   return {
-    supportsAnomaly: kind === 'stock',
-    supportsDailyBreakout: kind !== 'funding' && kind !== 'breadth',
+    supportsAnomaly: scope === 'stock',
+    supportsDailyBreakout: scope !== 'market',
   }
 }
+export type TargetCapabilities = ReturnType<typeof capabilities>
 
 export function isSecurityTarget(target: Target): target is SecurityRef {
   return target.kind === 'stock' || target.kind === 'etf'
@@ -39,8 +54,10 @@ export function isTarget(value: unknown): value is Target {
 export class TargetCatalog {
   readonly watched = new Map<string, SecurityRef>()
   readonly securities = new Map<string, SecurityRef>()
-  readonly indexes = indexTargets
+  readonly index = indexTargets
   readonly market = marketTargets
+  readonly stock: SecurityRef[] = []
+  readonly etf: SecurityRef[] = []
 
   constructor(watchlist: SecurityRef[], rules: { target: Target }[]) {
     for (const item of watchlist) {
@@ -50,5 +67,6 @@ export class TargetCatalog {
     for (const { target } of rules) {
       if (isSecurityTarget(target) && !this.securities.has(target.symbol)) this.securities.set(target.symbol, target)
     }
+    for (const item of this.securities.values()) this[item.kind].push(item)
   }
 }

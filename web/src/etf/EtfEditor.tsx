@@ -17,19 +17,19 @@ type Props = {
   onChange: (rules: Rule[]) => void
 }
 
-export function EtfEditor({ funds, initialFund, live, rules, onChange, date }: Props & {
+export function EtfEditor({ funds, selected, onSelect, live, rules, onChange, date }: Props & {
   funds: SecurityRef[]
-  initialFund?: SecurityRef
+  selected?: SecurityRef
+  onSelect: (fund: SecurityRef) => void
 }) {
   const [group, setGroup] = useState<Group | 'breakout'>(groups[0]!)
-  const [selected, select] = useState(initialFund ?? funds[0])
   const targets = selected && !funds.some(item => item.symbol === selected.symbol) ? [selected, ...funds] : funds
   const search = useSecuritySearch({ targets, category: 'etf' })
   const editor = group === 'breakout' ? group : group.id
 
   return <>
     <div className="alert-target">
-      <SecurityPicker label="监控 ETF" placeholder="输入 ETF 代码或名称" value={selected} onSelect={select}
+      <SecurityPicker label="监控 ETF" placeholder="输入 ETF 代码或名称" value={selected} onSelect={onSelect}
         search={search}
         count={symbol => rules.filter(r => r.target.symbol === symbol && ruleSpecs[r.kind].editor === editor).length} />
     </div>

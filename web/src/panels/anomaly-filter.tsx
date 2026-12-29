@@ -1,6 +1,7 @@
 import { Icon } from '../ui/Icon'
 import { useId, useState, type CSSProperties } from 'react'
-import { breakoutMinutes, marketAnomalyCooldowns, type MarketAnomalyCooldown } from '../alerts/alert-constants'
+import { RuleBatch } from '../alerts/alert-batch'
+import { marketAnomalyCooldowns, type MarketAnomalyCooldown } from '../alerts/alert-constants'
 import { anomalyGroups, anomalyLabels, availableTypes, icons, type AnomalyOption } from '../alerts/anomaly-types'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
 import type { AlertBook, Rule } from '../alerts/alert-book'
@@ -268,11 +269,10 @@ export function AnomalyPreferenceEditor({
   </div>
 }
 
-export function StockAnomalyEditor({ target, hidden, marketAnomalies, rules, book, onChange }: {
+export function StockAnomalyEditor({ target, hidden, marketAnomalies, book, onChange }: {
   target: SecurityRef
   hidden: string[]
   marketAnomalies: MarketAnomalyAlertConfig
-  rules: Rule[]
   book: AlertBook
   onChange: (rules: Rule[]) => void
 }) {
@@ -286,13 +286,7 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, rules, boo
   const { count, total } = availableTypes(hidden, excluded)
 
   function update(enabled: boolean, excludedTypes: string[]) {
-    const remaining = rules.filter(rule => rule !== anomaly)
-    if (enabled !== watched || excludedTypes.length) {
-      remaining.push({
-        id: anomaly?.id ?? 'anomaly-' + symbol, target, kind: 'anomaly', enabled, excludedTypes, threshold: 0, minutes: breakoutMinutes,
-      })
-    }
-    onChange(remaining)
+    onChange(RuleBatch.selected(book, [target]).setAnomaly({ enabled, excludedTypes }))
   }
 
   function selectAll(selected: boolean) {

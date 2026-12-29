@@ -110,6 +110,15 @@ export function nearestIndex(values: readonly number[], target: number): number 
   return nearest;
 }
 
+export function adjacentMinutes(positions: readonly number[], index: number) {
+  return positions[index]! - positions[index - 1]! <= 1;
+}
+
+export function joinsPrevious(values: readonly (number | null)[], index: number, positions?: readonly number[]) {
+  if (values[index - 1] == null || values[index] == null) return false;
+  return !positions || adjacentMinutes(positions, index);
+}
+
 export function seriesPath(
   values: readonly (number | null)[],
   x: (index: number) => number,
@@ -123,12 +132,10 @@ export function seriesPath(
     if (value === null) return;
     cx = x(index);
     cy = y(value);
-    const gap = positions && index > 0 && positions[index]! - positions[index - 1]! > 1;
-    const command = gap || values[index - 1] == null ? "M" : "L";
+    const command = joinsPrevious(values, index, positions) ? "L" : "M";
     path += `${command}${cx.toFixed(1)} ${cy.toFixed(1)}`;
     // A lone SVG move has no stroke. Keep isolated observations visible.
-    if (positions && command === "M" && index + 1 < positions.length
-      && (values[index + 1] == null || positions[index + 1]! - positions[index]! > 1)) path += "h0";
+    if (positions && command === "M" && !joinsPrevious(values, index + 1, positions)) path += "h0";
   });
   return { path, marker: path ? { cx, cy } : undefined };
 }
@@ -146,65 +153,85 @@ const labelWidthPadding = 10;
 const estimatedCharWidth = 8;
 const labelCurveClearance = labelEdgeInset + 3;
 
-export function placeExtrema(
-  extrema: Extremum[],
-  lines: { values: (number | null)[] }[],
-  x: (index: number) => number,
-  y: (value: number) => number,
-  left: number, right: number, height: number,
-) {
-  if (!extrema.length) return [];
-  const candidates = extrema.map((point, index) => {
-    const width = labelWidthPadding + point.text.replace(/[^\x20-\x7e]/g, "00").length * estimatedCharWidth;
-    const preferred = point.start < (left + right) / 2;
-    const step = index === 0 ? -labelRowHeight : labelRowHeight;
-    const options = [];
-    for (const offset of [0, step, -step, 2 * step, -2 * step]) {
-      const labelY = point.level + offset;
-      if (labelY < labelEdgeInset - 1e-6 || labelY > height - labelEdgeInset + 1e-6) continue;
-      for (const toRight of [preferred, !preferred]) {
-        const end = toRight ? right : left;
-        const inner = end + (toRight ? -width : width);
-        // Include segments that cross the label even when both endpoints lie outside it.
-        let collision: boolean | undefined;
-        const blocked = () => collision ??= lines.some(({ values }) => values.some((value, i) => {
-          if (value === null) return false;
-          const previous = values[i - 1];
-          const from = previous == null ? i : i - 1;
-          if (toRight ? x(i) < inner : x(from) > inner) return false;
-          const a = y(previous ?? value);
-          const b = y(value);
-          return Math.min(a, b) <= labelY + labelCurveClearance && Math.max(a, b) >= labelY - labelCurveClearance;
-        }));
-        options.push({ ...point, end, inner, toRight, labelY, width, blocked });
-      }
-    }
-    return options;
-  });
+interface LabelFrame {
+  left: number;
+  right: number;
+  plotEnd: number;
+  x: (index: number) => number;
+  y: (value: number) => number;
+  positions?: readonly number[];
+}
 
-  // Try both horizontal edges together before moving either label off its line.
-  const [high, low] = candidates;
-  if (!high?.length) return [];
-  if (!low?.length) return [high.find(option => !option.blocked()) ?? high[0]!];
-  let fallback;
-  let fewestOverlaps = Infinity;
-  for (const bends of [0, 1, 2]) {
-    for (const a of high) {
-      for (const b of low) {
-        if (Number(a.labelY !== a.level) + Number(b.labelY !== b.level) !== bends) continue;
-        if (b.labelY < a.labelY) continue;
-        if (b.labelY < a.labelY + labelRowHeight &&
-          (a.toRight === b.toRight || a.width + b.width > right - left)) continue;
-        const overlaps = Number(a.blocked()) + Number(b.blocked());
-        if (!overlaps) return [a, b];
-        if (overlaps < fewestOverlaps) {
-          fallback = [a, b];
-          fewestOverlaps = overlaps;
-        }
-      }
+type Curve = { values: readonly (number | null)[]; y?: LabelFrame["y"] };
+
+function crossesLabel(
+  lines: Curve[], frame: LabelFrame, toRight: boolean, inner: number, labelY: number,
+) {
+  const { x, positions } = frame;
+  return lines.some(({ values, y = frame.y }) => values.some((value, index) => {
+    if (value === null) return false;
+    // Count segments crossing the label even when their endpoints lie outside it.
+    const from = joinsPrevious(values, index, positions) ? index - 1 : index;
+    if (toRight ? x(index) < inner : x(from) > inner) return false;
+    const a = y(values[from]!);
+    const b = y(value);
+    return Math.min(a, b) <= labelY + labelCurveClearance && Math.max(a, b) >= labelY - labelCurveClearance;
+  }));
+}
+
+function labelOptions(point: Extremum, step: number, lines: Curve[], frame: LabelFrame) {
+  const { left, right, plotEnd } = frame;
+  const width = labelWidthPadding + point.text.replace(/[^\x20-\x7e]/g, "00").length * estimatedCharWidth;
+  const preferred = point.start < (left + right) / 2;
+  const options = [];
+  for (const offset of [0, step, -step, 2 * step, -2 * step]) {
+    const labelY = point.level + offset;
+    if (labelY < labelEdgeInset - 1e-6 || labelY > plotEnd - labelEdgeInset + 1e-6) continue;
+    for (const toRight of [preferred, !preferred]) {
+      const end = toRight ? right : left;
+      const inner = end + (toRight ? -width : width);
+      let collision: boolean | undefined;
+      const blocked = () => collision ??= crossesLabel(lines, frame, toRight, inner, labelY);
+      options.push({ ...point, end, inner, toRight, labelY, width, blocked });
     }
   }
-  return fallback ?? [high[0]!, low[0]!];
+  return options;
+}
+
+type LabelOption = ReturnType<typeof labelOptions>[number];
+
+function fitTogether(high: LabelOption, low: LabelOption, width: number) {
+  if (low.labelY < high.labelY) return false;
+  if (low.labelY >= high.labelY + labelRowHeight) return true;
+  return high.toRight !== low.toRight && high.width + low.width <= width;
+}
+
+// Prefer clear curves, then straight leaders. Preserve candidate order for ties.
+function choosePair(high: LabelOption[], low: LabelOption[], width: number) {
+  let best = [high[0]!, low[0]!];
+  let fewestOverlaps = Infinity;
+  let fewestBends = Infinity;
+  for (const a of high) {
+    for (const b of low) {
+      if (!fitTogether(a, b, width)) continue;
+      const bends = Number(a.labelY !== a.level) + Number(b.labelY !== b.level);
+      const overlaps = Number(a.blocked()) + Number(b.blocked());
+      if (!overlaps && !bends) return [a, b];
+      if (overlaps > fewestOverlaps || (overlaps === fewestOverlaps && bends >= fewestBends)) continue;
+      best = [a, b];
+      fewestOverlaps = overlaps;
+      fewestBends = bends;
+    }
+  }
+  return best;
+}
+
+export function placeExtrema(extrema: Extremum[], lines: Curve[], frame: LabelFrame) {
+  const [high, low] = extrema.map((point, index) =>
+    labelOptions(point, index === 0 ? -labelRowHeight : labelRowHeight, lines, frame));
+  if (!high?.length) return [];
+  if (!low?.length) return [high.find(option => !option.blocked()) ?? high[0]!];
+  return choosePair(high, low, frame.right - frame.left);
 }
 
 const defaultDomainPadding = 0.08;
@@ -234,12 +261,6 @@ export function chartDomain(values: readonly number[], reference?: number, paddi
     ? Math.max(Math.abs(min) * flatSeriesSpanRatio, minFlatSeriesSpan) * defaultDomainPadding
     : (max - min) * paddingRatio;
   return [min - padding, max + padding];
-}
-
-export const decimalNumber = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2, useGrouping: false });
-
-export function formatAmount(value: number): string {
-  return `${decimalNumber.format(value / 1e8)} 亿`;
 }
 
 // Preserve the date under the pointer as the candle spacing changes.

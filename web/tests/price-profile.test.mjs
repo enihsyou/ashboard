@@ -1,9 +1,12 @@
 import { prepareDay, parseProfile, mergeProfile } from '../src/charts/profile-data.ts'
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { displayRows, dragBox, plotCell, selectedArea, wheelArea } from '../src/charts/profile-viewport.ts'
+import {
+  automaticStep, displayRows, dragBox, fullArea, initialCell, moveCell, plotCell, selectedArea, visibleHistory, wheelArea, zoomView,
+} from '../src/charts/profile-viewport.ts'
 import { profileHistory, snapshot } from '../src/analysis-demo/sample.ts'
-import { barScale, compareWindows, concentration, dailyTrace, defaultWindows, volumeZones } from '../src/charts/profile-analysis.ts'
+import { barTicks, dayVolume } from '../src/charts/profile-labels.ts'
+import { profileBars, concentration, dailyTrace, defaultWindows, heatScale, volumeParts, volumeZones } from '../src/charts/profile-analysis.ts'
 import { activeSlots, intraday, slotLabel } from '../src/charts/profile-intraday.ts'
 import { bandWidths, priceBands, priceHistory } from '../src/charts/price-profile.ts'
 
@@ -27,7 +30,11 @@ test('分价成交按市场日保留缺列，近五日不向前补，最大日�
   assert.equal(bands.max, 150)
   assert.equal(bands.at(0).low, 421)
   assert.equal(bands.at(0).recent, 150)
-  assert.equal(bands.at(1).total, 0)
+  const empty = bands.at(1)
+  assert.equal(empty.total, 0)
+  assert.deepEqual(history.days.map((_, i) => dayVolume(history.days, empty, i)), [
+    '0 手', '0 手', '停牌或缺日 K', '缺成交明细', '明细未通过核对', '当日无成交', '0 手',
+  ])
   assert.deepEqual(bands.at(3), {
     low: 418, volumes: [100, 100, 0, 0, 0, 0, 10], total: 210, active: 3, recent: 10, best: 1, max: 100,
   })
@@ -96,26 +103,30 @@ test('切细价档始终填满同一画布，超出像素时保留成交峰值�
   const history = priceHistory([day('2026-12-25', { 100: { 1: 8 }, 10000: { 1: 6 }, 10001: { 1: 12 }, 10002: { 1: 3 } })])
   for (const step of history.steps) {
     const bands = priceBands(history, step)
-    const { indices, lineAt, rowHeight } = displayRows(bands, 0, bands.count - 1, 320)
+    const { indices, lineAt, rowHeight } = displayRows(bands, 320)
     assert.ok(Math.abs(indices.length * rowHeight - 320) < .001)
     assert.ok(indices.length <= 320)
     assert.equal(bands.at(indices[lineAt(bands.index(bands.peak.low))]).total, bands.peak.total)
     indices.forEach((index, i) => assert.equal(lineAt(index), i))
   }
-  const fine = priceBands(history, 1)
-  assert.deepEqual(displayRows(fine, 1, 4, 320).indices, [1, 2, 3, 4])
+  const fine = priceBands(history, 1, { low: 9998, high: 10001 })
+  assert.deepEqual(displayRows(fine, 320).indices, [0, 1, 2, 3])
 })
 
 test('小幅移动保留点击，横拖只选日期，竖拖或从分布条拖动只选价格', () => {
   const start = { x: 60, y: 50, index: 8, day: 4, bar: false }
   const end = { x: 20, y: 90, index: 13, day: 1, bar: false }
-  const box = (from, to) => dragBox(from, to, 3, 28, 10)
+  const history = priceHistory(Array.from({ length: 10 }, (_, i) => day(String(i), { 400: { 1: 2 }, 428: { 2: 5 } })))
+  const bands = priceBands(history, 1)
+  const box = (from, to) => dragBox(bands, from, to)
   assert.equal(box(start, { ...start, x: 65, y: 53 }), undefined)
   assert.deepEqual(box(start, end), { from: { index: 8, day: 1 }, to: { index: 13, day: 4 } })
-  assert.deepEqual(box(start, { ...end, y: 54 }), { from: { index: 3, day: 1 }, to: { index: 28, day: 4 } })
+  assert.deepEqual(box(start, { ...end, y: 54 }), { from: { index: 0, day: 1 }, to: { index: 28, day: 4 } })
   const prices = { from: { index: 8, day: 0 }, to: { index: 13, day: 9 } }
   assert.deepEqual(box(start, { ...end, x: 63 }), prices)
   assert.deepEqual(box({ ...start, bar: true }, end), prices)
+  assert.deepEqual(dragBox(bands, start, end, 'a'), { from: { index: 0, day: 1 }, to: { index: 28, day: 4 } })
+  assert.deepEqual(dragBox(bands, start, start, 'b'), { from: { index: 0, day: 4 }, to: { index: 28, day: 4 } })
 })
 
 test('滚轮按指针缩放两轴，分布条仅缩放价格，单格也能逐步退出', () => {
@@ -152,11 +163,11 @@ test('疏密区只认密集带之间的连续低量区，排除边缘、跳空�
     return volumeZones(priceBands(priceHistory([day('2026-12-25', cells)]), 1))
   }
   assert.deepEqual(zones([1, 1, 100, 100, 1, 1, 1, 100, 100, 1, 1]), [
-    { low: 407, high: 408, kind: '密集' },
-    { low: 405, high: 405, kind: '稀疏' },
-    { low: 402, high: 403, kind: '密集' },
+    { low: 407, high: 408, kind: 'dense' },
+    { low: 405, high: 405, kind: 'sparse' },
+    { low: 402, high: 403, kind: 'dense' },
   ])
-  assert.equal(zones([1, 100, 100, 1, 1, 0, 1, 1, 100, 100, 1]).some(z => z.kind === '稀疏'), false)
+  assert.equal(zones([1, 100, 100, 1, 1, 0, 1, 1, 100, 100, 1]).some(z => z.kind === 'sparse'), false)
   assert.deepEqual(zones([1, 100, 100, 1]), [])
   assert.deepEqual(zones([10, 10, 10, 10, 10]), [])
 })
@@ -168,18 +179,18 @@ test('联通样本的近期集中倍数、疏密区与两段成交占比使用�
   assert.equal(history.recent, 5875476)
   assert.equal(concentration(row, history).toFixed(2), '4.02')
   assert.deepEqual(volumeZones(bands), [
-    { kind: '密集', low: 434, high: 435 },
-    { kind: '稀疏', low: 427, high: 432 },
-    { kind: '密集', low: 417, high: 425 },
+    { kind: 'dense', low: 434, high: 435 },
+    { kind: 'sparse', low: 427, high: 432 },
+    { kind: 'dense', low: 417, high: 425 },
   ])
   const windows = defaultWindows(20)
   assert.deepEqual(windows, { a: { first: 0, last: 14 }, b: { first: 15, last: 19 } })
   for (const view of [bands, priceBands(history, 1, { low: 421, high: 421 })]) {
-    const comparison = compareWindows(history, view, windows)
+    const comparison = profileBars(view, 'comparison', windows)
     assert.equal((100 * comparison.a(row)).toFixed(2), '1.93')
     assert.equal((100 * comparison.b(row)).toFixed(2), '25.17')
     assert.equal(comparison.max, comparison.b(row))
-    assert.deepEqual(barScale(view, comparison).values(row), [comparison.a(row), comparison.b(row)])
+    assert.deepEqual(comparison.values(row), [comparison.a(row), comparison.b(row)])
   }
 })
 
@@ -189,11 +200,11 @@ test('两段独立选日期，按原价求日均价和日峰值，空日不连�
     day('2026-12-23', {}, 'missing'),
     day('2026-12-24', { 418: { 1: 3 }, 419: { 1: 4 }, 421: { 1: 5 } }),
   ])
-  assert.deepEqual(dailyTrace(history, '日均价'), [420.25, undefined, (418 * 3 + 419 * 4 + 421 * 5) / 12])
-  assert.deepEqual(dailyTrace(history, '日峰值'), [421, undefined, 421])
+  assert.deepEqual(dailyTrace(history, 'average'), [420.25, undefined, (418 * 3 + 419 * 4 + 421 * 5) / 12])
+  assert.deepEqual(dailyTrace(history, 'peak'), [421, undefined, 421])
   const bands = priceBands(history, 5)
   const windows = { a: { first: 2, last: 2 }, b: { first: 1, last: 1 } }
-  const comparison = compareWindows(history, bands, windows)
+  const comparison = profileBars(bands, 'comparison', windows)
   assert.equal(comparison.a(bands.at(1)), 7 / 12)
   assert.equal(comparison.b(bands.at(1)), undefined)
   assert.equal(concentration(bands.at(1), history), undefined)
@@ -210,7 +221,7 @@ test('活跃时段按日和合并后的档位去重，不计开收盘撮合，�
   assert.deepEqual(activity.get(420), { count: 4, recent: 2, lots: 100 })
   assert.deepEqual(activity.get(425), { count: 0, recent: 0, lots: 0 })
   const bands = priceBands(priceHistory(days), 5)
-  const scale = barScale(bands, undefined, activity)
+  const scale = profileBars(bands, 'activity')
   assert.equal(scale.max, 4)
   assert.deepEqual(scale.values(bands.at(1)), [2, 2])
   assert.deepEqual(activeSlots(days, 1).get(424), { count: 1, recent: 0, lots: 30 })
@@ -239,4 +250,89 @@ test('增量只拼接匹配的快照，修订时整体替换，打包保留原�
   assert.equal(activeSlots(merged.days, 5).get(420).count, 2)
   assert.throws(() => mergeProfile(merged, first, headers), /版本/)
   assert.deepEqual(mergeProfile(merged, first, new Headers()).days, first)
+})
+
+test('缩放价格保留 A/B 选段，缩到单日暂看成交量，逐步退回恢复原分段和占比', () => {
+  const history = profileHistory(snapshot('2026-12-25'))
+  const bounds = fullArea(history)
+  const windows = { a: { first: 2, last: 6 }, b: { first: 11, last: 16 } }
+  const original = { windows }
+  const crop = zoomView(original, history, { ...bounds, low: 420, high: 421 })
+  assert.deepEqual(crop.windows, windows)
+  const single = zoomView(crop, history, { ...crop.area, first: 18, last: 18 })
+  assert.equal(single.windows, undefined)
+  function display(view) {
+    const period = visibleHistory(history, view.area)
+    const bands = priceBands(period, automaticStep(period, view.area), view.area)
+    return { bars: profileBars(bands, 'comparison', view.windows), row: bands.at(bands.index(421)) }
+  }
+  const { bars, row } = display(single)
+  assert.equal(bars.mode, 'volume')
+  assert.equal(row.total, 151591)
+  assert.deepEqual(bars.values(row), [0, row.total])
+  const restored = display(single.previous)
+  assert.equal(restored.bars.mode, 'comparison')
+  assert.deepEqual(restored.bars.windows, windows)
+  const before = display(original)
+  assert.deepEqual(restored.bars.values(restored.row), before.bars.values(before.row))
+  assert.equal(single.previous.previous, original)
+})
+
+test('框选无成交的日期或价档不入历史，价格缩回全幅仍保留当前日期的手选分段', () => {
+  const history = priceHistory([
+    day('2026-12-23', { 410: { 1: 10 } }),
+    day('2026-12-24', {}, 'missing'),
+    day('2026-12-25', { 420: { 1: 50 } }),
+  ])
+  const bounds = fullArea(history)
+  const view = { windows: { a: { first: 0, last: 0 }, b: { first: 2, last: 2 } } }
+  assert.equal(zoomView(view, history, { ...bounds, first: 1, last: 1 }), view)
+  assert.equal(zoomView(view, history, { ...bounds, low: 413, high: 418 }), view)
+  assert.equal(zoomView(view, history, { ...bounds, low: 400, high: 425 }), view)
+  const zoomed = zoomView(view, history, { ...bounds, low: 416 })
+  assert.deepEqual(zoomView(zoomed, history, bounds), view)
+})
+
+test('标注定位合档中的峰值，方向键可进空档和缺失日，回车跳到该档成交最多的一天', () => {
+  const history = priceHistory([
+    day('2026-12-23', { 410: { 1: 5 }, 421: { 1: 15 } }),
+    day('2026-12-24', {}, 'missing'),
+    day('2026-12-25', { 410: { 1: 50 } }),
+  ])
+  const bands = priceBands(history, 5)
+  const marked = initialCell(bands, { low: 421, high: 423 })
+  assert.deepEqual(marked, { index: 0, day: 0 })
+  assert.deepEqual(moveCell('ArrowUp', bands, marked), marked)
+  const next = moveCell('ArrowRight', bands, marked)
+  assert.equal(dayVolume(history.days, bands.at(next.index), next.day), '缺成交明细')
+  const gap = moveCell('ArrowDown', bands, next)
+  assert.equal(bands.at(gap.index).total, 0)
+  const last = moveCell('ArrowDown', bands, gap)
+  assert.deepEqual(moveCell('Enter', bands, last), initialCell(bands))
+  assert.deepEqual(moveCell('ArrowDown', bands, last), last)
+  assert.equal(moveCell('Tab', bands, last), undefined)
+})
+
+test('横条刻度随统计方式换算，空档不伪造非零刻度', () => {
+  assert.deepEqual(barTicks({ mode: 'volume', max: 9999 }), { middle: 5000, end: '9999 手' })
+  assert.deepEqual(barTicks({ mode: 'volume', max: 25300 }), { middle: 1.3, end: '2.5 万手' })
+  assert.deepEqual(barTicks({ mode: 'comparison', max: .25167 }), { middle: 12.58, end: '25.17 %' })
+  assert.deepEqual(barTicks({ mode: 'activity', max: 4 }), { middle: 2, end: '4 段' })
+  assert.deepEqual(barTicks({ mode: 'activity', max: 0 }), { middle: undefined, end: '—' })
+})
+
+test('帮助示例和分价热图按可见的最大单格着色，横条区分近 5 日和此前的手数', () => {
+  const history = profileHistory(snapshot('2026-12-25'))
+  const excerpt = history.rows.filter(row => row.low >= 418 && row.low <= 423)
+  for (const rows of [history.rows, excerpt]) {
+    const max = Math.max(...rows.flatMap(row => row.volumes))
+    const opacity = heatScale(rows)
+    assert.equal(opacity(0), 0)
+    assert.ok(Math.abs(opacity(max / 4) - .57) < 1e-12)
+    assert.equal(opacity(max), 1)
+  }
+  for (const row of history.rows) {
+    const recent = row.volumes.slice(-5).reduce((sum, lots) => sum + lots, 0)
+    assert.deepEqual(volumeParts(row), [row.total - recent, recent])
+  }
 })

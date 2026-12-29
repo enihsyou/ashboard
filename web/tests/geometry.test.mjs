@@ -67,12 +67,16 @@ test('mainland lunch shares one x coordinate and connects the two sessions', () 
   assert.equal(path, 'M119.0 1.0L120.0 2.0L120.0 5.0L121.0 6.0')
 })
 
+function labelFrame(x, left = 0, right = 300, plotEnd = 120) {
+  return { x, y: value => value, left, right, plotEnd }
+}
+
 test('nearby opening extrema share the empty right edge without masking the first minutes', () => {
   for (const level of [10, 50, 86]) {
     const labels = placeExtrema([
       { value: 3632, text: '3632.00', start: 55, level },
       { value: 3631, text: '3631.00', start: 59, level: level + 4 },
-    ], [{ values: [level, level + 4] }], i => 55 + i * 4, v => v, 55, 350, 100)
+    ], [{ values: [level, level + 4] }], labelFrame(i => 55 + i * 4, 55, 350, 100))
     assert.deepEqual(labels.map(label => label.end), [350, 350])
     assert.ok(labels[1].labelY - labels[0].labelY >= 18)
     assert.deepEqual(labels.map(label => label.level), [level, level + 4])
@@ -82,7 +86,7 @@ test('nearby opening extrema share the empty right edge without masking the firs
 test('extrema avoid crossing segments on other series and respect gaps', () => {
   const place = values => placeExtrema(
     [{ value: 1, text: '1.00%', start: 100, level: 50 }],
-    [{ values: [null, 50] }, { values }], i => i * 100, v => v, 0, 300, 120,
+    [{ values: [null, 50] }, { values }], labelFrame(i => i * 100),
   )
   assert.equal(place([null, null, 20, 80])[0].end, 0)
   assert.equal(place([null, null, null, 80])[0].end, 300)
@@ -97,7 +101,7 @@ const crowded = {
 
 test('a crowded high steps to a free row instead of disappearing', () => {
   const [label] = placeExtrema([crowded.high], [{ values: crowded.price }, { values: crowded.leading }],
-    i => i * 10, v => v, 0, 300, 120)
+    labelFrame(i => i * 10))
   assert.equal(label.labelY, 14)
   assert.equal(label.end, 300)
   assert.equal(label.inner, 234)
@@ -108,7 +112,7 @@ test('an extremum sits on its line when every row is crowded', () => {
   // A leading line sweeping the full height at both edges leaves no row free.
   const leading = Array.from({ length: 31 }, (_, i) => i <= 6 ? 120 - i * 20 : i >= 24 ? (i - 24) * 20 : 30)
   const [label] = placeExtrema([crowded.high], [{ values: crowded.price }, { values: leading }],
-    i => i * 10, v => v, 0, 300, 120)
+    labelFrame(i => i * 10))
   assert.equal(label.labelY, 50)
   assert.equal(label.end, 300)
 })
@@ -117,7 +121,7 @@ test('crowded extrema keep their labels separate even when both prefer the same 
   const labels = placeExtrema([
     crowded.high,
     { value: 3647, text: '3647.00', start: 55, level: 54 },
-  ], [{ values: [0, 120, 120, 0] }], i => i * 40, v => v, 0, 120, 120)
+  ], [{ values: [0, 120, 120, 0] }], labelFrame(i => i * 40, 0, 120))
   assert.deepEqual(labels.map(label => label.level), [50, 54])
   assert.ok(labels[1].labelY - labels[0].labelY >= 18)
 })
@@ -126,7 +130,7 @@ test('nearby extrema can share a row on opposite edges without a bend', () => {
   const labels = placeExtrema([
     { value: 2, text: '2', start: 130, level: 86 },
     { value: 1, text: '1', start: 140, level: 90 },
-  ], [{ values: [86, 90] }], i => 130 + i * 10, v => v, 0, 300, 100)
+  ], [{ values: [86, 90] }], labelFrame(i => 130 + i * 10, 0, 300, 100))
   assert.deepEqual(labels.map(label => label.labelY), [86, 90])
   assert.deepEqual(labels.map(label => label.end), [300, 0])
 })
@@ -137,4 +141,16 @@ test('partial trading series leave holes but join the two sessions across lunch'
   assert.deepEqual(positions, [31, 32, 120, 121])
   const line = seriesPath([1, 2, 3, 4], i => positions[i], value => value, positions)
   assert.equal(line.path, 'M31.0 1.0L32.0 2.0M120.0 3.0L121.0 4.0')
+})
+
+test('高低点标签只避让实际画出的线段，缺失分钟留白，午休前后仍相连', () => {
+  const high = { value: 1, text: '1.00%', start: 100, level: 50 }
+  const lines = [{ values: [null, 50, null, null] }, { values: [null, null, 20, 80] }]
+  function place(last) {
+    const times = ['11:28', '11:29', '11:30', last]
+    const positions = timePositions(times.map(time => ({ time })), 'mainland')
+    return placeExtrema([high], lines, { ...labelFrame(i => i * 100), positions })[0]
+  }
+  assert.equal(place('13:01').end, 0)
+  assert.equal(place('13:02').end, 300)
 })

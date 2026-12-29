@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { existsSync } from 'node:fs'
 import {
   buildMigrationPrompt, configModules, ConfigVersionError, configVersion, parseConfig, receivedConfig, serializeConfig,
 } from '../src/config/config-transfer.ts'
@@ -160,8 +161,11 @@ test('migration prompt embeds source links for the current ref, failed modules a
   })
   assert.match(prompt, /旧版 ashboard v4 配置转换为当前 v5/)
   assert.match(prompt, /未能自动沿用的模块：报警规则（rules）/)
-  assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/blob\/abc1234\/web\/src\/config-transfer\.ts/)
-  assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/blob\/abc1234\/web\/src\/alert-book\.ts/)
+  const prefix = '- https://github.com/enihsyou/ashboard/blob/abc1234/'
+  const files = prompt.split('\n').filter(line => line.startsWith(prefix)).map(line => line.slice(prefix.length))
+  assert.deepEqual(files.map(file => file.split('/').at(-1)),
+    ['config-transfer.ts', 'alert-book.ts', 'target-catalog.ts', 'alert-batch.ts'])
+  for (const file of files) assert.ok(existsSync(new URL('../../' + file, import.meta.url)), file)
   assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/tags/)
   assert.match(prompt, /\{"version":4,"rules":\[\]\}/)
 })

@@ -127,10 +127,10 @@ export function receivedConfig(text: string, allowed: Module[]): Partial<Config>
 }
 
 const schemaSourceFiles = [
-  'web/src/config-transfer.ts',
-  'web/src/alert-book.ts',
-  'web/src/target-catalog.ts',
-  'web/src/alert-batch.ts',
+  'web/src/config/config-transfer.ts',
+  'web/src/alerts/alert-book.ts',
+  'web/src/alerts/target-catalog.ts',
+  'web/src/alerts/alert-batch.ts',
 ] as const
 
 export function buildMigrationPrompt({
