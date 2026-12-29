@@ -150,8 +150,7 @@
 
 .panel-main-index .panel-title {
   justify-content: flex-start;
-  flex-wrap: wrap;
-  gap: var(--space-hair) var(--space-control);
+  gap: var(--space-control);
   margin-bottom: var(--space-tight);
 }
 
@@ -173,17 +172,32 @@
 
 .shanghai-funding {
   display: flex;
-  align-items: baseline;
+  flex: 1;
+  min-width: 0;
   flex-wrap: wrap;
+  align-content: flex-start;
   justify-content: flex-end;
-  gap: var(--space-hair) var(--space-control);
-  margin-inline-start: auto;
+  line-height: var(--line-body);
+  block-size: 1lh;
+  overflow: clip;
   color: var(--muted);
   font-size: var(--font-caption);
 }
 
-.shanghai-funding span {
+/* 零宽占位保留首行，空间不足时第一项也能整项换到裁剪区。 */
+.shanghai-funding::before {
+  content: '';
+  block-size: 1lh;
+}
+
+.shanghai-funding > span {
+  flex: none;
+  align-self: baseline;
   white-space: nowrap;
+}
+
+.shanghai-funding > span + span {
+  margin-inline-start: var(--space-control);
 }
 
 .shanghai-funding strong {
