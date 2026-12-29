@@ -128,9 +128,7 @@ export function SecurityPicker({
         onFocus={focusInput}
         onClick={() => focus(true)}
         onBlur={blurInput}
-        onCompositionStart={() => {
-          composing.current = true
-        }}
+        onCompositionStart={() => void (composing.current = true)}
         onCompositionEnd={event => commitQuery(event.currentTarget.value)}
         onChange={event => edit(event.currentTarget.value)}
         onKeyDown={navigateInput}
