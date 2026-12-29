@@ -1,3 +1,5 @@
+import type { TextSizes } from './svg-text'
+
 export const sideLabelGap = 5
 
 export interface SideAxisInsets {
@@ -8,44 +10,17 @@ export interface SideAxisInsets {
 export interface SideAxisStyle extends SideAxisInsets {
   minWidth: number
   top: number
-  samples?: {
-    left: readonly string[]
-    right: readonly string[]
-  }
 }
 
-export function sideAxisInset(samples: readonly string[], measure: (sample: string) => number, gap = sideLabelGap) {
-  const maxWidth = Math.max(0, ...samples.map(measure))
-  return Math.ceil(maxWidth + gap)
+// Fixed samples keep the plot still when the quote or selected index changes.
+const priceTick = 'charts-tick charts-price-tick'
+export const sideAxisSamples = {
+  left: { texts: ['00000.00'], className: priceTick },
+  right: { texts: ['+00.00%', '-00.00%'], className: priceTick },
 }
 
-export function measureSideAxis(sideAxis: SideAxisStyle): SideAxisInsets {
-  const fallback = { left: sideAxis.left, right: sideAxis.right }
-  const { samples } = sideAxis
-  if (typeof document === 'undefined' || !samples) return fallback
-  const host = document.createElement('div')
-  host.className = 'charts-plot'
-  host.style.cssText = 'position:absolute;visibility:hidden;pointer-events:none;inset:0;overflow:hidden'
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  const text = document.createElementNS('http://www.w3.org/2000/svg', 'text')
-  text.setAttribute('class', 'charts-tick charts-price-tick')
-  svg.append(text)
-  host.append(svg)
-  document.body.append(host)
-  try {
-    const measure = (sample: string) => {
-      text.textContent = sample
-      return text.getComputedTextLength()
-    }
-    const left = sideAxisInset(samples.left, measure)
-    const right = sideAxisInset(samples.right, measure)
-    return {
-      left: left > sideLabelGap ? left : fallback.left,
-      right: right > sideLabelGap ? right : fallback.right,
-    }
-  } finally {
-    host.remove()
-  }
+export function sideAxisInsets({ left, right }: TextSizes<keyof typeof sideAxisSamples>): SideAxisInsets | undefined {
+  if (left && right) return { left: left.width + sideLabelGap, right: right.width + sideLabelGap }
 }
 
 export interface PlotStyle {
@@ -66,7 +41,6 @@ const full: PlotStyle = {
     top: 10,
     left: 60,
     right: 56,
-    samples: { left: ['00000.00'], right: ['+00.00%'] },
   },
   timeAxis: { height: 20 },
   markerRadius: 2.3,

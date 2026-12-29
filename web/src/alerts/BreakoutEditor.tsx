@@ -9,7 +9,7 @@ import { useResource } from '../use-json'
 import { toggleBreakout, type BreakoutChange } from './alert-batch'
 import type { Rule } from './alert-book'
 import { periodLabel, periods, priceScale } from './breakout'
-import { breakoutView, previewAt, type BreakoutSource, type BreakoutView } from './breakout-view'
+import { breakoutAxes, breakoutSamples, breakoutView, previewAt, type BreakoutSource, type BreakoutView } from './breakout-view'
 import { capabilities } from './target-catalog'
 import '../styles/breakout.css'
 
@@ -168,11 +168,8 @@ function Preview({ view, preview }: { view: BreakoutView; preview: PreviewValue 
   )
 }
 
-const labelInset = 7
-const labelSpacing = 17
-
-function chartLayout(view: BreakoutView, width: number) {
-  const { candles, lines, decimals, factor, minutes, falling, format, floor } = view
+function chartLayout(view: BreakoutView, axes: ReturnType<typeof breakoutAxes>) {
+  const { candles, lines, decimals, factor, minutes, falling, floor } = view
   const priceHeight = minutes ? 212 : 182
   const values = minutes ? minutes.map(point => point.value) : candles.flatMap(row => [row.high, row.low])
   if (view.current != null) values.push(view.current)
@@ -180,8 +177,7 @@ function chartLayout(view: BreakoutView, width: number) {
   for (const line of lines) values.push(line.price)
   const low = Math.min(...values)
   const high = Math.max(...values)
-  const left = 9 + 7 * Math.max(format(high).length, format(low).length)
-  const right = width - left - 50
+  const { left, right, labelInset, labelSpacing, cursorHeight } = axes
   const positions = minutes && timePositions(minutes, 'mainland')
   const { duration } = tradingSessions.mainland
   const columns = positions ? duration : candles.length
@@ -205,7 +201,7 @@ function chartLayout(view: BreakoutView, width: number) {
     priceHeight - labelInset,
     labelSpacing,
   )
-  return { priceHeight, left, right, dx, position, x, scale, y, volume, bar, path, labels }
+  return { priceHeight, left, right, dx, position, x, scale, y, volume, bar, path, labels, cursorHeight }
 }
 
 function BreakoutChart({
@@ -217,9 +213,12 @@ function BreakoutChart({
   cursor?: PreviewValue
   onMove: (price: number) => void
 }) {
-  const { ref, width } = usePlotSize()
+  const { ref, width, text } = usePlotSize(breakoutSamples)
   const { candles, lines, current, factor, minutes, falling, chartLabel, format } = view
-  const { priceHeight, left, right, dx, position, x, scale, y, volume, bar, path, labels } = chartLayout(view, width)
+  const { priceHeight, left, right, dx, position, x, scale, y, volume, bar, path, labels, cursorHeight } = chartLayout(
+    view,
+    breakoutAxes(width, text),
+  )
   const { morningMinutes, close } = tradingSessions.mainland
   const cursor = selection && y(selection.price)
   const mirror = selection?.down == null ? undefined : y(selection.down)
@@ -232,13 +231,13 @@ function BreakoutChart({
 
   return (
     <div ref={ref} className='breakout-chart'>
-      {width > 0 && (
+      {right > left && (
         <svg width='100%' height='238' role='img' aria-label={chartLabel} onPointerMove={move} onPointerDown={move}>
           {[0.08, 0.36, 0.64, 0.92].map(fraction => {
             const cy = priceHeight * fraction
             return (
               <g key={fraction}>
-                <text x={left - 4} y={cy + 4} textAnchor='end'>
+                <text x={left - 4} y={cy} dominantBaseline='central' textAnchor='end'>
                   {scale.price(cy)}
                 </text>
                 <line x1={left} x2={right} y1={cy} y2={cy} stroke='var(--rule)' strokeDasharray='3 4' />
@@ -300,10 +299,10 @@ function BreakoutChart({
                 <circle cx={start} cy={py} r='2.4' fill={color} />
                 <line x1={start} x2={right + 3} y1={py} y2={py} stroke={color} strokeDasharray='4 3' />
                 <line x1={right + 3} x2={right + 10} y1={py} y2={cy} stroke={color} />
-                <text x={right + 12} y={cy + 4}>
+                <text x={right + 12} y={cy} dominantBaseline='central'>
                   {label}
                 </text>
-                <text x={width} y={cy + 4} textAnchor='end'>
+                <text x={width} y={cy} dominantBaseline='central' textAnchor='end'>
                   {format(price)}
                 </text>
               </g>
@@ -315,8 +314,8 @@ function BreakoutChart({
           {selection && cursor != null && cursor >= 0 && cursor <= priceHeight && (
             <g>
               <line x1={left} x2={right} y1={cursor} y2={cursor} stroke='var(--ink)' strokeDasharray='2 2' />
-              <rect width={left + 2} y={cursor - 8} height='16' rx='3' fill='var(--ink)' />
-              <text x={left - 3} y={cursor + 4} textAnchor='end' color='var(--surface)'>
+              <rect width={left + 2} y={cursor - cursorHeight / 2} height={cursorHeight} rx='3' fill='var(--ink)' />
+              <text x={left - 3} y={cursor} dominantBaseline='central' textAnchor='end' color='var(--surface)'>
                 {format(selection.price)}
               </text>
             </g>

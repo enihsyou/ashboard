@@ -3,7 +3,7 @@ import test from 'node:test'
 import { AlertBook } from '../src/alerts/alert-book.ts'
 import { seriesPath, timePositions } from '../src/charts/geometry.ts'
 import { AlertEngine, previewRule } from '../src/alerts/alert-engine.ts'
-import { breakoutView, previewAt } from '../src/alerts/breakout-view.ts'
+import { breakoutAxes, breakoutView, previewAt } from '../src/alerts/breakout-view.ts'
 import { marketTargets } from '../src/alerts/target-catalog.ts'
 
 const [funding, breadth] = marketTargets
@@ -115,4 +115,10 @@ test('alert previews use the chart minute axis across lunch and leave missing sa
   }
   assert.equal(path(view.minutes), 'M120.0 1.0L121.0 2.0M124.0 3.0L125.0 4.0')
   assert.equal(path(threshold), 'M120.0 1.0L121.0 2.0M124.0 3.0h0')
+})
+
+test('突破预览按实测数字、周期标题及行高预留双侧空间', () => {
+  const axes = breakoutAxes(320, { value: { width: 60, height: 16 }, label: { width: 44, height: 18 } })
+  assert.deepEqual(axes, { left: 69, right: 196, labelInset: 9, labelSpacing: 21, cursorHeight: 20 })
+  assert.equal(breakoutAxes(320, {}).labelSpacing, 17)
 })

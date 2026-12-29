@@ -1,13 +1,13 @@
 import { copy } from '../copy'
 import { useInspection } from './useInspection'
-import { memo, use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import type { LoadState } from '../contract'
 import { DashboardCapabilities } from '../dashboard-view'
 import { loadMessage } from '../market/data-status'
 import { ChartTip, type TipRow } from './ChartTip'
 import type { TimedPoint } from './geometry'
 import type { PlotFrame } from './plot-layout'
-import { measureSideAxis, plotPresets, sideLabelGap, type SideAxisInsets, type SideAxisStyle } from './plot-presets'
+import { sideAxisInsets, sideAxisSamples, sideLabelGap, type SideAxisInsets } from './plot-presets'
 import { diffSeriesPoints } from './kernel'
 import { prepareSeries, type Series, type SeriesColor, type SeriesHistory, type SeriesInput } from './series-layout'
 import { usePlotSize } from './usePlotSize'
@@ -95,8 +95,9 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
       rect.setAttribute('height', String(bounds.height))
     }
     fitBackground()
-    document.fonts.addEventListener('loadingdone', fitBackground)
-    return () => document.fonts.removeEventListener('loadingdone', fitBackground)
+    const observer = new ResizeObserver(fitBackground)
+    observer.observe(number)
+    return () => observer.disconnect()
   }, [text, toRight])
 
   return (
@@ -110,25 +111,6 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
 }
 
 const timeLabelBottomInset = 4
-const sideAxisCache = new WeakMap<SideAxisStyle, SideAxisInsets>()
-
-function useSideAxis(sideAxis?: SideAxisStyle) {
-  const [insets, setInsets] = useState<SideAxisInsets | undefined>(() => sideAxis && sideAxisCache.get(sideAxis))
-
-  useLayoutEffect(() => {
-    if (!sideAxis?.samples) return
-    const update = () => {
-      const next = measureSideAxis(sideAxis)
-      sideAxisCache.set(sideAxis, next)
-      setInsets(current => (current?.left === next.left && current?.right === next.right ? current : next))
-    }
-    if (!sideAxisCache.has(sideAxis)) update()
-    document.fonts.addEventListener('loadingdone', update)
-    return () => document.fonts.removeEventListener('loadingdone', update)
-  }, [sideAxis])
-
-  return insets
-}
 
 function tickAnchor(index: number, count: number) {
   if (index === 0) return 'start'
@@ -254,15 +236,14 @@ function renderSeries<T extends TimedPoint>(
 
 export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { label, points, chartState = 'ready', tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props
-  const { ref, width, height } = usePlotSize()
+  const { ref, width, height, text } = usePlotSize(props.formatChange ? sideAxisSamples : undefined)
   const streamFailed = use(DashboardCapabilities).streamFailed
   const hint = points.length ? '按回车查看分钟明细' : loadMessage(chartState, copy.noIntraday, streamFailed)
   const histories = useMemo<SeriesHistory[]>(() => [], [])
-  const sideInsets = useSideAxis(props.formatChange ? plotPresets[props.preset].sideAxis : undefined)
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
   const { frame, visible, content, labels } = useMemo(
-    () => renderSeries(props, width, height, histories, sideInsets),
-    [props, width, height, histories, sideInsets],
+    () => renderSeries(props, width, height, histories, sideAxisInsets(text)),
+    [props, width, height, histories, text],
   )
   const { x, top, indexAt, className, plotEnd } = frame
   const { active, handlers } = useInspection({

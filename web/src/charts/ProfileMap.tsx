@@ -3,7 +3,17 @@ import { memo, useMemo, useState, type PointerEvent } from 'react'
 import { useWheelStep } from '../ui/use-wheel-step'
 import { usePlotSize } from './usePlotSize'
 import { barTicks, date, price } from './profile-labels'
-import { displayRows, dragBox, plotCell, type Cell, type Hit, type Tool, type ZoomAnchor } from './profile-viewport'
+import {
+  displayRows,
+  dragBox,
+  plotCell,
+  profileAxes,
+  profileSamples,
+  type Cell,
+  type Hit,
+  type Tool,
+  type ZoomAnchor,
+} from './profile-viewport'
 import { recentDays, type PriceBands, type PriceRow } from './price-profile'
 import { heatScale, windowKeys, type ProfileBars, type Zone } from './profile-analysis'
 import type { Annotation } from './ProfilePlot'
@@ -34,8 +44,9 @@ type Props = Layers & {
   navigate: (event: React.KeyboardEvent) => void
 }
 
-function layout(width: number, height: number, bands: PriceBands) {
-  const left = 15 + price(bands.at(0).low).length * 7
+function layout(width: number, totalHeight: number, bands: PriceBands, axes: ReturnType<typeof profileAxes>) {
+  const { left, bottom } = axes
+  const height = Math.max(1, totalHeight - bottom)
   const end = width - 2
   const right = left + (end - left - 10) * (width < 560 ? 0.62 : 0.66)
   const start = right + 10
@@ -43,7 +54,7 @@ function layout(width: number, height: number, bands: PriceBands) {
   const { indices, rowHeight, lineAt } = displayRows(bands, height)
   const y = (index: number) => lineAt(index) * rowHeight
   const x = (day: number) => left + day * column
-  return { width, height, left, right, start, end, column, indices, rowHeight, x, y }
+  return { width, height, ...axes, right, start, end, column, indices, rowHeight, x, y }
 }
 
 type GridProps = Layers & { grid: ReturnType<typeof layout> }
@@ -160,7 +171,7 @@ const Grid = memo(function Grid({ bars, levels, focus, grid, line }: GridProps) 
       {levels?.map(level => {
         const top = Math.max(0, boundary(level.high + 1))
         const bottom = Math.min(height, boundary(level.low))
-        const center = Math.max(7, Math.min(height - 7, (top + bottom) / 2))
+        const center = clampLabel((top + bottom) / 2, height, grid.cursorHeight)
         if (bottom <= 0 || top >= height) return null
         return (
           <g key={level.kind} data-kind={level.kind}>
@@ -196,40 +207,48 @@ const Grid = memo(function Grid({ bars, levels, focus, grid, line }: GridProps) 
   )
 })
 
+function clampLabel(y: number, height: number, cursorHeight: number) {
+  const inset = cursorHeight / 2
+  return Math.max(inset, Math.min(height - inset, y))
+}
+
 function Axes({ grid, bars, active }: Pick<GridProps, 'grid' | 'bars'> & { active: Cell }) {
   const { bands } = bars
   const { days } = bands.history
-  const { left, right, start, end, height, x, y, column, rowHeight } = grid
-  const center = Math.max(10, Math.min(height - 10, y(active.index) + rowHeight / 2))
-  const dx = (i: number) => Math.max(left + 18, Math.min(right - 18, x(i) + column / 2))
-  const stride = Math.ceil(46 / column)
-  const tickEvery = Math.max(1, Math.ceil(23 / rowHeight))
+  const { left, right, start, end, height, x, y, column, rowHeight, cursorWidth, cursorHeight, bottom } = grid
+  const center = clampLabel(y(active.index) + rowHeight / 2, height, cursorHeight)
+  const half = cursorWidth / 2
+  const dx = (i: number) => Math.max(left + half, Math.min(right - half, x(i) + column / 2))
+  const dateSpacing = cursorWidth + 4
+  const stride = Math.ceil(dateSpacing / column)
+  const tickEvery = Math.max(1, Math.ceil((cursorHeight + 5) / rowHeight))
   const ticks = grid.indices.filter((_, i) => i % tickEvery === 0)
   const axis = barTicks(bars)
   return (
     <>
       {ticks.map(index => {
-        const tick = Math.max(7, Math.min(height - 7, y(index) + rowHeight / 2))
+        const tick = clampLabel(y(index) + rowHeight / 2, height, cursorHeight)
         return (
           <text key={index} x={left - 7} y={tick}>
             {price(bands.at(index).low)}
           </text>
         )
       })}
-      <rect y={center - 9} width={left - 4} height={18} rx='3' fill='var(--ink)' />
+      <rect y={center - cursorHeight / 2} width={left - 4} height={cursorHeight} rx='3' fill='var(--ink)' />
       <text x={(left - 4) / 2} y={center} className='cursor'>
         {price(bands.at(active.index).low)}
       </text>
-      <g transform={`translate(0 ${height + 12})`}>
+      <g transform={`translate(0 ${height + bottom / 2})`}>
         {days.map((d, i) => {
-          if (i && i < days.length - 1 && (i % stride || dx(i) - dx(0) < 45 || dx(days.length - 1) - dx(i) < 45)) return null
+          if (i && i < days.length - 1 && (i % stride || dx(i) - dx(0) < dateSpacing || dx(days.length - 1) - dx(i) < dateSpacing))
+            return null
           return (
             <text className='middle' key={d.date} x={dx(i)}>
               {date(d)}
             </text>
           )
         })}
-        <rect x={dx(active.day) - 21} y={-9} width={42} height={18} rx='3' fill='var(--ink)' />
+        <rect x={dx(active.day) - half} y={-cursorHeight / 2} width={cursorWidth} height={cursorHeight} rx='3' fill='var(--ink)' />
         <text className='cursor' x={dx(active.day)}>
           {date(days[active.day]!)}
         </text>
@@ -251,9 +270,9 @@ export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navig
   const { days } = bands.history
   const { selected, active, label, preview, choose } = cursor
   const editing = tool === 'zoom' ? undefined : tool
-  const { ref, width, height } = usePlotSize()
+  const { ref, width, height, text } = usePlotSize(profileSamples)
   const [drag, setDrag] = useState<{ start: Hit; end: Hit; canDrag: boolean }>()
-  const grid = useMemo(() => layout(width, Math.max(1, height - 24), bands), [width, height, bands])
+  const grid = useMemo(() => layout(width, height, bands, profileAxes(text)), [width, height, bands, text])
   const { left, right, column, rowHeight, indices, x, y } = grid
   useWheelStep(ref, (event, inward) => {
     if (drag) return
@@ -316,7 +335,7 @@ export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navig
       aria-label={`${chartTitles.profile}，方向键选择价档与日期，回车定位最大日。已选 ${label}`}
       onKeyDown={keyDown}
     >
-      {width > 120 && height > 24 && (
+      {width > 120 && right > left && height > grid.bottom && (
         <svg
           ref={onDraw}
           width={width}

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { plotPresets, sideAxisInset, sideLabelGap } from '../src/charts/plot-presets.ts'
+import { plotPresets, sideAxisInsets, sideAxisSamples, sideLabelGap } from '../src/charts/plot-presets.ts'
+import { sampleSize } from '../src/charts/svg-text.ts'
 import { plotFrame, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
 
 test('an explicit overseas axis takes priority and aligns overnight quotes after midnight', () => {
@@ -274,19 +275,31 @@ test('指针与曲线共用分钟坐标，区间外吸附端点，缺失分钟�
   assert.equal(frame('full').indexAt(10), undefined)
 })
 
-test('侧轴预留宽度按最宽样本向上取整贴边，主图支持传入实测轴宽覆盖预设', () => {
-  assert.equal(plotPresets.full.sideAxis.left, 60)
-  assert.equal(plotPresets.full.sideAxis.right, 56)
-  assert.deepEqual(plotPresets.full.sideAxis.samples, { left: ['00000.00'], right: ['+00.00%'] })
-  assert.equal(
-    sideAxisInset(['3400.00', '13500.00'], sample => sample.length * 6.8),
-    Math.ceil(8 * 6.8 + sideLabelGap),
+test('SVG 样本宽高分别取最大值再向上取整，未显示或缺少样本时保留预设', () => {
+  assert.deepEqual(
+    sampleSize([
+      { width: 41.3, height: 13.7 },
+      { width: 51.2, height: 11 },
+    ]),
+    { width: 52, height: 14 },
   )
-  assert.equal(
-    sideAxisInset(['+1.23%', '+10.00%'], sample => sample.length * 7.1, 4),
-    Math.ceil(7 * 7.1 + 4),
-  )
-  const plot = frame('full', { width: 320, formatChange: String, sideInsets: { left: 63, right: 58 } })
-  assert.equal(plot.left, 63)
-  assert.equal(plot.right, 320 - 58)
+  assert.equal(sampleSize([]), undefined)
+  assert.equal(sampleSize([{ width: 0, height: 0 }]), undefined)
+  assert.equal(sideAxisInsets({ left: { width: 55, height: 14 } }), undefined)
+  const plot = frame('full', { width: 320, formatChange: String, sideInsets: sideAxisInsets({}) })
+  assert.equal(plot.left, 60)
+  assert.equal(plot.right, 320 - 56)
+})
+
+test('侧轴按固定五位指数与正负两位涨跌幅预留宽度，实测值覆盖预设', () => {
+  assert.deepEqual(sideAxisSamples.left.texts, ['00000.00'])
+  assert.deepEqual(sideAxisSamples.right.texts, ['+00.00%', '-00.00%'])
+  const left = sampleSize([{ width: 57.2, height: 14 }])
+  const right = sampleSize([
+    { width: 51.1, height: 14 },
+    { width: 52.8, height: 14 },
+  ])
+  const plot = frame('full', { width: 320, formatChange: String, sideInsets: sideAxisInsets({ left, right }) })
+  assert.equal(plot.left, 58 + sideLabelGap)
+  assert.equal(plot.right, 320 - 53 - sideLabelGap)
 })

@@ -1,6 +1,26 @@
 import { bandWidths, peakRow, priceHistory, type PriceBands, type PriceHistory } from './price-profile.ts'
 import { inspectionIndex } from '../keyboard-nav.ts'
 import type { Windows } from './profile-analysis'
+import type { TextSizes } from './svg-text'
+
+// Cover four-digit stock prices across zoom levels, including the heavier cursor.
+const prices = ['0000.00']
+const dates = ['00/00']
+export const profileSamples = {
+  price: { texts: prices },
+  priceCursor: { texts: prices, className: 'cursor' },
+  date: { texts: dates, className: 'middle' },
+  dateCursor: { texts: dates, className: 'cursor' },
+}
+
+export function profileAxes(text: TextSizes<keyof typeof profileSamples>) {
+  const priceWidth = Math.max(text.price?.width ?? 0, text.priceCursor?.width ?? 0) || 49
+  const dateWidth = Math.max(text.date?.width ?? 0, text.dateCursor?.width ?? 0) || 34
+  const textHeight = Math.max(0, ...Object.values(text).map(size => size?.height ?? 0))
+  const cursorHeight = Math.max(18, textHeight + 4)
+  const cursorWidth = dateWidth + 8
+  return { left: priceWidth + 15, cursorWidth, cursorHeight, bottom: cursorHeight + 6 }
+}
 
 export type Cell = { index: number; day: number }
 export type ProfileArea = { low: number; high: number; first: number; last: number }

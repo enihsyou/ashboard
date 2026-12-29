@@ -20,7 +20,8 @@
   position: relative;
   --plot-height: 144px;
   height: var(--plot-height);
-  margin: var(--space-xl) 0 27px 55px;
+  /* Reserve eight tabular cells for 00000.00 even while zooming through cheaper days. */
+  margin: var(--space-xl) 0 27px calc(8ch + 6px);
 }
 
 .candle-tick {

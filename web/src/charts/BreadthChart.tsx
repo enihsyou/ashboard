@@ -5,7 +5,7 @@ import type { BreadthBin, BreadthDistributionStats, BreadthPoint } from '../cont
 import { ChartTip } from './ChartTip'
 import { formatDelta, formatInteger } from '../presentation'
 import { SeriesPlot } from './SeriesPlot'
-import { breadthSegments, breadthSeries, distributionAxis } from './breadth-layout'
+import { breadthSegments, breadthSeries, distributionAxis, distributionSamples } from './breadth-layout'
 import type { PlotFrame } from './plot-layout'
 import { usePlotSize } from './usePlotSize'
 
@@ -16,12 +16,12 @@ interface DistributionProps {
 }
 
 export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
-  const { ref, width, height } = usePlotSize()
+  const { ref, width, height, text } = usePlotSize(distributionSamples)
   const legendId = useId()
   const orderedBins = bins.toReversed()
-  const { left, right, columnWidth, center, x, tickX, markerX, showTick, indexAt } = distributionAxis(bins.length, width)
-  const top = stats ? 33 : 17
-  const bottom = height - 17
+  const { left, right, columnWidth, center, x, tickX, markerX, showTick, indexAt } = distributionAxis(bins.length, width, text)
+  const top = (stats ? 16 : 0) + Math.max(17, (text.count?.height ?? 0) + 3)
+  const bottom = height - Math.max(17, (text.percent?.height ?? 0) + 3)
   const size = columnWidth * 0.76
   const max = Math.max(0, ...orderedBins.map(bin => bin.count))
   const peak = orderedBins.findIndex(bin => bin.count === max)
@@ -68,7 +68,7 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
           {max > 0 && (
             <>
               <line className='charts-grid' x1={left} x2={right} y1={top} y2={top} />
-              <text className='charts-tick' x={tickX(peak)} y={top - 4} textAnchor='middle'>
+              <text className='charts-tick' x={tickX(peak, 'count')} y={top - 4} textAnchor='middle'>
                 {formatInteger(max)}
               </text>
             </>

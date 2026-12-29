@@ -1,5 +1,6 @@
 import { breadthLabels, chartTitles } from '../copy.ts'
 import { barTime } from '../charts/geometry.ts'
+import type { TextSizes } from '../charts/svg-text'
 import type { PricePoint, VolumeCandle } from '../contract'
 import type { Breadth } from '../market/market-sync'
 import { formatMarketTime } from '../presentation.ts'
@@ -46,6 +47,23 @@ type Series = {
 type Line = { price: number; label: string; color: string; origin: number }
 const priceOf = (point: Sample) => ('price' in point ? point.price : point.value)
 const maxDays = periods.at(-1)!
+
+// Reserve both columns even when no breakout line is selected.
+export const breakoutSamples = {
+  value: { texts: ['00000.00', '-0000.00'] },
+  label: { texts: [breakoutPeriodsLabel('newHigh', [maxDays]), breakoutPeriodsLabel('newHigh')] },
+}
+
+export function breakoutAxes(width: number, text: TextSizes<keyof typeof breakoutSamples>) {
+  const valueWidth = text.value?.width ?? 56
+  const left = valueWidth + 9
+  // Leave 12px for the leader and 8px between the title and value.
+  const right = width - valueWidth - (text.label?.width ?? 39) - 20
+  const labelHeight = Math.max(14, text.value?.height ?? 0, text.label?.height ?? 0)
+  const labelInset = labelHeight / 2
+  const cursorHeight = labelHeight + 2
+  return { left, right, labelInset, labelSpacing: labelHeight + 3, cursorHeight }
+}
 
 function dailySeries({ date, price, points = [], previousClose }: BreakoutSource, data?: VolumeCandle[] | null): Series {
   const candles = data?.slice(-maxDays) ?? []
