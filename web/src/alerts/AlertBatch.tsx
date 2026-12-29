@@ -4,7 +4,7 @@ import {
   RuleBatch, batchScopes, formatRecipeSummary, hasBatchRecipe, removeRuleChip, thresholds,
   toggleDay, toggleRuleChip, type BatchMode, type BatchRecipe, type BatchRow, type BatchScope, type ThresholdKind,
 } from './alert-batch'
-import { breakoutColumns, flipRuleLabel, ruleSpecs, type AlertBook, type Rule } from './alert-book'
+import { breakoutColumns, flipRuleLabel, ruleSpecs, usesWindow, type AlertBook, type Rule } from './alert-book'
 import { windowMinutes } from './alert-constants'
 import { periodLabel, periods } from './breakout'
 import { buildRecipe, draftFromRecipe, type Draft } from './batch-draft'
@@ -305,7 +305,7 @@ function ThresholdFields({ draft, removing, onChange }: {
     <small>阈值</small>
     <div className="batch-chip-picks">
       {thresholds.map(({ kind, caption, name }) => <button type="button" key={kind} aria-pressed={draft[kind].enabled}
-        onClick={() => update(kind, { enabled: !draft[kind].enabled })}>{ruleSpecs[kind].history ? name : caption}</button>)}
+        onClick={() => update(kind, { enabled: !draft[kind].enabled })}>{usesWindow(ruleSpecs[kind].editor) ? name : caption}</button>)}
     </div>
   </div>
 

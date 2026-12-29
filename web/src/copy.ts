@@ -1,12 +1,14 @@
 import type { Card } from './app'
 import type { DashboardDialog } from './dashboard-dialog'
 
+const speed = '涨跌速'
+
 // 同一个入口、标题或空态跨界面复用。业务选项和动态句子由各自模块维护。
 export const panels = {
   breadth: '涨跌统计',
   funding: '主力净流入',
   turnover: '累计成交额',
-  rankings: '涨跌速',
+  rankings: speed,
   anomalies: '个股异动',
 } satisfies Record<Exclude<Card, 'overview' | 'mainIndex'>, string>
 
@@ -56,12 +58,14 @@ export const copy = {
   rankingList: `${panels.rankings}榜`,
   turnover: '成交额',
   changePct: '涨跌幅',
+  speed,
   riseSpeed: '涨速',
   fallSpeed: '跌速',
   delayed: '行情延迟',
   historyUnavailable: '历史行情不可用',
   candlesUnavailable: `${chartTitles.candles} 暂不可用`,
   noData: '暂无数据',
+  loadingIntraday: '正在加载分时图…',
   noIntraday: '暂无分时',
   noAnomalies: '暂无异动',
   loading: '加载中',

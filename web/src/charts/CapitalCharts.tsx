@@ -31,7 +31,7 @@ function EtfDetail({ hits }: { hits: EtfHit[] }) {
 function EtfMinutes({ selected }: { selected: EtfHit }) {
   const { date, target, point, review, until, latest } = selected;
   const { data: rows } = useJson<Record<string, EtfSeries>>(seriesUrl(date, [target.symbol], [], review));
-  if (rows === undefined) return <div>加载分时…</div>;
+  if (rows === undefined) return <div>{copy.loadingIntraday}</div>;
   const unavailable = <div>分时暂不可用</div>;
   const data = rows?.[target.symbol];
   if (data?.kind !== "etf") return unavailable;

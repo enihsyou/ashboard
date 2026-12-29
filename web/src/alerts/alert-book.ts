@@ -115,10 +115,14 @@ export function isRule(value: unknown): value is Rule {
     spec.supports(target) && spec.validate(value, target)
 }
 
+export function usesWindow(editor: RuleKindSpec['editor']) {
+  return editor === 'speed' || editor === 'flow'
+}
+
 export function ruleKey(rule: Rule) {
   const spec = ruleSpecs[rule.kind]
   const key = rule.kind + ':' + rule.target.symbol
-  return spec.unique ? key : key + ':' + rule.threshold + (spec.history ? ':' + rule.minutes : '')
+  return spec.unique ? key : key + ':' + rule.threshold + (usesWindow(spec.editor) ? ':' + rule.minutes : '')
 }
 
 export function validRules(value: unknown): value is Rule[] {

@@ -1,5 +1,5 @@
 import { copy } from '../copy.ts'
-import { ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
+import { ruleKinds, ruleSpecs, usesWindow, validWindow, type Rule, type RuleKind } from './alert-book.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 
 export type Kind = { [K in RuleKind]: typeof ruleSpecs[K]['batch'] extends 'custom' ? K : never }[RuleKind]
@@ -11,7 +11,6 @@ export type Group = {
   title: string
   kinds: readonly Kind[]
   unit: string
-  windowed: boolean
   paired: boolean
   axis: { baseline?: number; suffix: string; bars?: boolean }
   initial: (price?: number) => string
@@ -34,18 +33,18 @@ const relative = {
 const daily: Group = {
   ...relative,
   id: 'daily', title: copy.changePct, kinds: groupKinds('daily'), unit: '%',
-  windowed: false, paired: true,
+  paired: true,
 }
 const speed: Group = {
   ...relative,
-  previewTitle: minutes => `近 ${minutes} 分钟涨跌幅`,
-  id: 'speed', title: '涨跌速', kinds: groupKinds('speed'), unit: '%',
-  windowed: true, paired: true,
+  previewTitle: minutes => `近 ${minutes} 分钟${copy.changePct}`,
+  id: 'speed', title: copy.speed, kinds: groupKinds('speed'), unit: '%',
+  paired: true,
 }
 export const flow: Group = {
   ...relative,
   id: 'flow', title: ruleSpecs.flow.label, kinds: groupKinds('flow'), unit: '亿/分钟',
-  windowed: true, paired: false, axis: { baseline: 0, suffix: '', bars: true },
+  paired: false, axis: { baseline: 0, suffix: '', bars: true },
 }
 export function quoteGroups(kind: 'index' | 'stock' | 'etf'): Group[] {
   const decimals = priceDecimals(kind)
@@ -53,12 +52,18 @@ export function quoteGroups(kind: 'index' | 'stock' | 'etf'): Group[] {
   const unit = kind === 'index' ? '点' : '元'
   return [
     {
-      id: 'price', title, decimals, kinds: groupKinds('price'), unit, windowed: false, paired: false,
+      id: 'price', title, decimals, kinds: groupKinds('price'), unit, paired: false,
       axis: { suffix: '' }, initial: price => price?.toFixed(decimals) ?? '',
       invalid: '请输入穿越阈值', previewTitle: replayTitle,
     },
     daily, speed,
   ]
+}
+
+export function ruleDescription({ kind, minutes, threshold }: ThresholdRule, group: Group) {
+  const period = usesWindow(group.id) ? `近 ${minutes} 分钟` : ''
+  const label = `${ruleSpecs[kind].label} ${threshold} ${group.unit}`
+  return { period, label, description: period + label }
 }
 
 export function limits({ kind, threshold }: ThresholdRule) {
@@ -96,7 +101,7 @@ export function toggleLink(fields: Extract<Fields, { mode: 'pair' }>): Fields {
 export function draftError(group: Group, draft: ThresholdRule[]) {
   if (!draft.length) return '请选择报警方向'
   const { minutes } = draft[0]!
-  if (group.windowed && !validWindow(minutes)) return '请填写有效的报警条件'
+  if (usesWindow(group.id) && !validWindow(minutes)) return group.invalid
   if (draft.some(rule => !ruleSpecs[rule.kind].validate(rule))) return group.invalid
 }
 

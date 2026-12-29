@@ -1,3 +1,4 @@
+import { copy } from '../copy.ts'
 import type { Silence } from './announcement-policy.ts'
 
 export const icons = {
@@ -101,7 +102,7 @@ export const alertPriorityLevels: { priority: 0 | 1 | 2 | 3 | 4 | 5; name: strin
     '5 日 / 10 日 / 20 日新高新低', ...anomalyGroupLabels(1),
   ] },
   { priority: 2, name: '2 级 · 股价大幅波动与变动速度', items: [
-    '涨跌速', '大盘主力净流速', ...anomalyGroupLabels(2),
+    copy.speed, '大盘主力净流速', ...anomalyGroupLabels(2),
   ] },
   { priority: 3, name: '3 级 · 价格走势与关键时段', items: anomalyGroupLabels(3) },
   { priority: 4, name: '4 级 · 放量与主力成交', items: anomalyGroupLabels(4) },

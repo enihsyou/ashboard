@@ -1,13 +1,23 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  changeThreshold, draftError, flow, initialFields, limits, quoteGroups, rulesForTarget,
+  changeThreshold, draftError, flow, initialFields, limits, quoteGroups, ruleDescription, rulesForTarget,
   toggleDirection, toggleLink,
 } from '../src/alerts/alert-rules.ts'
 
 const groups = quoteGroups('stock')
 const [price, daily, speed] = groups
 const rule = { id: 'a', kind: 'fall', target: { symbol: 'sz000001', name: '平安银行', kind: 'stock' }, enabled: false, threshold: 2, minutes: 5 }
+
+test('编辑、开关和删除用同一条完整说明区分时间窗口、方向和单位', () => {
+  assert.deepEqual(ruleDescription(rule, speed), {
+    period: '近 5 分钟', label: '跌幅 2 %', description: '近 5 分钟跌幅 2 %',
+  })
+  assert.equal(ruleDescription({ ...rule, minutes: 10 }, speed).description, '近 10 分钟跌幅 2 %')
+  assert.equal(ruleDescription({ ...rule, kind: 'flow' }, flow).description, '近 5 分钟净流速 2 亿/分钟')
+  assert.equal(ruleDescription({ ...rule, kind: 'gain' }, daily).description, '日涨幅 2 %')
+  assert.equal(ruleDescription({ ...rule, kind: 'above' }, price).description, '上穿 2 元')
+})
 
 test('each target accepts only its own threshold rules and preserves their order', () => {
   const other = { ...rule, target: { ...rule.target, symbol: 'sh600000' } }

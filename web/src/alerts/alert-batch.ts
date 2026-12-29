@@ -1,6 +1,6 @@
 import { copy } from '../copy.ts'
 import {
-  breakoutColumns, flipRuleLabel, positive, ruleKey, ruleSpecs, validPeriods, validWindow,
+  breakoutColumns, flipRuleLabel, positive, ruleKey, ruleSpecs, usesWindow, validPeriods, validWindow,
   type AlertBook, type Rule, type RuleKind,
 } from './alert-book.ts'
 import { breakoutMinutes } from './alert-constants.ts'
@@ -105,7 +105,7 @@ export type ThresholdKind = typeof thresholds[number]['kind']
 
 function thresholdText(kind: ThresholdKind, threshold: number, minutes?: number) {
   const { caption, tone } = thresholds.find(field => field.kind === kind)!
-  const label = ruleSpecs[kind].history ? `${minutes}${caption}` : caption
+  const label = usesWindow(ruleSpecs[kind].editor) ? `${minutes}${caption}` : caption
   return { label, tone, value: `${threshold}%` }
 }
 

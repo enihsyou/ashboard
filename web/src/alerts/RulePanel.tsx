@@ -2,14 +2,14 @@ import { copy } from '../copy'
 import { Switch } from '../ui/Switch'
 import { BreakoutEditor } from './BreakoutEditor'
 import type { BreakoutSource } from './breakout-view'
-import { ruleKey, ruleSpecs, type Rule } from './alert-book'
+import { ruleKey, ruleSpecs, usesWindow, type Rule } from './alert-book'
 import { windowMinutes } from './alert-constants'
 import type { PlottedQuote as Quote } from '../market/market-sync'
 import { useRef, useState } from 'react'
 import type { previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
 import {
-  changeThreshold, draftError, initialFields, rulesForTarget, toggleDirection, toggleLink,
+  changeThreshold, draftError, initialFields, ruleDescription, rulesForTarget, toggleDirection, toggleLink,
   type Field, type Fields, type Group, type Kind, type ThresholdRule,
 } from './alert-rules'
 
@@ -72,16 +72,15 @@ function RuleList({ groups, group, setGroup, onChange, ...source }: PanelProps &
     {editorPanel()}
     {rows.length > 0 && <ul>
       {rows.map(({ rule, group: tab }) => {
-        const period = tab.windowed ? '近 ' + rule.minutes + ' 分钟' : ''
-        const label = ruleSpecs[rule.kind].label + ' ' + rule.threshold + ' ' + tab.unit
+        const { period, label, description } = ruleDescription(rule, tab)
         return <li key={rule.id} className="alert-rule" data-enabled={rule.enabled}>
-          <button className="alert-card" aria-label={'编辑 ' + period + label} onClick={() => select(tab, rule)}>
+          <button className="alert-card" aria-label={'编辑 ' + description} onClick={() => select(tab, rule)}>
             <AlertSparkline rule={rule} group={tab} points={points} previousClose={previousClose} />
             <span>{period && <small>{period}</small>}<strong>{label}</strong></span>
           </button>
-          <button className="alert-remove" aria-label={'删除 ' + label}
+          <button className="alert-remove" aria-label={'删除 ' + description}
             onClick={() => onChange(rules.filter(item => item.id !== rule.id))}>删除</button>
-          <Switch aria-label={period + label} checked={rule.enabled}
+          <Switch aria-label={description} checked={rule.enabled}
             onChange={() => onChange(rules.map(item => item.id === rule.id ? { ...rule, enabled: !rule.enabled } : item))} />
         </li>
       })}
@@ -166,7 +165,7 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
   const duplicate = draft.some(next => rules.some(rule => rule.id !== editing?.id &&
     ruleKey(rule) === ruleKey(next)))
   const error = draftError(group, draft)
-  const message = loading ? '正在加载分时图…' : error
+  const message = loading ? copy.loadingIntraday : error
   function saveLabel() {
     if (duplicate) return '已添加'
     if (editing) return '保存修改'
@@ -185,7 +184,7 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
 
   return <form onSubmit={submit}>
     <div className="alert-fields">
-      {group.windowed && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
+      {usesWindow(group.id) && <label className="alert-window">近<input type="number" aria-label="时间窗口（分钟）" required
         min={windowMinutes.min} max={windowMinutes.max} value={minutes} onChange={event => setMinutes(event.target.value)} />分钟</label>}
       <Thresholds fields={fields} group={group} value={value} onChange={setFields} />
     </div>
