@@ -1,12 +1,13 @@
-import { AlertBook, flipRuleLabel, ruleKey, ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
+import {
+  breakoutColumns, flipRuleLabel, positive, ruleKey, ruleSpecs, validPeriods, validWindow,
+  type AlertBook, type Rule, type RuleKind,
+} from './alert-book.ts'
 import { breakoutMinutes } from './alert-constants.ts'
-import { periodLabel, periods, type BreakoutKind, type Period } from './breakout.ts'
+import { breakoutPeriodsLabel, periods, targetBreakoutLabel, type BreakoutKind, type Period } from './breakout.ts'
 import { priceDecimals } from '../securities/stock-catalog.ts'
 import { isObject } from '../storage.ts'
-import { capabilities, type Target } from './target-catalog.ts'
-
-export const breakoutColumns = ruleKinds.filter((kind): kind is BreakoutKind => ruleSpecs[kind].daily)
-  .map(kind => ({ kind, label: ruleSpecs[kind].label }))
+import { availableTypes } from './anomaly-types.ts'
+import { capabilities, targetScopes, type Target, type TargetCapabilities, type TargetScope } from './target-catalog.ts'
 
 export function toggleDay(list: readonly Period[], day: Period) {
   return periods.filter(item => list.includes(item) !== (item === day))
@@ -31,7 +32,6 @@ export function toggleBreakout(rules: Rule[], target: Target, change: BreakoutCh
   return saved ? rules.with(index, next) : [...rules, next]
 }
 
-export type BatchScopeKey = 'market' | 'index' | 'stock' | 'etf'
 export type BatchMode = 'append' | 'replace' | 'remove'
 
 export type SpeedThreshold = { minutes: number; threshold: number }
@@ -65,19 +65,10 @@ export type BatchRow = {
   configured: boolean
 }
 
-export type BatchScope = {
-  key: BatchScopeKey
+export type BatchScope = TargetCapabilities & {
+  key: TargetScope
   title: string
   rows: BatchRow[]
-}
-
-function positive(value: unknown): value is number {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-}
-
-function validPeriods(value: unknown): value is Period[] {
-  return Array.isArray(value) && value.length > 0 &&
-    value.every(day => periods.includes(day)) && new Set(value).size === value.length
 }
 
 function validSpeed(value: unknown): value is SpeedThreshold {
@@ -103,26 +94,38 @@ export function hasBatchRecipe(recipe: BatchRecipe) {
   return Object.values(recipe).some(value => Array.isArray(value) ? value.length > 0 : value !== undefined)
 }
 
-function formatBreakoutPeriods(days: readonly Period[] | undefined, suffix: '高' | '低') {
-  const list = days?.length ? days : [1 as Period]
-  return list.map(periodLabel).join('/') + suffix
+export const thresholds = [
+  { kind: 'gain', caption: '日涨', name: ruleSpecs.gain.label, tone: 'up' },
+  { kind: 'loss', caption: '日跌', name: ruleSpecs.loss.label, tone: 'down' },
+  { kind: 'rise', caption: '分涨', name: '涨速', tone: 'up' },
+  { kind: 'fall', caption: '分跌', name: '跌速', tone: 'down' },
+] as const
+export type ThresholdKind = typeof thresholds[number]['kind']
+
+function thresholdText(kind: ThresholdKind, threshold: number, minutes?: number) {
+  const { caption, tone } = thresholds.find(field => field.kind === kind)!
+  const label = ruleSpecs[kind].history ? `${minutes}${caption}` : caption
+  return { label, tone, value: `${threshold}%` }
 }
 
 export function formatRecipeSummary(recipe: BatchRecipe) {
   const parts: string[] = []
-  if (recipe.newHigh?.length) parts.push(formatBreakoutPeriods(recipe.newHigh, '高'))
-  if (recipe.newLow?.length) parts.push(formatBreakoutPeriods(recipe.newLow, '低'))
+  for (const { kind } of breakoutColumns) {
+    if (recipe[kind]?.length) parts.push(breakoutPeriodsLabel(kind, recipe[kind]))
+  }
   if (recipe.flip) parts.push(ruleSpecs.flip.label)
-  if (recipe.gain !== undefined) parts.push(`日涨 ${recipe.gain}%`)
-  if (recipe.loss !== undefined) parts.push(`日跌 ${recipe.loss}%`)
-  if (recipe.rise !== undefined) parts.push(`${recipe.rise.minutes}分涨 ${recipe.rise.threshold}%`)
-  if (recipe.fall !== undefined) parts.push(`${recipe.fall.minutes}分跌 ${recipe.fall.threshold}%`)
-  if (recipe.anomaly === false) parts.push('关异动')
-  else if (recipe.anomaly === true) parts.push('异动')
+  for (const { kind } of thresholds) {
+    const field = recipe[kind]
+    if (field === undefined) continue
+    const { label, value } = typeof field === 'number'
+      ? thresholdText(kind, field) : thresholdText(kind, field.threshold, field.minutes)
+    parts.push(`${label} ${value}`)
+  }
+  if (recipe.anomaly !== undefined) parts.push(recipe.anomaly ? ruleSpecs.anomaly.label : '关异动')
   return parts
 }
 
-function chipForRule(rule: Rule, anomalyTotal: number, watched: boolean): RuleChip {
+function chipForRule(rule: Rule, hidden: readonly string[], watched: boolean): RuleChip {
   const { id, target, kind, enabled, threshold, minutes } = rule
   const chip = { id, target, kind, enabled, rule, removable: true, label: ruleSpecs[kind].label }
   switch (kind) {
@@ -131,23 +134,21 @@ function chipForRule(rule: Rule, anomalyTotal: number, watched: boolean): RuleCh
       return { ...chip, value: threshold.toFixed(priceDecimals(target.kind)), tone: kind === 'above' ? 'up' : 'down' }
     case 'gain':
     case 'loss':
-      return { ...chip, label: kind === 'gain' ? '日涨' : '日跌', value: `${threshold}%`, tone: kind === 'gain' ? 'up' : 'down' }
     case 'rise':
     case 'fall':
-      return { ...chip, label: minutes + (kind === 'rise' ? '分涨' : '分跌'), value: `${threshold}%`, tone: kind === 'rise' ? 'up' : 'down' }
+      return { ...chip, ...thresholdText(kind, threshold, minutes) }
     case 'flow':
       return { ...chip, label: `${minutes}分流速`, value: `${threshold}亿/分` }
     case 'newHigh':
     case 'newLow': {
-      const high = kind === 'newHigh'
-      const label = target.kind === 'breadth' ? '上涨' + chip.label : formatBreakoutPeriods(rule.periods, high ? '高' : '低')
-      return { ...chip, label, tone: high ? 'up' : 'down' }
+      const title = target.kind === 'breadth' ? chip.label : breakoutPeriodsLabel(kind, rule.periods)
+      return { ...chip, label: targetBreakoutLabel(target, title), tone: kind === 'newHigh' ? 'up' : 'down' }
     }
     case 'flip':
       return { ...chip, label: flipRuleLabel(target) }
     case 'anomaly': {
-      const excluded = rule.excludedTypes?.length ?? 0
-      const value = excluded ? `${Math.max(0, anomalyTotal - excluded)}/${anomalyTotal}` : undefined
+      const { total, count } = availableTypes(hidden, rule.excludedTypes)
+      const value = count === total ? undefined : `${count}/${total}`
       return { ...chip, value, removable: !watched }
     }
   }
@@ -159,65 +160,43 @@ function ruleOrder(rule: Rule) {
   return editorOrder[ruleSpecs[rule.kind].editor]
 }
 
-export function targetRuleChips(book: AlertBook, target: Target, watched: boolean, anomalyTotal: number): RuleChip[] {
-  const saved = book.bySymbol.get(target.symbol) ?? []
-  const chips = saved.toSorted((a, b) => ruleOrder(a) - ruleOrder(b))
-    .filter(rule => rule.kind !== 'anomaly' || anomalyTotal > 0)
-    .map(rule => chipForRule(rule, anomalyTotal, watched))
-
-  if (watched && anomalyTotal > 0 && capabilities(target).supportsAnomaly && !book.anomalies.has(target.symbol)) {
-    chips.push({
-      id: 'anomaly-' + target.symbol, target, kind: 'anomaly', label: '异动',
-      enabled: true, removable: false,
-    })
-  }
-  return chips
-}
-
-export function batchScopes(book: AlertBook, anomalyTotal: number): BatchScope[] {
+export function batchScopes(book: AlertBook, hidden: readonly string[]): BatchScope[] {
   const { catalog } = book
-  const securities = [...catalog.securities.values()]
+  const showAnomalies = availableTypes(hidden).total > 0
 
-  function scope(key: BatchScopeKey, title: string, targets: readonly Target[]): BatchScope {
-    const rows = targets.map(target => {
-      const watched = catalog.watched.has(target.symbol)
-      const chips = targetRuleChips(book, target, watched, anomalyTotal)
-      return { target, watched, chips, configured: chips.some(chip => chip.kind !== 'anomaly') }
-    })
-    return { key, title, rows }
+  function row(target: Target): BatchRow {
+    const { symbol } = target
+    const watched = catalog.watched.has(symbol)
+    const saved = book.bySymbol.get(symbol) ?? []
+    const chips = saved.toSorted((a, b) => ruleOrder(a) - ruleOrder(b))
+      .filter(rule => rule.kind !== 'anomaly' || showAnomalies)
+      .map(rule => chipForRule(rule, hidden, watched))
+    if (showAnomalies && watched && capabilities(target).supportsAnomaly && !book.anomalies.has(symbol)) {
+      chips.push({
+        id: `anomaly-${symbol}`, target, kind: 'anomaly', label: ruleSpecs.anomaly.label, enabled: true, removable: false,
+      })
+    }
+    return { target, watched, chips, configured: chips.some(chip => chip.kind !== 'anomaly') }
   }
 
-  return [
-    scope('market', '大盘', catalog.market),
-    scope('index', '指数', catalog.indexes),
-    scope('stock', '个股', securities.filter(item => item.kind === 'stock')),
-    scope('etf', 'ETF', securities.filter(item => item.kind === 'etf')),
-  ].filter(scope => scope.rows.length > 0)
+  return targetScopes.map(scope => {
+    const { supportsDailyBreakout, supportsAnomaly } = capabilities(scope.key)
+    return { ...scope, rows: catalog[scope.key].map(row), supportsDailyBreakout, supportsAnomaly: supportsAnomaly && showAnomalies }
+  }).filter(scope => scope.rows.length > 0)
 }
 
-function anomalyRule(target: Target, enabled: boolean, id = 'anomaly-' + target.symbol, excludedTypes?: string[]): Rule {
-  return {
-    id, target, kind: 'anomaly', enabled, threshold: 0, minutes: breakoutMinutes,
-    ...(excludedTypes?.length && { excludedTypes }),
-  }
-}
-
-export function toggleRuleChip(rules: Rule[], chip: RuleChip, watched: boolean): Rule[] {
+export function toggleRuleChip(book: AlertBook, chip: RuleChip) {
   const { rule, target } = chip
   const enabled = !chip.enabled
-  if (chip.kind !== 'anomaly') return rule ? rules.map(item => item === rule ? { ...item, enabled } : item) : rules
-
-  const rest = rules.filter(item => item !== rule)
-  if (enabled === watched && !rule?.excludedTypes?.length) return rest
-  return [...rest, anomalyRule(target, enabled, rule?.id, rule?.excludedTypes)]
+  if (chip.kind === 'anomaly') {
+    const batch = RuleBatch.selected(book, [target])
+    return batch.apply({ anomaly: enabled }, 'append')
+  }
+  return book.rules.map(item => item === rule ? { ...item, enabled } : item)
 }
 
-export function removeRuleChip(rules: Rule[], chip: RuleChip, watched: boolean): Rule[] {
-  const { rule, target } = chip
-  if (chip.kind !== 'anomaly') return rule ? rules.filter(item => item !== rule) : rules
-
-  const rest = rules.filter(item => item.kind !== 'anomaly' || item.target.symbol !== target.symbol)
-  return watched ? [...rest, anomalyRule(target, false, rule?.id)] : rest
+export function removeRuleChip(book: AlertBook, chip: RuleChip) {
+  return book.rules.filter(item => item !== chip.rule)
 }
 
 function withPeriods(rule: Rule, days: readonly Period[]): Rule {
@@ -243,53 +222,102 @@ function filterPeriodsForTarget(target: Target, days: readonly Period[]): Period
   return days.includes(1) ? [1] : []
 }
 
-export function applyBatchRecipe(
-  rules: Rule[],
-  targets: readonly Target[],
-  recipe: BatchRecipe,
-  mode: BatchMode,
-  watchedSymbols?: ReadonlySet<string>,
-): Rule[] {
-  if (!targets.length || !hasBatchRecipe(recipe)) return rules
+type AnomalyAction = 'enable' | 'resume' | 'pause' | 'remove'
 
-  const targetMap = new Map(targets.map(target => [target.symbol, target]))
-  const usedIds = new Set(rules.map(rule => rule.id))
+export class RuleBatch {
+  private readonly rules: Rule[]
+  private readonly targets: Map<string, Target>
+  private readonly watched: ReadonlyMap<string, Target>
 
-  const anomalies = new Map<string, Rule>()
-  const next: Rule[] = []
-  for (const rule of rules) {
-    const target = targetMap.get(rule.target.symbol)
-    if (!target) next.push(rule)
-    else if (rule.kind === 'anomaly' && recipe.anomaly !== undefined) anomalies.set(target.symbol, rule)
-    else {
-      const kept = keepRule(rule, target, recipe, mode)
+  private constructor(rules: Rule[], targets: readonly Target[], watched?: ReadonlyMap<string, Target>) {
+    this.rules = rules
+    this.targets = new Map(targets.map(target => [target.symbol, target]))
+    this.watched = watched ?? this.targets
+  }
+
+  static selected(book: AlertBook, targets: readonly Target[]) {
+    return new RuleBatch(book.rules, targets, book.catalog.watched)
+  }
+
+  static addWatches(rules: Rule[], added: readonly Target[], template: BatchRecipe) {
+    return new RuleBatch(rules, added).apply(template, 'append')
+  }
+
+  setEnabled(enabled: boolean) {
+    return this.edit(rule => rule.enabled === enabled ? rule : { ...rule, enabled }, enabled ? 'resume' : 'pause')
+  }
+
+  clear() {
+    return this.edit(() => undefined, 'remove')
+  }
+
+  apply(recipe: BatchRecipe, mode: BatchMode) {
+    if (!this.targets.size || !hasBatchRecipe(recipe)) return this.rules
+    const next = this.edit(rule => keepRule(rule, recipe, mode), anomalyAction(recipe, mode))
+    if (mode === 'remove') return next
+    return mergeRules(next, this.targets.values(), recipe)
+  }
+
+  private edit(change: (rule: Rule) => Rule | undefined, action?: AnomalyAction) {
+    const next: Rule[] = []
+    const overrides = new Map<string, Rule>()
+    for (const rule of this.rules) {
+      const { symbol } = rule.target
+      if (!this.targets.has(symbol)) {
+        next.push(rule)
+        continue
+      }
+      if (action && rule.kind === 'anomaly') {
+        overrides.set(symbol, rule)
+        continue
+      }
+      const kept = change(rule)
       if (kept) next.push(kept)
     }
-  }
+    if (!action) return next
 
-  // A watched stock has an implicit anomaly alert. Only store overrides and filters.
-  if (recipe.anomaly !== undefined) {
-    const enabled = mode !== 'remove' && recipe.anomaly
-    for (const target of targets) {
+    const used = new Set(this.rules.map(rule => rule.id))
+    for (const target of this.targets.values()) {
       if (!ruleSpecs.anomaly.supports(target)) continue
-      const saved = mode === 'remove' ? undefined : anomalies.get(target.symbol)
-      const excludedTypes = saved?.excludedTypes
-      if (enabled === (watchedSymbols?.has(target.symbol) ?? true) && !excludedTypes?.length) continue
-      const id = saved?.id ?? uniqueId(usedIds, 'anomaly-' + target.symbol)
-      next.push(anomalyRule(target, enabled, id, excludedTypes))
+      const saved = overrides.get(target.symbol)
+      const watched = this.watched.has(target.symbol)
+      const override = anomalyOverride(action, target, watched, saved, used)
+      if (override) next.push(override)
     }
+    return next
   }
-  if (mode === 'remove') return next
+}
 
+function anomalyAction(recipe: BatchRecipe, mode: BatchMode): AnomalyAction | undefined {
+  if (recipe.anomaly === undefined) return
+  if (mode === 'remove') return 'remove'
+  return recipe.anomaly ? 'enable' : 'pause'
+}
+
+function anomalyOverride(action: AnomalyAction, target: Target, watched: boolean, saved: Rule | undefined,
+  used: Set<string>): Rule | undefined {
+  // Watches default to enabled. Detached stocks need an explicit rule even while paused.
+  if (action === 'remove' && !watched) return
+  if (!watched && !saved && action !== 'enable') return
+  const enabled = action === 'enable' || action === 'resume'
+  const excludedTypes = action === 'remove' ? undefined : saved?.excludedTypes
+  if (watched && enabled && !excludedTypes?.length) return
+  const id = saved?.id ?? uniqueId(used, `anomaly-${target.symbol}`)
+  return {
+    id, target, kind: 'anomaly', enabled, threshold: 0, minutes: breakoutMinutes,
+    ...(excludedTypes?.length && { excludedTypes }),
+  }
+}
+
+function mergeRules(next: Rule[], targets: Iterable<Target>, recipe: BatchRecipe) {
+  const used = new Set(next.map(rule => rule.id))
   const positions = new Map(next.map((rule, index) => [ruleKey(rule), index]))
   for (const target of targets) {
     for (const candidate of recipeRules(target, recipe)) {
       const key = ruleKey(candidate)
       const index = positions.get(key)
       if (index === undefined) {
-        candidate.id = uniqueId(usedIds, candidate.id)
-        positions.set(key, next.length)
-        next.push(candidate)
+        next.push({ ...candidate, id: uniqueId(used, candidate.id) })
         continue
       }
       const saved = next[index]!
@@ -302,7 +330,7 @@ export function applyBatchRecipe(
   return next
 }
 
-function keepRule(rule: Rule, target: Target, recipe: BatchRecipe, mode: BatchMode) {
+function keepRule(rule: Rule, recipe: BatchRecipe, mode: BatchMode) {
   if (mode === 'append') return rule
   const { kind } = rule
   switch (kind) {
@@ -310,7 +338,7 @@ function keepRule(rule: Rule, target: Target, recipe: BatchRecipe, mode: BatchMo
     case 'newLow': {
       const days = recipe[kind]
       if (!days?.length) return rule
-      if (mode === 'replace') return filterPeriodsForTarget(target, days).length ? undefined : rule
+      if (mode === 'replace') return filterPeriodsForTarget(rule.target, days).length ? undefined : rule
       const remaining = (rule.periods ?? [1]).filter(day => !days.includes(day))
       return remaining.length ? withPeriods(rule, remaining) : undefined
     }
@@ -334,7 +362,7 @@ function recipeRules(target: Target, recipe: BatchRecipe) {
     if (days.length) rules.push(withPeriods({ ...base, kind, id: kind + '-' + target.symbol }, days))
   }
   if (recipe.flip) rules.push({ ...base, kind: 'flip', id: 'flip-' + target.symbol })
-  for (const kind of ['gain', 'loss', 'rise', 'fall'] as const) {
+  for (const { kind } of thresholds) {
     const value = recipe[kind]
     if (value === undefined || !ruleSpecs[kind].supports(target)) continue
     const { threshold, minutes } = typeof value === 'number' ? { threshold: value, minutes: 1 } : value
@@ -342,42 +370,4 @@ function recipeRules(target: Target, recipe: BatchRecipe) {
     rules.push({ id, target, kind, enabled: true, threshold, minutes })
   }
   return rules
-}
-
-export function setTargetsEnabled(
-  rules: Rule[],
-  targets: readonly Target[],
-  enabled: boolean,
-  watchedSymbols: ReadonlySet<string>,
-): Rule[] {
-  const symbols = new Set(targets.map(target => target.symbol))
-  const seenAnomaly = new Set<string>()
-  const next: Rule[] = []
-  for (const rule of rules) {
-    if (!symbols.has(rule.target.symbol)) {
-      next.push(rule)
-      continue
-    }
-    if (rule.kind === 'anomaly') {
-      seenAnomaly.add(rule.target.symbol)
-      if (enabled && watchedSymbols.has(rule.target.symbol) && !rule.excludedTypes?.length) continue
-    }
-    next.push(rule.enabled === enabled ? rule : { ...rule, enabled })
-  }
-  if (!enabled) muteImplicitAlerts(next, targets, watchedSymbols, seenAnomaly)
-  return next
-}
-
-export function clearTargetsRules(rules: Rule[], targets: readonly Target[], watchedSymbols: ReadonlySet<string>) {
-  const symbols = new Set(targets.map(target => target.symbol))
-  const next = rules.filter(rule => !symbols.has(rule.target.symbol))
-  muteImplicitAlerts(next, targets, watchedSymbols)
-  return next
-}
-
-function muteImplicitAlerts(rules: Rule[], targets: readonly Target[], watched: ReadonlySet<string>, saved?: Set<string>) {
-  for (const target of targets) {
-    if (!watched.has(target.symbol) || saved?.has(target.symbol) || !capabilities(target).supportsAnomaly) continue
-    rules.push(anomalyRule(target, false))
-  }
 }

@@ -3,10 +3,12 @@ import type { PricePoint, StockCandle } from '../contract'
 import type { Breadth } from '../market/market-sync'
 import { formatMarketTime } from '../presentation.ts'
 import { priceDecimals } from '../securities/stock-catalog.ts'
-import { breakoutColumns } from './alert-batch.ts'
-import { flipRuleLabel, type Rule } from './alert-book.ts'
+import { breakoutColumns, flipRuleLabel, type Rule } from './alert-book.ts'
 import { hundredMillion } from './alert-constants.ts'
-import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, flipPreview, periodLabel, periods, winningPeriod, type Period } from './breakout.ts'
+import {
+  breakoutLabel, breakoutLevel, breakoutOrigin, breakoutPeriodsLabel, dailyRanges, flipPreview,
+  periods, targetBreakoutLabel, winningPeriod, type Period,
+} from './breakout.ts'
 import type { Target } from './target-catalog'
 
 type Point = { time: string; value: number }
@@ -139,7 +141,7 @@ function breakoutTracks(target: Target, { today, minutes }: Series, saved: Rule[
       level: record == null ? undefined : breakoutLevel(high, period, record, ranges),
     }))
     return {
-      kind, label: target.kind === 'breadth' ? '上涨' + label : label, selected, high, record, options,
+      kind, label: targetBreakoutLabel(target, label), selected, high, record, options,
       color: high ? 'var(--up)' : 'var(--down)',
     }
   })
@@ -148,11 +150,11 @@ function breakoutTracks(target: Target, { today, minutes }: Series, saved: Rule[
 function breakoutLines({ minutes, candles }: Series, tracks: ReturnType<typeof breakoutTracks>) {
   // A longer period replaces coincident lines, just as it replaces shorter alerts.
   const levels = new Map<number, Line>()
-  for (const { options, high, color } of tracks) {
+  for (const { kind, options, high, color } of tracks) {
     for (const { period, level, checked } of options) {
       if (!checked || level == null) continue
       const origin = minutes ? minutes.findIndex(point => point.value === level) : breakoutOrigin(candles, period, high, level)
-      levels.set(level, { price: level, color, label: periodLabel(period) + (high ? '高' : '低'), origin })
+      levels.set(level, { price: level, color, label: breakoutPeriodsLabel(kind, [period]), origin })
     }
   }
   return [...levels.values()]
@@ -170,8 +172,7 @@ export function previewAt(view: BreakoutView, cursor: number) {
     if (record == null) continue
     const hit = winningPeriod(selected, high, price, record, ranges)
     if (!hit) continue
-    const label = breakoutLabel(hit, high)
-    const event = target.kind === 'breadth' ? '上涨' + label : label
+    const event = targetBreakoutLabel(target, breakoutLabel(hit, high))
     return { price, event: reversal ? `${event} · ${reversal.label}` : event, color, down }
   }
   return { price, event: reversal?.label ?? '暂无提醒', color: reversal?.color ?? 'var(--muted)', down }

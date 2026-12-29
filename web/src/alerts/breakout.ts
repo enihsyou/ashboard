@@ -41,6 +41,15 @@ export function periodLabel(period: Period) {
   return period === 1 ? '日内' : period + '日'
 }
 
+export function breakoutPeriodsLabel(kind: BreakoutKind, days: readonly Period[] = [1]) {
+  return days.map(periodLabel).join('/') + (kind === 'newHigh' ? '高' : '低')
+}
+
+// Breadth records track the rising count, even when that count makes a new low.
+export function targetBreakoutLabel(target: Target, label: string) {
+  return target.kind === 'breadth' ? '上涨' + label : label
+}
+
 export function breakoutLabel(period: Period, high: boolean) {
   return periodLabel(period) + (high ? '新高' : '新低')
 }

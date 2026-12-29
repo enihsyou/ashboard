@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breakoutOrigin, dailyRanges, breakoutLevel, flipLabel, flipPreview, winningPeriod, priceScale } from '../src/alerts/breakout.ts'
-import { setTargetsEnabled, toggleBreakout } from '../src/alerts/alert-batch.ts'
+import { AlertBook } from '../src/alerts/alert-book.ts'
+import { RuleBatch, toggleBreakout } from '../src/alerts/alert-batch.ts'
 import { parseConfig, serializeConfig } from '../src/config/config-transfer.ts'
 
 const rows = [
@@ -50,10 +51,10 @@ test('period buttons preserve the opposite side, batch suspension and config tra
   rules = toggle(rules, 'newHigh', 1)
   assert.equal(rules.length, 2)
   assert.deepEqual(rules[0].periods, [5, 20])
-  const watched = new Set([target.symbol])
-  const paused = setTargetsEnabled(rules, [target], false, watched)
+  const batch = rules => RuleBatch.selected(new AlertBook(rules, [target]), [target])
+  const paused = batch(rules).setEnabled(false)
   assert.equal(paused[0].enabled, false)
-  assert.deepEqual(setTargetsEnabled(paused, [target], true, watched), rules)
+  assert.deepEqual(batch(paused).setEnabled(true), rules)
   const withFlip = toggle(rules, 'flip')
   assert.deepEqual(toggle(withFlip, 'flip'), rules)
   assert.deepEqual(parseConfig(serializeConfig({ rules: withFlip })).rules, withFlip)

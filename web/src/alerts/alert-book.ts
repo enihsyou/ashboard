@@ -1,7 +1,7 @@
 import type { Silence } from './announcement-policy.ts'
 import { anomalyLabels } from './anomaly-types.ts'
 import { breakoutMinutes, windowMinutes } from './alert-constants.ts'
-import { periods, type Period } from './breakout.ts'
+import { periods, type BreakoutKind, type Period } from './breakout.ts'
 import type { SecurityRef } from '../contract'
 import { isObject } from '../storage.ts'
 import { capabilities, isTarget, TargetCatalog, type Target } from './target-catalog.ts'
@@ -15,8 +15,13 @@ export function validWindow(minutes: unknown): minutes is number {
   return typeof minutes === 'number' && Number.isInteger(minutes) && minutes >= windowMinutes.min && minutes <= windowMinutes.max
 }
 
-function positive(value: unknown) {
+export function positive(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value > 0
+}
+
+export function validPeriods(value: unknown): value is Period[] {
+  return Array.isArray(value) && value.length > 0 &&
+    value.every(day => periods.includes(day)) && new Set(value).size === value.length
 }
 
 type Params = Record<string, unknown>
@@ -54,8 +59,7 @@ const extreme = {
   supports: always,
   validate(value: Params, target: Target) {
     const days = value.periods
-    return toggle.validate(value) && (days === undefined || (capabilities(target).supportsDailyBreakout &&
-      Array.isArray(days) && days.length > 0 && days.every(day => periods.includes(day)) && new Set(days).size === days.length))
+    return toggle.validate(value) && (days === undefined || (capabilities(target).supportsDailyBreakout && validPeriods(days)))
   },
 } as const
 
@@ -84,6 +88,9 @@ export function flipRuleLabel(target: Target) {
 
 export type RuleKind = keyof typeof ruleSpecs
 export const ruleKinds = Object.keys(ruleSpecs) as RuleKind[]
+export const breakoutColumns = ruleKinds.filter((kind): kind is BreakoutKind => ruleSpecs[kind].daily)
+  .map(kind => ({ kind, label: ruleSpecs[kind].label }))
+
 export type Rule = {
   kind: RuleKind
   enabled: boolean
@@ -130,12 +137,14 @@ export function validRules(value: unknown): value is Rule[] {
 }
 
 export class AlertBook {
+  readonly rules: Rule[]
   readonly catalog: TargetCatalog
   readonly anomalies = new Map<string, Rule>()
   readonly active: Rule[] = []
   readonly bySymbol = new Map<string, Rule[]>()
 
   constructor(rules: Rule[], watchlist: SecurityRef[]) {
+    this.rules = rules
     this.catalog = new TargetCatalog(watchlist, rules)
     for (const rule of rules) {
       const { symbol } = rule.target

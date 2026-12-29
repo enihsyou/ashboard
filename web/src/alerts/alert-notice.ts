@@ -2,7 +2,7 @@ import type { Anomaly, Direction, LimitWave, SecurityRef } from '../contract'
 import type { QuietReason } from './announcement-policy'
 import { ruleSpecs, type Rule } from './alert-book.ts'
 import type { Tick } from './alert-engine'
-import { breakoutMovement, flipLabel, type Period } from './breakout.ts'
+import { breakoutMovement, flipLabel, targetBreakoutLabel, type Period } from './breakout.ts'
 import { hundredMillion, speechLimit } from './alert-constants.ts'
 import { anomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import { priceDecimals } from '../securities/stock-catalog.ts'
@@ -108,7 +108,7 @@ export function breakoutNotice(rule: Rule, { name, security, current }: Tick, pe
   const value = breakoutValue(kind, current, deferred?.value)
   const notice: Notice = {
     priority: period === 1 ? 5 : 1,
-    name, security, direction, event: `${breadth ? '上涨' : ''}${label}，${value}`,
+    name, security, direction, event: `${targetBreakoutLabel(rule.target, label)}，${value}`,
     speech: shortSpeech(breadth ? '上涨家数' : name, symbol, '，' + label),
     ...(quiet && { quiet }),
   }
