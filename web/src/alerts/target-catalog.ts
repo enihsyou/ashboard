@@ -1,9 +1,10 @@
 import type { SecurityRef } from '../contract'
+import { panels } from '../copy.ts'
 import { mainlandIndexes } from '../market/index-catalog.ts'
 import { isObject } from '../storage.ts'
 
 export const marketTargets = [
-  { symbol: 'funding', name: '主力净流入', kind: 'funding' },
+  { symbol: 'funding', name: panels.funding, kind: 'funding' },
   { symbol: 'breadth', name: '涨跌家数', kind: 'breadth' },
 ] as const
 export const indexTargets = mainlandIndexes.map(({ symbol, name }) => ({ symbol, name, kind: 'index' as const }))

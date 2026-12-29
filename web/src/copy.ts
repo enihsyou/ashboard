@@ -30,9 +30,13 @@ export const chartTitles = {
 }
 
 export const breadthLabels = {
-  up: '上涨', down: '下跌', flat: '平盘',
-  limitUp: '涨停', limitDown: '跌停',
-  distribution: '涨跌幅分布', median: '中位数',
+  up: '上涨',
+  down: '下跌',
+  flat: '平盘',
+  limitUp: '涨停',
+  limitDown: '跌停',
+  distribution: '涨跌幅分布',
+  median: '中位数',
 }
 
 export const copy = {
