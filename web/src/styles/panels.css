@@ -318,14 +318,7 @@ button.breadth-summary[aria-pressed='true'] {
 
 :is(.turnover-panel, .funding-panel) .panel-title {
   flex-shrink: 0;
-  gap: var(--space-tight) var(--space-control);
-}
-
-.turnover-panel .panel-title {
-  flex-wrap: wrap;
-}
-
-.funding-panel .panel-title {
+  gap: var(--space-control);
   flex-wrap: nowrap;
 }
 
@@ -385,13 +378,17 @@ button.breadth-summary[aria-pressed='true'] {
   }
 }
 
-.turnover-stats {
-  display: flex;
-  flex: 1 1 auto;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-hair) var(--space-md);
-  font-size: clamp(10px, 4.5cqi, 12px);
+.turnover-panel .panel-title {
+  gap: var(--space-xs);
+}
+
+.turnover-panel .panel-title h2 {
+  font-size: clamp(11px, 5.3cqi, 15px);
+}
+
+.turnover-forecast,
+.turnover-comparison {
+  font-size: clamp(10px, 4.3cqi, 12px);
   white-space: nowrap;
 }
 
@@ -403,10 +400,6 @@ button.breadth-summary[aria-pressed='true'] {
 .turnover-forecast b {
   color: var(--ink);
   font-weight: 570;
-}
-
-.turnover-comparison {
-  margin-inline-start: auto;
 }
 
 .rank-group {

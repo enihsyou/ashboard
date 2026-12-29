@@ -8,8 +8,8 @@ import { DashboardCapabilities } from '../dashboard-view'
 import { fetchLine } from '../market/intraday'
 import { readTurnover, saveTurnover } from '../market/market-cache'
 import { formatAmount, formatTurnoverDifference } from '../market/amount'
-import { formatDelta, tone } from '../presentation'
-import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../market/turnover'
+import { tone } from '../presentation'
+import { forecastTurnover, turnoverByTime } from '../market/turnover'
 import { RollingNumber } from '../ui/RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
@@ -61,11 +61,8 @@ export const TurnoverPanel = memo(function TurnoverPanel({
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast(point => point.today != null)
   const forecast = forecastTurnover(phase, latest, points)
-  // 按上日进度等比例外推，预计全天增幅与同刻累计增幅相同。
-  const forecastChange = latest && turnoverChangePercent(latest)
   const displayed = formatAmount(latest?.today)
-  const comparison = chartPoints.findLast(point => point.today != null && point.previous != null)
-  const difference = comparison?.today != null && comparison.previous != null ? comparison.today - comparison.previous : null
+  const difference = latest?.today != null && latest.previous != null ? latest.today - latest.previous : null
   return (
     <Panel
       title={
@@ -80,21 +77,20 @@ export const TurnoverPanel = memo(function TurnoverPanel({
       feed={turnover?.feed}
       meta={difference != null ? '' : undefined}
       headerEnd={
-        difference != null &&
-        comparison && (
-          <div className='turnover-stats'>
-            {forecast != null && (
-              <span className='turnover-forecast' title='按上一交易日同刻的成交进度估算，百分比为较上一交易日全天的增减幅'>
-                预计全天 <b>{formatAmount(forecast)}</b> <span className={tone(forecastChange)}>{formatDelta(forecastChange, '%')}</span>
-              </span>
-            )}
+        forecast != null ? (
+          <span className='turnover-forecast' title='按上一交易日同刻的成交进度估算全天成交额'>
+            预计 <b>{formatAmount(forecast)}</b>
+          </span>
+        ) : (
+          difference != null &&
+          latest && (
             <span
               className={`turnover-comparison ${tone(difference)}`}
-              title={`较上一交易日同刻（${comparison.time}）${formatAmount(difference, true)}`}
+              title={`较上一交易日同刻（${latest.time}）${formatAmount(difference, true)}`}
             >
               {formatTurnoverDifference(difference)}
             </span>
-          </div>
+          )
         )
       }
       className='turnover-panel'
