@@ -255,10 +255,12 @@ Instrument（行情标的）
 
 先读组件的 `return`，应该能顺着屏幕找到各个区域，再从事件名找到对应的操作。[画中画布局](../web/src/pip/PipEditor.tsx)的主体只排搜索框、分区和每行标的。要看拖动时如何滚屏，直接找 `moveTouch`。
 
-- **按意图换行。** 短标签放一行。属性多时，把值和更新回调、无障碍描述、指针或键盘事件分别放在一起。大段的工具栏先命名为 `controls`，让父节点和正文挨在一起。
+- **按意图分组。** 把值和更新回调排在一起，无障碍描述、指针或键盘事件各自相邻。不同步骤可以用空行分开，具体换行以 [Oxfmt](../web/.oxfmtrc.json) 为准。大段的工具栏先命名为 `controls`，让父节点和正文挨在一起。
 - **分支放在能看懂它的地方。** 简单显隐用 `&&`，数量要写成 `count > 0`，避免把零渲染到页面上。几个互斥页面用一个 `switch` 分派，见[配置管理](../web/src/config/ConfigDialog.tsx)的 `content()`。
 - **同一结构只写一次。** [批量报警](../web/src/alerts/AlertBatch.tsx)用 `ThresholdFields` 画四种阈值，[草稿](../web/src/alerts/batch-draft.ts)负责默认值和校验。只在当前视图使用、需要读取局部变量的片段可以写成渲染函数，例如[分价成交](../web/src/charts/ProfileMap.tsx)的 `renderPriceRow`。有独立状态或需要复用时再拆组件。
 - **让数据决定画面。** [突破编辑器](../web/src/alerts/BreakoutEditor.tsx)先算各周期的价位和选中状态，再分别生成参考线和按钮。调整按钮布局时，重合价位仍按最长周期显示。列表的 `key` 要对应希望保留的状态，切换标的时再按需要重置草稿或图表。
+
+只有排版本身承载含义时才手动保留，例如需要逐列对照的测试数据或网格布局。在目标语句前写 `// oxfmt-ignore`，在 JSX 子节点前写 `{/* oxfmt-ignore */}`，在 CSS 规则前写 `/* oxfmt-ignore */`。注释只作用于紧随其后的节点，尽量缩小范围。
 
 看板级弹窗的目标和切换规则集中在 [dashboard-dialog.ts](../web/src/dashboard-dialog.ts)，[SettingsDialog](../web/src/ui/SettingsDialog.tsx) 负责原生弹窗与焦点。如何区分替换和嵌套、处理取消事件及验证返回路径，见 [ashboard-dialogs](../.agents/skills/ashboard-dialogs/SKILL.md)。
 
@@ -299,10 +301,16 @@ Instrument（行情标的）
 pnpm --dir web check          # 完整检查（后端 + 前端）
 pnpm --dir web check:backend  # 仅后端检查
 pnpm --dir web check:web      # 仅前端检查
+pnpm --dir web format         # 格式化前端脚本、组件和 CSS
+pnpm --dir web format:check   # 只检查排版
 pnpm --dir web test           # 单元测试
 ```
 
 首次配置 Git 钩子可运行 `pnpm --dir web hooks:install`，将仓库本地 `core.hooksPath` 设为 `.githooks`（若已有自定义路径请先手动整合）。暂存文件的自动修复和检查见 [lint-staged 配置](../.lintstagedrc.json)。后端或测试的 Python 改动还会触发 [Pyright](../.githooks/pre-commit)。完整检查需另行运行。
+
+提交时，暂存的 JS、MJS、TS 和 TSX 先由 Oxlint 修复，再由 Oxfmt 排版。CSS 直接用 Oxfmt。CI 通过 `check:web` 检查全部前端源码、脚本和测试的格式。生成的 [contract.ts](../web/src/contract.ts) 由契约脚本维护。
+
+批量排版的纯格式提交登记在 [.git-blame-ignore-revs](../.git-blame-ignore-revs)。GitHub 的 Blame 视图会跳过这些提交。本地执行 `git config --local blame.ignoreRevsFile .git-blame-ignore-revs` 后，`git blame` 也会尽量追溯到排版前的改动。
 
 修改 Python 数据模型后，运行 `pnpm --dir web contract` 重新生成前端类型。
 

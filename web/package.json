@@ -18,7 +18,7 @@
     "test": "node scripts/test.mjs",
     "check": "pnpm run check:backend && pnpm run check:web",
     "check:backend": "cd .. && uv run --locked python scripts/check_version.py && uv run --locked ruff check . && uv run --locked ruff format --check . && pnpm --dir web typecheck:backend && uv run --locked python -m unittest discover -s tests",
-    "check:web": "pnpm run lint && pnpm test && pnpm run contract:check && pnpm run build",
+    "check:web": "pnpm run format:check && pnpm run lint && pnpm test && pnpm run contract:check && pnpm run build",
     "format": "oxfmt --write \"**/*.{ts,tsx,js,mjs,css}\"",
     "format:check": "oxfmt --check \"**/*.{ts,tsx,js,mjs,css}\"",
     "lint": "oxlint --max-warnings 0",
