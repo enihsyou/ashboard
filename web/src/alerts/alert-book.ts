@@ -1,3 +1,4 @@
+import type { Silence } from './announcement-policy.ts'
 import { anomalyLabels } from './anomaly-types.ts'
 import { breakoutMinutes, windowMinutes } from './alert-constants.ts'
 import { periods, type Period } from './breakout.ts'
@@ -20,6 +21,7 @@ function positive(value: unknown) {
 
 type Params = Record<string, unknown>
 type RuleKindSpec = {
+  silence: Silence
   label: string
   editor: 'price' | 'daily' | 'speed' | 'flow' | 'breakout' | 'anomaly'
   batch: 'custom' | 'toggle'
@@ -38,17 +40,17 @@ type RuleKindSpec = {
 const up = { down: false, sign: 1, color: 'var(--up)' }
 const down = { down: true, sign: -1, color: 'var(--down)' }
 const threshold = {
-  batch: 'custom', unique: false, feed: 'target', history: false, daily: false, fields: [],
+  silence: 'none', batch: 'custom', unique: false, feed: 'target', history: false, daily: false, fields: [],
   supports: (target: Target) => capabilities(target).supportsDailyBreakout,
   validate: (value: Params) => positive(value.threshold),
 } as const
 const toggle = {
-  batch: 'toggle', unique: true, feed: 'target', history: false, daily: false, fields: [],
+  silence: 'none', batch: 'toggle', unique: true, feed: 'target', history: false, daily: false, fields: [],
   validate: (value: Params) => value.threshold === 0 && value.minutes === breakoutMinutes,
 } as const
 const always: RuleKindSpec['supports'] = () => true
 const extreme = {
-  ...toggle, editor: 'breakout', history: true, daily: true, fields: ['periods'],
+  ...toggle, silence: 'atOpenExceptMultiDay', editor: 'breakout', history: true, daily: true, fields: ['periods'],
   supports: always,
   validate(value: Params, target: Target) {
     const days = value.periods
@@ -64,11 +66,11 @@ export const ruleSpecs = {
   loss: { ...threshold, editor: 'daily', label: '日跌幅', limits: [down], speech: '跌幅达标' },
   rise: { ...threshold, editor: 'speed', history: true, label: '涨幅', limits: [up], speech: '快速拉升' },
   fall: { ...threshold, editor: 'speed', history: true, label: '跌幅', limits: [down], speech: '快速下跌' },
-  flow: { ...threshold, editor: 'flow', history: true, label: '净流速', limits: [up, down],
+  flow: { ...threshold, silence: 'atOpen', editor: 'flow', history: true, label: '净流速', limits: [up, down],
     supports: target => target.kind === 'funding' },
   newHigh: { ...extreme, label: '新高' },
   newLow: { ...extreme, label: '新低' },
-  flip: { ...toggle, editor: 'breakout', label: '涨跌反转', supports: always },
+  flip: { ...toggle, silence: 'atOpen', editor: 'breakout', label: '涨跌反转', supports: always },
   anomaly: { ...toggle, editor: 'anomaly', label: '异动', feed: 'anomalies', fields: ['excludedTypes'],
     supports: target => capabilities(target).supportsAnomaly,
     validate: value => toggle.validate(value) && (value.excludedTypes === undefined || isAnomalyList(value.excludedTypes)) },

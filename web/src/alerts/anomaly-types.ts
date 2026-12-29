@@ -1,3 +1,5 @@
+import type { Silence } from './announcement-policy.ts'
+
 export const icons = {
   rise: 'M3 18l7-8 4 4 7-9m-7 0h7v7',
   fall: 'M3 6l7 8 4-4 7 9m-7 0h7v-7',
@@ -15,7 +17,7 @@ export const icons = {
 export type AlertPriority = 0 | 1 | 2 | 3 | 4 | 5 | 6
 export const fallbackAnomalyPriority: AlertPriority = 6
 
-export type AnomalyOption = [label: string, icon: keyof typeof icons, description: string]
+export type AnomalyOption = [label: string, icon: keyof typeof icons, description: string, silence?: Exclude<Silence, 'atOpenExceptMultiDay'>]
 
 export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options: AnomalyOption[] }[] = [
   { priority: 1, name: '1 级 · 涨跌停状态', options: [
@@ -37,12 +39,12 @@ export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options
     ['平台跳水', 'fall', '股价突然跌破横盘区间'],
   ] },
   { priority: 3, name: '3 级 · 价格走势与关键时段', options: [
-    ['低位反弹', 'rebound', '股价从盘中低位回升'],
-    ['高位回落', 'retreat', '股价从盘中高位回落'],
+    ['低位反弹', 'rebound', '股价从盘中低位回升', 'atOpen'],
+    ['高位回落', 'retreat', '股价从盘中高位回落', 'atOpen'],
     ['单笔冲涨', 'buy', '一笔成交明显推高股价'],
     ['单笔冲跌', 'sell', '一笔成交明显压低股价'],
-    ['盘中强势', 'rise', '盘中一段时间内走势偏强'],
-    ['盘中弱势', 'fall', '盘中一段时间内走势偏弱'],
+    ['盘中强势', 'rise', '盘中一段时间内走势偏强', 'atOpen'],
+    ['盘中弱势', 'fall', '盘中一段时间内走势偏弱', 'atOpen'],
     ['竞价拉升', 'rise', '开盘竞价期间撮合价快速上升'],
     ['竞价打压', 'fall', '开盘竞价期间撮合价快速下降'],
     ['尾盘拉升', 'rise', '临近收盘时价格快速上升'],
@@ -67,11 +69,13 @@ export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options
 ]
 
 export const intradayAnomalyPrefix = 'intraday-'
+const anomalySpecs = new Map(anomalyGroups.flatMap(({ priority, options }) =>
+  options.map(([label, , , silence = 'none']) => [label, { priority, silence }] as const)))
 export const anomalyLabels = anomalyGroups.flatMap(group => group.options.map(([label]) => label))
 
-const anomalyPriorities = new Map<string, AlertPriority>(
-  anomalyGroups.flatMap(({ priority, options }) => options.map(([label]) => [label, priority] as const)),
-)
+export function anomalySpec(label: string) {
+  return anomalySpecs.get(label) ?? { priority: fallbackAnomalyPriority, silence: 'none' } as const
+}
 
 const anomalyGroupLabels = (priority: 1 | 2 | 3 | 4 | 5) =>
   anomalyGroups.find(group => group.priority === priority)!.options.map(([label]) => label)
@@ -94,11 +98,11 @@ export const alertPriorityLevels: { priority: 0 | 1 | 2 | 3 | 4 | 5; name: strin
 ]
 
 export function anomalyPriority(label: string): AlertPriority {
-  return anomalyPriorities.get(label) ?? fallbackAnomalyPriority
+  return anomalySpec(label).priority
 }
 
 export function followsAnomaly(label: string, hidden: readonly string[]) {
-  return anomalyPriorities.has(label) ? !hidden.includes(label) : hidden.length < anomalyLabels.length
+  return anomalySpecs.has(label) ? !hidden.includes(label) : hidden.length < anomalyLabels.length
 }
 
 export function availableTypes(disabled: readonly string[], excluded: readonly string[] = []) {

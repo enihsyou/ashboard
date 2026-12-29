@@ -771,6 +771,41 @@ test('intraday extremes stay quiet for ten minutes after the open while the list
   ])
 })
 
+test('opening extremes stay silent across settlement unless a fresh breakout replaces them', () => {
+  for (const [kind, sign] of [['newHigh', 1], ['newLow', -1]]) {
+    const book = bookFor([{ ...highRule, kind }], [stock])
+    const history = new Map([[stock.symbol, [{ time: '09:31', price: 100 }]]])
+    const engine = new AlertEngine()
+    const run = (time, move) => {
+      const snap = atTime(time)
+      return engine.evaluate(book, snap, {
+        now: Date.parse(snap.generated_at), history,
+        quotes: [{ ...stock, price: 100 + sign * move, feed: { state: 'live', as_of: snap.generated_at } }],
+      })
+    }
+    run('09:31', 0)
+    assert.equal(run('09:38', 1).immediate[0].notice.quiet, '开盘静默')
+    assert.deepEqual(run('09:39', 2).candidates, [])
+    const settled = run('09:40', 1.5)
+    assert.deepEqual(settled.candidates, [])
+    assert.deepEqual(settled.immediate.map(item => item.notice.quiet), ['开盘静默'])
+    assert.equal(settled.anomalies.length, 1)
+    assert.deepEqual(run('09:41', 2).candidates, [])
+    assert.equal(run('09:42', 3).candidates.length, 1)
+  }
+})
+
+test('a new breakout at 09:40 supersedes a pending opening high', () => {
+  const engine = createEngine()
+  const run = (time, price) => engine.evaluate([highRule], [stock], atTime(time), [
+    { ...stock, price, feed: { state: 'live', as_of: atTime(time).generated_at } },
+  ], new Map([[stock.symbol, [{ time: '09:31', price: 100 }]]]))
+  run('09:31', 100)
+  run('09:38', 101)
+  run('09:39', 102)
+  assert.deepEqual(run('09:40', 103).map(n => [n.event, n.quiet]), [['日内新高，103', undefined]])
+})
+
 test('a multi-day extreme still speaks inside the quiet window', () => {
   const engine = createEngine()
   const rules = [{ ...highRule, periods: [1, 5] }]
@@ -942,7 +977,7 @@ test('detection emits unsettled candidates and uses an explicit clock independen
   assert.equal(detect(242, 102).candidates.length, 1)
 })
 
-test('flip alerts trigger immediately across zero without open silence, ignore flat ticks, debounce bounces and survive lunch', () => {
+test('flip alerts record silent opening crosses, ignore flat ticks, debounce bounces and survive lunch', () => {
   const engine = createEngine()
   const rules = [
     { ...highRule, id: 'stock-flip', kind: 'flip', target: stock },
@@ -961,10 +996,9 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   // Flat open does not establish a side; first non-zero tick sets the baseline without firing.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:05', 3000), quote('09:30:05', 10)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:10', 3005), quote('09:30:10', 10.05)), [])
-  // Crossing below previous close within the first 10 minutes speaks immediately (no open silence).
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:00', 2999), quote('09:31:00', 9.99)), [
-    { priority: 0, name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
-    { priority: 0, name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
+    { quiet: '开盘静默', priority: 0, name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
+    { quiet: '开盘静默', priority: 0, name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
   ])
   // Flat tick and brief bounce across zero within 1 minute stay silent when returning below.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:15', 3000), quote('09:31:15', 10)), [])
@@ -973,8 +1007,8 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
   // Reaching the minimum step triggers a flip after only 10 seconds across zero.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:50', 3002), quote('09:31:50', 10.02)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:32:00', 3003), quote('09:32:00', 10.03)), [
-    { priority: 0, name: '平安银行', security: stock, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
-    { priority: 0, name: '上证指数', security: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
+    { quiet: '开盘静默', priority: 0, name: '平安银行', security: stock, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
+    { quiet: '开盘静默', priority: 0, name: '上证指数', security: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
   ])
   // State survives lunch break so an afternoon gap below previous close flips immediately.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('11:35:00', 3003, 'break'), quote('11:35:00', 10.03)), [])
@@ -982,6 +1016,41 @@ test('flip alerts trigger immediately across zero without open silence, ignore f
     { priority: 0, name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.95', speech: '平安银行，由涨转跌！' },
     { priority: 0, name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2995', speech: '上证指数，由涨转跌！' },
   ])
+})
+
+test('opening flow and market flips stay silent until 09:40 without replaying earlier hits', () => {
+  const engine = createEngine()
+  const rules = [flow, ...marketTargets.map(target => ({ ...rule, id: target.symbol, kind: 'flip', target }))]
+  const run = (time, main_net, up) => {
+    const snap = atTime(time)
+    const feed = { state: 'live', as_of: snap.generated_at }
+    return engine.evaluate(rules, [], {
+      ...snap, funding: { current: { main_net }, points: [], feed },
+      breadth: { up, down: 5000 - up, flat: 0, points: [], feed },
+    }, []).map(n => [n.name, n.quiet])
+  }
+  assert.deepEqual(run('09:31', -1e8, 2400), [])
+  assert.deepEqual(run('09:39', 20e8, 2600), [
+    ['主力净流入', '开盘静默'], ['主力净流入', '开盘静默'], ['涨跌家数', '开盘静默'],
+  ])
+  assert.deepEqual(run('09:40', 20e8, 2400), [['涨跌家数', undefined]])
+})
+
+test('opening trend events use exchange time and leave the first audible market alert available', () => {
+  const engine = new AlertEngine()
+  const book = new AlertBook([], [stock])
+  const types = ['低位反弹', '高位回落', '盘中强势', '盘中弱势']
+  const run = (seconds, items) => engine.evaluate(book, snapshot(seconds, items), {
+    now: Date.parse(iso(seconds)), marketAnomalies: { enabled: true, types, cooldownMinutes: null },
+  })
+  const end = (Date.parse(atTime('09:40').generated_at) - Date.parse(iso(0))) / 1000
+  run(end - 2, [])
+  const trends = types.map((label, i) => event(end - 1, { id: label, label, symbol: i ? stock.symbol : 'sh600519' }))
+  const result = run(end, [...trends, event(end - 1, { label: '封涨停板' })])
+  assert.deepEqual(result.immediate.map(x => x.notice.quiet), [undefined, ...types.map(() => '开盘静默')])
+  assert.deepEqual(result.marketAnomalies, [])
+  const next = event(end, { label: types[0], symbol: 'sh600519' })
+  assert.equal(run(end, [next]).marketAnomalies.length, 1)
 })
 
 test('market funding and breadth flip alerts announce net inflow sign changes and breadth crossovers', () => {

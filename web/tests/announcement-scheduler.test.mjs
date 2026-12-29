@@ -64,6 +64,30 @@ function setup(t, targets = stocks, extra = []) {
   return { scheduler, evaluate, audio, requests, batches, errors, history: () => rows }
 }
 
+test('silent market trends keep their history and leave the first audible group available', t => {
+  const { scheduler, requests, history, batches } = setup(t, [])
+  const engine = new AlertEngine()
+  const book = new AlertBook([], [])
+  const label = '低位反弹'
+  const marketAnomalies = { enabled: true, types: [label], cooldownMinutes: null }
+  function run(time, targets) {
+    const now = Date.parse(`${date}T${time}+08:00`)
+    const items = targets.map(stock => ({ ...stock, id: stock.symbol + time, time, label, direction: 'up' }))
+    const anomalies = { trade_date: date, items, feed: { state: 'live' } }
+    const snapshot = { trade_date: date, phase: 'open', anomalies, stocks: {}, quotes: {} }
+    scheduler.accept(engine.evaluate(book, snapshot, { now, marketAnomalies }))
+  }
+  run('09:39:58', [])
+  run('09:39:59', stocks)
+  assert.equal(batches[0].length, stocks.length)
+  assert.deepEqual(history().map(row => row.status), stocks.map(() => '开盘静默'))
+  assert.deepEqual(requests, [])
+  run('09:40:00', stocks)
+  assert.deepEqual(requests.map(r => r.text), ['浦发银行等5只低位反弹！'])
+  run('09:40:01', stocks)
+  assert.equal(history().length, 2 * stocks.length)
+})
+
 test('merged 5-stock intraday breakout speech is not dropped when the lead stock already has active speech queued', async t => {
   const lead = { ...high(stocks[2]), id: 'lead-above', kind: 'above', threshold: 102 }
   const { evaluate, scheduler, audio, requests, batches, history } = setup(t, stocks, [lead])

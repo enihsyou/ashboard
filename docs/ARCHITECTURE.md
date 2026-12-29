@@ -142,7 +142,8 @@
 - [target-catalog.ts](../web/src/alerts/target-catalog.ts) 定义 `Target`（`index`、`funding`、`breadth`、`stock`、`etf`）及其能力矩阵，同时区分仍在自选里的标的（`watched`）和脱离自选但仍挂有规则的标的（`securities`）；
 - [alert-book.ts](../web/src/alerts/alert-book.ts) 通过 `ruleSpecs` 规格表统一驱动校验、编辑、批量管理与订阅元数据，并构造只读索引 `AlertBook`；
 - [subscription-plan.ts](../web/src/market/subscription-plan.ts) 汇总 `AlertBook` 与排行榜、异动、自选和画中画的可见需求，输出统一的报价、分时和日 K 订阅清单；
-- 运行时拆为三层正交引擎：纯检测状态机 [alert-engine.ts](../web/src/alerts/alert-engine.ts) → 优先级与 5 股合并播报调度器 [announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts)（合并语音使用独立去重键 `merged:${label}:${batchAt}`，不会被领衔股已有排队吞掉）→ 流式合成与播放器 [audio-player.ts](../web/src/alerts/audio-player.ts)。[use-market-alerts.ts](../web/src/alerts/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/alerts/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
+- 规则在 `ruleSpecs`、异动在 [anomaly-types.ts](../web/src/alerts/anomaly-types.ts) 声明 `silence`。默认 `none`，`atOpen` 表示开盘静默，`atOpenExceptMultiDay` 只对实际命中的日内周期生效。[announcement-policy.ts](../web/src/alerts/announcement-policy.ts) 按事件发生时的交易时间判断静默。延后结算的极值保留突破时间。静默提醒更新行情状态、弹窗和历史，跳过全市场播报冷却和语音排队。
+- [alert-engine.ts](../web/src/alerts/alert-engine.ts) 检测报警并应用静默策略，[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts) 按优先级调度和合并播报，[audio-player.ts](../web/src/alerts/audio-player.ts) 负责流式合成与播放。合并语音使用独立去重键 `merged:${label}:${batchAt}`，不会被已排队的领衔股语音吞掉。[use-market-alerts.ts](../web/src/alerts/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/alerts/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
 
 新增报警时先看数据需求。已有报价和分时能直接计算的规则留在浏览器。只缺少历史数据时，优先扩展通用行情接口。需要多步查询、跨标的统计或维护公共基准的事件由后端按需统一检测。各设备独立保存个人阈值，决定如何展示、合并与播报。接入时同步当前状态，不补播过期事件。
 
