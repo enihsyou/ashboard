@@ -1,9 +1,8 @@
 import { use, type ReactNode } from 'react'
 import type { Feed, LoadState } from '../contract'
 import { DashboardCapabilities, useMarketFlag } from '../dashboard-view'
-import { feedLoadState, loadMessage } from '../market/data-status'
-import { marketSession } from '../market/market-session'
-import { feedLabel } from '../presentation'
+import { feedLabel, feedLoadState, loadMessage } from '../market/data-status'
+import { marketSession, sessionLabels } from '../market/market-session'
 import { DelayClock } from './delay-clock'
 
 export function Panel({
@@ -47,8 +46,8 @@ export function Empty({ feed, state = feedLoadState(feed), label = '暂无数据
 
 export function OpeningEmpty({ children }: { children: ReactNode }) {
   const waiting = useMarketFlag(now => {
-    const { label } = marketSession(new Date(now))
-    return label === '开盘集合竞价' || label === '待开盘'
+    const { phase } = marketSession(new Date(now))
+    return phase === 'openingAuction' || phase === 'preOpen'
   })
-  return waiting ? <Empty state="ready" label="待开盘" /> : children
+  return waiting ? <Empty state="ready" label={sessionLabels.preOpen} /> : children
 }

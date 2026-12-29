@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { feedLabel } from '../src/market/data-status.ts'
 import { formatAmount, formatDelta, formatInteger, formatPercent, formatPrice } from '../src/presentation.ts'
 
 test('market figures keep continuous digits even above four places', () => {
@@ -27,4 +28,11 @@ test('金额在万、亿、万亿切换单位，净流出按绝对值选单位�
   assert.equal(formatAmount(10_000), '1.00万')
   assert.equal(formatAmount(-100_000_000), '-1.00亿')
   assert.equal(formatAmount(1_000_000_000_000, true), '+1.00万亿')
+})
+
+test('默认行情口径省略，单市场和海外数据源按接口原样展示', () => {
+  assert.equal(feedLabel(), '')
+  assert.equal(feedLabel({ scope: null }), '')
+  assert.equal(feedLabel({ scope: '沪深' }), '')
+  for (const scope of ['沪', '深', '东方财富', 'NAVER 证券']) assert.equal(feedLabel({ scope }), scope)
 })

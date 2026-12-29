@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { marketMeta } from '../src/market/market-meta.ts'
-import { marketSession, marketWarning } from '../src/market/market-session.ts'
+import { marketSession } from '../src/market/market-session.ts'
 import { subscribeMarket } from '../src/market/market-stream.ts'
 
 function connect(t) {
@@ -76,8 +76,8 @@ test('SSE 跨日更新休市安排，A 股节假日不倒计时', t => {
   t.after(() => { marketMeta.changes = original; close() })
   const beforeOpen = new Date('2026-10-01T09:29:30+08:00')
   send('calendar', { CN: { day: '2026-10-01', sessions: [], holiday: '国庆节' } })
-  assert.equal(marketSession(beforeOpen).label, '休市')
-  assert.equal(marketWarning(beforeOpen), undefined)
+  assert.equal(marketSession(beforeOpen).phase, 'closed')
+  assert.equal(marketSession(beforeOpen).warning, undefined)
   send('calendar', {})
-  assert.equal(marketWarning(beforeOpen)?.remaining, 30)
+  assert.equal(marketSession(beforeOpen).warning?.remaining, 30)
 })

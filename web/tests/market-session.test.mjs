@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { marketSession, marketWarning } from '../src/market/market-session.ts'
+import { marketSession, sessionLabels } from '../src/market/market-session.ts'
 
 test('market status follows Shanghai time and trading session boundaries', () => {
   const cases = [
@@ -11,9 +11,18 @@ test('market status follows Shanghai time and trading session boundaries', () =>
     ['15:00:00', '休市'],
   ]
   for (const [time, label] of cases) {
-    assert.equal(marketSession(new Date(`2026-12-11T${time}+08:00`)).label, label, time)
+    const { phase } = marketSession(new Date(`2026-12-11T${time}+08:00`))
+    assert.equal(sessionLabels[phase], label, time)
   }
-  assert.equal(marketSession(new Date('2026-12-12T09:15:00+08:00')).label, '休市')
+  assert.equal(marketSession(new Date('2026-12-12T09:15:00+08:00')).phase, 'closed')
+})
+
+test('集合竞价前后都待开盘，各自倒计时到本段结束', () => {
+  for (const time of ['09:14:30', '09:29:30']) {
+    assert.deepEqual(marketSession(new Date(`2026-12-11T${time}+08:00`)), {
+      phase: 'preOpen', warning: { color: 'open', remaining: 30 },
+    })
+  }
 })
 
 test('clock warnings cover the minute before each market transition', () => {
@@ -27,10 +36,10 @@ test('clock warnings cover the minute before each market transition', () => {
     ['14:58:59', '14:59:00', '15:00:00', 'close'],
   ]) {
     const at = time => new Date(`2026-12-11T${time}+08:00`)
-    assert.equal(marketWarning(at(before)), undefined)
-    assert.equal(marketWarning(at(start))?.remaining, 60)
-    assert.equal(marketWarning(at(start))?.color, color)
-    assert.equal(marketWarning(at(end)), undefined)
+    assert.equal(marketSession(at(before)).warning, undefined)
+    assert.equal(marketSession(at(start)).warning?.remaining, 60)
+    assert.equal(marketSession(at(start)).warning?.color, color)
+    assert.equal(marketSession(at(end)).warning, undefined)
   }
-  assert.equal(marketWarning(new Date('2026-12-12T09:29:59+08:00')), undefined)
+  assert.equal(marketSession(new Date('2026-12-12T09:29:59+08:00')).warning, undefined)
 })

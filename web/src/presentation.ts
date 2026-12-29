@@ -1,7 +1,6 @@
 import { marketMeta } from './market/market-meta.ts'
 import type { MarketTimeAxis } from './charts/geometry'
 import type { PlottedQuote as Quote } from './market/market-sync'
-import type { Feed } from './contract'
 import { copy } from './copy.ts'
 
 const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
@@ -113,8 +112,4 @@ export function oldestQuoteTimestamp(quote: Quote | undefined) {
   const chartTime = quote?.chart_feed?.as_of
   if (!quoteTime || !chartTime) return quoteTime ?? chartTime
   return Date.parse(chartTime) < Date.parse(quoteTime) ? chartTime : quoteTime
-}
-
-export function feedLabel(feed: Feed | undefined) {
-  return feed?.scope === copy.controls.scopes.hs ? '' : feed?.scope ?? ''
 }

@@ -16,9 +16,6 @@ export const copy = {
 
   /** View & appearance controls */
   controls: {
-    scopes: {
-      hs: '沪深',
-    },
     modeLabel: '布局',
     modes: {
       auto: '自动',

@@ -1,7 +1,7 @@
 import type { Connection } from '../market/market-stream'
 import { useDashboardTime } from '../dashboard-view'
 import { formatMarketTime } from '../presentation'
-import { marketSession, marketWarning } from '../market/market-session'
+import { marketSession, sessionLabels } from '../market/market-session'
 import { useCountdownSound } from './use-countdown-sound'
 
 export function MarketClock({ connection }: { connection: Connection }) {
@@ -9,8 +9,8 @@ export function MarketClock({ connection }: { connection: Connection }) {
   const now = new Date(timestamp)
   const iso = now.toISOString()
   const clock = formatMarketTime(iso)
-  const { label } = marketSession(now)
-  const warning = paused ? undefined : marketWarning(now)
+  const session = marketSession(now)
+  const warning = paused ? undefined : session.warning
   const remaining = warning?.remaining ?? 0
   useCountdownSound(warning ? timestamp + remaining * 1000 - timestamp % 1000 : undefined, warning?.color)
   return (
@@ -31,7 +31,7 @@ export function MarketClock({ connection }: { connection: Connection }) {
       </span>
       {paused ? <span className="clock-status">已暂停</span> : connection === 'reconnecting'
         ? <span className="clock-warning">行情重连中</span>
-        : <span className="clock-status">{label}</span>}
+        : <span className="clock-status">{sessionLabels[session.phase]}</span>}
     </>
   )
 }
