@@ -3,6 +3,8 @@ import gzip
 import json
 import unittest
 from datetime import date, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
 from eltdx import TdxClient
@@ -55,6 +57,23 @@ def bar(d: int, lots: float = 1):
 
 
 class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
+    def test_keeps_individual_prints_in_same_cell(self):
+        trades = page(
+            tick(565, 5000, 5000),
+            tick(570, 1999, 5000),
+            tick(571, 1999, 5000),
+            tick(572, 2000, 5000),
+            tick(574, 3000, 5000),
+            tick(780, 2500, 4000),
+            tick(900, 5000, 5000),
+        )
+        row = aggregate((symbol, day, 5, 21498), trades)
+        self.assertEqual(row.state, "ready")
+        self.assertEqual(
+            row.cells[500], {0: [5000], 1: [1999, 1999, 2000, 3000], 49: [5000]}
+        )
+        self.assertEqual(row.cells[400], {25: [2500]})
+
     def test_actual_trades_and_boundaries(self):
         trades = page(
             tick(564, 1000, status=8),
@@ -73,7 +92,11 @@ class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
         row = aggregate((symbol, day, 4.2, 16.4), trades)
         self.assertEqual(row.state, "ready")
         self.assertEqual(
-            row.cells, {420: {0: 2, 1: 2, 24: 2, 25: 1, 48: 1, 49: 7}, 421: {2: 1}}
+            row.cells,
+            {
+                420: {0: [2], 1: [1, 1], 24: [1, 1], 25: [1], 48: [1], 49: [7]},
+                421: {2: [1]},
+            },
         )
 
     def test_reject_whole_day_on_mismatch(self):
@@ -112,11 +135,75 @@ class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
                 *(profiles.read(symbol, history, index, now, 5) for _ in range(2))
             )
             self.assertEqual(first, second)
-            self.assertEqual(first[-1].cells, {420: {49: 1}})
+            self.assertEqual(first[-1].cells, {420: {49: [1]}})
+            self.assertEqual(read.call_count, 3)
+
+    async def test_restart_reads_only_missing_or_damaged_days_from_upstream(self):
+        now = datetime(2026, 12, 25, 15, 10, tzinfo=SHANGHAI)
+        history = [bar(23), bar(24), bar(25)]
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(TdxClient, "from_hosts") as connect,
+        ):
+            directory = Path(folder)
+            read = connect.return_value.trades.all_history
+            read.side_effect = lambda _, stamp: page(tick(570, 1), stamp=stamp)
+
+            async def restart(days: int):
+                return await PriceProfiles(directory).read(
+                    symbol, history, history, now, days
+                )
+
+            last = await restart(1)
+            path = directory / symbol / "2026-12-25.json.gz"
+            self.assertTrue(path.is_file())
+            connect.reset_mock()
+            self.assertEqual(await restart(1), last)
+            connect.assert_not_called()
+            all_days = await restart(3)
+            self.assertCountEqual(
+                [call.args[1] for call in read.call_args_list],
+                [bar(23).date, bar(24).date],
+            )
+            self.assertEqual(all_days[-1:], last)
+            read.reset_mock()
+            path.write_bytes(path.read_bytes()[:-4])
+            with self.assertLogs("ashboard.cache_utils", level="WARNING"):
+                self.assertEqual(await restart(3), all_days)
+            read.assert_called_once_with(symbol, day)
+            connect.reset_mock()
+            self.assertEqual(await restart(3), all_days)
+            connect.assert_not_called()
+
+    async def test_partial_days_and_write_errors_do_not_poison_disk_cache(self):
+        now = datetime(2026, 12, 25, 15, 10, tzinfo=SHANGHAI)
+        history = [bar(25)]
+        with (
+            TemporaryDirectory() as folder,
+            patch.object(TdxClient, "from_hosts") as connect,
+        ):
+            directory = Path(folder)
+            read = connect.return_value.trades.all_history
+            read.side_effect = [page(), page(tick(570, 2)), page(tick(570))]
+            profiles = PriceProfiles(directory)
+
+            async def state():
+                return (await profiles.read(symbol, history, history, now, 5))[0].state
+
+            self.assertEqual(await state(), "missing")
+            with self.assertLogs("ashboard.sources.price_profile", level="WARNING"):
+                self.assertEqual(await state(), "mismatch")
+            self.assertEqual(list(directory.iterdir()), [])
+            (directory / symbol).write_text("blocked")
+            with self.assertLogs("ashboard.cache_utils", level="WARNING"):
+                self.assertEqual(await state(), "ready")
+            self.assertEqual(await state(), "ready")
             self.assertEqual(read.call_count, 3)
 
     async def test_candle_revision_refreshes_cached_trades(self):
-        profiles = PriceProfiles()
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        profiles = PriceProfiles(Path(folder.name))
         now = datetime(2026, 12, 25, 15, 10, tzinfo=SHANGHAI)
         revised = bar(25, 2)
         with patch.object(TdxClient, "from_hosts") as connect:
@@ -135,13 +222,14 @@ class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
                 rows = await profiles.read(symbol, [candle], [candle], now, 5)
                 self.assertEqual(rows[0].state, "ready")
                 self.assertEqual(
-                    rows[0].cells, {round(candle.close * 100): {1: candle.volume_lots}}
+                    rows[0].cells,
+                    {round(candle.close * 100): {1: [candle.volume_lots]}},
                 )
             self.assertEqual(read.call_count, 3)
 
     def test_incremental_transfer_requires_identical_suffix(self):
         rows = [
-            PriceDay(date=bar(i).date, close=4.2, state="ready", cells={420: {1: i}})
+            PriceDay(date=bar(i).date, close=4.2, state="ready", cells={420: {1: [i]}})
             for i in range(1, 26)
         ]
         initial = profile_response(rows[5:], "", "gzip;q=0, br")
@@ -159,7 +247,9 @@ class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
             json.loads(gzip.decompress(bytes(full.body))),
             json.loads(bytes(delta.body)) + json.loads(bytes(initial.body)),
         )
-        rows[-1].cells[420][1] += 1
+        rows[-1].cells[420][1] = [24, 1]
+        self.assertNotIn("x-profile-base", profile_response(rows, token, "").headers)
+        rows[-1].cells[420][1] = [26]
         for changed in (rows, rows[:-1]):
             fresh = profile_response(changed, token, "")
             self.assertNotIn("x-profile-base", fresh.headers)

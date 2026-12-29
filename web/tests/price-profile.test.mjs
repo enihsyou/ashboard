@@ -29,7 +29,10 @@ import { activeSlots, intraday, slotLabel } from '../src/charts/profile-intraday
 import { bandWidths, priceBands, priceHistory } from '../src/charts/price-profile.ts'
 
 function day(date, cells, state = 'ready') {
-  return prepareDay({ date, cells, state, close: null })
+  const prints = Object.fromEntries(
+    Object.entries(cells).map(([price, slots]) => [price, Object.fromEntries(Object.entries(slots).map(([slot, lots]) => [slot, [lots]]))]),
+  )
+  return prepareDay({ date, cells: prints, state, close: null })
 }
 
 test('分价成交按市场日保留缺列，近五日不向前补，最大日并列取最近一天', () => {
@@ -283,7 +286,7 @@ test('自动缩放的最细档随参考价按万分之一向下取标准档，�
 
 test('增量只拼接匹配的快照，修订时整体替换，打包保留原价与分时成交', () => {
   const buf = new TextEncoder().encode(
-    JSON.stringify([{ date: '2026-12-24', close: 4.2, state: 'ready', cells: { 421: { 1: 10 }, 420: { 1: 20, 49: 50 } } }]),
+    JSON.stringify([{ date: '2026-12-24', close: 4.2, state: 'ready', cells: { 421: { 1: [10] }, 420: { 1: [20], 49: [50] } } }]),
   ).buffer
   const first = parseProfile(buf)
   const later = { days: [day('2026-12-25', { 421: { 1: 30 } })], version: 'recent' }

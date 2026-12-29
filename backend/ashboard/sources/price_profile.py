@@ -7,14 +7,19 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
 from functools import cache
 from math import inf, isfinite
+from pathlib import Path
 from typing import cast
 
 from eltdx import TdxClient
 from eltdx.models import TradePage
+from pydantic import TypeAdapter
 
-from ashboard.cache_utils import SingleFlightCache
+from ashboard.cache_utils import HistoryFiles, SingleFlightCache
 from ashboard.calendar import MAINLAND, profile_slot
-from ashboard.constants import PROFILE_CACHE_DAYS, PROFILE_WORKERS
+from ashboard.constants import (
+    PROFILE_CACHE_DAYS,
+    PROFILE_WORKERS,
+)
 from ashboard.instruments import price_decimals
 from ashboard.models import PriceDay, VolumeCandle
 from ashboard.sources.clients import ClientPool, request, tdx_client
@@ -34,7 +39,7 @@ def aggregate(key: DayKey, page: TradePage | None) -> PriceDay:
         log.warning("Unexpected trade history for %s %s", symbol, day)
         return invalid
 
-    cells: defaultdict[int, dict[int, int]] = defaultdict(dict)
+    cells: defaultdict[int, dict[int, list[int]]] = defaultdict(dict)
     total = 0
     for trade in page.actual_trades:
         if trade.is_after_hours_fixed_price or trade.volume == 0:
@@ -44,8 +49,8 @@ def aggregate(key: DayKey, page: TradePage | None) -> PriceDay:
         if slot is None or price <= 0 or remainder or trade.volume < 0:
             log.warning("Invalid trade at %s %s %s", symbol, day, trade.time_label)
             return invalid
-        slots = cells[price]
-        slots[slot] = slots.get(slot, 0) + trade.volume
+        # Keep prints separate so a filter can exclude small trades within one cell.
+        cells[price].setdefault(slot, []).append(trade.volume)
         total += trade.volume
 
     # Whole-lot ticks vs a daily float32 share count. Large totals can lose
@@ -60,8 +65,20 @@ def aggregate(key: DayKey, page: TradePage | None) -> PriceDay:
 
 
 class PriceProfiles:
-    def __init__(self) -> None:
-        self._days = SingleFlightCache[DayKey, PriceDay](PROFILE_CACHE_DAYS)
+    def __init__(self, directory: Path | None = None) -> None:
+        files = None
+        if directory is not None:
+            files = HistoryFiles[DayKey, PriceDay](
+                lambda key: directory / key[0] / f"{key[1]}.json.gz",
+                TypeAdapter(tuple[DayKey, PriceDay]),
+                lambda key, row: (
+                    row.state == "ready"
+                    and row.date == key[1]
+                    and row.close == key[2]
+                    and bool(row.cells)
+                ),
+            )
+        self._days = SingleFlightCache[DayKey, PriceDay](PROFILE_CACHE_DAYS, files)
         self._workers = ThreadPoolExecutor(PROFILE_WORKERS, "price-profile")
         self._clients = ClientPool(lambda: tdx_client(pool_size=PROFILE_WORKERS))
 

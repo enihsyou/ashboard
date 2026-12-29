@@ -198,7 +198,7 @@ export interface PriceDay {
   state: "ready" | "inactive" | "no_bar" | "missing" | "mismatch";
   cells: {
     [k: string]: {
-      [k: string]: number;
+      [k: string]: number[];
     };
   };
 }

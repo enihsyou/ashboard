@@ -16,7 +16,7 @@ export function profileDay(day: DayInfo, totals: Float64Array, trades: Float64Ar
     const volume = totals[i + 1]!
     lots += volume
     turnover += price * volume
-    if (volume >= max) {
+    if (volume && volume >= max) {
       max = volume
       peak = price
     }
@@ -32,9 +32,10 @@ export function prepareDay({ cells, ...day }: PriceDay): ProfileDay {
     const slots = cells[key]!
     let total = 0
     for (const slot in slots) {
-      const volume = slots[slot]!
-      trades.push(price, Number(slot), volume)
-      total += volume
+      for (const volume of slots[slot]!) {
+        trades.push(price, Number(slot), volume)
+        total += volume
+      }
     }
     totals.push(price, total)
   }

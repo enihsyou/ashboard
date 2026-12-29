@@ -6,6 +6,7 @@ from datetime import date, datetime
 from eltdx.api.quotes import QuoteApi
 from eltdx.models.quote import CategoryQuoteRecord
 
+from ashboard.cache import CACHE_DIR
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import (
     DISTRIBUTION_LIMIT,
@@ -48,7 +49,7 @@ class MarketQueries:
         self.pools = pools
         self.archive = archive or DaySeriesLog(None)
         self.series = InstrumentSeriesPool(pools)
-        self.profiles = PriceProfiles()
+        self.profiles = PriceProfiles(CACHE_DIR / "price-profile")
         self.quotes = SecurityQuotePool()
 
     def read_limits(self) -> list[BreadthPoint]:
