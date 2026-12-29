@@ -119,9 +119,10 @@ test('history displays saved status values without changing the stored reason', 
   assert.equal(speechStatusView().text, '未记录结果')
 })
 
-test('the standalone alert renderer works without the dashboard calendar', () => {
+test('the standalone alert renderer works before market metadata is initialized', () => {
   const event = { name: '平安银行', symbol: 'sz000001', label: '高位回落', direction: 'down' }
   const renderer = fileURLToPath(new URL('../scripts/render-alert.mjs', import.meta.url))
+  // Run in a fresh process because tests/setup.mjs has already initialized marketMeta here.
   const html = execFileSync(process.execPath, [renderer], { input: JSON.stringify({ event, changePct: -1.5 }), encoding: 'utf8' })
   assert.ok(html.includes(noticeText(anomalyNotice(event, -1.5))))
   assert.match(html, /data-direction="down"/)
