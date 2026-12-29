@@ -1,11 +1,11 @@
-import { fetchApi } from '../telemetry'
-import { mergeProfile, parseProfile, type ProfileDay, type Snapshot } from './profile-data'
+import { fetchParsed } from '../fetch-json.ts'
+import { recordProfileDraw } from '../telemetry.ts'
+import { mergeProfile, parseProfile, type ProfileDay, type Snapshot } from './profile-data.ts'
 
 // Small responses finish faster inline than starting a new worker.
 const workerThreshold = 128 * 1024
 
 async function prepare(buffer: ArrayBuffer, signal: AbortSignal) {
-  signal.throwIfAborted()
   if (buffer.byteLength < workerThreshold || typeof Worker === 'undefined') return parseProfile(buffer)
   const worker = new Worker(new URL('./profile.worker.ts', import.meta.url), { type: 'module' })
   const promise = new Promise<ProfileDay[]>((resolve, reject) => {
@@ -22,11 +22,19 @@ export function profileLoader(symbol: string) {
   return async (key: string, signal: AbortSignal) => {
     const url = '/api/price-profile/' + symbol + '?days=' + key
     const base = snapshot
-    const response = await fetchApi(base?.version ? url + '&base=' + base.version : url, { signal })
-    if (!response.ok) throw new Error('分价成交请求失败 ' + response.status)
-    const days = await prepare(await response.arrayBuffer(), signal)
-    signal.throwIfAborted()
-    snapshot = mergeProfile(base, days, response.headers)
-    return snapshot.days
+    const start = performance.now()
+    snapshot = await fetchParsed(base?.version ? url + '&base=' + base.version : url, signal, async (buffer, headers) =>
+      mergeProfile(base, await prepare(buffer, signal), headers),
+    )
+    const ready = performance.now()
+    let drawn = false
+    function onDraw(svg: SVGSVGElement | null) {
+      // A change of period can remount the heatmap without another fetch.
+      if (!svg || drawn) return
+      drawn = true
+      const now = performance.now()
+      recordProfileDraw(Number(key), now - ready, now - start)
+    }
+    return { days: snapshot.days, onDraw }
   }
 }

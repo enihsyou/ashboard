@@ -8,7 +8,7 @@ import { profileLoader } from './profile-loader'
 import { useResource } from '../use-json'
 import { inspectionIndex } from '../keyboard-nav'
 import { priceHistory } from './price-profile'
-import type { ProfileDay } from './profile-data'
+import { profilePeriods, type ProfileDay } from './profile-data'
 import { heatMetric, type Mode } from './profile-analysis'
 import { intraday, slotLabel, largeThresholds, filterDay, resetLargeFilter, resolveLargeFilter, type LargeFilter } from './profile-intraday'
 import { date, dayNotice, displayValue, pct } from './profile-labels'
@@ -41,7 +41,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   const [requested, request] = useState(20)
   const load = useMemo(() => profileLoader(symbol), [symbol])
   const { data, retry } = useResource(String(requested), load)
-  const days = useMemo(() => data?.slice(-period) ?? [], [data, period])
+  const days = useMemo(() => data?.days.slice(-period) ?? [], [data, period])
   const metric = heatMetric(views.mode)
   const { filtered, filter, resetMinimum } = useLargeFilter(days, views.mode)
   const history = useMemo(() => priceHistory(filtered, metric), [filtered, metric])
@@ -61,7 +61,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
 
   const periods = (
     <div className='profile-segments' role='group' aria-label='交易日范围'>
-      {[5, 10, 20, 30].map(n => (
+      {profilePeriods.map(n => (
         <button key={n} aria-pressed={n === period} onClick={() => choosePeriod(n)}>
           {n} 日
         </button>
@@ -89,6 +89,7 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
       return (
         <ProfilePlot
           key={period}
+          onDraw={data?.onDraw}
           history={history}
           filter={filter}
           periods={periods}

@@ -2,8 +2,9 @@ import { chartTitles, copy } from '../copy'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ReviewCandles } from '../charts/ReviewCandles'
 import type { MarketView } from '../market/market-sync'
-import type { Candle } from '../contract'
-import { fetchApi, payloadBytes, recordCacheLookup, setCacheBytes } from '../telemetry'
+import type { Candle, MarketState } from '../contract'
+import { fetchJson } from '../fetch-json'
+import { payloadBytes, recordCacheLookup, setCacheBytes } from '../telemetry'
 import { reviewCharts } from '../market/market-sync'
 import '../styles/review.css'
 
@@ -53,24 +54,22 @@ export function Review({
   useEffect(() => {
     if (!query.date && candles.length) return
     const request = new AbortController()
-    const url = query.date ? `/api/state/${query.date}` : '/api/candles/sh000001?review=true'
-    void fetchApi(url, { signal: request.signal })
-      .then(async response => {
-        if (!response.ok) throw new Error(String(response.status))
-        const result = await response.json()
-        if (request.signal.aborted) return
-        if (query.date) {
-          const snapshot = await reviewCharts(result, request.signal)
-          if (!request.signal.aborted) onSelect(snapshot)
-        } else {
-          cachedDays = { rows: result, expires: performance.now() + 300_000 }
-          setCacheBytes('reviewDays', payloadBytes(JSON.stringify(result)))
-          setCandles(result)
-        }
-      })
-      .catch(() => {
-        if (!request.signal.aborted) setFailed(true)
-      })
+    const { signal } = request
+    async function loadReview() {
+      if (query.date) {
+        const state = await fetchJson<MarketState>(`/api/state/${query.date}`, signal)
+        const snapshot = await reviewCharts(state, signal)
+        if (!signal.aborted) onSelect(snapshot)
+        return
+      }
+      const rows = await fetchJson<Candle[]>('/api/candles/sh000001?review=true', signal)
+      cachedDays = { rows, expires: performance.now() + 300_000 }
+      setCacheBytes('reviewDays', payloadBytes(JSON.stringify(rows)))
+      setCandles(rows)
+    }
+    void loadReview().catch(() => {
+      if (!signal.aborted) setFailed(true)
+    })
     return () => request.abort()
   }, [query, onSelect, candles.length])
 

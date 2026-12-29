@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { readTurnover, saveTurnover, clearMarketCache } from '../src/market/market-cache.ts'
-import { diagnosticReport, resetTelemetry } from '../src/telemetry.ts'
+import { diagnosticReport, resetTelemetry, flushTelemetry } from '../src/telemetry.ts'
+import { fetchJson, fetchParsed } from '../src/fetch-json.ts'
+import { profileLoader } from '../src/charts/profile-loader.ts'
 
 const key = 'ashboard:diagnostics:v2'
 const update = 'GET /api/events · update'
@@ -60,6 +62,78 @@ test('counts HTTP failures and latency without storing symbols, trade dates, scr
   stats.flushTelemetry()
   assert.doesNotMatch(entries.get(key), /sh600000|symbols|2026-12-10|tv|office/)
   assert.doesNotMatch(report, /sh600000|symbols|tv|office/)
+})
+
+test('only completed bodies contribute to read, processing and decoded byte averages, even after transfer', async t => {
+  const entries = mockStorage(t)
+  resetTelemetry()
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  const url = '/api/series?symbols=sh600000'
+  const json = '{"名":"价"}'
+  const bodies = [json, json, 'bad', json]
+  t.mock.method(globalThis, 'fetch', async () => {
+    now += 10
+    const response = new Response(bodies.shift(), { headers: { 'Content-Length': '9' } })
+    const read = response.arrayBuffer.bind(response)
+    t.mock.method(response, 'arrayBuffer', () => {
+      now += 4
+      return read()
+    })
+    return response
+  })
+  assert.deepEqual(await fetchJson(url), { 名: '价' })
+  await fetchParsed(url, undefined, async buffer => {
+    now += 6
+    structuredClone(buffer, { transfer: [buffer] })
+  })
+  await assert.rejects(fetchJson(url), SyntaxError)
+  const controller = new AbortController()
+  await assert.rejects(
+    fetchParsed(url, controller.signal, () => controller.abort()),
+    { name: 'AbortError' },
+  )
+  flushTelemetry()
+  const fresh = await import('../src/telemetry.ts?body')
+  assert.match(fresh.diagnosticReport(), /分时走势与成交额 · 2 · 4\.0 · 3\.0 · 13 B/)
+  assert.doesNotMatch(entries.get(key), /价|symbols|sh600000/)
+})
+
+test('profile draw is counted once per loaded range at the first SVG mount, including incremental responses', async t => {
+  const entries = mockStorage(t)
+  resetTelemetry()
+  let now = 0
+  t.mock.method(performance, 'now', () => now)
+  t.mock.method(globalThis, 'fetch', async url => {
+    now += 20
+    const delta = url.includes('&base=version1')
+    const date = delta ? '2026-12-24' : '2026-12-25'
+    const headers = delta ? { 'X-Profile-Base': 'version1' } : { 'X-Profile-Version': 'version1' }
+    return Response.json([{ date, cells: { 520: { 3: [5] } }, state: 'ready', close: null }], { headers })
+  })
+  const load = profileLoader('sh600000')
+  const signal = new AbortController().signal
+  const first = await load('20', signal)
+  assert.equal(first.days[0].lots, 5)
+  first.onDraw(null)
+  assert.doesNotMatch(diagnosticReport(), /分价图均值/)
+  now += 9
+  first.onDraw({})
+  now += 100
+  first.onDraw(null)
+  first.onDraw({})
+  const next = await load('30', signal)
+  assert.equal(next.days.length, 2)
+  now += 4
+  next.onDraw({})
+  const report = diagnosticReport()
+  assert.match(report, /20 日 · 1 · 9\.0 · 29\.0/)
+  assert.match(report, /30 日 · 1 · 4\.0 · 24\.0/)
+  assert.match(report, /个股分价成交 · 2 · 0\.0 · 0\.0 · \d+ B/)
+  flushTelemetry()
+  assert.doesNotMatch(entries.get(key), /sh600000|version1|2026-12/)
+  resetTelemetry()
+  assert.doesNotMatch(diagnosticReport(), /分价图均值|响应体均值/)
 })
 
 test('SSE bursts stay in memory until the 2 s timer, hidden visibilitychange or pagehide, merging other tabs at flush', async t => {

@@ -47,6 +47,7 @@ type Props = {
   levels?: Annotation[]
   focus?: Annotation
   onPick?: (price: number) => void
+  onDraw?: (svg: SVGSVGElement | null) => void
 }
 
 function useSelection(bands: PriceBands, focus?: Annotation, onPick?: Props['onPick']) {
@@ -100,7 +101,7 @@ function useZones(bands: PriceBands, density: boolean, active: Cell) {
   }
 }
 
-export function ProfilePlot({ views, history, periods, filter, notice, stepChoice, detail: Detail, levels, focus, onPick }: Props) {
+export function ProfilePlot({ views, history, periods, filter, notice, stepChoice, detail: Detail, levels, focus, onPick, onDraw }: Props) {
   const [view, setView] = useState<ProfileView>({})
   const [tool, setTool] = useState<Tool>()
   const { area, windows, previous } = view
@@ -221,6 +222,7 @@ export function ProfilePlot({ views, history, periods, filter, notice, stepChoic
       <ProfileSummary bars={bars} active={cursor.active} zone={zones.map.activeZone} />
       <ProfileLegend bars={bars} zoneKey={zones.key} notice={notice} editing={editing} edit={setTool} shift={changeWindows} />
       <ProfileMap
+        onDraw={onDraw}
         bars={bars}
         line={line}
         levels={levels}

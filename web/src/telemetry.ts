@@ -1,4 +1,5 @@
 import { endpointLabels, streamEventLabels } from './diagnostic-labels.js'
+import { profilePeriods } from './charts/profile-data.ts'
 import { clockSample } from './market/market-time.ts'
 import { createStore, isObject } from './storage.ts'
 
@@ -137,6 +138,21 @@ export async function fetchApi(url: string, options?: RequestInit) {
   }
 }
 
+export function recordResponseBody(url: string, size: number, readMs: number, processMs: number) {
+  const route = routeOf('GET', url)
+  add(route + '.bodies')
+  add(route + '.bytes', size)
+  add(route + '.readMs', readMs)
+  add(route + '.processMs', processMs)
+}
+
+export function recordProfileDraw(period: number, drawMs: number, totalMs: number) {
+  const name = 'profile.' + period
+  add(name)
+  add(name + '.drawMs', drawMs)
+  add(name + '.totalMs', totalMs)
+}
+
 export function openApiStream(url: string, ...eventTypes: string[]) {
   const route = routeOf('GET', url)
   add(route)
@@ -173,6 +189,22 @@ export function getTelemetry() {
     const ms = data[route + '.ms']
     return [[label, count, data[route + '.failed'] ?? 0, ms == null ? '—' : (ms / count).toFixed(1)]]
   })
+  const bodies = Object.entries(endpointLabels).flatMap(([route, label]) => {
+    const count = data[route + '.bodies']
+    if (!count) return []
+    const read = (data[route + '.readMs']! / count).toFixed(1)
+    const process = (data[route + '.processMs']! / count).toFixed(1)
+    const size = sizeLabel(Math.round(data[route + '.bytes']! / count))
+    return [[label, count, read, process, size]]
+  })
+  const profiles = profilePeriods.flatMap(period => {
+    const name = 'profile.' + period
+    const count = data[name]
+    if (!count) return []
+    const draw = (data[name + '.drawMs']! / count).toFixed(1)
+    const total = (data[name + '.totalMs']! / count).toFixed(1)
+    return [[period + ' 日', count, draw, total]]
+  })
   const streams = Object.entries(streamEventLabels).flatMap(([name, label]) => (data[name] ? [[label, data[name]]] : []))
   const caches = (Object.keys(cacheLabels) as Cache[]).flatMap(kind => {
     const lookups = data[kind] ?? 0
@@ -189,7 +221,17 @@ export function getTelemetry() {
   return {
     summary,
     tables: [
-      { columns: ['接口', '次数', '失败', '平均 ms'], rows: requests },
+      { columns: ['接口', '次数', '失败', '请求均值 ms'], rows: requests, detail: '从发起请求到收到响应头或请求中止、失败' },
+      {
+        columns: ['响应体均值', '样本', '读取 ms', '处理 ms', '解压后'],
+        rows: bodies,
+        detail: '仅统计处理成功的 JSON。读取包括解压，处理包括解码、解析和分价数据整理。',
+      },
+      {
+        columns: ['分价图均值', '次数', '绘图 ms', '全程 ms'],
+        rows: profiles,
+        detail: '按请求天数统计。绘图从数据就绪开始，全程从发起请求开始，均计到热力图首次挂载。',
+      },
       { columns: ['推送', '条数'], rows: streams },
       { columns: ['缓存', '命中', '读取', '当前占用'], rows: caches },
     ].filter(table => table.rows.length),

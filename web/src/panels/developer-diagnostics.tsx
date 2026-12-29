@@ -4,10 +4,10 @@ import { diagnosticReport, getTelemetry, resetTelemetry, type Telemetry } from '
 
 const refreshMs = 1000
 
-function MetricsTable({ columns, rows }: Telemetry['tables'][number]) {
+function MetricsTable({ columns, rows, detail }: Telemetry['tables'][number]) {
   return (
     <table>
-      <thead>
+      <thead title={detail}>
         <tr>
           {columns.map(title => (
             <th key={title} scope='col'>

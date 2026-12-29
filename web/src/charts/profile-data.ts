@@ -1,5 +1,7 @@
 import type { PriceDay } from '../contract'
 
+export const profilePeriods = [5, 10, 20, 30]
+
 // Transfer two flat, price-sorted arrays instead of cloning a nested object
 // for every price. Prices are cents, volumes are lots.
 type DayInfo = Omit<PriceDay, 'cells'>

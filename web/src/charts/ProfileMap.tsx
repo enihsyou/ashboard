@@ -18,6 +18,7 @@ type Layers = {
 type ZoneState = { zones: Zone[]; activeZone?: Zone; highlight?: Zone['kind'] }
 
 type Props = Layers & {
+  onDraw?: (svg: SVGSVGElement | null) => void
   zones: ZoneState
   cursor: {
     selected: Cell
@@ -244,7 +245,7 @@ function Axes({ grid, bars, active }: Pick<GridProps, 'grid' | 'bars'> & { activ
   )
 }
 
-export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navigate, ...layers }: Props) {
+export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navigate, onDraw, ...layers }: Props) {
   const { bars } = layers
   const { bands } = bars
   const { days } = bands.history
@@ -317,6 +318,7 @@ export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navig
     >
       {width > 120 && height > 24 && (
         <svg
+          ref={onDraw}
           width={width}
           height={height}
           aria-hidden='true'

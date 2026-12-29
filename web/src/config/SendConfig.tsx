@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchApi } from '../telemetry'
+import { fetchJson } from '../fetch-json'
 import { copy } from '../copy'
 import { operationLabels } from './config-labels'
 import { credentialStore } from './config-socket'
@@ -20,8 +21,7 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
 
   useEffect(() => {
     const controller = new AbortController()
-    fetchApi('/api/config/screens', { signal: controller.signal })
-      .then(response => response.json())
+    fetchJson<Record<string, string>>('/api/config/screens', controller.signal)
       .then(devices => {
         delete devices[ownId]
         setScreens(devices)
