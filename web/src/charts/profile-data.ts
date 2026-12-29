@@ -6,7 +6,10 @@ type DayInfo = Omit<PriceDay, 'cells'>
 export type ProfileDay = ReturnType<typeof profileDay>
 
 export function profileDay(day: DayInfo, totals: Float64Array, trades: Float64Array) {
-  let lots = 0, turnover = 0, max = 0, peak = 0
+  let lots = 0,
+    turnover = 0,
+    max = 0,
+    peak = 0
   // Ascending prices, so equal totals favor the higher price.
   for (let i = 0; i < totals.length; i += 2) {
     const price = totals[i]!

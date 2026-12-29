@@ -12,15 +12,24 @@ const rule = (target, kind, periods) => ({ target, kind, id: target.symbol + kin
 test('rankings, anomalies, watchlist, PiP and active alerts share only the feeds they consume', () => {
   const high = rule(detached, 'newHigh', [1, 5])
   const speed = { ...rule(detached, 'rise'), threshold: 1 }
-  const book = new AlertBook([
-    high, speed, rule(fund, 'flip'), rule(indexTargets[0], 'newLow', [10]),
-    rule(marketTargets[1], 'newLow'), { ...rule(marketTargets[0], 'flow'), threshold: 2 },
-    { ...rule(watched, 'newLow', [5]), enabled: false },
-    { ...rule(watched, 'anomaly'), enabled: false },
-  ], [watched])
+  const book = new AlertBook(
+    [
+      high,
+      speed,
+      rule(fund, 'flip'),
+      rule(indexTargets[0], 'newLow', [10]),
+      rule(marketTargets[1], 'newLow'),
+      { ...rule(marketTargets[0], 'flow'), threshold: 2 },
+      { ...rule(watched, 'newLow', [5]), enabled: false },
+      { ...rule(watched, 'anomaly'), enabled: false },
+    ],
+    [watched],
+  )
   const views = [
-    { source: 'rankings', symbol: 'sh600519' }, { source: 'anomalies', symbol: 'sh600519' },
-    { source: 'anomalies', symbol: detached.symbol }, { source: 'watchlist', symbol: watched.symbol },
+    { source: 'rankings', symbol: 'sh600519' },
+    { source: 'anomalies', symbol: 'sh600519' },
+    { source: 'anomalies', symbol: detached.symbol },
+    { source: 'watchlist', symbol: watched.symbol },
     { source: 'pip', symbols: [watched.symbol, 'sz300750', fund.symbol], visible: [watched.symbol, fund.symbol] },
   ]
   const plan = subscriptionPlan(book, views)

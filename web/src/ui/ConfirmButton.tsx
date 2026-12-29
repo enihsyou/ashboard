@@ -106,21 +106,45 @@ export function ConfirmButton({ children, className, label, question, note, alte
     }
   }
 
-  return <div className={`confirm-button ${className ?? ''}`} ref={root} onKeyDown={cancelOnEscape} onBlur={event => {
-    if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
-  }}>
-    <button type="button" ref={button} aria-label={label} title={label}
-      aria-expanded={open} aria-haspopup="dialog" onClick={() => setOpen(!open)}>
-      {children}
-    </button>
-    {open && <div ref={bubble} popover="manual" className="confirm-bubble" role="dialog" aria-label={question}>
-      <p>{question}</p>
-      {note && <small>{note}</small>}
-      <div className={alternative && 'confirm-options'}>
-        <button type="button" ref={cancelButton} onClick={cancel}>{copy.cancel}</button>
-        {alternative && <button type="button" onClick={() => confirmAction(alternative.action)}>{alternative.label}</button>}
-        <button type="button" onClick={() => confirmAction(onConfirm)}>{confirm}</button>
-      </div>
-    </div>}
-  </div>
+  return (
+    <div
+      className={`confirm-button ${className ?? ''}`}
+      ref={root}
+      onKeyDown={cancelOnEscape}
+      onBlur={event => {
+        if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+      }}
+    >
+      <button
+        type='button'
+        ref={button}
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
+        aria-haspopup='dialog'
+        onClick={() => setOpen(!open)}
+      >
+        {children}
+      </button>
+      {open && (
+        <div ref={bubble} popover='manual' className='confirm-bubble' role='dialog' aria-label={question}>
+          <p>{question}</p>
+          {note && <small>{note}</small>}
+          <div className={alternative && 'confirm-options'}>
+            <button type='button' ref={cancelButton} onClick={cancel}>
+              {copy.cancel}
+            </button>
+            {alternative && (
+              <button type='button' onClick={() => confirmAction(alternative.action)}>
+                {alternative.label}
+              </button>
+            )}
+            <button type='button' onClick={() => confirmAction(onConfirm)}>
+              {confirm}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
 }

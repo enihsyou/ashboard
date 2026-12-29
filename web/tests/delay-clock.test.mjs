@@ -14,7 +14,9 @@ test('行情延迟严格超过后端阈值才提示', () => {
   try {
     marketMeta.quote_delay_ms = 30_000
     assert.equal(isMarketDelayed(stamp + 30_001, stamp), true)
-  } finally { marketMeta.quote_delay_ms = delay }
+  } finally {
+    marketMeta.quote_delay_ms = delay
+  }
 })
 
 test('午休前后的交易时间相加，累计超过两分钟才提示', () => {
@@ -95,5 +97,7 @@ test('半日市午后和全天休市取代延迟提示，次日自动失效', ()
     marketMeta.changes = { HK: { day: '2026-12-25', sessions: [], holiday: '圣诞节' } }
     assert.equal(marketIndicator(time('25T13:30:00'), undefined, 'HK'), '圣诞节，全天休市')
     assert.equal(marketIndicator(time('25T11:00:00'), stamp, 'JP'), '')
-  } finally { marketMeta.changes = original }
+  } finally {
+    marketMeta.changes = original
+  }
 })

@@ -2,9 +2,11 @@ import { execFileSync, spawnSync } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 
 // Load the dashboard calendar once for all workers.
-const meta = execFileSync('uv', ['run', '--locked', 'python', '-c',
-  'from ashboard.api.charts import meta; print(meta().model_dump_json())',
-], { cwd: new URL('../../', import.meta.url), encoding: 'utf8' })
+const meta = execFileSync(
+  'uv',
+  ['run', '--locked', 'python', '-c', 'from ashboard.api.charts import meta; print(meta().model_dump_json())'],
+  { cwd: new URL('../../', import.meta.url), encoding: 'utf8' },
+)
 
 // Isolate the SSE clock, canvas globals and telemetry counters. Explicit runner
 // options keep Node's native file boundaries for name filters and sharding.
@@ -18,9 +20,7 @@ for (const file of readdirSync('tests')) {
   else shared.push(file)
 }
 if (shared.length) files.push('tests/shared.mjs')
-const run = spawnSync(process.execPath, [
-  '--experimental-strip-types', '--import', './tests/setup.mjs', '--test', ...options, ...files,
-], {
+const run = spawnSync(process.execPath, ['--experimental-strip-types', '--import', './tests/setup.mjs', '--test', ...options, ...files], {
   stdio: 'inherit',
   env: { ...process.env, ASHBOARD_TEST_META: meta, ASHBOARD_TEST_FILES: JSON.stringify(shared) },
 })

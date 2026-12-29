@@ -21,7 +21,13 @@ import { Watchlist } from './watchlist'
 const eventClasses = { up: 'event-up', down: 'event-down', neutral: 'event-neutral' } as const
 const pageSize = 100
 
-function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
+function AnomalyChange({
+  item,
+  fallback,
+  day,
+  detailsId,
+  detailStyle,
+}: {
   item: Anomaly
   fallback?: SecurityQuote
   day?: string | null
@@ -31,14 +37,28 @@ function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   const view = useSecurityView(day, item.symbol)
   const quote = view?.quote ?? fallback
   const percent = quote?.change_pct
-  return <>
-    <span className={`anomaly-change ${tone(percent)}`}>{formatDelta(percent, '%')}</span>
-    {detailStyle && createPortal(<QuoteDetails id={detailsId} className="anomaly-detail"
-      quote={quote} style={detailStyle} />, document.body)}
-  </>
+  return (
+    <>
+      <span className={`anomaly-change ${tone(percent)}`}>{formatDelta(percent, '%')}</span>
+      {detailStyle &&
+        createPortal(<QuoteDetails id={detailsId} className='anomaly-detail' quote={quote} style={detailStyle} />, document.body)}
+    </>
+  )
 }
 
-export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes, phase, watchlist, anomalyRules, onWatchlistChange, sample, onTogglePause }: {
+export function AnomaliesPanel({
+  hidden,
+  data,
+  intradayItems,
+  tradeDate,
+  quotes,
+  phase,
+  watchlist,
+  anomalyRules,
+  onWatchlistChange,
+  sample,
+  onTogglePause,
+}: {
   hidden: string[]
   sample?: Anomaly
   quotes?: MarketView['stocks']
@@ -53,31 +73,51 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
 }) {
   const { paused } = use(DashboardCapabilities)
   const pauseLabel = paused ? '恢复看板更新' : '暂停看板更新'
-  const listData = useMemo(() => intradayItems?.length
-    ? { items: intradayItems.concat(data?.items ?? []), trade_date: tradeDate ?? null, history_cursor: data?.history_cursor ?? null }
-    : data, [data, intradayItems, tradeDate])
-  const tools = <div className="anomaly-tools">
-    {onTogglePause && <button type="button" className="anomaly-pause" data-paused={paused}
-      aria-label={pauseLabel} title={pauseLabel} onClick={onTogglePause}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-        <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
-      </svg>
-    </button>}
-    <Watchlist hidden={hidden} watchlist={watchlist} anomalyRules={anomalyRules}
-      onChange={onWatchlistChange} />
-  </div>
+  const listData = useMemo(
+    () =>
+      intradayItems?.length
+        ? { items: intradayItems.concat(data?.items ?? []), trade_date: tradeDate ?? null, history_cursor: data?.history_cursor ?? null }
+        : data,
+    [data, intradayItems, tradeDate],
+  )
+  const tools = (
+    <div className='anomaly-tools'>
+      {onTogglePause && (
+        <button
+          type='button'
+          className='anomaly-pause'
+          data-paused={paused}
+          aria-label={pauseLabel}
+          title={pauseLabel}
+          onClick={onTogglePause}
+        >
+          <svg width='17' height='17' viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'>
+            <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
+          </svg>
+        </button>
+      )}
+      <Watchlist hidden={hidden} watchlist={watchlist} anomalyRules={anomalyRules} onChange={onWatchlistChange} />
+    </div>
+  )
 
   return (
-    <Panel title={panels.anomalies} feed={data?.feed} className="anomalies-panel" headerEnd={tools}>
-      {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
-        <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
-          <time>{sample.time}</time><SecurityName kind="stock" tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
-          <span /><span className="anomaly-type">{sample.label}</span>
-        </li>
-      </ol>}
-      {listData?.items.length
-        ? <AnomalyList quotes={quotes} hidden={hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} />
-        : <Empty feed={data?.feed} label={copy.noAnomalies} />}
+    <Panel title={panels.anomalies} feed={data?.feed} className='anomalies-panel' headerEnd={tools}>
+      {sample && (
+        <ol className='anomaly-list sample-list' aria-label='模拟异动'>
+          <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
+            <time>{sample.time}</time>
+            <SecurityName kind='stock' tabIndex={-1} symbol={sample.symbol} name={sample.name} />
+            <span>测试</span>
+            <span />
+            <span className='anomaly-type'>{sample.label}</span>
+          </li>
+        </ol>
+      )}
+      {listData?.items.length ? (
+        <AnomalyList quotes={quotes} hidden={hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} />
+      ) : (
+        <Empty feed={data?.feed} label={copy.noAnomalies} />
+      )}
     </Panel>
   )
 }
@@ -90,7 +130,13 @@ function visibleAnomaly(list: HTMLOListElement) {
   }
 }
 
-const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, watchlist }: {
+const AnomalyList = memo(function AnomalyList({
+  hidden,
+  data,
+  quotes,
+  phase,
+  watchlist,
+}: {
   hidden: string[]
   quotes?: MarketView['stocks']
   data: Pick<Anomalies, 'items' | 'trade_date' | 'history_cursor'>
@@ -113,15 +159,17 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     setArrival({ items: data.items, fresh })
   }
   const loadingPage = useRef(false)
-  const [history, setHistory] = useState<(Pick<Anomalies, 'items' | 'history_cursor'> & {
-    quotes?: MarketView['stocks']
-    liveItems: Anomalies['items']
-  })>()
+  const [history, setHistory] = useState<
+    Pick<Anomalies, 'items' | 'history_cursor'> & {
+      quotes?: MarketView['stocks']
+      liveItems: Anomalies['items']
+    }
+  >()
   const [pageStatus, setPageStatus] = useState<'loading' | 'failed'>()
   const [visibleCount, setVisibleCount] = useState(pageSize)
   const cursor = history ? history.history_cursor : data.history_cursor
   const noneSelected = hidden.length === anomalyLabels.length
-  const items = new Map(data.items.map((item) => [item.id, item]))
+  const items = new Map(data.items.map(item => [item.id, item]))
   for (const item of history?.items ?? []) {
     if (paused || !items.has(item.id)) items.set(item.id, item)
   }
@@ -159,7 +207,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     setPageStatus('loading')
     try {
       const page = await fetchAnomalyPage(data.trade_date, cursor)
-      setHistory((previous) => ({
+      setHistory(previous => ({
         items: [...(previous?.items ?? data.items), ...page.items],
         history_cursor: page.history_cursor,
         quotes: { ...previous?.quotes, ...page.stock_quotes },
@@ -184,8 +232,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
     const current = anchor.current
     if (current && element.contains(current.row)) {
       // Prepending events must preserve even the first visible row at scrollTop = 0.
-      element.scrollTop += current.row.getBoundingClientRect().top
-        - element.getBoundingClientRect().top - current.offset
+      element.scrollTop += current.row.getBoundingClientRect().top - element.getBoundingClientRect().top - current.offset
     }
     anchor.current = visibleAnomaly(element)
   }, [data.items, history, paused])
@@ -210,17 +257,20 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   }
 
   return (
-    <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={panels.anomalies} tabIndex={-1}
-      onScroll={scrollList}>
-      {!stocks.length && <li className="anomaly-page-loader">{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
-      {visible.map((item) => {
+    <ol className='anomaly-list' data-paused={paused} ref={list} aria-label={panels.anomalies} tabIndex={-1} onScroll={scrollList}>
+      {!stocks.length && <li className='anomaly-page-loader'>{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
+      {visible.map(item => {
         const quote = quotes?.[item.symbol] ?? history?.quotes?.[item.symbol]
         const watched = watchedSymbols.has(item.symbol)
         const name = item.name && item.name !== item.symbol.slice(2) ? item.name : '—'
         const detailStyle = details?.id === item.id ? details.style : undefined
         return (
-          <li key={item.id} data-event-id={item.id} data-new={arrival.fresh.has(item.id) || undefined}
-            tabIndex={item === active ? 0 : -1} aria-describedby={detailStyle ? detailsId : undefined}
+          <li
+            key={item.id}
+            data-event-id={item.id}
+            data-new={arrival.fresh.has(item.id) || undefined}
+            tabIndex={item === active ? 0 : -1}
+            aria-describedby={detailStyle ? detailsId : undefined}
             className={`${eventClasses[item.direction]}${watched ? ' watched-anomaly' : ''}`}
             onPointerOver={event => {
               if (event.pointerType !== 'mouse') return
@@ -230,26 +280,66 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
             onPointerLeave={() => setDetails(undefined)}
             onFocus={event => focusRow(event, item.id)}
             onBlur={() => setDetails(undefined)}
-            onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
+            onKeyDown={event => {
+              if (event.key === 'Escape') setDetails(undefined)
+            }}
+          >
             <time dateTime={item.time}>{item.time}</time>
-            <SecurityName kind="stock" tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
-            {snapshotQuotes ? <div className="anomaly-chart">{!!quote?.points?.length &&
-              <Sparkline preset="compact" points={quote.points} previousClose={quote.previous_close} label={name + '分时'} session="mainland" />}
-            </div> : <StockSparkline source="anomalies" className="anomaly-chart" key={data.trade_date + item.symbol} name={name}
-              symbol={item.symbol} tradeDate={data.trade_date} live={phase === 'open'} />}
-            <AnomalyChange item={item} fallback={quote} day={snapshotQuotes ? undefined : data.trade_date}
-              detailsId={detailsId} detailStyle={detailStyle} />
-            <span className="anomaly-type">{item.label}</span>
+            <SecurityName kind='stock' tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
+            {snapshotQuotes ? (
+              <div className='anomaly-chart'>
+                {!!quote?.points?.length && (
+                  <Sparkline
+                    preset='compact'
+                    points={quote.points}
+                    previousClose={quote.previous_close}
+                    label={name + '分时'}
+                    session='mainland'
+                  />
+                )}
+              </div>
+            ) : (
+              <StockSparkline
+                source='anomalies'
+                className='anomaly-chart'
+                key={data.trade_date + item.symbol}
+                name={name}
+                symbol={item.symbol}
+                tradeDate={data.trade_date}
+                live={phase === 'open'}
+              />
+            )}
+            <AnomalyChange
+              item={item}
+              fallback={quote}
+              day={snapshotQuotes ? undefined : data.trade_date}
+              detailsId={detailsId}
+              detailStyle={detailStyle}
+            />
+            <span className='anomaly-type'>{item.label}</span>
           </li>
         )
       })}
-      {(moreLoaded || (!noneSelected && cursor)) && <li className="anomaly-page-loader">
-        {pageStatus === 'loading'
-          ? <span role="status"><span className="anomaly-spinner" aria-hidden="true" />{copy.loading}</span>
-          : <button type="button" tabIndex={visible.length && pageStatus !== 'failed' ? -1 : 0} onClick={() => { void loadOlder() }}>
+      {(moreLoaded || (!noneSelected && cursor)) && (
+        <li className='anomaly-page-loader'>
+          {pageStatus === 'loading' ? (
+            <span role='status'>
+              <span className='anomaly-spinner' aria-hidden='true' />
+              {copy.loading}
+            </span>
+          ) : (
+            <button
+              type='button'
+              tabIndex={visible.length && pageStatus !== 'failed' ? -1 : 0}
+              onClick={() => {
+                void loadOlder()
+              }}
+            >
               {pageStatus === 'failed' ? '加载失败，重试' : copy.loadMore}
-            </button>}
-      </li>}
+            </button>
+          )}
+        </li>
+      )}
       <OverlayScrollbar list />
     </ol>
   )

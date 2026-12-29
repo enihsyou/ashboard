@@ -31,9 +31,7 @@ export function evaluateSpring(elapsedMs: number, params: SpringParams = marketS
   const zeta = damping / (2 * Math.sqrt(stiffness * mass))
   if (zeta < 1) {
     const omegaD = omega0 * Math.sqrt(1 - zeta * zeta)
-    return 1 - Math.exp(-zeta * omega0 * t) * (
-      Math.cos(omegaD * t) + (zeta * omega0 / omegaD) * Math.sin(omegaD * t)
-    )
+    return 1 - Math.exp(-zeta * omega0 * t) * (Math.cos(omegaD * t) + ((zeta * omega0) / omegaD) * Math.sin(omegaD * t))
   }
   if (Math.abs(zeta - 1) < 1e-6) {
     return 1 - Math.exp(-omega0 * t) * (1 + omega0 * t)
@@ -63,12 +61,7 @@ export function springDuration(params: SpringParams = marketSpring): number {
 
 export const marketRollDuration = springDuration(marketSpring)
 
-export function sampleDigitRoll(
-  elapsedMs: number,
-  delayMs: number,
-  duration = marketRollDuration,
-  params: SpringParams = marketSpring,
-) {
+export function sampleDigitRoll(elapsedMs: number, delayMs: number, duration = marketRollDuration, params: SpringParams = marketSpring) {
   const local = elapsedMs - delayMs
   if (local <= 0) return { progress: 0, enterAlpha: 0, exitAlpha: 1 }
   if (local >= duration) return { progress: 1, enterAlpha: 1, exitAlpha: 0 }
@@ -81,11 +74,7 @@ export function sampleDigitRoll(
 
 // Align from the right so a new leading digit doesn't shift the other wheels.
 // Used by the 2D canvas picture-in-picture renderer.
-export function marketDigitChanges(
-  previous: string,
-  displayed: string,
-  staggerMs = marketStagger,
-): DigitChange[] {
+export function marketDigitChanges(previous: string, displayed: string, staggerMs = marketStagger): DigitChange[] {
   const old = previous.replace(/\D/g, '')
   const digits = displayed.replace(/\D/g, '')
   const changes: DigitChange[] = []
@@ -124,10 +113,13 @@ export function createMarketNumberPlugin({
     const ty = ctx.delta.y + (ctx.from?.ty ?? 0)
     cancelAnimations(box)
     if (tx === 0 && ty === 0) return []
-    return [box.animate(
-      [{ transform: `translate(${tx}px, ${ty}px)` }, { transform: 'none' }],
-      { duration: ctx.duration, easing: ctx.ease, fill: 'backwards' },
-    )]
+    return [
+      box.animate([{ transform: `translate(${tx}px, ${ty}px)` }, { transform: 'none' }], {
+        duration: ctx.duration,
+        easing: ctx.ease,
+        fill: 'backwards',
+      }),
+    ]
   }
 
   const enter = (box: HTMLElement, ctx: MotionContext<RollDirection | null>) => {
@@ -140,15 +132,23 @@ export function createMarketNumberPlugin({
     const startY = (direction === 'up' ? clear : -clear) + (ctx.moverFrom?.ty ?? 0)
     const delay = staggerDelay(ctx.index, ctx.arriving, staggerMs)
 
-    animations.push(mover.animate(
-      [{ transform: `translate(0px, ${startY}px)` }, { transform: 'translate(0px, 0px)' }],
-      { duration: ctx.duration, delay, easing: ctx.ease, fill: 'backwards' },
-    ))
+    animations.push(
+      mover.animate([{ transform: `translate(0px, ${startY}px)` }, { transform: 'translate(0px, 0px)' }], {
+        duration: ctx.duration,
+        delay,
+        easing: ctx.ease,
+        fill: 'backwards',
+      }),
+    )
     const startOpacity = ctx.moverFrom && ctx.moverFrom.opacity < 1 ? ctx.moverFrom.opacity : 0
-    animations.push(mover.animate(
-      [{ opacity: startOpacity }, { opacity: 1 }],
-      { duration: ctx.duration * enterOpacityRatio, delay, easing: 'linear', fill: 'backwards' },
-    ))
+    animations.push(
+      mover.animate([{ opacity: startOpacity }, { opacity: 1 }], {
+        duration: ctx.duration * enterOpacityRatio,
+        delay,
+        easing: 'linear',
+        fill: 'backwards',
+      }),
+    )
     return animations
   }
 
@@ -165,10 +165,7 @@ export function createMarketNumberPlugin({
         { transform: `translate(0px, ${endY}px)`, offset: 1 },
         { duration: ctx.duration, delay, easing: ctx.ease, fill: 'both' },
       ),
-      ctx.mover.animate(
-        { opacity: 0, offset: 1 },
-        { duration: ctx.duration * exitOpacityRatio, delay, easing: 'linear', fill: 'both' },
-      ),
+      ctx.mover.animate({ opacity: 0, offset: 1 }, { duration: ctx.duration * exitOpacityRatio, delay, easing: 'linear', fill: 'both' }),
     ]
   }
 
@@ -186,7 +183,7 @@ export function createMarketNumberPlugin({
     key: `market-${staggerMs}`,
     // 不启用 groups 整段缩散，避免 9992.40亿 -> 1.00万亿 这类 6+ 字符切换退化成缩放淡出。
     runs: undefined,
-    claim: (word) => /\d/.test(word),
+    claim: word => /\d/.test(word),
     read: getDirection,
     idle: null,
     kinds: {
@@ -202,15 +199,9 @@ interface MorphDriver {
   destroy(): void
 }
 
-type MorphFactory = (
-  element: HTMLElement,
-  plugin: TorphPlugin<RollDirection | null>,
-) => MorphDriver
+type MorphFactory = (element: HTMLElement, plugin: TorphPlugin<RollDirection | null>) => MorphDriver
 
-function defaultMorphFactory(
-  element: HTMLElement,
-  plugin: TorphPlugin<RollDirection | null>,
-): MorphDriver {
+function defaultMorphFactory(element: HTMLElement, plugin: TorphPlugin<RollDirection | null>): MorphDriver {
   return new TextMorph({
     element,
     locale: 'zh-CN',
@@ -234,11 +225,7 @@ export function createNumberRoll(factory: MorphFactory = defaultMorphFactory) {
     morph.update(displayed)
   }
 
-  function update(
-    layer: HTMLElement,
-    value: number | null | undefined,
-    displayed: string,
-  ) {
+  function update(layer: HTMLElement, value: number | null | undefined, displayed: string) {
     const last = previous
     previous = value == null ? null : { value, displayed }
 

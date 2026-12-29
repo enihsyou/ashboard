@@ -55,8 +55,16 @@ function envelopeStore<T>(storageKey: string, version: number, fallback: T, vali
   }
 }
 
-export function createStore<T>({ key, version, fallback, validate }: {
-  key: string; version: number; fallback: T; validate: Validator<T>
+export function createStore<T>({
+  key,
+  version,
+  fallback,
+  validate,
+}: {
+  key: string
+  version: number
+  fallback: T
+  validate: Validator<T>
 }) {
   return envelopeStore(`${key}:v${version}`, version, fallback, validate)
 }
@@ -143,8 +151,16 @@ export function createVersionedRawStore({ prefix, version }: { prefix: string; v
 // Match the 50-session review window. Days with no records consume no buckets.
 export const historyDays = 50
 
-export function DatedLog<T>({ prefix, maxDays, validate, keepDate }: {
-  prefix: string; maxDays: number; validate: Validator<T>; keepDate?: (date: string) => boolean
+export function DatedLog<T>({
+  prefix,
+  maxDays,
+  validate,
+  keepDate,
+}: {
+  prefix: string
+  maxDays: number
+  validate: Validator<T>
+  keepDate?: (date: string) => boolean
 }) {
   const namespace = prefix + ':'
   const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))

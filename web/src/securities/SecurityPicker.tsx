@@ -4,7 +4,18 @@ import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import type { useSecuritySearch } from './use-security-search'
 import '../styles/security-picker.css'
 
-export function SecurityPicker({ label, placeholder, children, search, onSelect, value, count, inputRef, onQuery, inline = false }: {
+export function SecurityPicker({
+  label,
+  placeholder,
+  children,
+  search,
+  onSelect,
+  value,
+  count,
+  inputRef,
+  onQuery,
+  inline = false,
+}: {
   label: string
   placeholder?: string
   children?: ReactNode
@@ -88,30 +99,73 @@ export function SecurityPicker({ label, placeholder, children, search, onSelect,
 
   const total = value && count?.(value.symbol)
   const selected = value && value.name + ' ' + value.symbol.slice(2) + (total ? ' (' + total + ')' : '')
-  return <div className="security-picker" data-inline={inline} data-selected={!!value}>
-    {children}
-    <input ref={input} type={inline ? 'search' : 'text'} role="combobox" autoComplete="off" value={query} aria-label={label}
-      placeholder={selected ?? placeholder ?? '输入代码或名称'} aria-autocomplete="list" aria-expanded={open}
-      aria-controls={open ? id : undefined} aria-activedescendant={open && choices[active] ? id + '-' + active : undefined}
-      onFocus={focusInput} onClick={() => focus(true)} onBlur={blurInput}
-      onChange={event => { change(event.target.value); focus(true) }}
-      onKeyDown={navigateInput} />
-    {open && <div className="security-options" id={id} role="listbox" aria-label={label} ref={list}
-      onMouseDown={event => event.preventDefault()}
-      onKeyDown={navigateOptions}>
-      {choices.map((item, index) => {
-        const rules = count?.(item.symbol)
-        return <button type="button" key={item.symbol} id={id + '-' + index} role="option" tabIndex={inline ? 0 : -1}
-          aria-selected={value ? value.symbol === item.symbol : active === index} data-active={active === index}
-          onPointerMove={inline ? undefined : () => highlight(index)} onClick={() => choose(item)}>
-          <span className="security-name-text">{item.name}</span>
-          <span className="security-code">{item.kind === 'etf' && inline && <small>ETF </small>}{item.symbol.slice(2)}</span>
-          {!!rules && <small>({rules})</small>}
+  return (
+    <div className='security-picker' data-inline={inline} data-selected={!!value}>
+      {children}
+      <input
+        ref={input}
+        type={inline ? 'search' : 'text'}
+        role='combobox'
+        autoComplete='off'
+        value={query}
+        aria-label={label}
+        placeholder={selected ?? placeholder ?? '输入代码或名称'}
+        aria-autocomplete='list'
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        aria-activedescendant={open && choices[active] ? id + '-' + active : undefined}
+        onFocus={focusInput}
+        onClick={() => focus(true)}
+        onBlur={blurInput}
+        onChange={event => {
+          change(event.target.value)
+          focus(true)
+        }}
+        onKeyDown={navigateInput}
+      />
+      {open && (
+        <div
+          className='security-options'
+          id={id}
+          role='listbox'
+          aria-label={label}
+          ref={list}
+          onMouseDown={event => event.preventDefault()}
+          onKeyDown={navigateOptions}
+        >
+          {choices.map((item, index) => {
+            const rules = count?.(item.symbol)
+            return (
+              <button
+                type='button'
+                key={item.symbol}
+                id={id + '-' + index}
+                role='option'
+                tabIndex={inline ? 0 : -1}
+                aria-selected={value ? value.symbol === item.symbol : active === index}
+                data-active={active === index}
+                onPointerMove={inline ? undefined : () => highlight(index)}
+                onClick={() => choose(item)}
+              >
+                <span className='security-name-text'>{item.name}</span>
+                <span className='security-code'>
+                  {item.kind === 'etf' && inline && <small>ETF </small>}
+                  {item.symbol.slice(2)}
+                </span>
+                {!!rules && <small>({rules})</small>}
+              </button>
+            )
+          })}
+          {!inline && <OverlayScrollbar />}
+        </div>
+      )}
+      {failed ? (
+        <button type='button' className='security-retry' onClick={retry}>
+          部分名录查询失败，点击重试
         </button>
-      })}
-      {!inline && <OverlayScrollbar />}
-    </div>}
-    {failed ? <button type="button" className="security-retry" onClick={retry}>部分名录查询失败，点击重试</button>
-      : empty && (inline || focused) && <small role="status">没有匹配项</small>}
-  </div>
+      ) : (
+        empty && (inline || focused) && <small role='status'>没有匹配项</small>
+      )}
+    </div>
+  )
 }

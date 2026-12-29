@@ -13,16 +13,22 @@ import { silenceReason } from './announcement-policy.ts'
 import { marketTargets } from './target-catalog.ts'
 import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
 import {
-  anomalyLifetime, dayMs, epsilon, flipConfirmation, maxClockLead, minute,
-  shanghaiOffset, thresholdCooldown, volumeLifetime,
+  anomalyLifetime,
+  dayMs,
+  epsilon,
+  flipConfirmation,
+  maxClockLead,
+  minute,
+  shanghaiOffset,
+  thresholdCooldown,
+  volumeLifetime,
 } from './alert-constants.ts'
 import { etfNotice, etfTime, surgeNotice, type EtfOverlay } from '../etf/etf.ts'
 import { marketMeta } from '../market/market-meta.ts'
 
 const clockAt = (at: number) => ((at + shanghaiOffset) % dayMs) / minute
 const elapsedAt = (clock: number) => Math.round(tradingMinute(clock) * minute)
-const isFresh = (at: number, now: number, lifetime: number) =>
-  Number.isFinite(at) && at - now <= maxClockLead && now - at <= lifetime
+const isFresh = (at: number, now: number, lifetime: number) => Number.isFinite(at) && at - now <= maxClockLead && now - at <= lifetime
 const liveFeed = ({ state }: Quote['feed']) => state === 'live' || state === 'partial'
 const onBreak = (clock: number) => clock > morningClose && clock < reopen
 
@@ -69,14 +75,27 @@ type State = {
   last: Partial<Record<Direction, number>>
 }
 
-function pushStockAnomaly(anomalies: StockAnomaly[], { name, security }: Notice, at: number,
-  eventKey: RuleEventKey, value: number, key: string = eventKey) {
+function pushStockAnomaly(
+  anomalies: StockAnomaly[],
+  { name, security }: Notice,
+  at: number,
+  eventKey: RuleEventKey,
+  value: number,
+  key: string = eventKey,
+) {
   if (security?.kind !== 'stock') return
   const time = formatMarketTime(new Date(at).toISOString())
   const { label, direction } = ruleEvents[eventKey]
   anomalies.push({
     id: `${intradayAnomalyPrefix}${security.symbol}-${key}-${time}-${value}`,
-    symbol: security.symbol, name, time, kind: 'stock', value: String(value), eventKey, label, direction,
+    symbol: security.symbol,
+    name,
+    time,
+    kind: 'stock',
+    value: String(value),
+    eventKey,
+    label,
+    direction,
   })
 }
 
@@ -116,8 +135,8 @@ function priceChange(kind: Rule['kind'], value: number, elapsed: number, start: 
   // Bars end at their label. At the left boundary only the closing trade is in range.
   function include(at: number, price: number, range: RangePrices) {
     if (at < start) return
-    high = Math.max(high, at === start ? price : range.high ?? price)
-    low = Math.min(low, at === start ? price : range.low ?? price)
+    high = Math.max(high, at === start ? price : (range.high ?? price))
+    low = Math.min(low, at === start ? price : (range.low ?? price))
   }
   for (const sample of samples) include(sample.at, sample.value, sample)
   for (let i = (history?.length ?? 0) - 1; i >= 0; i--) {
@@ -129,7 +148,7 @@ function priceChange(kind: Rule['kind'], value: number, elapsed: number, start: 
     if (at <= elapsed) include(at, point.price, point)
     if (!start && point.opening_price != null) include(0, point.opening_price, point)
   }
-  return kind === 'rise' ? (value - low) / low * 100 : (value - high) / high * 100
+  return kind === 'rise' ? ((value - low) / low) * 100 : ((value - high) / high) * 100
 }
 
 function historicalValue(history: History | undefined, start: number) {
@@ -157,8 +176,7 @@ function thresholdDirection({ kind, threshold }: Rule, value: number): Direction
 function trigger(rule: Rule, state: State, at: number, value: number | null | undefined) {
   const direction = value == null ? undefined : thresholdDirection(rule, value)
   const hasBaseline = state.at != null || (priceSpeed(rule) && state.samples.length > 1 && state.samples[0]!.at < state.samples.at(-1)!.at)
-  const hit = direction && hasBaseline && direction !== state.active &&
-    at - (state.last[direction] ?? 0) >= thresholdCooldown
+  const hit = direction && hasBaseline && direction !== state.active && at - (state.last[direction] ?? 0) >= thresholdCooldown
   state.active = direction
   state.at = at
   if (hit) {
@@ -167,7 +185,11 @@ function trigger(rule: Rule, state: State, at: number, value: number | null | un
   }
 }
 
-export function previewRule(rule: Rule, points: (RangePrices & { time: string; value: number; opening_price?: number | null })[], previousClose?: number | null) {
+export function previewRule(
+  rule: Rule,
+  points: (RangePrices & { time: string; value: number; opening_price?: number | null })[],
+  previousClose?: number | null,
+) {
   if (rule.kind === 'anomaly') return []
   const result: { time: string; value: number; hit: boolean }[] = []
   let state: State = { samples: [], last: {} }
@@ -185,7 +207,7 @@ export function previewRule(rule: Rule, points: (RangePrices & { time: string; v
     if (!rolling(rule) && clock >= reopen && state.at != null && state.at < reopen * minute) {
       state = { samples: [], last: {} }
     }
-    const pct = previousClose ? (point.value - previousClose) / previousClose * 100 : undefined
+    const pct = previousClose ? ((point.value - previousClose) / previousClose) * 100 : undefined
     const value = measure(rule, state, tradingMinute(clock) * minute, point.value, pct, undefined, point)
     const hit = trigger(rule, state, at, value) != null
     if (value != null) result.push({ time: point.time, value, hit })
@@ -215,8 +237,12 @@ function priceObservation(rule: Rule, quote?: Quote, security?: SecurityRef, his
   if (ruleSpecs[rule.kind].editor === 'daily' && quote.change_pct == null) return
   if (rule.kind === 'flip' && quote.previous_close == null && quote.change_pct == null) return
   return {
-    feed: quote.feed, current: quote.price, points: history ?? [], quote,
-    name: security?.name ?? rule.target.name, security,
+    feed: quote.feed,
+    current: quote.price,
+    points: history ?? [],
+    quote,
+    name: security?.name ?? rule.target.name,
+    security,
   }
 }
 
@@ -225,7 +251,10 @@ function breadthObservation(breadth: MarketView['breadth']): Observation | undef
   if (up == null) return
   const total = up + (down ?? 0) + (breadth.flat ?? 0)
   return {
-    feed, points, current: up, total,
+    feed,
+    points,
+    current: up,
+    total,
     ...(down != null && { breadth: { up, down } }),
     name: marketTargets[1].name,
   }
@@ -235,7 +264,7 @@ export type Tick = Omit<Observation, 'feed'> & { at: number; elapsed: number }
 
 function evaluateBreakout(rule: Rule, state: State, tick: Tick, anomalies: StockAnomaly[]) {
   if (!state.breakout && !tick.points.length && tick.elapsed >= minute) return
-  const monitor = state.breakout ??= new BreakoutMonitor(rule)
+  const monitor = (state.breakout ??= new BreakoutMonitor(rule))
   state.at = tick.at
   const event = monitor.observe(tick)
   if (!event) return
@@ -294,8 +323,13 @@ function evaluateThreshold(rule: Rule, state: State, tick: Tick, anomalies: Stoc
   return notice
 }
 
-function evaluateObservation(rule: Rule, state: State, observation: Observation, now: number,
-  anomalies: StockAnomaly[]): TimedNotice | undefined {
+function evaluateObservation(
+  rule: Rule,
+  state: State,
+  observation: Observation,
+  now: number,
+  anomalies: StockAnomaly[],
+): TimedNotice | undefined {
   const { feed, quote } = observation
   if (!liveFeed(feed)) return
   // Domestic index quotes lack exchange timestamps. Ignore unrelated SSE updates.
@@ -314,9 +348,7 @@ function evaluateObservation(rule: Rule, state: State, observation: Observation,
     return event
   }
   state.quote = quote
-  const notice = rule.kind === 'flip'
-    ? evaluateFlip(rule, state, tick, anomalies)
-    : evaluateThreshold(rule, state, tick, anomalies)
+  const notice = rule.kind === 'flip' ? evaluateFlip(rule, state, tick, anomalies) : evaluateThreshold(rule, state, tick, anomalies)
   if (!notice) return
   const quiet = silenceReason(spec.silence, elapsed)
   if (quiet) notice.quiet = quiet
@@ -335,14 +367,20 @@ function observations(book: AlertBook, snapshot: MarketView, { quotes = [], hist
         const quote = snapshot.quotes[symbol]
         return priceObservation(rule, quote, undefined, quote?.points)
       }
-      case 'funding': return fundingObservation(snapshot.funding)
-      case 'breadth': return breadthObservation(snapshot.breadth)
+      case 'funding':
+        return fundingObservation(snapshot.funding)
+      case 'breadth':
+        return breadthObservation(snapshot.breadth)
     }
   }
 }
 
-function anomalyRoute(book: AlertBook, { hidden = [], marketAnomalies }: Inputs,
-  previous: MarketView['anomalies'] | undefined, seen: Set<string>) {
+function anomalyRoute(
+  book: AlertBook,
+  { hidden = [], marketAnomalies }: Inputs,
+  previous: MarketView['anomalies'] | undefined,
+  seen: Set<string>,
+) {
   const marketTypes = marketAnomalies?.enabled && marketAnomalies.types.length ? new Set(marketAnomalies.types) : undefined
   if (!book.catalog.watched.size && !book.anomalies.size && !marketTypes) return
 
@@ -410,8 +448,7 @@ export class AlertEngine {
       if (age < 0 || age >= volumeLifetime) continue
       fresh.add(latest)
       const grouped = analysis.surges.some(surge => surge.index <= latest && latest <= surge.end)
-      notices.push({ ...etfNotice(target, hit.point), episode: key + time,
-        quiet: grouped ? 'merged' : undefined })
+      notices.push({ ...etfNotice(target, hit.point), episode: key + time, quiet: grouped ? 'merged' : undefined })
     }
     for (const surge of analysis.surges) {
       const key = date + ':' + surge.index
@@ -452,7 +489,9 @@ export class AlertEngine {
   private resetSession({ trade_date: date, phase }: MarketView, rules: Rule[]) {
     // Rolling windows, daily extremes and market anomaly cooldowns span the lunch break.
     if (date && date === this.date && phase === 'break') {
-      const keep = new Set(rules.filter(rule => rolling(rule) || ruleSpecs[rule.kind].daily || rule.kind === 'flip').map(rule => JSON.stringify(rule)))
+      const keep = new Set(
+        rules.filter(rule => rolling(rule) || ruleSpecs[rule.kind].daily || rule.kind === 'flip').map(rule => JSON.stringify(rule)),
+      )
       for (const [key, state] of this.states) {
         if (!keep.has(key)) this.states.delete(key)
         else if (state.breakout) delete state.breakout.candidate

@@ -15,10 +15,16 @@ import { ProfileViews } from './ProfileMetrics'
 import { ProfilePlot, type ProfileDetailProps } from './ProfilePlot'
 
 export default function PriceProfile({ symbol }: { symbol: string }) {
-  const store = useMemo(() => createStore<number | undefined>({
-    key: 'ashboard:profile-step:' + symbol, version: 1, fallback: undefined,
-    validate: (n): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0,
-  }), [symbol])
+  const store = useMemo(
+    () =>
+      createStore<number | undefined>({
+        key: 'ashboard:profile-step:' + symbol,
+        version: 1,
+        fallback: undefined,
+        validate: (n): n is number => typeof n === 'number' && Number.isSafeInteger(n) && n > 0,
+      }),
+    [symbol],
+  )
   const [manual, setManual] = useState(store.read)
   function changeStep(step?: number) {
     setManual(step)
@@ -46,32 +52,65 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
     retry()
   }
 
-  const periods = <div className="profile-segments" role="group" aria-label="交易日范围">
-    {[5, 10, 20, 30].map(n => <button key={n} aria-pressed={n === period} onClick={() => choosePeriod(n)}>{n} 日</button>)}
-  </div>
-
-  const notice = gaps.length > 0 && <details className="profile-gaps">
-    <summary title="无成交或数据不全，仅统计已核对明细">{gaps.length} 日未计入</summary>
-    <div>
-      {gaps.map(day => <span key={day.date}>{date(day)} {dayNotice(day)}</span>)}
-      <button onClick={retryProfile}>重新核对</button>
+  const periods = (
+    <div className='profile-segments' role='group' aria-label='交易日范围'>
+      {[5, 10, 20, 30].map(n => (
+        <button key={n} aria-pressed={n === period} onClick={() => choosePeriod(n)}>
+          {n} 日
+        </button>
+      ))}
     </div>
-  </details>
+  )
+
+  const notice = gaps.length > 0 && (
+    <details className='profile-gaps'>
+      <summary title='无成交或数据不全，仅统计已核对明细'>{gaps.length} 日未计入</summary>
+      <div>
+        {gaps.map(day => (
+          <span key={day.date}>
+            {date(day)} {dayNotice(day)}
+          </span>
+        ))}
+        <button onClick={retryProfile}>重新核对</button>
+      </div>
+    </details>
+  )
   const stepChoice = { manual, change: changeStep }
   const loading = data === undefined
   function content() {
-    if (history) return <ProfilePlot key={period} history={history} periods={periods} notice={notice}
-      views={views} stepChoice={stepChoice} detail={Intraday} />
+    if (history)
+      return (
+        <ProfilePlot
+          key={period}
+          history={history}
+          periods={periods}
+          notice={notice}
+          views={views}
+          stepChoice={stepChoice}
+          detail={Intraday}
+        />
+      )
     const message = data === null ? `${chartTitles.profile}暂不可用` : '区间内暂无可用的已收盘成交'
-    return <ProfilePlaceholder periods={periods}
-      steps={<ProfileStep steps={pendingSteps} {...stepChoice} />}
-      views={<ProfileViews {...views} hasSlots canCompare />}>
-      {loading ? undefined : <>{message}{notice || <button onClick={retryProfile}>{copy.retry}</button>}</>}
-    </ProfilePlaceholder>
+    return (
+      <ProfilePlaceholder
+        periods={periods}
+        steps={<ProfileStep steps={pendingSteps} {...stepChoice} />}
+        views={<ProfileViews {...views} hasSlots canCompare />}
+      >
+        {loading ? undefined : (
+          <>
+            {message}
+            {notice || <button onClick={retryProfile}>{copy.retry}</button>}
+          </>
+        )}
+      </ProfilePlaceholder>
+    )
   }
-  return <div className="price-profile" aria-busy={loading}>
-    {content()}
-  </div>
+  return (
+    <div className='price-profile' aria-busy={loading}>
+      {content()}
+    </div>
+  )
 }
 
 function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
@@ -92,24 +131,42 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
     select(next)
   }
 
-  return <>
-    <div className="profile-line">
-      {navigation}
-      <span className="profile-readout" aria-live="polite">
-        {volume ? <>{slotLabel(active)} · <b>{lots(slots[active]!)}</b> ({pct(slots[active]!, volume)})</>
-          : dayNotice(day) ?? '当日该档无成交'}
-      </span>
-    </div>
-    <div className="profile-time" tabIndex={volume ? 0 : -1} role="group" aria-label="分时成交，左右键查看各时段"
-      onPointerMove={event => preview(slotAt(event))}
-      onPointerCancel={() => preview(undefined)}
-      onPointerLeave={() => preview(undefined)}
-      onClick={event => select(slotAt(event))}
-      onKeyDown={navigateSlots}>
-      {slots.map((v, i) => <div key={i} className={i === active && volume ? 'active' : ''}>
-        <i style={{ height: max ? v / max * 100 + '%' : 0 }} />
-      </div>)}
-    </div>
-    <div className="profile-axis"><span>开盘撮合</span><span>11:30 / 13:00</span><span>收盘撮合</span></div>
-  </>
+  return (
+    <>
+      <div className='profile-line'>
+        {navigation}
+        <span className='profile-readout' aria-live='polite'>
+          {volume ? (
+            <>
+              {slotLabel(active)} · <b>{lots(slots[active]!)}</b> ({pct(slots[active]!, volume)})
+            </>
+          ) : (
+            (dayNotice(day) ?? '当日该档无成交')
+          )}
+        </span>
+      </div>
+      <div
+        className='profile-time'
+        tabIndex={volume ? 0 : -1}
+        role='group'
+        aria-label='分时成交，左右键查看各时段'
+        onPointerMove={event => preview(slotAt(event))}
+        onPointerCancel={() => preview(undefined)}
+        onPointerLeave={() => preview(undefined)}
+        onClick={event => select(slotAt(event))}
+        onKeyDown={navigateSlots}
+      >
+        {slots.map((v, i) => (
+          <div key={i} className={i === active && volume ? 'active' : ''}>
+            <i style={{ height: max ? (v / max) * 100 + '%' : 0 }} />
+          </div>
+        ))}
+      </div>
+      <div className='profile-axis'>
+        <span>开盘撮合</span>
+        <span>11:30 / 13:00</span>
+        <span>收盘撮合</span>
+      </div>
+    </>
+  )
 }

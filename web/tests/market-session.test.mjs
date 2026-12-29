@@ -4,10 +4,14 @@ import { marketSession, sessionLabels } from '../src/market/market-session.ts'
 
 test('market status follows Shanghai time and trading session boundaries', () => {
   const cases = [
-    ['09:14:59', '待开盘'], ['09:15:00', '开盘集合竞价'],
-    ['09:24:59', '开盘集合竞价'], ['09:25:00', '待开盘'],
-    ['09:30:00', '交易中'], ['11:30:00', '午间休市'],
-    ['13:00:00', '交易中'], ['14:57:00', '收盘集合竞价'],
+    ['09:14:59', '待开盘'],
+    ['09:15:00', '开盘集合竞价'],
+    ['09:24:59', '开盘集合竞价'],
+    ['09:25:00', '待开盘'],
+    ['09:30:00', '交易中'],
+    ['11:30:00', '午间休市'],
+    ['13:00:00', '交易中'],
+    ['14:57:00', '收盘集合竞价'],
     ['15:00:00', '休市'],
   ]
   for (const [time, label] of cases) {
@@ -20,7 +24,8 @@ test('market status follows Shanghai time and trading session boundaries', () =>
 test('集合竞价前后都待开盘，各自倒计时到本段结束', () => {
   for (const time of ['09:14:30', '09:29:30']) {
     assert.deepEqual(marketSession(new Date(`2026-12-11T${time}+08:00`)), {
-      phase: 'preOpen', warning: { color: 'open', remaining: 30 },
+      phase: 'preOpen',
+      warning: { color: 'open', remaining: 30 },
     })
   }
 })

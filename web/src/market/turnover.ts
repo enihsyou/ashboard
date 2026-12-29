@@ -21,15 +21,20 @@ export function turnoverByTime(current: readonly TurnoverPoint[], previous: read
   const opening = current.length === 1 && asOf && formatMarketTime(asOf) < barTime(1) + ':00'
   for (const point of current) {
     const time = point.time
-    points.set(time, { time, today: point.total, previous: opening ? null : points.get(time)?.previous ?? null,
-      minute: point.minute, minute_change: point.minute_change })
+    points.set(time, {
+      time,
+      today: point.total,
+      previous: opening ? null : (points.get(time)?.previous ?? null),
+      minute: point.minute,
+      minute_change: point.minute_change,
+    })
   }
   return points
 }
 
 export function turnoverChangePercent({ today, previous }: TurnoverComparison) {
   if (today == null || previous == null || previous <= 0) return null
-  return (today - previous) / previous * 100
+  return ((today - previous) / previous) * 100
 }
 
 export function forecastTurnover(

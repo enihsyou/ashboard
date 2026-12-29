@@ -4,7 +4,11 @@ export const recentDays = 5
 const overviewRows = 40
 
 function row(low: number, volumes: number[]) {
-  let max = 0, best = 0, total = 0, recent = 0, active = 0
+  let max = 0,
+    best = 0,
+    total = 0,
+    recent = 0,
+    active = 0
   for (let i = 0; i < volumes.length; i++) {
     const lots = volumes[i]!
     total += lots
@@ -21,7 +25,7 @@ function row(low: number, volumes: number[]) {
 export type PriceRow = ReturnType<typeof row>
 
 export function peakRow(rows: PriceRow[]) {
-  return rows.reduce((best, item) => item.total > best.total ? item : best)
+  return rows.reduce((best, item) => (item.total > best.total ? item : best))
 }
 
 // Use integer cents throughout. A suspended day still occupies one column.
@@ -45,8 +49,18 @@ export function priceHistory(days: ProfileDay[]) {
   const high = Math.max(rows[0]!.low, close ?? -Infinity)
   const low = Math.min(rows.at(-1)!.low, close ?? Infinity)
   const steps = bandWidths(low, high, close)
-  return { days, rows, low, high, close, closeDay, steps, peak: peakRow(rows),
-    total: days.reduce((sum, d) => sum + d.lots, 0), recent: days.slice(-recentDays).reduce((sum, d) => sum + d.lots, 0) }
+  return {
+    days,
+    rows,
+    low,
+    high,
+    close,
+    closeDay,
+    steps,
+    peak: peakRow(rows),
+    total: days.reduce((sum, d) => sum + d.lots, 0),
+    recent: days.slice(-recentDays).reduce((sum, d) => sum + d.lots, 0),
+  }
 }
 
 // Automatic zoom stops at the largest standard step within one basis
@@ -91,7 +105,12 @@ export function priceBands(history: PriceHistory, step: number, domain: { low: n
   const populated = [...rows.values()]
   const empty = Array<number>(history.days.length).fill(0)
   return {
-    history, step, count, populated, peak: peakRow(populated), max: populated.reduce((v, r) => Math.max(v, r.max), 0),
+    history,
+    step,
+    count,
+    populated,
+    peak: peakRow(populated),
+    max: populated.reduce((v, r) => Math.max(v, r.max), 0),
     index: (price: number) => (high - floor(price)) / step,
     at(index: number) {
       const low = high - index * step
@@ -101,7 +120,7 @@ export function priceBands(history: PriceHistory, step: number, domain: { low: n
     focus(low: number, day: number) {
       const items = groups.get(low)
       if (!items) return low
-      const best = items.reduce((a, b) => a.volumes[day]! >= b.volumes[day]! ? a : b)
+      const best = items.reduce((a, b) => (a.volumes[day]! >= b.volumes[day]! ? a : b))
       return (best.volumes[day] ? best : peakRow(items)).low
     },
   }

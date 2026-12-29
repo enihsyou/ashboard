@@ -14,56 +14,94 @@ export function ChartGuide({ topic }: { topic: ChartTopic }) {
 }
 
 function CandleGuide() {
-  return <>
-    <p>滚轮缩放，左右拖动查看历史。点击蜡烛固定日期，方向键逐日查看。</p>
-    <p>放大窗口后可切换均线和 BBI。个股还可切换到分价成交，查看每个价位在哪些交易日成交。</p>
-  </>
+  return (
+    <>
+      <p>滚轮缩放，左右拖动查看历史。点击蜡烛固定日期，方向键逐日查看。</p>
+      <p>放大窗口后可切换均线和 BBI。个股还可切换到分价成交，查看每个价位在哪些交易日成交。</p>
+    </>
+  )
 }
 
 function DemoGuide() {
-  return <>
-    <p>图表取自中国联通的历史行情。分析报告、任务和 Webhook 回调都是模拟的，刷新后重置。请保留示例地址。</p>
-    <p>点报告中的价格区间定位标注，切换日 K 与分价成交可对照同一区域。选择历史报告，两张图会一起退回当时的收盘日。</p>
-    <h3>{chartTitles.profile}</h3>
-    <ProfileGuide demo />
-  </>
+  return (
+    <>
+      <p>图表取自中国联通的历史行情。分析报告、任务和 Webhook 回调都是模拟的，刷新后重置。请保留示例地址。</p>
+      <p>点报告中的价格区间定位标注，切换日 K 与分价成交可对照同一区域。选择历史报告，两张图会一起退回当时的收盘日。</p>
+      <h3>{chartTitles.profile}</h3>
+      <ProfileGuide demo />
+    </>
+  )
 }
 
 function ProfileGuide({ demo = false }: { demo?: boolean }) {
-  return <>
-    <h3>哪一档成交最多？哪一档最近才热起来？</h3>
-    <ProfileExample />
-    <p>横看一行，颜色越深，那天在这个价位成交越多。竖看一列，找当天交易集中的价位。◆ 标出可见范围的成交峰值，虚线标出末次收盘价。</p>
-    <h3>换个角度看成交</h3>
-    <dl className="profile-help-actions">
-      <dt>疏密区</dt><dd>青色是成交密集区，紫色是两片密集区之间的低量地带。悬停图例可突出同类区间，点按固定，再点取消。联通这 20 日按 0.01 元分档，4.27 至 4.32 元就落在紫色带内。换档后区间可能改变。</dd>
-      <dt>{traceLabels.average}</dt><dd>按成交量加权的每日均价。切到「{traceLabels.peak}」看每天成交最多的价位。再点一次隐藏。</dd>
-      <dt>{modeLabels.comparison}</dt><dd>左右拖动 A 或 B 的日期可平移整段。点一下，再在热图中横拖可重新选日。蓝条和橙条分别表示这档占各段全股成交的比例。4.21 元在前 15 日占 1.93%，在后 5 日占 25.17%。</dd>
-      {!demo && <><dt>{modeLabels.activity}</dt><dd>横条显示有成交的 5 分钟时段数，不计开收盘撮合。同一档在一段内成交多次只记一段。段均手数能帮助区分反复成交和短时放量，无法精确测出停留时长。</dd></>}
-    </dl>
-    <h3>试试这几个动作</h3>
-    <dl className="profile-help-actions">
-      <dt>点格子</dt><dd>锁定当天这一档。{!demo && '下方展开这格的 5 分钟成交。'}点右边的横条，跳到这档成交最多的一天。</dd>
-      <dt>档位条</dt><dd>点击或滚轮切换。选 0.05 元，4.20 这一行就包含 4.20 至 4.24 元。自动档随视野调整，放大时按收盘价的万分之一向下取标准档，最细 0.01 元。手动可继续细看。</dd>
-      <dt>图内滚轮</dt><dd>对准想看的位置，上滚放大，下滚缩小。在右侧横条上滚动只缩放价格。</dd>
-      <dt>拖框</dt><dd>横拖选日期，竖拖选价格，斜拖同时选。触屏先点「框选放大」图标，再用单指拖动。</dd>
-      <dt>退回</dt><dd>点 ↶ 或在图中按 Esc 退一步，恢复当时的 A/B 选段。双击或点「全景」清除缩放和选段，保留手选档宽。</dd>
-    </dl>
-    <details><summary>疏密区怎么算？</summary>
-      按当前视野，把相邻三档的累计量按 1、2、1 加权平均。达到平滑后峰值的 50% 标为密集，不超过 30% 且两侧都有密集区才标为稀疏。遇到空档就断开。少于 5 个有成交的价档或全部达到密集门槛时不标。
-      这些阈值用来描述成交分布，无法据此断定支撑、压力或突破方向。
-    </details>
-    <details><summary>统计范围和数据来源</summary>
-      成交量和活跃时段按所选日期重算，橙色取区间最后 5 个交易日，缺失日不向前补。两段对比的橙色取 B 段。档数超过像素时，每行画成交最多的一档。用方向键逐格看，回车定位最大日。
-      通达信汇总成交明细含开收盘撮合，扣除盘后固定价成交。同一批股票可以反复成交，无法据此推算现有持仓成本。
-    </details>
-  </>
+  return (
+    <>
+      <h3>哪一档成交最多？哪一档最近才热起来？</h3>
+      <ProfileExample />
+      <p>横看一行，颜色越深，那天在这个价位成交越多。竖看一列，找当天交易集中的价位。◆ 标出可见范围的成交峰值，虚线标出末次收盘价。</p>
+      <h3>换个角度看成交</h3>
+      <dl className='profile-help-actions'>
+        <dt>疏密区</dt>
+        <dd>
+          青色是成交密集区，紫色是两片密集区之间的低量地带。悬停图例可突出同类区间，点按固定，再点取消。联通这 20 日按 0.01 元分档，4.27 至
+          4.32 元就落在紫色带内。换档后区间可能改变。
+        </dd>
+        <dt>{traceLabels.average}</dt>
+        <dd>按成交量加权的每日均价。切到「{traceLabels.peak}」看每天成交最多的价位。再点一次隐藏。</dd>
+        <dt>{modeLabels.comparison}</dt>
+        <dd>
+          左右拖动 A 或 B 的日期可平移整段。点一下，再在热图中横拖可重新选日。蓝条和橙条分别表示这档占各段全股成交的比例。4.21 元在前 15
+          日占 1.93%，在后 5 日占 25.17%。
+        </dd>
+        {!demo && (
+          <>
+            <dt>{modeLabels.activity}</dt>
+            <dd>
+              横条显示有成交的 5
+              分钟时段数，不计开收盘撮合。同一档在一段内成交多次只记一段。段均手数能帮助区分反复成交和短时放量，无法精确测出停留时长。
+            </dd>
+          </>
+        )}
+      </dl>
+      <h3>试试这几个动作</h3>
+      <dl className='profile-help-actions'>
+        <dt>点格子</dt>
+        <dd>锁定当天这一档。{!demo && '下方展开这格的 5 分钟成交。'}点右边的横条，跳到这档成交最多的一天。</dd>
+        <dt>档位条</dt>
+        <dd>
+          点击或滚轮切换。选 0.05 元，4.20 这一行就包含 4.20 至 4.24 元。自动档随视野调整，放大时按收盘价的万分之一向下取标准档，最细 0.01
+          元。手动可继续细看。
+        </dd>
+        <dt>图内滚轮</dt>
+        <dd>对准想看的位置，上滚放大，下滚缩小。在右侧横条上滚动只缩放价格。</dd>
+        <dt>拖框</dt>
+        <dd>横拖选日期，竖拖选价格，斜拖同时选。触屏先点「框选放大」图标，再用单指拖动。</dd>
+        <dt>退回</dt>
+        <dd>点 ↶ 或在图中按 Esc 退一步，恢复当时的 A/B 选段。双击或点「全景」清除缩放和选段，保留手选档宽。</dd>
+      </dl>
+      <details>
+        <summary>疏密区怎么算？</summary>
+        按当前视野，把相邻三档的累计量按 1、2、1 加权平均。达到平滑后峰值的 50% 标为密集，不超过 30%
+        且两侧都有密集区才标为稀疏。遇到空档就断开。少于 5 个有成交的价档或全部达到密集门槛时不标。
+        这些阈值用来描述成交分布，无法据此断定支撑、压力或突破方向。
+      </details>
+      <details>
+        <summary>统计范围和数据来源</summary>
+        成交量和活跃时段按所选日期重算，橙色取区间最后 5 个交易日，缺失日不向前补。两段对比的橙色取 B
+        段。档数超过像素时，每行画成交最多的一档。用方向键逐格看，回车定位最大日。
+        通达信汇总成交明细含开收盘撮合，扣除盘后固定价成交。同一批股票可以反复成交，无法据此推算现有持仓成本。
+      </details>
+    </>
+  )
 }
 
 export function ChartHelp({ topic, onClose }: { topic: ChartTopic; onClose: () => void }) {
-  return createPortal(<SettingsDialog title={`${dialogs.help} · ${chartTitles[topic]}`} onClose={onClose}>
-    <div className="help-content chart-guide">
-      <ChartGuide topic={topic} />
-    </div>
-  </SettingsDialog>, document.body)
+  return createPortal(
+    <SettingsDialog title={`${dialogs.help} · ${chartTitles[topic]}`} onClose={onClose}>
+      <div className='help-content chart-guide'>
+        <ChartGuide topic={topic} />
+      </div>
+    </SettingsDialog>,
+    document.body,
+  )
 }

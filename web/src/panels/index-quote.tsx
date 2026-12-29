@@ -17,7 +17,10 @@ export function IndexQuote({ quote, fitRows }: { quote?: Quote; fitRows?: boolea
     const changeRow = changeFigure.current
     const column = numbers.current
     if (!fitRows || !pointRow || !changeRow || !column) return
-    const rows = [[pointRow, 14], [changeRow, 10]] as const
+    const rows = [
+      [pointRow, 14],
+      [changeRow, 10],
+    ] as const
 
     const fit = () => {
       const room = column.getBoundingClientRect().width
@@ -27,7 +30,7 @@ export function IndexQuote({ quote, fitRows }: { quote?: Quote; fitRows?: boolea
         const width = row.getBoundingClientRect().width
         if (width > room) {
           const fontSize = parseFloat(getComputedStyle(row).fontSize)
-          row.style.fontSize = `${Math.max(minimum, fontSize * room / width)}px`
+          row.style.fontSize = `${Math.max(minimum, (fontSize * room) / width)}px`
         }
       }
     }
@@ -45,10 +48,10 @@ export function IndexQuote({ quote, fitRows }: { quote?: Quote; fitRows?: boolea
 
   return (
     <div className={`index-meta ${tone(quote?.change_pct)}`} ref={numbers}>
-      <strong className="index-price" ref={pointFigure}>
+      <strong className='index-price' ref={pointFigure}>
         <RollingNumber key={quote?.symbol} value={price} displayed={displayed} />
       </strong>
-      <span className="index-change" ref={changeFigure}>
+      <span className='index-change' ref={changeFigure}>
         <span>{percent}</span>
         {change !== null && <span>{change}</span>}
       </span>

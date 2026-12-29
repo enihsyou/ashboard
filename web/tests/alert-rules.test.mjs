@@ -1,17 +1,34 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  changeThreshold, draftError, flow, initialFields, limits, quoteGroups, ruleDescription, rulesForTarget,
-  toggleDirection, toggleLink,
+  changeThreshold,
+  draftError,
+  flow,
+  initialFields,
+  limits,
+  quoteGroups,
+  ruleDescription,
+  rulesForTarget,
+  toggleDirection,
+  toggleLink,
 } from '../src/alerts/alert-rules.ts'
 
 const groups = quoteGroups('stock')
 const [price, daily, speed] = groups
-const rule = { id: 'a', kind: 'fall', target: { symbol: 'sz000001', name: '平安银行', kind: 'stock' }, enabled: false, threshold: 2, minutes: 5 }
+const rule = {
+  id: 'a',
+  kind: 'fall',
+  target: { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
+  enabled: false,
+  threshold: 2,
+  minutes: 5,
+}
 
 test('编辑、开关和删除用同一条完整说明区分时间窗口、方向和单位', () => {
   assert.deepEqual(ruleDescription(rule, speed), {
-    period: '近 5 分钟', label: '跌幅 2 %', description: '近 5 分钟跌幅 2 %',
+    period: '近 5 分钟',
+    label: '跌幅 2 %',
+    description: '近 5 分钟跌幅 2 %',
   })
   assert.equal(ruleDescription({ ...rule, minutes: 10 }, speed).description, '近 10 分钟跌幅 2 %')
   assert.equal(ruleDescription({ ...rule, kind: 'flow' }, flow).description, '近 5 分钟净流速 2 亿/分钟')
@@ -23,19 +40,37 @@ test('each target accepts only its own threshold rules and preserves their order
   const other = { ...rule, target: { ...rule.target, symbol: 'sh600000' } }
   const rules = [rule, other, ...['anomaly', 'etf', 'flow', 'gain', 'above'].map(kind => ({ ...rule, kind }))]
   const rows = rulesForTarget(rules, rule.target.symbol, groups)
-  assert.deepEqual(rows.map(row => row.group), [speed, daily, price])
+  assert.deepEqual(
+    rows.map(row => row.group),
+    [speed, daily, price],
+  )
   assert.equal(rows[0].rule, rule)
-  assert.deepEqual(rulesForTarget(rules, rule.target.symbol, [flow]).map(row => row.rule.kind), ['flow'])
+  assert.deepEqual(
+    rulesForTarget(rules, rule.target.symbol, [flow]).map(row => row.rule.kind),
+    ['flow'],
+  )
 })
 
 test('a new pair shares edits, keeps separate thresholds when unlinked and relinks from the active side', () => {
   let fields = changeThreshold(initialFields(speed), 'rise', '2')
-  assert.deepEqual(fields.inputs.map(input => input.text), ['2', '2'])
+  assert.deepEqual(
+    fields.inputs.map(input => input.text),
+    ['2', '2'],
+  )
   fields = changeThreshold(toggleLink(fields), 'fall', '3')
-  assert.deepEqual(fields.inputs.map(input => input.text), ['2', '3'])
+  assert.deepEqual(
+    fields.inputs.map(input => input.text),
+    ['2', '3'],
+  )
   fields = toggleDirection(fields, 'rise')
   fields = toggleLink(fields)
-  assert.deepEqual(fields.inputs.map(input => [input.active, input.text]), [[false, '3'], [true, '3']])
+  assert.deepEqual(
+    fields.inputs.map(input => [input.active, input.text]),
+    [
+      [false, '3'],
+      [true, '3'],
+    ],
+  )
 })
 
 test('editing a paired rule exposes only its own threshold and changing direction preserves the value', () => {
@@ -47,11 +82,23 @@ test('editing a paired rule exposes only its own threshold and changing directio
 
 test('downward prices stay positive, losses use a negative axis and flow has two draggable limits', () => {
   for (const [kind, expected] of [
-    ['below', [[true, 2]]], ['above', [[false, 2]]], ['fall', [[true, -2]]], ['loss', [[true, -2]]],
-    ['flow', [[false, 2], [true, -2]]],
+    ['below', [[true, 2]]],
+    ['above', [[false, 2]]],
+    ['fall', [[true, -2]]],
+    ['loss', [[true, -2]]],
+    [
+      'flow',
+      [
+        [false, 2],
+        [true, -2],
+      ],
+    ],
   ]) {
     const lines = limits({ ...rule, kind })
-    assert.deepEqual(lines.map(line => [line.down, line.value]), expected)
+    assert.deepEqual(
+      lines.map(line => [line.down, line.value]),
+      expected,
+    )
     for (const line of lines) assert.equal(line.value * line.sign, rule.threshold)
   }
 })

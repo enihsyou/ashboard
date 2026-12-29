@@ -9,7 +9,5 @@ function git(...args) {
 }
 
 export function gitCommit() {
-  return process.env.ASHBOARD_GIT_COMMIT?.trim()
-    || (git('rev-parse', '--show-prefix') === '' && git('rev-parse', 'HEAD'))
-    || ''
+  return process.env.ASHBOARD_GIT_COMMIT?.trim() || (git('rev-parse', '--show-prefix') === '' && git('rev-parse', 'HEAD')) || ''
 }

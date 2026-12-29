@@ -73,8 +73,12 @@ export async function fetchAnomalyPage(day: string, cursor: string) {
 }
 
 export function replayStockQuotes(snapshot: MarketView) {
-  return Object.fromEntries(Object.entries(snapshot.stocks).map(([symbol, quote]) =>
-    [symbol, { ...quote, points: session === snapshot.trade_date ? pool.get(symbol)?.officialPoints ?? [] : [] }]))
+  return Object.fromEntries(
+    Object.entries(snapshot.stocks).map(([symbol, quote]) => [
+      symbol,
+      { ...quote, points: session === snapshot.trade_date ? (pool.get(symbol)?.officialPoints ?? []) : [] },
+    ]),
+  )
 }
 
 // Reconcile once after all same-turn mounts and unmounts, including PiP page turns.
@@ -98,7 +102,11 @@ function syncLiveSeries(series: Set<string>) {
     liveSeries.delete(symbol)
   }
   for (const symbol of series) {
-    if (!liveSeries.has(symbol)) liveSeries.set(symbol, currentSecuritySeries(symbol).subscribe('live', () => {}))
+    if (!liveSeries.has(symbol))
+      liveSeries.set(
+        symbol,
+        currentSecuritySeries(symbol).subscribe('live', () => {}),
+      )
   }
 }
 
@@ -158,8 +166,13 @@ export interface SecurityView {
 
 type Listener = (view: SecurityView) => void
 
-export function subscribeChart(day: string, source: 'rankings' | 'anomalies' | 'watchlist' | 'history',
-  symbol: string, live: boolean, listener: Listener) {
+export function subscribeChart(
+  day: string,
+  source: 'rankings' | 'anomalies' | 'watchlist' | 'history',
+  symbol: string,
+  live: boolean,
+  listener: Listener,
+) {
   if (source === 'history') return new SecuritySeries(day, symbol).subscribe('review', listener)
   const stop = securitySeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
   if (!live) return stop
@@ -211,12 +224,14 @@ class SecuritySeries {
     const bucket = Math.floor(marketNow() / interval)
     if (this.daily?.bucket === bucket) return Promise.resolve(this.daily.rows)
     const url = `/api/candles/${this.symbol}`
-    return this.dailyRequest ??= fetchJson<VolumeCandle[]>(url)
+    return (this.dailyRequest ??= fetchJson<VolumeCandle[]>(url)
       .then(rows => {
         this.daily = { bucket, rows }
         return rows
       })
-      .finally(() => { this.dailyRequest = undefined })
+      .finally(() => {
+        this.dailyRequest = undefined
+      }))
   }
 
   async closedCandles() {
@@ -225,12 +240,12 @@ class SecuritySeries {
     const rows = this.daily?.rows ?? this.dailyRequest
     if (rows) return (await rows).filter(row => row.date < this.day)
     const url = `/api/candles/${this.symbol}?limit=${Math.max(...periods)}`
-    return this.closedRequest ??= fetchJson<VolumeCandle[]>(url)
+    return (this.closedRequest ??= fetchJson<VolumeCandle[]>(url)
       .then(candles => candles.filter(row => row.date < this.day))
       .catch(error => {
         this.closedRequest = undefined
         throw error
-      })
+      }))
   }
 
   get officialPoints() {
@@ -315,9 +330,16 @@ class SecuritySeries {
   }
 
   private setChart(chart: PriceSeries | EtfSeries) {
-    const points = chart.kind === 'price' ? chart.points : chart.points.map(bar => ({
-      time: barTime(bar.index + 1), price: bar.price, amount: bar.amount, leading_value: null, momentum: null,
-    }))
+    const points =
+      chart.kind === 'price'
+        ? chart.points
+        : chart.points.map(bar => ({
+            time: barTime(bar.index + 1),
+            price: bar.price,
+            amount: bar.amount,
+            leading_value: null,
+            momentum: null,
+          }))
     const last = points.at(-1)?.time ?? ''
     // A lagging mirror must not roll back the displayed session or its cursor.
     if (last < (this.points.at(-1)?.time ?? '')) return
@@ -350,9 +372,7 @@ class SecuritySeries {
     if (minute && quote.price != null) {
       const { clock, time } = minute
       // Official bars can already include this minute. Compare the quote timestamps.
-      const rollover = prior
-        ? prior.slice(0, 16) !== stamp.slice(0, 16)
-        : this.chart && clock > (this.points.at(-1)?.time ?? '')
+      const rollover = prior ? prior.slice(0, 16) !== stamp.slice(0, 16) : this.chart && clock > (this.points.at(-1)?.time ?? '')
       if (rollover && this.active) this.refresh()
       const current = this.tail.at(-1)
       if (!updated && current?.time === time && current.price === quote.price && quote.previous_close === this.view.previousClose) {
@@ -371,7 +391,11 @@ class SecuritySeries {
     let bar = official?.time === time ? official : undefined
     if (this.tail.at(-1)?.time === time) bar = this.tail.pop()
     this.tail.push({
-      time, price, leading_value: null, momentum: null, amount: null,
+      time,
+      price,
+      leading_value: null,
+      momentum: null,
+      amount: null,
       opening_price: bar?.opening_price,
       high: Math.max(price, bar?.high ?? bar?.price ?? price),
       low: Math.min(price, bar?.low ?? bar?.price ?? price),
@@ -384,7 +408,9 @@ class SecuritySeries {
     const tail = points.length ? this.tail : []
     const replace = tail.length && points.at(-1)?.time === tail[0]?.time
     this.view = {
-      symbol: this.symbol, quote, state,
+      symbol: this.symbol,
+      quote,
+      state,
       previousClose: quote?.previous_close ?? (this.chart?.kind === 'price' ? this.chart.previous_close : null),
       points: tail.length ? (replace ? points.slice(0, -1) : points).concat(tail) : points,
     }
@@ -393,11 +419,12 @@ class SecuritySeries {
 }
 
 export async function loadQuotes(day: string, symbols: string[]) {
-  const missing = symbols.map(symbol => securitySeries(day, symbol)).filter(entry => {
-    const quote = entry.view.quote
-    return !entry.loadingQuote && (!quote?.previous_close || !quote.feed?.as_of
-      || marketNow() - Date.parse(quote.feed.as_of) > interval)
-  })
+  const missing = symbols
+    .map(symbol => securitySeries(day, symbol))
+    .filter(entry => {
+      const quote = entry.view.quote
+      return !entry.loadingQuote && (!quote?.previous_close || !quote.feed?.as_of || marketNow() - Date.parse(quote.feed.as_of) > interval)
+    })
   if (!missing.length) return
   for (const entry of missing) entry.loadingQuote = true
   try {

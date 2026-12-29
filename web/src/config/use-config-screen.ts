@@ -21,11 +21,17 @@ function secret() {
 type Settings = { enabled: boolean; name: string; allowed: Module[] }
 
 const screenSettings = createStore<Settings>({
-  key: 'ashboard:screen', version: 1,
+  key: 'ashboard:screen',
+  version: 1,
   fallback: { enabled: false, name: '客厅电视', allowed: configModules },
-  validate: (value): value is Settings => isObject(value) && typeof value.enabled === 'boolean' &&
-    typeof value.name === 'string' && value.name.length <= nameLimit && Array.isArray(value.allowed) &&
-    value.allowed.every(key => configModules.includes(key)) && new Set(value.allowed).size === value.allowed.length,
+  validate: (value): value is Settings =>
+    isObject(value) &&
+    typeof value.enabled === 'boolean' &&
+    typeof value.name === 'string' &&
+    value.name.length <= nameLimit &&
+    Array.isArray(value.allowed) &&
+    value.allowed.every(key => configModules.includes(key)) &&
+    new Set(value.allowed).size === value.allowed.length,
 })
 
 function readSettings(): Settings {
@@ -51,7 +57,9 @@ export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => 
     let timer: number
     const close = configEvents({ mode: 'trusted', secret: secret(), name: name.trim() }, message => {
       switch (message.event) {
-        case 'registered': setId(message.data); break
+        case 'registered':
+          setId(message.data)
+          break
         case 'pairing':
           setPairing(message.data)
           clearTimeout(timer)
@@ -62,7 +70,9 @@ export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => 
           setPairing('')
           paired()
           break
-        case 'config': receive(message.data); break
+        case 'config':
+          receive(message.data)
+          break
         case 'rejected':
         case 'disconnected':
           clearTimeout(timer)
@@ -77,7 +87,9 @@ export function useConfigScreen(onReceive: (text: string, allowed: Module[]) => 
   }, [enabled, name, generation])
 
   return {
-    ...settings, pairing, id,
+    ...settings,
+    pairing,
+    id,
     update(change: Partial<Settings>) {
       if ('enabled' in change || 'name' in change) {
         setPairing('')

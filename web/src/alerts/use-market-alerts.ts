@@ -11,9 +11,15 @@ import { marketNow } from '../market/market-time'
 import { useEtfs } from '../etf/use-etfs'
 import type { SubscriptionPlan } from '../market/subscription-plan'
 
-export function useMarketAlerts(snapshot: MarketView | undefined, connected: boolean, plan: SubscriptionPlan,
-  hidden: string[], marketAnomalies: MarketAnomalyAlertConfig, scheduler: AnnouncementScheduler,
-  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>) {
+export function useMarketAlerts(
+  snapshot: MarketView | undefined,
+  connected: boolean,
+  plan: SubscriptionPlan,
+  hidden: string[],
+  marketAnomalies: MarketAnomalyAlertConfig,
+  scheduler: AnnouncementScheduler,
+  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>,
+) {
   const tradeDate = snapshot?.trade_date
   const day = connected && snapshot?.phase === 'open' ? tradeDate : undefined
   const session = useRef<{ engine: AlertEngine; sources: AlertSources } | undefined>(undefined)
@@ -37,7 +43,11 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
     }
     const inputs = sources.inputs(day, plan)
     const result = engine.evaluate(plan.book, snapshot, {
-      ...inputs, now: marketNow(), hidden, alerts, marketAnomalies,
+      ...inputs,
+      now: marketNow(),
+      hidden,
+      alerts,
+      marketAnomalies,
     })
     scheduler.accept(result)
     const items = result.anomalies
@@ -46,15 +56,17 @@ export function useMarketAlerts(snapshot: MarketView | undefined, connected: boo
       setIntraday(previous => {
         const existing = previous?.date === day ? previous.items : []
         const recent = compactIntradayAnomalies([...existing, ...items])
-        if (previous?.date === day && recent.length === existing.length &&
-            recent.every((item, index) => item.id === existing[index]!.id)) return previous
+        if (previous?.date === day && recent.length === existing.length && recent.every((item, index) => item.id === existing[index]!.id))
+          return previous
         return { date: day, items: recent }
       })
     }
   })
   useEffect(() => {
     alertListenerRef.current = items => evaluate(items)
-    return () => { alertListenerRef.current = undefined }
+    return () => {
+      alertListenerRef.current = undefined
+    }
   }, [alertListenerRef])
   useEffect(() => {
     if (day) return session.current?.sources.observe(day, plan, () => evaluate())

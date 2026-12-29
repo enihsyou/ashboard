@@ -14,7 +14,11 @@ test('开盘和收盘倒计时三声等间隔且尾音对齐整点', () => {
     const deadline = 10
     const tones = countdownTones(deadline, color)
     assert.equal(tones.length, 3, color)
-    assert.deepEqual(tones.map(tone => tone.frequency), frequencies, color)
+    assert.deepEqual(
+      tones.map(tone => tone.frequency),
+      frequencies,
+      color,
+    )
     assertClose(tones[2].end, deadline, `${color} last tone end`)
     assertClose(tones[0].end - tones[0].start, 0.12, `${color} first duration`)
     assertClose(tones[1].end - tones[1].start, 0.12, `${color} second duration`)

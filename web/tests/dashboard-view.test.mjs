@@ -4,19 +4,21 @@ import { dashboardCapabilities } from '../src/dashboard-view.ts'
 
 test('开市时切换主屏和节能都保留实盘报警与画中画，只有前台实时主屏刷新图表', () => {
   for (const [mode, quotes, charts, interactive, animation, canPause] of [
-    ['live',       true,  true,  true,  true,  true],
-    ['paused',     false, false, true,  false, true],
-    ['review',     false, false, false, false, false],
-    ['replay',     false, false, false, false, false],
-    ['simulation', false, false, false, true,  false],
+    ['live', true, true, true, true, true],
+    ['paused', false, false, true, false, true],
+    ['review', false, false, false, false, false],
+    ['replay', false, false, false, false, false],
+    ['simulation', false, false, false, true, false],
   ]) {
     const screen = suspended => dashboardCapabilities(mode, mode === 'review', suspended, 'connected', 'open')
     const foreground = screen(false)
-    assert.deepEqual([foreground.liveCharts, foreground.interactiveCharts, foreground.animateNumbers],
-      [charts, interactive, animation], mode)
+    assert.deepEqual(
+      [foreground.liveCharts, foreground.interactiveCharts, foreground.animateNumbers],
+      [charts, interactive, animation],
+      mode,
+    )
     const background = screen(true)
-    assert.deepEqual([background.liveCharts, background.interactiveCharts, background.animateNumbers],
-      [false, false, false], mode)
+    assert.deepEqual([background.liveCharts, background.interactiveCharts, background.animateNumbers], [false, false, false], mode)
     for (const view of [foreground, background]) {
       assert.equal(view.backgroundAlerts, true, mode)
       assert.equal(view.pipLive, true, mode)

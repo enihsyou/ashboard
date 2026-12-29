@@ -9,7 +9,12 @@ import '../styles/review.css'
 
 let cachedDays: { rows: Candle[]; expires: number } | undefined
 
-export function Review({ anchor, selected, onSelect, onClose }: {
+export function Review({
+  anchor,
+  selected,
+  onSelect,
+  onClose,
+}: {
   anchor: HTMLButtonElement
   selected?: string
   onSelect: (snapshot: MarketView) => void
@@ -71,21 +76,31 @@ export function Review({ anchor, selected, onSelect, onClose }: {
 
   const date = query.date ?? candles.find(candle => candle.date === selected)?.date ?? candles.at(-1)?.date
   return (
-    <dialog ref={dialog} className="review-dialog" aria-labelledby="review-title" onCancel={onClose}>
+    <dialog ref={dialog} className='review-dialog' aria-labelledby='review-title' onCancel={onClose}>
       <div>
         <header>
-          <h2 id="review-title">上证指数 · {chartTitles.candles}</h2>
-          <span role="status">
-            {failed ? <>{copy.historyUnavailable}
-              <button onClick={() => load(query.date)}>{copy.retry}</button>
-            </> : query.date ? copy.loading : null}
+          <h2 id='review-title'>上证指数 · {chartTitles.candles}</h2>
+          <span role='status'>
+            {failed ? (
+              <>
+                {copy.historyUnavailable}
+                <button onClick={() => load(query.date)}>{copy.retry}</button>
+              </>
+            ) : query.date ? (
+              copy.loading
+            ) : null}
           </span>
-          <button aria-label="关闭复盘选日" onClick={onClose}>×</button>
+          <button aria-label='关闭复盘选日' onClick={onClose}>
+            ×
+          </button>
         </header>
-        {!date && !failed && <div className="review-loading" role="status">
-          <span className="anomaly-spinner" aria-hidden="true" />{copy.loading}
-        </div>}
-        {date && <ReviewCandles kind="index" candles={candles} selected={date} onSelect={load} />}
+        {!date && !failed && (
+          <div className='review-loading' role='status'>
+            <span className='anomaly-spinner' aria-hidden='true' />
+            {copy.loading}
+          </div>
+        )}
+        {date && <ReviewCandles kind='index' candles={candles} selected={date} onSelect={load} />}
       </div>
     </dialog>
   )

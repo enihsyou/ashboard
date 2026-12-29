@@ -4,8 +4,13 @@ import { fetchJson } from '../fetch-json.ts'
 export function applySeriesDelta<T extends Series>(base: Series | undefined, delta: T): T {
   const offset = delta.replace_from
   if (offset == null) return delta
-  if (!base?.cursor || base.symbol !== delta.symbol || base.trade_date !== delta.trade_date ||
-      base.kind !== delta.kind || offset !== Math.max(0, base.points.length - 1)) {
+  if (
+    !base?.cursor ||
+    base.symbol !== delta.symbol ||
+    base.trade_date !== delta.trade_date ||
+    base.kind !== delta.kind ||
+    offset !== Math.max(0, base.points.length - 1)
+  ) {
     throw new Error('Missing series baseline')
   }
   const points = [...base.points.slice(0, offset), ...delta.points]
@@ -17,10 +22,12 @@ export function seriesUrl(day: string, symbols: string[], cursors: (string | nul
   return '/api/series?date=' + day + '&symbols=' + symbols.join(',') + suffix
 }
 
-export async function fetchSeries(day: string, symbols: string[], {
-  signal, review, previous = {},
-}: { signal?: AbortSignal; review?: boolean; previous?: Record<string, Series> } = {}) {
-  const cursors = symbols.map(key => previous[key]?.trade_date === day ? previous[key]?.cursor : null)
+export async function fetchSeries(
+  day: string,
+  symbols: string[],
+  { signal, review, previous = {} }: { signal?: AbortSignal; review?: boolean; previous?: Record<string, Series> } = {},
+) {
+  const cursors = symbols.map(key => (previous[key]?.trade_date === day ? previous[key]?.cursor : null))
   const rows = await fetchJson<Record<string, Series>>(seriesUrl(day, symbols, cursors, review), signal)
   for (const [symbol, delta] of Object.entries(rows)) {
     if (!symbols.includes(symbol) || delta.symbol !== symbol || delta.trade_date !== day) throw new Error('Unexpected series')
@@ -29,9 +36,15 @@ export async function fetchSeries(day: string, symbols: string[], {
   return rows
 }
 
-export async function fetchLine(symbol: string, day: string, options: {
-  signal?: AbortSignal; review?: boolean; previous?: Series
-} = {}) {
+export async function fetchLine(
+  symbol: string,
+  day: string,
+  options: {
+    signal?: AbortSignal
+    review?: boolean
+    previous?: Series
+  } = {},
+) {
   const { previous, ...rest } = options
   const rows = await fetchSeries(day, [symbol], { ...rest, previous: previous ? { [symbol]: previous } : {} })
   if (!rows[symbol]) throw new Error('Missing series ' + symbol)

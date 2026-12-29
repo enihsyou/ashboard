@@ -22,7 +22,15 @@ test('Escape can dismiss a tip first, then close the dialog on the next press', 
     event.preventDefault()
     tipVisible = false
   }
-  dialog.addEventListener('cancel', event => cancelDialog(event, () => { closed++ }, dismissTip))
+  dialog.addEventListener('cancel', event =>
+    cancelDialog(
+      event,
+      () => {
+        closed++
+      },
+      dismissTip,
+    ),
+  )
   const escape = () => dialog.dispatchEvent(new Event('cancel', { cancelable: true }))
   assert.equal(escape(), false)
   assert.equal(closed, 0)

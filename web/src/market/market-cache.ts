@@ -34,15 +34,40 @@ function marketCache<T>(kind: 'snapshot' | 'previousTurnover', validate: (value:
   }
 }
 
-const snapshots = marketCache('snapshot', (value): value is MarketState => isObject(value) &&
-  typeof value.trade_date === 'string' && typeof value.generated_at === 'string' && typeof value.source === 'string' &&
-  isObject(value.quotes) && isObject(value.charts) && isObject(value.stocks) && isObject(value.index_funding) &&
-  isObject(value.breadth) && isObject(value.breadth.feed) && isObject(value.funding) && isObject(value.funding.feed) &&
-  isObject(value.anomalies) && Array.isArray(value.anomalies.items) && isObject(value.rankings) &&
-  Array.isArray(value.rankings.rising) && Array.isArray(value.rankings.falling))
-const turnover = marketCache('previousTurnover', (value): value is TurnoverPoint[] => Array.isArray(value) &&
-  value.every(point => isObject(point) && typeof point.time === 'string' && Number.isFinite(point.total) &&
-    Number.isFinite(point.minute) && (point.minute_change === null || Number.isFinite(point.minute_change))))
+const snapshots = marketCache(
+  'snapshot',
+  (value): value is MarketState =>
+    isObject(value) &&
+    typeof value.trade_date === 'string' &&
+    typeof value.generated_at === 'string' &&
+    typeof value.source === 'string' &&
+    isObject(value.quotes) &&
+    isObject(value.charts) &&
+    isObject(value.stocks) &&
+    isObject(value.index_funding) &&
+    isObject(value.breadth) &&
+    isObject(value.breadth.feed) &&
+    isObject(value.funding) &&
+    isObject(value.funding.feed) &&
+    isObject(value.anomalies) &&
+    Array.isArray(value.anomalies.items) &&
+    isObject(value.rankings) &&
+    Array.isArray(value.rankings.rising) &&
+    Array.isArray(value.rankings.falling),
+)
+const turnover = marketCache(
+  'previousTurnover',
+  (value): value is TurnoverPoint[] =>
+    Array.isArray(value) &&
+    value.every(
+      point =>
+        isObject(point) &&
+        typeof point.time === 'string' &&
+        Number.isFinite(point.total) &&
+        Number.isFinite(point.minute) &&
+        (point.minute_change === null || Number.isFinite(point.minute_change)),
+    ),
+)
 
 export function clearMarketCache() {
   snapshots.clear()

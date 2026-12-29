@@ -5,18 +5,32 @@ import { AudioPlayer } from '../src/alerts/audio-player.ts'
 
 test('repeated threshold alerts for one stock are dropped throughout synthesis and playback', async t => {
   const original = globalThis.Audio
-  t.after(() => { globalThis.Audio = original })
+  t.after(() => {
+    globalThis.Audio = original
+  })
   let audio
   globalThis.Audio = class {
-    constructor() { audio = this }
+    constructor() {
+      audio = this
+    }
     plays = 0
-    async play() { this.plays++; this.paused = false }
-    pause() { this.paused = true }
+    async play() {
+      this.plays++
+      this.paused = false
+    }
+    pause() {
+      this.paused = true
+    }
   }
   const requests = []
-  t.mock.method(globalThis, 'fetch', (_, options) => new Promise(resolve => {
-    requests.push({ signal: options.signal, finish: () => resolve(new Response('mp3')) })
-  }))
+  t.mock.method(
+    globalThis,
+    'fetch',
+    (_, options) =>
+      new Promise(resolve => {
+        requests.push({ signal: options.signal, finish: () => resolve(new Response('mp3')) })
+      }),
+  )
   const player = new AudioPlayer()
   const first = player.play(1, '第一条', 1.25, 'sh600519')
   const statuses = []
@@ -56,16 +70,26 @@ const tick = () => new Promise(resolve => setImmediate(resolve))
 
 function streamingBrowser(t) {
   const { Audio, MediaSource } = globalThis
-  t.after(() => { Object.assign(globalThis, { Audio, MediaSource }) })
+  t.after(() => {
+    Object.assign(globalThis, { Audio, MediaSource })
+  })
   const audio = {
     plays: 0,
-    async play() { this.plays++ },
+    async play() {
+      this.plays++
+    },
     pause() {},
   }
-  globalThis.Audio = class { constructor() { return audio } }
+  globalThis.Audio = class {
+    constructor() {
+      return audio
+    }
+  }
   const sources = []
   globalThis.MediaSource = class extends EventTarget {
-    static isTypeSupported(type) { return type === 'audio/mpeg' }
+    static isTypeSupported(type) {
+      return type === 'audio/mpeg'
+    }
     chunks = []
     ended = false
     addSourceBuffer(type) {
@@ -77,7 +101,9 @@ function streamingBrowser(t) {
       }
       return buffer
     }
-    endOfStream() { this.ended = true }
+    endOfStream() {
+      this.ended = true
+    }
   }
   t.mock.method(URL, 'createObjectURL', source => {
     sources.push(source)
@@ -85,10 +111,19 @@ function streamingBrowser(t) {
     return 'blob:test'
   })
   const requests = []
-  t.mock.method(globalThis, 'fetch', async () => new Response(
-    new ReadableStream({ start(controller) { requests.push(controller) } }),
-    { headers: { 'X-Speech-Stream': '1', 'Content-Type': 'audio/mpeg' } },
-  ))
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response(
+        new ReadableStream({
+          start(controller) {
+            requests.push(controller)
+          },
+        }),
+        { headers: { 'X-Speech-Stream': '1', 'Content-Type': 'audio/mpeg' } },
+      ),
+  )
   return { requests, audio, sources }
 }
 
@@ -247,7 +282,9 @@ test('a failed queued request does not block the following stock', async t => {
 
 test('blocked playback and cancelled waiting items do not report a start', async t => {
   const { audio, requests } = streamingBrowser(t)
-  audio.play = async () => { throw new DOMException('blocked', 'NotAllowedError') }
+  audio.play = async () => {
+    throw new DOMException('blocked', 'NotAllowedError')
+  }
   const player = new AudioPlayer()
   const statuses = []
   const options = { onStatus: status => statuses.push(status) }
@@ -263,10 +300,14 @@ test('blocked playback and cancelled waiting items do not report a start', async
 
 test('a tap after autoplay rejection primes the same audio element for subsequent speech', async t => {
   const original = globalThis.Audio
-  t.after(() => { globalThis.Audio = original })
+  t.after(() => {
+    globalThis.Audio = original
+  })
   const instances = []
   globalThis.Audio = class {
-    constructor() { instances.push(this) }
+    constructor() {
+      instances.push(this)
+    }
     sources = []
     async play() {
       this.sources.push(this.src)
@@ -323,11 +364,15 @@ test('closing a playing toast preserves its start while muting cancels queued sp
 
 test('prefetches the next intraday alert when current playback starts and pauses on autoplay block', async t => {
   const original = globalThis.Audio
-  t.after(() => { globalThis.Audio = original })
+  t.after(() => {
+    globalThis.Audio = original
+  })
   let audio
   let blockNext = false
   globalThis.Audio = class {
-    constructor() { audio = this }
+    constructor() {
+      audio = this
+    }
     plays = 0
     async play() {
       if (blockNext) {
@@ -339,9 +384,14 @@ test('prefetches the next intraday alert when current playback starts and pauses
     pause() {}
   }
   const requests = []
-  t.mock.method(globalThis, 'fetch', (_, options) => new Promise(resolve => {
-    requests.push({ body: options.body, finish: () => resolve(new Response('mp3')) })
-  }))
+  t.mock.method(
+    globalThis,
+    'fetch',
+    (_, options) =>
+      new Promise(resolve => {
+        requests.push({ body: options.body, finish: () => resolve(new Response('mp3')) })
+      }),
+  )
   const player = new AudioPlayer()
   let slots = 0
   let second
@@ -392,13 +442,20 @@ test('prefetches the next intraday alert when current playback starts and pauses
 
 test('the 1024-entry audio cache evicts the least recently played text and reuses it across speeds', async t => {
   const original = globalThis.Audio
-  t.after(() => { globalThis.Audio = original })
+  t.after(() => {
+    globalThis.Audio = original
+  })
   globalThis.Audio = class {
-    async play() { queueMicrotask(() => this.onended()) }
+    async play() {
+      queueMicrotask(() => this.onended())
+    }
     pause() {}
   }
   let requests = 0
-  t.mock.method(globalThis, 'fetch', async () => { requests++; return new Response('mp3') })
+  t.mock.method(globalThis, 'fetch', async () => {
+    requests++
+    return new Response('mp3')
+  })
   const player = new AudioPlayer()
   t.after(() => player.dispose())
   for (let id = 0; id < 1024; id++) await player.play(id, String(id), 1)

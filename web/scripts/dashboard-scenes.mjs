@@ -70,17 +70,27 @@ async function selectedCandle(page) {
 
 async function overview(page) {
   // SSE never becomes idle. Wait for visible charts, excluding lazy rows below the fold.
-  await page.waitForFunction(() => {
-    const list = document.querySelector('.anomaly-list')
-    if (!list || !document.querySelector('.turnover-comparison')) return false
-    if (!document.querySelector('.panel-main-index .charts-series') ||
+  await page.waitForFunction(
+    () => {
+      const list = document.querySelector('.anomaly-list')
+      if (!list || !document.querySelector('.turnover-comparison')) return false
+      if (
+        !document.querySelector('.panel-main-index .charts-series') ||
         !document.querySelector('.funding-panel .charts-series') ||
-        !document.querySelector('.turnover-panel .charts-series')) return false
-    const bottom = list.getBoundingClientRect().bottom
-    return [...document.querySelectorAll('.dashboard-card')].every(card => card.querySelector('svg')) &&
-      [...document.querySelectorAll('.anomaly-chart, .rank-row, .index-tile')].every(el =>
-        el.getBoundingClientRect().top >= bottom || el.querySelector('.charts-series'))
-  }, undefined, { timeout: 60000 })
+        !document.querySelector('.turnover-panel .charts-series')
+      )
+        return false
+      const bottom = list.getBoundingClientRect().bottom
+      return (
+        [...document.querySelectorAll('.dashboard-card')].every(card => card.querySelector('svg')) &&
+        [...document.querySelectorAll('.anomaly-chart, .rank-row, .index-tile')].every(
+          el => el.getBoundingClientRect().top >= bottom || el.querySelector('.charts-series'),
+        )
+      )
+    },
+    undefined,
+    { timeout: 60000 },
+  )
 }
 
 async function desktop(page, node) {
@@ -93,12 +103,14 @@ async function desktop(page, node) {
     }
     document.querySelector('.breadth-summary').click()
   })
-  await page.waitForFunction(() =>
-    document.querySelector('.carousel-slide h2')?.textContent.includes('KOSPI') &&
-    !!document.querySelector('.carousel-chart .charts-series') &&
-    !!document.querySelector('.charts-distribution-legend') &&
-    document.querySelectorAll('.funding-panel g:has(> .charts-series)').length === 5 &&
-    document.querySelectorAll('.turnover-panel g:has(> .charts-series)').length === 2)
+  await page.waitForFunction(
+    () =>
+      document.querySelector('.carousel-slide h2')?.textContent.includes('KOSPI') &&
+      !!document.querySelector('.carousel-chart .charts-series') &&
+      !!document.querySelector('.charts-distribution-legend') &&
+      document.querySelectorAll('.funding-panel g:has(> .charts-series)').length === 5 &&
+      document.querySelectorAll('.turnover-panel g:has(> .charts-series)').length === 2,
+  )
   await showAlert(page, node)
 }
 
@@ -108,7 +120,9 @@ export const scenes = {
   desktop: { readme: true, theme: 'dark', width: 1366, height: 768, prepare: desktop },
   menu: { target: '.market-clock', include: '.clock-options', padding: 8, prepare: menu },
   alerts: {
-    target: '.alert-dialog', padding: 20, watchlist: true,
+    target: '.alert-dialog',
+    padding: 20,
+    watchlist: true,
     async prepare(page) {
       await openAlerts(page)
       await page.waitForSelector('.alert-plot-area svg[aria-label="分时报警预览"]')
@@ -116,7 +130,9 @@ export const scenes = {
   },
   watchlist: { target: '.watchlist-popover', padding: 8, watchlist: true, prepare: watchlist },
   'types-preview': {
-    target: '.alert-dialog', bottom: '.anomaly-options', padding: 14,
+    target: '.alert-dialog',
+    bottom: '.anomaly-options',
+    padding: 14,
     async prepare(page) {
       await watchlist(page)
       await click(page, '.anomaly-filter')
@@ -124,7 +140,9 @@ export const scenes = {
     },
   },
   stock: {
-    target: '.security-chart', padding: 16, watchlist: true,
+    target: '.security-chart',
+    padding: 16,
+    watchlist: true,
     async prepare(page) {
       await watchlist(page)
       await click(page, '.watchlist-selected .security-name')
@@ -135,7 +153,8 @@ export const scenes = {
     },
   },
   review: {
-    target: '.review-dialog', padding: 14,
+    target: '.review-dialog',
+    padding: 14,
     async prepare(page) {
       await hoverClock(page)
       await click(page, '.review-trigger')
@@ -144,7 +163,9 @@ export const scenes = {
     },
   },
   replay: {
-    target: '.header-dock', bottom: '.index-tile', padding: 6,
+    target: '.header-dock',
+    bottom: '.index-tile',
+    padding: 6,
     async prepare(page) {
       await hoverClock(page)
       await click(page, '.review-trigger')
@@ -162,14 +183,19 @@ export const scenes = {
     },
   },
   breadth: {
-    target: '.breadth-panel', padding: 6,
+    target: '.breadth-panel',
+    padding: 6,
     async prepare(page) {
       await click(page, 'button.breadth-summary')
       await page.waitForSelector('.charts-distribution-legend')
     },
   },
   turnover: {
-    readme: true, height: 1260, target: '.turnover-panel', include: '.charts-tip', bottom: '.charts-tip',
+    readme: true,
+    height: 1260,
+    target: '.turnover-panel',
+    include: '.charts-tip',
+    bottom: '.charts-tip',
     async prepare(page) {
       await page.waitForSelector('.turnover-comparison')
       await page.evaluate(() => {
@@ -186,9 +212,13 @@ export const scenes = {
         // Pick the first minute of the widest highlighted interval.
         const bands = [...document.querySelectorAll(selector)].map(el => el.getBoundingClientRect())
         const band = bands.sort((a, b) => b.width - a.width)[0]
-        plot.dispatchEvent(new MouseEvent('click', {
-          bubbles: true, clientX: band.left + 1, clientY: band.top + 6,
-        }))
+        plot.dispatchEvent(
+          new MouseEvent('click', {
+            bubbles: true,
+            clientX: band.left + 1,
+            clientY: band.top + 6,
+          }),
+        )
       }, selector)
       await page.waitForSelector('.charts-tip[data-interactive="true"] .etf-detail .charts-series')
     },

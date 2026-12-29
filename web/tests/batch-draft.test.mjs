@@ -20,8 +20,14 @@ test('batch and template use different defaults for watched anomalies', () => {
 
 test('threshold fields round trip, validate in display order and ignore incomplete values when removing', () => {
   const recipe = {
-    gain: 4, loss: 3, rise: { minutes: 6, threshold: 1.5 }, fall: { minutes: 3, threshold: 2 },
-    newHigh: [1, 5], newLow: [10], flip: true, anomaly: true,
+    gain: 4,
+    loss: 3,
+    rise: { minutes: 6, threshold: 1.5 },
+    fall: { minutes: 3, threshold: 2 },
+    newHigh: [1, 5],
+    newLow: [10],
+    flip: true,
+    anomaly: true,
   }
   const draft = draftFromRecipe(recipe)
   assert.deepEqual(buildRecipe(draft, 'replace', stock).recipe, recipe)

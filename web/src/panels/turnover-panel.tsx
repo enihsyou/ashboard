@@ -14,7 +14,14 @@ import { RollingNumber } from '../ui/RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
-export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, previousDate, comparisonPoints, phase, etfs }: {
+export const TurnoverPanel = memo(function TurnoverPanel({
+  turnover,
+  tradeDate,
+  previousDate,
+  comparisonPoints,
+  phase,
+  etfs,
+}: {
   etfs?: EtfOverlay
   turnover?: Turnover
   tradeDate?: string | null
@@ -52,39 +59,48 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
   const previousPoints = comparisonPoints ?? (previous && previous.date === previousDate ? previous.points : [])
   const points = turnoverByTime(turnover?.points ?? [], previousPoints, turnover?.feed.as_of)
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
-  const latest = chartPoints.findLast((point) => point.today != null)
+  const latest = chartPoints.findLast(point => point.today != null)
   const forecast = forecastTurnover(phase, latest, points)
   // 按上日进度等比例外推，预计全天增幅与同刻累计增幅相同。
   const forecastChange = latest && turnoverChangePercent(latest)
   const displayed = formatAmount(latest?.today)
-  const comparison = chartPoints.findLast((point) => point.today != null && point.previous != null)
-  const difference = comparison?.today != null && comparison.previous != null
-    ? comparison.today - comparison.previous : null
+  const comparison = chartPoints.findLast(point => point.today != null && point.previous != null)
+  const difference = comparison?.today != null && comparison.previous != null ? comparison.today - comparison.previous : null
   return (
     <Panel
-      title={<>{panels.turnover}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
-        <strong><RollingNumber key={tradeDate} value={latest?.today} displayed={displayed} /></strong></>}
+      title={
+        <>
+          {panels.turnover}
+          {latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
+          <strong>
+            <RollingNumber key={tradeDate} value={latest?.today} displayed={displayed} />
+          </strong>
+        </>
+      }
       feed={turnover?.feed}
       meta={difference != null ? '' : undefined}
-      headerEnd={difference != null && comparison && (
-        <div className="turnover-stats">
-          {forecast != null && (
-            <span className="turnover-forecast" title="按上一交易日同刻的成交进度估算，百分比为较上一交易日全天的增减幅">
-              预计全天 <b>{formatAmount(forecast)}</b> <span className={tone(forecastChange)}>{formatDelta(forecastChange, '%')}</span>
+      headerEnd={
+        difference != null &&
+        comparison && (
+          <div className='turnover-stats'>
+            {forecast != null && (
+              <span className='turnover-forecast' title='按上一交易日同刻的成交进度估算，百分比为较上一交易日全天的增减幅'>
+                预计全天 <b>{formatAmount(forecast)}</b> <span className={tone(forecastChange)}>{formatDelta(forecastChange, '%')}</span>
+              </span>
+            )}
+            <span
+              className={`turnover-comparison ${tone(difference)}`}
+              title={`较上一交易日同刻（${comparison.time}）${formatAmount(difference, true)}`}
+            >
+              {formatTurnoverDifference(difference)}
             </span>
-          )}
-          <span className={`turnover-comparison ${tone(difference)}`}
-            title={`较上一交易日同刻（${comparison.time}）${formatAmount(difference, true)}`}>
-            {formatTurnoverDifference(difference)}
-          </span>
-        </div>
-      )}
-      className="turnover-panel"
+          </div>
+        )
+      }
+      className='turnover-panel'
     >
-      <div className="primary-chart">
-        {chartPoints.length
-          ? <TurnoverChart etfs={etfs} key={tradeDate} points={chartPoints} />
-          : <Empty feed={turnover?.feed} />}
+      <div className='primary-chart'>
+        {chartPoints.length ? <TurnoverChart etfs={etfs} key={tradeDate} points={chartPoints} /> : <Empty feed={turnover?.feed} />}
       </div>
     </Panel>
   )

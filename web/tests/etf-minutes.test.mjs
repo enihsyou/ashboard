@@ -10,9 +10,13 @@ test('ETF stream resets on loss and closes on final snapshot or unsubscribe', t 
       assert.equal(url, '/api/etf-activity/events?trade_date=2026-12-14')
       stream = this
     }
-    close() { this.closed = true }
+    close() {
+      this.closed = true
+    }
   }
-  t.after(() => { delete globalThis.EventSource })
+  t.after(() => {
+    delete globalThis.EventSource
+  })
   const seen = []
   const listen = () => watchEtfActivity('2026-12-14', rows => seen.push(rows))
   listen()

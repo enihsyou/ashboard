@@ -5,7 +5,11 @@ import { plotFrame, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout
 
 test('an explicit overseas axis takes priority and aligns overnight quotes after midnight', () => {
   const axis = plotTimeAxis([], 200, 'mainland', {
-    sessions: [[1380, 1440], [1470, 1530]], minutes: [30, 90],
+    sessions: [
+      [1380, 1440],
+      [1470, 1530],
+    ],
+    minutes: [30, 90],
   })
   const spark = frame('spark', { axis })
   assert.deepEqual(spark.ticks, axis.ticks)
@@ -15,7 +19,10 @@ test('an explicit overseas axis takes priority and aligns overnight quotes after
   assert.equal(frame('full', { axis }).plotEnd, 80)
   assert.deepEqual(axis.positions, [60, 120])
   assert.deepEqual(axis.dividers, [60])
-  assert.deepEqual(axis.ticks, [{ minute: 0, time: '23:00' }, { minute: 120, time: '01:30' }])
+  assert.deepEqual(axis.ticks, [
+    { minute: 0, time: '23:00' },
+    { minute: 120, time: '01:30' },
+  ])
 })
 
 test('narrow Hong Kong charts keep the lunch gap collapsed even without a lunch label', () => {
@@ -23,7 +30,10 @@ test('narrow Hong Kong charts keep the lunch gap collapsed even without a lunch 
   const axis = plotTimeAxis(points, 100, 'hongKong')
   assert.deepEqual(axis.positions, [150, 150])
   assert.deepEqual(axis.dividers, [150])
-  assert.deepEqual(axis.ticks.map(tick => tick.time), ['09:30', '16:00'])
+  assert.deepEqual(
+    axis.ticks.map(tick => tick.time),
+    ['09:30', '16:00'],
+  )
 })
 
 test('free time axes use the first and last observation across midnight', () => {
@@ -37,8 +47,13 @@ function frame(preset, overrides = {}) {
   return plotFrame({
     axis,
     style: plotPresets[preset],
-    width: 200, height: 100, samples: [0, 0.1], reference: 0,
-    barValues: [], bottomValues: [], ...overrides,
+    width: 200,
+    height: 100,
+    samples: [0, 0.1],
+    reference: 0,
+    barValues: [],
+    bottomValues: [],
+    ...overrides,
   })
 }
 
@@ -67,9 +82,15 @@ test('zero axes include zero before padding each excursion by 8% without active 
 })
 
 test('turnover amounts move zero only as far as needed for the difference bars', () => {
-  for (const barValues of [[-1380, -1600], [1380, 1600], [-1600, 30]]) {
+  for (const barValues of [
+    [-1380, -1600],
+    [1380, 1600],
+    [-1600, 30],
+  ]) {
     const plot = frame('full', {
-      height: 594, samples: [0, 13500, 14880], barValues,
+      height: 594,
+      samples: [0, 13500, 14880],
+      barValues,
     })
     assert.equal(plot.bottom, 574)
     assert.ok(Math.abs(plot.barZero / plot.bottom - (barValues[0] < 0 ? 0.67 : 0.75)) < 1e-9)
@@ -80,7 +101,9 @@ test('turnover amounts move zero only as far as needed for the difference bars',
 test('turnover percentages adapt zero to one-sided changes and keep the largest bar at 33%', () => {
   for (const sign of [-1, 1]) {
     const plot = frame('full', {
-      height: 594, samples: [sign, sign * 8], barValues: [sign * 1600, sign * 30],
+      height: 594,
+      samples: [sign, sign * 8],
+      barValues: [sign * 1600, sign * 30],
     })
     const fraction = sign < 0 ? 0.25 : 0.75
     assert.ok(Math.abs(plot.barZero / plot.bottom - fraction) < 1e-9)
@@ -101,12 +124,19 @@ test('fund flow reserves a quarter above zero and scales both directions to the 
 
 test('adaptive zero keeps the largest bar at 33% and both directions inside the plot', () => {
   for (const sign of [1, -1]) {
-    for (const [up, down] of [[10, 5], [10, 0], [0, 10], [5, 5]]) {
+    for (const [up, down] of [
+      [10, 5],
+      [10, 0],
+      [0, 10],
+      [5, 5],
+    ]) {
       const plot = frame('full', {
-        samples: [sign * 800, sign * 100], barValues: [up, -down], bottomValues: [20],
+        samples: [sign * 800, sign * 100],
+        barValues: [up, -down],
+        bottomValues: [20],
       })
       const height = plot.bottom - plot.top
-      assert.ok(Math.abs(Math.max(up, down) * plot.barScale / height - 0.33) < 1e-9)
+      assert.ok(Math.abs((Math.max(up, down) * plot.barScale) / height - 0.33) < 1e-9)
       assert.ok(plot.barZero - up * plot.barScale >= plot.top - 1e-9)
       assert.ok(plot.barZero + down * plot.barScale <= plot.bottom + 1e-9)
       assert.ok(plot.barZero >= height * 0.25 - 1e-9 && plot.barZero <= height * 0.75 + 1e-9)
@@ -116,8 +146,13 @@ test('adaptive zero keeps the largest bar at 33% and both directions inside the 
 
 test('momentum uses 33% of the price area excluding labels and the volume strip', () => {
   const plot = frame('full', {
-    width: 320, height: 390, samples: [100, 110], reference: 100,
-    formatChange: String, barValues: [10], bottomValues: [20],
+    width: 320,
+    height: 390,
+    samples: [100, 110],
+    reference: 100,
+    formatChange: String,
+    barValues: [10],
+    bottomValues: [20],
   })
   assert.equal(plot.bottom - plot.top, 300)
   assert.ok(Math.abs(plot.barZero - (plot.top + 225)) < 1e-9)
@@ -147,7 +182,7 @@ test('price axes follow the previous close and asymmetric prices regardless of l
   for (const width of [209, 210]) {
     const plot = frame('full', { width, formatChange: String, samples: [95, 110], reference: 100, bottomValues: [20] })
     assert.deepEqual(plot.gridValues, [110.8, 100, 94.6])
-    assert.ok(Math.abs(plot.y(100) - plot.top - (plot.bottom - plot.top) * 2 / 3) < 1e-9)
+    assert.ok(Math.abs(plot.y(100) - plot.top - ((plot.bottom - plot.top) * 2) / 3) < 1e-9)
     assert.equal(plot.formatChange, width === 210 ? String : undefined)
   }
 })
@@ -192,7 +227,10 @@ test('extra label space keeps one-sided bars inside the frame', () => {
 test('compact charts keep strokes and markers inside both edges near the previous close', () => {
   const height = 25
   const { markerRadius } = plotPresets.compact
-  for (const samples of [[9, 10.01], [11, 9.99]]) {
+  for (const samples of [
+    [9, 10.01],
+    [11, 9.99],
+  ]) {
     const plot = frame('compact', { height, samples, reference: 10 })
     for (const price of samples) {
       assert.ok(plot.y(price) >= markerRadius - 1e-9)
@@ -208,7 +246,7 @@ test('explicit domain locks both edges without padding so breadth lines align wi
   assert.equal(plot.y(0), plot.bottom)
   assert.deepEqual(plot.gridValues, [total, total / 2, 0])
   const down = 1800
-  const areaY = plot.bottom - down * (plot.bottom - plot.top) / total
+  const areaY = plot.bottom - (down * (plot.bottom - plot.top)) / total
   assert.ok(Math.abs(plot.y(down) - areaY) < 1e-9)
 
   const compact = frame('compact', { height: 25, reference: -10, samples: [10, 4990], extrema: [10, 4990], domain: [0, total] })

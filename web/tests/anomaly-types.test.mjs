@@ -1,18 +1,33 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  alertPriorityLevels, anomalyGroups, anomalyLabels, anomalyPriority,
-  fallbackAnomalyPriority, followsAnomaly, icons, simulationPresets,
+  alertPriorityLevels,
+  anomalyGroups,
+  anomalyLabels,
+  anomalyPriority,
+  fallbackAnomalyPriority,
+  followsAnomaly,
+  icons,
+  simulationPresets,
 } from '../src/alerts/anomaly-types.ts'
 
 test('自选模拟采用真实异动的优先级，大笔成交保留为通用试听', () => {
-  assert.deepEqual(simulationPresets.map(({ label }) => anomalyPriority(label)), [2, 2, 1, 1, fallbackAnomalyPriority])
+  assert.deepEqual(
+    simulationPresets.map(({ label }) => anomalyPriority(label)),
+    [2, 2, 1, 1, fallbackAnomalyPriority],
+  )
 })
 
 test('each anomaly option has a unique label, an icon, a description and an ordered priority tier', () => {
   assert.equal(new Set(anomalyLabels).size, anomalyLabels.length)
-  assert.deepEqual(anomalyGroups.map(group => group.priority), [1, 2, 3, 4, 5])
-  assert.deepEqual(alertPriorityLevels.map(level => level.priority), [0, 1, 2, 3, 4, 5])
+  assert.deepEqual(
+    anomalyGroups.map(group => group.priority),
+    [1, 2, 3, 4, 5],
+  )
+  assert.deepEqual(
+    alertPriorityLevels.map(level => level.priority),
+    [0, 1, 2, 3, 4, 5],
+  )
   for (const { priority, options } of anomalyGroups) {
     for (const [label, icon, description] of options) {
       assert.ok(icons[icon] && description)

@@ -17,28 +17,44 @@ const modes: readonly { key: WatchImportMode; title: string }[] = [
 
 const maxUnknownShown = 8
 
-export function WatchlistImport({ watchlist, onChange, onOpen }: {
+export function WatchlistImport({
+  watchlist,
+  onChange,
+  onOpen,
+}: {
   watchlist: SecurityRef[]
   onChange: (watchlist: SecurityRef[]) => void
   onOpen: () => void
 }) {
   const [open, setOpen] = useState(false)
-  return <>
-    <button type="button" className="watchlist-import-trigger" aria-haspopup="dialog"
-      title={dialogs.watchImport} aria-label={dialogs.watchImport} onClick={() => {
-      onOpen()
-      setOpen(true)
-    }}>
-      <Icon size={16}>
-        <path d="M3 6h12M3 12h12M3 18h7M18 14v6M15 17h6" />
-      </Icon>
-    </button>
-    {open && createPortal(<WatchlistImportDialog watchlist={watchlist} onChange={onChange}
-      onClose={() => setOpen(false)} />, document.body)}
-  </>
+  return (
+    <>
+      <button
+        type='button'
+        className='watchlist-import-trigger'
+        aria-haspopup='dialog'
+        title={dialogs.watchImport}
+        aria-label={dialogs.watchImport}
+        onClick={() => {
+          onOpen()
+          setOpen(true)
+        }}
+      >
+        <Icon size={16}>
+          <path d='M3 6h12M3 12h12M3 18h7M18 14v6M15 17h6' />
+        </Icon>
+      </button>
+      {open &&
+        createPortal(<WatchlistImportDialog watchlist={watchlist} onChange={onChange} onClose={() => setOpen(false)} />, document.body)}
+    </>
+  )
 }
 
-function WatchlistImportDialog({ watchlist, onChange, onClose }: {
+function WatchlistImportDialog({
+  watchlist,
+  onChange,
+  onClose,
+}: {
   watchlist: SecurityRef[]
   onChange: (watchlist: SecurityRef[]) => void
   onClose: () => void
@@ -58,8 +74,10 @@ function WatchlistImportDialog({ watchlist, onChange, onClose }: {
   const loading = !failed && (shares.data === undefined || funds.data === undefined)
   const ready = !!shares.data && !!funds.data
   const hasInput = text.trim().length > 0
-  const plan = useMemo(() => (hasInput && ready ? planWatchImport(text, catalog, watchlist, mode) : undefined),
-    [hasInput, ready, text, catalog, watchlist, mode])
+  const plan = useMemo(
+    () => (hasInput && ready ? planWatchImport(text, catalog, watchlist, mode) : undefined),
+    [hasInput, ready, text, catalog, watchlist, mode],
+  )
 
   const canSubmit = !!plan && (mode === 'replace' ? plan.matched.length > 0 : plan.added.length > 0)
 
@@ -97,9 +115,14 @@ function WatchlistImportDialog({ watchlist, onChange, onClose }: {
   }
 
   const watched = useMemo(() => new Set(watchlist.map(security => security.symbol)), [watchlist])
-  const submitLabel = !canSubmit || !plan
-    ? (mode === 'replace' ? '确认覆盖' : '确认追加')
-    : (mode === 'replace' ? `覆盖为 ${plan.matched.length} 只` : `追加 ${plan.added.length} 只`)
+  const submitLabel =
+    !canSubmit || !plan
+      ? mode === 'replace'
+        ? '确认覆盖'
+        : '确认追加'
+      : mode === 'replace'
+        ? `覆盖为 ${plan.matched.length} 只`
+        : `追加 ${plan.added.length} 只`
 
   function submitShortcut(event: React.KeyboardEvent<HTMLTextAreaElement>) {
     if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
@@ -108,31 +131,61 @@ function WatchlistImportDialog({ watchlist, onChange, onClose }: {
     }
   }
 
-  return <SettingsDialog title={dialogs.watchImport} onClose={onClose}
-    controls={<Choices label="导入方式" options={modes} value={mode} onChange={setMode} />}>
-    <textarea className="watchlist-import-text" ref={area} aria-label="股票或 ETF 代码列表" spellCheck={false}
-      value={text} onChange={event => setText(event.target.value)}
-      onKeyDown={submitShortcut}
-      placeholder={'粘贴代码列表，每行一只或用空格、逗号分隔，支持“代码 名称”格式\n例如：603319 美湖股份'} />
-    {plan && plan.matched.length > 0 && <ul className="watchlist-import-preview" aria-label="已识别标的">
-      {plan.matched.map(item => {
-        const duplicate = mode === 'append' && watched.has(item.symbol)
-        return <li key={item.symbol} data-existing={duplicate || undefined}>
-          <span className="security-name-text">{item.name}</span>
-          <small>{item.kind === 'etf' ? 'ETF ' : ''}{item.symbol.slice(2)}</small>
-          {duplicate && <small>{copy.watched}</small>}
-        </li>
-      })}
-    </ul>}
-    {plan && plan.unknown.length > 0 && <p className="watchlist-import-unknown" role="status">
-      未匹配 {plan.unknown.length} 个：{plan.unknown.slice(0, maxUnknownShown).join('、')}
-      {plan.unknown.length > maxUnknownShown ? ' 等' : ''}
-    </p>}
-    <div className="alert-actions watchlist-import-actions">
-      <small role="status" data-error={statusError}>{status}</small>
-      {failed && <button type="button" onClick={retry}>{copy.retry}</button>}
-      <button type="button" onClick={onClose}>{copy.cancel}</button>
-      <button type="button" className="alert-save" disabled={!canSubmit} onClick={submit}>{submitLabel}</button>
-    </div>
-  </SettingsDialog>
+  return (
+    <SettingsDialog
+      title={dialogs.watchImport}
+      onClose={onClose}
+      controls={<Choices label='导入方式' options={modes} value={mode} onChange={setMode} />}
+    >
+      <textarea
+        className='watchlist-import-text'
+        ref={area}
+        aria-label='股票或 ETF 代码列表'
+        spellCheck={false}
+        value={text}
+        onChange={event => setText(event.target.value)}
+        onKeyDown={submitShortcut}
+        placeholder={'粘贴代码列表，每行一只或用空格、逗号分隔，支持“代码 名称”格式\n例如：603319 美湖股份'}
+      />
+      {plan && plan.matched.length > 0 && (
+        <ul className='watchlist-import-preview' aria-label='已识别标的'>
+          {plan.matched.map(item => {
+            const duplicate = mode === 'append' && watched.has(item.symbol)
+            return (
+              <li key={item.symbol} data-existing={duplicate || undefined}>
+                <span className='security-name-text'>{item.name}</span>
+                <small>
+                  {item.kind === 'etf' ? 'ETF ' : ''}
+                  {item.symbol.slice(2)}
+                </small>
+                {duplicate && <small>{copy.watched}</small>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+      {plan && plan.unknown.length > 0 && (
+        <p className='watchlist-import-unknown' role='status'>
+          未匹配 {plan.unknown.length} 个：{plan.unknown.slice(0, maxUnknownShown).join('、')}
+          {plan.unknown.length > maxUnknownShown ? ' 等' : ''}
+        </p>
+      )}
+      <div className='alert-actions watchlist-import-actions'>
+        <small role='status' data-error={statusError}>
+          {status}
+        </small>
+        {failed && (
+          <button type='button' onClick={retry}>
+            {copy.retry}
+          </button>
+        )}
+        <button type='button' onClick={onClose}>
+          {copy.cancel}
+        </button>
+        <button type='button' className='alert-save' disabled={!canSubmit} onClick={submit}>
+          {submitLabel}
+        </button>
+      </div>
+    </SettingsDialog>
+  )
 }

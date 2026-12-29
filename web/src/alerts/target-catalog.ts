@@ -9,7 +9,7 @@ export const marketTargets = [
 ] as const
 export const indexTargets = mainlandIndexes.map(({ symbol, name }) => ({ symbol, name, kind: 'index' as const }))
 const fixedTargets = [...marketTargets, ...indexTargets]
-export type Target = SecurityRef | typeof fixedTargets[number]
+export type Target = SecurityRef | (typeof fixedTargets)[number]
 
 export const targetScopes = [
   { key: 'market', title: '大盘' },
@@ -17,7 +17,7 @@ export const targetScopes = [
   { key: 'stock', title: '个股' },
   { key: 'etf', title: 'ETF' },
 ] as const
-export type TargetScope = typeof targetScopes[number]['key']
+export type TargetScope = (typeof targetScopes)[number]['key']
 
 export function targetScope({ kind }: Target): TargetScope {
   if (kind === 'funding' || kind === 'breadth') return 'market'
@@ -42,8 +42,14 @@ const stockCode = /^(?:sh(?:60|68)\d{4}|sz(?:00|30)\d{4})$/
 const etfCode = /^(?:sh5[123568]\d{4}|sz15[89]\d{3})$/
 
 export function isSecurity(value: unknown): value is SecurityRef {
-  if (!isObject(value) || Object.keys(value).length !== 3 || typeof value.name !== 'string' ||
-      !value.name.trim() || typeof value.symbol !== 'string') return false
+  if (
+    !isObject(value) ||
+    Object.keys(value).length !== 3 ||
+    typeof value.name !== 'string' ||
+    !value.name.trim() ||
+    typeof value.symbol !== 'string'
+  )
+    return false
   return value.kind === 'stock' ? stockCode.test(value.symbol) : value.kind === 'etf' && etfCode.test(value.symbol)
 }
 

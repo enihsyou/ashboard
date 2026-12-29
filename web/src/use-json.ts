@@ -14,8 +14,12 @@ export function useResource<T>(key: string | undefined, load: (key: string, sign
     if (!key) return
     const controller = new AbortController()
     void load(key, controller.signal)
-      .then(data => { if (!controller.signal.aborted) setResult({ key, data }) })
-      .catch(() => { if (!controller.signal.aborted) setResult({ key, data: null }) })
+      .then(data => {
+        if (!controller.signal.aborted) setResult({ key, data })
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setResult({ key, data: null })
+      })
     return () => controller.abort()
   }, [key, load, attempt])
 

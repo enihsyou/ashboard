@@ -9,10 +9,7 @@ import { RollingNumber } from '../ui/RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
 
-export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: {
-  data?: Funding
-  tradeDate?: string | null
-}) {
+export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { data?: Funding; tradeDate?: string | null }) {
   const { historicalEmptyState } = use(DashboardCapabilities)
   const current = data?.current
   const net = current?.main_net
@@ -25,24 +22,36 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: {
 
   return (
     <Panel
-      title={<>{panels.funding}{data?.points.length ? data.feed.as_of && <DelayClock asOf={data.feed.as_of} /> : null}
-        <strong className={tone(net)}><RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, true)} /></strong></>}
+      title={
+        <>
+          {panels.funding}
+          {data?.points.length ? data.feed.as_of && <DelayClock asOf={data.feed.as_of} /> : null}
+          <strong className={tone(net)}>
+            <RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, true)} />
+          </strong>
+        </>
+      }
       feed={data?.feed}
-      meta=""
-      className="funding-panel"
-      headerEnd={orders.length > 0 && (
-        <div className="funding-orders">
-          {orders.map(({ label, value }) => (
-            <span key={label}>
-              {label}
-              <strong className={tone(value)}>{formatAmount(value, true)}</strong>
-            </span>
-          ))}
-        </div>
-      )}>
-      {data?.points.length
-        ? <FundingChart points={data.points} />
-        : <Empty feed={data?.feed} label={historicalEmptyState ? '历史分时不可用' : undefined} />}
+      meta=''
+      className='funding-panel'
+      headerEnd={
+        orders.length > 0 && (
+          <div className='funding-orders'>
+            {orders.map(({ label, value }) => (
+              <span key={label}>
+                {label}
+                <strong className={tone(value)}>{formatAmount(value, true)}</strong>
+              </span>
+            ))}
+          </div>
+        )
+      }
+    >
+      {data?.points.length ? (
+        <FundingChart points={data.points} />
+      ) : (
+        <Empty feed={data?.feed} label={historicalEmptyState ? '历史分时不可用' : undefined} />
+      )}
     </Panel>
   )
 })

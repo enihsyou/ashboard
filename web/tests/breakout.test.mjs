@@ -7,9 +7,15 @@ import { parseConfig, serializeConfig } from '../src/config/config-transfer.ts'
 
 const rows = [
   { high: 12, low: 6 },
-  { high: 8.43, low: 8.14 }, { high: 8.3, low: 7.94 }, { high: 8.53, low: 8.16 },
-  { high: 8.48, low: 8.29 }, { high: 8.33, low: 8.08 }, { high: 8.42, low: 8.04 },
-  { high: 8.19, low: 7.98 }, { high: 8.18, low: 7.95 }, { high: 8.47, low: 8.06 },
+  { high: 8.43, low: 8.14 },
+  { high: 8.3, low: 7.94 },
+  { high: 8.53, low: 8.16 },
+  { high: 8.48, low: 8.29 },
+  { high: 8.33, low: 8.08 },
+  { high: 8.42, low: 8.04 },
+  { high: 8.19, low: 7.98 },
+  { high: 8.18, low: 7.95 },
+  { high: 8.47, low: 8.06 },
 ]
 
 test('window includes today, strict breaks use only the longest enabled period with enough history', () => {
@@ -34,7 +40,10 @@ test('20-day records use exactly 19 completed sessions and today', () => {
 })
 
 test('chart pointer prices round-trip at stock and ETF precision', () => {
-  for (const [decimals, value] of [[2, '7.94'], [3, '7.941']]) {
+  for (const [decimals, value] of [
+    [2, '7.94'],
+    [3, '7.941'],
+  ]) {
     const scale = priceScale(7.8, 8.3, decimals, 182)
     assert.equal(scale.price(scale.y(Number(value))), value)
     assert.ok(Number(scale.price(0)) > 8.3)
@@ -60,7 +69,10 @@ test('period buttons preserve the opposite side, batch suspension and config tra
   assert.deepEqual(parseConfig(serializeConfig({ rules: withFlip })).rules, withFlip)
   assert.deepEqual(parseConfig(serializeConfig({ rules })).rules[0].periods, [5, 20])
   rules = toggle(toggle(rules, 'newLow', 20), 'newLow', 5)
-  assert.deepEqual(rules.map(r => r.kind), ['newHigh'])
+  assert.deepEqual(
+    rules.map(r => r.kind),
+    ['newHigh'],
+  )
   const text = serializeConfig({ rules })
   for (const periods of [[2], [], [5, 5]]) {
     const config = JSON.parse(text)

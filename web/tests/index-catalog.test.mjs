@@ -4,7 +4,10 @@ import { overseasIndexes, mainlandIndexes, swapMainIndex } from '../src/market/i
 
 test('each mainland tile swaps with the current main index and can swap back', () => {
   const [sh, sz, cyb, star] = mainlandIndexes
-  assert.deepEqual(mainlandIndexes.map(index => index.symbol), ['sh000001', 'sz399001', 'sz399006', 'sh000688'])
+  assert.deepEqual(
+    mainlandIndexes.map(index => index.symbol),
+    ['sh000001', 'sz399001', 'sz399006', 'sh000688'],
+  )
   const first = swapMainIndex(mainlandIndexes, 1)
   assert.deepEqual(first, [sz, sh, cyb, star])
   assert.deepEqual(swapMainIndex(first, 1), [sh, sz, cyb, star])
@@ -17,5 +20,8 @@ test('each mainland tile swaps with the current main index and can swap back', (
 })
 
 test('Hang Seng Tech sessions align with 09:30-12:00 and 13:00-16:00', () => {
-  assert.deepEqual(overseasIndexes.find(index => index.session_key === 'HK').sessions, [[570, 720], [780, 960]])
+  assert.deepEqual(overseasIndexes.find(index => index.session_key === 'HK').sessions, [
+    [570, 720],
+    [780, 960],
+  ])
 })

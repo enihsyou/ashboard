@@ -1,68 +1,78 @@
 import { breadthLabels } from '../copy.ts'
-import type { BreadthPoint } from "../contract";
-import { adjacentMinutes } from "./geometry.ts";
-import type { PlotFrame } from "./plot-layout";
-import type { Series } from "./series-layout";
+import type { BreadthPoint } from '../contract'
+import { adjacentMinutes } from './geometry.ts'
+import type { PlotFrame } from './plot-layout'
+import type { Series } from './series-layout'
 
 // Bins are symmetric around zero in one-percent steps, with overflow bins at both ends.
 export function distributionAxis(count: number, width: number) {
-  const left = 2;
-  const right = width - left;
-  const center = Math.floor(count / 2);
-  const columnWidth = (right - left) / Math.max(1, count);
-  const x = (index: number) => left + (index + 0.5) * columnWidth;
-  const tickStep = right - left >= 155 ? 5 : 10;
+  const left = 2
+  const right = width - left
+  const center = Math.floor(count / 2)
+  const columnWidth = (right - left) / Math.max(1, count)
+  const x = (index: number) => left + (index + 0.5) * columnWidth
+  const tickStep = right - left >= 155 ? 5 : 10
   return {
-    left, right, columnWidth, center, x,
+    left,
+    right,
+    columnWidth,
+    center,
+    x,
     tickX: (index: number) => Math.max(18, Math.min(width - 18, x(index))),
     markerX: (percent: number) => x(Math.max(0, Math.min(count - 1, center + percent))),
     showTick: (index: number) => index > 0 && index < count - 1 && (index - center) % tickStep === 0,
     indexAt(pointerX: number) {
-      const index = Math.floor((pointerX - left) / columnWidth);
-      if (index >= 0 && index < count) return index;
+      const index = Math.floor((pointerX - left) / columnWidth)
+      if (index >= 0 && index < count) return index
     },
-  };
+  }
 }
 
-const up: Series<BreadthPoint> = { label: breadthLabels.up, color: "up", value: point => point.up };
-const down: Series<BreadthPoint> = { label: breadthLabels.down, color: "down", value: point => point.down };
-const limitStyle = { overlayScale: true, width: 1 };
+const up: Series<BreadthPoint> = { label: breadthLabels.up, color: 'up', value: point => point.up }
+const down: Series<BreadthPoint> = { label: breadthLabels.down, color: 'down', value: point => point.down }
+const limitStyle = { overlayScale: true, width: 1 }
 const limits: Series<BreadthPoint>[] = [
-  { ...limitStyle, label: breadthLabels.limitUp, color: "limit-up", value: point => point.limit_up ?? null },
-  { ...limitStyle, label: breadthLabels.limitDown, color: "limit-down", value: point => point.limit_down ?? null },
-];
+  { ...limitStyle, label: breadthLabels.limitUp, color: 'limit-up', value: point => point.limit_up ?? null },
+  { ...limitStyle, label: breadthLabels.limitDown, color: 'limit-down', value: point => point.limit_down ?? null },
+]
 
 export function breadthSeries(points: readonly BreadthPoint[], total: number, area: boolean, showLimits: boolean) {
-  const bounded = total > 0 && points.every(point => point.up + point.down <= total);
-  const domain = bounded ? [0, total] as const : undefined;
-  const extra = showLimits ? limits : [];
-  if (!area || !bounded) return {
-    domain, stacked: false, label: showLimits ? "涨跌及涨跌停家数分时" : breadthLabels.intraday,
-    series: [up, down, ...extra],
-  };
-  const flat: Series<BreadthPoint> = { label: breadthLabels.flat, color: "muted", value: point => total - point.up - point.down };
+  const bounded = total > 0 && points.every(point => point.up + point.down <= total)
+  const domain = bounded ? ([0, total] as const) : undefined
+  const extra = showLimits ? limits : []
+  if (!area || !bounded)
+    return {
+      domain,
+      stacked: false,
+      label: showLimits ? '涨跌及涨跌停家数分时' : breadthLabels.intraday,
+      series: [up, down, ...extra],
+    }
+  const flat: Series<BreadthPoint> = { label: breadthLabels.flat, color: 'muted', value: point => total - point.up - point.down }
   return {
-    domain, stacked: true, label: "涨跌平家数占比",
-    series: extra, tipSeries: [up, flat, down, ...extra],
-  };
+    domain,
+    stacked: true,
+    label: '涨跌平家数占比',
+    series: extra,
+    tipSeries: [up, flat, down, ...extra],
+  }
 }
 
 // Minute labels mark the end of a bar. Leave gaps and future minutes empty.
 export function breadthSegments(points: readonly BreadthPoint[], frame: PlotFrame) {
-  const { positions, x, xPosition, y, high } = frame;
-  const segments = [];
+  const { positions, x, xPosition, y, high } = frame
+  const segments = []
   for (let start = 0; start < points.length;) {
-    let end = start;
-    while (end + 1 < points.length && adjacentMinutes(positions, end + 1)) end++;
-    const left = xPosition(Math.max(0, positions[start]! - 1));
-    const rising = [left, y(high - points[start]!.up)];
-    const falling = [left, y(points[start]!.down)];
+    let end = start
+    while (end + 1 < points.length && adjacentMinutes(positions, end + 1)) end++
+    const left = xPosition(Math.max(0, positions[start]! - 1))
+    const rising = [left, y(high - points[start]!.up)]
+    const falling = [left, y(points[start]!.down)]
     for (let i = start; i <= end; i++) {
-      rising.push(x(i), y(high - points[i]!.up));
-      falling.push(x(i), y(points[i]!.down));
+      rising.push(x(i), y(high - points[i]!.up))
+      falling.push(x(i), y(points[i]!.down))
     }
-    segments.push({ start, left, right: x(end), up: rising.join(" "), down: falling.join(" ") });
-    start = end + 1;
+    segments.push({ start, left, right: x(end), up: rising.join(' '), down: falling.join(' ') })
+    start = end + 1
   }
-  return segments;
+  return segments
 }

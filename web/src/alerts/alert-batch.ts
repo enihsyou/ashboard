@@ -1,7 +1,16 @@
 import { copy } from '../copy.ts'
 import {
-  breakoutColumns, flipRuleLabel, positive, ruleKey, ruleSpecs, usesWindow, validPeriods, validWindow,
-  type AlertBook, type Rule, type RuleKind,
+  breakoutColumns,
+  flipRuleLabel,
+  positive,
+  ruleKey,
+  ruleSpecs,
+  usesWindow,
+  validPeriods,
+  validWindow,
+  type AlertBook,
+  type Rule,
+  type RuleKind,
 } from './alert-book.ts'
 import { breakoutMinutes } from './alert-constants.ts'
 import { breakoutPeriodsLabel, periods, targetBreakoutLabel, type BreakoutKind, type Period } from './breakout.ts'
@@ -25,7 +34,7 @@ export function toggleBreakout(rules: Rule[], target: Target, change: BreakoutCh
   if (change.kind === 'flip') {
     if (saved?.enabled) return rules.toSpliced(index, 1)
   } else {
-    const selected = saved?.enabled ? saved.periods ?? [1] : []
+    const selected = saved?.enabled ? (saved.periods ?? [1]) : []
     const days = toggleDay(selected, change.period)
     if (!days.length) return rules.toSpliced(index, 1)
     next = withPeriods(next, days)
@@ -73,26 +82,30 @@ export type BatchScope = TargetCapabilities & {
 }
 
 function validSpeed(value: unknown): value is SpeedThreshold {
-  return isObject(value) && Object.keys(value).length === 2 &&
-    validWindow(value.minutes) && positive(value.threshold)
+  return isObject(value) && Object.keys(value).length === 2 && validWindow(value.minutes) && positive(value.threshold)
 }
 
 const isBoolean = (value: unknown) => typeof value === 'boolean'
 const recipeFields = {
-  anomaly: isBoolean, flip: isBoolean,
-  newHigh: validPeriods, newLow: validPeriods,
-  gain: positive, loss: positive,
-  rise: validSpeed, fall: validSpeed,
+  anomaly: isBoolean,
+  flip: isBoolean,
+  newHigh: validPeriods,
+  newLow: validPeriods,
+  gain: positive,
+  loss: positive,
+  rise: validSpeed,
+  fall: validSpeed,
 } satisfies Record<keyof BatchRecipe, (value: unknown) => boolean>
 
 export function isBatchRecipe(value: unknown): value is BatchRecipe {
   if (!isObject(value)) return false
-  return Object.entries(value).every(([key, field]) =>
-    Object.hasOwn(recipeFields, key) && (field === undefined || recipeFields[key as keyof BatchRecipe](field)))
+  return Object.entries(value).every(
+    ([key, field]) => Object.hasOwn(recipeFields, key) && (field === undefined || recipeFields[key as keyof BatchRecipe](field)),
+  )
 }
 
 export function hasBatchRecipe(recipe: BatchRecipe) {
-  return Object.values(recipe).some(value => Array.isArray(value) ? value.length > 0 : value !== undefined)
+  return Object.values(recipe).some(value => (Array.isArray(value) ? value.length > 0 : value !== undefined))
 }
 
 export const thresholds = [
@@ -101,7 +114,7 @@ export const thresholds = [
   { kind: 'rise', caption: '分涨', name: copy.riseSpeed, tone: 'up' },
   { kind: 'fall', caption: '分跌', name: copy.fallSpeed, tone: 'down' },
 ] as const
-export type ThresholdKind = typeof thresholds[number]['kind']
+export type ThresholdKind = (typeof thresholds)[number]['kind']
 
 function thresholdText(kind: ThresholdKind, threshold: number, minutes?: number) {
   const { caption, tone } = thresholds.find(field => field.kind === kind)!
@@ -118,8 +131,7 @@ export function formatRecipeSummary(recipe: BatchRecipe) {
   for (const { kind } of thresholds) {
     const field = recipe[kind]
     if (field === undefined) continue
-    const { label, value } = typeof field === 'number'
-      ? thresholdText(kind, field) : thresholdText(kind, field.threshold, field.minutes)
+    const { label, value } = typeof field === 'number' ? thresholdText(kind, field) : thresholdText(kind, field.threshold, field.minutes)
     parts.push(`${label} ${value}`)
   }
   if (recipe.anomaly !== undefined) parts.push(recipe.anomaly ? ruleSpecs.anomaly.label : '关异动')
@@ -169,21 +181,29 @@ export function batchScopes(book: AlertBook, hidden: readonly string[]): BatchSc
     const { symbol } = target
     const watched = catalog.watched.has(symbol)
     const saved = book.bySymbol.get(symbol) ?? []
-    const chips = saved.toSorted((a, b) => ruleOrder(a) - ruleOrder(b))
+    const chips = saved
+      .toSorted((a, b) => ruleOrder(a) - ruleOrder(b))
       .filter(rule => rule.kind !== 'anomaly' || showAnomalies)
       .map(rule => chipForRule(rule, hidden, watched))
     if (showAnomalies && watched && capabilities(target).supportsAnomaly && !book.anomalies.has(symbol)) {
       chips.push({
-        id: `anomaly-${symbol}`, target, kind: 'anomaly', label: ruleSpecs.anomaly.label, enabled: true, removable: false,
+        id: `anomaly-${symbol}`,
+        target,
+        kind: 'anomaly',
+        label: ruleSpecs.anomaly.label,
+        enabled: true,
+        removable: false,
       })
     }
     return { target, watched, chips, configured: chips.some(chip => chip.kind !== 'anomaly') }
   }
 
-  return targetScopes.map(scope => {
-    const { supportsDailyBreakout, supportsAnomaly } = capabilities(scope.key)
-    return { ...scope, rows: catalog[scope.key].map(row), supportsDailyBreakout, supportsAnomaly: supportsAnomaly && showAnomalies }
-  }).filter(scope => scope.rows.length > 0)
+  return targetScopes
+    .map(scope => {
+      const { supportsDailyBreakout, supportsAnomaly } = capabilities(scope.key)
+      return { ...scope, rows: catalog[scope.key].map(row), supportsDailyBreakout, supportsAnomaly: supportsAnomaly && showAnomalies }
+    })
+    .filter(scope => scope.rows.length > 0)
 }
 
 export function toggleRuleChip(book: AlertBook, chip: RuleChip) {
@@ -192,7 +212,7 @@ export function toggleRuleChip(book: AlertBook, chip: RuleChip) {
   if (chip.kind === 'anomaly') {
     return RuleBatch.selected(book, [target]).setAnomaly({ enabled, excludedTypes: rule?.excludedTypes })
   }
-  return book.rules.map(item => item === rule ? { ...item, enabled } : item)
+  return book.rules.map(item => (item === rule ? { ...item, enabled } : item))
 }
 
 export function removeRuleChip(book: AlertBook, chip: RuleChip) {
@@ -245,7 +265,7 @@ export class RuleBatch {
   }
 
   setEnabled(enabled: boolean) {
-    return this.edit(rule => rule.enabled === enabled ? rule : { ...rule, enabled }, enabled ? 'resume' : 'pause')
+    return this.edit(rule => (rule.enabled === enabled ? rule : { ...rule, enabled }), enabled ? 'resume' : 'pause')
   }
 
   setAnomaly(settings: AnomalySettings) {
@@ -299,19 +319,32 @@ function anomalyAction(recipe: BatchRecipe, mode: BatchMode): AnomalyAction | un
   return recipe.anomaly ? 'enable' : 'pause'
 }
 
-function anomalyOverride(action: AnomalyAction, target: Target, watched: boolean, saved: Rule | undefined,
-  used: Set<string>): Rule | undefined {
+function anomalyOverride(
+  action: AnomalyAction,
+  target: Target,
+  watched: boolean,
+  saved: Rule | undefined,
+  used: Set<string>,
+): Rule | undefined {
   // Watches default to enabled. Detached stocks need an explicit rule even while paused.
   if (action === 'remove' && !watched) return
   if (!watched && !saved && (action === 'resume' || action === 'pause')) return
-  const { enabled, excludedTypes } = typeof action === 'object' ? action : {
-    enabled: action === 'enable' || action === 'resume',
-    excludedTypes: action === 'remove' ? undefined : saved?.excludedTypes,
-  }
+  const { enabled, excludedTypes } =
+    typeof action === 'object'
+      ? action
+      : {
+          enabled: action === 'enable' || action === 'resume',
+          excludedTypes: action === 'remove' ? undefined : saved?.excludedTypes,
+        }
   if (watched && enabled && !excludedTypes?.length) return
   const id = saved?.id ?? uniqueId(used, `anomaly-${target.symbol}`)
   return {
-    id, target, kind: 'anomaly', enabled, threshold: 0, minutes: breakoutMinutes,
+    id,
+    target,
+    kind: 'anomaly',
+    enabled,
+    threshold: 0,
+    minutes: breakoutMinutes,
     ...(excludedTypes?.length && { excludedTypes }),
   }
 }

@@ -13,8 +13,10 @@ test('catalog keeps detached securities available without opting them into watch
   assert.deepEqual([...book.catalog.securities.values()], [stock, etf])
   assert.deepEqual([...book.catalog.watched.values()], [stock])
   assert.equal(book.catalog.index.length, 4)
-  assert.deepEqual([...book.catalog.market, ...book.catalog.index, stock, etf].map(t => priceDecimals(t.kind)),
-    [2, 0, 2, 2, 2, 2, 2, 3])
+  assert.deepEqual(
+    [...book.catalog.market, ...book.catalog.index, stock, etf].map(t => priceDecimals(t.kind)),
+    [2, 0, 2, 2, 2, 2, 2, 3],
+  )
   assert.equal(capabilities(stock).supportsAnomaly, true)
   assert.equal(capabilities(etf).supportsAnomaly, false)
   assert.equal(capabilities(marketTargets[1]).supportsDailyBreakout, false)
@@ -22,15 +24,28 @@ test('catalog keeps detached securities available without opting them into watch
 
 test('every registered kind validates its fields and selects only its required feeds', () => {
   const cases = [
-    ['above', 10, 'quote'], ['below', 10, 'quote'], ['gain', 3, 'quote'], ['loss', 3, 'quote'],
-    ['rise', 2, 'history'], ['fall', 2, 'history'], ['flow', 1, 'funding'],
-    ['newHigh', 0, 'daily'], ['newLow', 0, 'daily'], ['flip', 0, 'quote'], ['anomaly', 0, 'anomalies'],
+    ['above', 10, 'quote'],
+    ['below', 10, 'quote'],
+    ['gain', 3, 'quote'],
+    ['loss', 3, 'quote'],
+    ['rise', 2, 'history'],
+    ['fall', 2, 'history'],
+    ['flow', 1, 'funding'],
+    ['newHigh', 0, 'daily'],
+    ['newLow', 0, 'daily'],
+    ['flip', 0, 'quote'],
+    ['anomaly', 0, 'anomalies'],
   ]
   assert.deepEqual(new Set(ruleKinds), new Set(cases.map(([kind]) => kind)))
   for (const [kind, threshold, feed] of cases) {
     const target = kind === 'flow' ? marketTargets[0] : stock
     const rule = {
-      kind, target, id: kind, minutes: 1, enabled: true, threshold,
+      kind,
+      target,
+      id: kind,
+      minutes: 1,
+      enabled: true,
+      threshold,
       ...(feed === 'daily' && { periods: [1, 5] }),
     }
     assert.ok(isRule(rule), kind)

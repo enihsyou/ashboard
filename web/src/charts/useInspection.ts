@@ -33,11 +33,15 @@ export function useInspection<T>({ width, x, anchorYRatio, indexAt, items, initi
 
   function select(plot: HTMLDivElement, index: number) {
     const rect = plot.getBoundingClientRect()
-    inspect({ index, pinned: true, position: {
-      dialog: plot.closest('dialog'),
-      x: rect.left + x(index) * (rect.width / width),
-      y: rect.top + anchorYRatio * rect.height,
-    } })
+    inspect({
+      index,
+      pinned: true,
+      position: {
+        dialog: plot.closest('dialog'),
+        x: rect.left + x(index) * (rect.width / width),
+        y: rect.top + anchorYRatio * rect.height,
+      },
+    })
   }
 
   function startInspection(event: PlotKey) {

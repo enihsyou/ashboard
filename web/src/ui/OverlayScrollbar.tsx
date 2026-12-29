@@ -15,7 +15,7 @@ function attach(track: HTMLElement | null) {
     const range = scrollHeight - height
     thumb.hidden = range <= 0 || height <= 24
     if (thumb.hidden) return
-    const size = Math.max(24, height * height / scrollHeight)
+    const size = Math.max(24, (height * height) / scrollHeight)
     ratio = (height - size) / range
     thumb.style.height = `${size}px`
     thumb.style.transform = `translateY(${(Math.min(range, Math.max(0, scrollTop)) - range) * ratio}px)`
@@ -72,5 +72,9 @@ function attach(track: HTMLElement | null) {
 // 放在最后，零高度的 sticky 轨道不占用列表空间。
 export function OverlayScrollbar({ list = false }: { list?: boolean }) {
   const Track = list ? 'li' : 'span'
-  return <Track className="overlay-scrollbar" aria-hidden="true" ref={attach}><span /></Track>
+  return (
+    <Track className='overlay-scrollbar' aria-hidden='true' ref={attach}>
+      <span />
+    </Track>
+  )
 }

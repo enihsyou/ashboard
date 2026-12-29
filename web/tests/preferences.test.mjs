@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  clearLegacyConfigs, configStorageKey, defaultConfig, readConfig, readLegacyConfigs, removeLegacyConfig,
-  updateConfig, writeConfig,
+  clearLegacyConfigs,
+  configStorageKey,
+  defaultConfig,
+  readConfig,
+  readLegacyConfigs,
+  removeLegacyConfig,
+  updateConfig,
+  writeConfig,
 } from '../src/config/preferences.ts'
 import { configModules, configVersion, parseConfig } from '../src/config/config-transfer.ts'
 import { marketTargets } from '../src/alerts/target-catalog.ts'
@@ -13,19 +19,25 @@ test.beforeEach(t => {
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {
-      get length() { return storage.size },
+      get length() {
+        return storage.size
+      },
       key: index => [...storage.keys()][index] ?? null,
       getItem: key => storage.get(key) ?? null,
       setItem: (key, value) => storage.set(key, value),
       removeItem: key => storage.delete(key),
     },
   })
-  t.after(() => { delete globalThis.localStorage })
+  t.after(() => {
+    delete globalThis.localStorage
+  })
 })
 
 test('all config modules persist in one versioned JSON key matching the export contract', () => {
   const settings = {
-    theme: 'light', layout: 'tv', hiddenAnomalies: ['主力买入', '尾盘打压'],
+    theme: 'light',
+    layout: 'tv',
+    hiddenAnomalies: ['主力买入', '尾盘打压'],
     marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 30, etfVoice: false, waveVoice: false },
     watchlist: [{ symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }],
     rules: [],
@@ -58,9 +70,14 @@ test('本地旧名称不导致整个报警模块回退，重新保存时采用�
 test('local v5 keeps ETF watchlist and price rules but drops former volume rules on next write', () => {
   const fund = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
   const price = { target: fund, id: 'price', kind: 'above', enabled: true, minutes: 1, threshold: 4 }
-  localStorage.setItem(configStorageKey, JSON.stringify({
-    version: 5, watchlist: [fund], rules: [{ kind: 'etf', target: fund, id: 'volume' }, price],
-  }))
+  localStorage.setItem(
+    configStorageKey,
+    JSON.stringify({
+      version: 5,
+      watchlist: [fund],
+      rules: [{ kind: 'etf', target: fund, id: 'volume' }, price],
+    }),
+  )
   const config = readConfig()
   assert.equal(config.marketAnomalies.etfVoice, true)
   assert.deepEqual(config.watchlist, [fund])
@@ -73,7 +90,9 @@ test('local v5 keeps ETF watchlist and price rules but drops former volume rules
 test('local and remote modules reject the same bad data, with local fallback limited to that module', t => {
   const warn = t.mock.method(console, 'warn', () => {})
   const invalid = {
-    theme: 'sepia', layout: 'wide', hiddenAnomalies: ['主力买入', '主力买入'],
+    theme: 'sepia',
+    layout: 'wide',
+    hiddenAnomalies: ['主力买入', '主力买入'],
     marketAnomalies: { enabled: true, types: ['封涨停板'], cooldownMinutes: 10 },
     watchlist: [{ symbol: 'sh510300', name: '沪深300ETF' }],
     rules: [{ kind: 'bad' }],
@@ -82,9 +101,15 @@ test('local and remote modules reject the same bad data, with local fallback lim
     stockIndicators: { ma: 'true', bbi: true },
   }
   for (const [key, data] of Object.entries(invalid)) {
-    localStorage.setItem(configStorageKey, JSON.stringify({
-      version: configVersion, ...defaultConfig, theme: 'dark', [key]: data,
-    }))
+    localStorage.setItem(
+      configStorageKey,
+      JSON.stringify({
+        version: configVersion,
+        ...defaultConfig,
+        theme: 'dark',
+        [key]: data,
+      }),
+    )
     const loaded = readConfig()
     assert.deepEqual(loaded[key], defaultConfig[key])
     if (key !== 'theme') assert.equal(loaded.theme, 'dark')
@@ -112,11 +137,16 @@ test('upgrading from an older version inherits valid modules and preserves older
     theme: 'dark',
     layout: 'tv',
     watchlist: [{ symbol: 'sh600519', name: '贵州茅台', kind: 'stock' }],
-    rules: [{
-      id: 'old-up', kind: 'newHigh',
-      target: { symbol: 'up', name: '上涨家数', kind: 'breadth' },
-      threshold: 0, minutes: 1, enabled: true,
-    }],
+    rules: [
+      {
+        id: 'old-up',
+        kind: 'newHigh',
+        target: { symbol: 'up', name: '上涨家数', kind: 'breadth' },
+        threshold: 0,
+        minutes: 1,
+        enabled: true,
+      },
+    ],
     speech: { voice: false, speed: 1.5 },
   })
   localStorage.setItem('ashboard:config:v3', legacyV3)
@@ -136,13 +166,19 @@ test('upgrading from an older version inherits valid modules and preserves older
   assert.equal(localStorage.getItem('ashboard:config:v3'), legacyV3)
 
   const legacy = readLegacyConfigs()
-  assert.deepEqual(legacy.map(item => item.version), [4, 3])
+  assert.deepEqual(
+    legacy.map(item => item.version),
+    [4, 3],
+  )
   assert.deepEqual(legacy[0].failedModules, ['rules'])
   assert.deepEqual(legacy[0].inheritedModules, ['theme', 'layout', 'watchlist', 'speech'])
   assert.equal(legacy[0].malformed, false)
 
   removeLegacyConfig('ashboard:config:v4')
-  assert.deepEqual(readLegacyConfigs().map(item => item.version), [3])
+  assert.deepEqual(
+    readLegacyConfigs().map(item => item.version),
+    [3],
+  )
   clearLegacyConfigs()
   assert.deepEqual(readLegacyConfigs(), [])
   assert.equal(readConfig().theme, 'dark')
@@ -163,7 +199,12 @@ test('screen and sender credentials use versioned keys, require 64 hex digits an
 
 test('restricted storage cannot interrupt reading, writing or legacy cleanup', t => {
   const warn = t.mock.method(console, 'warn', () => {})
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked') } })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('blocked')
+    },
+  })
   assert.deepEqual(readConfig(), defaultConfig)
   updateConfig({ layout: 'tv' })
   assert.deepEqual(readLegacyConfigs(), [])

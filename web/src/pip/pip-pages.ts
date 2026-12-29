@@ -20,14 +20,15 @@ export function pipPages(securities: SecurityRef[], { limit, slots }: PipSetting
   const pinned = securities.filter(security => slots[security.symbol] === 'pin').slice(0, limit)
   const capacity = limit - pinned.length
   const groups = new Map<number, SecurityRef[]>()
-  if (capacity) for (const security of securities) {
-    const slot = slots[security.symbol] ?? 0
-    if (slot === 'hide' || pinned.includes(security)) continue
-    const id = slot === 'pin' ? 0 : slot
-    const group = groups.get(id) ?? []
-    group.push(security)
-    groups.set(id, group)
-  }
+  if (capacity)
+    for (const security of securities) {
+      const slot = slots[security.symbol] ?? 0
+      if (slot === 'hide' || pinned.includes(security)) continue
+      const id = slot === 'pin' ? 0 : slot
+      const group = groups.get(id) ?? []
+      group.push(security)
+      groups.set(id, group)
+    }
   const pages: SecurityRef[][] = []
   for (const [, group] of [...groups].sort(([a], [b]) => a - b)) {
     for (let i = 0; i < group.length; i += capacity) pages.push(group.slice(i, i + capacity))
@@ -43,9 +44,14 @@ export function pipZones(securities: SecurityRef[], settings: PipSettings) {
   const zones = new Map<PipZone, SecurityRef[]>([['pin', pinned]])
   const hidden = securities.filter(s => settings.slots[s.symbol] === 'hide')
   if (pinned.length === settings.limit) {
-    zones.set(0, securities.filter(s => !pinned.includes(s) && !hidden.includes(s)))
+    zones.set(
+      0,
+      securities.filter(s => !pinned.includes(s) && !hidden.includes(s)),
+    )
   } else {
-    pages.forEach((page, i) => { if (page.length) zones.set(i + 1, page) })
+    pages.forEach((page, i) => {
+      if (page.length) zones.set(i + 1, page)
+    })
     zones.set(zones.size, [])
   }
   zones.set('hide', hidden)

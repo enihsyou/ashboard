@@ -15,5 +15,5 @@ export function loadMessage(state: LoadState, empty: string, streamFailed = fals
 const mainlandScope = '沪深'
 
 export function feedLabel(feed?: Feed) {
-  return feed?.scope === mainlandScope ? '' : feed?.scope ?? ''
+  return feed?.scope === mainlandScope ? '' : (feed?.scope ?? '')
 }

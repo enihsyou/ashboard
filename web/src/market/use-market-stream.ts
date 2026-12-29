@@ -25,8 +25,7 @@ export function useMarketStream() {
     }
     function display(next: MarketView) {
       // An empty warmup response must not erase a populated browser snapshot.
-      setSnapshot((previous) => previous?.trade_date && !next.trade_date && next.breadth.points_state === 'loading'
-        ? previous : next)
+      setSnapshot(previous => (previous?.trade_date && !next.trade_date && next.breadth.points_state === 'loading' ? previous : next))
       if (!next.trade_date) return
       pending = sync.state
       timer ??= window.setTimeout(flush, 15_000)
@@ -34,15 +33,20 @@ export function useMarketStream() {
     const sync = new MarketSyncEngine(display)
     selectCharts.current = symbols => sync.select(symbols)
     window.addEventListener('pagehide', flush)
-    const disconnect = subscribeMarket(state => {
-      if (state.trade_date) receiveSecurityQuotes(state.trade_date, state.stocks)
-      sync.snapshot(state)
-    }, patch => {
-      const day = sync.state?.trade_date
-      if (day && patch.stocks) receiveSecurityQuotes(day, patch.stocks)
-      if (day && sync.state?.phase === 'open' && (patch.phase === 'break' || patch.phase === 'closed')) finishSecuritySession(day)
-      sync.update(patch)
-    }, items => alertListenerRef.current?.(items), setConnection)
+    const disconnect = subscribeMarket(
+      state => {
+        if (state.trade_date) receiveSecurityQuotes(state.trade_date, state.stocks)
+        sync.snapshot(state)
+      },
+      patch => {
+        const day = sync.state?.trade_date
+        if (day && patch.stocks) receiveSecurityQuotes(day, patch.stocks)
+        if (day && sync.state?.phase === 'open' && (patch.phase === 'break' || patch.phase === 'closed')) finishSecuritySession(day)
+        sync.update(patch)
+      },
+      items => alertListenerRef.current?.(items),
+      setConnection,
+    )
 
     return () => {
       selectCharts.current = undefined

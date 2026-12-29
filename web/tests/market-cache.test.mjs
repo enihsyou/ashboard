@@ -3,30 +3,49 @@ import test from 'node:test'
 import { flushTelemetry } from '../src/telemetry.ts'
 import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market/market-cache.ts'
 import {
-  compactIntradayAnomalies, intradayHistory, readIntradayAnomalies, recordIntradayAnomalies,
+  compactIntradayAnomalies,
+  intradayHistory,
+  readIntradayAnomalies,
+  recordIntradayAnomalies,
 } from '../src/market/intraday-history.ts'
 import { DatedLog } from '../src/storage.ts'
 
-test.beforeEach((t) => {
+test.beforeEach(t => {
   const entries = new Map()
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    get length() { return entries.size },
-    key: index => [...entries.keys()][index] ?? null,
-    getItem: (key) => entries.get(key) ?? null,
-    setItem: (key, value) => entries.set(key, value),
-    removeItem: (key) => entries.delete(key),
-  } })
-  t.after(() => { delete globalThis.localStorage })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return entries.size
+      },
+      key: index => [...entries.keys()][index] ?? null,
+      getItem: key => entries.get(key) ?? null,
+      setItem: (key, value) => entries.set(key, value),
+      removeItem: key => entries.delete(key),
+    },
+  })
+  t.after(() => {
+    delete globalThis.localStorage
+  })
   clearMarketCache()
   t.mock.method(Date, 'now', () => Date.parse('2026-12-14T09:30:00+08:00'))
 })
 
 const feed = { state: 'live', as_of: null, scope: null }
 const friday = {
-  source: 'test', generated_at: '2026-12-11T15:00:00+08:00', phase: 'closed',
-  trade_date: '2026-12-11', previous_trade_date: '2026-12-10',
-  quotes: {}, charts: {}, stocks: {}, index_funding: {}, breadth: { feed, up: 1800 }, funding: { feed },
-  anomalies: { feed, items: [] }, rankings: { feed, rising: [], falling: [] },
+  source: 'test',
+  generated_at: '2026-12-11T15:00:00+08:00',
+  phase: 'closed',
+  trade_date: '2026-12-11',
+  previous_trade_date: '2026-12-10',
+  quotes: {},
+  charts: {},
+  stocks: {},
+  index_funding: {},
+  breadth: { feed, up: 1800 },
+  funding: { feed },
+  anomalies: { feed, items: [] },
+  rankings: { feed, rising: [], falling: [] },
 }
 const point = { time: '09:31', total: 50, minute: 50, minute_change: null }
 
@@ -90,8 +109,15 @@ test('intraday history isolates invalid dates and stores more than 100 rows per 
   const warn = t.mock.method(console, 'warn', () => {})
   const older = '2026-12-11'
   const newer = '2026-12-14'
-  const item = { id: 'intraday-high', symbol: 'sz000001', name: '平安银行', time: '10:00:06',
-    kind: 'stock', eventKey: 'newHigh1', value: '12.34' }
+  const item = {
+    id: 'intraday-high',
+    symbol: 'sz000001',
+    name: '平安银行',
+    time: '10:00:06',
+    kind: 'stock',
+    eventKey: 'newHigh1',
+    value: '12.34',
+  }
   intradayHistory.write(older, [item])
   assert.deepEqual(intradayHistory.read(older), [item])
   assert.equal(intradayHistory.read(newer), undefined)
@@ -112,8 +138,15 @@ test('intraday history isolates invalid dates and stores more than 100 rows per 
 test('复盘按事件键还原名称和方向，同名异动只对日内新高应用冷却', () => {
   const date = '2026-12-25'
   const item = (time, eventKey, direction) => ({
-    id: 'intraday-' + time, symbol: 'sz000001', name: '平安银行', kind: 'stock',
-    time, label: '同名事件', direction, value: '12.34', eventKey,
+    id: 'intraday-' + time,
+    symbol: 'sz000001',
+    name: '平安银行',
+    kind: 'stock',
+    time,
+    label: '同名事件',
+    direction,
+    value: '12.34',
+    eventKey,
   })
   recordIntradayAnomalies(date, [
     item('10:00:00', 'newHigh1', 'up'),
@@ -123,23 +156,40 @@ test('复盘按事件键还原名称和方向，同名异动只对日内新高�
     item('10:01:30', 'newHigh5', 'up'),
   ])
   assert.ok(intradayHistory.read(date).every(row => !('label' in row) && !('direction' in row)))
-  assert.deepEqual(readIntradayAnomalies(date).map(({ time, label, direction }) => [time, label, direction]), [
-    ['10:01:30', '5日新高', 'up'],
-    ['10:01:20', '冲高回落', 'down'],
-    ['10:01:10', '日内高点', 'down'],
-    ['10:00:00', '日内新高', 'up'],
-  ])
+  assert.deepEqual(
+    readIntradayAnomalies(date).map(({ time, label, direction }) => [time, label, direction]),
+    [
+      ['10:01:30', '5日新高', 'up'],
+      ['10:01:20', '冲高回落', 'down'],
+      ['10:01:10', '日内高点', 'down'],
+      ['10:00:00', '日内新高', 'up'],
+    ],
+  )
 })
 
 test('intraday anomaly compaction collapses burst repeats across reloads and lunch', () => {
   const day = '2026-12-24'
   const low = (symbol, name, time, value) => ({
-    id: `intraday-${symbol}-newLow-${time}-${value}`, symbol, name, time,
-    kind: 'stock', label: '日内新低', eventKey: 'newLow1', direction: 'down', value,
+    id: `intraday-${symbol}-newLow-${time}-${value}`,
+    symbol,
+    name,
+    time,
+    kind: 'stock',
+    label: '日内新低',
+    eventKey: 'newLow1',
+    direction: 'down',
+    value,
   })
   const high = (symbol, name, time, value) => ({
-    id: `intraday-${symbol}-newHigh-${time}-${value}`, symbol, name, time,
-    kind: 'stock', label: '日内新高', eventKey: 'newHigh1', direction: 'up', value,
+    id: `intraday-${symbol}-newHigh-${time}-${value}`,
+    symbol,
+    name,
+    time,
+    kind: 'stock',
+    label: '日内新高',
+    eventKey: 'newHigh1',
+    direction: 'up',
+    value,
   })
   const burst = [
     low('sh601138', '工业富联', '13:08:00', '36.35'),
@@ -155,14 +205,17 @@ test('intraday anomaly compaction collapses burst repeats across reloads and lun
   ]
   recordIntradayAnomalies(day, burst)
   const compacted = readIntradayAnomalies(day)
-  assert.deepEqual(compacted.map(({ symbol, direction, time }) => [symbol, direction, time]), [
-    ['sh601138', 'down', '13:08:00'],
-    ['sh601138', 'up', '13:06:40'],
-    ['sz002384', 'down', '13:06:30'],
-    ['sh601138', 'down', '13:06:00'],
-    ['sh601138', 'down', '13:01:30'],
-    ['sh601138', 'down', '11:29:30'],
-  ])
+  assert.deepEqual(
+    compacted.map(({ symbol, direction, time }) => [symbol, direction, time]),
+    [
+      ['sh601138', 'down', '13:08:00'],
+      ['sh601138', 'up', '13:06:40'],
+      ['sz002384', 'down', '13:06:30'],
+      ['sh601138', 'down', '13:06:00'],
+      ['sh601138', 'down', '13:01:30'],
+      ['sh601138', 'down', '11:29:30'],
+    ],
+  )
   assert.equal(intradayHistory.read(day).length, compacted.length)
   assert.deepEqual(compactIntradayAnomalies([...compacted, low('sh601138', '工业富联', '13:08:30', '36.30')]), compacted)
   // Recording a fresh session event merges into persisted history without erasing earlier review entries.
@@ -173,20 +226,52 @@ test('intraday anomaly compaction collapses burst repeats across reloads and lun
   assert.deepEqual(readIntradayAnomalies(day), [later, ...compacted])
   // Non-intraday-extreme stock alerts persist alongside extremes without 2-minute suppression.
   const extras = [
-    { id: 'intraday-sh601138-flip-down-13:35:10-36.00', symbol: 'sh601138', name: '工业富联', time: '13:35:10',
-      kind: 'stock', label: '由涨转跌', eventKey: 'flipDown', direction: 'down', value: '36' },
-    { id: 'intraday-sh601138-below-13:35:20-35.90', symbol: 'sh601138', name: '工业富联', time: '13:35:20',
-      kind: 'stock', label: '跌破目标位', eventKey: 'below', direction: 'down', value: '35.9' },
-    { id: 'intraday-sh601138-newLow-5日新低-13:35:30-35.80', symbol: 'sh601138', name: '工业富联', time: '13:35:30',
-      kind: 'stock', label: '5日新低', eventKey: 'newLow5', direction: 'down', value: '35.8' },
+    {
+      id: 'intraday-sh601138-flip-down-13:35:10-36.00',
+      symbol: 'sh601138',
+      name: '工业富联',
+      time: '13:35:10',
+      kind: 'stock',
+      label: '由涨转跌',
+      eventKey: 'flipDown',
+      direction: 'down',
+      value: '36',
+    },
+    {
+      id: 'intraday-sh601138-below-13:35:20-35.90',
+      symbol: 'sh601138',
+      name: '工业富联',
+      time: '13:35:20',
+      kind: 'stock',
+      label: '跌破目标位',
+      eventKey: 'below',
+      direction: 'down',
+      value: '35.9',
+    },
+    {
+      id: 'intraday-sh601138-newLow-5日新低-13:35:30-35.80',
+      symbol: 'sh601138',
+      name: '工业富联',
+      time: '13:35:30',
+      kind: 'stock',
+      label: '5日新低',
+      eventKey: 'newLow5',
+      direction: 'down',
+      value: '35.8',
+    },
   ]
   recordIntradayAnomalies(day, extras)
-  assert.deepEqual(readIntradayAnomalies(day)?.slice(0, 4).map(({ label, time }) => [label, time]), [
-    ['5日新低', '13:35:30'],
-    ['跌破目标位', '13:35:20'],
-    ['由涨转跌', '13:35:10'],
-    ['日内新低', '13:35:00'],
-  ])
+  assert.deepEqual(
+    readIntradayAnomalies(day)
+      ?.slice(0, 4)
+      .map(({ label, time }) => [label, time]),
+    [
+      ['5日新低', '13:35:30'],
+      ['跌破目标位', '13:35:20'],
+      ['由涨转跌', '13:35:10'],
+      ['日内新低', '13:35:00'],
+    ],
+  )
 })
 
 test('snapshot and turnover keep one trading date each and expire after eight calendar days', t => {
@@ -249,7 +334,12 @@ test('malformed cache buckets cannot seed the dashboard', t => {
 
 test('missing storage does not interrupt market updates or cache clearing', t => {
   t.mock.method(console, 'warn', () => {})
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('blocked') } })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() {
+      throw new Error('blocked')
+    },
+  })
   saveSnapshot(friday)
   saveTurnover(friday.trade_date, [point])
   assert.equal(readSnapshot(), undefined)

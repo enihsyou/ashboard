@@ -5,16 +5,26 @@ import type { MarketView } from './market/market-sync'
 
 type Mode = 'live' | 'paused' | 'review' | 'replay' | 'simulation'
 
-export function dashboardCapabilities(mode: Mode, historical: boolean, suspended: boolean,
-  connection: Connection, phase?: MarketView['phase']) {
+export function dashboardCapabilities(
+  mode: Mode,
+  historical: boolean,
+  suspended: boolean,
+  connection: Connection,
+  phase?: MarketView['phase'],
+) {
   const live = mode === 'live'
   const paused = mode === 'paused'
   const simulation = mode === 'simulation'
   const canPause = live || paused
   return {
-    paused, canPause, canReplay: canPause || mode === 'review',
-    liveClock: live, liveQuotes: live, liveCharts: live && !suspended,
-    backgroundAlerts: connection === 'connected', pipLive: phase === 'open',
+    paused,
+    canPause,
+    canReplay: canPause || mode === 'review',
+    liveClock: live,
+    liveQuotes: live,
+    liveCharts: live && !suspended,
+    backgroundAlerts: connection === 'connected',
+    pipLive: phase === 'open',
     streamFailed: canPause && connection === 'reconnecting',
     animateNumbers: !suspended && (live || simulation),
     interactiveCharts: canPause && !suspended,
@@ -22,7 +32,8 @@ export function dashboardCapabilities(mode: Mode, historical: boolean, suspended
     loadComparison: live || mode === 'review',
     historicalEmptyState: historical,
     snapshotQuotes: historical || mode === 'replay',
-    showRankings: canPause, showMarketEvents: !simulation,
+    showRankings: canPause,
+    showMarketEvents: !simulation,
     showEtfs: !simulation,
   }
 }
@@ -39,7 +50,7 @@ export function useDashboardTime() {
     function tick() {
       const current = marketNow()
       setNow(current)
-      timer = window.setTimeout(tick, 1000 - current % 1000)
+      timer = window.setTimeout(tick, 1000 - (current % 1000))
     }
     timer = window.setTimeout(tick, 0)
     return () => window.clearTimeout(timer)
@@ -54,10 +65,13 @@ let timer: ReturnType<typeof setTimeout>
 
 function scheduleCheck() {
   // Align checks with session boundaries, including after a clock correction.
-  timer = setTimeout(() => {
-    listeners.forEach(notify => notify())
-    if (listeners.size) scheduleCheck()
-  }, checkPeriod - marketNow() % checkPeriod)
+  timer = setTimeout(
+    () => {
+      listeners.forEach(notify => notify())
+      if (listeners.size) scheduleCheck()
+    },
+    checkPeriod - (marketNow() % checkPeriod),
+  )
 }
 
 export function subscribeMarketCheck(notify: () => void) {

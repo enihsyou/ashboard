@@ -49,7 +49,8 @@ function marketBatch(items: MarketAnomalyNotice[]) {
   if (groups[0]) return groups[0].sort((a, b) => a.symbol.localeCompare(b.symbol))
 
   const first = items.reduce((best, item) =>
-    item.priority < best.priority || (item.priority === best.priority && item.at < best.at) ? item : best)
+    item.priority < best.priority || (item.priority === best.priority && item.at < best.at) ? item : best,
+  )
   return [first]
 }
 
@@ -101,8 +102,12 @@ export class AnnouncementScheduler {
     }
   }
 
-  unlock() { this.player.unlock() }
-  dismiss(id: number) { this.player.dismiss(id) }
+  unlock() {
+    this.player.unlock()
+  }
+  dismiss(id: number) {
+    this.player.dismiss(id)
+  }
   dispose() {
     this.clear()
     this.player.dispose()
@@ -163,7 +168,7 @@ export class AnnouncementScheduler {
     const at = marketNow()
     if (record) {
       recordAlertCount(incoming.length)
-      this.history = recordAlerts(this.history, incoming, at, item => audible ? item.quiet : 'stopped')
+      this.history = recordAlerts(this.history, incoming, at, item => (audible ? item.quiet : 'stopped'))
       this.output.history(this.history)
     }
     if (!audible) return
@@ -184,17 +189,19 @@ export class AnnouncementScheduler {
     const related = anomalyKey && [...this.queued.values()].find(item => item.anomalyKey === anomalyKey)
     if (related) related.grouped = true
     this.queued.set(id, { anomalyKey, grouped: !!related, priority: noticePriority(notice, record) })
-    void this.player.play(id, speech, this.speed, notice.anomaly ? undefined : key, {
-      onStatus: status => {
-        if (!record) return
-        this.history = setSpeechStatus(this.history, at, id, status)
-        this.output.history(this.history)
-        // A duplicate did not occupy the open slot. Let the next candidate use it.
-        if (status === 'duplicate') queueMicrotask(() => this.release())
-      },
-    }).then(error => {
-      this.queued.delete(id)
-      if (error) this.output.failure(id, error === 'blocked' ? '请轻点看板，启用后续语音播报' : '语音播报失败')
-    })
+    void this.player
+      .play(id, speech, this.speed, notice.anomaly ? undefined : key, {
+        onStatus: status => {
+          if (!record) return
+          this.history = setSpeechStatus(this.history, at, id, status)
+          this.output.history(this.history)
+          // A duplicate did not occupy the open slot. Let the next candidate use it.
+          if (status === 'duplicate') queueMicrotask(() => this.release())
+        },
+      })
+      .then(error => {
+        this.queued.delete(id)
+        if (error) this.output.failure(id, error === 'blocked' ? '请轻点看板，启用后续语音播报' : '语音播报失败')
+      })
   }
 }

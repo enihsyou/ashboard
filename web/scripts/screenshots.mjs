@@ -10,8 +10,12 @@ if (args.length === 1 && args[0] === '--list') {
   process.exit(0)
 }
 const url = new URL(/^https?:\/\//i.test(args[0]) ? args.shift() : 'http://localhost:5173/')
-const names = args.length === 0 ? available.filter(name => scenes[name].readme)
-  : args.length === 1 && args[0] === '--all' ? available : [...new Set(args)]
+const names =
+  args.length === 0
+    ? available.filter(name => scenes[name].readme)
+    : args.length === 1 && args[0] === '--all'
+      ? available
+      : [...new Set(args)]
 for (const name of names) {
   if (!available.includes(name)) throw new Error(`Unknown screenshot "${name}". Choose from: ${available.join(', ')}`)
 }

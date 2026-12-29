@@ -9,7 +9,14 @@ import { subscribeChart, type SecurityView } from '../securities/security-series
 // 窄于这个宽度的分时小图读不出形状，不显示也不请求。
 const minSparklineWidth = 24
 
-export const StockSparkline = memo(function StockSparkline({ source, name, symbol, tradeDate, live, className }: {
+export const StockSparkline = memo(function StockSparkline({
+  source,
+  name,
+  symbol,
+  tradeDate,
+  live,
+  className,
+}: {
   source: 'rankings' | 'anomalies'
   name: string
   symbol: string
@@ -38,10 +45,18 @@ export const StockSparkline = memo(function StockSparkline({ source, name, symbo
 
   return (
     <div ref={container} className={className}>
-      {!narrow && (history?.points.length
-        ? <Sparkline preset="compact" points={history.points} previousClose={history.previousClose}
-            label={`${name}分时`} session="mainland" />
-        : <span data-loading={state === 'loading'}>{loadMessage(state, copy.noIntraday)}</span>)}
+      {!narrow &&
+        (history?.points.length ? (
+          <Sparkline
+            preset='compact'
+            points={history.points}
+            previousClose={history.previousClose}
+            label={`${name}分时`}
+            session='mainland'
+          />
+        ) : (
+          <span data-loading={state === 'loading'}>{loadMessage(state, copy.noIntraday)}</span>
+        ))}
     </div>
   )
 })

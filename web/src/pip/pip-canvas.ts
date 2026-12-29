@@ -69,8 +69,7 @@ function pricePath(points: PipQuote['points'], old: Line | undefined): Line {
   return { points, low, high, priceY, history, path }
 }
 
-function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string,
-  lines: Map<string, Line>, symbol: string) {
+function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string, lines: Map<string, Line>, symbol: string) {
   const base = quote.previous_close
   if (!quote.points.length) return
   const line = pricePath(quote.points, lines.get(symbol))
@@ -95,16 +94,24 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, ba
   ctx.restore()
 }
 
-export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct' > & { points: PricePoint[] }
+export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct'> & { points: PricePoint[] }
 export type PipRoll = { before: PipQuote; start: number }
 
 type Reading = number | null | undefined
 
-function drawNumber(ctx: CanvasRenderingContext2D, value: Reading, previous: Reading, format: (value: Reading) => string,
-  x: number, y: number, maxWidth: number, direction: number, elapsed: number) {
+function drawNumber(
+  ctx: CanvasRenderingContext2D,
+  value: Reading,
+  previous: Reading,
+  format: (value: Reading) => string,
+  x: number,
+  y: number,
+  maxWidth: number,
+  direction: number,
+  elapsed: number,
+) {
   const text = format(value)
-  const changes = direction && previous != null && value != null && previous !== value
-    ? marketDigitChanges(format(previous), text) : []
+  const changes = direction && previous != null && value != null && previous !== value ? marketDigitChanges(format(previous), text) : []
   const moving = changes.length > 0 && elapsed < marketRollDuration + changes.at(-1)!.delay
   const natural = ctx.measureText(text).width
   const fit = Math.min(1, maxWidth / natural)
@@ -193,9 +200,16 @@ type Frame = {
 }
 const frames = new WeakMap<HTMLCanvasElement, Frame>()
 
-export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pipPages>,
-  quotes: Map<string, PipQuote>, index: number, scheme: PipScheme, progress = 0,
-  rolls?: Map<string, PipRoll>, now = performance.now()) {
+export function drawPip(
+  canvas: HTMLCanvasElement,
+  layout: ReturnType<typeof pipPages>,
+  quotes: Map<string, PipQuote>,
+  index: number,
+  scheme: PipScheme,
+  progress = 0,
+  rolls?: Map<string, PipRoll>,
+  now = performance.now(),
+) {
   const palette = palettes[scheme]
   const { pinned, pages } = layout
   let nextFrameDelay: number | undefined
@@ -206,26 +220,32 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
   const sy = canvas.height / height
   ctx.setTransform(scale, 0, 0, sy, 0, 0)
   const previous = frames.get(canvas)
-  const full = !rolls || previous?.layout !== layout || previous.index !== index ||
-    previous.scheme !== scheme || previous.width !== canvas.width
-  const frame: Frame = !full ? previous : {
-    layout, scheme, index, width: canvas.width, rows: new Map(),
-    lines: previous?.layout === layout ? previous.lines : new Map(),
-  }
+  const full =
+    !rolls || previous?.layout !== layout || previous.index !== index || previous.scheme !== scheme || previous.width !== canvas.width
+  const frame: Frame = !full
+    ? previous
+    : {
+        layout,
+        scheme,
+        index,
+        width: canvas.width,
+        rows: new Map(),
+        lines: previous?.layout === layout ? previous.lines : new Map(),
+      }
   frames.set(canvas, frame)
   if (full) {
     ctx.fillStyle = palette.surface
     ctx.fillRect(0, 0, width, height)
     ctx.fillStyle = palette.rule
     const visibleRows = pinned.length + page.length
-    for (let row = 1; row < visibleRows; row++) ctx.fillRect(10, 2 + row * rowHeight, width - 20, .7)
+    for (let row = 1; row < visibleRows; row++) ctx.fillRect(10, 2 + row * rowHeight, width - 20, 0.7)
   }
   ctx.textBaseline = 'middle'
   ctx.font = '400 15px "MiSans VF", "PingFang SC", system-ui, sans-serif'
   function drawRows(securities: SecurityRef[], start: number, sliding = false) {
     ctx.save()
     securities.forEach(({ symbol, name, kind }, i) => {
-      const y = 2 + (start + i + .5) * rowHeight
+      const y = 2 + (start + i + 0.5) * rowHeight
       const q = quotes.get(symbol)
       const color = !q?.change ? palette.ink : q.change > 0 ? palette.up : palette.down
       const roll = sliding ? undefined : rolls?.get(symbol)
@@ -254,7 +274,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
         gradient.addColorStop(0, 'transparent')
         gradient.addColorStop(1, direction > 0 ? palette.up : palette.down)
         ctx.fillStyle = gradient
-        ctx.globalAlpha = .16 * Math.min(1, (flashDuration - elapsed) / flashFadeOut)
+        ctx.globalAlpha = 0.16 * Math.min(1, (flashDuration - elapsed) / flashFadeOut)
         ctx.fillRect(left, top, width - left, bottom - top)
         ctx.globalAlpha = 1
       }
@@ -267,16 +287,14 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       ctx.textAlign = 'right'
       ctx.fillStyle = color
       const fund = kind === 'etf'
-      const priceText = (value?: number | null) => fund && value != null ? value.toFixed(priceDecimals(kind)) : formatPrice(value)
-      const changeText = (value?: number | null) => fund && value != null
-        ? (value > 0 ? '+' : '') + value.toFixed(priceDecimals(kind)) : formatDelta(value)
+      const priceText = (value?: number | null) => (fund && value != null ? value.toFixed(priceDecimals(kind)) : formatPrice(value))
+      const changeText = (value?: number | null) =>
+        fund && value != null ? (value > 0 ? '+' : '') + value.toFixed(priceDecimals(kind)) : formatDelta(value)
       const priceMoving = drawNumber(ctx, q?.price, before?.price, priceText, 248, y, 60, direction, elapsed)
       if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol)
 
-      const pctMoving = drawNumber(ctx, q?.change_pct, before?.change_pct, value => formatDelta(value, '%'),
-        318, y, 62, direction, elapsed)
-      const deltaMoving = drawNumber(ctx, q?.change, before?.change, changeText,
-        380, y, 54, direction, elapsed)
+      const pctMoving = drawNumber(ctx, q?.change_pct, before?.change_pct, value => formatDelta(value, '%'), 318, y, 62, direction, elapsed)
+      const deltaMoving = drawNumber(ctx, q?.change, before?.change, changeText, 380, y, 54, direction, elapsed)
       const moving = priceMoving || pctMoving || deltaMoving
       frame.rows.set(symbol, { quote: q, roll: flashing ? roll : undefined, moving })
       if (moving) nextFrameDelay = 0
@@ -324,7 +342,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
     ctx.globalAlpha = alpha
     if (row) {
       ctx.fillStyle = palette.rule
-      ctx.fillRect(10, top, width - 20, .7)
+      ctx.fillRect(10, top, width - 20, 0.7)
     }
     ctx.beginPath()
     ctx.rect(0, top + 1, width, rowHeight - 1)

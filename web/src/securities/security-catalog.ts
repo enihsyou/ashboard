@@ -101,16 +101,21 @@ export function loadCatalog(kind: Kind, now = marketNow()) {
   recordCacheLookup('securityCatalog', !!cached)
   if (cached) return cached.request
 
-  const request = fetchJson<SecurityRef[]>('/api/catalog?kind=' + kind).then(rows => {
-    if (catalogs.get(kind) === entry) {
-      entry.bytes = payloadBytes(JSON.stringify(rows))
-      setCacheBytes('securityCatalog', [...catalogs.values()].reduce((total, item) => total + item.bytes, 0))
-    }
-    return rows
-  }).catch(error => {
-    if (catalogs.get(kind) === entry) catalogs.delete(kind)
-    throw error
-  })
+  const request = fetchJson<SecurityRef[]>('/api/catalog?kind=' + kind)
+    .then(rows => {
+      if (catalogs.get(kind) === entry) {
+        entry.bytes = payloadBytes(JSON.stringify(rows))
+        setCacheBytes(
+          'securityCatalog',
+          [...catalogs.values()].reduce((total, item) => total + item.bytes, 0),
+        )
+      }
+      return rows
+    })
+    .catch(error => {
+      if (catalogs.get(kind) === entry) catalogs.delete(kind)
+      throw error
+    })
   const entry = { request, bytes: 0 }
   catalogs.set(kind, entry)
   return request
@@ -130,17 +135,16 @@ export function targetChoices(targets: SecurityRef[], term: string, catalog?: Se
   return catalog && term ? [...matches, ...securitySuggestions(catalog, targets, term)] : matches
 }
 
-export function watchResults(watchlist: SecurityRef[], shares: SecurityRef[], funds: SecurityRef[],
-  category: WatchCategory, term: string) {
-  const selected = watchlist.filter(security =>
-    (category === 'all' || security.kind === category) && matchesSecurity(security, term))
+export function watchResults(watchlist: SecurityRef[], shares: SecurityRef[], funds: SecurityRef[], category: WatchCategory, term: string) {
+  const selected = watchlist.filter(security => (category === 'all' || security.kind === category) && matchesSecurity(security, term))
   // Enter must not add a different security when the exact match is already watched.
-  const exact = selected.some(({ symbol, name }) =>
-    symbol === term || symbol.slice(2) === term || name.toLowerCase() === term)
-  const suggestions = exact ? [] : [
-    ...(category === 'etf' ? [] : securitySuggestions(shares, watchlist, term)),
-    ...(category === 'stock' ? [] : securitySuggestions(funds, watchlist, term)),
-  ]
+  const exact = selected.some(({ symbol, name }) => symbol === term || symbol.slice(2) === term || name.toLowerCase() === term)
+  const suggestions = exact
+    ? []
+    : [
+        ...(category === 'etf' ? [] : securitySuggestions(shares, watchlist, term)),
+        ...(category === 'stock' ? [] : securitySuggestions(funds, watchlist, term)),
+      ]
   return { selected, suggestions }
 }
 

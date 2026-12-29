@@ -7,8 +7,16 @@ import { priceDecimals } from '../securities/security-catalog.ts'
 import { breakoutColumns, flipRuleLabel, type Rule } from './alert-book.ts'
 import { hundredMillion } from '../market/amount.ts'
 import {
-  breakoutLabel, breakoutLevel, breakoutOrigin, breakoutPeriodsLabel, dailyRanges, flipPreview,
-  periods, targetBreakoutLabel, winningPeriod, type Period,
+  breakoutLabel,
+  breakoutLevel,
+  breakoutOrigin,
+  breakoutPeriodsLabel,
+  dailyRanges,
+  flipPreview,
+  periods,
+  targetBreakoutLabel,
+  winningPeriod,
+  type Period,
 } from './breakout.ts'
 import type { Target } from './target-catalog'
 
@@ -36,7 +44,7 @@ type Series = {
 }
 
 type Line = { price: number; label: string; color: string; origin: number }
-const priceOf = (point: Sample) => 'price' in point ? point.price : point.value
+const priceOf = (point: Sample) => ('price' in point ? point.price : point.value)
 const maxDays = periods.at(-1)!
 
 function dailySeries({ date, price, points = [], previousClose }: BreakoutSource, data?: VolumeCandle[] | null): Series {
@@ -46,7 +54,7 @@ function dailySeries({ date, price, points = [], previousClose }: BreakoutSource
   // Quotes and minute extremes can advance between reads of today's forming candle.
   if (date && (!last || date > last.date) && price != null) {
     const first = points[0]
-    const open = first ? first.opening_price ?? priceOf(first) : price
+    const open = first ? (first.opening_price ?? priceOf(first)) : price
     candles.push({ date, open, high: open, low: open, close: price, volume_lots: 0, amount: 0 })
     if (candles.length > maxDays) candles.shift()
   }
@@ -73,7 +81,7 @@ function intradaySeries(date: BreakoutSource['date'], minutes: Point[], current:
   const last = minutes.at(-1)
   current ??= last?.value
   if (current == null) return { candles: [], minutes }
-  const time = asOf ? formatMarketTime(asOf) : last?.time ?? barTime(0)
+  const time = asOf ? formatMarketTime(asOf) : (last?.time ?? barTime(0))
   const values = [...minutes.map(point => point.value), current]
   const today = { date, high: Math.max(...values), low: Math.min(...values) }
   return { current, today, minutes: [...minutes, { time, value: current }], candles: [] }
@@ -102,7 +110,9 @@ function seriesFor(source: BreakoutSource, data?: VolumeCandle[] | null): Series
 
 const daily = { chartLabel: `${chartTitles.candles} 与突破价`, referenceLabel: '昨收', factor: 1, floor: undefined, unit: '元' }
 const formats = {
-  stock: daily, etf: daily, index: { ...daily, unit: '点' },
+  stock: daily,
+  etf: daily,
+  index: { ...daily, unit: '点' },
   funding: { chartLabel: '今日分时与日内高低点', referenceLabel: '零轴', factor: hundredMillion, floor: -Infinity, unit: '亿' },
   breadth: { chartLabel: `今日${breadthLabels.intraday}与日内高低点`, referenceLabel: '反超', factor: 1, floor: 0, unit: '家' },
 }
@@ -131,18 +141,24 @@ export function breakoutView(source: BreakoutSource, rules: Rule[], data?: Volum
 }
 
 function breakoutTracks(target: Target, { today, minutes }: Series, saved: Rule[], ranges: ReturnType<typeof dailyRanges>) {
-  const choices = minutes ? [1] as const : periods
+  const choices = minutes ? ([1] as const) : periods
   return breakoutColumns.map(({ kind, label }) => {
     const rule = saved.find(item => item.kind === kind)
-    const selected: Period[] = rule ? rule.periods ?? [1] : []
+    const selected: Period[] = rule ? (rule.periods ?? [1]) : []
     const high = kind === 'newHigh'
     const record = today?.[high ? 'high' : 'low']
     const options = choices.map(period => ({
-      period, checked: selected.includes(period),
+      period,
+      checked: selected.includes(period),
       level: record == null ? undefined : breakoutLevel(high, period, record, ranges),
     }))
     return {
-      kind, label: targetBreakoutLabel(target, label), selected, high, record, options,
+      kind,
+      label: targetBreakoutLabel(target, label),
+      selected,
+      high,
+      record,
+      options,
       color: high ? 'var(--up)' : 'var(--down)',
     }
   })
@@ -166,8 +182,7 @@ export type BreakoutView = ReturnType<typeof breakoutView>
 export function previewAt(view: BreakoutView, cursor: number) {
   const { target, tracks, ranges, flip, current, reference, activeTotal } = view
   const price = activeTotal == null ? cursor : Math.min(cursor, activeTotal)
-  const reversal = flip.checked && current != null && reference != null
-    ? flipPreview(target.symbol, current, price, reference) : undefined
+  const reversal = flip.checked && current != null && reference != null ? flipPreview(target.symbol, current, price, reference) : undefined
   const down = activeTotal == null ? undefined : activeTotal - price
   for (const { selected, record, high, color } of tracks) {
     if (record == null) continue

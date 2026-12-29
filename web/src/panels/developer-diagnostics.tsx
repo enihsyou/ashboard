@@ -5,21 +5,41 @@ import { diagnosticReport, getTelemetry, resetTelemetry, type Telemetry } from '
 const refreshMs = 1000
 
 function MetricsTable({ columns, rows }: Telemetry['tables'][number]) {
-  return <table>
-    <thead><tr>{columns.map(title => <th key={title} scope="col">{title}</th>)}</tr></thead>
-    <tbody>{rows.map(([name, ...cells]) => <tr key={name}>
-      <th scope="row">{name}</th>
-      {cells.map((value, i) => <td key={columns[i + 1]} className={String(value).includes('.') ? 'decimal' : undefined}>{value}</td>)}
-    </tr>)}</tbody>
-  </table>
+  return (
+    <table>
+      <thead>
+        <tr>
+          {columns.map(title => (
+            <th key={title} scope='col'>
+              {title}
+            </th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map(([name, ...cells]) => (
+          <tr key={name}>
+            <th scope='row'>{name}</th>
+            {cells.map((value, i) => (
+              <td key={columns[i + 1]} className={String(value).includes('.') ? 'decimal' : undefined}>
+                {value}
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
 }
 
 export function DeveloperDiagnostics() {
   const [open, setOpen] = useState(false)
-  return <details className="developer-metrics" onToggle={event => setOpen(event.currentTarget.open)}>
-    <summary>运行统计与诊断</summary>
-    {open && <Metrics />}
-  </details>
+  return (
+    <details className='developer-metrics' onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>运行统计与诊断</summary>
+      {open && <Metrics />}
+    </details>
+  )
 }
 
 function Metrics() {
@@ -61,14 +81,26 @@ function Metrics() {
     fallback.current!.hidden = true
   }
 
-  return <>
-    <div className="developer-action">
-      <button type="button" onClick={copyReport}>复制诊断</button>
-      <ConfirmButton className="developer-clear" question="清空累计运行统计？" confirm="清空" onConfirm={clearStats}>清空统计</ConfirmButton>
-    </div>
-    {message && <p role="status">{message}</p>}
-    <textarea ref={fallback} hidden readOnly aria-label="诊断报告" />
-    {stats.summary.map(line => <p key={line} className={line.includes('.') ? 'decimal' : undefined}>{line}</p>)}
-    {stats.tables.map(table => <MetricsTable key={table.columns[0]} {...table} />)}
-  </>
+  return (
+    <>
+      <div className='developer-action'>
+        <button type='button' onClick={copyReport}>
+          复制诊断
+        </button>
+        <ConfirmButton className='developer-clear' question='清空累计运行统计？' confirm='清空' onConfirm={clearStats}>
+          清空统计
+        </ConfirmButton>
+      </div>
+      {message && <p role='status'>{message}</p>}
+      <textarea ref={fallback} hidden readOnly aria-label='诊断报告' />
+      {stats.summary.map(line => (
+        <p key={line} className={line.includes('.') ? 'decimal' : undefined}>
+          {line}
+        </p>
+      ))}
+      {stats.tables.map(table => (
+        <MetricsTable key={table.columns[0]} {...table} />
+      ))}
+    </>
+  )
 }

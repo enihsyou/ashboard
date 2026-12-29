@@ -1,6 +1,6 @@
 export function linearScale(from: number, to: number, start: number, end: number) {
   if (from === to) return () => (start + end) / 2
-  return (value: number) => start + (value - from) / (to - from) * (end - start)
+  return (value: number) => start + ((value - from) / (to - from)) * (end - start)
 }
 
 // Merge overlapping groups around their mean. Keep indices so dragged handles retain their identity.
@@ -13,7 +13,7 @@ export function relaxPositions(positions: readonly number[], top: number, bottom
     let center = positions[index]! - i * gap
     while (groups.length && groups.at(-1)!.center > center) {
       const previous = groups.pop()!
-      center += (previous.center - center) * (start - previous.start) / (i + 1 - previous.start)
+      center += ((previous.center - center) * (start - previous.start)) / (i + 1 - previous.start)
       start = previous.start
     }
     groups.push({ start, center })
@@ -28,8 +28,7 @@ export function relaxPositions(positions: readonly number[], top: number, bottom
 }
 
 // Only a same-length series with an unchanged completed prefix can reuse the cached path.
-export function diffSeriesPoints<T>(previous: readonly T[], next: readonly T[],
-  equal: (a: T, b: T) => boolean = Object.is) {
+export function diffSeriesPoints<T>(previous: readonly T[], next: readonly T[], equal: (a: T, b: T) => boolean = Object.is) {
   if (previous === next) return 'same'
   if (previous.length !== next.length) return 'rebuild'
   for (let i = 0; i < next.length; i++) {

@@ -1,8 +1,19 @@
 import { copy, dialogs } from '../copy'
 import { useMemo, useState } from 'react'
 import {
-  RuleBatch, batchScopes, formatRecipeSummary, hasBatchRecipe, removeRuleChip, thresholds,
-  toggleDay, toggleRuleChip, type BatchMode, type BatchRecipe, type BatchRow, type BatchScope, type ThresholdKind,
+  RuleBatch,
+  batchScopes,
+  formatRecipeSummary,
+  hasBatchRecipe,
+  removeRuleChip,
+  thresholds,
+  toggleDay,
+  toggleRuleChip,
+  type BatchMode,
+  type BatchRecipe,
+  type BatchRow,
+  type BatchScope,
+  type ThresholdKind,
 } from './alert-batch'
 import { breakoutColumns, flipRuleLabel, ruleSpecs, usesWindow, type AlertBook, type Rule } from './alert-book'
 import { windowMinutes } from './alert-constants'
@@ -30,14 +41,12 @@ const filters = [
   { key: 'configured', title: '已配' },
   { key: 'unconfigured', title: '未配' },
 ] as const
-type Filter = typeof filters[number]['key']
+type Filter = (typeof filters)[number]['key']
 const modeLabels = { append: '追加', replace: '替换', remove: '移除' } satisfies Record<BatchMode, string>
 const modes = (Object.keys(modeLabels) as BatchMode[]).map(key => ({ key, title: modeLabels[key] }))
 type Composer = 'batch' | 'template'
 
-export function AlertBatch({
-  book, hidden, initialScope, template, onTemplateChange, onOpenTarget, onChange, onClose,
-}: Props) {
+export function AlertBatch({ book, hidden, initialScope, template, onTemplateChange, onOpenTarget, onChange, onClose }: Props) {
   const scopes = useMemo(() => batchScopes(book, hidden), [book, hidden])
   const [scopeKey, setScope] = useState(initialScope)
   const scope = scopes.find(item => item.key === scopeKey) ?? scopes[0]!
@@ -129,8 +138,9 @@ export function AlertBatch({
     change(batch.apply(recipe, mode), messages[mode])
   }
 
-  const controls = scopes.length > 1 && <Choices label="批量范围" className="alert-scopes batch-scopes"
-    options={scopes} value={key} onChange={switchScope} />
+  const controls = scopes.length > 1 && (
+    <Choices label='批量范围' className='alert-scopes batch-scopes' options={scopes} value={key} onChange={switchScope} />
+  )
 
   function renderComposer() {
     const action = isTemplate ? 'template' : mode
@@ -143,109 +153,185 @@ export function AlertBatch({
       if (saved) saveTemplate(saved)
     }
 
-    return <div className="batch-composer" data-kind={composer}>
-      <div className="batch-composer-head">
-        {isTemplate ? <strong>{copy.watchTemplate}</strong> :
-          <Choices label="批量动作" options={modes} value={mode} onChange={setMode} />}
-        <button type="button" onClick={() => setComposer(undefined)}>收起</button>
-      </div>
-      <RecipeFields action={action} scope={scope} targets={targets} draft={draft} onChange={setDraft} />
-      <div className="alert-actions batch-composer-actions">
-        <small role="status" data-error={!!error}>{error}</small>
-        {isTemplate && hasTemplate && <button type="button" onClick={clearTemplate}>清空</button>}
-        {isTemplate ? <button type="button" className="alert-save" disabled={!!error} onClick={save}>保存模板</button> : <>
-          {canSave && <button type="button" onClick={save}>存为模板</button>}
-          <button type="button" className="alert-save" disabled={!count || !canApply} onClick={() => recipe && apply(recipe)}>
-            {modeLabels[mode]} ({count})
+    return (
+      <div className='batch-composer' data-kind={composer}>
+        <div className='batch-composer-head'>
+          {isTemplate ? (
+            <strong>{copy.watchTemplate}</strong>
+          ) : (
+            <Choices label='批量动作' options={modes} value={mode} onChange={setMode} />
+          )}
+          <button type='button' onClick={() => setComposer(undefined)}>
+            收起
           </button>
-        </>}
+        </div>
+        <RecipeFields action={action} scope={scope} targets={targets} draft={draft} onChange={setDraft} />
+        <div className='alert-actions batch-composer-actions'>
+          <small role='status' data-error={!!error}>
+            {error}
+          </small>
+          {isTemplate && hasTemplate && (
+            <button type='button' onClick={clearTemplate}>
+              清空
+            </button>
+          )}
+          {isTemplate ? (
+            <button type='button' className='alert-save' disabled={!!error} onClick={save}>
+              保存模板
+            </button>
+          ) : (
+            <>
+              {canSave && (
+                <button type='button' onClick={save}>
+                  存为模板
+                </button>
+              )}
+              <button type='button' className='alert-save' disabled={!count || !canApply} onClick={() => recipe && apply(recipe)}>
+                {modeLabels[mode]} ({count})
+              </button>
+            </>
+          )}
+        </div>
       </div>
-    </div>
+    )
   }
 
   function renderTarget(row: BatchRow) {
     const { target, watched, chips } = row
     const checked = selected.has(target.symbol)
     const showCode = isSecurityTarget(target)
-    return <li key={target.symbol} className="batch-row" data-selected={checked || undefined}>
-      <div className="batch-row-head">
-        <input type="checkbox" aria-label={`选择 ${target.name}`} checked={checked} onChange={() => toggleSelection([row], checked)} />
-        <button type="button" className="batch-target" onClick={() => onOpenTarget(target)}>
-          <span className="security-name-text">{target.name}</span>
-          {showCode && <small>{target.symbol.slice(2)}</small>}
-        </button>
-        {showCode && !watched && <small className="batch-detached">未关注</small>}
-      </div>
-      <div className="batch-chips">
-        {!chips.length && <small className="batch-empty">未设规则</small>}
-        {chips.map(chip => <span key={chip.id} className="batch-chip" data-enabled={chip.enabled}>
-          <button type="button" className="batch-chip-body" aria-pressed={chip.enabled}
-            title={chip.enabled ? '点击暂停' : '点击开启'} onClick={() => change(toggleRuleChip(book, chip))}>
-            <span>{chip.label}</span>
-            {chip.value && <strong data-tone={chip.tone}>{chip.value}</strong>}
+    return (
+      <li key={target.symbol} className='batch-row' data-selected={checked || undefined}>
+        <div className='batch-row-head'>
+          <input type='checkbox' aria-label={`选择 ${target.name}`} checked={checked} onChange={() => toggleSelection([row], checked)} />
+          <button type='button' className='batch-target' onClick={() => onOpenTarget(target)}>
+            <span className='security-name-text'>{target.name}</span>
+            {showCode && <small>{target.symbol.slice(2)}</small>}
           </button>
-          {chip.removable && <button type="button" className="batch-chip-remove" title="删除"
-            aria-label={`删除 ${target.name} ${chip.label}`} onClick={() => change(removeRuleChip(book, chip))}>×</button>}
-        </span>)}
-      </div>
-    </li>
+          {showCode && !watched && <small className='batch-detached'>未关注</small>}
+        </div>
+        <div className='batch-chips'>
+          {!chips.length && <small className='batch-empty'>未设规则</small>}
+          {chips.map(chip => (
+            <span key={chip.id} className='batch-chip' data-enabled={chip.enabled}>
+              <button
+                type='button'
+                className='batch-chip-body'
+                aria-pressed={chip.enabled}
+                title={chip.enabled ? '点击暂停' : '点击开启'}
+                onClick={() => change(toggleRuleChip(book, chip))}
+              >
+                <span>{chip.label}</span>
+                {chip.value && <strong data-tone={chip.tone}>{chip.value}</strong>}
+              </button>
+              {chip.removable && (
+                <button
+                  type='button'
+                  className='batch-chip-remove'
+                  title='删除'
+                  aria-label={`删除 ${target.name} ${chip.label}`}
+                  onClick={() => change(removeRuleChip(book, chip))}
+                >
+                  ×
+                </button>
+              )}
+            </span>
+          ))}
+        </div>
+      </li>
+    )
   }
 
   function footer() {
     if (!count && composer !== 'batch' && !notice) return
     const anyEnabled = chosen.some(row => row.chips.some(chip => chip.enabled))
     const anyPaused = chosen.some(row => row.chips.some(chip => !chip.enabled))
-    return <div className="batch-dock">
-      {composer === 'batch' && renderComposer()}
-      <div className="batch-footer">
-        <div className="batch-footer-status">
-          {count > 0 && <>
-            <strong>已选 {count}</strong>
-            <button type="button" onClick={cancelSelection}>{copy.cancel}</button>
-          </>}
-          {notice && <small role="status">{notice}</small>}
+    return (
+      <div className='batch-dock'>
+        {composer === 'batch' && renderComposer()}
+        <div className='batch-footer'>
+          <div className='batch-footer-status'>
+            {count > 0 && (
+              <>
+                <strong>已选 {count}</strong>
+                <button type='button' onClick={cancelSelection}>
+                  {copy.cancel}
+                </button>
+              </>
+            )}
+            {notice && <small role='status'>{notice}</small>}
+          </div>
+          {count > 0 && (
+            <div className='batch-footer-actions'>
+              {anyEnabled && (
+                <button type='button' onClick={() => enable(false)}>
+                  暂停
+                </button>
+              )}
+              {anyPaused && (
+                <button type='button' onClick={() => enable(true)}>
+                  开启
+                </button>
+              )}
+              <ConfirmButton question={`清空所选 ${count} 项的全部报警规则？`} confirm='清空' onConfirm={clear}>
+                清空
+              </ConfirmButton>
+              <button type='button' className='alert-save' aria-expanded={composer === 'batch'} onClick={() => toggleComposer('batch')}>
+                {composer === 'batch' ? '收起规则' : '批量规则'}
+              </button>
+            </div>
+          )}
         </div>
-        {count > 0 && <div className="batch-footer-actions">
-          {anyEnabled && <button type="button" onClick={() => enable(false)}>暂停</button>}
-          {anyPaused && <button type="button" onClick={() => enable(true)}>开启</button>}
-          <ConfirmButton question={`清空所选 ${count} 项的全部报警规则？`} confirm="清空" onConfirm={clear}>清空</ConfirmButton>
-          <button type="button" className="alert-save" aria-expanded={composer === 'batch'} onClick={() => toggleComposer('batch')}>
-            {composer === 'batch' ? '收起规则' : '批量规则'}
-          </button>
-        </div>}
       </div>
-    </div>
+    )
   }
 
-  return <SettingsDialog title={dialogs.batch} onClose={onClose} controls={controls}>
-    {key === 'stock' && <div className="batch-template-bar">
-      <span className="batch-template-text">
-        <small>{copy.watchTemplate}</small>
-        <span>{formatRecipeSummary(template).join(' · ') || copy.notSet}</span>
-      </span>
-      <div className="batch-template-actions">
-        {count > 0 && hasTemplate && <button type="button" onClick={applyTemplate}>套用</button>}
-        <button type="button" aria-expanded={isTemplate} onClick={() => toggleComposer('template')}>
-          {isTemplate ? '收起' : '编辑'}
-        </button>
+  return (
+    <SettingsDialog title={dialogs.batch} onClose={onClose} controls={controls}>
+      {key === 'stock' && (
+        <div className='batch-template-bar'>
+          <span className='batch-template-text'>
+            <small>{copy.watchTemplate}</small>
+            <span>{formatRecipeSummary(template).join(' · ') || copy.notSet}</span>
+          </span>
+          <div className='batch-template-actions'>
+            {count > 0 && hasTemplate && (
+              <button type='button' onClick={applyTemplate}>
+                套用
+              </button>
+            )}
+            <button type='button' aria-expanded={isTemplate} onClick={() => toggleComposer('template')}>
+              {isTemplate ? '收起' : '编辑'}
+            </button>
+          </div>
+        </div>
+      )}
+      {isTemplate && renderComposer()}
+
+      <div className='batch-toolbar'>
+        <label className='batch-select-all'>
+          <input
+            type='checkbox'
+            checked={allChecked}
+            onChange={() => toggleSelection(visible, allChecked)}
+            ref={input => {
+              if (input) input.indeterminate = visibleCount > 0 && !allChecked
+            }}
+          />
+          <span>全选{visible.length > 0 && <small> ({visible.length})</small>}</span>
+        </label>
+        <Choices label='筛选规则状态' className='batch-filters' options={filters} value={filter} onChange={setFilter} />
       </div>
-    </div>}
-    {isTemplate && renderComposer()}
 
-    <div className="batch-toolbar">
-      <label className="batch-select-all">
-        <input type="checkbox" checked={allChecked} onChange={() => toggleSelection(visible, allChecked)}
-          ref={input => { if (input) input.indeterminate = visibleCount > 0 && !allChecked }} />
-        <span>全选{visible.length > 0 && <small> ({visible.length})</small>}</span>
-      </label>
-      <Choices label="筛选规则状态" className="batch-filters" options={filters} value={filter} onChange={setFilter} />
-    </div>
+      {visible.length === 0 ? (
+        <p className='batch-empty-list'>当前筛选下没有标的</p>
+      ) : (
+        <ul className='batch-list'>{visible.map(renderTarget)}</ul>
+      )}
 
-    {visible.length === 0 ? <p className="batch-empty-list">当前筛选下没有标的</p> :
-      <ul className="batch-list">{visible.map(renderTarget)}</ul>}
-
-    {footer()}
-  </SettingsDialog>
+      {footer()}
+    </SettingsDialog>
+  )
 }
 
 function marketFlipLabel(targets: Target[]) {
@@ -253,7 +339,13 @@ function marketFlipLabel(targets: Target[]) {
   return marketTargets.map(flipRuleLabel).join(' / ')
 }
 
-function RecipeFields({ action, draft, onChange, scope, targets }: {
+function RecipeFields({
+  action,
+  draft,
+  onChange,
+  scope,
+  targets,
+}: {
   action: BatchMode | 'template'
   draft: Draft
   onChange: (draft: Draft) => void
@@ -262,66 +354,113 @@ function RecipeFields({ action, draft, onChange, scope, targets }: {
 }) {
   const template = action === 'template'
   const { supportsAnomaly, supportsDailyBreakout: daily } = scope
-  const days = daily ? periods : [1] as const
+  const days = daily ? periods : ([1] as const)
   const flip = daily ? ruleSpecs.flip.label : marketFlipLabel(targets)
-  return <div className="batch-composer-grid">
-    <div className="batch-composer-group">
-      {breakoutColumns.map(({ kind, label }) => <div className="batch-period-row" key={kind}>
-        <small>{label}</small>
-        <div className="batch-chip-picks">
-          {days.map(day => <button type="button" key={day} aria-pressed={draft[kind].includes(day)}
-            onClick={() => onChange({ ...draft, [kind]: toggleDay(draft[kind], day) })}>
-            {periodLabel(day)}
-          </button>)}
+  return (
+    <div className='batch-composer-grid'>
+      <div className='batch-composer-group'>
+        {breakoutColumns.map(({ kind, label }) => (
+          <div className='batch-period-row' key={kind}>
+            <small>{label}</small>
+            <div className='batch-chip-picks'>
+              {days.map(day => (
+                <button
+                  type='button'
+                  key={day}
+                  aria-pressed={draft[kind].includes(day)}
+                  onClick={() => onChange({ ...draft, [kind]: toggleDay(draft[kind], day) })}
+                >
+                  {periodLabel(day)}
+                </button>
+              ))}
+            </div>
+          </div>
+        ))}
+        <div className='batch-period-row'>
+          <small>开关</small>
+          <div className='batch-chip-picks'>
+            <button type='button' aria-pressed={draft.flip} onClick={() => onChange({ ...draft, flip: !draft.flip })}>
+              {flip}
+            </button>
+            {supportsAnomaly && !template && (
+              <button type='button' aria-pressed={draft.anomaly} onClick={() => onChange({ ...draft, anomaly: !draft.anomaly })}>
+                {ruleSpecs.anomaly.label}
+              </button>
+            )}
+          </div>
         </div>
-      </div>)}
-      <div className="batch-period-row">
-        <small>开关</small>
-        <div className="batch-chip-picks">
-          <button type="button" aria-pressed={draft.flip} onClick={() => onChange({ ...draft, flip: !draft.flip })}>{flip}</button>
-          {supportsAnomaly && !template && <button type="button" aria-pressed={draft.anomaly}
-            onClick={() => onChange({ ...draft, anomaly: !draft.anomaly })}>{ruleSpecs.anomaly.label}</button>}
-        </div>
+        {supportsAnomaly && template && (
+          <div className='batch-template-anomaly'>
+            <small>{templateAnomaly}</small>
+            <Switch aria-label={templateAnomaly} checked={draft.anomaly} onChange={anomaly => onChange({ ...draft, anomaly })} />
+          </div>
+        )}
       </div>
-      {supportsAnomaly && template && <div className="batch-template-anomaly">
-        <small>{templateAnomaly}</small>
-        <Switch aria-label={templateAnomaly} checked={draft.anomaly}
-          onChange={anomaly => onChange({ ...draft, anomaly })} />
-      </div>}
+      {daily && (
+        <div className='batch-composer-group'>
+          <ThresholdFields draft={draft} removing={action === 'remove'} onChange={onChange} />
+        </div>
+      )}
     </div>
-    {daily && <div className="batch-composer-group">
-      <ThresholdFields draft={draft} removing={action === 'remove'} onChange={onChange} />
-    </div>}
-  </div>
+  )
 }
 
-function ThresholdFields({ draft, removing, onChange }: {
-  draft: Draft; removing: boolean; onChange: (draft: Draft) => void
-}) {
+function ThresholdFields({ draft, removing, onChange }: { draft: Draft; removing: boolean; onChange: (draft: Draft) => void }) {
   function update(kind: ThresholdKind, patch: { enabled?: boolean; text?: string; minutes?: string }) {
     onChange({ ...draft, [kind]: { ...draft[kind], enabled: true, ...patch } })
   }
 
-  if (removing) return <div className="batch-period-row">
-    <small>阈值</small>
-    <div className="batch-chip-picks">
-      {thresholds.map(({ kind, caption, name }) => <button type="button" key={kind} aria-pressed={draft[kind].enabled}
-        onClick={() => update(kind, { enabled: !draft[kind].enabled })}>{usesWindow(ruleSpecs[kind].editor) ? name : caption}</button>)}
-    </div>
-  </div>
+  if (removing)
+    return (
+      <div className='batch-period-row'>
+        <small>阈值</small>
+        <div className='batch-chip-picks'>
+          {thresholds.map(({ kind, caption, name }) => (
+            <button
+              type='button'
+              key={kind}
+              aria-pressed={draft[kind].enabled}
+              onClick={() => update(kind, { enabled: !draft[kind].enabled })}
+            >
+              {usesWindow(ruleSpecs[kind].editor) ? name : caption}
+            </button>
+          ))}
+        </div>
+      </div>
+    )
 
   return thresholds.map(({ kind, caption, name }) => {
     const field = draft[kind]
-    const focus = () => { if (!field.enabled) update(kind, { enabled: true }) }
-    return <label className="batch-param" key={kind}>
-      <input type="checkbox" checked={field.enabled} onChange={event => update(kind, { enabled: event.target.checked })} />
-      {'minutes' in field && <input type="number" className="batch-min" aria-label={name + '分钟数'}
-        min={windowMinutes.min} max={windowMinutes.max} value={field.minutes}
-        onFocus={focus} onChange={event => update(kind, { minutes: event.target.value })} />}
-      <span>{caption}</span>
-      <input type="number" aria-label={name + '百分比'} min={0.1} step={0.5} value={field.text}
-        onFocus={focus} onChange={event => update(kind, { text: event.target.value })} />
-      <small>%</small>
-    </label>
+    const focus = () => {
+      if (!field.enabled) update(kind, { enabled: true })
+    }
+    return (
+      <label className='batch-param' key={kind}>
+        <input type='checkbox' checked={field.enabled} onChange={event => update(kind, { enabled: event.target.checked })} />
+        {'minutes' in field && (
+          <input
+            type='number'
+            className='batch-min'
+            aria-label={name + '分钟数'}
+            min={windowMinutes.min}
+            max={windowMinutes.max}
+            value={field.minutes}
+            onFocus={focus}
+            onChange={event => update(kind, { minutes: event.target.value })}
+          />
+        )}
+        <span>{caption}</span>
+        <input
+          type='number'
+          aria-label={name + '百分比'}
+          min={0.1}
+          step={0.5}
+          value={field.text}
+          onFocus={focus}
+          onChange={event => update(kind, { text: event.target.value })}
+        />
+        <small>%</small>
+      </label>
+    )
   })
 }

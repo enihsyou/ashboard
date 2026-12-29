@@ -24,11 +24,20 @@ export function ProfileStep({ steps, automatic, manual, change }: StepChoice & {
       strip.scrollLeft = button.offsetLeft + button.offsetWidth - strip.clientWidth
     }
   }, [current, automatic, steps.length])
-  return <div ref={ref} className="profile-segments profile-steps" role="group" aria-label="每档价格（元）">
-    {choices.map(s => <button key={s ?? 'auto'} aria-label={s ? price(s) + ' 元/档' : '自动档'}
-      title={s || !automatic ? undefined : '自动 · ' + price(automatic) + ' 元/档'}
-      data-current={!manual && !!s && s === automatic} aria-pressed={s === manual} onClick={() => change(s)}>
-      {s ? price(s) : '自动'}
-    </button>)}
-  </div>
+  return (
+    <div ref={ref} className='profile-segments profile-steps' role='group' aria-label='每档价格（元）'>
+      {choices.map(s => (
+        <button
+          key={s ?? 'auto'}
+          aria-label={s ? price(s) + ' 元/档' : '自动档'}
+          title={s || !automatic ? undefined : '自动 · ' + price(automatic) + ' 元/档'}
+          data-current={!manual && !!s && s === automatic}
+          aria-pressed={s === manual}
+          onClick={() => change(s)}
+        >
+          {s ? price(s) : '自动'}
+        </button>
+      ))}
+    </div>
+  )
 }

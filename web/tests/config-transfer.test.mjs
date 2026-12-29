@@ -2,7 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { existsSync } from 'node:fs'
 import {
-  buildMigrationPrompt, configModules, ConfigVersionError, configVersion, parseConfig, receivedConfig, serializeConfig,
+  buildMigrationPrompt,
+  configModules,
+  ConfigVersionError,
+  configVersion,
+  parseConfig,
+  receivedConfig,
+  serializeConfig,
 } from '../src/config/config-transfer.ts'
 import { AlertBook } from '../src/alerts/alert-book.ts'
 import { indexTargets, marketTargets } from '../src/alerts/target-catalog.ts'
@@ -16,16 +22,24 @@ const high = { ...rise, id: 'high', kind: 'newHigh', threshold: 0, minutes: 1, p
 const anomaly = { ...rise, id: 'anomaly', kind: 'anomaly', threshold: 0, minutes: 1, enabled: false, excludedTypes: ['高位回落'] }
 const flip = { ...base, id: 'flip', target: marketTargets[1], kind: 'flip', threshold: 0, minutes: 1 }
 const config = {
-  theme: 'system', layout: 'tv', watchlist: [stock, fund], hiddenAnomalies: ['主力买入', '大单锁盘'],
+  theme: 'system',
+  layout: 'tv',
+  watchlist: [stock, fund],
+  hiddenAnomalies: ['主力买入', '大单锁盘'],
   marketAnomalies: { enabled: true, types: ['封涨停板', '封跌停板'], cooldownMinutes: 15, etfVoice: false, waveVoice: false },
   rules: [
     { ...base, id: 'breadth', target: marketTargets[1], kind: 'newLow', threshold: 0, minutes: 1 },
     { ...base, id: 'fund', target: fund, threshold: 4.071 },
     { ...base, id: 'flow', target: marketTargets[0], kind: 'flow', threshold: 2 },
-    base, rise, high, flip, anomaly,
+    base,
+    rise,
+    high,
+    flip,
+    anomaly,
   ],
   watchTemplate: { newHigh: [1, 5], gain: 4, anomaly: false },
-  speech: { voice: false, speed: 1.25 }, stockIndicators: { ma: true, bbi: false },
+  speech: { voice: false, speed: 1.25 },
+  stockIndicators: { ma: true, bbi: false },
 }
 const document = settings => JSON.stringify({ version: configVersion, ...settings })
 
@@ -55,11 +69,18 @@ test('all config modules are selectable by default and only permitted modules ar
   const text = serializeConfig(config)
   assert.deepEqual(configModules, Object.keys(config))
   assert.deepEqual(receivedConfig(text, ['theme', 'watchTemplate', 'stockIndicators', 'marketAnomalies']), {
-    theme: 'system', watchTemplate: config.watchTemplate, stockIndicators: config.stockIndicators, marketAnomalies: config.marketAnomalies,
+    theme: 'system',
+    watchTemplate: config.watchTemplate,
+    stockIndicators: config.stockIndicators,
+    marketAnomalies: config.marketAnomalies,
   })
   assert.deepEqual(receivedConfig(text, []), {})
-  assert.deepEqual(parseConfig(document({ hiddenAnomalies: [], watchlist: [], rules: [], watchTemplate: {} })),
-    { hiddenAnomalies: [], watchlist: [], rules: [], watchTemplate: {} })
+  assert.deepEqual(parseConfig(document({ hiddenAnomalies: [], watchlist: [], rules: [], watchTemplate: {} })), {
+    hiddenAnomalies: [],
+    watchlist: [],
+    rules: [],
+    watchTemplate: {},
+  })
   // Existing v5 backups without marketAnomalies remain valid.
   const withoutMarket = { ...config }
   delete withoutMarket.marketAnomalies
@@ -73,16 +94,27 @@ test('old, unsupported, malformed and empty documents are rejected before applyi
     assert.throws(() => parseConfig(text), /JSON|配置/)
   }
   const text = document({ version: 2, theme: 'dark', watchlist: [stock.symbol] })
-  assert.throws(() => parseConfig(text), error => error instanceof ConfigVersionError && error.version === 2)
+  assert.throws(
+    () => parseConfig(text),
+    error => error instanceof ConfigVersionError && error.version === 2,
+  )
   assert.throws(() => receivedConfig(text, ['theme']), /配置版本/)
 })
 
 test('watchlist entries require a matching type and symbol, a name and unique codes', () => {
   for (const watchlist of [
-    null, [null], [stock.symbol], [stock, { ...stock, name: '同代码' }],
-    [{ ...stock, kind: 'etf' }], [{ ...fund, kind: 'stock' }], [{ ...stock, kind: 'index' }],
-    [{ ...stock, name: '  ' }], [{ symbol: stock.symbol, name: stock.name }],
-    [{ ...stock, symbol: 'sh600000&x' }], [{ ...stock, symbol: 'bj920001' }], [{ ...fund, symbol: 'sh500001' }],
+    null,
+    [null],
+    [stock.symbol],
+    [stock, { ...stock, name: '同代码' }],
+    [{ ...stock, kind: 'etf' }],
+    [{ ...fund, kind: 'stock' }],
+    [{ ...stock, kind: 'index' }],
+    [{ ...stock, name: '  ' }],
+    [{ symbol: stock.symbol, name: stock.name }],
+    [{ ...stock, symbol: 'sh600000&x' }],
+    [{ ...stock, symbol: 'bj920001' }],
+    [{ ...fund, symbol: 'sh500001' }],
   ]) {
     assert.throws(() => parseConfig(document({ watchlist })), /自选关注/)
     assert.throws(() => serializeConfig({ watchlist }), /自选关注/)
@@ -91,8 +123,12 @@ test('watchlist entries require a matching type and symbol, a name and unique co
 
 test('invalid settings, hidden labels and anomaly filters reject the entire config', () => {
   for (const invalid of [
-    { theme: 'constructor' }, { layout: 'wide' }, { watchTemplate: { gain: -3 } }, { speech: { voice: 1, speed: 1 } },
-    { speech: { voice: true, speed: 3 } }, { speech: { voice: false, speed: .74 } },
+    { theme: 'constructor' },
+    { layout: 'wide' },
+    { watchTemplate: { gain: -3 } },
+    { speech: { voice: 1, speed: 1 } },
+    { speech: { voice: true, speed: 3 } },
+    { speech: { voice: false, speed: 0.74 } },
     { stockIndicators: { ma: 'false', bbi: true } },
     { marketAnomalies: null },
     { marketAnomalies: { ...config.marketAnomalies, etfVoice: 'true' } },
@@ -103,7 +139,8 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
     { marketAnomalies: { enabled: true, types: ['封涨停板', '封涨停板'], cooldownMinutes: 15 } },
     { marketAnomalies: { enabled: true, types: ['封涨停板'], cooldownMinutes: 10 } },
     { marketAnomalies: { enabled: true, types: [], cooldownMinutes: 15, extra: true } },
-  ]) assert.throws(() => parseConfig(document({ theme: 'dark', ...invalid })), /无效/)
+  ])
+    assert.throws(() => parseConfig(document({ theme: 'dark', ...invalid })), /无效/)
   for (const labels of [null, '主力买入', ['未知类型'], ['其他异动'], ['涨跌停(涨)'], ['急速下跌', '急速下跌']]) {
     assert.throws(() => parseConfig(document({ hiddenAnomalies: labels })), /异动类型/)
     assert.throws(() => parseConfig(document({ rules: [{ ...anomaly, excludedTypes: labels }] })), /报警规则/)
@@ -121,23 +158,47 @@ test('固定标的按类型和代码恢复现名，保留自选证券的名称�
   assert.deepEqual(parseConfig(text).rules, [...rules, rise])
   assert.deepEqual(receivedConfig(text, ['rules']).rules, [...rules, rise])
   for (const target of [
-    { ...base.target, name: ' ' }, { ...base.target, name: null }, { ...base.target, extra: 1 },
-    { ...base.target, kind: 'funding' }, { ...marketTargets[0], kind: 'index' },
-  ]) assert.throws(() => parseConfig(document({ rules: [{ ...base, target }] })), /报警规则/)
+    { ...base.target, name: ' ' },
+    { ...base.target, name: null },
+    { ...base.target, extra: 1 },
+    { ...base.target, kind: 'funding' },
+    { ...marketTargets[0], kind: 'index' },
+  ])
+    assert.throws(() => parseConfig(document({ rules: [{ ...base, target }] })), /报警规则/)
 })
 
 test('rule validation rejects missing identities, incompatible targets and invalid numeric parameters', () => {
   for (const rule of [
-    null, { ...rise, target: undefined }, { ...rise, target: { ...stock, name: ' ' } }, { ...rise, target: { ...stock, kind: 'etf' } },
-    { ...rise, id: '' }, { ...rise, kind: 'unknown' }, { ...rise, enabled: 1 }, { ...rise, enabled: undefined },
-    { ...rise, threshold: 0 }, { ...rise, threshold: Infinity }, { ...rise, minutes: 61 }, { ...rise, minutes: 2.5 },
-    { ...rise, minutes: 0 }, { ...rise, multiplier: 1 }, { ...rise, cache: 'private' }, { ...rise, periods: [1] },
-    { ...base, target: marketTargets[0] }, { ...base, target: { ...base.target, symbol: 'sh999999' } }, { ...base, kind: 'flow' },
-    { ...base, name: stock.name }, { ...base, target: fund.symbol },
+    null,
+    { ...rise, target: undefined },
+    { ...rise, target: { ...stock, name: ' ' } },
+    { ...rise, target: { ...stock, kind: 'etf' } },
+    { ...rise, id: '' },
+    { ...rise, kind: 'unknown' },
+    { ...rise, enabled: 1 },
+    { ...rise, enabled: undefined },
+    { ...rise, threshold: 0 },
+    { ...rise, threshold: Infinity },
+    { ...rise, minutes: 61 },
+    { ...rise, minutes: 2.5 },
+    { ...rise, minutes: 0 },
+    { ...rise, multiplier: 1 },
+    { ...rise, cache: 'private' },
+    { ...rise, periods: [1] },
+    { ...base, target: marketTargets[0] },
+    { ...base, target: { ...base.target, symbol: 'sh999999' } },
+    { ...base, kind: 'flow' },
+    { ...base, name: stock.name },
+    { ...base, target: fund.symbol },
     { ...flip, target: { symbol: 'up', name: '上涨家数', kind: 'breadth' } },
-    { ...flip, periods: [1] }, { ...high, minutes: 3 }, { ...high, periods: [] }, { ...high, periods: [5, 5] },
-    { ...high, target: marketTargets[1] }, { ...high, target: { symbol: 'down', name: '下跌家数', kind: 'breadth' } },
-    { ...anomaly, target: fund }, { ...anomaly, target: base.target },
+    { ...flip, periods: [1] },
+    { ...high, minutes: 3 },
+    { ...high, periods: [] },
+    { ...high, periods: [5, 5] },
+    { ...high, target: marketTargets[1] },
+    { ...high, target: { symbol: 'down', name: '下跌家数', kind: 'breadth' } },
+    { ...anomaly, target: fund },
+    { ...anomaly, target: base.target },
   ]) {
     assert.throws(() => parseConfig(document({ rules: [rule] })), /报警规则/)
     assert.throws(() => serializeConfig({ rules: [rule] }), /报警规则/)
@@ -174,19 +235,22 @@ test('migration prompt embeds source links for the current ref, failed modules a
   assert.match(prompt, /旧版 ashboard v4 配置转换为当前 v5/)
   assert.match(prompt, /未能自动沿用的模块：报警规则（rules）/)
   const prefix = '- https://github.com/enihsyou/ashboard/blob/abc1234/'
-  const files = prompt.split('\n').filter(line => line.startsWith(prefix)).map(line => line.slice(prefix.length))
-  assert.deepEqual(files.map(file => file.split('/').at(-1)),
-    ['config-transfer.ts', 'config-labels.ts', 'alert-book.ts', 'target-catalog.ts', 'alert-batch.ts'])
+  const files = prompt
+    .split('\n')
+    .filter(line => line.startsWith(prefix))
+    .map(line => line.slice(prefix.length))
+  assert.deepEqual(
+    files.map(file => file.split('/').at(-1)),
+    ['config-transfer.ts', 'config-labels.ts', 'alert-book.ts', 'target-catalog.ts', 'alert-batch.ts'],
+  )
   for (const file of files) assert.ok(existsSync(new URL('../../' + file, import.meta.url)), file)
   assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/tags/)
   assert.match(prompt, /\{"version":4,"rules":\[\]\}/)
 })
 
-
 test('existing v5 market settings keep muted ETFs when limit waves are introduced', () => {
   const original = { enabled: false, etfVoice: false, cooldownMinutes: 30, types: ['打开跌停'] }
-  assert.deepEqual(parseConfig(document({ marketAnomalies: original })).marketAnomalies,
-    { ...original, waveVoice: true })
+  assert.deepEqual(parseConfig(document({ marketAnomalies: original })).marketAnomalies, { ...original, waveVoice: true })
 })
 
 test('v5 transfers merge both wave switches without unmuting either direction', () => {
@@ -194,8 +258,10 @@ test('v5 transfers merge both wave switches without unmuting either direction', 
   for (const upperBreakVoice of [true, false]) {
     for (const lowerBreakVoice of [true, false]) {
       const text = document({ marketAnomalies: { ...original, upperBreakVoice, lowerBreakVoice } })
-      assert.deepEqual(receivedConfig(text, ['marketAnomalies']).marketAnomalies,
-        { ...original, waveVoice: upperBreakVoice && lowerBreakVoice })
+      assert.deepEqual(receivedConfig(text, ['marketAnomalies']).marketAnomalies, {
+        ...original,
+        waveVoice: upperBreakVoice && lowerBreakVoice,
+      })
     }
   }
 })

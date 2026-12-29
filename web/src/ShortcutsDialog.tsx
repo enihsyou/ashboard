@@ -38,14 +38,21 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return <SettingsDialog title={dialogs.shortcuts} onClose={onClose} onKeyDown={closeShortcut}>
-    <div className="shortcuts">
-      {Object.entries(groups).map(([title, entries]) => <section key={title}>
-        <h3>{title}</h3>
-        {entries.map(([keys, action]) => <p key={action}>
-          <span>{keys.split(' ').map(key => key === '+' ? ' + ' : <kbd key={key}>{key}</kbd>)}</span>{action}
-        </p>)}
-      </section>)}
-    </div>
-  </SettingsDialog>
+  return (
+    <SettingsDialog title={dialogs.shortcuts} onClose={onClose} onKeyDown={closeShortcut}>
+      <div className='shortcuts'>
+        {Object.entries(groups).map(([title, entries]) => (
+          <section key={title}>
+            <h3>{title}</h3>
+            {entries.map(([keys, action]) => (
+              <p key={action}>
+                <span>{keys.split(' ').map(key => (key === '+' ? ' + ' : <kbd key={key}>{key}</kbd>))}</span>
+                {action}
+              </p>
+            ))}
+          </section>
+        ))}
+      </div>
+    </SettingsDialog>
+  )
 }

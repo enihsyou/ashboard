@@ -6,8 +6,12 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import { runnerImport } from 'vite'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const { module: { AlertStack } } = await runnerImport(root + 'src/alerts/AlertStack.tsx', { root })
-const { module: { anomalyNotice } } = await runnerImport(root + 'src/alerts/alert-notice.ts', { root })
+const {
+  module: { AlertStack },
+} = await runnerImport(root + 'src/alerts/AlertStack.tsx', { root })
+const {
+  module: { anomalyNotice },
+} = await runnerImport(root + 'src/alerts/alert-notice.ts', { root })
 const item = JSON.parse(readFileSync(0, 'utf8'))
 const toasts = [{ id: 1, ...anomalyNotice(item.event, item.changePct) }]
 process.stdout.write(renderToStaticMarkup(createElement(AlertStack, { toasts })))

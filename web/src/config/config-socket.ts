@@ -2,7 +2,9 @@ import { createStore } from '../storage.ts'
 
 export function credentialStore(key: string) {
   return createStore<string>({
-    key, version: 1, fallback: '',
+    key,
+    version: 1,
+    fallback: '',
     validate: (value): value is string => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value),
   })
 }
@@ -10,7 +12,8 @@ export function credentialStore(key: string) {
 const reconnectMs = 3000
 
 type Connection = { mode: 'temporary' } | { mode: 'trusted'; secret: string; name: string }
-type ConfigEvent = { event: 'code' | 'registered' | 'pairing' | 'paired' | 'config'; data: string }
+type ConfigEvent =
+  | { event: 'code' | 'registered' | 'pairing' | 'paired' | 'config'; data: string }
   | { event: 'expired' | 'disconnected' | 'rejected' }
 
 export function configEvents(request: Connection, receive: (message: ConfigEvent) => void) {

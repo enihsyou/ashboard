@@ -47,17 +47,26 @@ test('aligns the two turnover series at the morning close before plotting', () =
     { time: '13:01', total: 113 },
   ]
   const points = [...turnoverByTime(current, previous).values()]
-  assert.deepEqual(points.map(({ time }) => time), ['11:29', '11:30', '13:01'])
+  assert.deepEqual(
+    points.map(({ time }) => time),
+    ['11:29', '11:30', '13:01'],
+  )
   assert.deepEqual(points[1], { time: '11:30', today: 115, previous: 104, minute: 7, minute_change: 2 })
   const positions = timePositions(points, 'mainland')
   for (const values of [points.map(p => p.today), points.map(p => p.previous), points.map(turnoverChangePercent)]) {
-    assert.match(seriesPath(values, i => positions[i], value => value).path, /^M[^ML]+L[^ML]+L[^ML]+$/)
+    assert.match(
+      seriesPath(
+        values,
+        i => positions[i],
+        value => value,
+      ).path,
+      /^M[^ML]+L[^ML]+L[^ML]+$/,
+    )
   }
 })
 
 test('only matching minutes supply comparisons and previous-only minutes have no current amount', () => {
-  const points = turnoverByTime([{ time: '09:31', total: 50, minute: 50 }],
-    [{ time: '09:32', total: 120 }])
+  const points = turnoverByTime([{ time: '09:31', total: 50, minute: 50 }], [{ time: '09:32', total: 120 }])
   assert.equal(points.get('09:31').previous, null)
   assert.equal(points.get('09:32').today, null)
   assert.equal(points.get('09:32').minute, null)
@@ -65,7 +74,10 @@ test('only matching minutes supply comparisons and previous-only minutes have no
 
 test('auction turnover is visible before the first minute is comparable', () => {
   const current = [{ time: '09:31', total: 50, minute: 50 }]
-  const previous = [{ time: '09:31', total: 100 }, { time: '15:00', total: 1000 }]
+  const previous = [
+    { time: '09:31', total: 100 },
+    { time: '15:00', total: 1000 },
+  ]
   for (const time of ['09:26', '09:30', '09:31']) {
     const points = turnoverByTime(current, previous, '2026-12-14T' + time + ':00+08:00')
     const first = points.get('09:31')

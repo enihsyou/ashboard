@@ -13,17 +13,17 @@ import type { Candle, SecurityRef, VolumeCandle } from '../contract'
 type Props = {
   selected: string
   onSelect: (date: string) => void
-} & (
-  | { kind: 'index'; candles: Candle[]; expanded?: never }
-  | { kind: SecurityRef['kind']; candles: VolumeCandle[]; expanded: boolean }
-)
+} & ({ kind: 'index'; candles: Candle[]; expanded?: never } | { kind: SecurityRef['kind']; candles: VolumeCandle[]; expanded: boolean })
 
 function wheelPixels(event: WheelEvent, pageWidth: number) {
   // Convert line and page scrolling to the same units as a trackpad.
   switch (event.deltaMode) {
-    case WheelEvent.DOM_DELTA_LINE: return event.deltaY * 16
-    case WheelEvent.DOM_DELTA_PAGE: return event.deltaY * pageWidth
-    default: return event.deltaY
+    case WheelEvent.DOM_DELTA_LINE:
+      return event.deltaY * 16
+    case WheelEvent.DOM_DELTA_PAGE:
+      return event.deltaY * pageWidth
+    default:
+      return event.deltaY
   }
 }
 
@@ -36,9 +36,7 @@ const chartLabels = {
 export function ReviewCandles({ kind, candles: history, selected, onSelect, expanded }: Props) {
   const formatPrice = kind === 'etf' ? formatEtfPrice : defaultPrice
   const isSecurity = kind !== 'index'
-  const [{ ma, bbi }, setIndicators] = useState(() =>
-    isSecurity ? readConfig().stockIndicators : defaultCandleIndicators,
-  )
+  const [{ ma, bbi }, setIndicators] = useState(() => (isSecurity ? readConfig().stockIndicators : defaultCandleIndicators))
   function toggleIndicator(indicator: keyof typeof defaultCandleIndicators) {
     const current = { ma, bbi }
     const next = { ...current, [indicator]: !current[indicator] }
@@ -79,14 +77,14 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
       firstDay = box.scrollLeft / width
       const start = Math.floor(firstDay)
       const end = Math.ceil((box.scrollLeft + box.clientWidth) / width)
-      setView(previous => previous.start === start && previous.end === end ? previous : { start, end })
+      setView(previous => (previous.start === start && previous.end === end ? previous : { start, end }))
     }
     // Cached candles can mount before the parent dialog calls showModal().
     const observer = new ResizeObserver(() => {
       if (!box.clientWidth) return
       // On shrink the browser clamps scrollLeft before the resize callback.
       if (isSecurity && firstDay !== undefined) {
-        box.scrollLeft = firstDay * box.scrollWidth / candles.length
+        box.scrollLeft = (firstDay * box.scrollWidth) / candles.length
       } else {
         const current = box.querySelector<HTMLButtonElement>('[aria-pressed=true]')
         if (current) box.scrollLeft = current.offsetLeft + (current.offsetWidth - box.clientWidth) / 2
@@ -101,7 +99,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
       const pointer = event.clientX - box.getBoundingClientRect().left
       const next = zoomCandles(scale, box.scrollLeft, pointer, delta, isSecurity ? visible / candles.length : 1)
       scale = next.scale
-      box.style.setProperty('--day-width', `${100 * scale / visible}%`)
+      box.style.setProperty('--day-width', `${(100 * scale) / visible}%`)
       box.scrollLeft = next.left
       updateRange()
     }
@@ -167,62 +165,97 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
   })
 
   return (
-    <div className="review-candles">
-      {active && <div className="candle-detail">
-        <strong>{active.date}</strong>
-        <span>开 {formatPrice(active.open)}</span>
-        <span>高 {formatPrice(active.high)}</span>
-        <span>低 {formatPrice(active.low)}</span>
-        <span className={tone(active.close - active.open)}>收 {formatPrice(active.close)}</span>
-        <span className={tone(active.percent)}>{active.changeLabel}</span>
-        {expanded && 'volume_lots' in active && <>
-          <span>量 {formatInteger(active.volume_lots)} 手</span>
-          <span>额 {formatAmount(active.amount)}</span>
-        </>}
-      </div>}
-      {expanded && <div className="candle-indicators">
-        <button aria-pressed={ma} onClick={() => toggleIndicator('ma')}>MA</button>
-        <button aria-pressed={bbi} onClick={() => toggleIndicator('bbi')}>BBI</button>
-        {lines.map(([name, line]) => <span key={name} className={name}>
-          {name} {formatPrice(line[activeIndex])}
-        </span>)}
-      </div>}
-      <div className="candle-plot">
+    <div className='review-candles'>
+      {active && (
+        <div className='candle-detail'>
+          <strong>{active.date}</strong>
+          <span>开 {formatPrice(active.open)}</span>
+          <span>高 {formatPrice(active.high)}</span>
+          <span>低 {formatPrice(active.low)}</span>
+          <span className={tone(active.close - active.open)}>收 {formatPrice(active.close)}</span>
+          <span className={tone(active.percent)}>{active.changeLabel}</span>
+          {expanded && 'volume_lots' in active && (
+            <>
+              <span>量 {formatInteger(active.volume_lots)} 手</span>
+              <span>额 {formatAmount(active.amount)}</span>
+            </>
+          )}
+        </div>
+      )}
+      {expanded && (
+        <div className='candle-indicators'>
+          <button aria-pressed={ma} onClick={() => toggleIndicator('ma')}>
+            MA
+          </button>
+          <button aria-pressed={bbi} onClick={() => toggleIndicator('bbi')}>
+            BBI
+          </button>
+          {lines.map(([name, line]) => (
+            <span key={name} className={name}>
+              {name} {formatPrice(line[activeIndex])}
+            </span>
+          ))}
+        </div>
+      )}
+      <div className='candle-plot'>
         {[0, 1, 2, 3, 4].map(i => (
-          <div key={i} className="candle-tick" style={{ top: `${i * 25}%` }}>
+          <div key={i} className='candle-tick' style={{ top: `${i * 25}%` }}>
             <span>{formatPrice(tickPrice(i))}</span>
           </div>
         ))}
-        <div ref={viewport} className="candle-days" role="group" aria-label={chartLabels[kind]}
-          onPointerDown={startPan} onPointerMove={pan} onLostPointerCapture={endPan}
-          onPointerLeave={() => setPreview(undefined)} onBlur={() => setPreview(undefined)}>
+        <div
+          ref={viewport}
+          className='candle-days'
+          role='group'
+          aria-label={chartLabels[kind]}
+          onPointerDown={startPan}
+          onPointerMove={pan}
+          onLostPointerCapture={endPan}
+          onPointerLeave={() => setPreview(undefined)}
+          onBlur={() => setPreview(undefined)}
+        >
           {candles.map(({ date, open, close, high, low, changeLabel }, i) => (
-            <button key={date} type="button" className={tone(close - open)}
-              aria-pressed={date === selected} tabIndex={date === selected ? 0 : -1}
+            <button
+              key={date}
+              type='button'
+              className={tone(close - open)}
+              aria-pressed={date === selected}
+              tabIndex={date === selected ? 0 : -1}
               aria-label={`${date} 开 ${open} 高 ${high} 低 ${low} 收 ${close} ${changeLabel}`}
-              onPointerEnter={event => { if (event.pointerType === 'mouse') setPreview(date) }}
+              onPointerEnter={event => {
+                if (event.pointerType === 'mouse') setPreview(date)
+              }}
               onFocus={() => setPreview(date)}
               onKeyDown={focusDay}
               onClick={event => {
                 // Pointer capture sends the click back to the pressed candle after a pan.
                 if (event.detail === 0 || !moved.current) onSelect(date)
-              }}>
-              <span className="candle-wick" style={band(high, low)} />
-              <span className="candle-body" style={band(Math.max(open, close), Math.min(open, close))} />
-              {showDate(i) && <span className="candle-date">{date.slice(5)}</span>}
+              }}
+            >
+              <span className='candle-wick' style={band(high, low)} />
+              <span className='candle-body' style={band(Math.max(open, close), Math.min(open, close))} />
+              {showDate(i) && <span className='candle-date'>{date.slice(5)}</span>}
             </button>
           ))}
-          {lines.length > 0 && <svg className="candle-lines" aria-hidden="true"
-            style={{ width: `calc(var(--day-width) * ${candles.length})` }}
-            viewBox={`0 0 ${candles.length} 1000`} preserveAspectRatio="none">
-            {lines.map(([name, line]) => {
-              const { path } = seriesPath(line, i => i + .5, indicatorY)
-              return <g key={name} className={name}>
-                {name === 'BBI' && <path className="bbi-outline" d={path} />}
-                <path d={path} />
-              </g>
-            })}
-          </svg>}
+          {lines.length > 0 && (
+            <svg
+              className='candle-lines'
+              aria-hidden='true'
+              style={{ width: `calc(var(--day-width) * ${candles.length})` }}
+              viewBox={`0 0 ${candles.length} 1000`}
+              preserveAspectRatio='none'
+            >
+              {lines.map(([name, line]) => {
+                const { path } = seriesPath(line, i => i + 0.5, indicatorY)
+                return (
+                  <g key={name} className={name}>
+                    {name === 'BBI' && <path className='bbi-outline' d={path} />}
+                    <path d={path} />
+                  </g>
+                )
+              })}
+            </svg>
+          )}
         </div>
       </div>
     </div>

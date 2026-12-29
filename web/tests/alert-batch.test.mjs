@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  RuleBatch, batchScopes, formatRecipeSummary, hasBatchRecipe, isBatchRecipe, removeRuleChip, toggleRuleChip,
+  RuleBatch,
+  batchScopes,
+  formatRecipeSummary,
+  hasBatchRecipe,
+  isBatchRecipe,
+  removeRuleChip,
+  toggleRuleChip,
 } from '../src/alerts/alert-batch.ts'
 import { anomalyLabels } from '../src/alerts/anomaly-types.ts'
 import { AlertBook, flipRuleLabel, validRules } from '../src/alerts/alert-book.ts'
@@ -20,34 +26,57 @@ test('batchScopes groups stocks, ETFs, indexes and market with chips and detache
   const detachedRule = { id: 'gain-detached', target: stock2, kind: 'gain', enabled: true, threshold: 5, minutes: 1 }
   const priceRule = { id: 'above-1', target: stock, kind: 'above', enabled: false, threshold: 12.5, minutes: 1 }
   const flowRule = {
-    id: 'flow-1', target: { symbol: 'funding', name: '主力净流入', kind: 'funding' },
-    kind: 'flow', enabled: true, threshold: 5, minutes: 5,
+    id: 'flow-1',
+    target: { symbol: 'funding', name: '主力净流入', kind: 'funding' },
+    kind: 'flow',
+    enabled: true,
+    threshold: 5,
+    minutes: 5,
   }
   const fundPrice = { ...priceRule, id: 'above-etf', target: fund, threshold: 4.071 }
   const scopes = batchScopes(new AlertBook([detachedRule, priceRule, flowRule, fundPrice], watch), [])
-  assert.deepEqual(scopes.map(scope => scope.key), ['market', 'index', 'stock', 'etf'])
-  assert.deepEqual(scopes.map(scope => [scope.supportsDailyBreakout, scope.supportsAnomaly]), [
-    [false, false], [true, false], [true, true], [true, false],
-  ])
+  assert.deepEqual(
+    scopes.map(scope => scope.key),
+    ['market', 'index', 'stock', 'etf'],
+  )
+  assert.deepEqual(
+    scopes.map(scope => [scope.supportsDailyBreakout, scope.supportsAnomaly]),
+    [
+      [false, false],
+      [true, false],
+      [true, true],
+      [true, false],
+    ],
+  )
   assert.equal(batchScopes(new AlertBook([], watch), anomalyLabels)[2].supportsAnomaly, false)
 
   const marketRows = scopes[0].rows
-  assert.deepEqual(marketRows.map(row => row.target.symbol), marketTargets.map(target => target.symbol))
-  assert.deepEqual(marketRows[0].chips.map(chip => [chip.label, chip.value]), [['5分流速', '5亿/分']])
+  assert.deepEqual(
+    marketRows.map(row => row.target.symbol),
+    marketTargets.map(target => target.symbol),
+  )
+  assert.deepEqual(
+    marketRows[0].chips.map(chip => [chip.label, chip.value]),
+    [['5分流速', '5亿/分']],
+  )
 
   const stockRows = scopes[2].rows
   assert.equal(stockRows.length, 2)
   assert.equal(stockRows[0].watched, true)
   assert.equal(stockRows[0].configured, true)
-  assert.deepEqual(stockRows[0].chips.map(chip => [chip.label, chip.value, chip.enabled, chip.removable]), [
-    ['上穿', '12.50', false, true],
-    ['异动', undefined, true, false],
-  ])
+  assert.deepEqual(
+    stockRows[0].chips.map(chip => [chip.label, chip.value, chip.enabled, chip.removable]),
+    [
+      ['上穿', '12.50', false, true],
+      ['异动', undefined, true, false],
+    ],
+  )
   assert.equal(stockRows[1].watched, false)
   assert.equal(stockRows[1].configured, true)
-  assert.deepEqual(stockRows[1].chips.map(chip => [chip.label, chip.value, chip.removable]), [
-    ['日涨', '5%', true],
-  ])
+  assert.deepEqual(
+    stockRows[1].chips.map(chip => [chip.label, chip.value, chip.removable]),
+    [['日涨', '5%', true]],
+  )
 
   const etfRow = scopes[3].rows[0]
   assert.equal(etfRow.chips.length, 1)
@@ -58,8 +87,13 @@ test('batchScopes groups stocks, ETFs, indexes and market with chips and detache
 
 test('toggleRuleChip pauses and resumes rules and preserves anomaly filters; removeRuleChip deletes cleanly', () => {
   const filteredAnomaly = {
-    id: 'anomaly-sh600000', target: stock, kind: 'anomaly', enabled: true,
-    excludedTypes: ['高位回落'], threshold: 0, minutes: 1,
+    id: 'anomaly-sh600000',
+    target: stock,
+    kind: 'anomaly',
+    enabled: true,
+    excludedTypes: ['高位回落'],
+    threshold: 0,
+    minutes: 1,
   }
   const gain = { id: 'gain-1', target: stock, kind: 'gain', enabled: true, threshold: 4, minutes: 1 }
   const rules = [gain, filteredAnomaly]
@@ -112,10 +146,7 @@ test('RuleBatch supports append deduplication, replace without touching price al
     replaced.filter(rule => rule.target.symbol === stock.symbol && rule.kind === 'gain').map(rule => rule.threshold),
     [6],
   )
-  assert.deepEqual(
-    replaced.find(rule => rule.target.symbol === stock.symbol && rule.kind === 'newHigh').periods,
-    [20],
-  )
+  assert.deepEqual(replaced.find(rule => rule.target.symbol === stock.symbol && rule.kind === 'newHigh').periods, [20])
   assert.ok(replaced.some(rule => rule.id === priceRule.id))
   assert.ok(replaced.some(rule => rule.id === fundPrice.id))
 
@@ -126,29 +157,42 @@ test('RuleBatch supports append deduplication, replace without touching price al
 
   // Remove drops selected periods/kinds without touching unrelated rules.
   const mergedHigh = batch(replaced, [stock]).apply({ newHigh: [1] }, 'append')
-  assert.deepEqual(
-    mergedHigh.find(rule => rule.target.symbol === stock.symbol && rule.kind === 'newHigh').periods,
-    [1, 20],
-  )
+  assert.deepEqual(mergedHigh.find(rule => rule.target.symbol === stock.symbol && rule.kind === 'newHigh').periods, [1, 20])
   const removed20 = batch(mergedHigh, [stock]).apply({ newHigh: [20], gain: 1, flip: true }, 'remove')
   assert.ok(validRules(removed20))
   const remainingHigh = removed20.find(rule => rule.target.symbol === stock.symbol && rule.kind === 'newHigh')
   assert.equal('periods' in remainingHigh, false)
-  assert.equal(removed20.some(rule => rule.target.symbol === stock.symbol && rule.kind === 'gain'), false)
-  assert.equal(removed20.some(rule => rule.target.symbol === stock.symbol && rule.kind === 'flip'), false)
+  assert.equal(
+    removed20.some(rule => rule.target.symbol === stock.symbol && rule.kind === 'gain'),
+    false,
+  )
+  assert.equal(
+    removed20.some(rule => rule.target.symbol === stock.symbol && rule.kind === 'flip'),
+    false,
+  )
   assert.ok(removed20.some(rule => rule.id === priceRule.id))
 })
 
 test('RuleBatch respects target capabilities for market targets', () => {
   const scopes = batchScopes(new AlertBook([], []), [])
   const marketRows = scopes.find(scope => scope.key === 'market').rows.map(row => row.target)
-  const rules = batch([], marketRows).apply({
-    newHigh: [1, 5], newLow: [1, 20], flip: true, gain: 4, anomaly: true,
-  }, 'append')
+  const rules = batch([], marketRows).apply(
+    {
+      newHigh: [1, 5],
+      newLow: [1, 20],
+      flip: true,
+      gain: 4,
+      anomaly: true,
+    },
+    'append',
+  )
   assert.ok(validRules(rules))
   // Market targets stay intraday (no periods key), skip unsupported gain/anomaly, and support all three switches.
   assert.ok(rules.every(rule => !('periods' in rule)))
-  assert.equal(rules.some(rule => rule.kind === 'gain' || rule.kind === 'anomaly'), false)
+  assert.equal(
+    rules.some(rule => rule.kind === 'gain' || rule.kind === 'anomaly'),
+    false,
+  )
   assert.deepEqual(
     batchScopes(new AlertBook(rules, []), [])[0].rows[0].chips.map(chip => chip.label),
     ['日内高', '日内低', '正负反转'],
@@ -172,11 +216,14 @@ test('RuleBatch pauses, resumes and wipes selected targets', () => {
   const rules = [gain, high, fundGain]
   const paused = batch(structuredClone(rules), [stock]).setEnabled(false)
   assert.ok(validRules(paused))
-  assert.deepEqual(paused.filter(r => r.kind !== 'anomaly'), [
-    { ...gain, enabled: false }, { ...high, enabled: false }, fundGain,
-  ])
-  assert.deepEqual(paused.filter(r => r.kind === 'anomaly').map(r => [r.target.symbol, r.enabled]),
-    [['sh600000', false]])
+  assert.deepEqual(
+    paused.filter(r => r.kind !== 'anomaly'),
+    [{ ...gain, enabled: false }, { ...high, enabled: false }, fundGain],
+  )
+  assert.deepEqual(
+    paused.filter(r => r.kind === 'anomaly').map(r => [r.target.symbol, r.enabled]),
+    [['sh600000', false]],
+  )
 
   const resumed = batch(paused, [stock]).setEnabled(true)
   assert.deepEqual(resumed, rules)
@@ -197,7 +244,16 @@ test('watchTemplate validation and summary formatting accept valid recipes and r
   assert.equal(hasBatchRecipe(recipe), true)
   assert.deepEqual(formatRecipeSummary(recipe), ['日内/5日高', '涨跌反转', '日涨 4%', '5分涨 2%', '关异动'])
 
-  for (const bad of [null, [], { above: 10 }, { gain: 0 }, { gain: -1 }, { newHigh: [] }, { newHigh: [1, 1] }, { rise: { minutes: 99, threshold: 2 } }]) {
+  for (const bad of [
+    null,
+    [],
+    { above: 10 },
+    { gain: 0 },
+    { gain: -1 },
+    { newHigh: [] },
+    { newHigh: [1, 1] },
+    { rise: { minutes: 99, threshold: 2 } },
+  ]) {
     assert.equal(isBatchRecipe(bad), false)
   }
 })
@@ -233,12 +289,22 @@ test('selected targets share anomaly defaults, filtering and IDs across pause, a
   const scope = [stock, stock2, fund]
   const paused = batch([other], scope).setEnabled(false)
   assert.ok(validRules(paused))
-  assert.deepEqual(paused.map(rule => [rule.target.symbol, rule.kind, rule.enabled]), [
-    [stock2.symbol, 'gain', false], [stock.symbol, 'anomaly', false],
-  ])
+  assert.deepEqual(
+    paused.map(rule => [rule.target.symbol, rule.kind, rule.enabled]),
+    [
+      [stock2.symbol, 'gain', false],
+      [stock.symbol, 'anomaly', false],
+    ],
+  )
   assert.deepEqual(batch(paused, scope).setEnabled(true), [other])
   const all = batch(paused, scope).apply({ anomaly: true }, 'append')
-  assert.deepEqual(all.map(rule => [rule.target.symbol, rule.kind]), [[stock2.symbol, 'gain'], [stock2.symbol, 'anomaly']])
+  assert.deepEqual(
+    all.map(rule => [rule.target.symbol, rule.kind]),
+    [
+      [stock2.symbol, 'gain'],
+      [stock2.symbol, 'anomaly'],
+    ],
+  )
   assert.deepEqual(batch(all, scope).apply({ anomaly: false }, 'remove'), paused)
 })
 
@@ -246,7 +312,10 @@ test('a batch recipe and its saved threshold chips use the same captions and val
   const recipe = { gain: 2, loss: 3.5, rise: { minutes: 3, threshold: 4 }, fall: { minutes: 9, threshold: 1 } }
   const rules = batch([], [stock]).apply(recipe, 'append')
   const { chips } = stockRows(new AlertBook(rules, []))[0]
-  assert.deepEqual(chips.map(chip => `${chip.label} ${chip.value}`), formatRecipeSummary(recipe))
+  assert.deepEqual(
+    chips.map(chip => `${chip.label} ${chip.value}`),
+    formatRecipeSummary(recipe),
+  )
 })
 
 test('a default template only applies to newly watched stocks and ETFs, including anomaly opt-out', () => {
@@ -254,9 +323,14 @@ test('a default template only applies to newly watched stocks and ETFs, includin
   const rules = RuleBatch.addWatches([saved], [stock2, fund], { gain: 4, anomaly: false })
   assert.ok(validRules(rules))
   assert.equal(rules[0], saved)
-  assert.deepEqual(rules.slice(1).map(rule => [rule.target.symbol, rule.kind, rule.enabled]), [
-    [stock2.symbol, 'anomaly', false], [stock2.symbol, 'gain', true], [fund.symbol, 'gain', true],
-  ])
+  assert.deepEqual(
+    rules.slice(1).map(rule => [rule.target.symbol, rule.kind, rule.enabled]),
+    [
+      [stock2.symbol, 'anomaly', false],
+      [stock2.symbol, 'gain', true],
+      [fund.symbol, 'gain', true],
+    ],
+  )
   assert.deepEqual(RuleBatch.addWatches([], [stock2], { anomaly: true }), [])
   assert.equal(RuleBatch.addWatches(rules, [], { gain: 2 }), rules)
   assert.equal(RuleBatch.addWatches(rules, [stock2], {}), rules)

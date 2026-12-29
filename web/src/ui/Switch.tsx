@@ -9,8 +9,24 @@ type Props = Pick<ComponentProps<'input'>, 'id' | 'aria-label' | 'aria-labelledb
 }
 
 export function Switch({ label, partial, onChange, ...props }: Props) {
-  const input = <input className="app-switch" {...props} type="checkbox" role={partial ? 'checkbox' : 'switch'}
-    ref={input => { if (input) input.indeterminate = !!partial }}
-    onChange={event => onChange(event.currentTarget.checked)} />
-  return label ? <label className="switch-label">{label}{input}</label> : input
+  const input = (
+    <input
+      className='app-switch'
+      {...props}
+      type='checkbox'
+      role={partial ? 'checkbox' : 'switch'}
+      ref={input => {
+        if (input) input.indeterminate = !!partial
+      }}
+      onChange={event => onChange(event.currentTarget.checked)}
+    />
+  )
+  return label ? (
+    <label className='switch-label'>
+      {label}
+      {input}
+    </label>
+  ) : (
+    input
+  )
 }

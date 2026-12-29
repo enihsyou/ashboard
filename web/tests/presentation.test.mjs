@@ -2,7 +2,12 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { feedLabel } from '../src/market/data-status.ts'
 import {
-  formatAmount, formatChartAmount, formatNetFlow, formatNoticeAmount, formatTurnoverDifference, formatYuan,
+  formatAmount,
+  formatChartAmount,
+  formatNetFlow,
+  formatNoticeAmount,
+  formatTurnoverDifference,
+  formatYuan,
 } from '../src/market/amount.ts'
 import { formatDelta, formatInteger, formatPercent, formatPrice } from '../src/presentation.ts'
 

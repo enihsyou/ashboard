@@ -2,8 +2,7 @@ import { ruleSpecs, type AlertBook, type Rule } from '../alerts/alert-book.ts'
 import { capabilities, isSecurityTarget } from '../alerts/target-catalog.ts'
 
 export function needsDaily(rule: Rule) {
-  return ruleSpecs[rule.kind].daily && capabilities(rule.target).supportsDailyBreakout &&
-    rule.periods?.some(period => period > 1)
+  return ruleSpecs[rule.kind].daily && capabilities(rule.target).supportsDailyBreakout && rule.periods?.some(period => period > 1)
 }
 
 export type ViewDemand =

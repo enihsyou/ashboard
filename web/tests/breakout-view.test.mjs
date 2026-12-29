@@ -14,13 +14,18 @@ test('an odd breadth total previews the same one-stock crossover the live engine
   const rules = [toggle(breadth, 'flip')]
   const book = new AlertBook(rules, [])
   const active = 5001
-  for (const [up, next] of [[2500, 2501], [2501, 2500]]) {
+  for (const [up, next] of [
+    [2500, 2501],
+    [2501, 2500],
+  ]) {
     const engine = new AlertEngine()
     function snapshot(up, second) {
       const as_of = `${date}T10:00:0${second}+08:00`
       const feed = { state: 'live', as_of }
       return {
-        trade_date: date, phase: 'open', anomalies: { trade_date: date, items: [], feed },
+        trade_date: date,
+        phase: 'open',
+        anomalies: { trade_date: date, items: [], feed },
         breadth: { points: [], up, down: active - up, flat: 40, feed },
       }
     }
@@ -41,18 +46,33 @@ test('an odd breadth total previews the same one-stock crossover the live engine
 test('forming candles merge quote and minute extremes without mutating history, longest enabled line wins', () => {
   const target = { symbol: 'sh510300', kind: 'etf', name: '沪深300ETF' }
   const rules = [toggle(target, 'newHigh', [1, 5, 10]), toggle(target, 'flip')]
-  const closed = Array.from({ length: 20 }, (_, i) => Object.freeze({
-    date: `2026-11-${String(i + 1).padStart(2, '0')}`, open: 4, close: 4, high: 4.01, low: 3.95,
-  }))
+  const closed = Array.from({ length: 20 }, (_, i) =>
+    Object.freeze({
+      date: `2026-11-${String(i + 1).padStart(2, '0')}`,
+      open: 4,
+      close: 4,
+      high: 4.01,
+      low: 3.95,
+    }),
+  )
   const source = {
-    date, target, price: 3.99, points: [{ time: '09:31', opening_price: 3.98, price: 4.01, high: 4.03, low: 3.97 }],
+    date,
+    target,
+    price: 3.99,
+    points: [{ time: '09:31', opening_price: 3.98, price: 4.01, high: 4.03, low: 3.97 }],
   }
   const view = breakoutView(source, rules, Object.freeze(closed))
   assert.equal(view.candles.length, 20)
   assert.equal(view.candles[0], closed[1])
   assert.deepEqual(view.today, { date, open: 3.98, high: 4.03, low: 3.97, close: 3.99, volume_lots: 0, amount: 0 })
   assert.equal(view.format(view.today.high), '4.030')
-  assert.deepEqual(view.lines.map(line => [line.label, line.origin]), [['10日高', 19], ['昨收', 18]])
+  assert.deepEqual(
+    view.lines.map(line => [line.label, line.origin]),
+    [
+      ['10日高', 19],
+      ['昨收', 18],
+    ],
+  )
   assert.equal(previewAt(view, 4.03).event, '由跌转涨')
   assert.equal(previewAt(view, 4.031).event, '10日新高 · 由跌转涨')
   const forming = Object.freeze({ ...view.today, high: 4.01 })
@@ -66,7 +86,13 @@ test('funding keeps negative extrema in yuan and converts only display values to
   const points = Object.freeze([{ time: '10:00', value: -1e8 }])
   const view = breakoutView({ target: funding, date, points, price: -2e8 }, rules)
   assert.equal(view.format(view.current), '-2.00')
-  assert.deepEqual(view.lines.map(line => [line.label, line.price]), [['日内高', -1e8], ['零轴', 0]])
+  assert.deepEqual(
+    view.lines.map(line => [line.label, line.price]),
+    [
+      ['日内高', -1e8],
+      ['零轴', 0],
+    ],
+  )
   assert.equal(previewAt(view, 1e8).event, '日内新高 · 转正')
   const empty = breakoutView({ target: funding, date, points: [] }, rules)
   assert.equal(empty.today, undefined)
@@ -80,7 +106,12 @@ test('alert previews use the chart minute axis across lunch and leave missing sa
   const threshold = previewRule({ ...toggle(stock, 'above'), threshold: 2 }, points)
   function path(samples) {
     const minutes = timePositions(samples, 'mainland')
-    return seriesPath(samples.map(point => point.value), i => minutes[i], value => value, minutes).path
+    return seriesPath(
+      samples.map(point => point.value),
+      i => minutes[i],
+      value => value,
+      minutes,
+    ).path
   }
   assert.equal(path(view.minutes), 'M120.0 1.0L121.0 2.0M124.0 3.0L125.0 4.0')
   assert.equal(path(threshold), 'M120.0 1.0L121.0 2.0M124.0 3.0h0')

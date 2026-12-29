@@ -14,32 +14,30 @@ const rotationMs = 10_000
 
 type Market = (typeof overseasIndexes)[number]
 
-const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
-  market: Market
-  quote?: Quote
-  switching: boolean
-}) {
+const MarketSlide = memo(function MarketSlide({ market, quote, switching }: { market: Market; quote?: Quote; switching: boolean }) {
   const { name } = market
   const [chartReadyOnSwitch] = useState(() => switching && !!quote?.points.length)
-  const timeAxis = quote ? {
-    sessions: market.sessions,
-    minutes: timePositions(quote.points),
-  } : undefined
+  const timeAxis = quote
+    ? {
+        sessions: market.sessions,
+        minutes: timePositions(quote.points),
+      }
+    : undefined
   const asOf = quote?.feed.as_of
   const timestamp = asOf ? `${beijingDate.format(new Date(asOf))} ${formatMarketTime(asOf)} 北京时间` : ''
   const headingDetails = [name, timestamp].filter(Boolean)
 
   return (
-    <div className="carousel-slide">
-      <div className="index-quote-column">
+    <div className='carousel-slide'>
+      <div className='index-quote-column'>
         <h2 title={headingDetails.join(' · ')}>
           <span>{name}</span>
           <DelayClock asOf={asOf ?? undefined} sessionKey={market.session_key} />
         </h2>
         <IndexQuote quote={quote} fitRows />
       </div>
-      <div className="index-chart carousel-chart" data-ready-on-switch={chartReadyOnSwitch}>
-        <QuoteSparkline preset="spark" quote={quote} label={`${name}分时（北京时间）`} timeAxis={timeAxis} />
+      <div className='index-chart carousel-chart' data-ready-on-switch={chartReadyOnSwitch}>
+        <QuoteSparkline preset='spark' quote={quote} label={`${name}分时（北京时间）`} timeAxis={timeAxis} />
       </div>
     </div>
   )
@@ -47,9 +45,10 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: {
 
 export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
   const { historicalEmptyState, rotateMarkets } = use(DashboardCapabilities)
-  const markets = useMemo(() => historicalEmptyState
-    ? overseasIndexes.filter(m => snapshot?.quotes[m.symbol])
-    : overseasIndexes, [historicalEmptyState, snapshot])
+  const markets = useMemo(
+    () => (historicalEmptyState ? overseasIndexes.filter(m => snapshot?.quotes[m.symbol]) : overseasIndexes),
+    [historicalEmptyState, snapshot],
+  )
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
   const [switching, setSwitching] = useState(false)
   const [locked, setLocked] = useState(false)
@@ -104,7 +103,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
 
   return (
     <article
-      className="index-tile index-carousel"
+      className='index-tile index-carousel'
       aria-label={locked ? `海外市场行情，已锁定${current.name}` : '海外市场行情轮播'}
       title={`双击${action}`}
       tabIndex={0}
@@ -116,33 +115,38 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
         event.currentTarget.querySelector<HTMLElement>('.charts-plot:focus')?.blur()
         setLocked(value => !value)
       }}
-      onPointerEnter={(event) => { if (event.pointerType === 'mouse') setHovering(true) }}
+      onPointerEnter={event => {
+        if (event.pointerType === 'mouse') setHovering(true)
+      }}
       onPointerLeave={() => setHovering(false)}
       onTouchStart={event => setTouchStart(event.touches.length === 1 ? event.touches[0] : undefined)}
       onTouchCancel={() => setTouchStart(undefined)}
       onTouchEnd={swipe}
-      onFocusCapture={(event) => setKeyboardFocus(event.target.matches(':focus-visible, .charts-plot'))}
-      onBlurCapture={(event) => {
+      onFocusCapture={event => setKeyboardFocus(event.target.matches(':focus-visible, .charts-plot'))}
+      onBlurCapture={event => {
         if (!event.currentTarget.contains(event.relatedTarget)) setKeyboardFocus(false)
       }}
     >
-      <div className="carousel-viewport" data-direction={selection?.direction}>
-        <MarketSlide key={current.symbol} market={current}
-          quote={snapshot?.quotes[current.symbol]} switching={!!selection} />
+      <div className='carousel-viewport' data-direction={selection?.direction}>
+        <MarketSlide key={current.symbol} market={current} quote={snapshot?.quotes[current.symbol]} switching={!!selection} />
       </div>
-      <div className="carousel-segments" role="group" aria-label="切换海外市场">
+      <div className='carousel-segments' role='group' aria-label='切换海外市场'>
         {markets.map((item, index) => (
-          <button tabIndex={-1} key={item.symbol} type="button" aria-pressed={item === current}
+          <button
+            tabIndex={-1}
+            key={item.symbol}
+            type='button'
+            aria-pressed={item === current}
             aria-label={item === current ? `${item.name}，${action}` : item.name}
             title={item === current ? `${item.name} · 双击${action}` : item.name}
             onClick={event => {
               if (item !== current) setSelection({ market: item, direction: index > active ? 'next' : 'previous' })
               else if (event.detail === 0) setLocked(value => !value)
-            }}>
+            }}
+          >
             {item === current && locked && (
-              <svg className="carousel-pin" width="12" height="12" viewBox="0 0 12 12"
-                fill="currentColor" aria-hidden="true">
-                <path d="M3 1h6v1H8v3l2 2H6.75L6 11l-.75-4H2l2-2V2H3Z" />
+              <svg className='carousel-pin' width='12' height='12' viewBox='0 0 12 12' fill='currentColor' aria-hidden='true'>
+                <path d='M3 1h6v1H8v3l2 2H6.75L6 11l-.75-4H2l2-2V2H3Z' />
               </svg>
             )}
           </button>

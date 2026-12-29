@@ -27,8 +27,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     clearTimeout(frame)
     frameAt = Infinity
     const now = performance.now()
-    const progress = slideStart == null ? 0 : reducedMotion?.matches ? 1
-      : Math.min(1, (now - slideStart) / slideDuration(layout, index))
+    const progress = slideStart == null ? 0 : reducedMotion?.matches ? 1 : Math.min(1, (now - slideStart) / slideDuration(layout, index))
     const nextFrameDelay = drawPip(canvas, layout, quotes, index, scheme, progress, rolls, now)
     recordPipFrame(performance.now() - now)
     if (progress === 1) {
@@ -53,13 +52,15 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     if (price == null) return
     const old = quotes.get(symbol)
     quotes.set(symbol, {
-      price, points, previous_close: previousClose ?? null,
-      change: quote?.change ?? null, change_pct: quote?.change_pct ?? null,
+      price,
+      points,
+      previous_close: previousClose ?? null,
+      change: quote?.change ?? null,
+      change_pct: quote?.change_pct ?? null,
     })
     const { pinned, pages } = layout
     // The transition renders current quotes directly. Only pins keep their own price animation.
-    if (!pinned.some(s => s.symbol === symbol) &&
-      (slideStart != null || !pages[index]!.some(s => s.symbol === symbol))) return
+    if (!pinned.some(s => s.symbol === symbol) && (slideStart != null || !pages[index]!.some(s => s.symbol === symbol))) return
     if (old?.price != null && old.price !== price && !reducedMotion?.matches) {
       rolls.set(symbol, { before: old, start: performance.now() })
     }
@@ -88,11 +89,13 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     clearTimeout(snapshotTimer)
     const snapshot = () => {
       const unchecked = [...visible].filter(symbol => !checked.has(symbol))
-      void loadQuotes(day, unchecked).then(() => {
-        for (const symbol of unchecked) {
-          if (quotes.get(symbol)?.change_pct != null) checked.add(symbol)
-        }
-      }).catch(() => {})
+      void loadQuotes(day, unchecked)
+        .then(() => {
+          for (const symbol of unchecked) {
+            if (quotes.get(symbol)?.change_pct != null) checked.add(symbol)
+          }
+        })
+        .catch(() => {})
     }
     if (live) snapshotTimer = window.setTimeout(snapshot, 3000)
     else snapshot()
@@ -108,11 +111,12 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     clearInterval(rotate)
     prepare()
     draw()
-    if (pages.length > 1) rotate = window.setInterval(() => {
-      for (const security of pages[index]!) rolls.delete(security.symbol)
-      slideStart = performance.now()
-      invalidate(16)
-    }, 8000)
+    if (pages.length > 1)
+      rotate = window.setInterval(() => {
+        for (const security of pages[index]!) rolls.delete(security.symbol)
+        slideStart = performance.now()
+        invalidate(16)
+      }, 8000)
   }
 
   function stop() {

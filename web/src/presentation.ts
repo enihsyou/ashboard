@@ -52,8 +52,12 @@ const minute = 60_000
 const day = 24 * 60 * minute
 const beijingOffset = 8 * 60 * minute
 
-export function isMarketDelayed(now: number, asOf: number,
-  sessions: MarketTimeAxis['sessions'] = marketMeta.sessions.CN!, regular = sessions) {
+export function isMarketDelayed(
+  now: number,
+  asOf: number,
+  sessions: MarketTimeAxis['sessions'] = marketMeta.sessions.CN!,
+  regular = sessions,
+) {
   const threshold = marketMeta.quote_delay_ms
   if (now - asOf <= threshold) return false
   const today = Math.floor((now + beijingOffset) / day) * day - beijingOffset

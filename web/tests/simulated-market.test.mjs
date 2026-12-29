@@ -11,7 +11,10 @@ test('simulation starts from quoted closes with offline defaults and no live his
     anomalies: { items: [{ id: 'live' }] },
   }
   const start = createSimulation(date, source)
-  assert.deepEqual(Object.values(start.quotes).map(q => q.symbol), mainlandIndexes.map(q => q.symbol))
+  assert.deepEqual(
+    Object.values(start.quotes).map(q => q.symbol),
+    mainlandIndexes.map(q => q.symbol),
+  )
   assert.equal(start.quotes.sz399001.price, 10999.12)
   assert.ok(Object.values(start.quotes).every(q => q.price === q.previous_close && q.price > 0 && !q.points.length))
   assert.deepEqual(start.anomalies.items, [])
@@ -29,7 +32,7 @@ test('direction moves all four quotes from the last tick and leaves the previous
     assert.ok(up.quotes[i].price > start.quotes[i].price)
     assert.ok(quote.price < up.quotes[i].price)
     assert.equal(quote.points.at(-1).price, quote.price)
-    assert.equal(quote.change_pct, quote.change / quote.previous_close * 100)
+    assert.equal(quote.change_pct, (quote.change / quote.previous_close) * 100)
     assert.ok(Number.isFinite(quote.points.at(-1).leading_value))
     assert.ok(Number.isFinite(quote.points.at(-1).momentum))
     assert.ok(Number.isFinite(down.index_funding[quote.symbol].main_net))

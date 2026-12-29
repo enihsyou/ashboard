@@ -23,7 +23,9 @@ async function streamAudio(source: MediaSource, body: ReadableStream<Uint8Array<
   const buffer = source.addSourceBuffer(mp3)
   const reader = body.getReader()
   const chunks: BlobPart[] = []
-  const cancel = () => { void reader.cancel().catch(() => {}) }
+  const cancel = () => {
+    void reader.cancel().catch(() => {})
+  }
   signal.addEventListener('abort', cancel)
   try {
     while (true) {
@@ -90,14 +92,24 @@ export class AudioPlayer {
       return
     }
     // Safari needs play() inside the gesture, before synthesis. Reuse this element for speech.
-    const audio = this.audio ??= new Audio()
+    const audio = (this.audio ??= new Audio())
     // 10 ms of silence, 8 kHz unsigned PCM.
-    audio.src = 'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
+    audio.src =
+      'data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA=='
     this.unlocked = true
-    void audio.play().then(() => { if (wasBlocked) this.notifySlot() }, () => { this.unlocked = false })
+    void audio.play().then(
+      () => {
+        if (wasBlocked) this.notifySlot()
+      },
+      () => {
+        this.unlocked = false
+      },
+    )
   }
 
-  get current() { return this.queue[0]?.id }
+  get current() {
+    return this.queue[0]?.id
+  }
 
   setSpeed(value: number) {
     if (this.audio) this.audio.playbackRate = this.audio.defaultPlaybackRate = value
@@ -161,8 +173,13 @@ export class AudioPlayer {
     this.cacheBytes -= entry.size
   }
 
-  play(id: number, text: string, speed: number, key?: string,
-    options: Pick<Announcement, 'onStatus'> = {}): Promise<AudioFailure | undefined> {
+  play(
+    id: number,
+    text: string,
+    speed: number,
+    key?: string,
+    options: Pick<Announcement, 'onStatus'> = {},
+  ): Promise<AudioFailure | undefined> {
     if (key !== undefined && this.queue.some(item => item.key === key)) {
       options.onStatus?.('duplicate')
       return Promise.resolve(undefined)
@@ -171,10 +188,14 @@ export class AudioPlayer {
     const cached = this.cache.get(text)
     recordCacheLookup('speech', !!cached)
     // Start synthesis on arrival. Only the head of the queue can use the audio element.
-    const source = cached ?? fetchApi('/api/speech', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }), signal: controller.signal,
-    }).catch(() => undefined)
+    const source =
+      cached ??
+      fetchApi('/api/speech', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text }),
+        signal: controller.signal,
+      }).catch(() => undefined)
     return new Promise(resolve => {
       this.queue.push({ id, text, key, ...options, controller, source, resolve })
       if (this.queue.length === 1) {
@@ -217,8 +238,7 @@ export class AudioPlayer {
           failure = response ? 'service' : 'request'
           throw new Error()
         }
-        if (response.headers.get('X-Speech-Stream') === '1' && response.body &&
-            globalThis.MediaSource?.isTypeSupported(mp3)) {
+        if (response.headers.get('X-Speech-Stream') === '1' && response.body && globalThis.MediaSource?.isTypeSupported(mp3)) {
           source = new MediaSource()
           streaming = streamAudio(source, response.body, signal).then(blob => this.remember(text, blob))
         } else {

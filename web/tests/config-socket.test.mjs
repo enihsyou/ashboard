@@ -8,10 +8,20 @@ test.beforeEach(t => {
   const sockets = []
   globalThis.location = { protocol: 'https:', host: 'screen.test:8443' }
   globalThis.WebSocket = class {
-    constructor(url) { this.url = url; sockets.push(this) }
-    send(value) { this.request = JSON.parse(value) }
-    deliver(message) { this.onmessage({ data: JSON.stringify(message) }) }
-    close() { this.closed = true; this.onclose?.({ code: 1000 }) }
+    constructor(url) {
+      this.url = url
+      sockets.push(this)
+    }
+    send(value) {
+      this.request = JSON.parse(value)
+    }
+    deliver(message) {
+      this.onmessage({ data: JSON.stringify(message) })
+    }
+    close() {
+      this.closed = true
+      this.onclose?.({ code: 1000 })
+    }
   }
   t.sockets = sockets
   t.after(() => {
@@ -57,7 +67,10 @@ test('temporary receivers replace stale codes after disconnect and stop after de
     assert.notEqual(first, next)
     next.deliver({ event: 'code', data: '000456' })
     next.deliver(end)
-    assert.deepEqual(messages.map(message => message.event), ['code', 'disconnected', 'code', end.event])
+    assert.deepEqual(
+      messages.map(message => message.event),
+      ['code', 'disconnected', 'code', end.event],
+    )
     assert.deepEqual(messages.at(-1), end)
     assert.equal(next.closed, true)
     t.mock.timers.runAll()

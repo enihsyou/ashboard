@@ -20,7 +20,7 @@ export function nearest<T extends Bounds>(from: Bounds, candidates: T[], directi
     const offset = Math.max(0, from[start] - rect[end], rect[start] - from[end])
     const centers = Math.abs(from[start] + from[end] - rect[start] - rect[end]) / 2
     if (offset > gap && offset > (from[end] - from[start]) / 2) continue
-    const score = gap + 3 * offset + centers * .15
+    const score = gap + 3 * offset + centers * 0.15
     if (score < distance) {
       best = rect
       distance = score
@@ -33,7 +33,8 @@ export function ignoreKey(event: KeyboardEvent) {
   return event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey
 }
 
-const menus = '.clock-options[data-open=true], #media-options:not([hidden]), .review-choices, .watchlist-popover[data-open=true], :popover-open'
+const menus =
+  '.clock-options[data-open=true], #media-options:not([hidden]), .review-choices, .watchlist-popover[data-open=true], :popover-open'
 const rows = '.rank-row, li[data-event-id]'
 
 export function initialStop(stops: HTMLElement[]) {
@@ -47,9 +48,10 @@ function moveFocus(frame: HTMLElement, active: HTMLElement | null, direction: Di
     if (next) return next.focus({ preventScroll: next.hasAttribute('data-event-id') })
   }
 
-  const stops = Array.from(frame.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]'))
-    .filter(node => node.tabIndex >= 0 && !node.matches(':disabled') && !node.closest('[inert]') &&
-      node.checkVisibility({ visibilityProperty: true }))
+  const stops = Array.from(frame.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')).filter(
+    node =>
+      node.tabIndex >= 0 && !node.matches(':disabled') && !node.closest('[inert]') && node.checkVisibility({ visibilityProperty: true }),
+  )
   if (!active) return initialStop(stops)?.focus()
 
   const candidates = stops.map(node => {
@@ -67,9 +69,7 @@ export function dashboardKey(event: KeyboardEvent, showHelp: () => void) {
   if (!frame || target?.closest('input, textarea, select, [contenteditable], ' + menus)) return
   const active = target instanceof HTMLElement && frame.contains(target) ? target : null
   const key = event.key.toLowerCase()
-  const selector = key === 'r' ? '.review-trigger'
-    : key === ',' ? '.clock-settings'
-    : key === 'p' ? '.anomaly-pause' : undefined
+  const selector = key === 'r' ? '.review-trigger' : key === ',' ? '.clock-settings' : key === 'p' ? '.anomaly-pause' : undefined
   const button = selector && frame.querySelector<HTMLButtonElement>(selector)
   if (document.querySelector(menus) && !(button && button === active && button.ariaExpanded === 'true')) return
 

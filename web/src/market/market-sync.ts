@@ -1,6 +1,17 @@
 import type {
-  BreadthCounts, BreadthPoint, Feed, FlowPoint, FundingState, LoadState, MarketPatch, MarketState,
-  PricePoint, Quote, Series, SecurityQuote, TurnoverPoint,
+  BreadthCounts,
+  BreadthPoint,
+  Feed,
+  FlowPoint,
+  FundingState,
+  LoadState,
+  MarketPatch,
+  MarketState,
+  PricePoint,
+  Quote,
+  Series,
+  SecurityQuote,
+  TurnoverPoint,
 } from '../contract'
 import { fetchSeries } from './intraday.ts'
 import { marketMeta } from './market-meta.ts'
@@ -30,7 +41,8 @@ function mergeEntries<T>(base: Record<string, T>, changes?: Record<string, T | n
 
 export function applyMarketPatch(state: MarketState, patch: MarketPatch): MarketState {
   return {
-    ...state, ...patch,
+    ...state,
+    ...patch,
     quotes: mergeEntries(state.quotes, patch.quotes),
     charts: mergeEntries(state.charts, patch.charts),
     stocks: mergeEntries(state.stocks, patch.stocks),
@@ -44,7 +56,7 @@ const symbols = [...marketMeta.indexes.map(index => index.symbol), ...indicators
 
 export function projectMarket(state: MarketState, lines: Record<string, Series> = {}, old?: MarketView, changed?: Set<string>): MarketView {
   const { charts } = state
-  const current = (key: string) => lines[key]?.trade_date === charts[key]?.trade_date ? lines[key] : undefined
+  const current = (key: string) => (lines[key]?.trade_date === charts[key]?.trade_date ? lines[key] : undefined)
   let quotes = old?.quotes ?? {}
   for (const index of marketMeta.indexes) {
     const key = index.symbol
@@ -56,25 +68,46 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
     const line = current(key)
     const price = line?.kind === 'price' ? line : undefined
     quotes[key] = {
-      ...index, price: null, change: null, change_pct: null, feed: loading, ...quote,
+      ...index,
+      price: null,
+      change: null,
+      change_pct: null,
+      feed: loading,
+      ...quote,
       previous_close: quote?.previous_close ?? price?.previous_close ?? null,
-      points: price?.points ?? [], chart_state: chart?.state ?? 'loading', chart_feed: chart?.feed,
+      points: price?.points ?? [],
+      chart_state: chart?.state ?? 'loading',
+      chart_feed: chart?.feed,
     }
   }
   const breadth = current('breadth')
   const turnover = current('turnover')
   const funding = current('funding')
   return {
-    ...state, quotes,
-    breadth: old && changed && !changed.has('breadth') ? old.breadth : {
-      ...state.breadth, points_state: charts.breadth?.state ?? 'loading', points: breadth?.kind === 'breadth' ? breadth.points : [],
-    },
-    turnover: old && changed && !changed.has('turnover') ? old.turnover : {
-      feed: charts.turnover?.feed ?? loading, points: turnover?.kind === 'turnover' ? turnover.points : [],
-    },
-    funding: old && changed && !changed.has('funding') ? old.funding : {
-      ...state.funding, points: funding?.kind === 'funding' ? funding.points : [],
-    },
+    ...state,
+    quotes,
+    breadth:
+      old && changed && !changed.has('breadth')
+        ? old.breadth
+        : {
+            ...state.breadth,
+            points_state: charts.breadth?.state ?? 'loading',
+            points: breadth?.kind === 'breadth' ? breadth.points : [],
+          },
+    turnover:
+      old && changed && !changed.has('turnover')
+        ? old.turnover
+        : {
+            feed: charts.turnover?.feed ?? loading,
+            points: turnover?.kind === 'turnover' ? turnover.points : [],
+          },
+    funding:
+      old && changed && !changed.has('funding')
+        ? old.funding
+        : {
+            ...state.funding,
+            points: funding?.kind === 'funding' ? funding.points : [],
+          },
   }
 }
 
@@ -128,10 +161,11 @@ export class MarketSyncEngine {
     const old = this.allowed
     this.allowed = allowed
     if (allowed) {
-      for (const [key, request] of this.requests) if (!allowed.has(key)) {
-        this.requests.delete(key)
-        if (![...this.requests.values()].includes(request)) request.abort()
-      }
+      for (const [key, request] of this.requests)
+        if (!allowed.has(key)) {
+          this.requests.delete(key)
+          if (![...this.requests.values()].includes(request)) request.abort()
+        }
     }
     if (old) this.refresh(symbols.filter(key => !old.has(key)))
   }

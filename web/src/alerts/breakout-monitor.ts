@@ -30,7 +30,9 @@ export class BreakoutMonitor {
     this.high = rule.kind === 'newHigh'
   }
 
-  get record() { return this.extreme?.value }
+  get record() {
+    return this.extreme?.value
+  }
 
   observe(tick: Tick) {
     const initial = !this.extreme
@@ -114,7 +116,10 @@ export class BreakoutMonitor {
     // Revisions keep the first due time and do not create another stock event.
     const previous = this.candidate
     const candidate: IntradayCandidate = {
-      eventKey: event.eventKey, notice: event.notice, at, dueAt: previous?.dueAt ?? at,
+      eventKey: event.eventKey,
+      notice: event.notice,
+      at,
+      dueAt: previous?.dueAt ?? at,
       ratio: Math.abs(value - baseline) / Math.abs(baseline || 1),
       settle: () => {
         if (this.candidate === candidate) this.settle(extreme, elapsed)

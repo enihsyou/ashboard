@@ -4,8 +4,20 @@ import { date, dayVolume, range } from './profile-labels'
 import { ProfileActions } from './ProfileActions'
 import { priceBands, type PriceBands, type PriceHistory, type PriceRow } from './price-profile'
 import {
-  automaticStep, fullArea, initialCell, moveCell, selectedArea, visibleHistory, wheelArea, zoomView,
-  type Cell, type Hit, type ProfileArea, type ProfileView, type Tool, type ZoomAnchor,
+  automaticStep,
+  fullArea,
+  initialCell,
+  moveCell,
+  selectedArea,
+  visibleHistory,
+  wheelArea,
+  zoomView,
+  type Cell,
+  type Hit,
+  type ProfileArea,
+  type ProfileView,
+  type Tool,
+  type ZoomAnchor,
 } from './profile-viewport'
 import { ProfileMap } from './ProfileMap'
 import { ProfileStep, type StepChoice } from './ProfileStep'
@@ -16,7 +28,11 @@ import './price-profile.css'
 
 export type Annotation = { low: number; high: number; kind: string }
 export type ProfileDetailProps = {
-  day: ProfileDay; row: PriceRow; step: number; volume: number; navigation: ReactNode
+  day: ProfileDay
+  row: PriceRow
+  step: number
+  volume: number
+  navigation: ReactNode
 }
 
 type Props = {
@@ -36,9 +52,7 @@ function useSelection(bands: PriceBands, focus?: Annotation, onPick?: Props['onP
   // Keep the original trade price, not the row index, when the band width changes.
   const [picked, select] = useState<{ price: number; day: number }>()
   const initial = useMemo(() => initialCell(bands, focus), [bands, focus])
-  const selected = picked
-    ? { index: Math.max(0, Math.min(bands.count - 1, bands.index(picked.price))), day: picked.day }
-    : initial
+  const selected = picked ? { index: Math.max(0, Math.min(bands.count - 1, bands.index(picked.price))), day: picked.day } : initial
   const row = bands.at(selected.index)
   const { days } = bands.history
   const current = days[selected.day]!
@@ -68,7 +82,7 @@ function useSelection(bands: PriceBands, focus?: Annotation, onPick?: Props['onP
 }
 
 function useZones(bands: PriceBands, density: boolean, active: Cell) {
-  const zones = useMemo(() => density ? volumeZones(bands) : [], [density, bands])
+  const zones = useMemo(() => (density ? volumeZones(bands) : []), [density, bands])
   const [pinned, pin] = useState<{ zones: Zone[]; kind: Zone['kind'] }>()
   const [hover, preview] = useState<Zone['kind']>()
   const pinnedKind = pinned?.zones === zones ? pinned.kind : undefined
@@ -169,33 +183,66 @@ export function ProfilePlot({ views, history, periods, notice, stepChoice, detai
     event.preventDefault()
   }
 
-  const navigation = <div className="profile-controls">
-    <button aria-label="上一交易日" disabled={!day} onClick={() => choose({ index, day: day - 1 })}>‹</button>
-    <b>{date(current)} · {range(row.low, step)} 元</b>
-    <button aria-label="下一交易日" disabled={day === days.length - 1} onClick={() => choose({ index, day: day + 1 })}>›</button>
-  </div>
-  return <>
-    <div className="profile-line profile-tools">
-      <div className="profile-controls">
-        {periods}
-        <ProfileStep steps={history.steps} automatic={automatic} manual={stepChoice.manual} change={changeStep} />
-      </div>
-      <ProfileActions actions={{
-        bands, pickPeak: () => choose(initialCell(bands)), pickClose: locateClose,
-        drawing, toggleDrawing: () => setTool(drawing ? undefined : 'zoom'),
-        back: previous && (() => show(previous)), reset: area || tool || windows ? reset : undefined,
-      }} />
+  const navigation = (
+    <div className='profile-controls'>
+      <button aria-label='上一交易日' disabled={!day} onClick={() => choose({ index, day: day - 1 })}>
+        ‹
+      </button>
+      <b>
+        {date(current)} · {range(row.low, step)} 元
+      </b>
+      <button aria-label='下一交易日' disabled={day === days.length - 1} onClick={() => choose({ index, day: day + 1 })}>
+        ›
+      </button>
     </div>
-    <ProfileViews {...views} mode={bars.mode} change={changeMode} hasSlots={!!Detail} canCompare={days.length > 1} />
-    <ProfileSummary bars={bars} active={cursor.active} zone={zones.map.activeZone} />
-    <ProfileLegend bars={bars} zoneKey={zones.key} notice={notice}
-      editing={editing} edit={setTool} shift={changeWindows} />
-    <ProfileMap bars={bars} line={line} levels={levels} focus={focus}
-      zones={zones.map} cursor={cursor} navigate={navigate}
-      tool={tool} selectBox={selectBox} wheel={wheel} reset={reset} />
-    {Detail && <div className="profile-detail">
-      <Detail key={`${current.date}/${row.low}/${step}`} day={current} row={row}
-        step={step} volume={row.volumes[day]!} navigation={navigation} />
-    </div>}
-  </>
+  )
+  return (
+    <>
+      <div className='profile-line profile-tools'>
+        <div className='profile-controls'>
+          {periods}
+          <ProfileStep steps={history.steps} automatic={automatic} manual={stepChoice.manual} change={changeStep} />
+        </div>
+        <ProfileActions
+          actions={{
+            bands,
+            pickPeak: () => choose(initialCell(bands)),
+            pickClose: locateClose,
+            drawing,
+            toggleDrawing: () => setTool(drawing ? undefined : 'zoom'),
+            back: previous && (() => show(previous)),
+            reset: area || tool || windows ? reset : undefined,
+          }}
+        />
+      </div>
+      <ProfileViews {...views} mode={bars.mode} change={changeMode} hasSlots={!!Detail} canCompare={days.length > 1} />
+      <ProfileSummary bars={bars} active={cursor.active} zone={zones.map.activeZone} />
+      <ProfileLegend bars={bars} zoneKey={zones.key} notice={notice} editing={editing} edit={setTool} shift={changeWindows} />
+      <ProfileMap
+        bars={bars}
+        line={line}
+        levels={levels}
+        focus={focus}
+        zones={zones.map}
+        cursor={cursor}
+        navigate={navigate}
+        tool={tool}
+        selectBox={selectBox}
+        wheel={wheel}
+        reset={reset}
+      />
+      {Detail && (
+        <div className='profile-detail'>
+          <Detail
+            key={`${current.date}/${row.low}/${step}`}
+            day={current}
+            row={row}
+            step={step}
+            volume={row.volumes[day]!}
+            navigation={navigation}
+          />
+        </div>
+      )}
+    </>
+  )
 }

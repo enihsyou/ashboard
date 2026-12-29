@@ -2,7 +2,7 @@ import { copy } from '../copy.ts'
 import { ruleKinds, ruleSpecs, usesWindow, validWindow, type Rule, type RuleKind } from './alert-book.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 
-export type Kind = { [K in RuleKind]: typeof ruleSpecs[K]['batch'] extends 'custom' ? K : never }[RuleKind]
+export type Kind = { [K in RuleKind]: (typeof ruleSpecs)[K]['batch'] extends 'custom' ? K : never }[RuleKind]
 
 export type ThresholdRule = Rule & { kind: Kind }
 export type Group = {
@@ -32,19 +32,29 @@ const relative = {
 
 const daily: Group = {
   ...relative,
-  id: 'daily', title: copy.changePct, kinds: groupKinds('daily'), unit: '%',
+  id: 'daily',
+  title: copy.changePct,
+  kinds: groupKinds('daily'),
+  unit: '%',
   paired: true,
 }
 const speed: Group = {
   ...relative,
   previewTitle: minutes => `近 ${minutes} 分钟${copy.changePct}`,
-  id: 'speed', title: copy.speed, kinds: groupKinds('speed'), unit: '%',
+  id: 'speed',
+  title: copy.speed,
+  kinds: groupKinds('speed'),
+  unit: '%',
   paired: true,
 }
 export const flow: Group = {
   ...relative,
-  id: 'flow', title: ruleSpecs.flow.label, kinds: groupKinds('flow'), unit: '亿/分钟',
-  paired: false, axis: { baseline: 0, suffix: '', bars: true },
+  id: 'flow',
+  title: ruleSpecs.flow.label,
+  kinds: groupKinds('flow'),
+  unit: '亿/分钟',
+  paired: false,
+  axis: { baseline: 0, suffix: '', bars: true },
 }
 export function quoteGroups(kind: 'index' | 'stock' | 'etf'): Group[] {
   const decimals = priceDecimals(kind)
@@ -52,11 +62,19 @@ export function quoteGroups(kind: 'index' | 'stock' | 'etf'): Group[] {
   const unit = kind === 'index' ? '点' : '元'
   return [
     {
-      id: 'price', title, decimals, kinds: groupKinds('price'), unit, paired: false,
-      axis: { suffix: '' }, initial: price => price?.toFixed(decimals) ?? '',
-      invalid: '请输入穿越阈值', previewTitle: replayTitle,
+      id: 'price',
+      title,
+      decimals,
+      kinds: groupKinds('price'),
+      unit,
+      paired: false,
+      axis: { suffix: '' },
+      initial: price => price?.toFixed(decimals) ?? '',
+      invalid: '请输入穿越阈值',
+      previewTitle: replayTitle,
     },
-    daily, speed,
+    daily,
+    speed,
   ]
 }
 
@@ -68,13 +86,14 @@ export function ruleDescription({ kind, minutes, threshold }: ThresholdRule, gro
 
 export function limits({ kind, threshold }: ThresholdRule) {
   return ruleSpecs[kind].limits.map(side => ({
-    kind, ...side, value: threshold * side.sign,
+    kind,
+    ...side,
+    value: threshold * side.sign,
   }))
 }
 
 export type Field = { kind: Kind; text?: string; active: boolean }
-export type Fields = { mode: 'pair'; linked: boolean; inputs: Field[] }
-  | { mode: 'single'; inputs: [Field] }
+export type Fields = { mode: 'pair'; linked: boolean; inputs: Field[] } | { mode: 'single'; inputs: [Field] }
 
 export function initialFields(group: Group, editing?: ThresholdRule): Fields {
   if (editing) return { mode: 'single', inputs: [{ kind: editing.kind, active: true, text: String(editing.threshold) }] }
@@ -84,11 +103,11 @@ export function initialFields(group: Group, editing?: ThresholdRule): Fields {
 
 export function changeThreshold(fields: Fields, kind: Kind, text: string): Fields {
   if (fields.mode === 'single') return { mode: 'single', inputs: [{ kind, active: true, text }] }
-  return { ...fields, inputs: fields.inputs.map(input => fields.linked || input.kind === kind ? { ...input, text } : input) }
+  return { ...fields, inputs: fields.inputs.map(input => (fields.linked || input.kind === kind ? { ...input, text } : input)) }
 }
 
 export function toggleDirection(fields: Extract<Fields, { mode: 'pair' }>, kind: Kind): Fields {
-  const inputs = fields.inputs.map(input => input.kind === kind ? { ...input, active: !input.active } : input)
+  const inputs = fields.inputs.map(input => (input.kind === kind ? { ...input, active: !input.active } : input))
   return { ...fields, inputs }
 }
 

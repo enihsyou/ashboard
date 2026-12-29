@@ -3,8 +3,12 @@ import { clockSample } from './market/market-time.ts'
 import { createStore, isObject } from './storage.ts'
 
 const cacheLabels = {
-  snapshot: '行情快照', previousTurnover: '上日成交额', securityCatalog: '证券名录',
-  reviewDays: '复盘日 K', speech: '语音音频', pendingCharts: '个股分时复用',
+  snapshot: '行情快照',
+  previousTurnover: '上日成交额',
+  securityCatalog: '证券名录',
+  reviewDays: '复盘日 K',
+  speech: '语音音频',
+  pendingCharts: '个股分时复用',
 }
 type Cache = keyof typeof cacheLabels
 type Counters = Record<string, number>
@@ -12,9 +16,11 @@ const key = 'ashboard:diagnostics'
 const flushInterval = 2000
 const inBrowser = typeof window !== 'undefined' && typeof document !== 'undefined'
 const storage = createStore<Counters>({
-  key, version: 2, fallback: {},
-  validate: (data): data is Counters => isObject(data) &&
-    Object.values(data).every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0),
+  key,
+  version: 2,
+  fallback: {},
+  validate: (data): data is Counters =>
+    isObject(data) && Object.values(data).every(value => typeof value === 'number' && Number.isFinite(value) && value >= 0),
 })
 const encoder = new TextEncoder()
 const bytes: Partial<Record<Cache, number>> = {}
@@ -62,13 +68,24 @@ if (inBrowser) {
   const events = new AbortController()
   const { signal } = events
   window.addEventListener('pagehide', flushTelemetry, { signal })
-  window.addEventListener('storage', event => {
-    if (event.key === storage.key || event.key === null) saved = storage.read()
-  }, { signal })
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden || document.visibilityState === 'hidden') flushTelemetry()
-  }, { signal })
-  import.meta.hot?.dispose(() => { events.abort(); flushTelemetry() })
+  window.addEventListener(
+    'storage',
+    event => {
+      if (event.key === storage.key || event.key === null) saved = storage.read()
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      if (document.hidden || document.visibilityState === 'hidden') flushTelemetry()
+    },
+    { signal },
+  )
+  import.meta.hot?.dispose(() => {
+    events.abort()
+    flushTelemetry()
+  })
 }
 
 export function recordCacheLookup(kind: Cache, hit: boolean) {
@@ -76,10 +93,18 @@ export function recordCacheLookup(kind: Cache, hit: boolean) {
   if (hit) add(kind + '.hits')
 }
 
-export function setCacheBytes(kind: Cache, size: number) { bytes[kind] = size }
-export function payloadBytes(text: string) { return encoder.encode(text).byteLength }
-export function recordAnnouncement() { add('announcements') }
-export function recordAlertCount(count: number) { add('alerts', count) }
+export function setCacheBytes(kind: Cache, size: number) {
+  bytes[kind] = size
+}
+export function payloadBytes(text: string) {
+  return encoder.encode(text).byteLength
+}
+export function recordAnnouncement() {
+  add('announcements')
+}
+export function recordAlertCount(count: number) {
+  add('alerts', count)
+}
 
 export function recordPipFrame(ms: number) {
   add('frames')
@@ -88,7 +113,8 @@ export function recordPipFrame(ms: number) {
 }
 
 function routeOf(method: string, url: string) {
-  const path = url.split('?')[0]!
+  const path = url
+    .split('?')[0]!
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
     .replace(/^(\/api\/(?:candles|price-profile))\/[^/]+$/, '$1/{symbol}')
     .replace(/^(\/api\/config\/screens\/)[^/]+\//, '$1{key}/')
@@ -120,7 +146,9 @@ export function openApiStream(url: string, ...eventTypes: string[]) {
     stream.addEventListener(type, () => add(name))
   }
   let reconnecting = false
-  stream.addEventListener('error', () => { reconnecting = true })
+  stream.addEventListener('error', () => {
+    reconnecting = true
+  })
   stream.addEventListener('open', () => {
     if (reconnecting) add(route)
     reconnecting = false
@@ -138,14 +166,14 @@ function sizeLabel(size?: number) {
 export type Telemetry = ReturnType<typeof getTelemetry>
 
 export function getTelemetry() {
-  const data = totals(saved ??= storage.read())
+  const data = totals((saved ??= storage.read()))
   const requests = Object.entries(endpointLabels).flatMap(([route, label]) => {
     const count = data[route]
     if (!count) return []
     const ms = data[route + '.ms']
     return [[label, count, data[route + '.failed'] ?? 0, ms == null ? '—' : (ms / count).toFixed(1)]]
   })
-  const streams = Object.entries(streamEventLabels).flatMap(([name, label]) => data[name] ? [[label, data[name]]] : [])
+  const streams = Object.entries(streamEventLabels).flatMap(([name, label]) => (data[name] ? [[label, data[name]]] : []))
   const caches = (Object.keys(cacheLabels) as Cache[]).flatMap(kind => {
     const lookups = data[kind] ?? 0
     if (!lookups && !bytes[kind]) return []
@@ -153,10 +181,14 @@ export function getTelemetry() {
   })
   const clock = clockSample()
   const summary = [`报警 ${data.alerts ?? 0} 条 · 播报 ${data.announcements ?? 0} 次`]
-  if (data.frames) summary.push(`画中画 ${data.frames} 帧 · 平均 ${((data.frameMs ?? 0) / data.frames).toFixed(2)} ms · 最长 ${(data.maxFrameMs ?? 0).toFixed(2)} ms`)
+  if (data.frames)
+    summary.push(
+      `画中画 ${data.frames} 帧 · 平均 ${((data.frameMs ?? 0) / data.frames).toFixed(2)} ms · 最长 ${(data.maxFrameMs ?? 0).toFixed(2)} ms`,
+    )
   if (clock) summary.push(`设备时钟偏差 ${clock.deviceOffset} ms`)
   return {
-    summary, tables: [
+    summary,
+    tables: [
       { columns: ['接口', '次数', '失败', '平均 ms'], rows: requests },
       { columns: ['推送', '条数'], rows: streams },
       { columns: ['缓存', '命中', '读取', '当前占用'], rows: caches },
@@ -166,7 +198,9 @@ export function getTelemetry() {
 
 export function diagnosticReport() {
   const { summary, tables } = getTelemetry()
-  return ['ashboard 诊断报告 · ' + new Date().toISOString(), ...summary,
+  return [
+    'ashboard 诊断报告 · ' + new Date().toISOString(),
+    ...summary,
     ...tables.flatMap(({ columns, rows }) => ['', columns.join(' · '), ...rows.map(row => row.join(' · '))]),
   ].join('\n')
 }

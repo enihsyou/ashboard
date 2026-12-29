@@ -21,10 +21,13 @@ export default defineConfig({
       },
       async generateBundle() {
         const svg = readFileSync(new URL('./src/favicon.svg', import.meta.url))
-        const render = (size: number) => new Resvg(svg, {
-          fitTo: { mode: 'width', value: size },
-          font: { loadSystemFonts: false },
-        }).render().asPng()
+        const render = (size: number) =>
+          new Resvg(svg, {
+            fitTo: { mode: 'width', value: size },
+            font: { loadSystemFonts: false },
+          })
+            .render()
+            .asPng()
         const ico = await pngToIco([16, 32, 48].map(render))
         this.emitFile({ type: 'asset', fileName: 'favicon.ico', source: ico })
         this.emitFile({ type: 'asset', fileName: 'apple-touch-icon.png', source: render(180) })

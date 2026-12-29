@@ -34,21 +34,29 @@ export const configModules = Object.keys(configLabels) as Module[]
 export const validModule: { [K in Module]: (value: unknown) => value is Config[K] } = {
   theme: (value): value is Theme => typeof value === 'string' && Object.hasOwn(themes, value),
   layout: (value): value is Layout => typeof value === 'string' && Object.hasOwn(layouts, value),
-  watchlist: (value): value is SecurityRef[] => Array.isArray(value) && value.every(isSecurity) &&
-    new Set(value.map(item => item.symbol)).size === value.length,
+  watchlist: (value): value is SecurityRef[] =>
+    Array.isArray(value) && value.every(isSecurity) && new Set(value.map(item => item.symbol)).size === value.length,
   hiddenAnomalies: isAnomalyList,
-  marketAnomalies: (value): value is MarketAnomalyAlertConfig => isObject(value) && Object.keys(value).length === 5 &&
+  marketAnomalies: (value): value is MarketAnomalyAlertConfig =>
+    isObject(value) &&
+    Object.keys(value).length === 5 &&
     typeof value.waveVoice === 'boolean' &&
     typeof value.etfVoice === 'boolean' &&
-    typeof value.enabled === 'boolean' && isAnomalyList(value.types) &&
+    typeof value.enabled === 'boolean' &&
+    isAnomalyList(value.types) &&
     (value.cooldownMinutes === null || typeof value.cooldownMinutes === 'number') &&
     (marketAnomalyCooldowns as readonly (number | null)[]).includes(value.cooldownMinutes),
   rules: validRules,
   watchTemplate: isBatchRecipe,
-  speech: (value): value is Config['speech'] => isObject(value) && Object.keys(value).length === 2 && typeof value.voice === 'boolean' &&
-    typeof value.speed === 'number' && value.speed >= speechSpeed.min && value.speed <= speechSpeed.max,
-  stockIndicators: (value): value is Config['stockIndicators'] => isObject(value) && Object.keys(value).length === 2 &&
-    typeof value.ma === 'boolean' && typeof value.bbi === 'boolean',
+  speech: (value): value is Config['speech'] =>
+    isObject(value) &&
+    Object.keys(value).length === 2 &&
+    typeof value.voice === 'boolean' &&
+    typeof value.speed === 'number' &&
+    value.speed >= speechSpeed.min &&
+    value.speed <= speechSpeed.max,
+  stockIndicators: (value): value is Config['stockIndicators'] =>
+    isObject(value) && Object.keys(value).length === 2 && typeof value.ma === 'boolean' && typeof value.bbi === 'boolean',
 }
 
 export function isModuleValid<K extends Module>(key: K, value: unknown): value is Config[K] {
@@ -153,9 +161,7 @@ export function buildMigrationPrompt({
   const from = sourceVersion !== undefined ? `v${sourceVersion} ` : ''
   const lines = [
     `请将下面这份旧版 ashboard ${from}配置转换为当前 v${configVersion} 可直接导入的 JSON 配置，只输出合法 JSON。`,
-    ...(failedModules.length
-      ? [`未能自动沿用的模块：${failedModules.map(key => `${configLabels[key]}（${key}）`).join('、')}。`]
-      : []),
+    ...(failedModules.length ? [`未能自动沿用的模块：${failedModules.map(key => `${configLabels[key]}（${key}）`).join('、')}。`] : []),
     '当前版本的完整配置结构与校验规则见源码：',
     links,
     `如需对照旧版字段含义，可在仓库历史标签查看：${repo}/tags`,

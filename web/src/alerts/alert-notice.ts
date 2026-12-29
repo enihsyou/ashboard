@@ -51,18 +51,26 @@ function shortSpeech(name: string, symbol: string, event: string) {
 export function anomalyNotice(item: Anomaly, pct?: number | null): Notice {
   const name = item.name || item.symbol.slice(2)
   return {
-    anomaly: true, priority: anomalyPriority(item.label),
-    name, security: item.symbol === 'test' ? undefined : { symbol: item.symbol, name, kind: 'stock' },
+    anomaly: true,
+    priority: anomalyPriority(item.label),
+    name,
+    security: item.symbol === 'test' ? undefined : { symbol: item.symbol, name, kind: 'stock' },
     event: item.label + (pct == null ? '' : '，今日' + change(pct)),
-    speech: shortSpeech(name, item.symbol, '，' + item.label), direction: item.direction,
+    speech: shortSpeech(name, item.symbol, '，' + item.label),
+    direction: item.direction,
   }
 }
 
-type Spec = typeof ruleSpecs[Rule['kind']]
+type Spec = (typeof ruleSpecs)[Rule['kind']]
 
 // 由引擎传入 spec。这里直接导入 ruleSpecs 会在加载时读取指数目录，独立渲染报警卡片时还没有行情元数据。
-export function thresholdNotice(rule: Rule, spec: Spec, value: number, direction: Direction,
-  { name, security }: Pick<Notice, 'name' | 'security'>): Notice {
+export function thresholdNotice(
+  rule: Rule,
+  spec: Spec,
+  value: number,
+  direction: Direction,
+  { name, security }: Pick<Notice, 'name' | 'security'>,
+): Notice {
   const event = noticeEvent(rule, spec, value)
   const priority: AlertPriority = spec.editor === 'speed' || spec.editor === 'flow' ? 2 : 0
   if (spec.editor === 'flow') {
@@ -97,8 +105,13 @@ function breakoutValue(kind: Rule['target']['kind'], current: number, peak?: num
   }
 }
 
-export function breakoutNotice(rule: Rule, { name, security, current }: Tick, period: Period,
-  deferred?: { base: number; value: number }, quiet?: QuietReason) {
+export function breakoutNotice(
+  rule: Rule,
+  { name, security, current }: Tick,
+  period: Period,
+  deferred?: { base: number; value: number },
+  quiet?: QuietReason,
+) {
   const retraced = deferred ? (deferred.value - current) / (deferred.value - deferred.base) : 0
   const { eventKey, label, direction, reversed } = breakoutMovement(period, rule.kind === 'newHigh', retraced)
   const { kind, symbol } = rule.target
@@ -106,7 +119,10 @@ export function breakoutNotice(rule: Rule, { name, security, current }: Tick, pe
   const value = breakoutValue(kind, current, deferred?.value)
   const notice: Notice = {
     priority: period === 1 ? 5 : 1,
-    name, security, direction, event: `${targetBreakoutLabel(rule.target, label)}，${value}`,
+    name,
+    security,
+    direction,
+    event: `${targetBreakoutLabel(rule.target, label)}，${value}`,
     speech: shortSpeech(breadth ? '上涨家数' : name, symbol, '，' + label),
     ...(quiet && { quiet }),
   }

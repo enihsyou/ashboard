@@ -9,13 +9,18 @@ const update = 'GET /api/events · update'
 function mockStorage(t) {
   const entries = new Map()
   const storage = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    get length() { return entries.size },
-    key: index => [...entries.keys()][index] ?? null,
-    getItem: name => entries.get(name),
-    setItem: (name, value) => entries.set(name, value),
-    removeItem: name => entries.delete(name),
-  } })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return entries.size
+      },
+      key: index => [...entries.keys()][index] ?? null,
+      getItem: name => entries.get(name),
+      setItem: (name, value) => entries.set(name, value),
+      removeItem: name => entries.delete(name),
+    },
+  })
   t.after(() => {
     if (storage) Object.defineProperty(globalThis, 'localStorage', storage)
     else delete globalThis.localStorage
@@ -88,7 +93,10 @@ test('SSE bursts stay in memory until the 2 s timer, hidden visibilitychange or 
   assert.equal(reads.callCount(), 1)
   assert.equal(writes.callCount(), 1)
   assert.deepEqual(stored(), {
-    'GET /api/events': 2, 'GET /api/events · snapshot': 1, 'GET /api/events · alerts': 1, [update]: 20,
+    'GET /api/events': 2,
+    'GET /api/events · snapshot': 1,
+    'GET /api/events · alerts': 1,
+    [update]: 20,
   })
 
   push()
@@ -150,7 +158,9 @@ test('failed reads or writes keep pending telemetry in memory until storage reco
   stats.flushTelemetry()
   const stored = () => JSON.parse(entries.get(key)).data.announcements
   for (const method of ['getItem', 'setItem']) {
-    const blocked = t.mock.method(localStorage, method, () => { throw new Error('blocked') })
+    const blocked = t.mock.method(localStorage, method, () => {
+      throw new Error('blocked')
+    })
     stats.recordAnnouncement()
     stats.flushTelemetry()
     blocked.mock.restore()

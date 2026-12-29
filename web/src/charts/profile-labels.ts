@@ -9,7 +9,10 @@ export const zoneLabels = { dense: '密集', sparse: '稀疏' } satisfies Record
 export const recentLabel = `近 ${recentDays} 日`
 
 const dayMessages = {
-  inactive: '当日无成交', no_bar: '停牌或缺日 K', missing: '缺成交明细', mismatch: '明细未通过核对',
+  inactive: '当日无成交',
+  no_bar: '停牌或缺日 K',
+  missing: '缺成交明细',
+  mismatch: '明细未通过核对',
 }
 
 export function dayNotice({ state }: ProfileDay) {
@@ -19,9 +22,9 @@ export function dayNotice({ state }: ProfileDay) {
 export const price = (cents: number) => formatPrice(cents / 100)
 export const date = (day: ProfileDay) => day.date.slice(5).replace('-', '/')
 export const lots = (value: number) => formatInteger(value) + ' 手'
-export const compact = (value: number) => value < 10000 ? lots(value) : (value / 10000).toFixed(2) + ' 万手'
-export const pct = (value: number, total: number) => total ? (100 * value / total).toFixed(1) + '%' : '—'
-export const rangeEnd = (low: number, step: number) => step === 1 ? '' : `–${price(low + step - 1)}`
+export const compact = (value: number) => (value < 10000 ? lots(value) : (value / 10000).toFixed(2) + ' 万手')
+export const pct = (value: number, total: number) => (total ? ((100 * value) / total).toFixed(1) + '%' : '—')
+export const rangeEnd = (low: number, step: number) => (step === 1 ? '' : `–${price(low + step - 1)}`)
 export const range = (low: number, step: number) => price(low) + rangeEnd(low, step)
 
 export function dayVolume(days: ProfileDay[], row: PriceRow, index: number) {
@@ -38,8 +41,11 @@ function ticks(total: number, unit: string, digits: number) {
 
 export function barTicks({ mode, max }: Pick<ProfileBars, 'mode' | 'max'>) {
   switch (mode) {
-    case 'comparison': return ticks(max * 100, '%', 2)
-    case 'activity': return ticks(max, '段', 0)
-    case 'volume': return max >= 10000 ? ticks(max / 10000, '万手', 1) : ticks(max, '手', 0)
+    case 'comparison':
+      return ticks(max * 100, '%', 2)
+    case 'activity':
+      return ticks(max, '段', 0)
+    case 'volume':
+      return max >= 10000 ? ticks(max / 10000, '万手', 1) : ticks(max, '手', 0)
   }
 }

@@ -10,8 +10,7 @@ const closeSlot = morningSlots + (afternoonClose - afternoonOpen) / interval + 1
 export function slotLabel(slot: number) {
   if (!slot) return beijingTime(marketMeta.auction[1]) + ' 开盘撮合'
   if (slot === closeSlot) return beijingTime(afternoonClose) + ' 收盘撮合'
-  const start = slot <= morningSlots ? morningOpen + (slot - 1) * interval
-    : afternoonOpen + (slot - morningSlots - 1) * interval
+  const start = slot <= morningSlots ? morningOpen + (slot - 1) * interval : afternoonOpen + (slot - morningSlots - 1) * interval
   return beijingTime(start) + (slot === closeSlot - 1 ? ' 至收盘撮合前' : '–' + beijingTime(start + interval))
 }
 

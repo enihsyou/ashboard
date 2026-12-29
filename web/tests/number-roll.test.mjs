@@ -32,8 +32,10 @@ test('marketDigitChanges aligns from the right with 18 ms stagger capped at 5 ra
     { index: 1, before: '9', delay: 36 },
     { index: 0, before: '', delay: 54 },
   ])
-  assert.deepEqual(marketDigitChanges('123456.78', '234567.89').map(change => change.delay),
-    [0, 18, 36, 54, 72, 90, 90, 90])
+  assert.deepEqual(
+    marketDigitChanges('123456.78', '234567.89').map(change => change.delay),
+    [0, 18, 36, 54, 72, 90, 90, 90],
+  )
 })
 
 test('the market spring overshoots slightly then settles, stronger damping converges without overshoot', () => {

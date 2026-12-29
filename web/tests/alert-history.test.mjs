@@ -15,14 +15,21 @@ const index = { id: 2, name: '上证指数', event: '今日上涨1.10%', directi
 
 test.beforeEach(t => {
   const storage = new Map()
-  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: {
-    get length() { return storage.size },
-    key: index => [...storage.keys()][index] ?? null,
-    getItem: key => storage.get(key),
-    setItem: (key, value) => storage.set(key, value),
-    removeItem: key => storage.delete(key),
-  } })
-  t.after(() => { delete globalThis.localStorage })
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      get length() {
+        return storage.size
+      },
+      key: index => [...storage.keys()][index] ?? null,
+      getItem: key => storage.get(key),
+      setItem: (key, value) => storage.set(key, value),
+      removeItem: key => storage.delete(key),
+    },
+  })
+  t.after(() => {
+    delete globalThis.localStorage
+  })
 })
 
 test('restores the latest visible toast text first with only stocks linked', () => {
@@ -30,7 +37,10 @@ test('restores the latest visible toast text first with only stocks linked', () 
   recordAlerts([], [stock, index], at)
   const rows = readAlertHistory()
   assert.deepEqual(rows.map(noticeText), ['上证指数，今日上涨1.10%', '平安银行，快速拉升'])
-  assert.deepEqual(rows.map(row => row.stockSymbol), [undefined, 'sz000001'])
+  assert.deepEqual(
+    rows.map(row => row.stockSymbol),
+    [undefined, 'sz000001'],
+  )
   assert.equal(rows[1].at, at)
   assert.equal('speech' in rows[1], false)
   assert.equal(anomalyNotice({ symbol: 'test', name: '自定义', label: '快涨' }).security, undefined)
@@ -40,8 +50,10 @@ test('a saved ETF remains eligible for the watchlist when reopened from alert hi
   const security = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
   const fund = { ...etfNotice(security, { minutes: 3, amount: 1e9, ratio: 5 }), id: 2 }
   recordAlerts([], [stock, fund], at, 'started')
-  const watchlist = readAlertHistory().reduce((list, { stockSymbol: symbol, kind, name }) =>
-    addToWatchlist(list, { symbol, kind, name }), [])
+  const watchlist = readAlertHistory().reduce(
+    (list, { stockSymbol: symbol, kind, name }) => addToWatchlist(list, { symbol, kind, name }),
+    [],
+  )
   assert.deepEqual(watchlist, [security, stock.security])
   assert.deepEqual(parseConfig(serializeConfig({ watchlist })), { watchlist })
 })
@@ -57,7 +69,10 @@ test('marks only the spoken event even after more alerts arrive and history relo
   const batch = recordAlerts([], [stock, { ...stock, id: 2 }], at)
   const rows = recordAlerts(batch, [stock], at + 1)
   const updated = setSpeechStatus(rows, at, stock.id, 'started')
-  assert.deepEqual(updated.map(row => row.status), [undefined, undefined, 'started'])
+  assert.deepEqual(
+    updated.map(row => row.status),
+    [undefined, undefined, 'started'],
+  )
   assert.deepEqual(readAlertHistory(), updated)
   assert.equal(rows[2].status, undefined)
 })
@@ -79,8 +94,7 @@ test('a broken day or unknown speech status does not hide other dates', t => {
   const warn = t.mock.method(console, 'warn', () => {})
   const rows = recordAlerts([], [stock], at)
   localStorage.setItem('ashboard:alert-history:2026-12-13', '{')
-  localStorage.setItem('ashboard:alert-history:2026-12-12',
-    JSON.stringify({ version: 1, data: [{ ...rows[0], status: 'unknown' }] }))
+  localStorage.setItem('ashboard:alert-history:2026-12-12', JSON.stringify({ version: 1, data: [{ ...rows[0], status: 'unknown' }] }))
   assert.deepEqual(readAlertHistory(), rows)
   assert.equal(warn.mock.callCount(), 2)
   assert.equal(localStorage.getItem('ashboard:alert-history:2026-12-13'), '{')
@@ -89,7 +103,9 @@ test('a broken day or unknown speech status does not hide other dates', t => {
 
 test('blocked storage leaves the in-memory history available', t => {
   t.mock.method(console, 'warn', () => {})
-  localStorage.setItem = () => { throw new Error('quota') }
+  localStorage.setItem = () => {
+    throw new Error('quota')
+  }
   const rows = recordAlerts([], [stock], at)
   assert.equal(rows[0].stockSymbol, 'sz000001')
   assert.equal(setSpeechStatus(rows, at, stock.id, 'started')[0].status, 'started')
@@ -99,24 +115,33 @@ test('muted and blocked notices keep distinct reasons after reload', () => {
   const muted = recordAlerts([], [stock], at, 'stopped')
   const rows = recordAlerts(muted, [index], at + 1)
   setSpeechStatus(rows, at + 1, index.id, 'blocked')
-  assert.deepEqual(readAlertHistory().map(row => row.status), ['blocked', 'stopped'])
+  assert.deepEqual(
+    readAlertHistory().map(row => row.status),
+    ['blocked', 'stopped'],
+  )
 })
 
 test('a per-notice reason marks only the quiet alerts', () => {
-  const rows = recordAlerts([], [
-    stock,
-    { ...index, quiet: 'opening' },
-    { ...index, id: 3, quiet: 'small' },
-    { ...index, id: 4, quiet: 'merged' },
-  ], at, notice => notice.quiet)
-  assert.deepEqual(rows.map(row => row.status), ['merged', 'small', 'opening', undefined])
+  const rows = recordAlerts(
+    [],
+    [stock, { ...index, quiet: 'opening' }, { ...index, id: 3, quiet: 'small' }, { ...index, id: 4, quiet: 'merged' }],
+    at,
+    notice => notice.quiet,
+  )
+  assert.deepEqual(
+    rows.map(row => row.status),
+    ['merged', 'small', 'opening', undefined],
+  )
 })
 
 test('报警历史直接保存播报状态键，显示时再查文案和颜色', () => {
   const key = 'ashboard:alert-history:2026-12-14'
   const prior = recordAlerts([], [stock], at, 'opening')
   recordAlerts(prior, [stock], at + 1, 'duplicate')
-  assert.deepEqual(JSON.parse(localStorage.getItem(key)).data.map(row => row.status), ['duplicate', 'opening'])
+  assert.deepEqual(
+    JSON.parse(localStorage.getItem(key)).data.map(row => row.status),
+    ['duplicate', 'opening'],
+  )
   const rows = readAlertHistory()
   assert.equal(speechStatusView(rows[1].status).text, '开盘静默')
   assert.deepEqual(speechStatusView(rows[0].status), { tone: 'warning', text: '跳过播报（同标的语音未播完）' })

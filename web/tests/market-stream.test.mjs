@@ -8,12 +8,27 @@ function connect(t) {
   const original = globalThis.EventSource
   let stream
   globalThis.EventSource = class extends EventTarget {
-    constructor() { super(); stream = this }
-    close() { this.closed = true }
+    constructor() {
+      super()
+      stream = this
+    }
+    close() {
+      this.closed = true
+    }
   }
-  t.after(() => { globalThis.EventSource = original })
-  const snapshots = [], updates = [], alerts = [], states = []
-  const close = subscribeMarket(data => snapshots.push(data), data => updates.push(data), data => alerts.push(data), state => states.push(state))
+  t.after(() => {
+    globalThis.EventSource = original
+  })
+  const snapshots = [],
+    updates = [],
+    alerts = [],
+    states = []
+  const close = subscribeMarket(
+    data => snapshots.push(data),
+    data => updates.push(data),
+    data => alerts.push(data),
+    state => states.push(state),
+  )
   const send = (type, data) => stream.dispatchEvent(new MessageEvent(type, { data: JSON.stringify(data) }))
   return { stream, snapshots, updates, alerts, states, close, send }
 }
@@ -73,7 +88,10 @@ test('server time advances across device clock jumps and stale snapshots until t
 test('SSE 跨日更新休市安排，A 股节假日不倒计时', t => {
   const { send, close } = connect(t)
   const original = marketMeta.changes
-  t.after(() => { marketMeta.changes = original; close() })
+  t.after(() => {
+    marketMeta.changes = original
+    close()
+  })
   const beforeOpen = new Date('2026-10-01T09:29:30+08:00')
   send('calendar', { CN: { day: '2026-10-01', sessions: [], holiday: '国庆节' } })
   assert.equal(marketSession(beforeOpen).phase, 'closed')

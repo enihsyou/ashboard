@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { targetChoices, watchResults, priceDecimals, watchCategory, addToWatchlist, planWatchImport, searchStocks, loadCatalog, securitySuggestions } from '../src/securities/security-catalog.ts'
+import {
+  targetChoices,
+  watchResults,
+  priceDecimals,
+  watchCategory,
+  addToWatchlist,
+  planWatchImport,
+  searchStocks,
+  loadCatalog,
+  securitySuggestions,
+} from '../src/securities/security-catalog.ts'
 
-test('catalog is fetched on demand and reused until the next Shanghai day', async (t) => {
+test('catalog is fetched on demand and reused until the next Shanghai day', async t => {
   const fetch = t.mock.method(globalThis, 'fetch', async () => Response.json([]))
   const midnight = Date.parse('2026-12-13T00:00:00+08:00')
   const first = loadCatalog('stock', midnight - 1000)
@@ -34,7 +44,7 @@ test('local and remote matches skip selected stocks and preserve catalog order',
   assert.deepEqual(securitySuggestions([{ symbol: 'sz000001', name: 'ST示例' }], [], 'st').length, 1)
 })
 
-test('remote search has room for excluded stocks', async (t) => {
+test('remote search has room for excluded stocks', async t => {
   const signal = new AbortController().signal
   const requests = []
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -118,10 +128,19 @@ test('batch watch import parses mixed code formats, deduplicates, and supports a
     { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' },
     { symbol: 'sz159915', name: '创业板ETF', kind: 'etf' },
   ])
-  assert.deepEqual(appended.added.map(s => s.symbol), ['sh603319', 'sh688825', 'sh510300', 'sz159915'])
-  assert.deepEqual(appended.existing.map(s => s.symbol), ['sz002050'])
+  assert.deepEqual(
+    appended.added.map(s => s.symbol),
+    ['sh603319', 'sh688825', 'sh510300', 'sz159915'],
+  )
+  assert.deepEqual(
+    appended.existing.map(s => s.symbol),
+    ['sz002050'],
+  )
   assert.deepEqual(appended.unknown, ['830001.BJ', 'sz603319', 'sh510300.sz', '609999'])
-  assert.deepEqual(appended.next.map(s => s.symbol), ['sz002050', 'sh603319', 'sh688825', 'sh510300', 'sz159915'])
+  assert.deepEqual(
+    appended.next.map(s => s.symbol),
+    ['sz002050', 'sh603319', 'sh688825', 'sh510300', 'sz159915'],
+  )
 
   const replaced = planWatchImport('603319 美湖股份\n510300', catalog, current, 'replace')
   assert.deepEqual(replaced.next, [

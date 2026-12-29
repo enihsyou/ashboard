@@ -22,8 +22,13 @@ type Display =
 
 export type DashboardView = ReturnType<typeof useDashboardView>
 
-export function useDashboardView(review: MarketView | undefined, watchlist: SecurityRef[], hidden: string[],
-  marketAnomalies: MarketAnomalyAlertConfig, suspended: boolean) {
+export function useDashboardView(
+  review: MarketView | undefined,
+  watchlist: SecurityRef[],
+  hidden: string[],
+  marketAnomalies: MarketAnomalyAlertConfig,
+  suspended: boolean,
+) {
   const [display, setDisplay] = useState<Display>()
   const [previousReview, setPreviousReview] = useState(review)
   if (previousReview !== review) {
@@ -39,8 +44,10 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
 
   // Switching dates only changes the display. The stream, scheduler and PiP keep their live session.
   const { snapshot: live, connection, selectCharts, alertListenerRef } = useMarketStream()
-  const capabilities = useMemo(() => dashboardCapabilities(mode, !!review, suspended, connection, live?.phase),
-    [mode, review, suspended, connection, live?.phase])
+  const capabilities = useMemo(
+    () => dashboardCapabilities(mode, !!review, suspended, connection, live?.phase),
+    [mode, review, suspended, connection, live?.phase],
+  )
   const alerts = useAlerts(live, capabilities.backgroundAlerts, watchlist, hidden, marketAnomalies, alertListenerRef)
   const { plan } = alerts
   useEffect(() => {
@@ -49,35 +56,61 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
 
   const historicalFunds = useEtfs(review, 'review')
   const funds = review ? historicalFunds : alerts.etfs
-  const playback = useMemo(() => replay && time ? {
-    snapshot: replaySnapshot(replay.source, time),
-    etfs: etfOverlay(replay.etfs.date, replay.etfs.rows, replay.etfs.review, time, replay.etfs.surges),
-  } : undefined, [replay, time])
-  const snapshot = pause ? pause.snapshot : simulation ?? playback?.snapshot ?? review ?? live
+  const playback = useMemo(
+    () =>
+      replay && time
+        ? {
+            snapshot: replaySnapshot(replay.source, time),
+            etfs: etfOverlay(replay.etfs.date, replay.etfs.rows, replay.etfs.review, time, replay.etfs.surges),
+          }
+        : undefined,
+    [replay, time],
+  )
+  const snapshot = pause ? pause.snapshot : (simulation ?? playback?.snapshot ?? review ?? live)
   const source = review ?? replay?.source
   const playable = review ?? (live?.trade_date === beijingDate.format(marketNow()) ? live : undefined)
-  const saved = useMemo(() => review?.trade_date ? readIntradayAnomalies(review.trade_date) : undefined, [review])
+  const saved = useMemo(() => (review?.trade_date ? readIntradayAnomalies(review.trade_date) : undefined), [review])
   // Keep incoming rows above the reader's scroll anchor while the rest of the board is paused.
   const events = pause ? live : snapshot
   const anomalies = events?.anomalies
   const simulate = (snapshot: SimulatedMarket) => setDisplay({ kind: 'simulation', snapshot })
 
   return {
-    mode, capabilities, alerts, live, connection, snapshot, simulation, simulate, replay, frame, seek,
+    mode,
+    capabilities,
+    alerts,
+    live,
+    connection,
+    snapshot,
+    simulation,
+    simulate,
+    replay,
+    frame,
+    seek,
     reviewDate: review?.trade_date,
-    source, events, editorSnapshot: simulation ? live : snapshot,
+    source,
+    events,
+    editorSnapshot: simulation ? live : snapshot,
     anomalies: !review && (!anomalies?.trade_date || anomalies.trade_date === events?.trade_date) ? anomalies : undefined,
     intradayItems: replay ? undefined : review ? saved : alerts.intradayAnomalies,
     pausedAt: pause?.at ?? (snapshot && !capabilities.liveClock ? Date.parse(snapshot.generated_at) : undefined),
     etfs: playback?.etfs ?? pause?.etfs ?? funds,
     exit: () => setDisplay(undefined),
-    togglePause: capabilities.canPause ? () => setDisplay(pause ? undefined :
-      { kind: 'paused', at: marketNow(), snapshot: live, etfs: funds }) : undefined,
+    togglePause: capabilities.canPause
+      ? () => setDisplay(pause ? undefined : { kind: 'paused', at: marketNow(), snapshot: live, etfs: funds })
+      : undefined,
     startSimulation: capabilities.canPause ? () => simulate(createSimulation(beijingDate.format(marketNow()), live)) : undefined,
-    startReplay: capabilities.canReplay && playable && canReplay(playable) ? () => {
-      seek(0)
-      setDisplay({ kind: 'replay', source: review ?? { ...playable, stocks: replayStockQuotes(playable) },
-        times: replayTimes(playable), etfs: funds })
-    } : undefined,
+    startReplay:
+      capabilities.canReplay && playable && canReplay(playable)
+        ? () => {
+            seek(0)
+            setDisplay({
+              kind: 'replay',
+              source: review ?? { ...playable, stocks: replayStockQuotes(playable) },
+              times: replayTimes(playable),
+              etfs: funds,
+            })
+          }
+        : undefined,
   }
 }

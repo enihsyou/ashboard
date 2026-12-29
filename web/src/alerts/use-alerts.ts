@@ -17,9 +17,14 @@ import { useMarketAlerts } from './use-market-alerts'
 export type Simulation = Pick<Anomaly, 'name' | 'symbol' | 'label' | 'direction'> & { changePct?: number | null }
 export type Toast = Notice & { id: number; error?: string }
 
-export function useAlerts(snapshot: MarketView | undefined, connected: boolean, watchlist: SecurityRef[], hidden: string[],
+export function useAlerts(
+  snapshot: MarketView | undefined,
+  connected: boolean,
+  watchlist: SecurityRef[],
+  hidden: string[],
   marketAnomalies: MarketAnomalyAlertConfig,
-  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>) {
+  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>,
+) {
   const [settings, setSettings] = useState(() => {
     const { speech, rules } = readConfig()
     return { ...speech, rules }
@@ -29,11 +34,14 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
   const [toasts, setToasts] = useState<Toast[]>([])
   const [alertHistory, setAlertHistory] = useState(readAlertHistory)
   const [sample, setSample] = useState<Anomaly>()
-  const [scheduler] = useState(() => new AnnouncementScheduler(alertHistory, {
-    notices: incoming => setToasts(items => [...items, ...incoming].slice(-toastLimit)),
-    history: setAlertHistory,
-    failure: (id, error) => setToasts(items => items.map(item => item.id === id ? { ...item, error } : item)),
-  }))
+  const [scheduler] = useState(
+    () =>
+      new AnnouncementScheduler(alertHistory, {
+        notices: incoming => setToasts(items => [...items, ...incoming].slice(-toastLimit)),
+        history: setAlertHistory,
+        failure: (id, error) => setToasts(items => items.map(item => (item.id === id ? { ...item, error } : item))),
+      }),
+  )
   useEffect(() => () => scheduler.dispose(), [scheduler])
   useEffect(() => {
     scheduler.configure(voice, speed)
@@ -51,7 +59,10 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     scheduler.unlock()
     const now = marketNow()
     const item: Anomaly = {
-      ...source, id: 'test-' + now, kind: 'stock', value: null,
+      ...source,
+      id: 'test-' + now,
+      kind: 'stock',
+      value: null,
       time: formatMarketTime(new Date(now).toISOString()),
     }
     setSample(item)
@@ -64,10 +75,20 @@ export function useAlerts(snapshot: MarketView | undefined, connected: boolean, 
     return () => clearTimeout(timer)
   }, [sample])
 
-  function expire(id: number) { setToasts(items => items.filter(item => item.id !== id)) }
+  function expire(id: number) {
+    setToasts(items => items.filter(item => item.id !== id))
+  }
 
   return {
-    ...settings, plan, etfs, toasts, simulate, sample, alertHistory, intradayAnomalies, expire,
+    ...settings,
+    plan,
+    etfs,
+    toasts,
+    simulate,
+    sample,
+    alertHistory,
+    intradayAnomalies,
+    expire,
     showToasts(notices: Notice[], { audible = voice } = {}) {
       scheduler.publish(notices, { record: false, audible })
     },

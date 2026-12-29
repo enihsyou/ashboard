@@ -27,12 +27,21 @@ export function BreakoutEditor({ rules, onChange, ...source }: Props) {
   function emptyState() {
     if (view.market) return copy.noIntraday
     if (data === undefined) return copy.loading
-    return <>{copy.candlesUnavailable} <button type="button" onClick={retry}>{copy.retry}</button></>
+    return (
+      <>
+        {copy.candlesUnavailable}{' '}
+        <button type='button' onClick={retry}>
+          {copy.retry}
+        </button>
+      </>
+    )
   }
 
-  return <BreakoutPanel view={view} empty={emptyState()}>
-    <BreakoutControls view={view} rules={rules} onChange={onChange} />
-  </BreakoutPanel>
+  return (
+    <BreakoutPanel view={view} empty={emptyState()}>
+      <BreakoutControls view={view} rules={rules} onChange={onChange} />
+    </BreakoutPanel>
+  )
 }
 
 function BreakoutPanel({ view, empty, children }: { view: BreakoutView; empty: ReactNode; children: ReactNode }) {
@@ -40,60 +49,96 @@ function BreakoutPanel({ view, empty, children }: { view: BreakoutView; empty: R
   const { today, current } = view
   const price = cursor ?? current
   const preview = price == null ? undefined : previewAt(view, price)
-  return <div className="alert-editor breakout-editor">
-    {today && preview ? <div className="alert-plot breakout-plot">
-      <Caption view={view} />
-      <BreakoutChart view={view} cursor={cursor == null ? undefined : preview} onMove={setCursor} />
-    </div> : <div role="status">{empty}</div>}
-    {children}
-    {preview && <Preview view={view} preview={preview} />}
-  </div>
+  return (
+    <div className='alert-editor breakout-editor'>
+      {today && preview ? (
+        <div className='alert-plot breakout-plot'>
+          <Caption view={view} />
+          <BreakoutChart view={view} cursor={cursor == null ? undefined : preview} onMove={setCursor} />
+        </div>
+      ) : (
+        <div role='status'>{empty}</div>
+      )}
+      {children}
+      {preview && <Preview view={view} preview={preview} />}
+    </div>
+  )
 }
 
 function Caption({ view }: { view: BreakoutView }) {
   const { market, candles, today, flat, current, falling, format, unit } = view
   const down = falling?.at(-1)?.value
-  return <div className="breakout-caption">
-    <strong>{market ? '今日分时' : chartTitles.candles}</strong>
-    <small>{today?.date}</small>
-    {down != null && current != null ? <span className="breakout-breadth-stats">
-      <span className="positive">涨 {format(current)}</span>
-      <span className="negative">跌 {format(down)}</span>
-      {flat != null && <small>平 {format(flat)}</small>}
-    </span> : <small>{market ? unit : `近 ${candles.length} 个交易日 · ${unit}`}</small>}
-  </div>
+  return (
+    <div className='breakout-caption'>
+      <strong>{market ? '今日分时' : chartTitles.candles}</strong>
+      <small>{today?.date}</small>
+      {down != null && current != null ? (
+        <span className='breakout-breadth-stats'>
+          <span className='positive'>涨 {format(current)}</span>
+          <span className='negative'>跌 {format(down)}</span>
+          {flat != null && <small>平 {format(flat)}</small>}
+        </span>
+      ) : (
+        <small>{market ? unit : `近 ${candles.length} 个交易日 · ${unit}`}</small>
+      )}
+    </div>
+  )
 }
 
 function BreakoutControls({ view, rules, onChange }: Pick<Props, 'rules' | 'onChange'> & { view: BreakoutView }) {
   const { target, tracks, market, format, reference, flip } = view
   const toggle = (change: BreakoutChange) => onChange(toggleBreakout(rules, target, change))
   const controls = tracks.map(({ kind, label, color, options }) => (
-    <div className="breakout-options" key={kind} style={{ color }}>
+    <div className='breakout-options' key={kind} style={{ color }}>
       {!market && <strong>{label}</strong>}
       {options.map(({ period, checked, level }) => (
-        <button key={period} type="button" aria-pressed={checked}
+        <button
+          key={period}
+          type='button'
+          aria-pressed={checked}
           aria-label={market ? label : periodLabel(period) + label}
-          onClick={() => toggle({ kind, period })}>
-          <i className="alert-check" aria-hidden="true" />
+          onClick={() => toggle({ kind, period })}
+        >
+          <i className='alert-check' aria-hidden='true' />
           {market && <span>{label}</span>}
           {level == null ? '—' : format(level)}
         </button>
       ))}
     </div>
   ))
-  const flipControl = <div className={market ? 'breakout-options' : 'breakout-options breakout-flip'} style={{ color: 'var(--accent)' }}>
-    <button type="button" aria-pressed={flip.checked} aria-label={flip.label}
-      onClick={() => toggle({ kind: 'flip' })}>
-      <i className="alert-check" aria-hidden="true" /><span>{flip.label}</span>
-      {reference != null && <>{!market && `${view.referenceLabel} `}{format(reference)}</>}
-    </button>
-  </div>
-  if (market) return <div className="breakout-intraday">{controls}{flipControl}</div>
-  return <>
-    <div className="breakout-options"><span />{periods.map(period => <small key={period}>{periodLabel(period)}</small>)}</div>
-    {controls}
-    {flipControl}
-  </>
+  const flipControl = (
+    <div className={market ? 'breakout-options' : 'breakout-options breakout-flip'} style={{ color: 'var(--accent)' }}>
+      <button type='button' aria-pressed={flip.checked} aria-label={flip.label} onClick={() => toggle({ kind: 'flip' })}>
+        <i className='alert-check' aria-hidden='true' />
+        <span>{flip.label}</span>
+        {reference != null && (
+          <>
+            {!market && `${view.referenceLabel} `}
+            {format(reference)}
+          </>
+        )}
+      </button>
+    </div>
+  )
+  if (market)
+    return (
+      <div className='breakout-intraday'>
+        {controls}
+        {flipControl}
+      </div>
+    )
+  return (
+    <>
+      <div className='breakout-options'>
+        <span />
+        {periods.map(period => (
+          <small key={period}>{periodLabel(period)}</small>
+        ))}
+      </div>
+      {controls}
+      {flipControl}
+    </>
+  )
 }
 
 type PreviewValue = ReturnType<typeof previewAt>
@@ -102,14 +147,25 @@ function Preview({ view, preview }: { view: BreakoutView; preview: PreviewValue 
   const { market, format, reference, unit } = view
   const { price, event, color, down } = preview
   const delta = !market && reference ? formatDelta((price / reference - 1) * 100, '%') : ''
-  return <div className="alert-plot-results breakout-notice" aria-live="polite">
-    <strong>提醒预览 ·</strong>
-    <span style={{ color }}>{event}</span>
-    {down != null ? <span className="breakout-preview-breadth">
-      <strong style={{ color }}>涨 {format(price)}</strong>
-      <small>跌 {format(down)} {unit}</small>
-    </span> : <strong style={{ color }}>{format(price)}{market ? unit : ''} {delta}</strong>}
-  </div>
+  return (
+    <div className='alert-plot-results breakout-notice' aria-live='polite'>
+      <strong>提醒预览 ·</strong>
+      <span style={{ color }}>{event}</span>
+      {down != null ? (
+        <span className='breakout-preview-breadth'>
+          <strong style={{ color }}>涨 {format(price)}</strong>
+          <small>
+            跌 {format(down)} {unit}
+          </small>
+        </span>
+      ) : (
+        <strong style={{ color }}>
+          {format(price)}
+          {market ? unit : ''} {delta}
+        </strong>
+      )}
+    </div>
+  )
 }
 
 const labelInset = 7
@@ -136,12 +192,27 @@ function chartLayout(view: BreakoutView, width: number) {
   const y = (value: number) => scale.y(value / factor)
   const volume = Math.max(1, ...candles.map(row => row.volume_lots))
   const bar = Math.max(1, Math.min(18, dx * 0.62))
-  const path = (points: { value: number }[]) => seriesPath(points.map(point => point.value), x, y, positions).path
-  const labels = relaxPositions(lines.map(line => y(line.price)), labelInset, priceHeight - labelInset, labelSpacing)
+  const path = (points: { value: number }[]) =>
+    seriesPath(
+      points.map(point => point.value),
+      x,
+      y,
+      positions,
+    ).path
+  const labels = relaxPositions(
+    lines.map(line => y(line.price)),
+    labelInset,
+    priceHeight - labelInset,
+    labelSpacing,
+  )
   return { priceHeight, left, right, dx, position, x, scale, y, volume, bar, path, labels }
 }
 
-function BreakoutChart({ view, cursor: selection, onMove }: {
+function BreakoutChart({
+  view,
+  cursor: selection,
+  onMove,
+}: {
   view: BreakoutView
   cursor?: PreviewValue
   onMove: (price: number) => void
@@ -159,55 +230,99 @@ function BreakoutChart({ view, cursor: selection, onMove }: {
     onMove(Number(scale.price(offset)) * factor)
   }
 
-  return <div ref={ref} className="breakout-chart">
-    {width > 0 && <svg width="100%" height="238" role="img" aria-label={chartLabel} onPointerMove={move} onPointerDown={move}>
-      {[0.08, 0.36, 0.64, 0.92].map(fraction => {
-        const cy = priceHeight * fraction
-        return <g key={fraction}>
-          <text x={left - 4} y={cy + 4} textAnchor="end">{scale.price(cy)}</text>
-          <line x1={left} x2={right} y1={cy} y2={cy} stroke="var(--rule)" strokeDasharray="3 4" />
-        </g>
-      })}
-      {falling && <path strokeLinecap="round" d={path(falling)}
-        stroke="var(--down)" strokeWidth="1.25" opacity=".72" fill="none" />}
-      {minutes && <>
-        <path strokeLinecap="round" d={path(minutes)}
-          stroke={falling ? 'var(--up)' : 'var(--accent)'} strokeWidth={falling ? '1.6' : '1.5'} fill="none" />
-        <text x={left} y="232">{barTime(0)}</text>
-        <text x={position(morningMinutes)} y="232" textAnchor="middle">{barTime(morningMinutes)}</text>
-        <text x={right} y="232" textAnchor="end">{close}</text>
-      </>}
-      {candles.map(({ date, open, close, low, high, volume_lots }, i) => {
-        const color = close >= open ? 'var(--up)' : 'var(--down)'
-        const h = volume_lots / volume * 27
-        return <g key={date} transform={`translate(${x(i)},0)`}>
-          <line y1={y(high)} y2={y(low)} stroke={color} />
-          <rect x={-bar / 2} y={y(Math.max(open, close))} width={bar} height={Math.max(1, Math.abs(y(open) - y(close)))} fill={color} />
-          <rect x={-bar / 2} y={216 - h} width={bar} height={h} fill={color} opacity=".55" />
-          {(i === 0 || i === candles.length - 1 || (i === Math.floor(candles.length / 2) && dx * i > 45)) &&
-            <text y="232" textAnchor="middle">{date.slice(5).replace('-', '/')}</text>}
-        </g>
-      })}
-      {!minutes && current != null && <line x1={left} x2={right} y1={y(current)} y2={y(current)} stroke="var(--accent)" strokeDasharray="4 3" />}
-      {lines.map(({ price, label, origin, color }, i) => {
-        const cy = labels[i]!
-        const py = y(price)
-        const start = x(origin)
-        return <g key={label} color={color}>
-          <circle cx={start} cy={py} r="2.4" fill={color} />
-          <line x1={start} x2={right + 3} y1={py} y2={py} stroke={color} strokeDasharray="4 3" />
-          <line x1={right + 3} x2={right + 10} y1={py} y2={cy} stroke={color} />
-          <text x={right + 12} y={cy + 4}>{label}</text>
-          <text x={width} y={cy + 4} textAnchor="end">{format(price)}</text>
-        </g>
-      })}
-      {mirror != null && mirror >= 0 && mirror <= priceHeight &&
-        <line x1={left} x2={right} y1={mirror} y2={mirror} stroke="var(--down)" strokeDasharray="2 3" opacity=".55" />}
-      {selection && cursor != null && cursor >= 0 && cursor <= priceHeight && <g>
-        <line x1={left} x2={right} y1={cursor} y2={cursor} stroke="var(--ink)" strokeDasharray="2 2" />
-        <rect width={left + 2} y={cursor - 8} height="16" rx="3" fill="var(--ink)" />
-        <text x={left - 3} y={cursor + 4} textAnchor="end" color="var(--surface)">{format(selection.price)}</text>
-      </g>}
-    </svg>}
-  </div>
+  return (
+    <div ref={ref} className='breakout-chart'>
+      {width > 0 && (
+        <svg width='100%' height='238' role='img' aria-label={chartLabel} onPointerMove={move} onPointerDown={move}>
+          {[0.08, 0.36, 0.64, 0.92].map(fraction => {
+            const cy = priceHeight * fraction
+            return (
+              <g key={fraction}>
+                <text x={left - 4} y={cy + 4} textAnchor='end'>
+                  {scale.price(cy)}
+                </text>
+                <line x1={left} x2={right} y1={cy} y2={cy} stroke='var(--rule)' strokeDasharray='3 4' />
+              </g>
+            )
+          })}
+          {falling && <path strokeLinecap='round' d={path(falling)} stroke='var(--down)' strokeWidth='1.25' opacity='.72' fill='none' />}
+          {minutes && (
+            <>
+              <path
+                strokeLinecap='round'
+                d={path(minutes)}
+                stroke={falling ? 'var(--up)' : 'var(--accent)'}
+                strokeWidth={falling ? '1.6' : '1.5'}
+                fill='none'
+              />
+              <text x={left} y='232'>
+                {barTime(0)}
+              </text>
+              <text x={position(morningMinutes)} y='232' textAnchor='middle'>
+                {barTime(morningMinutes)}
+              </text>
+              <text x={right} y='232' textAnchor='end'>
+                {close}
+              </text>
+            </>
+          )}
+          {candles.map(({ date, open, close, low, high, volume_lots }, i) => {
+            const color = close >= open ? 'var(--up)' : 'var(--down)'
+            const h = (volume_lots / volume) * 27
+            return (
+              <g key={date} transform={`translate(${x(i)},0)`}>
+                <line y1={y(high)} y2={y(low)} stroke={color} />
+                <rect
+                  x={-bar / 2}
+                  y={y(Math.max(open, close))}
+                  width={bar}
+                  height={Math.max(1, Math.abs(y(open) - y(close)))}
+                  fill={color}
+                />
+                <rect x={-bar / 2} y={216 - h} width={bar} height={h} fill={color} opacity='.55' />
+                {(i === 0 || i === candles.length - 1 || (i === Math.floor(candles.length / 2) && dx * i > 45)) && (
+                  <text y='232' textAnchor='middle'>
+                    {date.slice(5).replace('-', '/')}
+                  </text>
+                )}
+              </g>
+            )
+          })}
+          {!minutes && current != null && (
+            <line x1={left} x2={right} y1={y(current)} y2={y(current)} stroke='var(--accent)' strokeDasharray='4 3' />
+          )}
+          {lines.map(({ price, label, origin, color }, i) => {
+            const cy = labels[i]!
+            const py = y(price)
+            const start = x(origin)
+            return (
+              <g key={label} color={color}>
+                <circle cx={start} cy={py} r='2.4' fill={color} />
+                <line x1={start} x2={right + 3} y1={py} y2={py} stroke={color} strokeDasharray='4 3' />
+                <line x1={right + 3} x2={right + 10} y1={py} y2={cy} stroke={color} />
+                <text x={right + 12} y={cy + 4}>
+                  {label}
+                </text>
+                <text x={width} y={cy + 4} textAnchor='end'>
+                  {format(price)}
+                </text>
+              </g>
+            )
+          })}
+          {mirror != null && mirror >= 0 && mirror <= priceHeight && (
+            <line x1={left} x2={right} y1={mirror} y2={mirror} stroke='var(--down)' strokeDasharray='2 3' opacity='.55' />
+          )}
+          {selection && cursor != null && cursor >= 0 && cursor <= priceHeight && (
+            <g>
+              <line x1={left} x2={right} y1={cursor} y2={cursor} stroke='var(--ink)' strokeDasharray='2 2' />
+              <rect width={left + 2} y={cursor - 8} height='16' rx='3' fill='var(--ink)' />
+              <text x={left - 3} y={cursor + 4} textAnchor='end' color='var(--surface)'>
+                {format(selection.price)}
+              </text>
+            </g>
+          )}
+        </svg>
+      )}
+    </div>
+  )
 }

@@ -14,26 +14,48 @@ export type AlertEntry = Pick<Notice, 'name' | 'event'> & {
 }
 
 export const alertHistory = DatedLog<AlertEntry[]>({
-  prefix: 'ashboard:alert-history', maxDays: historyDays,
-  validate: (rows): rows is AlertEntry[] => Array.isArray(rows) && rows.every(row =>
-    isObject(row) && typeof row.id === 'string' && typeof row.at === 'number' && !Number.isNaN(new Date(row.at).getTime()) &&
-    typeof row.name === 'string' && typeof row.event === 'string' &&
-    (row.status === undefined || isSpeechStatus(row.status)) &&
-    (row.stockSymbol === undefined ? row.kind === undefined :
-      isSecurity({ symbol: row.stockSymbol, kind: row.kind, name: row.name }))),
+  prefix: 'ashboard:alert-history',
+  maxDays: historyDays,
+  validate: (rows): rows is AlertEntry[] =>
+    Array.isArray(rows) &&
+    rows.every(
+      row =>
+        isObject(row) &&
+        typeof row.id === 'string' &&
+        typeof row.at === 'number' &&
+        !Number.isNaN(new Date(row.at).getTime()) &&
+        typeof row.name === 'string' &&
+        typeof row.event === 'string' &&
+        (row.status === undefined || isSpeechStatus(row.status)) &&
+        (row.stockSymbol === undefined ? row.kind === undefined : isSecurity({ symbol: row.stockSymbol, kind: row.kind, name: row.name })),
+    ),
 })
 
 export function readAlertHistory(): AlertEntry[] {
-  return alertHistory.dates().flatMap(date => alertHistory.read(date) ?? [])
+  return alertHistory
+    .dates()
+    .flatMap(date => alertHistory.read(date) ?? [])
     .sort((a, b) => b.at - a.at)
 }
 
-export function recordAlerts(previous: AlertEntry[], notices: (Notice & { id: number })[], at: number,
-  status?: SpeechStatus | ((notice: Notice & { id: number }) => SpeechStatus | undefined)) {
+export function recordAlerts(
+  previous: AlertEntry[],
+  notices: (Notice & { id: number })[],
+  at: number,
+  status?: SpeechStatus | ((notice: Notice & { id: number }) => SpeechStatus | undefined),
+) {
   const entries = notices.map((notice): AlertEntry => {
     const { id, name, security, event, tag } = notice
     const reason = typeof status === 'function' ? status(notice) : status
-    return { id: `${at}-${id}`, at, name, stockSymbol: security?.symbol, kind: security?.kind, ...(reason && { status: reason }), event: tag ? tag + '，' + event : event }
+    return {
+      id: `${at}-${id}`,
+      at,
+      name,
+      stockSymbol: security?.symbol,
+      kind: security?.kind,
+      ...(reason && { status: reason }),
+      event: tag ? tag + '，' + event : event,
+    }
   })
   return saveHistory([...entries.reverse(), ...previous], at)
 }

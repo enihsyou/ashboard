@@ -54,18 +54,29 @@ export function App() {
     setReviewButton(undefined)
   }
 
-  return <DialogDispatch value={dispatch}>
-    <ActiveDialog value={dialog}>
-      <Dashboard review={review}
-        reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
-    </ActiveDialog>
-    {reviewButton && <Review anchor={reviewButton} selected={review?.trade_date ?? undefined} onClose={() => setReviewButton(undefined)}
-      onSelect={selectReview} />}
-  </DialogDispatch>
+  return (
+    <DialogDispatch value={dispatch}>
+      <ActiveDialog value={dialog}>
+        <Dashboard review={review} reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
+      </ActiveDialog>
+      {reviewButton && (
+        <Review
+          anchor={reviewButton}
+          selected={review?.trade_date ?? undefined}
+          onClose={() => setReviewButton(undefined)}
+          onSelect={selectReview}
+        />
+      )}
+    </DialogDispatch>
+  )
 }
 
 function Unavailable({ title, message = copy.historyUnavailable }: { title: string; message?: string }) {
-  return <Panel title={title}><div className="empty-state">{message}</div></Panel>
+  return (
+    <Panel title={title}>
+      <div className='empty-state'>{message}</div>
+    </Panel>
+  )
 }
 
 function unavailableCards({ capabilities, source, snapshot, intradayItems }: DashboardView) {
@@ -87,25 +98,43 @@ function unavailableCards({ capabilities, source, snapshot, intradayItems }: Das
 
 function playbackControls(view: DashboardView, audible: boolean) {
   const { simulation, replay, frame, seek, exit, alerts, etfs } = view
-  if (simulation) return <span className="clock-display simulation-clock">
-    <strong>{copy.simulation}</strong>
-    <time>{simulation.turnover.points.at(-1)?.time ?? '开盘前'}</time>
-    <button className="review-return" onClick={exit}>退出模拟</button>
-  </span>
+  if (simulation)
+    return (
+      <span className='clock-display simulation-clock'>
+        <strong>{copy.simulation}</strong>
+        <time>{simulation.turnover.points.at(-1)?.time ?? '开盘前'}</time>
+        <button className='review-return' onClick={exit}>
+          退出模拟
+        </button>
+      </span>
+    )
   if (!replay) return null
   const { times } = replay
-  return <ReplayControls times={times} index={frame} seek={seek} exit={exit}
-    onFrame={() => alerts.showToasts(replayNotices(etfs, times[frame]!), { audible })} />
+  return (
+    <ReplayControls
+      times={times}
+      index={frame}
+      seek={seek}
+      exit={exit}
+      onFrame={() => alerts.showToasts(replayNotices(etfs, times[frame]!), { audible })}
+    />
+  )
 }
 
 // Hidden Activity cleans up subscriptions but still renders new props. Freeze the cards too.
-const DisplayOnly = memo(function DisplayOnly({ suspended, children }: {
-  suspended: boolean; children: React.ReactNode
-}) {
-  return <Activity mode={suspended ? 'hidden' : 'visible'}>{children}</Activity>
-}, (previous, next) => previous.suspended && next.suspended)
+const DisplayOnly = memo(
+  function DisplayOnly({ suspended, children }: { suspended: boolean; children: React.ReactNode }) {
+    return <Activity mode={suspended ? 'hidden' : 'visible'}>{children}</Activity>
+  },
+  (previous, next) => previous.suspended && next.suspended,
+)
 
-function Dashboard({ review, reviewOpen, onReview, onExit }: {
+function Dashboard({
+  review,
+  reviewOpen,
+  onReview,
+  onExit,
+}: {
   review?: MarketView
   reviewOpen: boolean
   onReview: (button: HTMLButtonElement) => void
@@ -179,13 +208,19 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   const screen = useConfigScreen(receiveConfig, () => notifyConfig(copy.paired, '已允许此设备发送配置'))
 
   const unavailable = unavailableCards(view)
-  const developerMenu = <DeveloperMenu
-    stocks={watchlist.filter(stock => stock.kind === 'stock')} quotes={events?.stocks} events={anomalies?.items}
-    onSend={alerts.simulate} onSimulateMarket={view.startSimulation} />
+  const developerMenu = (
+    <DeveloperMenu
+      stocks={watchlist.filter(stock => stock.kind === 'stock')}
+      quotes={events?.stocks}
+      events={anomalies?.items}
+      onSend={alerts.simulate}
+      onSimulateMarket={view.startSimulation}
+    />
+  )
   const day = snapshot?.trade_date
   const cards: Record<Card, React.ReactNode> = {
     overview: (
-      <div className="header-dock">
+      <div className='header-dock'>
         <MarketHeader
           unavailable={unavailable}
           connection={view.connection}
@@ -207,9 +242,13 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onLayoutChange={layout => changeConfig({ layout })}
         />
         <DisplayOnly suspended={suspended}>
-          <MarketIndexes key={view.reviewDate} snapshot={snapshot} indexes={indexes.slice(1)}
+          <MarketIndexes
+            key={view.reviewDate}
+            snapshot={snapshot}
+            indexes={indexes.slice(1)}
             controls={simulation && <SimulationControls snapshot={simulation} onChange={view.simulate} />}
-            onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))} />
+            onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))}
+          />
         </DisplayOnly>
       </div>
     ),
@@ -222,20 +261,35 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
         funding={snapshot?.index_funding?.[mainIndex.symbol]}
       />
     ),
-    breadth: unavailable.breadth ?? <BreadthPanel key={day} data={snapshot?.breadth}
-      showFlat={!view.source || view.source.breadth.flat != null} interactiveCharts={capabilities.interactiveCharts}
-      polling={capabilities.liveQuotes && (snapshot?.phase === 'preopen' || snapshot?.phase === 'open')} />,
+    breadth: unavailable.breadth ?? (
+      <BreadthPanel
+        key={day}
+        data={snapshot?.breadth}
+        showFlat={!view.source || view.source.breadth.flat != null}
+        interactiveCharts={capabilities.interactiveCharts}
+        polling={capabilities.liveQuotes && (snapshot?.phase === 'preopen' || snapshot?.phase === 'open')}
+      />
+    ),
     funding: unavailable.funding ?? <FundingPanel key={day} data={snapshot?.funding} tradeDate={day} />,
-    rankings: unavailable.rankings ?? <RankingsPanel live={snapshot?.phase === 'open'} day={day} data={snapshot?.rankings} watchlist={watchlist} />,
+    rankings: unavailable.rankings ?? (
+      <RankingsPanel live={snapshot?.phase === 'open'} day={day} data={snapshot?.rankings} watchlist={watchlist} />
+    ),
     turnover: unavailable.turnover ?? (
-      <TurnoverPanel key={day} etfs={capabilities.showEtfs ? etfs : undefined} turnover={snapshot?.turnover}
-        tradeDate={day} previousDate={snapshot?.previous_trade_date} comparisonPoints={simulation?.comparisonPoints}
-        phase={snapshot?.phase} />
+      <TurnoverPanel
+        key={day}
+        etfs={capabilities.showEtfs ? etfs : undefined}
+        turnover={snapshot?.turnover}
+        tradeDate={day}
+        previousDate={snapshot?.previous_trade_date}
+        comparisonPoints={simulation?.comparisonPoints}
+        phase={snapshot?.phase}
+      />
     ),
     anomalies: unavailable.anomalies ?? (
       <AnomaliesPanel
         hidden={hidden}
-        data={anomalies} quotes={events?.stocks}
+        data={anomalies}
+        quotes={events?.stocks}
         intradayItems={view.intradayItems}
         tradeDate={events?.trade_date}
         key={capabilities.snapshotQuotes ? 'snapshot' : 'stream'}
@@ -249,46 +303,74 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     ),
   }
 
-  const dialogs = <DisplayOnly suspended={suspended}>
-    {dialog?.kind === 'history' && <AlertHistory entries={alerts.alertHistory} onClose={closeCurrent} />}
-    {dialog?.kind === 'alerts' && <AlertDialog
-      initialSymbol={dialog.symbol} snapshot={view.editorSnapshot} book={alerts.plan.book}
-      history={alerts.alertHistory} onChange={rules => alerts.configure({ rules })}
-      hidden={hidden} onHiddenChange={hiddenAnomalies => changeConfig({ hiddenAnomalies })}
-      template={watchTemplate} onTemplateChange={watchTemplate => changeConfig({ watchTemplate })}
-      marketAnomalies={marketAnomalies} onMarketAnomaliesChange={marketAnomalies => changeConfig({ marketAnomalies })}
-      onClose={closeCurrent} />}
-  </DisplayOnly>
+  const dialogs = (
+    <DisplayOnly suspended={suspended}>
+      {dialog?.kind === 'history' && <AlertHistory entries={alerts.alertHistory} onClose={closeCurrent} />}
+      {dialog?.kind === 'alerts' && (
+        <AlertDialog
+          initialSymbol={dialog.symbol}
+          snapshot={view.editorSnapshot}
+          book={alerts.plan.book}
+          history={alerts.alertHistory}
+          onChange={rules => alerts.configure({ rules })}
+          hidden={hidden}
+          onHiddenChange={hiddenAnomalies => changeConfig({ hiddenAnomalies })}
+          template={watchTemplate}
+          onTemplateChange={watchTemplate => changeConfig({ watchTemplate })}
+          marketAnomalies={marketAnomalies}
+          onMarketAnomaliesChange={marketAnomalies => changeConfig({ marketAnomalies })}
+          onClose={closeCurrent}
+        />
+      )}
+    </DisplayOnly>
+  )
   const current = dialog?.kind === 'config' && {
-    ...config, rules: alerts.rules, speech: { voice: alerts.voice, speed: alerts.speed },
+    ...config,
+    rules: alerts.rules,
+    speech: { voice: alerts.voice, speed: alerts.speed },
     stockIndicators: readConfig().stockIndicators,
   }
 
   return (
     <DashboardCapabilities value={capabilities}>
       <DashboardPausedAt value={view.pausedAt}>
-        <SecurityCharts watchlist={watchlist} onChange={updateWatchlist} onRemove={removeWatch}
-          hasRules={symbol => alerts.plan.book.bySymbol.has(symbol)}>
-          <main className="dashboard-frame" data-layout={layout}>
-            <div className="dashboard-grid">
+        <SecurityCharts
+          watchlist={watchlist}
+          onChange={updateWatchlist}
+          onRemove={removeWatch}
+          hasRules={symbol => alerts.plan.book.bySymbol.has(symbol)}
+        >
+          <main className='dashboard-frame' data-layout={layout}>
+            <div className='dashboard-grid'>
               {Object.entries(cards).map(([card, content]) => (
-                <div className="dashboard-card" id={card} key={card} tabIndex={card === 'mainIndex' ? -1 : undefined} style={{ gridArea: card }}>
+                <div
+                  className='dashboard-card'
+                  id={card}
+                  key={card}
+                  tabIndex={card === 'mainIndex' ? -1 : undefined}
+                  style={{ gridArea: card }}
+                >
                   {card === 'overview' ? content : <DisplayOnly suspended={suspended}>{content}</DisplayOnly>}
                 </div>
               ))}
             </div>
           </main>
-          {suspended && <div className="power-saving-status" role="status">
-            {pip ? '画中画节能模式中' : '节能模式中'}
-          </div>}
+          {suspended && (
+            <div className='power-saving-status' role='status'>
+              {pip ? '画中画节能模式中' : '节能模式中'}
+            </div>
+          )}
           {dialogs}
         </SecurityCharts>
         {dialog?.kind === 'shortcuts' && <ShortcutsDialog onClose={closeCurrent} />}
-        {current && <ConfigDialog current={current} screen={screen}
-          onReceive={receiveConfig} onImport={importConfig} onClose={closeCurrent} />}
-        {screen.pairing && <div className="screen-pairing" role="status">
-          {screen.name} · 配对码<strong>{screen.pairing}</strong>
-        </div>}
+        {current && (
+          <ConfigDialog current={current} screen={screen} onReceive={receiveConfig} onImport={importConfig} onClose={closeCurrent} />
+        )}
+        {screen.pairing && (
+          <div className='screen-pairing' role='status'>
+            {screen.name} · 配对码<strong>{screen.pairing}</strong>
+          </div>
+        )}
         <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
       </DashboardPausedAt>
     </DashboardCapabilities>

@@ -7,9 +7,7 @@ const debounceMs = 100
 const loadStocks = () => loadCatalog('stock')
 const loadFunds = () => loadCatalog('etf')
 
-type Source =
-  | { targets: SecurityRef[]; category?: 'etf' }
-  | { exclude: SecurityRef[]; category?: WatchCategory; enabled?: boolean }
+type Source = { targets: SecurityRef[]; category?: 'etf' } | { exclude: SecurityRef[]; category?: WatchCategory; enabled?: boolean }
 
 export function useSecuritySearch(source: Source) {
   const [query, setQuery] = useState('')
@@ -34,26 +32,32 @@ export function useSecuritySearch(source: Source) {
     if (!enabled || !ready || !term || category === 'etf' || shares.data) return
     const controller = new AbortController()
     const { signal } = controller
-    void searchStocks(term, excluded, signal).then(rows => {
-      if (!signal.aborted) setRemote({ term, rows })
-    }).catch(() => {
-      if (!signal.aborted) setRemote({ term, rows: null })
-    })
+    void searchStocks(term, excluded, signal)
+      .then(rows => {
+        if (!signal.aborted) setRemote({ term, rows })
+      })
+      .catch(() => {
+        if (!signal.aborted) setRemote({ term, rows: null })
+      })
     return () => controller.abort()
   }, [enabled, ready, term, category, excluded, shares.data])
 
   const rows = shares.data ?? (remote?.term === term ? remote.rows : undefined)
-  const matches = 'exclude' in source && enabled
-    ? watchResults(source.exclude, ready ? rows ?? [] : [], ready ? funds.data ?? [] : [], category, term)
-    : { selected: [], suggestions: [] }
-  const choices = local ? targetChoices(source.targets, term, ready ? funds.data ?? undefined : undefined)
-    : matches.suggestions
+  const matches =
+    'exclude' in source && enabled
+      ? watchResults(source.exclude, ready ? (rows ?? []) : [], ready ? (funds.data ?? []) : [], category, term)
+      : { selected: [], suggestions: [] }
+  const choices = local ? targetChoices(source.targets, term, ready ? (funds.data ?? undefined) : undefined) : matches.suggestions
   const failed = (category !== 'etf' && rows === null) || funds.data === null
   const loaded = !enabled || (ready && (category === 'etf' || !!rows) && (category === 'stock' || !!funds.data))
 
   return {
-    query, setQuery, choices, selected: matches.selected,
-    failed, empty: !!term && loaded && !choices.length && !matches.selected.length,
+    query,
+    setQuery,
+    choices,
+    selected: matches.selected,
+    failed,
+    empty: !!term && loaded && !choices.length && !matches.selected.length,
     retry() {
       setRemote(undefined)
       if (funds.data === null) funds.retry()

@@ -31,11 +31,13 @@ export class AlertSources {
     for (const [symbol, group] of plan.history) {
       const added = group.filter(rule => !this.loaded.has(rule))
       if (!added.length) continue
-      void securitySeries(day, symbol).read().then(() => {
-        if (!active) return
-        for (const rule of added) this.loaded.add(rule)
-        evaluate()
-      })
+      void securitySeries(day, symbol)
+        .read()
+        .then(() => {
+          if (!active) return
+          for (const rule of added) this.loaded.add(rule)
+          evaluate()
+        })
     }
     return () => {
       active = false
@@ -52,11 +54,12 @@ export class AlertSources {
     })
     const quotes: Quote[] = []
     const history = new Map<string, PricePoint[]>()
-    if (day) for (const symbol of plan.symbols) {
-      const entry = securitySeries(day, symbol)
-      if (entry.liveQuote) quotes.push(entry.liveQuote)
-      if (plan.history.has(symbol)) history.set(symbol, entry.officialPoints)
-    }
+    if (day)
+      for (const symbol of plan.symbols) {
+        const entry = securitySeries(day, symbol)
+        if (entry.liveQuote) quotes.push(entry.liveQuote)
+        if (plan.history.has(symbol)) history.set(symbol, entry.officialPoints)
+      }
     return { rules, quotes, history, daily: this.daily }
   }
 }

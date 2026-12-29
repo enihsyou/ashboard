@@ -12,26 +12,32 @@ export function MarketClock({ connection }: { connection: Connection }) {
   const session = marketSession(now)
   const warning = paused ? undefined : session.warning
   const remaining = warning?.remaining ?? 0
-  useCountdownSound(warning ? timestamp + remaining * 1000 - timestamp % 1000 : undefined, warning?.color)
+  useCountdownSound(warning ? timestamp + remaining * 1000 - (timestamp % 1000) : undefined, warning?.color)
   return (
     <>
-      <span className="clock-time">
-        <span className="clock-label">北京时间</span>
+      <span className='clock-time'>
+        <span className='clock-label'>北京时间</span>
         <time
           dateTime={iso}
           data-warning={warning?.color}
-          style={warning && {
-            fontWeight: 600 + Math.min(50, 60 - remaining) * 2,
-            // Aim one tick ahead so the fill reaches the right edge at the deadline.
-            backgroundPositionX: `${Math.min(100, (remaining - 1) * 10)}%`,
-          }}
+          style={
+            warning && {
+              fontWeight: 600 + Math.min(50, 60 - remaining) * 2,
+              // Aim one tick ahead so the fill reaches the right edge at the deadline.
+              backgroundPositionX: `${Math.min(100, (remaining - 1) * 10)}%`,
+            }
+          }
         >
           {clock}
         </time>
       </span>
-      {paused ? <span className="clock-status">已暂停</span> : connection === 'reconnecting'
-        ? <span className="clock-warning">行情重连中</span>
-        : <span className="clock-status">{sessionLabels[session.phase]}</span>}
+      {paused ? (
+        <span className='clock-status'>已暂停</span>
+      ) : connection === 'reconnecting' ? (
+        <span className='clock-warning'>行情重连中</span>
+      ) : (
+        <span className='clock-status'>{sessionLabels[session.phase]}</span>
+      )}
     </>
   )
 }

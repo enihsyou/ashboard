@@ -26,8 +26,10 @@ export function zoomView(view: ProfileView, history: PriceHistory, target: Profi
   if (sameArea(next, bounds)) return { windows }
 
   // Empty selections have no peak and cannot be inspected.
-  const traded = history.rows.some(row => row.low >= next.low && row.low <= next.high &&
-    row.volumes.some((volume, day) => volume && day >= next.first && day <= next.last))
+  const traded = history.rows.some(
+    row =>
+      row.low >= next.low && row.low <= next.high && row.volumes.some((volume, day) => volume && day >= next.first && day <= next.last),
+  )
   if (!traded) return view
   return { area: next, windows, previous: view }
 }
@@ -71,8 +73,8 @@ export function displayRows(bands: PriceBands, height: number) {
   const { count } = bands
   const lines = Math.max(1, Math.min(count, Math.floor(height)))
   const stride = count / lines
-  const indices = Array.from({ length: lines }, (_, i) => Math.floor((i + .5) * stride))
-  const lineAt = (index: number) => Math.floor((index + .5) / stride)
+  const indices = Array.from({ length: lines }, (_, i) => Math.floor((i + 0.5) * stride))
+  const lineAt = (index: number) => Math.floor((index + 0.5) / stride)
   if (lines < count) {
     for (const row of bands.populated) {
       const index = bands.index(row.low)
@@ -84,7 +86,7 @@ export function displayRows(bands: PriceBands, height: number) {
 }
 
 export function plotCell(value: number, size: number, count: number) {
-  return Math.min(count - 1, Math.max(0, Math.floor(value * count / size)))
+  return Math.min(count - 1, Math.max(0, Math.floor((value * count) / size)))
 }
 
 const dragThreshold = 8
@@ -119,8 +121,7 @@ function scaleInterval(start: number, end: number, limit: number, anchor: number
 export type ZoomAnchor = { x?: number; y: number; inward: boolean }
 
 export function wheelArea(view: ProfileArea, bounds: ProfileArea, step: number, { x, y, inward }: ZoomAnchor): ProfileArea {
-  const [first, last] = x === undefined ? [view.first, view.last]
-    : scaleInterval(view.first, view.last, bounds.last + 1, x, inward)
+  const [first, last] = x === undefined ? [view.first, view.last] : scaleInterval(view.first, view.last, bounds.last + 1, x, inward)
   const top = Math.floor(bounds.high / step)
   const index = (price: number) => top - Math.floor(price / step)
   const [start, end] = scaleInterval(index(view.high), index(view.low), index(bounds.low) + 1, y, inward)

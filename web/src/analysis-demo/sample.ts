@@ -4,7 +4,7 @@ import source from './unicom.json' with { type: 'json' }
 
 // 中国联通 2026-11-23 至 12-25，通达信不复权日 K 和成交明细汇总。
 // prices 以分为键、手为单位，含开收盘撮合，剔除竞价快照和盘后固定价成交。
-export type Day = Omit<typeof source[number], 'prices'> & { prices: Partial<Record<string, number>> }
+export type Day = Omit<(typeof source)[number], 'prices'> & { prices: Partial<Record<string, number>> }
 export const days: Day[] = source
 export type Level = { kind: '压力' | '观察' | '支撑'; low: number; high: number; why: string }
 export type Report = {
@@ -18,7 +18,9 @@ export type Report = {
 }
 
 export const latest: Report = {
-  date: '2026-12-25', horizon: 5, service: '收盘复盘',
+  date: '2026-12-25',
+  horizon: 5,
+  service: '收盘复盘',
   title: '反弹接近前高，量能还没跟上',
   summary: '收盘从 4.16 元回升到 4.23 元，但今天只成交了 91.47 万手。先看能否放量站上 4.26 元。',
   levels: [
@@ -30,7 +32,9 @@ export const latest: Report = {
 }
 
 export const prior: Report = {
-  date: '2026-12-18', horizon: 5, service: '收盘复盘',
+  date: '2026-12-18',
+  horizon: 5,
+  service: '收盘复盘',
   title: '低点继续下移，先看能否收复 4.20 元',
   summary: '12 月 11 日放量下跌后，今天再次创出阶段新低。反弹若不能站回前期成交密集区，弱势可能延续。',
   levels: [
@@ -42,11 +46,15 @@ export const prior: Report = {
 }
 
 export function sampleReport(service: string, horizon: number): Report {
-  const outlook = horizon === 1
-    ? { title: '明日先看 4.21 元能否守住', summary: '本周后三天成交量都低于周一。若低开，先看 4.21 元附近能否重新出现承接。' }
-    : horizon === 10
-      ? { title: '反弹仍在前期下跌区间内', summary: '未来两周先观察能否站稳 4.26 元，再看 12 月 11 日放量下跌留下的压力。' }
-      : { title: '成交重心上移，关注 4.21 元', summary: '近 5 日全股成交占这 20 日的 18.6%。4.18 元这一档占 19.0%，4.21 元却有 74.8%。回踩时看能否收回 4.21 元。' }
+  const outlook =
+    horizon === 1
+      ? { title: '明日先看 4.21 元能否守住', summary: '本周后三天成交量都低于周一。若低开，先看 4.21 元附近能否重新出现承接。' }
+      : horizon === 10
+        ? { title: '反弹仍在前期下跌区间内', summary: '未来两周先观察能否站稳 4.26 元，再看 12 月 11 日放量下跌留下的压力。' }
+        : {
+            title: '成交重心上移，关注 4.21 元',
+            summary: '近 5 日全股成交占这 20 日的 18.6%。4.18 元这一档占 19.0%，4.21 元却有 74.8%。回踩时看能否收回 4.21 元。',
+          }
   return { ...latest, ...outlook, service, horizon }
 }
 
@@ -56,9 +64,13 @@ export function snapshot(date: string) {
 
 // 快照只有各价位的日合计，不提供分时明细。
 export function profileHistory(days: Day[]) {
-  return priceHistory(days.map(({ date, close, prices }) => profileDay(
-    { date, close, state: 'ready' },
-    new Float64Array(Object.entries(prices).flatMap(([price, total]) => [+price, total!])),
-    new Float64Array(),
-  )))!
+  return priceHistory(
+    days.map(({ date, close, prices }) =>
+      profileDay(
+        { date, close, state: 'ready' },
+        new Float64Array(Object.entries(prices).flatMap(([price, total]) => [+price, total!])),
+        new Float64Array(),
+      ),
+    ),
+  )!
 }

@@ -4,15 +4,15 @@ import { activeSlots } from './profile-intraday.ts'
 export type Zone = { low: number; high: number; kind: 'dense' | 'sparse' }
 export type DayRange = { first: number; last: number }
 export const windowKeys = ['a', 'b'] as const
-export type Windows = Record<typeof windowKeys[number], DayRange>
+export type Windows = Record<(typeof windowKeys)[number], DayRange>
 export type Mode = 'volume' | 'comparison' | 'activity'
 export type Trace = 'average' | 'peak'
 
 // Normalize to the cells actually drawn, including when several bands share a pixel.
 export function heatScale(rows: readonly PriceRow[]) {
   const max = Math.max(1, ...rows.map(row => row.max))
-  const minOpacity = .14
-  return (lots: number) => lots ? minOpacity + (1 - minOpacity) * Math.sqrt(lots / max) : 0
+  const minOpacity = 0.14
+  return (lots: number) => (lots ? minOpacity + (1 - minOpacity) * Math.sqrt(lots / max) : 0)
 }
 
 export function volumeParts(row: PriceRow) {
@@ -20,8 +20,8 @@ export function volumeParts(row: PriceRow) {
 }
 
 // Relative to the strongest smoothed band. Leave a neutral gap between the two thresholds.
-const dense = .5
-const sparse = .3
+const dense = 0.5
+const sparse = 0.3
 const minimumBands = 5
 
 export function volumeZones({ populated, step }: PriceBands) {
@@ -69,7 +69,7 @@ export function dailyTrace(history: PriceHistory, trace: Trace) {
 
 export function concentration(row: PriceRow, history: PriceHistory) {
   if (!row.total || !history.recent || history.recent === history.total) return
-  return (row.recent / row.total) / (history.recent / history.total)
+  return row.recent / row.total / (history.recent / history.total)
 }
 
 export function defaultWindows(count: number): Windows {
@@ -84,7 +84,7 @@ function shares(history: PriceHistory, { first, last }: DayRange) {
     return lots
   }
   const total = history.days.slice(first, last + 1).reduce((sum, day) => sum + day.lots, 0)
-  return (row: PriceRow) => total ? volume(row) / total : undefined
+  return (row: PriceRow) => (total ? volume(row) / total : undefined)
 }
 
 function compareWindows(bands: PriceBands, windows: Windows) {
@@ -93,7 +93,12 @@ function compareWindows(bands: PriceBands, windows: Windows) {
   const b = shares(history, windows.b)
   const max = populated.reduce((max, row) => Math.max(max, a(row) ?? 0, b(row) ?? 0), 0)
   return {
-    mode: 'comparison' as const, bands, windows, a, b, max,
+    mode: 'comparison' as const,
+    bands,
+    windows,
+    a,
+    b,
+    max,
     values: (row: PriceRow) => [a(row) ?? 0, b(row) ?? 0] as const,
   }
 }
@@ -103,7 +108,9 @@ function activityBars(bands: PriceBands) {
   const slots = activeSlots(history.days, step)
   const activity = (row: PriceRow) => slots.get(row.low) ?? { count: 0, recent: 0, lots: 0 }
   return {
-    mode: 'activity' as const, bands, activity,
+    mode: 'activity' as const,
+    bands,
+    activity,
     max: populated.reduce((max, row) => Math.max(max, activity(row).count), 0),
     values(row: PriceRow) {
       const { count, recent } = activity(row)
@@ -120,7 +127,9 @@ export function profileBars(bands: PriceBands, mode: Mode, windows?: Windows) {
     return compareWindows(bands, windows ?? defaultWindows(days))
   }
   return {
-    mode: 'volume' as const, bands, max: bands.peak.total,
+    mode: 'volume' as const,
+    bands,
+    max: bands.peak.total,
     values: volumeParts,
   }
 }

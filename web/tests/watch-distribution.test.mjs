@@ -6,8 +6,7 @@ import { watchDistribution } from '../src/market/watch-distribution.ts'
 test('distribution refreshes every minute without overlapping and stops on close', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const calls = []
-  t.mock.method(globalThis, 'fetch', (url, { signal }) =>
-    new Promise(resolve => calls.push({ url, signal, resolve })))
+  t.mock.method(globalThis, 'fetch', (url, { signal }) => new Promise(resolve => calls.push({ url, signal, resolve })))
   const results = []
   const close = watchDistribution(true, result => results.push(result))
   assert.equal(calls[0].url, '/api/breadth/distribution')

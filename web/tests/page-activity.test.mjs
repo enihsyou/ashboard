@@ -7,15 +7,22 @@ function setup(t) {
   let frame
   const page = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => false })
   const globals = {
-    document: page, window: Object.assign(new EventTarget(), { setTimeout }),
-    requestAnimationFrame: callback => { frame = callback },
-    cancelAnimationFrame: () => { frame = undefined },
+    document: page,
+    window: Object.assign(new EventTarget(), { setTimeout }),
+    requestAnimationFrame: callback => {
+      frame = callback
+    },
+    cancelAnimationFrame: () => {
+      frame = undefined
+    },
   }
   t.after(() => stop())
   for (const [key, value] of Object.entries(globals)) {
     const previous = globalThis[key]
     globalThis[key] = value
-    t.after(() => { globalThis[key] = previous })
+    t.after(() => {
+      globalThis[key] = previous
+    })
   }
   const states = []
   const stop = observePageActivity(state => states.push(state))

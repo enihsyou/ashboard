@@ -1,6 +1,12 @@
 import { defaultMarketAnomalyCooldown, speechSpeed } from '../alerts/alert-constants.ts'
 import {
-  configModules, configVersion, normalizeConfig, isModuleValid, type Config, type MarketAnomalyAlertConfig, type Module,
+  configModules,
+  configVersion,
+  normalizeConfig,
+  isModuleValid,
+  type Config,
+  type MarketAnomalyAlertConfig,
+  type Module,
 } from './config-transfer.ts'
 import { createVersionedRawStore, isObject } from '../storage.ts'
 

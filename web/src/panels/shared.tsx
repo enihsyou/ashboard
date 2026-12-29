@@ -26,9 +26,12 @@ export function Panel({
   const metadata = meta ?? feedLabel(feed)
   return (
     <section className={`dashboard-panel ${className}`}>
-      <header className="panel-title">
-        <h2>{title}{delayAsOf && <DelayClock asOf={delayAsOf} />}</h2>
-        {metadata && <span className="panel-meta">{metadata}</span>}
+      <header className='panel-title'>
+        <h2>
+          {title}
+          {delayAsOf && <DelayClock asOf={delayAsOf} />}
+        </h2>
+        {metadata && <span className='panel-meta'>{metadata}</span>}
         {headerEnd}
       </header>
       {children}
@@ -36,13 +39,13 @@ export function Panel({
   )
 }
 
-export function Empty({ feed, state = feedLoadState(feed), label = copy.noData }: {
-  feed?: Feed; state?: LoadState; label?: string
-}) {
+export function Empty({ feed, state = feedLoadState(feed), label = copy.noData }: { feed?: Feed; state?: LoadState; label?: string }) {
   const failed = use(DashboardCapabilities).streamFailed
-  return <div className="empty-state" role="status" data-loading={state === 'loading' && !failed}>
-    {loadMessage(state, label, failed)}
-  </div>
+  return (
+    <div className='empty-state' role='status' data-loading={state === 'loading' && !failed}>
+      {loadMessage(state, label, failed)}
+    </div>
+  )
 }
 
 export function OpeningEmpty({ children }: { children: ReactNode }) {
@@ -50,5 +53,5 @@ export function OpeningEmpty({ children }: { children: ReactNode }) {
     const { phase } = marketSession(new Date(now))
     return phase === 'openingAuction' || phase === 'preOpen'
   })
-  return waiting ? <Empty state="ready" label={sessionLabels.preOpen} /> : children
+  return waiting ? <Empty state='ready' label={sessionLabels.preOpen} /> : children
 }

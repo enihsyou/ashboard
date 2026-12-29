@@ -7,8 +7,7 @@ import type { MarketView } from '../market/market-sync'
 
 const empty = etfOverlay('', [])
 
-export function useEtfs(snapshot: MarketView | undefined, mode: 'live' | 'offline' | 'review',
-  detect?: (analysis?: EtfOverlay) => void) {
+export function useEtfs(snapshot: MarketView | undefined, mode: 'live' | 'offline' | 'review', detect?: (analysis?: EtfOverlay) => void) {
   const [result, setResult] = useState(empty)
   const date = snapshot?.trade_date
   const announce = useEffectEvent((data?: EtfOverlay) => detect?.(data))
@@ -18,7 +17,9 @@ export function useEtfs(snapshot: MarketView | undefined, mode: 'live' | 'offlin
       const controller = new AbortController()
       void fetchJson<EtfFrame>('/api/etf-activity?trade_date=' + date, controller.signal)
         .then(frame => setResult(etfOverlay(date, frame.rows, true, undefined, frame.surges)))
-        .catch(error => { if (!controller.signal.aborted) console.warn('宽基放量复盘加载失败', error) })
+        .catch(error => {
+          if (!controller.signal.aborted) console.warn('宽基放量复盘加载失败', error)
+        })
       return () => controller.abort()
     }
     return watchEtfActivity(date, frame => {

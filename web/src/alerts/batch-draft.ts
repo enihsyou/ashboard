@@ -31,8 +31,7 @@ export function draftFromRecipe(recipe: BatchRecipe, defaultAnomaly = false) {
 export type Draft = ReturnType<typeof draftFromRecipe>
 export type Action = BatchMode | 'template'
 
-export function buildRecipe(draft: Draft, action: Action, scope: TargetCapabilities):
-  { recipe?: BatchRecipe; error?: string } {
+export function buildRecipe(draft: Draft, action: Action, scope: TargetCapabilities): { recipe?: BatchRecipe; error?: string } {
   const recipe: BatchRecipe = {}
   const { supportsDailyBreakout, supportsAnomaly } = scope
   for (const { kind } of breakoutColumns) {

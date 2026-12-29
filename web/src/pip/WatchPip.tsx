@@ -22,13 +22,21 @@ function pipScheme(theme: Theme) {
 }
 
 const pipSettings = createStore<PipSettings>({
-  key: 'ashboard:watch-pip', version: 1, fallback: { limit: 4, slots: {} },
-  validate: (saved): saved is PipSettings => isObject(saved) && typeof saved.limit === 'number' &&
-    Number.isInteger(saved.limit) && saved.limit >= pipLimit.min && saved.limit <= pipLimit.max &&
-    (saved.order === undefined || Array.isArray(saved.order) && saved.order.every(s => typeof s === 'string')) &&
+  key: 'ashboard:watch-pip',
+  version: 1,
+  fallback: { limit: 4, slots: {} },
+  validate: (saved): saved is PipSettings =>
+    isObject(saved) &&
+    typeof saved.limit === 'number' &&
+    Number.isInteger(saved.limit) &&
+    saved.limit >= pipLimit.min &&
+    saved.limit <= pipLimit.max &&
+    (saved.order === undefined || (Array.isArray(saved.order) && saved.order.every(s => typeof s === 'string'))) &&
     (saved.extras === undefined || validModule.watchlist(saved.extras)) &&
-    isObject(saved.slots) && Object.values(saved.slots).every(slot => slot === 'pin' || slot === 'hide' ||
-      (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0)),
+    isObject(saved.slots) &&
+    Object.values(saved.slots).every(
+      slot => slot === 'pin' || slot === 'hide' || (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0),
+    ),
 })
 
 export type PipSource = {
@@ -37,9 +45,19 @@ export type PipSource = {
   live: boolean
 }
 
-export function WatchPip({ open, watchlist, day, live, theme, onDismissMenu, supported }: PipSource & {
+export function WatchPip({
+  open,
+  watchlist,
+  day,
+  live,
+  theme,
+  onDismissMenu,
+  supported,
+}: PipSource & {
   supported: boolean
-  open: boolean; theme: Theme; onDismissMenu: () => void
+  open: boolean
+  theme: Theme
+  onDismissMenu: () => void
 }) {
   const { dialog, openDialog, closeCurrent } = useDashboardDialogs()
   const [settings, setSettings] = useState(pipSettings.read)
@@ -75,7 +93,9 @@ export function WatchPip({ open, watchlist, day, live, theme, onDismissMenu, sup
     void player.play().catch(() => {
       // Autoplay may require a gesture. The switch calls play again on tap.
     })
-    function leave() { setActive(false) }
+    function leave() {
+      setActive(false)
+    }
     player.addEventListener('leavepictureinpicture', leave)
     return () => {
       player.removeEventListener('leavepictureinpicture', leave)
@@ -139,8 +159,7 @@ export function WatchPip({ open, watchlist, day, live, theme, onDismissMenu, sup
         setError('浏览器阻止了播放，请再轻点一次开关。')
         setHelp(true)
       } else {
-        setError(player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA
-          ? '视频正在准备，请稍后再试。' : '未能开启画中画，请重试。')
+        setError(player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ? '视频正在准备，请稍后再试。' : '未能开启画中画，请重试。')
       }
     }
   }
@@ -160,46 +179,102 @@ export function WatchPip({ open, watchlist, day, live, theme, onDismissMenu, sup
     return () => input.removeEventListener('change', commit)
   }, [limit, settings])
 
-  return <>
-    {createPortal(<>
-      <canvas ref={canvas} hidden />
-      <video ref={video} className="pip-video" muted playsInline aria-hidden="true" />
-    </>, document.body)}
-    <div className="clock-voice">
-      <strong id="pip-title">画中画</strong>
-      <button type="button" className="pip-icon pip-help" aria-label="Safari 视频播放说明"
-        title="Safari 视频播放说明" aria-expanded={help} onClick={() => setHelp(!help)}>
-        <HelpIcon />
-      </button>
-      {supported && <button type="button" className="pip-icon" aria-haspopup="dialog"
-        aria-label={dialogs.pipLayout} title={dialogs.pipLayout} onClick={editLayout}>
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 6h10M3 12h7M3 18h6M13 15l6-6 2 2-6 6-3 1z" />
-        </svg>
-      </button>}
-      <Switch aria-labelledby="pip-title" checked={active}
-        aria-describedby={supported && !securities.length ? 'pip-missing-securities' : undefined}
-        aria-disabled={!ready} disabled={!ready && (!supported || securities.length > 0)} onChange={toggle} />
-    </div>
-    <div className="clock-suboptions" role="group" aria-labelledby="pip-title" aria-disabled={!supported}>
-      <label className="clock-speed">
-        {copy.pipLimit}
-        <input ref={slider} type="range" min={pipLimit.min} max={pipLimit.max} step={1} value={displayLimit} disabled={!supported}
-          aria-label={copy.pipLimit} aria-valuetext={`${displayLimit} 只`}
-          onChange={event => setDisplayLimit(event.currentTarget.valueAsNumber)} />
-        <span>{displayLimit} 只</span>
-      </label>
-    </div>
-    {!supported ? <p>当前浏览器不支持视频画中画。</p> : !securities.length ?
-      <p key={missingSelectionAttempt} id="pip-missing-securities" className="pip-notice"
-        data-flash={missingSelectionAttempt > 0}>请在{dialogs.pipLayout}中添加股票或 ETF。</p>
-      : !day ? <p>等待行情加载…</p> : null}
-    {error && <p role="alert">{error}</p>}
-    {help && <div className="pip-instructions">
-      <p><strong>iPhone</strong> 在 Safari 中打开看板，轻点「画中画」开关，等小窗出现后再切换 App。iPhone 无需为网站单独授权自动播放。</p>
-      <p><strong>Mac</strong> 若 Safari 阻止播放，前往「Safari 浏览器 → 设置 → 网站 → 自动播放」，将本站设为「允许所有自动播放」，再重试。</p>
-    </div>}
-    {dialog?.kind === 'pipLayout' && createPortal(<PipEditor watchlist={watchlist} day={day} scheme={pipScheme(theme)} securities={securities} settings={settings} save={save}
-      onClose={closeCurrent} />, document.body)}
-  </>
+  return (
+    <>
+      {createPortal(
+        <>
+          <canvas ref={canvas} hidden />
+          <video ref={video} className='pip-video' muted playsInline aria-hidden='true' />
+        </>,
+        document.body,
+      )}
+      <div className='clock-voice'>
+        <strong id='pip-title'>画中画</strong>
+        <button
+          type='button'
+          className='pip-icon pip-help'
+          aria-label='Safari 视频播放说明'
+          title='Safari 视频播放说明'
+          aria-expanded={help}
+          onClick={() => setHelp(!help)}
+        >
+          <HelpIcon />
+        </button>
+        {supported && (
+          <button
+            type='button'
+            className='pip-icon'
+            aria-haspopup='dialog'
+            aria-label={dialogs.pipLayout}
+            title={dialogs.pipLayout}
+            onClick={editLayout}
+          >
+            <svg viewBox='0 0 24 24' aria-hidden='true'>
+              <path d='M3 6h10M3 12h7M3 18h6M13 15l6-6 2 2-6 6-3 1z' />
+            </svg>
+          </button>
+        )}
+        <Switch
+          aria-labelledby='pip-title'
+          checked={active}
+          aria-describedby={supported && !securities.length ? 'pip-missing-securities' : undefined}
+          aria-disabled={!ready}
+          disabled={!ready && (!supported || securities.length > 0)}
+          onChange={toggle}
+        />
+      </div>
+      <div className='clock-suboptions' role='group' aria-labelledby='pip-title' aria-disabled={!supported}>
+        <label className='clock-speed'>
+          {copy.pipLimit}
+          <input
+            ref={slider}
+            type='range'
+            min={pipLimit.min}
+            max={pipLimit.max}
+            step={1}
+            value={displayLimit}
+            disabled={!supported}
+            aria-label={copy.pipLimit}
+            aria-valuetext={`${displayLimit} 只`}
+            onChange={event => setDisplayLimit(event.currentTarget.valueAsNumber)}
+          />
+          <span>{displayLimit} 只</span>
+        </label>
+      </div>
+      {!supported ? (
+        <p>当前浏览器不支持视频画中画。</p>
+      ) : !securities.length ? (
+        <p key={missingSelectionAttempt} id='pip-missing-securities' className='pip-notice' data-flash={missingSelectionAttempt > 0}>
+          请在{dialogs.pipLayout}中添加股票或 ETF。
+        </p>
+      ) : !day ? (
+        <p>等待行情加载…</p>
+      ) : null}
+      {error && <p role='alert'>{error}</p>}
+      {help && (
+        <div className='pip-instructions'>
+          <p>
+            <strong>iPhone</strong> 在 Safari 中打开看板，轻点「画中画」开关，等小窗出现后再切换 App。iPhone 无需为网站单独授权自动播放。
+          </p>
+          <p>
+            <strong>Mac</strong> 若 Safari 阻止播放，前往「Safari 浏览器 → 设置 → 网站 →
+            自动播放」，将本站设为「允许所有自动播放」，再重试。
+          </p>
+        </div>
+      )}
+      {dialog?.kind === 'pipLayout' &&
+        createPortal(
+          <PipEditor
+            watchlist={watchlist}
+            day={day}
+            scheme={pipScheme(theme)}
+            securities={securities}
+            settings={settings}
+            save={save}
+            onClose={closeCurrent}
+          />,
+          document.body,
+        )}
+    </>
+  )
 }

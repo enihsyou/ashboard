@@ -7,14 +7,22 @@ import { DatedLog, historyDays, isObject } from '../storage.ts'
 type StoredAnomaly = Omit<StockAnomaly, 'label' | 'direction'>
 
 function validAnomaly(item: unknown): item is StoredAnomaly {
-  return isObject(item) && isRuleEventKey(item.eventKey) &&
-    typeof item.id === 'string' && item.id.startsWith(intradayAnomalyPrefix) &&
-    typeof item.symbol === 'string' && typeof item.name === 'string' && typeof item.time === 'string' &&
-    item.kind === 'stock' && (item.value === null || typeof item.value === 'string')
+  return (
+    isObject(item) &&
+    isRuleEventKey(item.eventKey) &&
+    typeof item.id === 'string' &&
+    item.id.startsWith(intradayAnomalyPrefix) &&
+    typeof item.symbol === 'string' &&
+    typeof item.name === 'string' &&
+    typeof item.time === 'string' &&
+    item.kind === 'stock' &&
+    (item.value === null || typeof item.value === 'string')
+  )
 }
 
 export const intradayHistory = DatedLog<StoredAnomaly[]>({
-  prefix: 'ashboard:intraday-anomalies', maxDays: historyDays,
+  prefix: 'ashboard:intraday-anomalies',
+  maxDays: historyDays,
   validate: (items): items is StoredAnomaly[] => Array.isArray(items) && items.every(validAnomaly),
 })
 
@@ -26,8 +34,7 @@ function tradingMs(time: string) {
 export function compactIntradayAnomalies<T extends StoredAnomaly>(items: readonly T[]): T[] {
   const byId = new Map<string, T>()
   for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item)
-  const ordered = [...byId.values()].sort((left, right) =>
-    left.time.localeCompare(right.time) || left.id.localeCompare(right.id))
+  const ordered = [...byId.values()].sort((left, right) => left.time.localeCompare(right.time) || left.id.localeCompare(right.id))
   const last = new Map<string, number>()
   const kept: T[] = []
   for (const item of ordered) {

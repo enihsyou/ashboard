@@ -25,7 +25,7 @@ function appendBand(bands: EtfBand[], index: number, count: number) {
   const { morningMinutes, duration } = tradingSessions.mainland
   const last = bands.at(-1)
   // Minute-end labels are centred in their inspection cells.
-  const start = index + .5
+  const start = index + 0.5
   const end = Math.min(index < morningMinutes ? morningMinutes : duration, index + 1.5)
   if (last && last.end === start && last.count === count && index !== morningMinutes) last.end = end
   else bands.push({ start, end, count })
@@ -58,9 +58,15 @@ export type EtfOverlay = ReturnType<typeof etfOverlay>
 
 export function etfNotice(target: SecurityRef, point: Window, prefix = ''): Notice {
   return {
-    priority: 0, name: target.name, security: target, direction: 'neutral',
+    priority: 0,
+    name: target.name,
+    security: target,
+    direction: 'neutral',
     event: `近${point.minutes}分钟成交${formatNoticeAmount(point.amount, 'full')}，${ratioLabel(point)}`,
-    speech: prefix + ([...target.name].length <= speechLimit - '，明显放量'.length - prefix.length ? target.name : target.symbol.slice(2)) + '，明显放量',
+    speech:
+      prefix +
+      ([...target.name].length <= speechLimit - '，明显放量'.length - prefix.length ? target.name : target.symbol.slice(2)) +
+      '，明显放量',
   }
 }
 
@@ -75,8 +81,11 @@ export function surgeNotice(date: string, surge: EtfSurge, prefix = ''): Notice 
   if (benchmarks.length > 1) summary = benchmarks.length + '个指数，' + generic
   const speech = prefix + summary + '！'
   return {
-    name, event: benchmarks.length > 1 ? event + '，涉及' + benchmarks.join('、') : event,
-    direction: 'neutral', priority: 0, episode: date + ':sync:' + index,
+    name,
+    event: benchmarks.length > 1 ? event + '，涉及' + benchmarks.join('、') : event,
+    direction: 'neutral',
+    priority: 0,
+    episode: date + ':sync:' + index,
     speech: [...speech].length <= speechLimit ? speech : prefix + generic + '！',
     mergedEpisodes: Object.entries(starts).map(([symbol, at]) => date + symbol + etfTime(at)),
   }

@@ -11,37 +11,64 @@ test('a partial response requires a matching day, symbol, kind, cursor and prefi
   for (const change of [{ cursor: null }, { kind: 'price' }, { symbol: 'turnover' }, { trade_date: '2026-12-10' }, { points: [] }]) {
     assert.throws(() => applySeriesDelta({ ...base, ...change }, delta), /baseline/)
   }
-  assert.deepEqual(applySeriesDelta(base, delta).points.map(row => row.main_net), [1, 3, 4])
+  assert.deepEqual(
+    applySeriesDelta(base, delta).points.map(row => row.main_net),
+    [1, 3, 4],
+  )
   assert.equal(applySeriesDelta(base, { ...delta, replace_from: null }).points, delta.points)
 })
 
 test('refresh replaces the open minute repeatedly, appends and resets on a full response or new day', async t => {
   const calls = []
   const responses = [
-    [day, null, [1, 2]], [day, 1, [3]], [day, 1, [4]], [day, 1, [5, 6]],
-    [day, null, [7, 8, 9]], ['2026-12-14', null, [10]],
+    [day, null, [1, 2]],
+    [day, 1, [3]],
+    [day, 1, [4]],
+    [day, 1, [5, 6]],
+    [day, null, [7, 8, 9]],
+    ['2026-12-14', null, [10]],
   ]
   t.mock.method(globalThis, 'fetch', async url => {
     calls.push(url)
     const [trade_date, replace_from, prices] = responses.shift()
-    return Response.json({ [index.symbol]: { symbol: index.symbol, kind: 'price', trade_date, replace_from,
-      cursor: String(calls.length), points: prices.map(price => ({ price })) } })
+    return Response.json({
+      [index.symbol]: {
+        symbol: index.symbol,
+        kind: 'price',
+        trade_date,
+        replace_from,
+        cursor: String(calls.length),
+        points: prices.map(price => ({ price })),
+      },
+    })
   })
   let previous
   for (const expected of [[1, 2], [1, 3], [1, 4], [1, 5, 6], [7, 8, 9], [10]]) {
     const date = responses[0][0]
     previous = await fetchLine(index.symbol, date, { previous })
-    assert.deepEqual(previous.points.map(point => point.price), expected)
+    assert.deepEqual(
+      previous.points.map(point => point.price),
+      expected,
+    )
   }
-  assert.deepEqual(calls.map(url => new URL(url, 'http://localhost').searchParams.get('cursors')),
-    [null, '1', '2', '3', '4', null])
+  assert.deepEqual(
+    calls.map(url => new URL(url, 'http://localhost').searchParams.get('cursors')),
+    [null, '1', '2', '3', '4', null],
+  )
 })
 
 test('breadth refresh uses the requesting baseline and ignores cancelled responses', async t => {
   const previous = { symbol: 'breadth', trade_date: day, kind: 'breadth', cursor: 'base', points: [{ up: 1 }, { up: 2 }] }
-  t.mock.method(globalThis, 'fetch', async () => Response.json({ breadth: {
-    ...previous, replace_from: 1, points: [{ up: 3 }], cursor: 'next',
-  } }))
+  t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({
+      breadth: {
+        ...previous,
+        replace_from: 1,
+        points: [{ up: 3 }],
+        cursor: 'next',
+      },
+    }),
+  )
   const controller = new AbortController()
   const pending = fetchLine('breadth', day, { previous, signal: controller.signal })
   controller.abort()
@@ -56,19 +83,36 @@ test('turnover uses the same cursor protocol and rejects a response from another
   const calls = []
   const prior = '2026-12-10'
   const rows = [
-    [day, null, [100, 120]], [day, 1, [125, 150]], [prior, null, [90, 100]], [day, null, [101]],
+    [day, null, [100, 120]],
+    [day, 1, [125, 150]],
+    [prior, null, [90, 100]],
+    [day, null, [101]],
   ]
   t.mock.method(globalThis, 'fetch', async url => {
     calls.push(url)
     const [trade_date, replace_from, totals] = rows.shift()
-    return Response.json({ turnover: { kind: 'turnover', symbol: 'turnover', trade_date, replace_from,
-      cursor: 'daily', points: totals.map(total => ({ total })) } })
+    return Response.json({
+      turnover: {
+        kind: 'turnover',
+        symbol: 'turnover',
+        trade_date,
+        replace_from,
+        cursor: 'daily',
+        points: totals.map(total => ({ total })),
+      },
+    })
   })
   const first = await fetchLine('turnover', day)
   const newer = await fetchLine('turnover', day, { previous: first })
   const previous = await fetchLine('turnover', prior, { previous: newer })
-  assert.deepEqual(newer.points.map(point => point.total), [100, 125, 150])
-  assert.deepEqual(previous.points.map(point => point.total), [90, 100])
+  assert.deepEqual(
+    newer.points.map(point => point.total),
+    [100, 125, 150],
+  )
+  assert.deepEqual(
+    previous.points.map(point => point.total),
+    [90, 100],
+  )
   await assert.rejects(fetchLine('turnover', prior), /Unexpected series/)
   const url = date => '/api/series?date=' + date + '&symbols=turnover'
   assert.deepEqual(calls, [url(day), url(day) + '&cursors=daily', url(prior), url(prior)])

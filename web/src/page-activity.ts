@@ -1,7 +1,9 @@
 export function pageActivity() {
   return {
-    hidden: document.hidden, focused: document.hasFocus(),
-    pip: !!document.pictureInPictureElement, suspended: document.hidden,
+    hidden: document.hidden,
+    focused: document.hasFocus(),
+    pip: !!document.pictureInPictureElement,
+    suspended: document.hidden,
   }
 }
 

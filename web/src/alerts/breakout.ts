@@ -6,10 +6,10 @@ import type { VolumeCandle } from '../contract'
 
 const multiDayPeriods = [5, 10, 20] as const
 export const periods = [1, ...multiDayPeriods] as const
-export type Period = typeof periods[number]
+export type Period = (typeof periods)[number]
 export type BreakoutKind = 'newHigh' | 'newLow'
 type Range = Pick<VolumeCandle, 'high' | 'low'>
-export type DailyRanges = Partial<Record<typeof multiDayPeriods[number], Range>>
+export type DailyRanges = Partial<Record<(typeof multiDayPeriods)[number], Range>>
 
 // A twenty-cent move from ten yuan can arrive as 1.99999999999999%.
 export const reached = (value: number, threshold: number) => value >= threshold - epsilon

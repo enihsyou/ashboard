@@ -27,10 +27,15 @@ test('三列看板从主指数移入同列资金图或相邻指数卡', () => {
 })
 
 test('五列电视布局缩放后仍按所在行选择邻居', () => {
-  for (const zoom of [.6, 1, 1.25]) {
+  for (const zoom of [0.6, 1, 1.25]) {
     const [index, main, breadth, funding, rankings, turnover, anomalies] = [
-      [0, 45, 250, 100], [260, 40, 600, 410], [880, 80, 350, 140],
-      [880, 270, 350, 180], [1250, 0, 320, 300], [1250, 340, 320, 110], [1590, 40, 320, 410],
+      [0, 45, 250, 100],
+      [260, 40, 600, 410],
+      [880, 80, 350, 140],
+      [880, 270, 350, 180],
+      [1250, 0, 320, 300],
+      [1250, 340, 320, 110],
+      [1590, 40, 320, 410],
     ].map(values => box(...values.map(value => value * zoom)))
     const stops = [index, main, breadth, funding, rankings, turnover, anomalies]
     assert.equal(nearest(breadth, stops, 'ArrowRight'), rankings)
