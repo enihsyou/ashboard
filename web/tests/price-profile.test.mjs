@@ -10,6 +10,8 @@ import {
   moveCell,
   plotCell,
   selectedArea,
+  slotAtOffset,
+  slotColumns,
   visibleHistory,
   wheelArea,
   zoomView,
@@ -387,4 +389,55 @@ test('帮助示例和分价热图按可见的最大单格着色，横条区分�
     const recent = row.volumes.slice(-5).reduce((sum, lots) => sum + lots, 0)
     assert.deepEqual(volumeParts(row), [row.total - recent, recent])
   }
+})
+
+test('分时成交背景条在典型宽度下严格等距且贴齐边界，指针命中与前景条一致', () => {
+  const count = 50
+  const typicalWidths = [289, 297, 298, 342, 356, 375, 394, 430, 480, 560, 620, 703, 720, 880, 949, 960, 1006, 1006.8, 1280]
+  for (const width of typicalWidths) {
+    const columns = slotColumns(width, count)
+    assert.ok(columns, `expected integer layout at width ${width}`)
+    const { gap, starts, widths } = columns
+    const total = Math.floor(width)
+    assert.equal(starts.length, count)
+    assert.equal(widths.length, count)
+    assert.equal(starts[0], 0)
+    assert.equal(starts.at(-1) + widths.at(-1), total)
+    assert.equal(gap, total >= count * 4 + (count - 1) * 2 ? 2 : 1)
+    assert.ok(Math.max(...widths) - Math.min(...widths) <= 1)
+    for (let i = 0; i < count; i++) {
+      assert.ok(Number.isInteger(starts[i]) && Number.isInteger(widths[i]) && widths[i] >= 1)
+      if (i > 0) assert.equal(starts[i] - (starts[i - 1] + widths[i - 1]), gap)
+      // Clicking left edge, center, or right edge of every rendered bar selects that exact bar.
+      assert.equal(slotAtOffset(starts[i], columns), i)
+      assert.equal(slotAtOffset(starts[i] + widths[i] / 2, columns), i)
+      assert.equal(slotAtOffset(starts[i] + widths[i] - 0.01, columns), i)
+    }
+    // Physical gaps stay identical across integer and 1.5x DPRs (including half-pixel centered dialog offsets).
+    if (gap === 2) {
+      for (const dpr of [1, 1.5, 2, 3]) {
+        for (const origin of [0, 0.5]) {
+          const physicalGaps = new Set()
+          for (let i = 1; i < count; i++) {
+            const left = Math.round((origin + starts[i]) * dpr)
+            const prevRight = Math.round((origin + starts[i - 1] + widths[i - 1]) * dpr)
+            physicalGaps.add(left - prevRight)
+          }
+          assert.deepEqual([...physicalGaps], [Math.round(gap * dpr)])
+        }
+      }
+    }
+    assert.equal(slotAtOffset(-10, columns), 0)
+    assert.equal(slotAtOffset(total + 10, columns), count - 1)
+  }
+
+  // At 342px (375px mobile dialog), naive plotCell drifts onto slot 0 inside bar 1; slotAtOffset hits bar 1.
+  const mobile = slotColumns(342, count)
+  assert.equal(plotCell(mobile.starts[1] + 0.2, 342, count), 0)
+  assert.equal(slotAtOffset(mobile.starts[1] + 0.2, mobile), 1)
+
+  assert.equal(slotColumns(0, count), undefined)
+  assert.equal(slotColumns(49, count), undefined)
+  assert.equal(slotColumns(98, count).gap, 0)
+  assert.equal(slotColumns(99, count).gap, 1)
 })

@@ -1,6 +1,7 @@
 import { chartTitles, copy } from '../copy'
 import { useMemo, useState, type MouseEvent } from 'react'
-import { plotCell } from './profile-viewport'
+import { usePlotSize } from './usePlotSize'
+import { plotCell, slotAtOffset, slotColumns } from './profile-viewport'
 import { createStore } from '../storage'
 import { ProfilePlaceholder } from './ProfilePlaceholder'
 import { profileLoader } from './profile-loader'
@@ -119,9 +120,11 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
   const slots = useMemo(() => intraday(day, row.low, step), [day, row.low, step])
   const max = Math.max(...slots)
   const active = hover ?? selected ?? slots.indexOf(max)
+  const { ref: timelineRef, style: timeStyle, slotAt: slotAtTrack } = useSlotColumns(slots.length)
   function slotAt(event: MouseEvent) {
     const box = event.currentTarget.getBoundingClientRect()
-    return plotCell(event.clientX - box.left, box.width, slots.length)
+    const offset = event.clientX - box.left
+    return slotAtTrack(offset) ?? plotCell(offset, box.width, slots.length)
   }
   function navigateSlots(event: React.KeyboardEvent<HTMLDivElement>) {
     const next = inspectionIndex(event.key, slots.length, active)
@@ -146,7 +149,9 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
         </span>
       </div>
       <div
+        ref={timelineRef}
         className='profile-time'
+        style={timeStyle}
         tabIndex={volume ? 0 : -1}
         role='group'
         aria-label='分时成交，左右键查看各时段'
@@ -169,4 +174,22 @@ function Intraday({ day, row, step, volume, navigation }: ProfileDetailProps) {
       </div>
     </>
   )
+}
+
+function useSlotColumns(count: number) {
+  const { ref, width } = usePlotSize()
+  const columns = useMemo(() => slotColumns(width, count), [width, count])
+  const style = useMemo(
+    () =>
+      columns && {
+        gridTemplateColumns: columns.widths.map(column => column + 'px').join(' '),
+        columnGap: columns.gap + 'px',
+      },
+    [columns],
+  )
+  return {
+    ref,
+    style,
+    slotAt: (offset: number) => (columns ? slotAtOffset(offset, columns) : undefined),
+  }
 }

@@ -131,3 +131,36 @@ export function wheelArea(view: ProfileArea, bounds: ProfileArea, step: number, 
 function sameArea(a: ProfileArea, b: ProfileArea) {
   return a.low === b.low && a.high === b.high && a.first === b.first && a.last === b.last
 }
+
+export type SlotColumns = { gap: number; widths: number[]; starts: number[] }
+
+// Place every intraday slot and gap on integer CSS pixels so rounded bars stay equidistant across widths and DPRs.
+export function slotColumns(width: number, count: number): SlotColumns | undefined {
+  const total = Math.floor(width)
+  if (!Number.isFinite(total) || total < 1 || count < 1) return
+  const gaps = count - 1
+  // Prefer a 2px gap (exact device pixels at 1x/1.5x/2x/3x DPR) while bars stay at least 4px wide.
+  let gap = total >= count + gaps ? 1 : 0
+  if (total >= count * 4 + gaps * 2) gap = 2
+  const available = total - gap * gaps
+  if (available < count) return
+  const base = Math.floor(available / count)
+  const extra = available - base * count
+  const widths: number[] = []
+  const starts: number[] = []
+  let x = 0
+  for (let i = 0; i < count; i++) {
+    const columnWidth = base + Math.floor(((i + 1) * extra) / count) - Math.floor((i * extra) / count)
+    starts.push(x)
+    widths.push(columnWidth)
+    x += columnWidth + gap
+  }
+  return { gap, widths, starts }
+}
+
+export function slotAtOffset(offset: number, { gap, starts, widths }: SlotColumns) {
+  for (let i = 0; i < widths.length - 1; i++) {
+    if (offset < starts[i]! + widths[i]! + gap / 2) return i
+  }
+  return widths.length - 1
+}
