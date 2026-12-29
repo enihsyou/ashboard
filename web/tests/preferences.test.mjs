@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { screenshotStorage } from '../scripts/capture-dashboard.mjs'
 import {
   clearLegacyConfigs,
   configStorageKey,
@@ -31,6 +32,25 @@ test.beforeEach(t => {
   t.after(() => {
     delete globalThis.localStorage
   })
+})
+
+test('截图页独立加载主题、布局和示例自选股，不继承用户配置', () => {
+  const storage = screenshotStorage({ layout: 'tv', theme: 'dark', watchlist: true })
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: storage })
+  const config = readConfig()
+  assert.equal(config.layout, 'tv')
+  assert.equal(config.theme, 'dark')
+  assert.equal(config.speech.voice, false)
+  assert.deepEqual(
+    config.watchlist.map(item => item.symbol),
+    ['sh600519', 'sz000001'],
+  )
+  updateConfig({ theme: 'light' })
+  assert.equal(readConfig().theme, 'light')
+  const next = screenshotStorage({ layout: 'auto', theme: 'dark' })
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: next })
+  assert.equal(readConfig().theme, 'dark')
+  assert.deepEqual(readConfig().watchlist, [])
 })
 
 test('all config modules persist in one versioned JSON key matching the export contract', () => {

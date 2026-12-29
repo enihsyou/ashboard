@@ -349,16 +349,15 @@ Python 源码包和 wheel 随包提供 `LICENSE`。前端构建将本项目和�
 
 ## 更新预览图
 
-先启动看板，并确保终端可调用 [ego lite](https://lite.ego.app/) 提供的 `ego-browser`。在仓库根目录运行，默认访问 `http://localhost:5173/`。不传场景名时只生成 README 使用的三张图（`tv`、`desktop`、`turnover`）。
+[真实页面截图流程](../.agents/skills/ashboard-screenshot/SKILL.md)包含试拍、验图和排障步骤。先启动看板，并确保终端可调用 [ego lite](https://lite.ego.app/) 提供的 `ego-browser`。在仓库根目录运行，默认访问 `http://localhost:5173/`。不传场景名时只生成 README 使用的三张图（`tv`、`desktop`、`turnover`）。
 
 ```sh
-pnpm --dir web screenshots
 pnpm --dir web screenshots --list
-pnpm --dir web screenshots stock review turnover
-pnpm --dir web screenshots http://127.0.0.1:8000/ --all
+ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots" pnpm --dir web screenshots stock review turnover
+ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots" pnpm --dir web screenshots http://127.0.0.1:8000/ --all
 ```
 
-可选的看板地址放在场景名前。要试拍而不覆盖文档图片，在命令前加 `ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots"`。脚本会等本批所有图片通过 2 倍分辨率和无损 WebP 校验后，再写入输出目录，默认文件名为 `docs/dashboard-<场景名>.webp`。
+可选的看板地址放在场景名前。脚本逐场核对主题、布局和 MiSans VF，整批图片通过 2 倍分辨率和无损 WebP 校验后再写入输出目录。省略 `ASHBOARD_SCREENSHOT_DIR` 会写入 `docs/dashboard-<场景名>.webp`，仅在明确要求更新预览图时使用。
 
 | 场景 | 画面和所需数据 |
 | --- | --- |
@@ -367,11 +366,11 @@ pnpm --dir web screenshots http://127.0.0.1:8000/ --all
 | `watchlist`、`types-preview` | 自选股菜单和异动类型的第一组。示例自选股只在截图页面生效。 |
 | `stock` | 从自选股打开贵州茅台日 K，放大并叠加 MA 和 BBI。 |
 | `review` | 打开历史复盘选日窗口，显示上证指数日 K。 |
-| `replay` | 将今日分时回放拖到已有进度的 60%，保留控制条和第一条指数走势。需要北京时间当天至少两个回放时间点，运行 `--all` 时也需要。 |
+| `replay` | 将分时回放拖到已有进度的 60%，保留控制条和第一条指数走势。今日回放不可用时，选择复盘窗口最近的交易日并打印日期。 |
 | `breadth` | 点击涨跌家数展开分布。右上角常驻涨跌停家数，与涨跌平家数同批推送。双击分时图切换折线图和涨跌平占比面积图。面积图按当日参与交易总数推算每分钟的平盘家数，中间留白。悬停或按住右上角家数时临时叠加涨跌停曲线。两条叠加线共用独立的自适应比例，不显示纵轴，原图布局和比例保持不变。盘中复用每 5 秒的实时快照更新当前分钟，按分钟结束时间对齐。首次加载或重连后有缺口时，服务端在后台读取通达信 `sh880016`、`sh880036`、`sh880046` 当天分时的价格与均价字段，仅补齐缺失分钟。 |
 | `turnover` | 在出现宽基 ETF 放量区间时切换到两日累计成交额，固定最宽放量区间首分钟的明细并按需载入对应 ETF 分时，截到分时图下沿。 |
 
-如果当天没有符合规则的 ETF 放量区间，`turnover` 会超时并保留原图。要单独刷新两张全景，运行 `pnpm --dir web screenshots tv desktop`。
+如果当天没有符合规则的 ETF 放量区间，`turnover` 会超时并保留原图。只拍两张全景时，将场景名换成 `tv desktop`。
 
 ### 添加截图场景
 

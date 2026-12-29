@@ -1,9 +1,11 @@
 ---
 name: ashboard-figure
-description: 在 ashboard 为议题、PR 或设计讨论制作图表示意图、同数据多视图对比图时使用。无需浏览器，复用 React 图表、MiSans VF 和看板明暗主题，输出本地 PNG。真实页面截图和浏览器布局验收另走截图流程。
+description: 在 ashboard 为议题、PR 或设计讨论制作图表示意图、同数据多视图对比图时使用。无需浏览器，复用 React 图表、MiSans VF 和看板明暗主题，输出本地 PNG。真实页面截图和浏览器布局验收用 ashboard-screenshot。
 ---
 
 # ashboard 图表示意图
+
+要看真实页面、容器换行或浮层遮挡，走 [ashboard-screenshot](../ashboard-screenshot/SKILL.md)。
 
 只生成所需的本地示意图。用项目里的图表组件和数据计算，单独排版图外标题。无需启动浏览器、开发服务器或行情订阅。产物标明「示意图」，使用模拟数据时在图中标明。发布、替换附件或刷新 README 预览图按用户授权另行处理。
 

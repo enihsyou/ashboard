@@ -55,6 +55,13 @@ async function showAlert(page, node) {
 async function openAlerts(page) {
   await menu(page)
   await click(page, '.clock-actions button')
+  await page.waitForSelector('.alert-dialog .alert-scopes')
+  await page.evaluate(() => {
+    const scopes = document.querySelectorAll('.alert-dialog header .alert-scopes button')
+    const index = [...scopes].find(button => button.textContent === '指数')
+    index.focus()
+    index.click()
+  })
 }
 
 async function selectedCandle(page) {
@@ -68,12 +75,39 @@ async function selectedCandle(page) {
   })
 }
 
+async function reviewChoices(page) {
+  await hoverClock(page)
+  await click(page, '.review-trigger')
+}
+
+async function reviewCalendar(page) {
+  await click(page, '.review-choices button[aria-haspopup="dialog"]')
+  await selectedCandle(page)
+}
+
+async function startReplay(page) {
+  await page.waitForSelector('.index-switch .charts-series')
+  await reviewChoices(page)
+  const replay = '.review-choices button:not([aria-haspopup])'
+  await page.waitForSelector(replay)
+  // Before the open and on holidays the live snapshot can belong to a prior day.
+  if (await page.evaluate(selector => document.querySelector(selector).disabled, replay)) {
+    await reviewCalendar(page)
+    await click(page, '.review-dialog .candle-days button[aria-pressed="true"]')
+    await page.waitForSelector('.review-date')
+    console.log('历史分时回放', await page.evaluate(() => document.querySelector('.review-date').dateTime))
+    await reviewChoices(page)
+  }
+  await click(page, replay + ':enabled')
+  await page.waitForSelector('.replay-controls input')
+}
+
 async function overview(page) {
   // SSE never becomes idle. Wait for visible charts, excluding lazy rows below the fold.
   await page.waitForFunction(
     () => {
       const list = document.querySelector('.anomaly-list')
-      if (!list || !document.querySelector('.turnover-comparison')) return false
+      if (!list || !document.querySelector('.turnover-panel .charts-plot[role="button"]')) return false
       if (
         !document.querySelector('.panel-main-index .charts-series') ||
         !document.querySelector('.funding-panel .charts-series') ||
@@ -108,8 +142,8 @@ async function desktop(page, node) {
       document.querySelector('.carousel-slide h2')?.textContent.includes('KOSPI') &&
       !!document.querySelector('.carousel-chart .charts-series') &&
       !!document.querySelector('.charts-distribution-legend') &&
-      document.querySelectorAll('.funding-panel g:has(> .charts-series)').length === 5 &&
-      document.querySelectorAll('.turnover-panel g:has(> .charts-series)').length === 2,
+      !!document.querySelector('.funding-panel .charts-plot[aria-label*="隐藏各档订单"] .charts-series') &&
+      !!document.querySelector('.turnover-panel [data-line="dashed"] .charts-series'),
   )
   await showAlert(page, node)
 }
@@ -125,7 +159,8 @@ export const scenes = {
     watchlist: true,
     async prepare(page) {
       await openAlerts(page)
-      await page.waitForSelector('.alert-plot-area svg[aria-label="分时报警预览"]')
+      await page.waitForSelector('.alert-target select:has(option[value="sh000001"]:checked)')
+      await page.waitForSelector('.alert-plot-area svg[aria-label="分时报警预览"] path')
     },
   },
   watchlist: { target: '.watchlist-popover', padding: 8, watchlist: true, prepare: watchlist },
@@ -136,7 +171,8 @@ export const scenes = {
     async prepare(page) {
       await watchlist(page)
       await click(page, '.anomaly-filter')
-      await page.waitForSelector('.anomaly-options')
+      await click(page, '.anomaly-group summary')
+      await page.waitForSelector('.anomaly-group[open] .anomaly-options')
     },
   },
   stock: {
@@ -156,10 +192,8 @@ export const scenes = {
     target: '.review-dialog',
     padding: 14,
     async prepare(page) {
-      await hoverClock(page)
-      await click(page, '.review-trigger')
-      await click(page, '.review-choices button[aria-haspopup="dialog"]')
-      await selectedCandle(page)
+      await reviewChoices(page)
+      await reviewCalendar(page)
     },
   },
   replay: {
@@ -167,10 +201,7 @@ export const scenes = {
     bottom: '.index-tile',
     padding: 6,
     async prepare(page) {
-      await hoverClock(page)
-      await click(page, '.review-trigger')
-      await click(page, '.review-choices button:not([aria-haspopup]):enabled')
-      await page.waitForSelector('.replay-controls input')
+      await startReplay(page)
       await page.evaluate(() => {
         const slider = document.querySelector('.replay-controls input')
         // Use the native setter so React sees the seek and pauses playback.
@@ -192,17 +223,18 @@ export const scenes = {
   },
   turnover: {
     readme: true,
+    width: 1536,
     height: 1260,
     target: '.turnover-panel',
     include: '.charts-tip',
     bottom: '.charts-tip',
     async prepare(page) {
-      await page.waitForSelector('.turnover-comparison')
+      await page.waitForSelector('.turnover-panel .charts-plot[role="button"]')
       await page.evaluate(() => {
         const plot = document.querySelector('.turnover-panel .charts-plot')
         plot.dispatchEvent(new MouseEvent('dblclick', { bubbles: true }))
       })
-      await page.waitForFunction(() => document.querySelectorAll('.turnover-panel g:has(> .charts-series)').length === 2)
+      await page.waitForSelector('.turnover-panel [data-line="dashed"] .charts-series')
       const selector = '.turnover-panel svg[data-bands] > rect[fill="var(--amber)"]'
       await page.waitForSelector(selector, { timeout: 60000 }).catch(() => {
         throw new Error('未找到宽基 ETF 放量区间，请检查当日行情和 ETF 数据，或单独截取 tv desktop')
@@ -216,7 +248,8 @@ export const scenes = {
           new MouseEvent('click', {
             bubbles: true,
             clientX: band.left + 1,
-            clientY: band.top + 6,
+            // Pin below the lines so the detail and both days remain visible.
+            clientY: plot.getBoundingClientRect().bottom - 1,
           }),
         )
       }, selector)

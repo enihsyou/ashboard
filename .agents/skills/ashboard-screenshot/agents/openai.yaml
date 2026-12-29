@@ -1,0 +1,4 @@
+interface:
+  display_name: "ashboard 真实页面截图"
+  short_description: "用真实行情、MiSans 和看板明暗主题截取全景、弹窗与交互细节"
+  default_prompt: "用 $ashboard-screenshot 试拍 ashboard 的真实页面，检查字体和主题，图片只保存在本地临时目录。"

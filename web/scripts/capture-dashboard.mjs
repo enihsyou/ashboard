@@ -3,24 +3,30 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // Keep example stocks, preferences and cache writes local to this document.
-function setPreferences({ layout, theme, watchlist }) {
-  if (window !== window.top) return
-  const encode = data => JSON.stringify({ version: 1, data })
-  const values = new Map([
-    ['ashboard:layout', encode(layout)],
-    ['ashboard:theme', encode(theme)],
-  ])
-  if (watchlist)
-    values.set(
-      'ashboard:watchlist',
-      encode([
-        { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
-        { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
-      ]),
-    )
-  Storage.prototype.getItem = key => values.get(key) ?? null
-  Storage.prototype.setItem = (key, value) => values.set(key, String(value))
-  Storage.prototype.removeItem = key => values.delete(key)
+export function screenshotStorage({ layout, theme, watchlist }) {
+  const version = 5
+  const config = {
+    version,
+    layout,
+    theme,
+    speech: { voice: false, speed: 1.2 },
+    watchlist: watchlist
+      ? [
+          { symbol: 'sh600519', name: '贵州茅台', kind: 'stock' },
+          { symbol: 'sz000001', name: '平安银行', kind: 'stock' },
+        ]
+      : [],
+  }
+  const values = new Map([[`ashboard:config:v${version}`, JSON.stringify(config)]])
+  return {
+    get length() {
+      return values.size
+    },
+    key: index => [...values.keys()][index] ?? null,
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, String(value)),
+    removeItem: key => values.delete(key),
+  }
 }
 
 export async function capture(page, { url, output, node, names }) {
@@ -36,17 +42,42 @@ export async function capture(page, { url, output, node, names }) {
       deviceScaleFactor: 2,
       mobile: false,
     })
+    const settings = JSON.stringify({ layout, theme, watchlist })
     const { identifier } = await page.cdp('Page.addScriptToEvaluateOnNewDocument', {
-      source: `(${setPreferences})(${JSON.stringify({ layout, theme, watchlist })})`,
+      source: `if (window === window.top) Object.defineProperty(window, 'localStorage', { value: (${screenshotStorage})(${settings}) })`,
     })
-    await page.goto(url)
-    await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+    try {
+      await page.goto(url)
+    } finally {
+      await page.cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier })
+    }
+    await page.waitForSelector('.dashboard-frame')
+    await page.evaluate(
+      ({ layout, theme }) => {
+        const root = document.documentElement
+        if (
+          root.dataset.theme !== theme ||
+          getComputedStyle(root).colorScheme !== theme ||
+          document.querySelector('.dashboard-frame').dataset.layout !== layout
+        ) {
+          throw new Error(`截图偏好未生效，请检查看板配置版本（${theme} / ${layout}）`)
+        }
+      },
+      { layout, theme },
+    )
   }
 
   async function save(name, { target = 'html', padding = 0, bottom, include }) {
     const clip = await page.evaluate(
       async ({ target, padding, bottom, include }) => {
+        // fonts.ready also resolves after a failed download or a missing stylesheet.
         await document.fonts.ready
+        const family = 'MiSans VF'
+        const primary = getComputedStyle(document.documentElement).fontFamily.split(',')[0].replaceAll(/['"]/g, '')
+        const faces = [...document.fonts].filter(face => face.family.replaceAll(/['"]/g, '') === family)
+        if (primary !== family || !faces.some(face => face.status === 'loaded') || faces.some(face => face.status === 'error')) {
+          throw new Error('MiSans VF 未正确加载，请检查网页字体样式表和 WOFF2 分包')
+        }
         await new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)))
         const rect = selector => document.querySelector(selector).getBoundingClientRect()
         const box = rect(target)
