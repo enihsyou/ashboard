@@ -41,12 +41,19 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
   const last = breadth.at(-1)
   const { up, down, flat } = source.breadth
   const unchanged = last && up != null && down != null && flat != null ? up + down + flat - last.up - last.down : null
-  const funding = source.funding.points.filter(visible)
+  const closed = time === beijingTime(afternoonClose)
+  const points = source.funding.points.filter(visible)
+  const lastFlow = points.at(-1)
+  const funding = { ...source.funding, points }
+  if (!closed) {
+    funding.current = lastFlow ?? null
+    funding.feed = { ...funding.feed, as_of: lastFlow ? source.trade_date + 'T' + lastFlow.time + ':00+08:00' : null }
+  }
   const anomalies = source.anomalies
   return {
     ...source,
     generated_at: source.trade_date + 'T' + time + ':00+08:00',
-    phase: time === beijingTime(afternoonClose) ? 'closed' : time === beijingTime(morningClose) ? 'break' : 'open',
+    phase: closed ? 'closed' : time === beijingTime(morningClose) ? 'break' : 'open',
     quotes: Object.fromEntries(Object.entries(source.quotes).map(([key, quote]) => [key, quoteAt(quote)])),
     index_funding: {},
     breadth: {
@@ -58,7 +65,7 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
       down: last?.down ?? null,
       flat: unchanged != null && unchanged >= 0 ? unchanged : null,
     },
-    funding: { ...source.funding, points: funding, current: funding.at(-1) ?? null },
+    funding,
     turnover: { ...source.turnover, points: source.turnover.points.filter(visible) },
     stocks: Object.fromEntries(
       Object.entries(source.stocks).map(([symbol, quote]) => [symbol, { ...quoteAt(quote), amount: null, turnover_pct: null }]),

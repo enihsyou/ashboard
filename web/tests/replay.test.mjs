@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { etfOverlay } from '../src/etf/etf.ts'
+import { matchingHs300 } from '../src/market/funding.ts'
 import { canReplay, replayNotices, replaySnapshot, replayTimes } from '../src/playback/replay.ts'
 
 const points = [
@@ -38,6 +39,20 @@ test('replay joins available minutes, skips lunch and clips the daily turnover s
   assert.equal(opening.funding.current, null)
   assert.deepEqual(opening.turnover.points, [])
   assert.equal(source.quotes.sh000001.points.length, 3)
+})
+
+test('资金回放只在收盘时采用复盘汇总，缺口不补点，也不混用沪深 300 净额', () => {
+  const morning = { time: '11:30', main_net: 20, hs300_net: 8 }
+  const funding = { ...source.funding, points: [morning], feed: { as_of: '2026-12-14T15:00:00+08:00' } }
+  const day = { ...source, funding }
+  const noon = replaySnapshot(day, '11:30').funding
+  assert.equal(noon.current.main_net, 20)
+  assert.equal(matchingHs300(noon, source.trade_date), 8)
+  const close = replaySnapshot(day, '15:00').funding
+  assert.equal(close.current.main_net, 99)
+  assert.equal(matchingHs300(close, source.trade_date), undefined)
+  assert.deepEqual(close.points, [morning])
+  assert.equal(replaySnapshot({ ...day, funding: { ...funding, current: null } }, '15:00').funding.current, null)
 })
 
 const rows = [
