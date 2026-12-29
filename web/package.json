@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "vite",
     "screenshots": "node scripts/screenshots.mjs",
-    "dev:all": "concurrently --kill-others --names backend,frontend \"uv --directory .. run uvicorn ashboard.app:app --reload --reload-dir backend --port 8000\" \"vite\"",
+    "dev:all": "node scripts/dev.mjs",
     "build": "tsc --noEmit && vite build && node scripts/write-licenses.mjs",
     "contract": "node scripts/sync-contract.mjs",
     "hooks:install": "git config --local core.hooksPath .githooks",

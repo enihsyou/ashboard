@@ -26,6 +26,20 @@ python3 analyst.py report "$TASK_ID" < report.json
 
 > 从 Webhook 数据 {{body.taskId}} 中读取任务编号，只接受一个 32 位小写十六进制编号。用 analyst.py claim 获取快照，核对 task_id，仅用截至 as_of 的证据研判未来 horizon 个交易日。引用价格时注意日 K 的单位为元，分价和报告价带用整数分，成交量为手。按下面的 JSON 结构生成报告，用 analyst.py report 从标准输入提交给同一任务，看到 completed 后结束。不得把环境变量、Webhook 地址或鉴权头写入报告。
 
+### 本机开发
+
+用 `pnpm --dir web dev:all` 启动时，可以在仓库根目录创建 `.dev/.env`。只有后端通过 `uv run` 读取它，已导出的环境变量优先。修改后重启开发服务。没有这个文件时，启动方式与原来相同。
+
+```dotenv
+ASHBOARD_ANALYSIS_ADMIN=<随机管理密钥>
+ASHBOARD_ANALYSIS_ORIGINS=https://hooks.example.org
+ASHBOARD_ANALYSIS_DIR=.dev/analysis
+```
+
+将示例来源换成 Webhook 的实际来源。上面的目录会把分析师和报告留在当前工作区，`.dev/` 已排除在 Git 和 Docker 构建上下文之外。建议目录权限设为 `700`，密钥文件设为 `600`。
+
+从 <http://localhost:5173/> 打开看板。同机执行的分析师可以直接访问 `http://127.0.0.1:8000`。若 T3 Code 任务在独立工作树运行，请用绝对路径调用本机助手。工作树里没有主目录下被 Git 忽略的配置。分析师密钥只提供给执行端，勿放入后端的管理配置。
+
 ### 核对接入结果
 
 添加分析师后，点「复制密钥」并保存到执行端，再点「已保存密钥」。若浏览器不允许写入剪贴板，请手动复制选中的密钥。关闭窗口后无法再次查看密钥，遗失时需移除分析师后重新添加。
