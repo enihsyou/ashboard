@@ -1,7 +1,60 @@
-import type { PriceBands } from './price-profile'
+import { bandWidths, peakRow, priceHistory, type PriceBands, type PriceHistory } from './price-profile.ts'
+import { inspectionIndex } from '../keyboard-nav.ts'
+import type { Windows } from './profile-analysis'
 
 export type Cell = { index: number; day: number }
 export type ProfileArea = { low: number; high: number; first: number; last: number }
+
+export type ProfileView = {
+  area?: ProfileArea & { automatic?: number }
+  windows?: Windows
+  previous?: ProfileView
+}
+export type Tool = 'zoom' | keyof Windows
+
+export function fullArea(history: PriceHistory): ProfileArea {
+  return { first: 0, last: history.days.length - 1, low: history.low, high: history.high }
+}
+
+export function zoomView(view: ProfileView, history: PriceHistory, target: ProfileArea): ProfileView {
+  const bounds = fullArea(history)
+  const current = view.area ?? bounds
+  const next = { ...target, low: Math.max(bounds.low, target.low), high: Math.min(bounds.high, target.high) }
+  if (sameArea(next, current)) return view
+  const sameDates = current.first === next.first && current.last === next.last
+  const windows = sameDates ? view.windows : undefined
+  if (sameArea(next, bounds)) return { windows }
+
+  // Empty selections have no peak and cannot be inspected.
+  const traded = history.rows.some(row => row.low >= next.low && row.low <= next.high &&
+    row.volumes.some((volume, day) => volume && day >= next.first && day <= next.last))
+  if (!traded) return view
+  return { area: next, windows, previous: view }
+}
+
+export function visibleHistory(history: PriceHistory, area?: ProfileArea) {
+  if (!area || (area.first === 0 && area.last === history.days.length - 1)) return history
+  return priceHistory(history.days.slice(area.first, area.last + 1))!
+}
+
+export function automaticStep(period: PriceHistory, area?: ProfileView['area']) {
+  if (!area) return period.steps.at(-1)!
+  return area.automatic ?? bandWidths(area.low, area.high, period.close).at(-1)!
+}
+
+export function initialCell(bands: PriceBands, focus?: { low: number; high: number }): Cell {
+  const marked = focus && bands.populated.filter(row => row.low + bands.step > focus.low && row.low <= focus.high)
+  const row = marked?.length ? peakRow(marked) : bands.peak
+  return { index: bands.index(row.low), day: row.best }
+}
+
+export function moveCell(key: string, bands: PriceBands, { index, day }: Cell): Cell | undefined {
+  if (key === 'ArrowUp') return { index: Math.max(0, index - 1), day }
+  if (key === 'ArrowDown') return { index: Math.min(bands.count - 1, index + 1), day }
+  if (key === 'Enter') return { index, day: bands.at(index).best }
+  const next = inspectionIndex(key, bands.history.days.length, day)
+  if (next !== undefined) return { index, day: next }
+}
 
 export function selectedArea(bands: PriceBands, from: Cell, to: Cell, dayOffset = 0): ProfileArea {
   return {
@@ -14,16 +67,15 @@ export function selectedArea(bands: PriceBands, from: Cell, to: Cell, dayOffset 
 
 // When several price bands share a pixel, show the busiest one. Keep the
 // original bands for inspection and zoom instead of adding their volumes.
-export function displayRows(bands: PriceBands, first: number, last: number, height: number) {
-  const count = last - first + 1
+export function displayRows(bands: PriceBands, height: number) {
+  const { count } = bands
   const lines = Math.max(1, Math.min(count, Math.floor(height)))
   const stride = count / lines
-  const indices = Array.from({ length: lines }, (_, i) => first + Math.floor((i + .5) * stride))
-  const lineAt = (index: number) => Math.floor((index - first + .5) / stride)
+  const indices = Array.from({ length: lines }, (_, i) => Math.floor((i + .5) * stride))
+  const lineAt = (index: number) => Math.floor((index + .5) / stride)
   if (lines < count) {
     for (const row of bands.populated) {
       const index = bands.index(row.low)
-      if (index < first || index > last) continue
       const line = lineAt(index)
       if (row.total > bands.at(indices[line]!).total) indices[line] = index
     }
@@ -38,13 +90,19 @@ export function plotCell(value: number, size: number, count: number) {
 const dragThreshold = 8
 export type Hit = Cell & { x: number; y: number; bar: boolean }
 
-export function dragBox(start: Hit, end: Hit, first: number, last: number, days: number) {
-  const horizontal = !start.bar && Math.abs(start.x - end.x) >= dragThreshold
-  const vertical = Math.abs(start.y - end.y) >= dragThreshold
+export function dragBox(bands: PriceBands, start: Hit, end: Hit, editing?: keyof Windows) {
+  const horizontal = !!editing || (!start.bar && Math.abs(start.x - end.x) >= dragThreshold)
+  const vertical = !editing && Math.abs(start.y - end.y) >= dragThreshold
   if (!horizontal && !vertical) return
   return {
-    from: { index: vertical ? Math.min(start.index, end.index) : first, day: horizontal ? Math.min(start.day, end.day) : 0 },
-    to: { index: vertical ? Math.max(start.index, end.index) : last, day: horizontal ? Math.max(start.day, end.day) : days - 1 },
+    from: {
+      index: vertical ? Math.min(start.index, end.index) : 0,
+      day: horizontal ? Math.min(start.day, end.day) : 0,
+    },
+    to: {
+      index: vertical ? Math.max(start.index, end.index) : bands.count - 1,
+      day: horizontal ? Math.max(start.day, end.day) : bands.history.days.length - 1,
+    },
   }
 }
 
@@ -69,6 +127,6 @@ export function wheelArea(view: ProfileArea, bounds: ProfileArea, step: number, 
   return { first, last, low: (top - end) * step, high: (top - start + 1) * step - 1 }
 }
 
-export function sameArea(a: ProfileArea, b: ProfileArea) {
+function sameArea(a: ProfileArea, b: ProfileArea) {
   return a.low === b.low && a.high === b.high && a.first === b.first && a.last === b.last
 }

@@ -116,8 +116,8 @@
 .profile-windows button:last-child :is(b,i),
 .profile-shares span:last-child, .profile-shares span:last-child b,
 .price-profile .profile-ratio { color: var(--gold); }
-.price-profile [data-zone=密集] { --level: var(--limit-down); color: var(--level); }
-.price-profile [data-zone=稀疏] { --level: var(--violet); color: var(--level); }
+.price-profile [data-zone=dense] { --level: var(--limit-down); color: var(--level); }
+.price-profile [data-zone=sparse] { --level: var(--violet); color: var(--level); }
 .profile-legend { font-size: var(--font-tick); height: 28px; margin-bottom: var(--space-xs); justify-content: start; }
 .profile-zone-key, .profile-zone-key button { display: inline-flex; align-items: center; gap: var(--space-xs); }
 .profile-zone-key { gap: var(--space-sm); flex: none; margin-left: var(--space-xs); }
