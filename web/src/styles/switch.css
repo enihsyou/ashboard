@@ -18,8 +18,7 @@ input.app-switch {
   border: 0;
   border-radius: var(--radius-panel);
   /* Keep the thumb independent of WebKit's checkbox content box. */
-  background: radial-gradient(circle, var(--surface) 6.5px, transparent 7.5px)
-    left center / 20px 20px no-repeat var(--muted);
+  background: radial-gradient(circle, var(--surface) 6.5px, transparent 7.5px) left center / 20px 20px no-repeat var(--muted);
   cursor: pointer;
 }
 
@@ -28,7 +27,9 @@ input.app-switch:checked {
   background-position: right center;
 }
 
-input.app-switch { transition: background-position var(--motion-fast) ease-out; }
+input.app-switch {
+  transition: background-position var(--motion-fast) ease-out;
+}
 
 input.app-switch:indeterminate {
   background-color: color-mix(in srgb, var(--accent) 55%, var(--surface));

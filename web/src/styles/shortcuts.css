@@ -1,12 +1,26 @@
-.shortcuts { display: grid; gap: var(--space-xl); }
-body:has(.dashboard-frame[data-layout='tv']) .shortcuts { font-size: var(--font-input); }
-.shortcuts h3 { margin-bottom: var(--space-inset); font-size: 1em; color: var(--accent); }
-.shortcuts p { display: grid; grid-template-columns: 8.5em 1fr; align-items: center; padding-block: var(--space-xs); }
+.shortcuts {
+  display: grid;
+  gap: var(--space-xl);
+}
+body:has(.dashboard-frame[data-layout='tv']) .shortcuts {
+  font-size: var(--font-input);
+}
+.shortcuts h3 {
+  margin-bottom: var(--space-inset);
+  font-size: 1em;
+  color: var(--accent);
+}
+.shortcuts p {
+  display: grid;
+  grid-template-columns: 8.5em 1fr;
+  align-items: center;
+  padding-block: var(--space-xs);
+}
 .shortcuts kbd {
   display: inline-block;
   min-width: 1.6em;
-  margin-inline-end: .25em;
-  padding: .1em .35em;
+  margin-inline-end: 0.25em;
+  padding: 0.1em 0.35em;
   text-align: center;
   font: inherit;
   background: var(--surface-alt);
@@ -16,7 +30,15 @@ body:has(.dashboard-frame[data-layout='tv']) .shortcuts { font-size: var(--font-
 }
 
 @media (min-width: 1200px) {
-  .alert-dialog:has(.shortcuts) { width: min(1440px, 96vw); }
-  .shortcuts { grid-template-columns: 1fr 1.2fr 1fr; gap: var(--space-panel); }
-  .shortcuts p { grid-template-columns: 8em 1fr; padding-block: var(--space-sm); }
+  .alert-dialog:has(.shortcuts) {
+    width: min(1440px, 96vw);
+  }
+  .shortcuts {
+    grid-template-columns: 1fr 1.2fr 1fr;
+    gap: var(--space-panel);
+  }
+  .shortcuts p {
+    grid-template-columns: 8em 1fr;
+    padding-block: var(--space-sm);
+  }
 }

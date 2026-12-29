@@ -9,18 +9,22 @@
   cursor: text;
 }
 
-.security-picker[data-selected=true] input:is(:not(:focus), [aria-expanded='false'])::placeholder {
+.security-picker[data-selected='true'] input:is(:not(:focus), [aria-expanded='false'])::placeholder {
   color: var(--ink);
   opacity: 1;
   font-weight: 600;
 }
 
-.security-code { color: var(--muted); font-weight: 400; font-variant-numeric: tabular-nums; }
+.security-code {
+  color: var(--muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .security-options {
   margin-top: var(--space-xs);
   overflow-y: auto;
 }
-.security-picker[data-inline=false] .security-options {
+.security-picker[data-inline='false'] .security-options {
   position: absolute;
   z-index: 5;
   top: 100%;
@@ -30,7 +34,7 @@
   padding: var(--space-xs);
 }
 /* Without an initial ETF, there is no rule editor below the popup to give the dialog height. */
-.alert-target:not(.stock-target) .security-picker[data-selected=false] .security-options {
+.alert-target:not(.stock-target) .security-picker[data-selected='false'] .security-options {
   position: relative;
   top: auto;
 }
@@ -55,8 +59,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.security-options button[aria-selected=true] > :first-child { color: var(--accent); font-weight: 600; }
-.security-options button:is(:hover, :focus-visible, [data-active=true]) {
+.security-options button[aria-selected='true'] > :first-child {
+  color: var(--accent);
+  font-weight: 600;
+}
+.security-options button:is(:hover, :focus-visible, [data-active='true']) {
   background: color-mix(in srgb, var(--accent) 10%, var(--surface));
 }
 .security-picker .security-retry {

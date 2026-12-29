@@ -94,7 +94,9 @@
     --motion-repeat: 0;
   }
   /* Keep animationend as the expiry clock, without drawing the moving ring. */
-  .alert-toast circle[pathLength] { visibility: hidden; }
+  .alert-toast circle[pathLength] {
+    visibility: hidden;
+  }
 }
 
 :root[data-theme='light'] {
@@ -122,16 +124,24 @@
   font-feature-settings: 'ss01';
 }
 
-body, h1, h2, h3, p, ol, ul {
+body,
+h1,
+h2,
+h3,
+p,
+ol,
+ul {
   margin: 0;
 }
 
-ol, ul {
+ol,
+ul {
   list-style: none;
   padding: 0;
 }
 
-button, select {
+button,
+select {
   font: inherit;
 }
 
@@ -141,7 +151,7 @@ button, select {
   }
 
   :where(button:enabled, a[href], summary, [role='button'], label:has(input[type='radio'], select)):active {
-    opacity: .7;
+    opacity: 0.7;
   }
 
   input:not([type='checkbox'], [type='radio'], [type='range']),

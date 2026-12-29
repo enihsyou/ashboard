@@ -58,7 +58,8 @@
   padding: var(--space-md) var(--space-lg);
 }
 
-.index-meta, .panel-title {
+.index-meta,
+.panel-title {
   display: flex;
   align-items: center;
 }
@@ -140,7 +141,7 @@
 }
 
 .index-tile .index-change {
-  gap: .5em;
+  gap: 0.5em;
   font-size: var(--index-change-size);
 }
 
@@ -253,7 +254,8 @@
 @container dashboard-frame (min-width: 1440px) and (min-height: 0px) {
   .dashboard-grid {
     height: 100%;
-    grid-template-columns: minmax(205px, .83fr) minmax(0, 2.04fr) minmax(260px, 1.16fr)
+    grid-template-columns:
+      minmax(205px, 0.83fr) minmax(0, 2.04fr) minmax(260px, 1.16fr)
       minmax(255px, 1.07fr) minmax(280px, 1.19fr);
     grid-template-areas:
       'overview mainIndex breadth rankings anomalies'
@@ -269,11 +271,11 @@
 
 .dashboard-frame [data-loading='true'] {
   border-radius: var(--radius-small);
-  background: linear-gradient(105deg, transparent 30%, var(--rule) 50%, transparent 70%)
-    100% 0 / 250% 100% var(--surface-alt);
+  background: linear-gradient(105deg, transparent 30%, var(--rule) 50%, transparent 70%) 100% 0 / 250% 100% var(--surface-alt);
 }
 
-.rank-group, .anomalies-panel {
+.rank-group,
+.anomalies-panel {
   .empty-state[data-loading='true'] {
     color: transparent;
     mask-image: repeating-linear-gradient(to bottom, transparent 0 7px, black 7px 21px, transparent 21px 29px);
@@ -284,15 +286,23 @@
   animation: loading-sweep var(--motion-highlight) ease-in-out var(--motion-repeat);
 }
 
-.rank-list, .anomaly-list, .charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *), .shanghai-funding, .funding-orders,
+.rank-list,
+.anomaly-list,
+.charts-svg:not(.breadth-panel *, .carousel-chart[data-ready-on-switch='true'] *),
+.shanghai-funding,
+.funding-orders,
 .breadth-panel .primary-chart[data-ready='true'] {
   animation: data-arrival var(--motion-arrival) ease-out;
 }
 
 @keyframes loading-sweep {
-  to { background-position: 0 0; }
+  to {
+    background-position: 0 0;
+  }
 }
 
 @keyframes data-arrival {
-  from { opacity: 0; }
+  from {
+    opacity: 0;
+  }
 }

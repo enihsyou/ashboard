@@ -1,5 +1,7 @@
 @media (forced-colors: none) {
-  :has(> .overlay-scrollbar) { scrollbar-width: none; }
+  :has(> .overlay-scrollbar) {
+    scrollbar-width: none;
+  }
 }
 
 [aria-hidden].overlay-scrollbar {
@@ -37,13 +39,30 @@
   pointer-events: auto;
 }
 @media (hover: hover) {
-  :hover > .overlay-scrollbar > span { opacity: 1; pointer-events: auto; }
+  :hover > .overlay-scrollbar > span {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
-.overlay-scrollbar > span:hover::before { width: 6px; background: var(--muted); }
-.overlay-scrollbar > span:active::before { width: 6px; background: var(--accent); }
+.overlay-scrollbar > span:hover::before {
+  width: 6px;
+  background: var(--muted);
+}
+.overlay-scrollbar > span:active::before {
+  width: 6px;
+  background: var(--accent);
+}
 
-.overlay-scrollbar > span { transition: opacity var(--motion-slide); }
-.overlay-scrollbar > span::before { transition: width var(--motion-fast), background-color var(--motion-fast); }
+.overlay-scrollbar > span {
+  transition: opacity var(--motion-slide);
+}
+.overlay-scrollbar > span::before {
+  transition:
+    width var(--motion-fast),
+    background-color var(--motion-fast);
+}
 @media (forced-colors: active) {
-  [aria-hidden].overlay-scrollbar { display: none; }
+  [aria-hidden].overlay-scrollbar {
+    display: none;
+  }
 }

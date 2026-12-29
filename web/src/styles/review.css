@@ -1,11 +1,14 @@
-.review-trigger, .review-dialog header button, .review-return {
+.review-trigger,
+.review-dialog header button,
+.review-return {
   border: 0;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
 }
 
-.review-trigger, .review-dialog header > button {
+.review-trigger,
+.review-dialog header > button {
   display: grid;
   place-items: center;
   width: 28px;
@@ -34,11 +37,12 @@
   pointer-events: none;
 }
 
-.review-trigger[aria-expanded=false]:is(:hover, :focus-visible) [role='tooltip'] {
+.review-trigger[aria-expanded='false']:is(:hover, :focus-visible) [role='tooltip'] {
   visibility: visible;
 }
 
-.review-trigger:is(:hover, [aria-expanded=true], [data-active=true]), .review-dialog header button:hover,
+.review-trigger:is(:hover, [aria-expanded='true'], [data-active='true']),
+.review-dialog header button:hover,
 .review-return:hover {
   color: var(--accent);
   background: var(--surface-alt);
@@ -60,7 +64,9 @@
   box-shadow: 0 12px 42px #0003;
 }
 
-.review-dialog::backdrop { background: #10151f55; }
+.review-dialog::backdrop {
+  background: #10151f55;
+}
 
 .review-dialog > div {
   min-height: 264px;
@@ -85,7 +91,8 @@
   color: var(--ink);
 }
 
-.review-dialog header span button, .review-return {
+.review-dialog header span button,
+.review-return {
   color: var(--accent);
   font-size: var(--font-caption);
   padding: var(--space-xs) 0;
@@ -94,7 +101,7 @@
 
 .clock-time.review-date {
   font-size: clamp(16px, 8cqi, 22px);
-  letter-spacing: -.025em;
+  letter-spacing: -0.025em;
 }
 
 .review-loading {
@@ -119,7 +126,8 @@
   box-shadow: 0 8px 24px #0002;
 }
 
-.review-choices button, .replay-controls button {
+.review-choices button,
+.replay-controls button {
   border: 0;
   border-radius: var(--radius-field);
   background: transparent;
@@ -128,9 +136,21 @@
   font-size: var(--font-row);
 }
 
-.review-choices button { display: block; width: 100%; padding: var(--space-md) var(--space-lg); }
-.review-choices button:disabled { color: var(--muted); opacity: .6; cursor: default; }
-.review-choices button:enabled:hover, .replay-controls button:hover { background: var(--surface-alt); color: var(--accent); }
+.review-choices button {
+  display: block;
+  width: 100%;
+  padding: var(--space-md) var(--space-lg);
+}
+.review-choices button:disabled {
+  color: var(--muted);
+  opacity: 0.6;
+  cursor: default;
+}
+.review-choices button:enabled:hover,
+.replay-controls button:hover {
+  background: var(--surface-alt);
+  color: var(--accent);
+}
 
 .replay-controls {
   display: flex;
@@ -141,10 +161,28 @@
   font-weight: 600;
 }
 
-.replay-controls button { flex: none; padding: var(--space-xs); }
-.replay-controls button:first-child { width: 2em; padding-inline: 0; text-align: center; }
-.replay-controls input { flex: 1; min-width: 0; margin: 0; accent-color: var(--accent); }
+.replay-controls button {
+  flex: none;
+  padding: var(--space-xs);
+}
+.replay-controls button:first-child {
+  width: 2em;
+  padding-inline: 0;
+  text-align: center;
+}
+.replay-controls input {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
 @container clock (width < 220px) {
-  .replay-controls { gap: var(--space-hair); font-size: var(--font-caption); }
-  .replay-controls button { padding-inline: var(--space-hair); font-size: var(--font-caption); }
+  .replay-controls {
+    gap: var(--space-hair);
+    font-size: var(--font-caption);
+  }
+  .replay-controls button {
+    padding-inline: var(--space-hair);
+    font-size: var(--font-caption);
+  }
 }

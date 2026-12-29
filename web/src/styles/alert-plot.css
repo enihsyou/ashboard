@@ -71,14 +71,18 @@
   background: var(--up);
 }
 
-.alert-hit-times time[data-down='true']::before { background: var(--down); }
+.alert-hit-times time[data-down='true']::before {
+  background: var(--down);
+}
 
 .alert-plot-mini {
   width: 88px;
   flex: none;
 }
 
-.alert-plot-mini .alert-plot-area { height: 38px; }
+.alert-plot-mini .alert-plot-area {
+  height: 38px;
+}
 
 @media (max-width: 420px) {
   .alert-hit-times {
@@ -86,7 +90,15 @@
     grid-template-columns: repeat(5, minmax(0, 1fr));
     column-gap: var(--space-tight);
   }
-  .alert-hit-times time { justify-content: center; gap: var(--space-hair); padding-inline: 0; font-size: var(--font-tick); }
+  .alert-hit-times time {
+    justify-content: center;
+    gap: var(--space-hair);
+    padding-inline: 0;
+    font-size: var(--font-tick);
+  }
 }
 
-.alert-plot-area svg, .alert-plot-results { animation: data-arrival var(--motion-arrival) ease-out; }
+.alert-plot-area svg,
+.alert-plot-results {
+  animation: data-arrival var(--motion-arrival) ease-out;
+}

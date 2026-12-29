@@ -16,14 +16,23 @@
   cursor: pointer;
 }
 
-.config-modules input { margin: 0; accent-color: var(--accent); }
+.config-modules input {
+  margin: 0;
+  accent-color: var(--accent);
+}
 .config-modules small {
   margin-inline-start: auto;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.config-modules label:has(:checked) { background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
-.config-modules label:has(:disabled), .config-actions button:disabled { opacity: .55; cursor: default; }
+.config-modules label:has(:checked) {
+  background: color-mix(in srgb, var(--accent) 10%, var(--surface));
+}
+.config-modules label:has(:disabled),
+.config-actions button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
 
 .config-text {
   display: block;
@@ -35,13 +44,23 @@
   border-radius: var(--radius-card);
   background: var(--surface-alt);
   color: var(--ink);
-  font: 13px/1.5 ui-monospace, monospace;
+  font:
+    13px/1.5 ui-monospace,
+    monospace;
 }
 
-.config-text:focus { outline: 2px solid var(--accent); }
-.config-actions { flex-wrap: wrap; }
-.config-actions > small { margin: 0 auto 0 0; }
-.config-actions > small[data-error='true'] { color: var(--up); }
+.config-text:focus {
+  outline: 2px solid var(--accent);
+}
+.config-actions {
+  flex-wrap: wrap;
+}
+.config-actions > small {
+  margin: 0 auto 0 0;
+}
+.config-actions > small[data-error='true'] {
+  color: var(--up);
+}
 
 .config-permissions {
   display: flex;
@@ -50,7 +69,9 @@
   justify-content: space-between;
   gap: var(--space-sm);
 }
-.config-permissions input { accent-color: var(--accent); }
+.config-permissions input {
+  accent-color: var(--accent);
+}
 .config-receiver {
   display: grid;
   justify-items: center;
@@ -75,7 +96,7 @@
   font-size: clamp(36px, 10vw, 72px);
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   color: var(--accent);
 }
 .alert-dialog .config-code {
@@ -89,7 +110,9 @@
   cursor: text;
 }
 
-.config-receiver input.config-code { width: min(16em, 100%); }
+.config-receiver input.config-code {
+  width: min(16em, 100%);
+}
 
 @media (any-pointer: coarse) {
   .config-text {
@@ -98,14 +121,29 @@
 }
 
 @media (max-width: 500px) {
-  .alert-dialog:has(.config-modules) header { gap: var(--space-hair); padding-inline: var(--space-inset); }
-  .alert-dialog header:has(.config-modes) { flex-wrap: wrap; }
-  .config-modes { order: 1; flex-basis: 100%; }
-  .config-modes button { flex: 1; padding: var(--space-md) 0; }
-  .config-actions > small { flex-basis: 100%; }
+  .alert-dialog:has(.config-modules) header {
+    gap: var(--space-hair);
+    padding-inline: var(--space-inset);
+  }
+  .alert-dialog header:has(.config-modes) {
+    flex-wrap: wrap;
+  }
+  .config-modes {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .config-modes button {
+    flex: 1;
+    padding: var(--space-md) 0;
+  }
+  .config-actions > small {
+    flex-basis: 100%;
+  }
 }
 
-.config-legacy-note { margin: 0 0 var(--space-control); }
+.config-legacy-note {
+  margin: 0 0 var(--space-control);
+}
 .config-modes button[data-attention='true']::after {
   content: '';
   display: inline-block;
@@ -134,7 +172,10 @@
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   font-weight: 580;
 }
-.config-targets button[aria-pressed='true'] small { color: inherit; opacity: .8; }
+.config-targets button[aria-pressed='true'] small {
+  color: inherit;
+  opacity: 0.8;
+}
 .screen-pairing {
   position: fixed;
   z-index: 40;
@@ -153,6 +194,6 @@
 .screen-pairing strong {
   display: block;
   font-size: clamp(36px, 7vw, 110px);
-  letter-spacing: .12em;
+  letter-spacing: 0.12em;
   color: var(--accent);
 }
