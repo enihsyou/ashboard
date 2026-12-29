@@ -71,6 +71,16 @@
 
 ### 轻量运行统计与节能
 
+浏览器只在本地汇总统计，不向后端上报。排查一次分价图加载时，先看下面三段，再对照[后端指标](#prometheus-性能指标)。
+
+| 统计项 | 计时范围 |
+| --- | --- |
+| 请求均值 | 从发起 `fetch` 到收到响应头，失败和中止也计时。 |
+| 响应体均值 | 只计处理成功的 GET JSON。读取包括等待剩余数据和解压，大小取解压后的字节数。处理包括解码、解析，分价成交还包括整理数据和合并增量。 |
+| 分价图均值 | 按请求的交易日数分组。绘图从数据就绪开始，全程从发起请求开始，均计到热力图的 SVG 首次挂载。浏览器后续绘制不计时。复用数据切换范围不增加样本。 |
+
+三项的样本可能不同。分价图全程均值直接取自同一次请求和挂载，不能用几列均值相加替代。
+
 运行统计与诊断报告集中在 [telemetry.ts](../web/src/telemetry.ts) 与懒挂载的 [developer-diagnostics.tsx](../web/src/panels/developer-diagnostics.tsx) 中。热路径只累加内存计数，至多每 2000 毫秒（以及 `visibilitychange`、`pagehide` 时）合并落盘一次，避免在高频推送时同步写盘；只有用户展开「开发模式 → 运行统计与诊断」后才按 1 秒周期刷新展示，支持「复制诊断」和「清空统计」。统计涵盖各接口请求次数、失败数与平均耗时（标签定义在 [diagnostic-labels.js](../web/src/diagnostic-labels.js)）、SSE 推送计数、缓存命中与字节占用、报警与播报次数、画中画单帧平均/最长耗时以及设备时钟偏差。
 
 画中画在 iPhone 保持 3×，其他设备按像素比绘制（最高 3×），并与主屏共用 [number-roll.ts](../web/src/ui/number-roll.ts) 的弹簧滚动动效（`stiffness: 320, damping: 28`，18 毫秒逐位错峰与淡入淡出）。翻页和布局变化时重绘整帧，单只股票变价时重绘所在行，底色保持期间只重绘滚动的数字区。分时线通过 [charts/kernel.ts](../web/src/charts/kernel.ts) 的 `diffSeriesPoints` 比较前缀，同一分钟只改末点且比例不变时复用历史路径接上末段，跨分钟、历史修订、昨收或比例变化时重建路径。
@@ -169,6 +179,25 @@ uv run uvicorn ashboard.app:app --port 8000
 ```
 
 后端默认将行情缓存写入 `~/.cache/ashboard`，可通过 `ASHBOARD_CACHE_DIR` 指定目录。Docker 镜像使用 `/data/ashboard-cache`，将命名卷挂载到 `/data` 可在重建容器后保留数据。
+
+### Prometheus 性能指标
+
+启动前设置 `ASHBOARD_METRICS=1`，Prometheus 即可从服务端口的 `GET /metrics` 抓取指标。默认关闭。该路径没有内置鉴权，只应开放给可信采集端。若反向代理对外提供看板，请单独限制此路径。
+
+[metrics.py](../backend/ashboard/metrics.py) 在单进程内累计，重启后重新计数。抓取只读取现有指标，不订阅或查询行情。标签用路由模板、状态码类别和固定的缓存及行情源名称，不记录原始 URL、股票代码或配对凭据。
+
+| 指标 | 口径 |
+| --- | --- |
+| `ashboard_http_requests_total`、`ashboard_http_request_duration_seconds`、`ashboard_http_response_bytes_total` | 按 `/api/` 路由统计次数、耗时分布和响应体字节数。耗时覆盖服务端处理和发送，响应体按实际编码计量，gzip 响应取压缩后的大小。 |
+| `ashboard_cache_lookups_total` | 每批按去重后的键统计内存命中、磁盘命中、需要加载和等待并发请求。分价按交易日计数，一次请求可同时包含几种结果。 |
+| `ashboard_upstream_requests_total`、`ashboard_upstream_request_duration_seconds` | 按行情源统计读取结果和耗时，含客户端内部重试。抛出异常记为失败，成功返回后发现数据不完整由业务层处理。`tdx_trades` 单列分价补查。 |
+| `ashboard_sse_connections`、`ashboard_sse_events_total` | 记录当前连接数和累计发送的事件数，排除保活注释。已建立的事件流不计入普通请求耗时。 |
+
+例如在 Grafana 中用下面的 PromQL 查看各接口近 5 分钟的 P95 耗时（秒）。样本较少时，结合同期请求次数判断。
+
+```promql
+histogram_quantile(0.95, sum by (le, route) (rate(ashboard_http_request_duration_seconds_bucket[5m])))
+```
 
 ### 分时归档
 
