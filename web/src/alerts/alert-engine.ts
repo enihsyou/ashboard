@@ -1,5 +1,5 @@
 import { minAlertStep, reached, type DailyRanges } from './breakout.ts'
-import { flipEvent, hasThresholdEvent, ruleEvents, type StockAnomaly, type RuleEventKey } from './rule-events.ts'
+import { flipEvent, isRuleEventKey, ruleEvents, type StockAnomaly, type RuleEventKey } from './rule-events.ts'
 import { BreakoutMonitor } from './breakout-monitor.ts'
 import { anomalySpec, availableTypes, followsAnomaly, intradayAnomalyPrefix, type AlertPriority } from './anomaly-types.ts'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
@@ -287,7 +287,7 @@ function evaluateThreshold(rule: Rule, state: State, tick: Tick, anomalies: Stoc
   const direction = trigger(rule, state, at, value)
   if (!direction || value == null) return
   const notice = thresholdNotice(rule, spec, value, direction, tick)
-  if (hasThresholdEvent(rule.kind)) {
+  if (isRuleEventKey(rule.kind)) {
     const reading = spec.editor === 'price' ? current : Number(value.toFixed(2))
     pushStockAnomaly(anomalies, notice, at, rule.kind, reading, `${rule.kind}-${rule.id}`)
   }

@@ -2,7 +2,7 @@ import type { Anomaly, Direction, LimitWave, SecurityRef } from '../contract'
 import type { QuietReason } from './announcement-policy'
 import type { ruleSpecs, Rule } from './alert-book.ts'
 import type { Tick } from './alert-engine'
-import { hasThresholdEvent, ruleEvents } from './rule-events.ts'
+import { isRuleEventKey, ruleEvents } from './rule-events.ts'
 import { breakoutMovement, flipLabel, targetBreakoutLabel, type Period } from './breakout.ts'
 import { formatNoticeAmount } from '../market/amount.ts'
 import { speechLimit } from './alert-constants.ts'
@@ -68,7 +68,7 @@ export function thresholdNotice(rule: Rule, spec: Spec, value: number, direction
   if (spec.editor === 'flow') {
     return { priority, name, security, direction, event, speech: direction === 'up' ? '主力资金快速流入！' : '主力资金快速流出！' }
   }
-  if (!hasThresholdEvent(rule.kind)) throw new Error('非阈值规则')
+  if (!isRuleEventKey(rule.kind)) throw new Error('非阈值规则')
   const speech = shortSpeech(name, rule.target.symbol, (security ? '，' : '') + ruleEvents[rule.kind].label)
   return { priority, name, security, direction, event, speech }
 }

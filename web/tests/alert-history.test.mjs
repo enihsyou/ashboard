@@ -110,18 +110,14 @@ test('a per-notice reason marks only the quiet alerts', () => {
   assert.deepEqual(rows.map(row => row.status), ['merged', 'small', 'opening', undefined])
 })
 
-
-test('旧记录的静默原因读成状态键，界面改名不改变存储值', () => {
+test('报警历史直接保存播报状态键，显示时再查文案和颜色', () => {
   const key = 'ashboard:alert-history:2026-12-14'
-  const saved = { at, id: 'old', name: '平安银行', event: '日内新高', status: '开盘静默' }
-  localStorage.setItem(key, JSON.stringify({ version: 1, data: [saved] }))
-  const prior = readAlertHistory()
-  assert.equal(prior[0].status, 'opening')
-  assert.equal(speechStatusView(prior[0].status).text, '开盘静默')
-  const rows = recordAlerts(prior, [stock], at + 1, 'duplicate')
-  assert.deepEqual(JSON.parse(localStorage.getItem(key)).data.map(row => row.status), ['同标的已排队', '开盘静默'])
+  const prior = recordAlerts([], [stock], at, 'opening')
+  recordAlerts(prior, [stock], at + 1, 'duplicate')
+  assert.deepEqual(JSON.parse(localStorage.getItem(key)).data.map(row => row.status), ['duplicate', 'opening'])
+  const rows = readAlertHistory()
+  assert.equal(speechStatusView(rows[1].status).text, '开盘静默')
   assert.deepEqual(speechStatusView(rows[0].status), { tone: 'warning', text: '跳过播报（同标的语音未播完）' })
-  assert.equal(readAlertHistory()[0].status, 'duplicate')
   assert.deepEqual(speechStatusView('started'), { tone: 'success', text: '已播报' })
   assert.deepEqual(speechStatusView('playback'), { tone: 'error', text: '音频播放失败' })
   assert.equal(speechStatusView().text, '未记录结果')

@@ -1,29 +1,13 @@
 import { intradayInterval, minute } from '../alerts/alert-constants.ts'
 import { intradayAnomalyPrefix } from '../alerts/anomaly-types.ts'
 import { minuteOfDay, tradingMinute } from '../charts/geometry.ts'
-import { ruleEvents, type StockAnomaly, type RuleEventKey } from '../alerts/rule-events.ts'
-import type { Anomaly } from '../contract'
+import { isRuleEventKey, ruleEvents, type StockAnomaly } from '../alerts/rule-events.ts'
 import { DatedLog, historyDays, isObject } from '../storage.ts'
 
-// 早期记录只保存名称。旧称只在读缓存时识别，后续冷却和展示都用事件键。
-const legacyKeys = new Map<string, RuleEventKey>([
-  ['当日新高', 'newHigh1'], ['当日新低', 'newLow1'],
-  ['日内冲高', 'highPoint'], ['新高未稳', 'highPoint'],
-  ['日内冲低', 'lowPoint'], ['新低未稳', 'lowPoint'],
-])
-for (const key of Object.keys(ruleEvents) as RuleEventKey[]) legacyKeys.set(ruleEvents[key].legacyLabel, key)
-
-type StoredAnomaly = Anomaly & { eventKey?: RuleEventKey }
-
-function storedKey(key: unknown, label: string) {
-  if (key === undefined) return legacyKeys.get(label)
-  if (typeof key === 'string' && Object.hasOwn(ruleEvents, key)) return key as RuleEventKey
-}
+type StoredAnomaly = Omit<StockAnomaly, 'label' | 'direction'>
 
 function validAnomaly(item: unknown): item is StoredAnomaly {
-  if (!isObject(item) || typeof item.label !== 'string') return false
-  const key = storedKey(item.eventKey, item.label)
-  return key !== undefined && ruleEvents[key].direction === item.direction &&
+  return isObject(item) && isRuleEventKey(item.eventKey) &&
     typeof item.id === 'string' && item.id.startsWith(intradayAnomalyPrefix) &&
     typeof item.symbol === 'string' && typeof item.name === 'string' && typeof item.time === 'string' &&
     item.kind === 'stock' && (item.value === null || typeof item.value === 'string')
@@ -39,16 +23,16 @@ function tradingMs(time: string) {
   return Math.round(tradingMinute(minuteOfDay(time) + seconds / 60) * minute)
 }
 
-export function compactIntradayAnomalies(items: readonly StockAnomaly[]): StockAnomaly[] {
-  const byId = new Map<string, StockAnomaly>()
+export function compactIntradayAnomalies<T extends StoredAnomaly>(items: readonly T[]): T[] {
+  const byId = new Map<string, T>()
   for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item)
   const ordered = [...byId.values()].sort((left, right) =>
     left.time.localeCompare(right.time) || left.id.localeCompare(right.id))
   const last = new Map<string, number>()
-  const kept: StockAnomaly[] = []
+  const kept: T[] = []
   for (const item of ordered) {
     if (item.eventKey === 'newHigh1' || item.eventKey === 'newLow1') {
-      const key = `${item.symbol}:${item.direction}`
+      const key = `${item.symbol}:${item.eventKey}`
       const at = tradingMs(item.time)
       const previous = last.get(key)
       if (previous != null && at - previous < intradayInterval) continue
@@ -60,21 +44,14 @@ export function compactIntradayAnomalies(items: readonly StockAnomaly[]): StockA
 }
 
 export function readIntradayAnomalies(date: string) {
-  const saved = intradayHistory.read(date)
-  if (!saved) return
-  const items = saved.map(item => {
-    const eventKey = item.eventKey ?? legacyKeys.get(item.label)!
-    return { ...item, eventKey, label: ruleEvents[eventKey].label }
-  })
-  const compacted = compactIntradayAnomalies(items)
-  if (compacted.length < saved.length) intradayHistory.write(date, compacted)
-  return compacted
+  return intradayHistory.read(date)?.map(item => ({ ...item, ...ruleEvents[item.eventKey] }))
 }
 
 export function recordIntradayAnomalies(date: string, items: readonly StockAnomaly[]) {
   if (!items.length) return
-  const stored = readIntradayAnomalies(date) ?? []
-  const merged = compactIntradayAnomalies([...stored, ...items])
+  const stored = intradayHistory.read(date) ?? []
+  const events = items.map(({ label: _label, direction: _direction, ...event }) => event)
+  const merged = compactIntradayAnomalies([...stored, ...events])
   if (merged.length !== stored.length || merged.some((item, index) => item.id !== stored[index]?.id)) {
     intradayHistory.write(date, merged)
   }
