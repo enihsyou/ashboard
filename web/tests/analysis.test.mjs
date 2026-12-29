@@ -72,3 +72,14 @@ test('自选只在前台订阅分析中的股票，断线清除光圈，重连�
   document.dispatchEvent(new Event('visibilitychange'))
   assert.equal(streams.length, 2)
 })
+
+test('重命名只向选中分析师提交新名称和管理凭据', async t => {
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, '/api/analysis/analysts/one')
+    assert.equal(options.method, 'PATCH')
+    assert.equal(options.headers.Authorization, 'Bearer admin')
+    assert.deepEqual(JSON.parse(options.body), { name: '量价研判' })
+    return Response.json(null)
+  })
+  await change('/analysts/one', 'PATCH', { name: '量价研判' }, 'admin')
+})

@@ -2,6 +2,7 @@ export const endpointLabels = {
   'GET /api/analysis/active/events': '分析中股票订阅',
   'GET /api/analysis/analysts': '分析师列表',
   'POST /api/analysis/analysts': '添加分析师',
+  'PATCH /api/analysis/analysts/{analyst_id}': '重命名分析师',
   'DELETE /api/analysis/analysts/{analyst_id}': '移除分析师',
   'GET /api/analysis/tasks': '个股分析历史',
   'POST /api/analysis/tasks': '发起个股分析',

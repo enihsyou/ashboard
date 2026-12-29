@@ -49,7 +49,7 @@ export const preference = createStore<Choice>({
   validate: (v): v is Choice => isObject(v) && typeof v.analyst_id === 'string' && horizons.some(h => h.key === v.horizon),
 })
 
-export async function change<T>(path: string, method: 'POST' | 'DELETE', body?: unknown, admin?: string): Promise<T> {
+export async function change<T>(path: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown, admin?: string): Promise<T> {
   const response = await fetchApi(root + path, {
     method,
     headers: {

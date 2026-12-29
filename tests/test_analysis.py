@@ -246,6 +246,31 @@ class AnalysisTest(unittest.TestCase):
         )
         self.assertEqual(len(self.deliveries), 1)
 
+    def test_rename_keeps_credentials_and_original_report_credit(self):
+        url = ANALYSTS + "/" + self.body["analyst_id"]
+        original = self.start()
+        self.register("短线", "/other")
+        body = {"name": " 新名称 "}
+        for headers, changes, status in (
+            ({"Authorization": "Bearer wrong"}, body, 403),
+            (ADMIN, {"name": " 短线 "}, 409),
+            (ADMIN, {"name": " "}, 422),
+            (ADMIN, body | {"webhook": self.origin}, 422),
+            (ADMIN, body, 200),
+        ):
+            result = self.client.patch(url, headers=headers, json=changes)
+            self.assertEqual(result.status_code, status, result.text)
+            self.assertNotIn(self.key, result.text)
+        self.reopen()
+        self.assertEqual(self.client.get(original).json()["analyst"], "量价")
+        _, auth = self.claim(original)
+        self.client.put(
+            original + "/report", headers=auth, json=REPORT
+        ).raise_for_status()
+        new = self.start()
+        self.assertEqual(self.client.get(new).json()["analyst"], "新名称")
+        self.claim(new)
+
     def test_configuration_and_redirects(self):
         body = {"name": "外部", "webhook": "https://example.invalid/hook"}
         self.assertEqual(

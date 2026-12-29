@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { dialogs, copy } from '../copy'
-import type { AnalystList } from '../contract'
+import type { Analyst, AnalystList } from '../contract'
 import { useJson } from '../use-json'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import { ConfirmButton } from '../ui/ConfirmButton'
@@ -46,17 +46,44 @@ function AnalystKey({ name, secret, onDone }: Credential & { onDone: () => void 
   )
 }
 
+function selectName(field: HTMLInputElement | null) {
+  field?.focus()
+  field?.select()
+}
+
 export function Analysts({ onClose }: { onClose: () => void }) {
   const { data, retry } = useJson<AnalystList>(root + '/analysts')
-  const [admin, setAdmin] = useState('')
+  const [editor, edit] = useState<Analyst | 'add'>()
+  const keyField = useRef<HTMLInputElement>(null)
+  const [keyInput, setKeyInput] = useState('')
   const [credential, setCredential] = useState<Credential>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  const admin = keyInput.trim()
+  const renaming = editor === 'add' ? undefined : editor
+
+  function changeEditor(next?: Analyst | 'add') {
+    setError('')
+    edit(next)
+  }
+
+  function requireKey() {
+    if (admin) return true
+    setError('请先填写管理密钥')
+    keyField.current?.focus()
+    return false
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!requireKey()) return
     const form = new FormData(event.currentTarget)
     const name = String(form.get('name')).trim()
+    if (renaming) {
+      await update(() => change('/analysts/' + renaming.id, 'PATCH', { name }, admin))
+      return
+    }
     const webhook = form.get('webhook')
     await update(async () => {
       const { secret } = await change<{ secret: string }>('/analysts', 'POST', { name, webhook }, admin)
@@ -70,6 +97,7 @@ export function Analysts({ onClose }: { onClose: () => void }) {
     setError('')
     try {
       await action()
+      edit(undefined)
       retry()
     } catch (e) {
       setError(e instanceof Error ? e.message : '保存失败')
@@ -88,7 +116,7 @@ export function Analysts({ onClose }: { onClose: () => void }) {
           <strong>看板尚未启用外部分析</strong>
           <p>请在看板服务端设置以下环境变量并重启。</p>
           <p>
-            <code>ASHBOARD_ANALYSIS_ADMIN</code> 用于添加和移除分析师的管理密钥。
+            <code>ASHBOARD_ANALYSIS_ADMIN</code> 用于设置管理密钥。
           </p>
           <p>
             <code>ASHBOARD_ANALYSIS_ORIGINS</code> 允许的 Webhook 来源，例如 https://hooks.example.org。多个来源用英文逗号分隔。
@@ -96,51 +124,94 @@ export function Analysts({ onClose }: { onClose: () => void }) {
         </div>
       )
 
+    const adding = editor === 'add' || !data.analysts.length
     return (
       <>
         <label>
           管理密钥
           <input
+            ref={keyField}
             type='password'
             autoComplete='off'
-            value={admin}
-            placeholder='添加或移除分析师时填写'
-            onChange={e => setAdmin(e.target.value)}
+            value={keyInput}
+            placeholder='添加、重命名或移除分析师时填写'
+            onChange={e => {
+              setKeyInput(e.target.value)
+              setError('')
+            }}
           />
         </label>
-        {data.analysts.length > 0 && (
-          <div>
-            {data.analysts.map(a => (
-              <div className='alert-rule' key={a.id}>
-                <strong>{a.name}</strong>
-                {admin && (
-                  <ConfirmButton
-                    label={'移除' + a.name}
-                    question={'移除「' + a.name + '」？已有报告会保留。'}
-                    confirm='移除'
-                    onConfirm={() => void update(() => change('/analysts/' + a.id, 'DELETE', undefined, admin))}
-                  >
-                    移除
-                  </ConfirmButton>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-        <form className='alert-editor' onSubmit={save}>
-          <label>
-            分析师名称
-            <input name='name' required maxLength={24} pattern='.*\S.*' placeholder='量价趋势分析' />
-          </label>
-          <label>
-            Webhook 地址
-            <input type='url' name='webhook' required maxLength={2048} autoComplete='off' spellCheck={false} placeholder='https://…' />
-          </label>
-          <button className='alert-save' disabled={!admin || busy}>
-            添加分析师
-          </button>
-        </form>
         {error && <p role='alert'>{error}</p>}
+        {data.analysts.length > 0 && (
+          <section>
+            <div className='analyst-heading'>
+              <strong>已添加的分析师</strong>
+              <small>{data.analysts.length} 位</small>
+              {!editor && (
+                <button className='alert-save' disabled={busy} onClick={() => changeEditor('add')}>
+                  添加分析师
+                </button>
+              )}
+            </div>
+            <ul className='analyst-list' aria-label='已添加的分析师'>
+              {data.analysts.map(a => (
+                <li key={a.id}>
+                  <strong>{a.name}</strong>
+                  <button disabled={busy} aria-label={'重命名' + a.name} onClick={() => changeEditor(a)}>
+                    重命名
+                  </button>
+                  {admin ? (
+                    <ConfirmButton
+                      label={'移除' + a.name}
+                      question={'移除「' + a.name + '」？'}
+                      note='分析师密钥将失效，已有报告和行情快照会保留。'
+                      confirm='移除'
+                      onConfirm={() => void update(() => change('/analysts/' + a.id, 'DELETE', undefined, admin))}
+                    >
+                      移除
+                    </ConfirmButton>
+                  ) : (
+                    <button aria-label={'移除' + a.name} onClick={requireKey}>
+                      移除
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        {(adding || renaming) && (
+          <form key={renaming?.id ?? 'add'} className='alert-editor' onSubmit={save}>
+            <label>
+              {renaming ? '重命名「' + renaming.name + '」' : '分析师名称'}
+              <input
+                ref={editor ? selectName : undefined}
+                name='name'
+                defaultValue={renaming?.name}
+                required
+                maxLength={24}
+                pattern='.*\S.*'
+                placeholder='量价趋势分析'
+              />
+            </label>
+            {adding && (
+              <label>
+                Webhook 地址
+                <input type='url' name='webhook' required maxLength={2048} autoComplete='off' spellCheck={false} placeholder='https://…' />
+              </label>
+            )}
+            <div className='alert-actions'>
+              {editor && (
+                <button type='button' disabled={busy} onClick={() => changeEditor()}>
+                  {copy.cancel}
+                </button>
+              )}
+              <button className='alert-save' disabled={busy}>
+                {adding ? '添加分析师' : '保存名称'}
+              </button>
+            </div>
+          </form>
+        )}
       </>
     )
   }
@@ -148,8 +219,8 @@ export function Analysts({ onClose }: { onClose: () => void }) {
   return createPortal(
     <SettingsDialog title={dialogs.analysts} onClose={onClose}>
       <div className='analyst-settings'>
-        <p>每位分析师对应一个 Webhook。模型、提示词和分析方法由外部任务管理。同一看板的设备共享分析师和报告。</p>
         {content()}
+        <p className='analyst-note'>每位分析师对应一个 Webhook，模型和分析方法由外部任务管理。同一看板的设备共享分析师和报告。</p>
       </div>
     </SettingsDialog>,
     document.body,

@@ -97,9 +97,16 @@ async def analysts(db: Store) -> AnalystList:
     )
 
 
-class Registration(BaseModel):
+class AnalystName(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     name: str = Field(min_length=1, max_length=24)
+
+    def check_available(self, db: AnalysisStore, current_id: str | None = None):
+        if any(a.name == self.name and a.id != current_id for a in db.analysts):
+            raise HTTPException(409, "分析师名称已存在")
+
+
+class Registration(AnalystName):
     webhook: str = Field(min_length=1, max_length=2048)
 
 
@@ -114,13 +121,28 @@ async def register(
         allowed = False
     if not allowed:
         raise HTTPException(400, "Webhook 地址不在允许的服务范围内")
-    if any(a.name == body.name for a in db.analysts):
-        raise HTTPException(409, "分析师名称已存在")
+    body.check_available(db)
     analyst = Destination(
         id=token_hex(12), name=body.name, webhook=body.webhook, secret=token_urlsafe(32)
     )
     db.configure([*db.analysts, analyst])
     return {"secret": analyst.secret}
+
+
+@router.patch("/analysts/{analyst_id}")
+async def rename(
+    analyst_id: str, body: AnalystName, db: Store, authorization: Authorization
+) -> None:
+    authorize(authorization, db.admin)
+    if not any(a.id == analyst_id for a in db.analysts):
+        raise HTTPException(404, "找不到分析师")
+    body.check_available(db, analyst_id)
+    db.configure(
+        [
+            a.model_copy(update={"name": body.name}) if a.id == analyst_id else a
+            for a in db.analysts
+        ]
+    )
 
 
 @router.delete("/analysts/{analyst_id}")

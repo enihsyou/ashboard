@@ -33,6 +33,56 @@
 .analyst-settings .alert-editor p {
   margin-top: var(--space-md);
 }
+.analyst-heading,
+.analyst-list li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+.analyst-heading {
+  min-height: 34px;
+  margin-bottom: var(--space-sm);
+}
+.analyst-heading small {
+  margin-right: auto;
+}
+.analyst-list {
+  padding-inline: var(--space-lg);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-card);
+  background: var(--surface-alt);
+}
+.analyst-list li {
+  padding-block: var(--space-control);
+}
+.analyst-list li + li {
+  border-top: 1px solid var(--rule);
+}
+.analyst-list strong {
+  flex: 1;
+  min-width: 0;
+  font-weight: 580;
+}
+.analyst-list li > button,
+.analyst-list .confirm-button > button {
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--rule);
+  background: var(--surface);
+}
+.analyst-list li > button:first-of-type {
+  color: var(--accent);
+}
+.analyst-list li > button:last-child:hover,
+.analyst-list .confirm-button > button:hover {
+  color: var(--up);
+}
+.analyst-settings form .alert-actions {
+  margin-top: 0;
+}
+.analyst-note {
+  color: var(--muted);
+  font-size: var(--font-caption);
+}
 .analysis .ad-side p {
   margin-block: var(--space-md);
   line-height: 1.7;
