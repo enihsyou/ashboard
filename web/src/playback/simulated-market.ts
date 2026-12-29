@@ -1,6 +1,6 @@
-import { barTime, tradingSessions } from '../charts/geometry.ts'
+import { barTime, minuteOfDay, tradingSessions } from '../charts/geometry.ts'
 import type { MarketView } from '../market/market-sync'
-import type { Feed, IndexFunding, TurnoverPoint } from '../contract'
+import type { Feed, IndexFunding, IndexOrders, TurnoverPoint } from '../contract'
 import { mainlandIndexes } from '../market/index-catalog.ts'
 
 const baseline: Record<string, number> = {
@@ -99,6 +99,18 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
     sz399006: Math.round((minute - shanghai) * random(0.2, 0.45)),
   }
   const indexFunding: Record<string, IndexFunding> = {}
+  const index_orders: Record<string, IndexOrders> = {}
+  const lastFlow = current.funding.points.at(-1)
+  const sampled_at = minuteOfDay(time) * 60
+  for (const [symbol, amount] of Object.entries({ ...amounts, sh000300: minute * 0.35 })) {
+    const prior = lastFlow?.index_orders?.[symbol]
+    index_orders[symbol] = {
+      sampled_at,
+      amount: (prior?.amount ?? 0) + amount,
+      inflow: (prior?.inflow ?? 0) + amount * random(0.2, 0.45),
+      outflow: (prior?.outflow ?? 0) + amount * random(0.2, 0.45),
+    }
+  }
   const quotes = Object.fromEntries(
     Object.values(current.quotes).map(quote => {
       const close = quote.previous_close!
@@ -132,6 +144,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
   const large_net = flow(previous?.large_net)
   const main_net = super_large_net + large_net
   const medium_net = flow(previous?.medium_net)
+  const hs300_net = index_orders.sh000300!.inflow - index_orders.sh000300!.outflow
   const funding = { super_large_net, large_net, main_net, medium_net, small_net: -main_net - medium_net }
 
   return {
@@ -150,6 +163,11 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
       flat,
       points: [...current.breadth.points, { time, up, down, limit_up: null, limit_down: null }],
     },
-    funding: { ...current.funding, feed, current: funding, points: [...current.funding.points, { time, ...funding }] },
+    funding: {
+      ...current.funding,
+      feed,
+      current: funding,
+      points: [...current.funding.points, { time, ...funding, hs300_net, index_orders }],
+    },
   }
 }

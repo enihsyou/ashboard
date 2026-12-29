@@ -1,14 +1,23 @@
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from math import isclose, isfinite
 from threading import Lock
 from typing import Any
 
-from ashboard.calendar import MAINLAND, SHANGHAI, mainland_bar_time
+from ashboard.calendar import (
+    MAINLAND,
+    SHANGHAI,
+    mainland_bar_time,
+    minute_label,
+    minute_of_day,
+    order_sample_time,
+)
 from ashboard.constants import DAILY_COUNT, DAILY_FLOW_DAYS, MINUTE
 from ashboard.http import MirrorJsonClient
-from ashboard.models import Candle, FlowPoint, FlowValues, Funding
+from ashboard.instruments import DOMESTIC_INDEXES
+from ashboard.models import Candle, FlowPoint, FlowValues, Funding, IndexOrders
 from ashboard.sources.totals import market_feed
 
 log = logging.getLogger(__name__)
@@ -21,8 +30,18 @@ GUEST_ROUTES = (
     "https://pushguest.eastmoney.com/webguest/api/qt/stock",
 )
 TRENDS_ROUTES = tuple(f"{route}/trends2/get" for route in GUEST_ROUTES)
+MARKET_IDS = "1.000001&secid2=0.399001"
+HS300 = "sh000300"
+INDEX_IDS = {
+    f"{int(symbol.startswith('sh'))}.{symbol[2:]}": symbol
+    for symbol in (*DOMESTIC_INDEXES, HS300)
+}
+ORDERS_QUERY = (
+    f"/get?secids={','.join(INDEX_IDS)}&fltt=2"
+    "&fields=f12,f13,f6,f64,f65,f70,f71,f124&ut=b2884a393a59ad64002292a3e90d46a5"
+)
 FLOW_QUERY = (
-    "fflow/kline/get?lmt=0&klt=1&secid=1.000001&secid2=0.399001"
+    "fflow/kline/get?lmt=0&klt=1&secid={secid}"
     "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56"
     "&ut=b2884a393a59ad64002292a3e90d46a5"
 )
@@ -34,7 +53,7 @@ DAILY_FLOW_ROUTES = (
     "https://33.push2his.eastmoney.com/api/qt/stock",
 )
 DAILY_FLOW_QUERY = (
-    f"fflow/daykline/get?lmt={DAILY_FLOW_DAYS}&klt=101&secid=1.000001&secid2=0.399001"
+    f"fflow/daykline/get?lmt={DAILY_FLOW_DAYS}&klt=101&secid={MARKET_IDS}"
     "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56"
     "&ut=b2884a393a59ad64002292a3e90d46a5"
 )
@@ -46,6 +65,12 @@ _trends = MirrorJsonClient(
     "东方财富分时", TRENDS_ROUTES, referer=REFERER, retry_invalid=True
 )
 _flow = MirrorJsonClient("东方财富大盘资金", GUEST_ROUTES, referer=REFERER)
+_hs300 = MirrorJsonClient("东方财富沪深 300 资金", GUEST_ROUTES, referer=REFERER)
+_orders = MirrorJsonClient(
+    "东方财富指数大单",
+    tuple(route.removesuffix("stock") + "ulist.np" for route in GUEST_ROUTES),
+    referer=REFERER,
+)
 _daily_flow = MirrorJsonClient(
     "东方财富大盘日线资金", DAILY_FLOW_ROUTES, referer=REFERER
 )
@@ -157,8 +182,14 @@ def _flow_values(fields: list[str]) -> FlowValues:
     )
 
 
-def read_market_flow(trade_date: date, now: datetime) -> Funding | None:
+def read_market_flow(
+    trade_date: date, now: datetime, *, hs300: bool = False
+) -> Funding | None:
+    client, secid = (_hs300, "1.000300") if hs300 else (_flow, MARKET_IDS)
+
     def parse(payload: dict[str, Any]) -> Funding:
+        if hs300 and _data(payload)["code"] != HS300[2:]:
+            raise ValueError("unexpected CSI 300 response")
         amounts: dict[datetime, FlowValues] = {}
         for row in _flow_rows(payload):
             raw_time, *fields = row.split(",")
@@ -182,7 +213,78 @@ def read_market_flow(trade_date: date, now: datetime) -> Funding | None:
             ],
         )
 
-    return _flow.read(str(trade_date), f"/{FLOW_QUERY}", parse)
+    return client.read(str(trade_date), "/" + FLOW_QUERY.format(secid=secid), parse)
+
+
+def _read_orders(day: date, now: datetime) -> dict[str, dict[str, IndexOrders]] | None:
+    def parse(payload: dict[str, Any]) -> dict[str, dict[str, IndexOrders]]:
+        samples: dict[str, dict[str, IndexOrders]] = {}
+        for row in _data(payload)["diff"]:
+            try:
+                symbol = INDEX_IDS[f"{row['f13']}.{row['f12']}"]
+                stamp = datetime.fromtimestamp(int(row["f124"]), SHANGHAI)
+                if stamp.date() != day or stamp > now + MINUTE:
+                    continue
+                clock = order_sample_time(stamp)
+                if clock is None:
+                    continue
+                amount, super_in, super_out, large_in, large_out = values = [
+                    float(row[k]) for k in ("f6", "f64", "f65", "f70", "f71")
+                ]
+                if not all(isfinite(v) and v >= 0 for v in values) or not amount:
+                    raise ValueError("invalid order totals")
+                label = minute_label(minute_of_day(clock) + int(clock.second > 0))
+                samples.setdefault(label, {})[symbol] = IndexOrders(
+                    amount=amount,
+                    inflow=super_in + large_in,
+                    outflow=super_out + large_out,
+                    sampled_at=minute_of_day(clock) * 60 + clock.second,
+                )
+            except (KeyError, ValueError, TypeError, OverflowError, OSError) as error:
+                log.warning("东方财富指数大单数据无效 %r", error)
+        return samples
+
+    return _orders.read(str(day), ORDERS_QUERY, parse)
+
+
+@dataclass
+class PendingOrders:
+    """A quote can belong to a minute that the net-flow feed hasn't published yet."""
+
+    day: date | None = None
+    samples: dict[str, dict[str, IndexOrders]] = field(default_factory=dict)
+
+    def collect(self, day: date, rows: dict[str, dict[str, IndexOrders]]) -> None:
+        if self.day != day:
+            self.day = day
+            self.samples.clear()
+        for label, observations in rows.items():
+            pending = self.samples.setdefault(label, {})
+            for symbol, sample in observations.items():
+                if (
+                    symbol not in pending
+                    or pending[symbol].sampled_at <= sample.sampled_at
+                ):
+                    pending[symbol] = sample
+
+
+def read_dashboard_flow(
+    day: date, now: datetime, pending: PendingOrders | None = None
+) -> Funding | None:
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        index = pool.submit(read_market_flow, day, now, hs300=True)
+        orders = pool.submit(_read_orders, day, now)
+        market = read_market_flow(day, now)
+    pending = pending or PendingOrders()
+    pending.collect(day, orders.result() or {})
+    hs300 = index.result()
+    if not market or not market.points:
+        return market
+    amounts = {p.time: p.main_net for p in hs300.points} if hs300 else {}
+    for point in market.points:
+        point.hs300_net = amounts.get(point.time)
+        point.index_orders = pending.samples.pop(point.time, None)
+    return market
 
 
 def read_daily_market_flow(trade_date: date, now: datetime) -> FlowValues | None:

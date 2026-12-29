@@ -325,7 +325,7 @@ class MarketFeedTests(unittest.TestCase):
                 source.session.events, "read", return_value=(Anomalies(), [], [])
             ) as events,
             patch(
-                "ashboard.sources.eltdx.read_market_flow", return_value=None
+                "ashboard.sources.eltdx.read_dashboard_flow", return_value=None
             ) as funding,
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
         ):

@@ -34,6 +34,19 @@ def prefer_present[T: TimedPoint | EtfMinute](old: T, new: T) -> T:
         for field, value in old
         if value is not None and getattr(new, field) is None
     }
+    if isinstance(old, FlowPoint) and isinstance(new, FlowPoint):
+        # A revised market total must never be paired with an earlier CSI 300 snapshot.
+        if new.main_net != old.main_net:
+            missing.pop("hs300_net", None)
+        if old.index_orders and new.index_orders:
+            samples = old.index_orders.copy()
+            for symbol, sample in new.index_orders.items():
+                if (
+                    symbol not in samples
+                    or samples[symbol].sampled_at <= sample.sampled_at
+                ):
+                    samples[symbol] = sample
+            missing["index_orders"] = samples
     return new.model_copy(update=missing) if missing else new
 
 

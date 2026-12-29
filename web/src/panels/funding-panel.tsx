@@ -1,8 +1,9 @@
-import { panels } from '../copy'
+import { flowLabels, panels } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { memo, use } from 'react'
 import { FundingChart } from '../charts'
 import type { Funding } from '../market/market-sync'
+import { matchingHs300 } from '../market/funding'
 import { formatAmount } from '../market/amount'
 import { tone } from '../presentation'
 import { RollingNumber } from '../ui/RollingNumber'
@@ -14,6 +15,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
   const current = data?.current
   const net = current?.main_net
   const orders = [
+    { label: flowLabels.hs300, key: 'hs300', value: data && tradeDate ? matchingHs300(data, tradeDate) : undefined },
     { label: '超大单', value: current?.super_large_net },
     { label: '大单', value: current?.large_net },
     { label: '中单', value: current?.medium_net },
@@ -37,8 +39,8 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
       headerEnd={
         orders.length > 0 && (
           <div className='funding-orders'>
-            {orders.map(({ label, value }) => (
-              <span key={label}>
+            {orders.map(({ label, value, key }) => (
+              <span key={label} className={key === 'hs300' ? 'flow-key' : undefined}>
                 {label}
                 <strong className={tone(value)}>{formatAmount(value, true)}</strong>
               </span>

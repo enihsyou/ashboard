@@ -259,6 +259,7 @@ function Dashboard({
         leadingLabel={mainIndex.leadingLabel}
         quote={snapshot?.quotes[mainIndex.symbol]}
         funding={snapshot?.index_funding?.[mainIndex.symbol]}
+        flows={snapshot?.funding.points}
       />
     ),
     breadth: unavailable.breadth ?? (

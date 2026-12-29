@@ -29,6 +29,11 @@ export const chartTitles = {
   demo: 'AI 演示',
 }
 
+export const flowLabels = {
+  hs300: '沪深 300',
+  rest: '两市其余（估算）',
+}
+
 const breadthCounts = '涨跌家数'
 
 export const breadthLabels = {

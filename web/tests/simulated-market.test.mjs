@@ -36,6 +36,8 @@ test('direction moves all four quotes from the last tick and leaves the previous
     assert.ok(Number.isFinite(quote.points.at(-1).leading_value))
     assert.ok(Number.isFinite(quote.points.at(-1).momentum))
     assert.ok(Number.isFinite(down.index_funding[quote.symbol].main_net))
+    assert.ok(Number.isFinite(down.index_funding[quote.symbol].main_buy_net))
+    assert.ok(down.funding.points.at(-1).index_orders[quote.symbol].amount > 0)
   }
   const reset = createSimulation(date, down)
   assert.deepEqual(reset, start)

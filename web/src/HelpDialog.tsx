@@ -86,6 +86,8 @@ export function HelpDialog({
           </Guide>
           <Guide title='分时明细' target='mainIndex' icon='M3 16l6-7 5 5 7-9M12 3v3m0 11v4M3 12h2m14 0h2'>
             <kbd>点击</kbd>固定该分钟的行情，再点一次收起。
+            主力净额和主买净额取自通达信。大单占比取自东方财富。连续采样后，点「大单柱」切换底部柱图。金色带标出每分钟大单均额达到前 5
+            分钟中位数 2 倍的时段。
             <span className='help-pointer'>
               也可按 <kbd>Esc</kbd>收起。
             </span>
@@ -141,12 +143,14 @@ export function HelpDialog({
           )}
           {!unavailable.funding && (
             <Guide title={panels.funding} target='funding' icon='M3 12h18M6 9V4m4 5V6m4 9v5m4-5v2'>
-              <kbd>双击</kbd>展开或收起各档净流入。柱子表示{panels.funding}的分钟变化量。
+              <kbd>双击</kbd>展开或收起各档净流入。柱子表示{panels.funding}的分钟变化量。蓝线为两市合计，黄线为沪深
+              300。蓝线减黄线可估算两市其余股票的净流入。
               <span className='help-key'>
                 {[
                   ['accent', '主力'],
                   ['up', '超大'],
-                  ['amber', '大'],
+                  ['amber', '沪深 300'],
+                  ['muted', '大'],
                   ['violet', '中'],
                   ['down', '小'],
                 ].map(([color, label]) => (

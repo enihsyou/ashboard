@@ -17,7 +17,7 @@ from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES, HK_INDEX
 from ashboard.models import FundingSeries, PriceSeries
 from ashboard.service import MarketService
-from ashboard.sources.eastmoney import read_market_flow
+from ashboard.sources.eastmoney import read_dashboard_flow
 from ashboard.sources.eltdx import EltdxSource
 
 MARKETS = ("funding", "index charts", "Hong Kong", *APAC_SYMBOLS)
@@ -53,7 +53,7 @@ def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
         line = saved.get(name)
         if line and len(line.points) >= market.duration:
             return
-        funding = read_market_flow(day, now)
+        funding = read_dashboard_flow(day, now)
         if funding and funding.points:
             archive.append([FundingSeries(trade_date=day, points=funding.points)])
         return

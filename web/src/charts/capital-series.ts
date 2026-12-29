@@ -1,4 +1,4 @@
-import { panels } from '../copy.ts'
+import { flowLabels, panels } from '../copy.ts'
 import type { FlowPoint } from '../contract'
 import { turnoverChangePercent, type TurnoverComparison } from '../market/turnover.ts'
 import { formatDelta } from '../presentation.ts'
@@ -52,12 +52,22 @@ export function turnoverView(points: readonly TurnoverComparison[], showAmounts:
   }
 }
 
-type FundingPoint = FlowPoint & { minuteChange: number | null }
+type FundingPoint = FlowPoint & {
+  minuteChange: number | null
+  hs300Change: number | null
+  restChange: number | null
+}
+
+export function remainingNet(point: FlowPoint) {
+  return point.hs300_net == null ? null : point.main_net - point.hs300_net
+}
+
 const orderLine = { behind: true, width: 0.8 }
 export const fundingSeries: Series<FundingPoint>[] = [
   { label: panels.funding, color: 'accent', showExtrema: true, value: point => point.main_net },
+  { label: flowLabels.hs300, color: 'amber', value: point => point.hs300_net ?? null },
   { ...orderLine, label: '超大单净流入', color: 'up', value: point => point.super_large_net },
-  { ...orderLine, label: '大单净流入', color: 'amber', value: point => point.large_net },
+  { ...orderLine, label: '大单净流入', color: 'muted', value: point => point.large_net },
   { ...orderLine, label: '中单净流入', color: 'violet', value: point => point.medium_net },
   { ...orderLine, label: '小单净流入', color: 'down', value: point => point.small_net },
 ]
@@ -67,6 +77,9 @@ export function fundingPoints(points: readonly FlowPoint[]): FundingPoint[] {
   return points.map((point, i) => {
     const previous = points[i - 1]
     const consecutive = previous && positions[i]! - positions[i - 1]! === 1
-    return { ...point, minuteChange: consecutive ? point.main_net - previous.main_net : null }
+    const minuteChange = consecutive ? point.main_net - previous.main_net : null
+    const hs300Change = consecutive && point.hs300_net != null && previous.hs300_net != null ? point.hs300_net - previous.hs300_net : null
+    const restChange = minuteChange != null && hs300Change != null ? minuteChange - hs300Change : null
+    return { ...point, minuteChange, hs300Change, restChange }
   })
 }

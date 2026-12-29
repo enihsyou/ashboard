@@ -186,6 +186,14 @@ def _bar_end(clock: time) -> time | None:
     return clock if any(s.start < clock <= s.end for s in MAINLAND.continuous) else None
 
 
+def order_sample_time(stamp: datetime) -> time | None:
+    """Use the last print for each minute, including lunchtime and closing revisions."""
+    for session in reversed(MAINLAND.continuous):
+        if stamp.time() > session.start:
+            return min(stamp.time(), session.end)
+    return None
+
+
 def mainland_bar_time(stamp: datetime) -> datetime | None:
     clock = _bar_end(stamp.time())
     if clock is None:

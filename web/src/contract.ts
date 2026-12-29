@@ -270,6 +270,16 @@ export interface FlowPoint {
   large_net: number | null;
   medium_net: number | null;
   small_net: number | null;
+  hs300_net: number | null;
+  index_orders: {
+    [k: string]: IndexOrders;
+  } | null;
+}
+export interface IndexOrders {
+  amount: number;
+  inflow: number;
+  outflow: number;
+  sampled_at: number;
 }
 export interface EtfSeries {
   symbol: string;

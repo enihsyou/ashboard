@@ -129,7 +129,7 @@ class HistoryTests(unittest.TestCase):
         self.assertIn("Hong Kong", times[friday.replace(hour=16, minute=1)])
         self.assertEqual(min(deadlines(friday.replace(hour=17))).weekday(), 0)
         flow = Funding(points=[FlowPoint(time="15:00", main_net=11)])
-        with patch("ashboard.closing.read_market_flow", return_value=flow) as fetch:
+        with patch("ashboard.closing.read_dashboard_flow", return_value=flow) as fetch:
             finish(self.archive, "funding", friday.replace(hour=11, minute=31))
             fetch.assert_not_called()
             finish(self.archive, "funding", friday.replace(minute=1))

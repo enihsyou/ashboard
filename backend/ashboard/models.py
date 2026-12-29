@@ -183,8 +183,16 @@ class FlowValues(ResponseModel):
     small_net: float | None = None
 
 
+class IndexOrders(ResponseModel):
+    amount: float
+    inflow: float
+    outflow: float
+    sampled_at: int  # Seconds since midnight in Shanghai.
+
+
 class FlowPoint(FlowValues, TimedPoint):
-    pass
+    hs300_net: float | None = None
+    index_orders: dict[str, IndexOrders] | None = None
 
 
 class FundingState(ResponseModel):

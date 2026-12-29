@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breadthSegments, breadthSeries, distributionAxis } from '../src/charts/breadth-layout.ts'
-import { fundingPoints, turnoverChangeAmount, turnoverView } from '../src/charts/capital-series.ts'
+import { indexActivity, orderDetails } from '../src/charts/index-orders.ts'
+import { fundingSeries, remainingNet, fundingPoints, turnoverChangeAmount, turnoverView } from '../src/charts/capital-series.ts'
 import { formatEtfPrice } from '../src/charts/chart-labels.ts'
 import { prepareSeries } from '../src/charts/series-layout.ts'
 
@@ -82,4 +83,73 @@ test('资金流只与前一交易分钟比较，ETF 明细与日 K 使用相同�
   )
   assert.equal(formatEtfPrice(2.15), '2.150')
   assert.equal(formatEtfPrice(null), '—')
+})
+
+test('资金图叠加沪深 300 黄线，缺失不按零计算，午休两侧连续', () => {
+  assert.deepEqual(
+    fundingSeries.slice(0, 2).map(s => s.color),
+    ['accent', 'amber'],
+  )
+  assert.equal(fundingSeries.filter(s => s.color === 'amber').length, 1)
+  const rows = fundingPoints([
+    { time: '11:30', main_net: 60, hs300_net: 20 },
+    { time: '13:01', main_net: 30, hs300_net: 40 },
+    { time: '13:02', main_net: 40 },
+    { time: '13:03', main_net: 5, hs300_net: 0 },
+    { time: '13:05', main_net: 6, hs300_net: 3 },
+  ])
+  assert.deepEqual(
+    rows.map(point => [fundingSeries[1].value(point), remainingNet(point)]),
+    [
+      [20, 40],
+      [40, -10],
+      [null, null],
+      [0, 5],
+      [3, 3],
+    ],
+  )
+  assert.deepEqual(
+    rows.map(p => [p.hs300Change, p.restChange]),
+    [
+      [null, null],
+      [20, -50],
+      [null, null],
+      [null, null],
+      [null, null],
+    ],
+  )
+})
+
+function order(time, sampled_at, amount, inflow, outflow) {
+  return { time, index_orders: { sh000001: { sampled_at, amount, inflow, outflow } } }
+}
+
+test('指数大单以两侧均额计算参与占比，当前分钟达到前五个样本中位数两倍才标记', () => {
+  const start = (9 * 60 + 31) * 60
+  const rows = Array.from({ length: 6 }, (_, i) => order('09:' + (31 + i), start + i * 60, (i + 1) * 100, (i + 1) * 20, (i + 1) * 30))
+  rows.push(order('09:37', start + 6 * 60, 700, 180, 220))
+  const activity = indexActivity(rows, 'sh000001')
+  assert.equal(activity.minutes.has('09:31'), false)
+  assert.deepEqual(activity.minutes.get('09:37'), { rate: 50, net: 20, share: 50, multiple: 2 })
+  assert.deepEqual(activity.bands, [{ start: 6.5, end: 7.5, count: 1 }])
+  assert.equal(activity.latest.share, (200 / 700) * 100)
+  assert.deepEqual(indexActivity(rows, 'sz399001').bands, [])
+  assert.equal(orderDetails(activity, '09:37').at(-1).value, '2.00 倍')
+})
+
+test('指数大单按采样时长折算，断采、午休、零成交、快照回退和过短区间不画柱', () => {
+  const rows = [
+    order('11:29', 41330, 100, 20, 30),
+    order('11:30', 41380, 200, 50, 40),
+    order('13:01', 46833, 400, 70, 80),
+    { time: '13:02', index_orders: null },
+    order('13:03', 46955, 500, 110, 100),
+    order('13:04', 47015, 500, 110, 100),
+    order('13:05', 47075, 550, 90, 130),
+    order('13:06', 47110, 600, 100, 150),
+  ]
+  const { minutes, bands } = indexActivity(rows, 'sh000001')
+  assert.deepEqual([...minutes.keys()], ['11:30'])
+  assert.equal(minutes.get('11:30').rate, 24)
+  assert.deepEqual(bands, [])
 })

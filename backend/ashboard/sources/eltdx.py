@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from functools import partial
 from time import monotonic
 
@@ -13,11 +13,20 @@ from ashboard.constants import (
 )
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
-from ashboard.models import Anomalies, Feed, Funding, IndexRead, Observation
+from ashboard.models import (
+    Anomalies,
+    Feed,
+    FlowPoint,
+    Funding,
+    FundingSeries,
+    IndexRead,
+    Observation,
+)
 from ashboard.scheduler import Collector
+from ashboard.series import merge_minutes
 from ashboard.sources.anomaly_quotes import anomaly_stock_names, security_quotes
 from ashboard.sources.clients import MarketPools
-from ashboard.sources.eastmoney import read_market_flow
+from ashboard.sources.eastmoney import read_dashboard_flow
 from ashboard.sources.live_quotes import stream_index_quotes
 from ashboard.sources.overseas import read_apac_quote, read_hang_seng_tech
 from ashboard.sources.queries import MarketQueries
@@ -184,6 +193,13 @@ class EltdxSource:
             quotes = security_quotes(client, anomaly_stock_names(events), feed)
         return Observation(anomalies=events, stocks=quotes, alerts=alerts, waves=waves)
 
+    def _previous_flow(self, day: date) -> list[FlowPoint]:
+        cached = self.session.last_funding
+        if cached.feed.as_of and cached.feed.as_of.date() == day:
+            return cached.points
+        saved = self.queries.archive.read(day).get("funding")
+        return saved.points if isinstance(saved, FundingSeries) else []
+
     def _funding(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()
         if trade_date is None:
@@ -193,10 +209,13 @@ class EltdxSource:
                 funding=Funding(feed=Feed(state=self.session.history.empty_status))
             )
         now = datetime.now(SHANGHAI)
-        funding = read_market_flow(trade_date, now)
+        funding = read_dashboard_flow(trade_date, now, self.session.pending_orders)
         if trade_date != self.session.history.dates[0]:
             return None
         if funding is not None and funding.points:
+            funding.points = merge_minutes(
+                self._previous_flow(trade_date), funding.points
+            )
             self.session.last_funding = funding
             return Observation(funding=funding)
         cached = self.session.last_funding
