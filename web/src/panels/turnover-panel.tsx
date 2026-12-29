@@ -79,7 +79,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({
       headerEnd={
         forecast != null ? (
           <span className='turnover-forecast' title='按上一交易日同刻的成交进度估算全天成交额'>
-            预计 <b>{formatAmount(forecast)}</b>
+            预计 <b>{formatAmount(forecast.total)}</b>
           </span>
         ) : (
           difference != null &&
@@ -96,7 +96,11 @@ export const TurnoverPanel = memo(function TurnoverPanel({
       className='turnover-panel'
     >
       <div className='primary-chart'>
-        {chartPoints.length ? <TurnoverChart etfs={etfs} key={tradeDate} points={chartPoints} /> : <Empty feed={turnover?.feed} />}
+        {chartPoints.length ? (
+          <TurnoverChart etfs={etfs} key={tradeDate} points={chartPoints} projection={forecast?.value} />
+        ) : (
+          <Empty feed={turnover?.feed} />
+        )}
       </div>
     </Panel>
   )

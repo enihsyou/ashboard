@@ -8,7 +8,7 @@ import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from
 import type { TurnoverComparison } from '../market/turnover'
 import type { EtfSeries, FlowPoint } from '../contract'
 import { indexActivity, orderDetails } from './index-orders'
-import { fundingPoints, fundingSeries, remainingNet, turnoverChangeAmount, turnoverView } from './capital-series'
+import { fundingPoints, fundingSeries, remainingNet, turnoverChangeAmount, turnoverView, type TurnoverProjection } from './capital-series'
 import { SeriesPlot } from './SeriesPlot'
 
 function EtfDetail({ hits }: { hits: EtfHit[] }) {
@@ -79,9 +79,17 @@ function EtfMinutes({ selected }: { selected: EtfHit }) {
   )
 }
 
-export function TurnoverChart({ points, etfs }: { points: readonly TurnoverComparison[]; etfs?: EtfOverlay }) {
+export function TurnoverChart({
+  points,
+  etfs,
+  projection,
+}: {
+  points: readonly TurnoverComparison[]
+  etfs?: EtfOverlay
+  projection?: TurnoverProjection
+}) {
   const [showAmounts, setShowAmounts] = useState(false)
-  const { comparable, ...view } = turnoverView(points, showAmounts)
+  const { comparable, ...view } = turnoverView(points, showAmounts, projection)
   return (
     <SeriesPlot
       {...view}
@@ -91,10 +99,6 @@ export function TurnoverChart({ points, etfs }: { points: readonly TurnoverCompa
       points={points}
       baselineBars={turnoverChangeAmount}
       onToggle={comparable ? () => setShowAmounts(current => !current) : undefined}
-      initialIndex={Math.max(
-        0,
-        points.findLastIndex(point => point.today != null),
-      )}
       bands={etfs?.bands}
       tipContent={point => {
         const hits = etfs?.hits.get(point.time)

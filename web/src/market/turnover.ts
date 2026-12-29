@@ -47,5 +47,13 @@ export function forecastTurnover(
   if (latest?.today == null || latest.time >= close || latest.previous == null || latest.previous <= 0) return
   const total = points.get(close)?.previous
   if (total == null || total < latest.previous) return
-  return latest.today * (total / latest.previous)
+  const { today, previous, time } = latest
+  const project = (amount: number) => today * (amount / previous)
+  return {
+    total: project(total),
+    value(point: TurnoverComparison) {
+      if (point.time < time || point.previous == null) return null
+      return point.time === time ? today : project(point.previous)
+    },
+  }
 }

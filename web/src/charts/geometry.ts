@@ -1,3 +1,4 @@
+import type { TextSize } from './svg-text'
 import { marketMeta } from '../market/market-meta.ts'
 
 export interface TimedPoint {
@@ -162,6 +163,34 @@ interface LabelFrame {
 
 type Curve = { values: readonly (number | null)[]; y?: LabelFrame['y'] }
 
+export interface PointLabel {
+  index: number
+  text: string
+  tone: 'positive' | 'negative' | 'neutral'
+  offset?: boolean
+  size?: TextSize
+}
+
+const markerGap = 7
+const percentSampleLength = 8
+
+export function placePointLabel(label: PointLabel, value: number, frame: LabelFrame) {
+  const cx = frame.x(label.index)
+  const cy = frame.y(value)
+  const width = label.size?.width ?? percentSampleLength * estimatedCharWidth
+  const inset = Math.max(labelEdgeInset, (label.size?.height ?? 0) / 2)
+  const offset = inset + markerGap
+  const left = Math.min(cx + markerGap, frame.right - width)
+  const x = left + width / 2
+  // 横向到边后，随点靠近逐渐让开。金额图还要避开向右上延伸的预测线。
+  const shift = label.offset ? 1 : Math.min(1, (cx + markerGap - left) / markerGap)
+  const rise = cy + offset <= frame.plotEnd - inset ? offset : -offset
+  const y = Math.max(inset, Math.min(frame.plotEnd - inset, cy + rise * shift))
+  return { ...label, x, y, left, right: left + width }
+}
+
+type PlacedLabel = ReturnType<typeof placePointLabel>
+
 function crossesLabel(lines: Curve[], frame: LabelFrame, toRight: boolean, inner: number, labelY: number) {
   const { x, positions } = frame
   return lines.some(({ values, y = frame.y }) =>
@@ -177,7 +206,7 @@ function crossesLabel(lines: Curve[], frame: LabelFrame, toRight: boolean, inner
   )
 }
 
-function labelOptions(point: Extremum, step: number, lines: Curve[], frame: LabelFrame) {
+function labelOptions(point: Extremum, step: number, lines: Curve[], frame: LabelFrame, reserved?: PlacedLabel) {
   const { left, right, plotEnd } = frame
   const width = labelWidthPadding + point.text.replace(/[^\x20-\x7e]/g, '00').length * estimatedCharWidth
   const preferred = point.start < (left + right) / 2
@@ -188,6 +217,7 @@ function labelOptions(point: Extremum, step: number, lines: Curve[], frame: Labe
     for (const toRight of [preferred, !preferred]) {
       const end = toRight ? right : left
       const inner = end + (toRight ? -width : width)
+      if (reserved && Math.abs(reserved.y - labelY) < labelRowHeight && (toRight ? reserved.right > inner : reserved.left < inner)) continue
       let collision: boolean | undefined
       const blocked = () => (collision ??= crossesLabel(lines, frame, toRight, inner, labelY))
       options.push({ ...point, end, inner, toRight, labelY, width, blocked })
@@ -224,8 +254,10 @@ function choosePair(high: LabelOption[], low: LabelOption[], width: number) {
   return best
 }
 
-export function placeExtrema(extrema: Extremum[], lines: Curve[], frame: LabelFrame) {
-  const [high, low] = extrema.map((point, index) => labelOptions(point, index === 0 ? -labelRowHeight : labelRowHeight, lines, frame))
+export function placeExtrema(extrema: Extremum[], lines: Curve[], frame: LabelFrame, reserved?: PlacedLabel) {
+  const [high, low] = extrema.map((point, index) =>
+    labelOptions(point, index === 0 ? -labelRowHeight : labelRowHeight, lines, frame, reserved),
+  )
   if (!high?.length) return []
   if (!low?.length) return [high.find(option => !option.blocked()) ?? high[0]!]
   return choosePair(high, low, frame.right - frame.left)

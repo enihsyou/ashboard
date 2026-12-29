@@ -49,7 +49,7 @@ test('simulated turnover uses the same complete previous session from the first 
   const forecast = () => {
     const { turnover, comparisonPoints, phase } = snapshot
     const points = turnoverByTime(turnover.points, comparisonPoints, turnover.feed.as_of)
-    return forecastTurnover(phase, points.get(turnover.points.at(-1)?.time), points)
+    return forecastTurnover(phase, points.get(turnover.points.at(-1)?.time), points)?.total
   }
   snapshot = advanceSimulation(snapshot, 'up')
   assert.equal(forecast(), undefined)

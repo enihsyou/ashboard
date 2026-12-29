@@ -1,14 +1,14 @@
 import { flowLabels, panels } from '../copy.ts'
 import type { FlowPoint } from '../contract'
 import { turnoverChangePercent, type TurnoverComparison } from '../market/turnover.ts'
-import { formatDelta } from '../presentation.ts'
+import { formatDelta, tone } from '../presentation.ts'
 import { formatChartAmount } from '../market/amount.ts'
-import { barTime, timePositions } from './geometry.ts'
+import { barTime, timePositions, type PointLabel } from './geometry.ts'
 import type { Series } from './series-layout'
 
 const turnoverSeries: Series<TurnoverComparison>[] = [
   { label: '当日', color: 'accent', value: point => point.today },
-  { label: '上一交易日', color: 'muted', dashed: true, value: point => point.previous },
+  { label: '上一交易日', color: 'muted', lineStyle: 'dashed', behind: true, value: point => point.previous },
 ]
 
 const changeSeries: Series<TurnoverComparison>[] = [
@@ -33,25 +33,44 @@ function changeDetail(point: TurnoverComparison) {
   return [...totals, ...minuteDetail(point)]
 }
 
-export function turnoverView(points: readonly TurnoverComparison[], showAmounts: boolean) {
+function formatChange(value: number) {
+  return value === 0 ? '0%' : formatDelta(value, '%')
+}
+
+export type TurnoverProjection = (point: TurnoverComparison) => number | null
+
+export function turnoverView(points: readonly TurnoverComparison[], showAmounts: boolean, projection?: TurnoverProjection) {
   // 集合竞价可能已经写入 09:31 首点，等首分钟结束再算增幅，期间保持所选视图。
-  const latest = points.findLast(point => point.today != null)
+  const index = points.findLastIndex(point => point.today != null)
+  const latest = points[index]
   const comparable =
     latest && latest.time <= barTime(1)
       ? points.some(point => point.previous != null && point.previous > 0)
       : points.some(point => turnoverChangePercent(point) !== null)
+  const change = latest && turnoverChangePercent(latest)
+  const pointLabel: PointLabel | undefined = change == null ? undefined : { index, text: formatChange(change), tone: tone(change) }
+  const description = pointLabel ? `${panels.turnover}较上日同刻 ${pointLabel.text}` : panels.turnover
+  const initialIndex = Math.max(0, index)
   if (comparable && !showAmounts)
     return {
       comparable,
-      label: `${panels.turnover}较上日同刻增减幅，双击或按空格切换至金额`,
+      label: `${description}，增减幅视图，双击或按空格切换至金额`,
       series: changeSeries,
       detail: changeDetail,
-      format: (value: number) => (value === 0 ? '0%' : formatDelta(value, '%')),
+      format: formatChange,
+      initialIndex,
+      pointLabel,
     }
+  const series: Series<TurnoverComparison>[] = projection
+    ? [...turnoverSeries, { label: '预计', color: 'accent', lineStyle: 'forecast', behind: true, value: projection }]
+    : turnoverSeries
   return {
     comparable,
-    label: comparable ? `${panels.turnover}，双击或按空格切换至增减幅` : panels.turnover,
-    series: turnoverSeries,
+    label: comparable ? `${description}，金额视图，双击或按空格切换至增减幅` : panels.turnover,
+    initialIndex,
+    pointLabel: pointLabel && { ...pointLabel, offset: true },
+    series,
+    tipSeries: turnoverSeries,
     detail: minuteDetail,
     format: formatChartAmount,
   }

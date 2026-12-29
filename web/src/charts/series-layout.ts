@@ -1,4 +1,12 @@
-import { chartDomain, placeExtrema, type MarketTimeAxis, type TimedPoint, type TradingSession } from './geometry.ts'
+import {
+  chartDomain,
+  placeExtrema,
+  placePointLabel,
+  type MarketTimeAxis,
+  type PointLabel,
+  type TimedPoint,
+  type TradingSession,
+} from './geometry.ts'
 import { linearScale } from './kernel.ts'
 import { plotFrame, plotTimeAxis, type PlotFrame } from './plot-layout.ts'
 import { plotPresets, type PlotPreset, type SideAxisInsets } from './plot-presets.ts'
@@ -11,7 +19,7 @@ export interface Series<T> {
   color: SeriesColor
   value: (point: T) => number | null
   overlayScale?: boolean
-  dashed?: boolean
+  lineStyle?: 'dashed' | 'forecast'
   behind?: boolean
   width?: number
   showExtrema?: boolean
@@ -28,6 +36,7 @@ export interface SeriesInput<T> {
   preset: PlotPreset
   format: (value: number) => string
   formatChange?: (value: number) => string
+  pointLabel?: PointLabel
   baselineBars?: (point: T) => number | null
   bottomBars?: {
     label: string
@@ -62,6 +71,7 @@ function projectLines<T>(
   { lines, overlay, marked, extrema }: ReturnType<typeof sampleLines<T>>,
   frame: PlotFrame,
   format: SeriesInput<T>['format'],
+  label?: PointLabel,
 ) {
   const { x, top, bottom, positions, projection } = frame
   const main = { y: frame.y, key: [...projection, frame.low, frame.high] }
@@ -73,20 +83,26 @@ function projectLines<T>(
     .toSorted((a, b) => Number(!!b.item.behind) - Number(!!a.item.behind))
     .map(({ item, path, values }) => {
       const { y, key } = scale(item)
-      return { item, values, y, ...path(x, y, positions, key, item.dashed) }
+      return { item, values, y, ...path(x, y, positions, key, !!item.lineStyle) }
     })
-  if (!marked) return { paths, labels: [] }
+  const value = label && lines[0]?.values[label.index]
+  const pointLabel = label && value != null ? placePointLabel(label, value, frame) : undefined
+  if (!marked) return { paths, labels: [], pointLabel }
+  const labeledValue = pointLabel && marked.values[pointLabel.index]
   const labels = placeExtrema(
-    extrema.map(value => ({
-      value,
-      start: x(marked.values.indexOf(value)),
-      level: scale(marked.item).y(value),
-      text: format(value),
-    })),
+    extrema
+      .filter(value => value !== labeledValue)
+      .map(value => ({
+        value,
+        start: x(marked.values.indexOf(value)),
+        level: scale(marked.item).y(value),
+        text: format(value),
+      })),
     paths,
     frame,
+    pointLabel,
   )
-  return { paths, labels }
+  return { paths, labels, pointLabel }
 }
 
 function projectBars<T>({ points, bottomBars }: SeriesInput<T>, frame: PlotFrame, barValues: number[], bottomValues: (number | null)[]) {
@@ -145,7 +161,7 @@ export function prepareSeries<T extends TimedPoint>(
     bottomValues,
   })
   const visible = width > minViewportSize && height > minViewportSize && (points.length > 0 || axis.timed)
-  const projected = visible ? projectLines(data, frame, format) : { paths: [], labels: [] }
+  const projected = visible ? projectLines(data, frame, format, input.pointLabel) : { paths: [], labels: [], pointLabel: undefined }
   return {
     frame,
     visible,
