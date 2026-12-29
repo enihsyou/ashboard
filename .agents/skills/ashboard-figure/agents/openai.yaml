@@ -1,0 +1,4 @@
+interface:
+  display_name: "ashboard 图表示意图"
+  short_description: "在本地用项目组件、MiSans 和明暗主题生成图表对比图，无需启动浏览器"
+  default_prompt: "用 $ashboard-figure 为 ashboard 生成一张无需浏览器的图表对比示意图。"
