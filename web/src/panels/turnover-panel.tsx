@@ -7,7 +7,8 @@ import type { TurnoverPoint } from '../contract'
 import { DashboardCapabilities } from '../dashboard-view'
 import { fetchLine } from '../market/intraday'
 import { readTurnover, saveTurnover } from '../market/market-cache'
-import { formatAmount, formatDelta, formatInteger, tone } from '../presentation'
+import { formatAmount, formatTurnoverDifference } from '../market/amount'
+import { formatDelta, tone } from '../presentation'
 import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../market/turnover'
 import { RollingNumber } from '../ui/RollingNumber'
 import { DelayClock } from './delay-clock'
@@ -59,8 +60,6 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
   const comparison = chartPoints.findLast((point) => point.today != null && point.previous != null)
   const difference = comparison?.today != null && comparison.previous != null
     ? comparison.today - comparison.previous : null
-  const magnitude = Math.abs(difference ?? 0)
-  const shortDifference = magnitude >= 1e8 ? `${formatInteger(magnitude / 1e8)}亿` : formatAmount(magnitude)
   return (
     <Panel
       title={<>{panels.turnover}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
@@ -76,7 +75,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
           )}
           <span className={`turnover-comparison ${tone(difference)}`}
             title={`较上一交易日同刻（${comparison.time}）${formatAmount(difference, true)}`}>
-            {difference === 0 ? '较上日持平' : `较上日 ${difference > 0 ? '+' : '-'}${shortDifference}`}
+            {formatTurnoverDifference(difference)}
           </span>
         </div>
       )}

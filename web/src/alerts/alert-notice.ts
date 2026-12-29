@@ -3,7 +3,8 @@ import type { QuietReason } from './announcement-policy'
 import type { ruleSpecs, Rule } from './alert-book.ts'
 import type { Tick } from './alert-engine'
 import { breakoutMovement, flipLabel, targetBreakoutLabel, type Period } from './breakout.ts'
-import { hundredMillion, speechLimit } from './alert-constants.ts'
+import { formatNoticeAmount } from '../market/amount.ts'
+import { speechLimit } from './alert-constants.ts'
 import { anomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 
@@ -84,12 +85,8 @@ function noticeEvent({ target, minutes, threshold }: Rule, spec: Spec, value: nu
   return `${period}${change(value)}`
 }
 
-function formatFlow(value: number) {
-  return `${(value / hundredMillion).toFixed(2)} 亿`
-}
-
 function breakoutValue(kind: Rule['target']['kind'], current: number, peak?: number) {
-  if (kind === 'funding') return valueText(formatFlow, '现值')
+  if (kind === 'funding') return valueText(formatNoticeAmount, '现值')
   if (kind === 'breadth') return valueText(value => `${value} 家`, '现值')
   return valueText(String, '现价')
 
@@ -119,7 +116,7 @@ export function flipNotice({ target }: Rule, { name, security, current, breadth 
   const label = flipLabel(target.symbol, direction)
   const common = { priority: 0, name, direction } as const
   if (target.kind === 'funding') {
-    const event = `${label}，${formatFlow(current)}`
+    const event = `${label}，${formatNoticeAmount(current)}`
     return { label, notice: { ...common, event, speech: `${name}${label}！` } }
   }
   if (breadth) {

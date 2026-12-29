@@ -4,7 +4,8 @@ import { memo, use } from 'react'
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { PlottedQuote as Quote } from '../market/market-sync'
 import type { IndexFunding, PricePoint } from '../contract'
-import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
+import { formatAmount, formatYuan } from '../market/amount'
+import { formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { IndexQuote } from './index-quote'
 import { Panel } from './shared'
 
@@ -96,7 +97,7 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, points = [], c
           return [
             ...(change ? [{ name: copy.changePct, value: change(point.price) }] : []),
             ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
-            ...(traded != null ? [{ name: copy.turnover, value: formatAmount(traded) + '元' }] : []),
+            ...(traded != null ? [{ name: copy.turnover, value: formatYuan(traded) }] : []),
           ]
         }}
       />

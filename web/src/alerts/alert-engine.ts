@@ -5,13 +5,14 @@ import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
 import type { MarketView } from '../market/market-sync'
 import type { Anomaly, Direction, LimitWave, PricePoint, Quote, SecurityRef } from '../contract'
 import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from '../charts/geometry.ts'
+import { hundredMillion } from '../market/amount.ts'
 import { formatMarketTime } from '../presentation.ts'
 import { anomalyNotice, flipNotice, thresholdNotice, waveNotice, type Notice } from './alert-notice.ts'
 import { quietReasons, silenceReason } from './announcement-policy.ts'
 import { marketTargets } from './target-catalog.ts'
 import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
 import {
-  anomalyLifetime, dayMs, epsilon, flipConfirmation, hundredMillion, maxClockLead, minute,
+  anomalyLifetime, dayMs, epsilon, flipConfirmation, maxClockLead, minute,
   shanghaiOffset, thresholdCooldown, volumeLifetime,
 } from './alert-constants.ts'
 import { etfNotice, etfTime, surgeNotice, type EtfOverlay } from '../etf/etf.ts'

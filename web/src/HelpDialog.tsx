@@ -72,7 +72,7 @@ export function HelpDialog({
             <span className="help-key"><span><i className="charts-accent" />当日金额</span><span><i className="charts-muted" />上日</span><span><i className="help-bars" />同刻差额</span></span>
           </Guide>}
           {!unavailable.funding && <Guide title={panels.funding} target="funding" icon="M3 12h18M6 9V4m4 5V6m4 9v5m4-5v2">
-            <kbd>双击</kbd>展开或收起各档净流入。柱子表示主力净流入的分钟变化量。
+            <kbd>双击</kbd>展开或收起各档净流入。柱子表示{panels.funding}的分钟变化量。
             <span className="help-key">{[['accent', '主力'], ['up', '超大'], ['amber', '大'], ['violet', '中'], ['down', '小']].map(([color, label]) =>
               <span key={color}><i className={`charts-${color}`} />{label}</span>)}</span>
           </Guide>}

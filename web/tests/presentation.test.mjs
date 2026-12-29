@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { feedLabel } from '../src/market/data-status.ts'
-import { formatAmount, formatDelta, formatInteger, formatPercent, formatPrice } from '../src/presentation.ts'
+import {
+  formatAmount, formatChartAmount, formatNetFlow, formatNoticeAmount, formatTurnoverDifference, formatYuan,
+} from '../src/market/amount.ts'
+import { formatDelta, formatInteger, formatPercent, formatPrice } from '../src/presentation.ts'
 
 test('market figures keep continuous digits even above four places', () => {
   assert.equal(formatInteger(1234567), '1234567')
@@ -35,4 +38,24 @@ test('默认行情口径省略，单市场和海外数据源按接口原样展�
   assert.equal(feedLabel({ scope: null }), '')
   assert.equal(feedLabel({ scope: '沪深' }), '')
   for (const scope of ['沪', '深', '东方财富', 'NAVER 证券']) assert.equal(feedLabel({ scope }), scope)
+})
+
+test('图表固定用亿，提醒保留两位，净流入与指数提示保留所需的元字', () => {
+  assert.equal(formatChartAmount(1.25e12), '12500 亿')
+  assert.equal(formatChartAmount(123450000, true), '+1.23 亿')
+  assert.equal(formatChartAmount(0, true), '0 亿')
+  assert.equal(formatChartAmount(null, true), '—')
+  assert.equal(formatNoticeAmount(-1.2e8), '-1.20 亿')
+  assert.equal(formatNoticeAmount(1.2e8, 'full'), '1.20亿元')
+  assert.equal(formatYuan(1e8), '1.00亿元')
+  assert.equal(formatNetFlow(null), '—')
+  assert.equal(formatNetFlow(-9999), '-9999.00元')
+  assert.equal(formatNetFlow(10000), '+1.00万')
+})
+
+test('成交额较上日差额达到一亿后取整，持平单独提示', () => {
+  assert.equal(formatTurnoverDifference(0), '较上日持平')
+  assert.equal(formatTurnoverDifference(-1.5e4), '较上日 -1.50万')
+  assert.equal(formatTurnoverDifference(1e8), '较上日 +1亿')
+  assert.equal(formatTurnoverDifference(-1.52e8), '较上日 -2亿')
 })

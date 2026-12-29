@@ -4,7 +4,7 @@ import type { Breadth } from '../market/market-sync'
 import { formatMarketTime } from '../presentation.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 import { breakoutColumns, flipRuleLabel, type Rule } from './alert-book.ts'
-import { hundredMillion } from './alert-constants.ts'
+import { hundredMillion } from '../market/amount.ts'
 import {
   breakoutLabel, breakoutLevel, breakoutOrigin, breakoutPeriodsLabel, dailyRanges, flipPreview,
   periods, targetBreakoutLabel, winningPeriod, type Period,

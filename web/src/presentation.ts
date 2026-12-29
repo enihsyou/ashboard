@@ -2,6 +2,7 @@ import { marketMeta } from './market/market-meta.ts'
 import type { MarketTimeAxis } from './charts/geometry'
 import type { PlottedQuote as Quote } from './market/market-sync'
 
+export const decimalNumber = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 2, useGrouping: false })
 const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
 const price = new Intl.NumberFormat('zh-CN', {
   minimumFractionDigits: 2,
@@ -41,16 +42,6 @@ export function formatPercent(value: number | null | undefined) {
 export function tone(value: number | null | undefined) {
   if (value == null || value === 0) return 'neutral'
   return value > 0 ? 'positive' : 'negative'
-}
-
-export function formatAmount(value: number | null | undefined, signed = false) {
-  if (value == null) return '—'
-  const format = signed ? formatDelta : formatPrice
-  const absolute = Math.abs(value)
-  if (absolute >= 1e12) return format(value / 1e12) + '万亿'
-  if (absolute >= 1e8) return format(value / 1e8) + '亿'
-  if (absolute >= 1e4) return format(value / 1e4) + '万'
-  return format(value)
 }
 
 export function formatMarketTime(value: string) {

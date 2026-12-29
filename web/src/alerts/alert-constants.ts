@@ -1,7 +1,6 @@
 export const minute = 60_000
 export const shanghaiOffset = 8 * 3_600_000
 export const dayMs = 24 * 60 * minute
-export const hundredMillion = 1e8
 export const epsilon = 1e-9
 
 export const windowMinutes = { min: 1, max: 60, initial: 5 }

@@ -8,8 +8,6 @@ import {
   exitOpacityRatio,
   marketDigitChanges,
   marketRollDuration,
-  parseMarketNumber,
-  rollDirection,
   sampleDigitRoll,
   springDuration,
 } from '../src/ui/number-roll.ts'
@@ -75,22 +73,29 @@ test('the old digit stays visible until its turn, fades during the overlap and d
   assert.deepEqual(sampleDigitRoll(delay + marketRollDuration, delay), { progress: 1, enterAlpha: 1, exitAlpha: 0 })
 })
 
-test('parseMarketNumber and rollDirection handle Chinese turnover units', () => {
-  assert.equal(parseMarketNumber('9992.40亿'), 9992.4e8)
-  assert.equal(parseMarketNumber('1.00万亿'), 1e12)
-  assert.equal(parseMarketNumber('8500万'), 8.5e7)
-  assert.equal(parseMarketNumber('-622.88亿'), -622.88e8)
-  assert.equal(parseMarketNumber('+216.92亿'), 216.92e8)
-  assert.equal(rollDirection(null, null, '9992.40亿', '1.00万亿'), 'up')
-  assert.equal(rollDirection(null, null, '1.00万亿', '9992.40亿'), 'down')
-  assert.equal(rollDirection(null, null, '-622.88亿', '+216.92亿'), 'up')
-  assert.equal(rollDirection(null, null, '+216.92亿', '-622.88亿'), 'down')
-  assert.equal(rollDirection(10, 9.9, '10.00', '9.90'), 'down')
-  assert.equal(rollDirection(1e12, 1.01e12, '1.00万亿', '1.01万亿'), 'up')
+test('数字滚动只按原值决定方向，切换单位、改写显示和重新到数都不需要解析文字', () => {
+  const directions = []
+  let from = '0'
+  const roller = createNumberRoll((_element, plugin) => ({
+    update(to) {
+      directions.push(plugin.read(null, null, { from, to }))
+      from = to
+    },
+    destroy() {},
+  }))
+  const host = {}
+  roller.update(host, 9992.4e8, '9992.40亿')
+  roller.update(host, 1e12, '1.00万亿')
+  roller.update(host, 1e12, '10,000.00 亿')
+  roller.update(host, -1e8, '-1.00亿')
+  roller.update(host, 2e8, '+2.00亿')
+  roller.update(host, undefined, '0')
+  roller.update(host, 2e8, '+2.00亿')
+  assert.deepEqual(directions, [null, 'up', null, 'down', 'up', null, null])
 })
 
 test('market plugin claims unit suffixes, disables group shrink, and staggers right to left', () => {
-  const plugin = createMarketNumberPlugin()
+  const plugin = createMarketNumberPlugin({ getDirection: () => null })
   assert.equal(plugin.claim('9992.40亿', { locale: 'zh-CN' }), true)
   assert.equal(plugin.claim('1.00万亿', { locale: 'zh-CN' }), true)
   assert.equal(plugin.claim('—', { locale: 'zh-CN' }), false)

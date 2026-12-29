@@ -1,7 +1,8 @@
 import { copy } from '../copy'
 import type { CSSProperties } from 'react'
 import type { SecurityQuote } from '../contract'
-import { formatAmount, formatDelta, formatPercent, tone } from '../presentation'
+import { formatAmount } from '../market/amount'
+import { formatDelta, formatPercent, tone } from '../presentation'
 
 export function QuoteDetails({ id, quote, className, style }: {
   id: string

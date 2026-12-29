@@ -1,0 +1,42 @@
+import { decimalNumber, formatDelta, formatInteger, formatPrice } from '../presentation.ts'
+
+export const tenThousand = 1e4
+export const hundredMillion = 1e8
+const trillion = 1e12
+
+export function formatAmount(value: number | null | undefined, signed = false) {
+  if (value == null) return '—'
+  const format = signed ? formatDelta : formatPrice
+  const absolute = Math.abs(value)
+  if (absolute >= trillion) return format(value / trillion) + '万亿'
+  if (absolute >= hundredMillion) return format(value / hundredMillion) + '亿'
+  if (absolute >= tenThousand) return format(value / tenThousand) + '万'
+  return format(value)
+}
+
+export function formatYuan(value: number) {
+  return formatAmount(value) + '元'
+}
+
+export function formatNetFlow(value: number | null) {
+  if (value === null) return '—'
+  return formatAmount(value, true) + (Math.abs(value) < tenThousand ? '元' : '')
+}
+
+// 同一张图固定用亿，便于对照当日、上日和分钟差额。
+export function formatChartAmount(value: number | null, signed = false) {
+  if (value === null) return '—'
+  const sign = signed && value > 0 ? '+' : ''
+  return sign + decimalNumber.format(value / hundredMillion) + ' 亿'
+}
+
+export function formatNoticeAmount(value: number, style: 'short' | 'full' = 'short') {
+  return (value / hundredMillion).toFixed(2) + (style === 'full' ? '亿元' : ' 亿')
+}
+
+export function formatTurnoverDifference(value: number) {
+  if (value === 0) return '较上日持平'
+  const magnitude = Math.abs(value)
+  const amount = magnitude >= hundredMillion ? formatInteger(magnitude / hundredMillion) + '亿' : formatAmount(magnitude)
+  return `较上日 ${value > 0 ? '+' : '-'}${amount}`
+}

@@ -1,12 +1,13 @@
-import { copy } from '../copy'
-import { formatAmount, formatEtfPrice } from "./chart-labels";
+import { copy, panels } from '../copy'
+import { formatChartAmount, formatNetFlow } from "../market/amount";
+import { formatEtfPrice } from "./chart-labels";
 import { seriesUrl } from "../market/intraday";
 import { useJson } from "../use-json";
 import { useMemo, useState } from "react";
 import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from "../etf/etf";
 import type { TurnoverComparison } from "../market/turnover";
 import type { EtfSeries, FlowPoint } from "../contract";
-import { formatFlow, fundingPoints, fundingSeries, turnoverChangeAmount, turnoverView } from "./capital-series";
+import { fundingPoints, fundingSeries, turnoverChangeAmount, turnoverView } from "./capital-series";
 import { SeriesPlot } from "./SeriesPlot";
 
 function EtfDetail({ hits }: { hits: EtfHit[] }) {
@@ -19,10 +20,10 @@ function EtfDetail({ hits }: { hits: EtfHit[] }) {
       {hits.map(hit => <button key={hit.target.symbol} type="button" tabIndex={-1}
         aria-pressed={hit === selected} onClick={() => select(hit.target.symbol)}>
         <span>{hit.target.name}</span>
-        <span className="decimal">{hit.point.minutes} 分钟 {formatAmount(hit.point.amount)} · {ratioLabel(hit.point)}</span>
+        <span className="decimal">{hit.point.minutes} 分钟 {formatChartAmount(hit.point.amount)} · {ratioLabel(hit.point)}</span>
       </button>)}
     </div>
-    <div>{selected.target.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatAmount(point.minimum)}</div>
+    <div>{selected.target.symbol.slice(2)}&emsp;{episode.start.time}–{episode.end.time}&emsp;单分钟最低 {formatChartAmount(point.minimum)}</div>
     <EtfMinutes key={selected.date + selected.target.symbol + selected.latest} selected={selected} />
   </div>;
 }
@@ -79,18 +80,18 @@ export function FundingChart({ points }: { points: readonly FlowPoint[] }) {
   return (
     <SeriesPlot
       preset="full"
-      label={`大盘资金净流入分时，双击或按空格${showOrders ? "隐藏" : "显示"}各档订单净流入曲线`}
+      label={`${panels.funding}分时，双击或按空格${showOrders ? "隐藏" : "显示"}各档订单净流入曲线`}
       onToggle={() => setShowOrders((current) => !current)}
       points={series}
       session="mainland"
       reference={0}
-      format={formatFlow}
+      format={formatNetFlow}
       series={showOrders ? fundingSeries : fundingSeries.slice(0, 1)}
       tipSeries={fundingSeries}
       baselineBars={(point) => point.minuteChange}
       detail={(point) => [{
         name: "主力较前一分钟",
-        value: formatFlow(point.minuteChange),
+        value: formatNetFlow(point.minuteChange),
       }]}
     />
   );

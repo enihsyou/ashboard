@@ -1,8 +1,8 @@
 import { panels } from '../copy.ts'
 import type { FlowPoint } from "../contract";
 import { turnoverChangePercent, type TurnoverComparison } from "../market/turnover.ts";
-import { formatAmount as formatSignedAmount, formatDelta } from "../presentation.ts";
-import { formatAmount, formatAmountChange } from "./chart-labels.ts";
+import { formatDelta } from "../presentation.ts";
+import { formatChartAmount } from "../market/amount.ts";
 import { timePositions } from "./geometry.ts";
 import type { Series } from "./series-layout";
 
@@ -22,14 +22,14 @@ export function turnoverChangeAmount({ today, previous }: TurnoverComparison) {
 function minuteDetail(point: TurnoverComparison) {
   if (point.today === null) return [];
   return [
-    { name: "单分钟", value: formatAmount(point.minute) },
-    { name: "较前一分钟", value: formatAmountChange(point.minute_change) },
-    { name: "较上日同刻差额", value: formatAmountChange(turnoverChangeAmount(point)) },
+    { name: "单分钟", value: formatChartAmount(point.minute) },
+    { name: "较前一分钟", value: formatChartAmount(point.minute_change, true) },
+    { name: "较上日同刻差额", value: formatChartAmount(turnoverChangeAmount(point), true) },
   ];
 }
 
 function changeDetail(point: TurnoverComparison) {
-  const totals = turnoverSeries.map(({ label, value }) => ({ name: label, value: formatAmount(value(point)) }));
+  const totals = turnoverSeries.map(({ label, value }) => ({ name: label, value: formatChartAmount(value(point)) }));
   return [...totals, ...minuteDetail(point)];
 }
 
@@ -42,7 +42,7 @@ export function turnoverView(points: readonly TurnoverComparison[], showAmounts:
   };
   return {
     comparable, label: comparable ? `${panels.turnover}，双击或按空格切换至增减幅` : panels.turnover,
-    series: turnoverSeries, detail: minuteDetail, format: formatAmount,
+    series: turnoverSeries, detail: minuteDetail, format: formatChartAmount,
   };
 }
 
@@ -55,11 +55,6 @@ export const fundingSeries: Series<FundingPoint>[] = [
   { ...orderLine, label: "中单净流入", color: "violet", value: point => point.medium_net },
   { ...orderLine, label: "小单净流入", color: "down", value: point => point.small_net },
 ];
-
-export function formatFlow(value: number | null) {
-  if (value === null) return "—";
-  return `${formatSignedAmount(value, true)}${Math.abs(value) < 1e4 ? "元" : ""}`;
-}
 
 export function fundingPoints(points: readonly FlowPoint[]): FundingPoint[] {
   const positions = timePositions(points, "mainland");

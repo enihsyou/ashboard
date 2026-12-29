@@ -98,10 +98,13 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, ba
 export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct' > & { points: PricePoint[] }
 export type PipRoll = { before: PipQuote; start: number }
 
-function drawNumber(ctx: CanvasRenderingContext2D, text: string, previous: string, x: number, y: number,
-  maxWidth: number, direction: number, elapsed: number) {
-  const changes = direction && previous !== text && previous !== '—' && text !== '—'
-    ? marketDigitChanges(previous, text) : []
+type Reading = number | null | undefined
+
+function drawNumber(ctx: CanvasRenderingContext2D, value: Reading, previous: Reading, format: (value: Reading) => string,
+  x: number, y: number, maxWidth: number, direction: number, elapsed: number) {
+  const text = format(value)
+  const changes = direction && previous != null && value != null && previous !== value
+    ? marketDigitChanges(format(previous), text) : []
   const moving = changes.length > 0 && elapsed < marketRollDuration + changes.at(-1)!.delay
   const natural = ctx.measureText(text).width
   const fit = Math.min(1, maxWidth / natural)
@@ -267,13 +270,12 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
       const priceText = (value?: number | null) => fund && value != null ? value.toFixed(priceDecimals(kind)) : formatPrice(value)
       const changeText = (value?: number | null) => fund && value != null
         ? (value > 0 ? '+' : '') + value.toFixed(priceDecimals(kind)) : formatDelta(value)
-      const price = priceText(q?.price)
-      const priceMoving = drawNumber(ctx, price, priceText(before?.price), 248, y, 60, direction, elapsed)
+      const priceMoving = drawNumber(ctx, q?.price, before?.price, priceText, 248, y, 60, direction, elapsed)
       if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol)
 
-      const pctMoving = drawNumber(ctx, formatDelta(q?.change_pct, '%'), formatDelta(before?.change_pct, '%'),
+      const pctMoving = drawNumber(ctx, q?.change_pct, before?.change_pct, value => formatDelta(value, '%'),
         318, y, 62, direction, elapsed)
-      const deltaMoving = drawNumber(ctx, changeText(q?.change), changeText(before?.change),
+      const deltaMoving = drawNumber(ctx, q?.change, before?.change, changeText,
         380, y, 54, direction, elapsed)
       const moving = priceMoving || pctMoving || deltaMoving
       frame.rows.set(symbol, { quote: q, roll: flashing ? roll : undefined, moving })

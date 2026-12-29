@@ -100,35 +100,6 @@ export function marketDigitChanges(
   return changes
 }
 
-export function parseMarketNumber(text: string): number {
-  const match = /[+-]?\d+(?:\.\d+)?/.exec(text)
-  if (!match) return Number.NaN
-  let value = Number(match[0])
-  if (text.includes('万亿')) value *= 1e12
-  else if (text.includes('亿')) value *= 1e8
-  else if (text.includes('万')) value *= 1e4
-  return value
-}
-
-export function rollDirection(
-  previous: number | null | undefined,
-  current: number | null | undefined,
-  fromText?: string,
-  toText?: string,
-): RollDirection | null {
-  if (previous != null && current != null && previous !== current) {
-    return current > previous ? 'up' : 'down'
-  }
-  if (fromText != null && toText != null) {
-    const from = parseMarketNumber(fromText)
-    const to = parseMarketNumber(toText)
-    if (!Number.isNaN(from) && !Number.isNaN(to) && from !== to) {
-      return to > from ? 'up' : 'down'
-    }
-  }
-  return null
-}
-
 function cancelAnimations(element: HTMLElement) {
   for (const animation of element.getAnimations()) animation.cancel()
 }
@@ -143,9 +114,9 @@ export function createMarketNumberPlugin({
   getDirection,
   staggerMs = marketStagger,
 }: {
-  getDirection?: () => RollDirection | null
+  getDirection: () => RollDirection | null
   staggerMs?: number
-} = {}): TorphPlugin<RollDirection | null> {
+}): TorphPlugin<RollDirection | null> {
   const base = classic()
 
   const persist = (box: HTMLElement, ctx: MotionContext<RollDirection | null>) => {
@@ -216,7 +187,7 @@ export function createMarketNumberPlugin({
     // 不启用 groups 整段缩散，避免 9992.40亿 -> 1.00万亿 这类 6+ 字符切换退化成缩放淡出。
     runs: undefined,
     claim: (word) => /\d/.test(word),
-    read: (_root, _style, { from, to }) => getDirection?.() ?? rollDirection(null, null, from, to),
+    read: getDirection,
     idle: null,
     kinds: {
       ...base.kinds,

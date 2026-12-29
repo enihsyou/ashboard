@@ -1,4 +1,5 @@
-import { hundredMillion, speechLimit } from '../alerts/alert-constants.ts'
+import { formatNoticeAmount, hundredMillion, tenThousand } from '../market/amount.ts'
+import { speechLimit } from '../alerts/alert-constants.ts'
 import type { Notice } from '../alerts/alert-notice'
 import type { SecurityRef, EtfActivity, EtfSurge, EtfHit as Hit } from '../contract'
 import { barTime, tradingSessions } from '../charts/geometry.ts'
@@ -10,9 +11,9 @@ type EtfBand = { start: number; end: number; count: number }
 export const etfTime = (index: number) => barTime(index + 1)
 
 export function formatEtfLots(lots: number) {
-  if (lots < 1e4) return lots.toFixed(0) + ' 手'
+  if (lots < tenThousand) return lots.toFixed(0) + ' 手'
   const inYi = lots >= hundredMillion
-  const value = lots / (inYi ? hundredMillion : 1e4)
+  const value = lots / (inYi ? hundredMillion : tenThousand)
   return Number(value.toFixed(value >= 100 ? 0 : value >= 10 ? 1 : 2)) + (inYi ? ' 亿手' : ' 万手')
 }
 
@@ -58,7 +59,7 @@ export type EtfOverlay = ReturnType<typeof etfOverlay>
 export function etfNotice(target: SecurityRef, point: Window, prefix = ''): Notice {
   return {
     priority: 0, name: target.name, security: target, direction: 'neutral',
-    event: '近' + point.minutes + '分钟成交' + (point.amount / hundredMillion).toFixed(2) + '亿元，' + ratioLabel(point),
+    event: `近${point.minutes}分钟成交${formatNoticeAmount(point.amount, 'full')}，${ratioLabel(point)}`,
     speech: prefix + ([...target.name].length <= speechLimit - '，明显放量'.length - prefix.length ? target.name : target.symbol.slice(2)) + '，明显放量',
   }
 }
