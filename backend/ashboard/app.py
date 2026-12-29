@@ -8,7 +8,7 @@ from importlib.metadata import version
 from fastapi import FastAPI
 
 from ashboard import assets, metrics
-from ashboard.api import charts, events, securities, speech, transfer
+from ashboard.api import analysis, charts, events, securities, speech, transfer
 from ashboard.api.shared import market, source
 from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.closing import run_closing
@@ -46,6 +46,7 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
 def create_app() -> FastAPI:
     app = FastAPI(title="A 股行情看板", version=version("ashboard"), lifespan=lifespan)
     api_routers = (
+        analysis.router,
         speech.router,
         charts.router,
         securities.router,

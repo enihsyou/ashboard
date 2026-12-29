@@ -1,3 +1,4 @@
+AI 分析|AI analysis
 ETF 放量|ETF volume
 SSE
 个股异动|Stock events

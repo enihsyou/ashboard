@@ -1,8 +1,8 @@
 from dataclasses import dataclass, field
 from datetime import date, datetime
-from typing import Literal, TypedDict
+from typing import Literal, Self, TypedDict
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 MARKET_SCOPE = "沪深"
 
@@ -388,3 +388,98 @@ class Observation:
     alerts: list[Anomaly] = field(default_factory=list)
     waves: list[LimitWave] = field(default_factory=list)
     failed: bool = False
+
+
+class Analyst(ResponseModel):
+    id: str
+    name: str
+
+
+class AnalystList(ResponseModel):
+    enabled: bool
+    analysts: list[Analyst]
+
+
+class AnalysisDay(Candle):
+    vol: int
+    prices: dict[int, int]
+
+
+class AnalysisRequest(ResponseModel):
+    model_config = ConfigDict(extra="forbid")
+    symbol: str
+    analyst_id: str
+    as_of: date
+    horizon: Literal[1, 5, 10]
+
+
+class AnalysisLevel(ResponseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    id: str = Field(min_length=1, max_length=48)
+    kind: Literal["支撑", "观察", "压力"]
+    low: int = Field(gt=0, strict=True)
+    high: int = Field(gt=0, strict=True)
+    why: str = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def ordered(self) -> Self:
+        if self.low > self.high:
+            raise ValueError("价带下界不能高于上界")
+        return self
+
+
+class AnalysisReport(ResponseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    title: str = Field(min_length=1, max_length=100)
+    summary: str = Field(min_length=1, max_length=3000)
+    levels: list[AnalysisLevel]
+    invalid: str = Field(min_length=1, max_length=500)
+
+    @model_validator(mode="after")
+    def distinct_levels(self) -> Self:
+        if len(self.levels) > 12:
+            raise ValueError("最多提交 12 个价带")
+        if len({level.id for level in self.levels}) != len(self.levels):
+            raise ValueError("价带 ID 重复")
+        return self
+
+
+type AnalysisState = Literal[
+    "preparing",
+    "sending",
+    "waiting",
+    "claimed",
+    "completed",
+    "failed",
+    "expired",
+    "cancelled",
+]
+
+
+class AnalysisTask(AnalysisRequest):
+    id: str
+    analyst: str
+    created: datetime
+    expires: datetime
+    state: AnalysisState
+    error: str | None = None
+    report: AnalysisReport | None = None
+
+
+class PriceEvidence(ResponseModel):
+    lots: int
+    recent_lots: int
+    concentration: float
+
+
+class AnalysisInput(AnalysisRequest):
+    version: Literal[1] = 1
+    task_id: str
+    adjustment: Literal["none"] = "none"
+    units: Literal["OHLC 元，分价键和报告价带为分，成交量为手"] = (
+        "OHLC 元，分价键和报告价带为分，成交量为手"
+    )
+    days: list[AnalysisDay]
+    recent_days: int
+    recent_share: float
+    evidence: dict[int, PriceEvidence]

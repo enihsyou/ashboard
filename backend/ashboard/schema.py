@@ -5,6 +5,9 @@ import json
 from pydantic import TypeAdapter
 
 from ashboard.models import (
+    AnalysisInput,
+    AnalysisTask,
+    AnalystList,
     AnomalyPage,
     BreadthDistribution,
     Candle,
@@ -20,7 +23,10 @@ from ashboard.models import (
 )
 
 type Dashboard = (
-    AnomalyPage
+    AnalystList
+    | AnalysisInput
+    | AnalysisTask
+    | AnomalyPage
     | LimitWave
     | MarketMeta
     | MarketState

@@ -38,6 +38,7 @@ COPY --from=backend-build /app/.venv ./.venv
 COPY --from=frontend /build/web/dist ./web/dist
 ENV ASHBOARD_WEB_DIST=/app/web/dist \
     ASHBOARD_CACHE_DIR=/data/ashboard-cache \
+    ASHBOARD_ANALYSIS_DIR=/data/ashboard-analysis \
     ASHBOARD_HISTORY_DIR=/data/ashboard-history \
     ELTDX_DATA_DIR=/data/eltdx \
     TZ=Asia/Shanghai

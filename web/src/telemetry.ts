@@ -119,6 +119,8 @@ function routeOf(method: string, url: string) {
     .replace(/\/\d{4}-\d{2}-\d{2}(?=\/|$)/, '/{trade_date}')
     .replace(/^(\/api\/(?:candles|price-profile))\/[^/]+$/, '$1/{symbol}')
     .replace(/^(\/api\/config\/screens\/)[^/]+\//, '$1{key}/')
+    .replace(/^(\/api\/analysis\/tasks\/)[^/]+/, '$1{task_id}')
+    .replace(/^(\/api\/analysis\/analysts\/)[^/]+/, '$1{analyst_id}')
   return method + ' ' + path
 }
 
