@@ -66,7 +66,7 @@ _upstream_duration = Histogram(
     registry=registry,
 )
 
-type Source = Literal["tdx", "tdx_trades", "mac", "ex", "eastmoney", "naver", "twse"]
+type Source = Literal["tdx", "tdx_trades", "mac", "eastmoney"]
 type Cache = Literal[
     "price_profile",
     "review",

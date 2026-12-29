@@ -5,8 +5,8 @@ from math import isfinite
 from threading import Condition
 from typing import Any
 
-from eltdx import ExTdxClient, TdxClient
 from eltdx import MacClient as BaseMacClient
+from eltdx import TdxClient
 from eltdx.exceptions import (
     ConnectionClosedError,
     EltdxError,
@@ -18,7 +18,6 @@ from eltdx.mac.commands import BaseCommand
 from eltdx.mac.transport import MacConnection, SocketFactory
 
 from ashboard.constants import (
-    EXTERNAL_POOL_LIMIT,
     MAC_POOL_LIMIT,
     TDX_POOL_SIZE,
     TDX_TIMEOUT,
@@ -146,7 +145,7 @@ def tdx_client(*, pool_size: int | None = None) -> TdxClient:
     )
 
 
-class ClientPool[T: (TdxClient, BaseMacClient, ExTdxClient)]:
+class ClientPool[T: (TdxClient, BaseMacClient)]:
     """Named collectors keep connections warm. Anonymous reads only borrow them."""
 
     def __init__(self, factory: Callable[[], T], *, limit: int | None = None):
@@ -217,12 +216,9 @@ class MarketPools:
         self.mac = ClientPool(
             lambda: MacClient(timeout=TDX_TIMEOUT), limit=MAC_POOL_LIMIT
         )
-        self.external = ClientPool(
-            lambda: ExTdxClient(timeout=TDX_TIMEOUT), limit=EXTERNAL_POOL_LIMIT
-        )
 
     def release(self, name: str | None = None) -> None:
-        for pool in (self.tdx, self.mac, self.external):
+        for pool in (self.tdx, self.mac):
             pool.release(name)
 
 

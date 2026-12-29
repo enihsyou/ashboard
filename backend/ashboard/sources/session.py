@@ -3,8 +3,6 @@
 from collections.abc import Callable
 from datetime import datetime
 
-from eltdx.ex.models import ExInstrumentBar
-
 from ashboard.calendar import AUCTION, SHANGHAI, market_schedule
 from ashboard.models import Funding, IndexRead, Observation
 from ashboard.sources.eastmoney import PendingOrders
@@ -18,7 +16,6 @@ class SessionState:
         self.history = MarketHistory()
         self.last_funding = Funding()
         self.pending_orders = PendingOrders()
-        self.hk_bars: dict[datetime, ExInstrumentBar] = {}
         self.apac_quotes: dict[str, IndexRead] = {}
         self.events = EventWindow()
         self.minute_bars = MinuteBars()

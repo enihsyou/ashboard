@@ -42,9 +42,7 @@ INDEXES = {
     )
 }
 DOMESTIC_INDEXES = tuple(i.symbol for i in INDEXES.values() if i.session_key == "CN")
-APAC_SYMBOLS = tuple(
-    i.symbol for i in INDEXES.values() if i.session_key not in ("CN", "HK")
-)
+APAC_SYMBOLS = tuple(i.symbol for i in INDEXES.values() if i.session_key != "CN")
 
 MAINLAND_MARKETS = {0: "深", 1: "沪"}
 MARKET_PREFIXES = {0: "sz", 1: "sh"}

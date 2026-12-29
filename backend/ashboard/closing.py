@@ -14,13 +14,13 @@ from ashboard.calendar import (
 )
 from ashboard.constants import CLOCK_INTERVAL, SETTLEMENT_DELAY
 from ashboard.history import DaySeriesLog
-from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES, HK_INDEX
+from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
 from ashboard.models import FundingSeries, PriceSeries
 from ashboard.service import MarketService
 from ashboard.sources.eastmoney import read_dashboard_flow
 from ashboard.sources.eltdx import EltdxSource
 
-MARKETS = ("funding", "index charts", "Hong Kong", *APAC_SYMBOLS)
+MARKETS = ("funding", "index charts", *APAC_SYMBOLS)
 
 
 def deadlines(now: datetime) -> dict[datetime, list[str]]:
@@ -57,11 +57,7 @@ def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
         if funding and funding.points:
             archive.append([FundingSeries(trade_date=day, points=funding.points)])
         return
-    keys = (
-        DOMESTIC_INDEXES
-        if name == "index charts"
-        else (HK_INDEX.symbol if name == "Hong Kong" else name,)
-    )
+    keys = DOMESTIC_INDEXES if name == "index charts" else (name,)
 
     def complete(key: str) -> bool:
         rows = saved.get(key)

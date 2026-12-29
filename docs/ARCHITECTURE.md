@@ -203,7 +203,7 @@ histogram_quantile(0.95, sum by (le, route) (rate(ashboard_http_request_duration
 
 [DaySeriesLog](../backend/ashboard/history.py) 是一个独立于实盘状态的可插拔追加日志，默认写入 `~/.local/share/ashboard/history`，可用 `ASHBOARD_HISTORY_DIR` 指定目录（置空可完全关闭磁盘归档而不影响实时看板）。Docker 使用 `/data/ashboard-history`。原有的 `/data` 卷会同时保留缓存和归档，也可单独将 `/data/ashboard-cache` 挂到 tmpfs。
 
-每个交易日一个 `series-YYYY-MM-DD.jsonl`，每行是一次变化的 `Series` 增量（由 Pydantic `TypeAdapter(Series)` 校验，缺失或损坏行会记录告警并跳过）。除东方财富五档资金净流入、沪深 300 净额和指数大单快照、四个内地指数的动量、恒生科技与亚太指数分时外，完整的 240 分钟两市成交额也统一归档于此。海外数据按各自市场交易日分文件，内存中最多同时保持 5 个打开日期（`HISTORY_OPEN_DAYS`），更早日期按需从磁盘读取。归档不压缩、不自动清理，删除后可随采集重新积累。
+每个交易日一个 `series-YYYY-MM-DD.jsonl`，每行是一次变化的 `Series` 增量（由 Pydantic `TypeAdapter(Series)` 校验，缺失或损坏行会记录告警并跳过）。除东方财富五档资金净流入、沪深 300 净额和指数大单快照、四个内地指数的动量、四个海外指数分时外，完整的 240 分钟两市成交额也统一归档于此。海外数据按各自市场交易日分文件，内存中最多同时保持 5 个打开日期（`HISTORY_OPEN_DAYS`），更早日期按需从磁盘读取。归档不压缩、不自动清理，删除后可随采集重新积累。
 
 普通个股分时不再写入归档，旧记录仍可读取。宽基 ETF 的历史复盘与放量详情按需载入分时并保留放量区间；归档或上游数据不完整时展示已知区间，复盘与回放均不补发实盘历史提醒。
 
@@ -298,7 +298,7 @@ Instrument（行情标的）
 ### 标准开发顺序
 
 - **新增或修改数据结构 / 接口**：先改 [models.py](../backend/ashboard/models.py) 与 `api/`，再运行 `pnpm --dir web contract` 同步生成 [contract.ts](../web/src/contract.ts)（禁止手编辑）；若有新接口或 SSE 事件，同步更新 [diagnostic-labels.js](../web/src/diagnostic-labels.js)；最后修改前端消费层并运行 `pnpm --dir web check`。
-- **新增市场或指数**：先在 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py) 注册时段与标的，`/api/meta` 会自动下发给前端；接入采集器时在 [sources/](../backend/ashboard/sources) 复用 `MirrorJsonClient` / `SourceChain` 或现有连接池，并在 [scheduler.py](../backend/ashboard/scheduler.py) 注册任务。
+- **新增市场或指数**：先在 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py) 注册时段与标的，`/api/meta` 会自动下发给前端；接入采集器时在 [sources/](../backend/ashboard/sources) 复用 `MirrorJsonClient` 或现有连接池，并在 [scheduler.py](../backend/ashboard/scheduler.py) 注册任务。
 - **新增报警规则类型**：先在 [alert-book.ts](../web/src/alerts/alert-book.ts) 的 `ruleSpecs` 中补一条声明，让校验、唯一键、订阅规划（`subscription-plan.ts`）与批量管理自动感知，再在 [alert-engine.ts](../web/src/alerts/alert-engine.ts) 和对应编辑器补逻辑；如涉及规则字段破坏性变化，显式递增 `configVersion`。
 - **新增图表或面板**：优先判断能否直接用 [SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx) 的既有 `preset`；需定制交互时只复用 [charts/kernel.ts](../web/src/charts/kernel.ts) 与 `theme.css` 语义令牌，并通过 `DashboardCapabilities` 消费当前视图能力。
 

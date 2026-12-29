@@ -55,7 +55,7 @@ test('默认行情口径省略，单市场和海外数据源按接口原样展�
   assert.equal(feedLabel(), '')
   assert.equal(feedLabel({ scope: null }), '')
   assert.equal(feedLabel({ scope: '沪深' }), '')
-  for (const scope of ['沪', '深', '东方财富', 'NAVER 证券']) assert.equal(feedLabel({ scope }), scope)
+  for (const scope of ['沪', '深', '东方财富']) assert.equal(feedLabel({ scope }), scope)
 })
 
 test('图表固定用亿，提醒保留两位，净流入与指数提示保留所需的元字', () => {

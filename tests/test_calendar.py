@@ -59,9 +59,6 @@ class MarketScheduleTests(unittest.TestCase):
                     "delayed",
                 )
                 self.assertEqual(
-                    quote_status(start, start, market, delayed=True), "delayed"
-                )
-                self.assertEqual(
                     quote_status(start - timedelta(days=1), start, market), "closed"
                 )
         self.assertEqual(trading_phase(day.replace(hour=9, minute=25), None), "preopen")
@@ -139,7 +136,7 @@ class MarketScheduleTests(unittest.TestCase):
         self.assertTrue(market_schedule("N225", now)[0])
         self.assertTrue(market_schedule("KS11", now)[0])
         self.assertFalse(market_schedule("TWII", now)[0])
-        self.assertFalse(market_schedule("Hong Kong", now)[0])
+        self.assertFalse(market_schedule("HZ5017", now)[0])
 
 
 if __name__ == "__main__":

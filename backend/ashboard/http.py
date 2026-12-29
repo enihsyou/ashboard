@@ -26,17 +26,16 @@ PARSE_ERRORS = (
 )
 
 
-def get_json(url: str, *, referer: str | None = None) -> dict[str, Any]:
+def get_json(url: str, *, referer: str) -> dict[str, Any]:
     request = Request(
         url,
         headers={
             "User-Agent": USER_AGENT,
+            "Referer": referer,
             "Accept": "application/json",
             "Accept-Encoding": "gzip",
         },
     )
-    if referer:
-        request.add_header("Referer", referer)
     with urlopen(request, timeout=HTTP_TIMEOUT) as response:
         if response.headers.get("Content-Encoding") == "gzip":
             with gzip.GzipFile(fileobj=response) as body:
@@ -109,25 +108,3 @@ class MirrorJsonClient:
             if failed == len(self.routes):
                 self.pause(key, "all mirrors failed")
             return None
-
-
-class SourceChain:
-    """Serialize the primary and its fallback for feeds sharing a request budget."""
-
-    def __init__(self, primary: str):
-        self.primary = primary
-        self._lock = Lock()
-
-    def read[T](
-        self,
-        key: str,
-        primary: Callable[[], T | None],
-        fallback_name: str,
-        fallback: Callable[[], T],
-    ) -> T:
-        with self._lock:
-            value = primary()
-            if value is not None:
-                return value
-            log.info("source=%s key=%s fallback=%s", self.primary, key, fallback_name)
-            return fallback()

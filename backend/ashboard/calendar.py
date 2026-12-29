@@ -12,7 +12,7 @@ from ashboard.constants import (
     REVISION_BARS,
 )
 from ashboard.holidays import scheduled_holiday
-from ashboard.instruments import HK_INDEX, INDEXES, SessionKey
+from ashboard.instruments import INDEXES, SessionKey
 from ashboard.models import Availability, MarketPhase, SessionChange
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -160,7 +160,7 @@ def session_changes(day: date) -> dict[str, SessionChange]:
 
 
 def feed_key(name: str) -> SessionKey:
-    index = HK_INDEX if name == "Hong Kong" else INDEXES.get(name)
+    index = INDEXES.get(name)
     return index.session_key if index else "CN"
 
 
@@ -239,12 +239,10 @@ def trade_minute(minute: int) -> str | None:
     return None
 
 
-def minute_bar_count(
-    last: datetime, now: datetime, limit: int, market: MarketClock = MAINLAND
-) -> int:
+def minute_bar_count(last: datetime, now: datetime, limit: int) -> int:
     if last.date() != now.date():
         return limit
-    elapsed = market.completed_count(last.date(), now) - market.completed_count(
+    elapsed = MAINLAND.completed_count(last.date(), now) - MAINLAND.completed_count(
         last.date(), last
     )
     return min(limit, max(0, elapsed) + REVISION_BARS)
@@ -328,8 +326,6 @@ def quote_status(
     now: datetime,
     observed: datetime | None,
     market: MarketClock = MAINLAND,
-    *,
-    delayed: bool = False,
 ) -> Availability:
     local = now.astimezone(SHANGHAI)
     current = dated_clock(market, local.date())
@@ -337,4 +333,4 @@ def quote_status(
         return "closed"
     if observed is None:
         return "partial"
-    return "delayed" if delayed or now - observed > QUOTE_DELAY else "live"
+    return "delayed" if now - observed > QUOTE_DELAY else "live"

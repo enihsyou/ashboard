@@ -49,7 +49,7 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertCountEqual(delayed.get("quotes", {}), ["N225", "KS11"])
 
-    def test_both_sources_fail_after_live_quote(self):
+    def test_mirror_failure_after_live_quote(self):
         source = EltdxSource()
         read = source.collectors()["N225"].read
         data = {
@@ -63,11 +63,10 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
                 "ashboard.http.get_json",
                 side_effect=[{"rc": 0, "data": data}, {"rc": 102}, {"rc": 102}],
             ),
-            patch("ashboard.sources.overseas.get_json", side_effect=TimeoutError()),
         ):
             clock.now.return_value = datetime(2026, 12, 14, 8, 35, tzinfo=SHANGHAI)
             first = read()
-            with self.assertLogs("ashboard.sources.overseas"):
+            with self.assertLogs("ashboard.http"):
                 second = read()
         assert first and isinstance(first.charts, list)
         assert second and isinstance(second.charts, list)
@@ -77,6 +76,8 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(cached.feed.scope, "东方财富")
         self.assertEqual(cached.points, original.points)
         self.assertEqual(cached.price, 101)
+        self.assertEqual(cached.feed.as_of, original.feed.as_of)
+        self.assertTrue(second.failed)
 
     async def test_closed_failure_retries_with_a_cached_ready_quote(self):
         stop = asyncio.Event()
@@ -129,37 +130,6 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
             self.assertAlmostEqual(delay, 30, delta=1)
         self.assertEqual(waits[3], 3600)
         self.assertEqual(service.snapshot.quotes["N225"].price, 42000)
-
-
-class ApacEmptyFallbackTests(unittest.TestCase):
-    def test_empty_fallback_keeps_cached_quote(self):
-        cached = IndexRead(
-            symbol="TWII",
-            name="台湾加权",
-            market="TW",
-            currency="TWD",
-            price=36814.39,
-            points=[PricePoint(time="13:30", price=36814.39)],
-            feed=Feed(state="live", scope="东方财富"),
-            chart_state="ready",
-        )
-        empty = IndexRead(
-            symbol="TWII",
-            name="台湾加权",
-            market="TW",
-            currency="TWD",
-            chart_state="ready",
-        )
-        source = EltdxSource()
-        source.session.apac_quotes["TWII"] = cached
-        with patch("ashboard.sources.eltdx.read_apac_quote", return_value=empty):
-            update = source._apac("TWII")
-        apac = update.charts
-        assert isinstance(apac, list)
-        self.assertEqual(apac[0].price, 36814.39)
-        self.assertEqual(apac[0].points[0].time, "13:30")
-        self.assertEqual(apac[0].feed.state, "delayed")
-        self.assertFalse(update.failed)
 
 
 if __name__ == "__main__":

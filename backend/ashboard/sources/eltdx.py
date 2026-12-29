@@ -19,7 +19,6 @@ from ashboard.models import (
     FlowPoint,
     Funding,
     FundingSeries,
-    IndexRead,
     Observation,
 )
 from ashboard.scheduler import Collector
@@ -28,12 +27,11 @@ from ashboard.sources.anomaly_quotes import anomaly_stock_names, security_quotes
 from ashboard.sources.clients import MarketPools
 from ashboard.sources.eastmoney import read_dashboard_flow
 from ashboard.sources.live_quotes import stream_index_quotes
-from ashboard.sources.overseas import read_apac_quote, read_hang_seng_tech
+from ashboard.sources.overseas import read_apac_quote
 from ashboard.sources.queries import MarketQueries
 from ashboard.sources.quotes import (
     domestic_charts,
     domestic_quotes,
-    hang_seng_tech,
     index_funding,
 )
 from ashboard.sources.rankings import ranking
@@ -69,7 +67,6 @@ class EltdxSource:
                 MAINLAND_INTERVAL,
                 partial(self.session.dated, "index funding", self._index_funding),
             ),
-            "Hong Kong": Collector(OVERSEAS_INTERVAL, self._hong_kong),
             "rankings": Collector(MAINLAND_INTERVAL, self._rankings),
             "anomalies": Collector(ANOMALY_INTERVAL, self._anomalies),
             "funding": Collector(FUNDING_INTERVAL, self._funding),
@@ -142,17 +139,6 @@ class EltdxSource:
         ):
             charts = domestic_charts(client, mac, now, self.session.minute_bars)
         return Observation(charts=charts) if charts else None
-
-    def _hong_kong(self) -> Observation:
-        def fallback() -> IndexRead:
-            with self.pools.external.borrow("Hong Kong") as client:
-                quote = hang_seng_tech(client, self.session.hk_bars)
-                if quote.chart_state == "failed":
-                    self.pools.external.release("Hong Kong")
-                return quote
-
-        quote = read_hang_seng_tech(fallback)
-        return Observation(charts=[quote], failed=quote.chart_state == "failed")
 
     def _rankings(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()
@@ -227,14 +213,14 @@ class EltdxSource:
         return Observation(funding=funding or Funding(feed=Feed(state="unavailable")))
 
     def _apac(self, symbol: str) -> Observation:
-        fresh = read_apac_quote(symbol)
-        failed = fresh.chart_state == "failed"
-        empty = not fresh.points or fresh.price is None
-        previous = self.session.apac_quotes.get(symbol)
-        if previous and previous.points and (failed or empty):
-            status = "closed" if previous.feed.state == "closed" else "delayed"
-            fresh = previous.model_copy(
-                update={"feed": previous.feed.model_copy(update={"state": status})}
-            )
-        self.session.apac_quotes[symbol] = fresh
-        return Observation(charts=[fresh], failed=failed)
+        quote = read_apac_quote(symbol)
+        if quote.chart_state != "failed":
+            self.session.apac_quotes[symbol] = quote
+            return Observation(charts=[quote])
+
+        if previous := self.session.apac_quotes.get(symbol):
+            quote = previous
+            if previous.feed.state != "closed":
+                feed = previous.feed.model_copy(update={"state": "delayed"})
+                quote = previous.model_copy(update={"feed": feed})
+        return Observation(charts=[quote], failed=True)

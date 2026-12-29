@@ -4,8 +4,7 @@ from datetime import date, datetime, time
 from math import isfinite
 from typing import cast
 
-from eltdx import ExTdxClient, MacClient, TdxClient
-from eltdx.ex.models import ExInstrumentBar
+from eltdx import MacClient, TdxClient
 from eltdx.exceptions import ProtocolError
 from eltdx.mac.bitmap import FieldBit
 from eltdx.mac.models import MacTickChart
@@ -13,25 +12,18 @@ from eltdx.models import QuoteSnapshot
 from eltdx.models.minute import MinuteSeries
 
 from ashboard.calendar import (
-    HONG_KONG,
     MAINLAND_MINUTES,
-    SHANGHAI,
     mainland_label,
-    minute_bar_count,
     minute_of_day,
-    quote_status,
     trade_minute,
 )
-from ashboard.constants import MINUTE
 from ashboard.instruments import (
     DOMESTIC_INDEXES,
-    HK_INDEX,
     INDEXES,
     MARKET_PREFIXES,
     SHANGHAI_INDEX,
     Instrument,
     make_quote,
-    price_decimals,
 )
 from ashboard.models import Feed, IndexFunding, IndexRead, PricePoint, Quote
 from ashboard.series import coalesce_series
@@ -44,8 +36,6 @@ from ashboard.sources.minute_bars import (
 from ashboard.sources.totals import market_feed
 
 log = logging.getLogger(__name__)
-
-HK_VENUE = 27
 
 
 def read_minutes(client: TdxClient, symbol: str) -> MinuteSeries | None:
@@ -262,87 +252,3 @@ def domestic_charts(
             )
         )
     return indexes
-
-
-def hang_seng_tech(
-    client: ExTdxClient, cached: dict[datetime, ExInstrumentBar]
-) -> IndexRead:
-    symbol = HK_INDEX.symbol
-    quote = request(
-        symbol, lambda: client.get_instrument_quote(HK_VENUE, symbol), source="ex"
-    )
-    if quote is None or not isfinite(quote.price) or quote.price <= 0:
-        if quote is not None:
-            log.warning("eltdx %s invalid price=%s", symbol, quote.price)
-        return make_quote(
-            IndexRead,
-            HK_INDEX,
-            chart_state="failed" if quote is None else "ready",
-            feed=Feed(state="unavailable" if quote is None else "partial"),
-        )
-
-    now = datetime.now(SHANGHAI)
-    count = (
-        minute_bar_count(max(cached), now, HONG_KONG.duration, HONG_KONG)
-        if cached
-        else HONG_KONG.duration
-    )
-    bars = request(
-        f"{symbol} minute bars",
-        lambda: client.get_instrument_bars(7, HK_VENUE, symbol, count=count),
-        source="ex",
-    )
-    minute = now.replace(second=0, microsecond=0)
-    # EX can append an empty bar for the next session before that session opens.
-    for bar in bars or []:
-        if not (
-            isfinite(bar.close) and bar.close > 0 and (bar.trade > 0 or bar.amount > 0)
-        ):
-            continue
-        stamp = datetime(
-            bar.year, bar.month, bar.day, bar.hour, bar.minute, tzinfo=SHANGHAI
-        )
-        if stamp <= minute + MINUTE and HONG_KONG.contains_minute(stamp):
-            cached[stamp] = bar
-    dated_bars = []
-    if cached:
-        session = max(cached).date()
-        dated_bars = sorted(
-            (stamp, bar) for stamp, bar in cached.items() if stamp.date() == session
-        )
-        cached.clear()
-        cached.update(dated_bars)
-    feed = Feed(state="partial")
-    points: list[PricePoint] = []
-    if dated_bars:
-        last_time, last = dated_bars[-1]
-        as_of = min(last_time, minute)
-        feed.as_of = as_of
-        # The snapshot has no clock. The minute bar can timestamp it when their
-        # prices agree, allowing for an update between the two requests.
-        decimals = price_decimals(HK_INDEX.kind)
-        price = round(quote.price, decimals)
-        if round(last.low, decimals) <= price <= round(last.high, decimals):
-            feed.state = quote_status(now, as_of, HONG_KONG)
-
-        # EX bar amounts are in HKD millions.
-        points = [
-            PricePoint(
-                time=stamp.strftime("%H:%M"),
-                price=bar.close,
-                amount=bar.amount * 1_000_000
-                if isfinite(bar.amount) and bar.amount >= 0
-                else None,
-            )
-            for stamp, bar in dated_bars
-        ]
-
-    return make_quote(
-        IndexRead,
-        HK_INDEX,
-        last=quote.price,
-        previous=quote.pre_close,
-        points=points,
-        chart_state="failed" if bars is None else "ready",
-        feed=feed,
-    )

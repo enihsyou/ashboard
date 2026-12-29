@@ -34,7 +34,6 @@ from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
 from ashboard.sources.quotes import (
     domestic_charts,
-    hang_seng_tech,
     index_funding,
     read_index_ticks,
 )
@@ -387,22 +386,6 @@ class MarketFeedTests(unittest.TestCase):
                 [],
             )
             self.assertIsNone(source._anomalies())
-
-    def test_hong_kong_future_bar_never_reaches_an_empty_cache(self):
-        client = Mock()
-        client.get_instrument_quote.return_value = SimpleNamespace(
-            price=100, pre_close=99
-        )
-        client.get_instrument_bars.return_value = [
-            SimpleNamespace(
-                year=2026, month=12, day=14, hour=9, minute=31, close=100, trade=1
-            )
-        ]
-        with patch("ashboard.sources.quotes.datetime", wraps=datetime) as clock:
-            clock.now.return_value = NOW
-            quote = hang_seng_tech(client, {})
-        self.assertEqual(quote.points, [])
-        self.assertIsNone(quote.feed.as_of)
 
     def test_market_feed_uses_observation_timestamp(self):
         fresh = NOW - timedelta(minutes=1)

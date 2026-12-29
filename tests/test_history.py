@@ -126,7 +126,7 @@ class HistoryTests(unittest.TestCase):
         friday = datetime(2026, 12, 18, 15, 0, tzinfo=SHANGHAI)
         times = deadlines(friday)
         self.assertEqual(times[friday.replace(minute=1)], ["funding", "index charts"])
-        self.assertIn("Hong Kong", times[friday.replace(hour=16, minute=1)])
+        self.assertIn("HZ5017", times[friday.replace(hour=16, minute=1)])
         self.assertEqual(min(deadlines(friday.replace(hour=17))).weekday(), 0)
         flow = Funding(points=[FlowPoint(time="15:00", main_net=11)])
         with patch("ashboard.closing.read_dashboard_flow", return_value=flow) as fetch:

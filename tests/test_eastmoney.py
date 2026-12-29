@@ -16,7 +16,6 @@ from ashboard.calendar import SHANGHAI
 from ashboard.http import USER_AGENT
 from ashboard.instruments import APAC_SYMBOLS
 from ashboard.sources import eastmoney
-from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.overseas import read_apac_quote
 
 
@@ -70,25 +69,19 @@ class EastmoneyTests(TestCase):
             quote.feed.as_of, datetime(2026, 12, 14, 8, 35, tzinfo=SHANGHAI)
         )
 
-    def test_hang_seng_tech_uses_eastmoney_before_tdx(self):
+    def test_hang_seng_tech_secid_and_amount(self):
         data = payload(102, 100)
         data["data"].update(
             code="HSTECH", trends=["2026-12-14 09:31,101,102,103,100,5,18234.00,0"]
         )
-        source = EltdxSource()
-        with (
-            patch.object(http, "get_json", return_value=data) as fetch,
-            patch.object(source.pools.external, "borrow") as borrow,
-        ):
-            quote = source._hong_kong().charts[0]
-        assert quote is not None
+        with patch.object(http, "get_json", return_value=data) as fetch:
+            quote = read_apac_quote("HZ5017")
         self.assertIn("secid=124.HSTECH", fetch.call_args.args[0])
         self.assertEqual(
             (quote.symbol, quote.price, quote.change_pct), ("HZ5017", 102, 2)
         )
         self.assertEqual(quote.points[0].amount, 18234)
         self.assertEqual(quote.feed.scope, "东方财富")
-        borrow.assert_not_called()
 
     def test_hong_kong_keeps_its_own_afternoon_open_and_close(self):
         data = payload(102, 100)
@@ -107,8 +100,7 @@ class EastmoneyTests(TestCase):
             ],
         )
         with patch.object(http, "get_json", return_value=data):
-            quote = EltdxSource()._hong_kong().charts[0]
-        assert quote is not None
+            quote = read_apac_quote("HZ5017")
         self.assertEqual([p.time for p in quote.points], ["12:00", "13:00", "16:00"])
         self.assertEqual(quote.price, 102)
         self.assertEqual(quote.change_pct, 2)
@@ -178,10 +170,6 @@ class EastmoneyTests(TestCase):
             patch.object(eastmoney._trends, "cooldown_until", 0),
             patch.object(http, "monotonic", return_value=10) as now,
             patch.object(http, "get_json", side_effect=error) as fetch,
-            patch(
-                "ashboard.sources.overseas.get_json",
-                return_value={"priceInfos": [], "rtcode": "0001"},
-            ) as fallback,
             self.assertLogs(http.log, "WARNING") as logs,
         ):
             read_apac_quote("N225")
@@ -190,7 +178,8 @@ class EastmoneyTests(TestCase):
             read_apac_quote("KS11")
             read_apac_quote("TWII")
             self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
-            self.assertEqual(fallback.call_count, 3)
+            self.assertEqual(read_apac_quote("HZ5017").chart_state, "failed")
+            self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
             now.return_value = 310
             fetch.side_effect = [payload()]
             read_apac_quote("KS11")
@@ -203,7 +192,7 @@ class EastmoneyTests(TestCase):
             )
 
     def test_all_http_requests_are_serial(self):
-        start = Barrier(3)
+        start = Barrier(len(APAC_SYMBOLS))
         guard = Lock()
         active = peak = 0
 
@@ -215,7 +204,7 @@ class EastmoneyTests(TestCase):
             sleep(0.01)
             with guard:
                 active -= 1
-            return Response({"rc": 102, "priceInfos": [], "rtcode": "0001"})
+            return Response({"rc": 102})
 
         def collect(symbol: str):
             start.wait()
@@ -223,10 +212,11 @@ class EastmoneyTests(TestCase):
 
         with (
             patch("ashboard.http.urlopen", side_effect=fetch) as http,
-            ThreadPoolExecutor(3) as pool,
+            ThreadPoolExecutor(len(APAC_SYMBOLS)) as pool,
         ):
-            list(pool.map(collect, APAC_SYMBOLS))
-            calls_per_symbol = len(eastmoney.TRENDS_ROUTES) + 1
+            for quote in pool.map(collect, APAC_SYMBOLS):
+                self.assertEqual(quote.chart_state, "failed")
+            calls_per_symbol = len(eastmoney.TRENDS_ROUTES)
             self.assertEqual(http.call_count, calls_per_symbol * len(APAC_SYMBOLS))
             self.assertEqual(peak, 1)
 
