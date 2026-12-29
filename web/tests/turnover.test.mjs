@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { turnoverView } from '../src/charts/capital-series.ts'
 import { seriesPath, timePositions } from '../src/charts/geometry.ts'
 import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../src/market/turnover.ts'
 
@@ -85,4 +86,20 @@ test('auction turnover is visible before the first minute is comparable', () => 
     assert.equal(turnoverChangePercent(first), time === '09:31' ? -50 : null)
     assert.equal(forecastTurnover('open', first, points), time === '09:31' ? 500 : undefined)
   }
+})
+
+test('模拟和实盘开盘都保持增减幅视图，首分钟结束前不画虚假的零值', () => {
+  const previous = [
+    { time: '09:31', total: 100 },
+    { time: '15:00', total: 1000 },
+  ]
+  for (const time of ['09:30', '09:31']) {
+    const points = [...turnoverByTime([{ time, total: 50 }], previous, '2026-12-14T09:30:00+08:00').values()]
+    const percent = turnoverView(points, false)
+    assert.equal(percent.format(0), '0%')
+    assert.ok(points.every(point => percent.series[0].value(point) === null))
+    assert.equal(turnoverView(points, true).series[0].value(points.find(point => point.time === time)), 50)
+  }
+  const today = [...turnoverByTime([{ time: '09:30', total: 50 }], []).values()]
+  assert.equal(turnoverView(today, false).comparable, false)
 })

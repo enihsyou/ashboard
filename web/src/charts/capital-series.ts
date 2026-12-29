@@ -3,7 +3,7 @@ import type { FlowPoint } from '../contract'
 import { turnoverChangePercent, type TurnoverComparison } from '../market/turnover.ts'
 import { formatDelta } from '../presentation.ts'
 import { formatChartAmount } from '../market/amount.ts'
-import { timePositions } from './geometry.ts'
+import { barTime, timePositions } from './geometry.ts'
 import type { Series } from './series-layout'
 
 const turnoverSeries: Series<TurnoverComparison>[] = [
@@ -34,7 +34,12 @@ function changeDetail(point: TurnoverComparison) {
 }
 
 export function turnoverView(points: readonly TurnoverComparison[], showAmounts: boolean) {
-  const comparable = points.some(point => turnoverChangePercent(point) !== null)
+  // 集合竞价可能已经写入 09:31 首点，等首分钟结束再算增幅，期间保持所选视图。
+  const latest = points.findLast(point => point.today != null)
+  const comparable =
+    latest && latest.time <= barTime(1)
+      ? points.some(point => point.previous != null && point.previous > 0)
+      : points.some(point => turnoverChangePercent(point) !== null)
   if (comparable && !showAmounts)
     return {
       comparable,
