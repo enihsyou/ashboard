@@ -1,8 +1,7 @@
 import { quietAfterOpen } from './alert-constants.ts'
 import type { Period } from './breakout.ts'
 
-export const quietReasons = { opening: '开盘静默', small: '幅度过小', merged: '合并播报' } as const
-export type QuietReason = typeof quietReasons[keyof typeof quietReasons]
+export type QuietReason = 'opening' | 'small' | 'merged'
 
 /**
  * `none` 不静默，`atOpen` 在开盘静默期内暂停该规则的所有语音。
@@ -11,7 +10,7 @@ export type QuietReason = typeof quietReasons[keyof typeof quietReasons]
  */
 export type Silence = 'none' | 'atOpen' | 'atOpenExceptMultiDay'
 
-export function silenceReason(policy: Silence, elapsed: number, period?: Period) {
+export function silenceReason(policy: Silence, elapsed: number, period?: Period): QuietReason | undefined {
   if (policy === 'none' || (policy === 'atOpenExceptMultiDay' && period !== 1)) return
-  if (elapsed >= 0 && elapsed < quietAfterOpen) return quietReasons.opening
+  if (elapsed >= 0 && elapsed < quietAfterOpen) return 'opening'
 }

@@ -80,7 +80,7 @@ test('silent market trends keep their history and leave the first audible group 
   run('09:39:58', [])
   run('09:39:59', stocks)
   assert.equal(batches[0].length, stocks.length)
-  assert.deepEqual(history().map(row => row.status), stocks.map(() => '开盘静默'))
+  assert.deepEqual(history().map(row => row.status), stocks.map(() => 'opening'))
   assert.deepEqual(requests, [])
   run('09:40:00', stocks)
   assert.deepEqual(requests.map(r => r.text), ['浦发银行等5只低位反弹！'])
@@ -101,16 +101,16 @@ test('merged 5-stock intraday breakout speech is not dropped when the lead stock
   assert.equal(group.length, 5)
   assert.equal(group.at(-1).security.symbol, 'sz300750')
   assert.equal(noticeSpeechKey(group.at(-1)), 'merged:日内新高:' + (start + 120_000))
-  assert.ok(group.slice(0, 4).every(item => item.quiet === '合并播报' && item.speechKey === undefined))
-  assert.deepEqual(history().map(row => row.status), [undefined, ...Array(4).fill('合并播报'), '已播报'])
+  assert.ok(group.slice(0, 4).every(item => item.quiet === 'merged' && item.speechKey === undefined))
+  assert.deepEqual(history().map(row => row.status), [undefined, ...Array(4).fill('merged'), 'started'])
   scheduler.publish([{ ...batches[0][0], speech: '宁德时代，涨幅达标！' }])
-  assert.equal(history()[0].status, '同标的已排队')
+  assert.equal(history()[0].status, 'duplicate')
   assert.equal(requests.length, 2)
   await requests[1].finish()
   assert.equal(audio.plays, 1)
   await audio.end()
   assert.equal(audio.plays, 2)
-  assert.deepEqual(history().map(row => row.status), ['同标的已排队', '已播报', ...Array(4).fill('合并播报'), '已播报'])
+  assert.deepEqual(history().map(row => row.status), ['duplicate', 'started', ...Array(4).fill('merged'), 'started'])
 })
 
 test('live anomalies and macro breakouts precede five waiting securities and never enter the merge', async t => {
@@ -158,7 +158,7 @@ test('a long ETF name falls back to a short summary and muting releases the enti
   assert.equal(requests.length, 1)
   assert.equal(requests[0].signal.aborted, true)
   assert.equal(history().length, 10)
-  assert.ok(history().slice(0, 5).every(row => row.status === '语音已关闭' && row.kind === 'etf'))
+  assert.ok(history().slice(0, 5).every(row => row.status === 'stopped' && row.kind === 'etf'))
 })
 
 for (const i of [0, 1]) {
@@ -169,14 +169,14 @@ for (const i of [0, 1]) {
     await requests[1].finish()
     await audio.end()
     scheduler.publish([anomaly(i, '快速拉升'), anomaly(i, '高位回落')])
-    assert.deepEqual(history().map(row => row.status), [undefined, undefined, '新异动替换', '新异动替换', '已播报', '已播报'])
+    assert.deepEqual(history().map(row => row.status), [undefined, undefined, 'replaced', 'replaced', 'started', 'started'])
     assert.ok(requests.slice(2, 4).every(item => item.signal.aborted))
     for (const id of [4, 5]) {
       await requests[id].finish()
       await audio.end()
     }
     assert.equal(audio.plays, 4)
-    assert.ok(history().slice(0, 2).every(row => row.status === '已播报'))
+    assert.ok(history().slice(0, 2).every(row => row.status === 'started'))
   })
 }
 
@@ -197,7 +197,7 @@ test('separate anomaly batches form a group while ETF episodes, replay and confi
     await audio.end()
   }
   assert.equal(audio.plays, 6)
-  assert.deepEqual(history().map(row => row.status), ['已播报', '已播报', '已播报', '新异动替换', '已播报'])
+  assert.deepEqual(history().map(row => row.status), ['started', 'started', 'started', 'replaced', 'started'])
 })
 
 test('autoplay rejection pauses the pool and unlocking resumes without replaying the blocked item', async t => {
@@ -207,14 +207,14 @@ test('autoplay rejection pauses the pool and unlocking resumes without replaying
   evaluate(120, [102, 101])
   await requests[0].finish()
   assert.equal(requests.length, 1)
-  assert.equal(history()[0].status, '浏览器拦截')
+  assert.equal(history()[0].status, 'blocked')
   assert.match(errors[0][1], /轻点看板/)
   audio.play = play
   scheduler.unlock()
   await tick()
   assert.equal(requests[1].text, '浦发银行，日内新高！')
   await requests[1].finish()
-  assert.deepEqual(history().map(row => row.status), ['已播报', '浏览器拦截'])
+  assert.deepEqual(history().map(row => row.status), ['started', 'blocked'])
 })
 
 test('anomaly replacement only drops queued alerts at or below incoming priority and never replaces level 0', async t => {
@@ -252,14 +252,14 @@ test('anomaly replacement only drops queued alerts at or below incoming priority
   assert.deepEqual(
     history().map(row => [row.event, row.status]),
     [
-      ['封涨停板', '已播报'],
-      ['主力卖出', '新异动替换'],
-      ['大单托盘', '新异动替换'],
-      ['近5分钟上涨2%', '新异动替换'],
-      ['5日新高，10.5', '新异动替换'],
-      ['股价上穿10元', '已播报'],
-      ['逼近涨停', '新异动替换'],
-      ['主力买入', '已播报'],
+      ['封涨停板', 'started'],
+      ['主力卖出', 'replaced'],
+      ['大单托盘', 'replaced'],
+      ['近5分钟上涨2%', 'replaced'],
+      ['5日新高，10.5', 'replaced'],
+      ['股价上穿10元', 'started'],
+      ['逼近涨停', 'replaced'],
+      ['主力买入', 'started'],
     ],
   )
 })
@@ -297,13 +297,13 @@ test('market anomalies yield to immediate alerts, precede intraday breakouts and
   assert.equal(mergedBatch.length, 5)
   assert.equal(mergedBatch.at(-1).security.symbol, 'sh600000')
   assert.equal(noticeSpeechKey(mergedBatch.at(-1)), 'merged-anomaly:封涨停板:' + (start + 14_000))
-  assert.ok(mergedBatch.slice(0, 4).every(item => item.quiet === '合并播报'))
+  assert.ok(mergedBatch.slice(0, 4).every(item => item.quiet === 'merged'))
   await requests[1].finish()
   await audio.end()
   // After market anomaly pool drains, intraday breakout releases.
   assert.equal(settled, true)
   assert.equal(requests[2].text, '浦发银行，日内新高！')
-  assert.ok(history().some(row => row.status === '合并播报'))
+  assert.ok(history().some(row => row.status === 'merged'))
 })
 
 test('market anomaly pool prioritizes higher priority, larger merge group and earliest arrival, and falls back over 20 chars', async t => {
@@ -368,7 +368,7 @@ test('muting flushes market anomaly pool chronologically without merging and cle
   scheduler.accept({ immediate: [], marketAnomalies: items, candidates: [], anomalies: [] })
   assert.equal(requests.length, 0)
   assert.deepEqual(batches[0].map(n => n.name), ['一股', '二股', '三股', '四股', '五股'])
-  assert.ok(history().every(row => row.status === '语音已关闭'))
+  assert.ok(history().every(row => row.status === 'stopped'))
 
   // Re-enable voice, fill pool while busy, then clear() drops queued pool items.
   scheduler.configure(true, 1.2)
@@ -386,6 +386,6 @@ test('a synchronized ETF alert replaces only matching unplayed episodes', async 
   await requests[0].finish()
   scheduler.publish([{ ...notice('group'), mergedEpisodes: ['a', 'b', 'c'] }])
   assert.deepEqual(requests.map(item => item.signal.aborted), [false, true, false, false])
-  assert.equal(history().find(row => row.name === 'b').status, '合并播报')
-  assert.equal(history().find(row => row.name === 'a').status, '已播报')
+  assert.equal(history().find(row => row.name === 'b').status, 'merged')
+  assert.equal(history().find(row => row.name === 'a').status, 'started')
 })

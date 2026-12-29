@@ -65,7 +65,7 @@ export function replayNotices(etfs: EtfOverlay, time: string) {
     .filter(hit => hit.episode.start.time === time)
     .map(({ target, point }) => ({
       ...etfNotice(target, point, '回放，'),
-      quiet: surge ? '合并播报' as const : undefined,
+      quiet: surge ? 'merged' as const : undefined,
       tag: '回放' as const,
       name: `${time} · ${target.name}`,
     }))

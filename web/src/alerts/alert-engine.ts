@@ -8,7 +8,7 @@ import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose,
 import { hundredMillion } from '../market/amount.ts'
 import { formatMarketTime } from '../presentation.ts'
 import { anomalyNotice, flipNotice, thresholdNotice, waveNotice, type Notice } from './alert-notice.ts'
-import { quietReasons, silenceReason } from './announcement-policy.ts'
+import { silenceReason } from './announcement-policy.ts'
 import { marketTargets } from './target-catalog.ts'
 import { ruleSpecs, type AlertBook, type Rule } from './alert-book.ts'
 import {
@@ -409,7 +409,7 @@ export class AlertEngine {
       fresh.add(latest)
       const grouped = analysis.surges.some(surge => surge.index <= latest && latest <= surge.end)
       notices.push({ ...etfNotice(target, hit.point), episode: key + time,
-        quiet: grouped ? quietReasons.merged : undefined })
+        quiet: grouped ? 'merged' : undefined })
     }
     for (const surge of analysis.surges) {
       const key = date + ':' + surge.index

@@ -4,7 +4,8 @@ import { ruleSpecs, type Rule } from './alert-book.ts'
 import { breakoutMinutes, intradayInterval, minute, waiveMinimumAfter } from './alert-constants.ts'
 import type { IntradayCandidate, Tick } from './alert-engine'
 import { breakoutNotice } from './alert-notice.ts'
-import { quietReasons, silenceReason } from './announcement-policy.ts'
+import { speechStatusView } from './speech-status.ts'
+import { silenceReason } from './announcement-policy.ts'
 import { minAlertStep, reached, winningPeriod, type BreakoutKind, type DailyRanges, type Period } from './breakout.ts'
 
 type Extreme = {
@@ -99,7 +100,7 @@ export class BreakoutMonitor {
     const step = minAlertStep(this.rule.target.kind, baseline, tick.total)
     const waived = fresh && elapsed - extreme.anchor >= waiveMinimumAfter
     const small = !this.candidate && !waived && !reached(Math.abs(value - baseline), step)
-    const quiet = silence ?? (small ? quietReasons.small : undefined)
+    const quiet = silence ?? (small ? 'small' : undefined)
     if (!quiet) extreme.pending = { base: pending?.base ?? baseline, value, elapsed: occurred }
     const deferred = fresh && quiet ? undefined : extreme.pending
     const event = breakoutNotice(this.rule, tick, 1, deferred, quiet)
@@ -144,7 +145,8 @@ export function previewBreakouts(prices: number[], kind: BreakoutKind, stepSecon
     if (event) {
       monitor.candidate?.settle()
       const { quiet } = event.notice
-      return { label: quiet ?? event.label, state: quiet ? 'quiet' : 'speech' } as const
+      if (quiet) return { label: speechStatusView(quiet).text, state: 'quiet' } as const
+      return { label: event.label, state: 'speech' } as const
     }
     if (previous != null && monitor.record !== previous) return { label: '等待', state: 'wait' } as const
   })

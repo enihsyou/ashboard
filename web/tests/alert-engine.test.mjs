@@ -510,12 +510,12 @@ test('continuous funding highs update the record without postponing the next ale
   assert.deepEqual(evaluate(30, -3.5), [])
   assert.deepEqual(evaluate(60, -3.1), [])
   assert.deepEqual(evaluate(119, -3), [])
-  assert.equal(evaluate(120, -2.5)[0].quiet, '幅度过小')
-  assert.equal(evaluate(180, -2)[0].quiet, '幅度过小')
+  assert.equal(evaluate(120, -2.5)[0].quiet, 'small')
+  assert.equal(evaluate(180, -2)[0].quiet, 'small')
   assert.deepEqual(evaluate(239, -1).map(n => [n.speech, n.quiet]), [['主力净流入，日内新高！', undefined]])
   assert.deepEqual(evaluate(240, 0), [])
   assert.deepEqual(evaluate(241, -1.5), [])
-  assert.deepEqual(evaluate(359, 0).map(n => [n.event, n.quiet]), [['日内新高，0.00 亿', '幅度过小']])
+  assert.deepEqual(evaluate(359, 0).map(n => [n.event, n.quiet]), [['日内新高，0.00 亿', 'small']])
   assert.deepEqual(evaluate(360, 0), [])
 })
 
@@ -587,7 +587,7 @@ test('stock intraday anomalies share cooldown and minimum step without per-tick 
   assert.equal(evaluate(60, 96.9, [{ time: '10:00', price: 97, low: 96.9 }])[0].speech, '平安银行，日内新低！')
   assert.deepEqual(evaluate(65, 96.85), [])
   // Reaching 2 minutes with a tiny 0.1% step is suppressed; a 0.3%+ break emits the next entry.
-  assert.equal(evaluate(180, 96.8)[0].quiet, '幅度过小')
+  assert.equal(evaluate(180, 96.8)[0].quiet, 'small')
   assert.equal(evaluate(190, 96.5)[0].speech, '平安银行，日内新低！')
   assert.deepEqual(anomalies.map(({ symbol, time, label, direction, value }) => [symbol, time, label, direction, value]), [
     [stock.symbol, '10:00:40', '5日新高', 'up', '103'],
@@ -785,11 +785,11 @@ test('opening extremes stay silent across settlement unless a fresh breakout rep
       })
     }
     run('09:31', 0)
-    assert.equal(run('09:38', 1).immediate[0].notice.quiet, '开盘静默')
+    assert.equal(run('09:38', 1).immediate[0].notice.quiet, 'opening')
     assert.deepEqual(run('09:39', 2).candidates, [])
     const settled = run('09:40', 1.5)
     assert.deepEqual(settled.candidates, [])
-    assert.deepEqual(settled.immediate.map(item => item.notice.quiet), ['开盘静默'])
+    assert.deepEqual(settled.immediate.map(item => item.notice.quiet), ['opening'])
     assert.equal(settled.anomalies.length, 1)
     assert.deepEqual(run('09:41', 2).candidates, [])
     assert.equal(run('09:42', 3).candidates.length, 1)
@@ -873,7 +873,7 @@ test('help chart shows a retraced breakout, a muted cent and a fresh high after 
   assert.deepEqual(evaluate(270, 10.02), [])
   assert.deepEqual(evaluate(300, 10.05), [])
   assert.deepEqual(evaluate(330, 10.04), [])
-  assert.equal(evaluate(360, 10.06)[0].quiet, '幅度过小')
+  assert.equal(evaluate(360, 10.06)[0].quiet, 'small')
   assert.deepEqual(evaluate(390, 10.03), [])
   assert.deepEqual(evaluate(420, 10.02), [])
   assert.deepEqual(evaluate(450, 10.05), [])
@@ -891,10 +891,10 @@ test('small moves preserve the last report time and price until a new extreme qu
     assert.deepEqual(evaluate(0, -10), [])
     assert.deepEqual(evaluate(120, 0), spoken)
     assert.deepEqual(evaluate(150, 1), [])
-    assert.equal(evaluate(240, 1)[0][1], '幅度过小')
-    assert.equal(evaluate(299, 2)[0][1], '幅度过小')
+    assert.equal(evaluate(240, 1)[0][1], 'small')
+    assert.equal(evaluate(299, 2)[0][1], 'small')
     assert.deepEqual(evaluate(300, 3), spoken)
-    assert.equal(evaluate(539, 4)[0][1], '幅度过小')
+    assert.equal(evaluate(539, 4)[0][1], 'small')
     assert.deepEqual(evaluate(540, 5), spoken)
     assert.deepEqual(evaluate(570, -50), [])
     assert.deepEqual(evaluate(780, 5), [])
@@ -909,7 +909,7 @@ test('a late quote cannot revive a small breakout from the first two minutes', (
   ], new Map([[stock.symbol, [{ time: '10:00', price: 10 }]]]))
   assert.deepEqual(evaluate(0, 10), [])
   assert.deepEqual(evaluate(30, 10.01), [])
-  assert.deepEqual(evaluate(240, 10).map(n => [n.event, n.quiet]), [['冲高回落，10.01，现价 10', '幅度过小']])
+  assert.deepEqual(evaluate(240, 10).map(n => [n.event, n.quiet]), [['冲高回落，10.01，现价 10', 'small']])
   assert.deepEqual(evaluate(241, 10.01), [])
   assert.equal(evaluate(242, 10.02)[0].quiet, undefined)
 })
@@ -930,7 +930,7 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
   for (const [label, rules, watch, build, base, small, exact] of cases) {
     const first = createEngine()
     first.evaluate(rules, watch, ...build(0, base))
-    assert.equal(first.evaluate(rules, watch, ...build(120, small))[0].quiet, '幅度过小', `${label} below step`)
+    assert.equal(first.evaluate(rules, watch, ...build(120, small))[0].quiet, 'small', `${label} below step`)
     const second = createEngine()
     second.evaluate(rules, watch, ...build(0, base))
     assert.equal(second.evaluate(rules, watch, ...build(120, exact))[0].quiet, undefined, `${label} at step`)
@@ -941,8 +941,8 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
     { ...stock, price, feed: { state: 'live', as_of: `${date}T${clock}:00+08:00` } },
   ], new Map([[stock.symbol, [{ time: '09:31', price: 100 }]]]))
   assert.deepEqual(evalOpen('09:31', 100), [])
-  assert.equal(evalOpen('09:39', 100.05)[0].quiet, '开盘静默')
-  assert.equal(evalOpen('09:41', 100.1)[0].quiet, '幅度过小')
+  assert.equal(evalOpen('09:39', 100.05)[0].quiet, 'opening')
+  assert.equal(evalOpen('09:41', 100.1)[0].quiet, 'small')
   assert.equal(evalOpen('09:43', 100.15)[0].quiet, undefined)
   // A multi-day breakout is never muted for small step.
   const multi = createEngine()
@@ -998,8 +998,8 @@ test('flip alerts record silent opening crosses, ignore flat ticks, debounce bou
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:05', 3000), quote('09:30:05', 10)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:30:10', 3005), quote('09:30:10', 10.05)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:00', 2999), quote('09:31:00', 9.99)), [
-    { quiet: '开盘静默', priority: 0, name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
-    { quiet: '开盘静默', priority: 0, name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
+    { quiet: 'opening', priority: 0, name: '平安银行', security: stock, direction: 'down', event: '由涨转跌，9.99', speech: '平安银行，由涨转跌！' },
+    { quiet: 'opening', priority: 0, name: '上证指数', security: undefined, direction: 'down', event: '由涨转跌，2999', speech: '上证指数，由涨转跌！' },
   ])
   // Flat tick and brief bounce across zero within 1 minute stay silent when returning below.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:15', 3000), quote('09:31:15', 10)), [])
@@ -1008,8 +1008,8 @@ test('flip alerts record silent opening crosses, ignore flat ticks, debounce bou
   // Reaching the minimum step triggers a flip after only 10 seconds across zero.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:31:50', 3002), quote('09:31:50', 10.02)), [])
   assert.deepEqual(engine.evaluate(rules, [stock], snap('09:32:00', 3003), quote('09:32:00', 10.03)), [
-    { quiet: '开盘静默', priority: 0, name: '平安银行', security: stock, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
-    { quiet: '开盘静默', priority: 0, name: '上证指数', security: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
+    { quiet: 'opening', priority: 0, name: '平安银行', security: stock, direction: 'up', event: '由跌转涨，10.03', speech: '平安银行，由跌转涨！' },
+    { quiet: 'opening', priority: 0, name: '上证指数', security: undefined, direction: 'up', event: '由跌转涨，3003', speech: '上证指数，由跌转涨！' },
   ])
   // State survives lunch break so an afternoon gap below previous close flips immediately.
   assert.deepEqual(engine.evaluate(rules, [stock], snap('11:35:00', 3003, 'break'), quote('11:35:00', 10.03)), [])
@@ -1032,7 +1032,7 @@ test('opening flow and market flips stay silent until 09:40 without replaying ea
   }
   assert.deepEqual(run('09:31', -1e8, 2400), [])
   assert.deepEqual(run('09:39', 20e8, 2600), [
-    ['主力净流入', '开盘静默'], ['主力净流入', '开盘静默'], ['涨跌家数', '开盘静默'],
+    ['主力净流入', 'opening'], ['主力净流入', 'opening'], ['涨跌家数', 'opening'],
   ])
   assert.deepEqual(run('09:40', 20e8, 2400), [['涨跌家数', undefined]])
 })
@@ -1048,7 +1048,7 @@ test('opening trend events use exchange time and leave the first audible market 
   run(end - 2, [])
   const trends = types.map((label, i) => event(end - 1, { id: label, label, symbol: i ? stock.symbol : 'sh600519' }))
   const result = run(end, [...trends, event(end - 1, { label: '封涨停板' })])
-  assert.deepEqual(result.immediate.map(x => x.notice.quiet), [undefined, ...types.map(() => '开盘静默')])
+  assert.deepEqual(result.immediate.map(x => x.notice.quiet), [undefined, ...types.map(() => 'opening')])
   assert.deepEqual(result.marketAnomalies, [])
   const next = event(end, { label: types[0], symbol: 'sh600519' })
   assert.equal(run(end, [next]).marketAnomalies.length, 1)

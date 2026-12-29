@@ -1,7 +1,8 @@
 import { copy, dialogs } from '../copy'
 import { useState } from 'react'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
-import { speechStatusView, type AlertEntry } from './alert-history'
+import type { AlertEntry } from './alert-history'
+import { speechStatusView } from './speech-status'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import { SecurityName } from '../securities/SecurityChart'
 

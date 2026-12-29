@@ -1,3 +1,4 @@
+import { speechStatusView } from './speech-status'
 import { linearScale } from '../charts/kernel'
 import { useRef, useState, type PointerEvent } from 'react'
 import { previewBreakouts } from './breakout-monitor'
@@ -89,7 +90,7 @@ export function BreakoutExample() {
       {cursor != null && <i className="trace-cursor" style={{ left: x(cursor), top: y(line[cursor]!) }} />}
     </div>
     <div className="trace-caption" aria-live="polite">
-      {cursor == null ? <><span>● 播报</span><span>○ 幅度过小</span><span>◆ 等待</span></> :
+      {cursor == null ? <><span>● 播报</span><span>○ {speechStatusView('small').text}</span><span>◆ 等待</span></> :
         <><span>{time(cursor)} · {price(line[cursor]!)} 元</span>
           <span>{cursor === 0 ? '起点' : active.join('、') || '不播报'}</span></>}
     </div>

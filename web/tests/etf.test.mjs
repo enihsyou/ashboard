@@ -111,7 +111,7 @@ test('server ETF surges speak once and preserve each product, ignoring reconnect
   const [single, summary] = current
   const notices = [...earlier, ...next, single]
   assert.deepEqual(notices.map(n => n.security.symbol), ['sh510300', 'sz159915', 'sh510330'])
-  assert.equal(single.quiet, '合并播报')
+  assert.equal(single.quiet, 'merged')
   assert.equal(summary.speech, '2个指数，3只宽基ETF同步放量！')
   assert.equal(new Set(summary.mergedEpisodes).size, 3)
   assert.deepEqual(summary.mergedEpisodes.toSorted(), notices.map(n => n.episode).sort())

@@ -4,8 +4,7 @@ import { intradayMergeThreshold } from './alert-constants.ts'
 import { fallbackAnomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import type { Detection, IntradayCandidate, MarketAnomalyNotice } from './alert-engine'
 import { mergedSpeech, type Notice } from './alert-notice.ts'
-import { quietReasons } from './announcement-policy.ts'
-import { playbackLabels, recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
+import { recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
 import { marketNow } from '../market/market-time.ts'
 
 export function noticeSpeechKey(notice: Notice) {
@@ -62,7 +61,7 @@ function batchNotices(batch: Candidate[], prefix: 'merged' | 'merged-anomaly'): 
   const speech = mergedSpeech(notice.name, batch.length, label)
   const batchAt = Math.max(...batch.map(item => item.at))
   return [
-    ...others.map(item => ({ ...item.notice, quiet: quietReasons.merged })),
+    ...others.map(item => ({ ...item.notice, quiet: 'merged' as const })),
     { ...notice, speech, speechKey: `${prefix}:${label}:${batchAt}` },
   ]
 }
@@ -156,7 +155,7 @@ export class AnnouncementScheduler {
     const at = marketNow()
     if (record) {
       recordAlertCount(incoming.length)
-      this.history = recordAlerts(this.history, incoming, at, item => audible ? item.quiet : playbackLabels.stopped)
+      this.history = recordAlerts(this.history, incoming, at, item => audible ? item.quiet : 'stopped')
       this.output.history(this.history)
     }
     if (!audible) return
@@ -180,7 +179,7 @@ export class AnnouncementScheduler {
     void this.player.play(id, speech, this.speed, notice.anomaly ? undefined : key, {
       onStatus: status => {
         if (!record) return
-        this.history = setSpeechStatus(this.history, at, id, playbackLabels[status])
+        this.history = setSpeechStatus(this.history, at, id, status)
         this.output.history(this.history)
         // A duplicate did not occupy the open slot. Let the next candidate use it.
         if (status === 'duplicate') queueMicrotask(() => this.release())

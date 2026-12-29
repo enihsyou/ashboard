@@ -98,7 +98,7 @@ test('ETF replay keeps the summary within the speech limit and retains individua
   const overlay = etfOverlay(source.trade_date, funds, true, '09:31', [surge])
   const items = replayNotices(overlay, '09:31')
   assert.equal(items.length, 12)
-  assert.ok(items.slice(0, -1).every(item => item.quiet === '合并播报'))
+  assert.ok(items.slice(0, -1).every(item => item.quiet === 'merged'))
   assert.equal(items.at(-1).speech, '回放，11只宽基ETF同步放量！')
   assert.match(items.at(-1).event, /中证1000/)
   assert.deepEqual(replayNotices(overlay, '09:32'), [])
