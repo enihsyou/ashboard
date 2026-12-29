@@ -6,7 +6,7 @@ import {
 } from '../src/charts/profile-viewport.ts'
 import { profileHistory, snapshot } from '../src/analysis-demo/sample.ts'
 import { barTicks, dayVolume } from '../src/charts/profile-labels.ts'
-import { profileBars, concentration, dailyTrace, defaultWindows, volumeZones } from '../src/charts/profile-analysis.ts'
+import { profileBars, concentration, dailyTrace, defaultWindows, heatScale, volumeParts, volumeZones } from '../src/charts/profile-analysis.ts'
 import { activeSlots, intraday, slotLabel } from '../src/charts/profile-intraday.ts'
 import { bandWidths, priceBands, priceHistory } from '../src/charts/price-profile.ts'
 
@@ -315,4 +315,20 @@ test('横条刻度随统计方式换算，空档不伪造非零刻度', () => {
   assert.deepEqual(barTicks({ mode: 'comparison', max: .25167 }), { middle: 12.58, end: '25.17 %' })
   assert.deepEqual(barTicks({ mode: 'activity', max: 4 }), { middle: 2, end: '4 段' })
   assert.deepEqual(barTicks({ mode: 'activity', max: 0 }), { middle: undefined, end: '—' })
+})
+
+test('帮助示例和分价热图按可见的最大单格着色，横条区分近 5 日和此前的手数', () => {
+  const history = profileHistory(snapshot('2026-12-25'))
+  const excerpt = history.rows.filter(row => row.low >= 418 && row.low <= 423)
+  for (const rows of [history.rows, excerpt]) {
+    const max = Math.max(...rows.flatMap(row => row.volumes))
+    const opacity = heatScale(rows)
+    assert.equal(opacity(0), 0)
+    assert.ok(Math.abs(opacity(max / 4) - .57) < 1e-12)
+    assert.equal(opacity(max), 1)
+  }
+  for (const row of history.rows) {
+    const recent = row.volumes.slice(-5).reduce((sum, lots) => sum + lots, 0)
+    assert.deepEqual(volumeParts(row), [row.total - recent, recent])
+  }
 })

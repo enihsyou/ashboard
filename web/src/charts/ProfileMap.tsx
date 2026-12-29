@@ -4,7 +4,7 @@ import { usePlotSize } from './usePlotSize'
 import { barTicks, date, price } from './profile-labels'
 import { displayRows, dragBox, plotCell, type Cell, type Hit, type Tool, type ZoomAnchor } from './profile-viewport'
 import { recentDays, type PriceBands, type PriceRow } from './price-profile'
-import { windowKeys, type ProfileBars, type Zone } from './profile-analysis'
+import { heatScale, windowKeys, type ProfileBars, type Zone } from './profile-analysis'
 import type { Annotation } from './ProfilePlot'
 
 type Layers = {
@@ -72,34 +72,43 @@ const Background = memo(function Background({ bands, grid, zones, activeZone, hi
   </>
 })
 
+function priceRowLayout({ rowHeight, start, end }: GridProps['grid'], bars: ProfileBars) {
+  const gap = rowHeight >= 6 ? 1 : 0
+  const inset = gap ? Math.min(2, rowHeight * .16) : 0
+  const length = (end - start) / (bars.max || 1)
+  // A/B shares occupy separate lanes. Recent activity and volume stack horizontally.
+  const split = bars.mode === 'comparison'
+  const barHeight = (rowHeight - 2 * inset) / (split ? 2 : 1)
+  const secondY = split ? inset + barHeight : inset
+  const secondX = (first: number) => split ? start : start + first * length
+  return { gap, inset, length, barHeight, secondX, secondY }
+}
+
 // Moving the crosshair should not redraw thousands of heatmap cells.
 const Grid = memo(function Grid({ bars, levels, focus, grid, line }: GridProps) {
   const { bands } = bars
   const { peak, history: { close } } = bands
   const windows = bars.mode === 'comparison' && bars.windows
   const { left, height, start, end, column, indices, rowHeight, x, y } = grid
-  const gap = rowHeight >= 6 ? 1 : 0
-  const inset = gap ? Math.min(2, rowHeight * .16) : 0
-  const length = (end - start) / (bars.max || 1)
+  const { gap, inset, length, barHeight, secondX, secondY } = priceRowLayout(grid, bars)
   const peakY = y(bands.index(peak.low)) + rowHeight / 2
   const closeY = close === undefined ? undefined : boundary(close + .5)
   const rows = indices.map(i => bands.at(i))
-  const max = Math.max(1, ...rows.map(row => row.max))
+  const heat = heatScale(rows)
+
   // A marked price can occupy only part of a merged band.
   function boundary(cents: number) {
     return y(bands.index(cents)) + rowHeight * (1 - cents % bands.step / bands.step)
   }
 
-  const barHeight = (rowHeight - 2 * inset) / (windows ? 2 : 1)
-  const recentY = windows ? inset + barHeight : inset
   function renderPriceRow(row: PriceRow, i: number) {
     const [a, b] = bars.values(row)
     return <g key={row.low} transform={`translate(0 ${i * rowHeight})`}>
       {row.volumes.map((v, j) => v > 0 && <rect key={j} x={x(j) + .5} y={gap / 2}
         width={Math.max(0, column - 1)} height={rowHeight - gap} rx={gap}
-        fill="var(--profile-blue)" opacity={.14 + .86 * Math.sqrt(v / max)} />)}
+        fill="var(--profile-blue)" opacity={heat(v)} />)}
       <rect x={start} y={inset} width={a * length} height={barHeight} fill="var(--profile-blue)" />
-      <rect x={windows ? start : start + a * length} y={recentY}
+      <rect x={secondX(a)} y={secondY}
         width={b * length} height={barHeight} fill="var(--profile-recent)" />
     </g>
   }

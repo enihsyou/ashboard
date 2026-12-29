@@ -8,6 +8,17 @@ export type Windows = Record<typeof windowKeys[number], DayRange>
 export type Mode = 'volume' | 'comparison' | 'activity'
 export type Trace = 'average' | 'peak'
 
+// Normalize to the cells actually drawn, including when several bands share a pixel.
+export function heatScale(rows: readonly PriceRow[]) {
+  const max = Math.max(1, ...rows.map(row => row.max))
+  const minOpacity = .14
+  return (lots: number) => lots ? minOpacity + (1 - minOpacity) * Math.sqrt(lots / max) : 0
+}
+
+export function volumeParts(row: PriceRow) {
+  return [row.total - row.recent, row.recent] as const
+}
+
 // Relative to the strongest smoothed band. Leave a neutral gap between the two thresholds.
 const dense = .5
 const sparse = .3
@@ -110,7 +121,7 @@ export function profileBars(bands: PriceBands, mode: Mode, windows?: Windows) {
   }
   return {
     mode: 'volume' as const, bands, max: bands.peak.total,
-    values: (row: PriceRow) => [row.total - row.recent, row.recent] as const,
+    values: volumeParts,
   }
 }
 
