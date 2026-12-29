@@ -11,3 +11,6 @@ web/dist/
 .DS_Store
 .env
 .cache/
+
+# Non-trackable
+docs/DISCUSSION.md
