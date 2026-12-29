@@ -7,6 +7,7 @@ import {
   buildMigrationPrompt, configLabels as labels, configModules as modules, ConfigVersionError,
   parseConfig, serializeConfig, type Config, type Module,
 } from './config-transfer'
+import { operationLabels, type ConfigMode } from './config-labels'
 import { copy } from '../copy'
 import { readLegacyConfigs, removeLegacyConfig } from './preferences'
 import { SendConfig } from './SendConfig'
@@ -52,8 +53,7 @@ function download(text: string) {
   setTimeout(() => URL.revokeObjectURL(link.href), 1000)
 }
 
-const baseModes = ['导出', '导入', '发送', '接收'] as const
-type Mode = typeof baseModes[number] | '旧版'
+const modes = Object.keys(operationLabels) as ConfigMode[]
 
 function ReceiveConfig({ onReceive }: { onReceive: (text: string) => void }) {
   const [code, setCode] = useState('')
@@ -78,7 +78,7 @@ function ReceiveConfig({ onReceive }: { onReceive: (text: string) => void }) {
 
   return <div className="config-receive" role="status">
     {error ? <>{error} <button className="alert-save" onClick={retry}>重新接收</button></> : <>
-      在另一台设备的「发送」中输入接收码
+      在另一台设备的「{operationLabels.send}」中输入接收码
       <strong aria-busy={!code} aria-label={code ? undefined : '正在获取接收码'}>{code}</strong>
       2 分钟内有效，收到后自动应用
     </>}
@@ -98,9 +98,9 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const area = useRef<HTMLTextAreaElement>(null)
   const [legacy, setLegacy] = useState(readLegacyConfigs)
   const [legacyKey, setLegacyKey] = useState(() => legacy[0]?.key ?? '')
-  const [mode, setMode] = useState<Mode>('导出')
-  const importing = mode === '导入'
-  const [selections, setSelections] = useState({ 导出: modules, 导入: modules, 发送: modules })
+  const [mode, setMode] = useState<ConfigMode>('export')
+  const importing = mode === 'import'
+  const [selections, setSelections] = useState({ export: modules, import: modules, send: modules })
   const [input, setInput] = useState('')
   const [parsed, setParsed] = useState<Partial<Config>>({})
   const [mismatchVersion, setMismatchVersion] = useState<number>()
@@ -108,15 +108,14 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   const [message, setMessage] = useState('')
   const source = importing ? parsed : current
   const details = summaries(source)
-  const checked = mode === '接收' ? screen.allowed : mode === '旧版' ? [] : selections[mode]
+  const checked: Module[] = { ...selections, receive: screen.allowed, legacy: [] }[mode]
   const selected = modules.filter(key => key in source && checked.includes(key))
   const config = Object.fromEntries(selected.map(key => [key, source[key]]))
   const activeLegacy = legacy.find(item => item.key === legacyKey) ?? legacy[0]
-  const modes: readonly Mode[] = legacy.length ? [...baseModes, '旧版'] : baseModes
   const legacyNeedsAttention = legacy.some(item => item.malformed || item.failedModules.length > 0)
   let text = importing ? input : ''
   let exportError = ''
-  if ((mode === '导出' || mode === '发送') && selected.length) {
+  if ((mode === 'export' || mode === 'send') && selected.length) {
     try {
       text = serializeConfig(config)
     } catch (e) {
@@ -139,7 +138,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
   }
 
   async function readFile(files: FileList) {
-    setMode('导入')
+    setMode('import')
     readText('')
     if (files.length !== 1) {
       setError('请选择一个配置文件')
@@ -173,16 +172,16 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     setMessage('')
     if (!remaining.length) {
       setLegacyKey('')
-      setMode('导出')
+      setMode('export')
       return
     }
     setLegacyKey(remaining[0]!.key)
   }
 
   function selectModule(key: Module, include: boolean) {
-    if (mode === '旧版') return
+    if (mode === 'legacy') return
     const next = include ? [...checked, key] : checked.filter(item => item !== key)
-    if (mode === '接收') screen.update({ allowed: next })
+    if (mode === 'receive') screen.update({ allowed: next })
     else setSelections({ ...selections, [mode]: next })
     setMessage('')
   }
@@ -223,6 +222,13 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
     </>
   }
 
+  function migrationButton(raw: string, version: number, failed?: readonly Module[]) {
+    function copyPrompt() {
+      return copyContent(migrationText(raw, version, failed), '已复制，可直接发给 AI 转换')
+    }
+    return <button className={mode === 'legacy' ? 'alert-save' : undefined} onClick={copyPrompt}>复制给 AI 转换</button>
+  }
+
   function legacyConfig() {
     if (!activeLegacy) return null
     return <>
@@ -247,10 +253,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
           note="仅移除浏览器中保留的旧版配置原文，不影响当前配置。" confirm="清除"
           onConfirm={() => deleteLegacy(activeLegacy.key)}>清除</ConfirmButton>
         <button onClick={() => copyContent(activeLegacy.formatted, '已复制旧版原文', true)}>复制原文</button>
-        <button className="alert-save" onClick={() => copyContent(
-          migrationText(activeLegacy.formatted, activeLegacy.version, activeLegacy.failedModules),
-          '已复制，可直接发给 AI 转换',
-        )}>复制给 AI 转换</button>
+        {migrationButton(activeLegacy.formatted, activeLegacy.version, activeLegacy.failedModules)}
       </div>
     </>
   }
@@ -265,10 +268,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
           <small role="status" data-error={!!error && !message}>{message || error || (selected.length ? '将覆盖所选模块' : '')}</small>
           <input type="file" hidden ref={file} accept=".txt,.json,text/plain,application/json"
             onChange={pickFile} />
-          {mismatchVersion !== undefined && <button onClick={() => copyContent(
-            migrationText(input, mismatchVersion),
-            '已复制，可直接发给 AI 转换',
-          )}>复制给 AI 转换</button>}
+          {mismatchVersion !== undefined && migrationButton(input, mismatchVersion)}
           <button onClick={() => file.current?.click()}>选择文件</button>
           <button className="alert-save" disabled={!selected.length} onClick={() => onImport(config)}>确认导入</button>
         </> : <>
@@ -282,23 +282,23 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
 
   function content() {
     switch (mode) {
-      case '旧版': return legacyConfig()
-      case '接收': return receiver()
-      case '发送': return <SendConfig text={text} ownId={screen.id} />
-      case '导出':
-      case '导入': return textEditor()
+      case 'legacy': return legacyConfig()
+      case 'receive': return receiver()
+      case 'send': return <SendConfig text={text} ownId={screen.id} />
+      case 'export':
+      case 'import': return textEditor()
     }
   }
 
   const controls = <div className="alert-scopes config-modes" role="group" aria-label="配置操作">
-    {modes.map(item => <button key={item} aria-pressed={mode === item}
-      data-attention={item === '旧版' && legacyNeedsAttention ? 'true' : undefined}
-      onClick={() => { setMode(item); setMessage('') }}>{item}</button>)}
+    {modes.filter(key => key !== 'legacy' || legacy.length > 0).map(item => <button key={item} aria-pressed={mode === item}
+      data-attention={item === 'legacy' && legacyNeedsAttention ? 'true' : undefined}
+      onClick={() => { setMode(item); setMessage('') }}>{operationLabels[item]}</button>)}
   </div>
 
   return <SettingsDialog title="配置管理" onClose={onClose} controls={controls} onDrop={dropFile}
     onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}>
-    {mode !== '旧版' && <div className="config-modules" role="group" aria-label={mode + '模块'}>
+    {mode !== 'legacy' && <div className="config-modules" role="group" aria-label={operationLabels[mode] + '模块'}>
       {modules.map(key => <label key={key}>
         <input type="checkbox" checked={selected.includes(key)} disabled={!(key in source)}
           onChange={event => selectModule(key, event.target.checked)} />

@@ -5,6 +5,7 @@ import {
   updateConfig, writeConfig,
 } from '../src/config/preferences.ts'
 import { configModules, configVersion, parseConfig } from '../src/config/config-transfer.ts'
+import { marketTargets } from '../src/alerts/target-catalog.ts'
 import { credentialStore } from '../src/config/config-socket.ts'
 
 test.beforeEach(t => {
@@ -43,6 +44,15 @@ test('all config modules persist in one versioned JSON key matching the export c
   updateConfig({ theme: 'dark' })
   assert.equal(readConfig().theme, 'dark')
   assert.deepEqual(readConfig().watchTemplate, settings.watchTemplate)
+})
+
+test('本地旧名称不导致整个报警模块回退，重新保存时采用当前名称', () => {
+  const target = marketTargets[0]
+  const flow = { target: { ...target, name: '大盘资金流向' }, id: 'flow', kind: 'flow', enabled: true, minutes: 5, threshold: 2 }
+  localStorage.setItem(configStorageKey, JSON.stringify({ version: configVersion, rules: [flow] }))
+  assert.deepEqual(readConfig().rules, [{ ...flow, target }])
+  updateConfig({ layout: 'tv' })
+  assert.deepEqual(JSON.parse(localStorage.getItem(configStorageKey)).rules, [{ ...flow, target }])
 })
 
 test('local v5 keeps ETF watchlist and price rules but drops former volume rules on next write', () => {

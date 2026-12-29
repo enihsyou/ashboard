@@ -46,9 +46,14 @@ export function isSecurity(value: unknown): value is SecurityRef {
   return value.kind === 'stock' ? stockCode.test(value.symbol) : value.kind === 'etf' && etfCode.test(value.symbol)
 }
 
+// 配置保留保存时的名称，固定标的用类型和代码识别，读取时采用当前目录的名称。
+export function fixedTarget(value: unknown) {
+  if (!isObject(value) || Object.keys(value).length !== 3 || typeof value.name !== 'string' || !value.name.trim()) return
+  return fixedTargets.find(t => t.symbol === value.symbol && t.kind === value.kind)
+}
+
 export function isTarget(value: unknown): value is Target {
-  return isSecurity(value) || (isObject(value) && Object.keys(value).length === 3 &&
-    fixedTargets.some(t => t.symbol === value.symbol && t.kind === value.kind && t.name === value.name))
+  return isSecurity(value) || fixedTarget(value) !== undefined
 }
 
 export class TargetCatalog {

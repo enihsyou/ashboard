@@ -1,7 +1,7 @@
 import { isBatchRecipe, type BatchRecipe } from '../alerts/alert-batch.ts'
 import { isAnomalyList, validRules, type Rule } from '../alerts/alert-book.ts'
 import { marketAnomalyCooldowns, speechSpeed, type MarketAnomalyCooldown } from '../alerts/alert-constants.ts'
-import { isSecurity } from '../alerts/target-catalog.ts'
+import { fixedTarget, isSecurity } from '../alerts/target-catalog.ts'
 import type { SecurityRef } from '../contract'
 import { copy } from '../copy.ts'
 import type { Layout, Theme } from '../panels/market-header'
@@ -103,7 +103,14 @@ export function normalizeConfig(config: Record<string, unknown>) {
       }
     }
   }
-  if (Array.isArray(config.rules)) config.rules = config.rules.filter(rule => !isObject(rule) || rule.kind !== 'etf')
+  if (!Array.isArray(config.rules)) return
+  const rules = config.rules.filter(rule => !isObject(rule) || rule.kind !== 'etf')
+  for (const rule of rules) {
+    if (!isObject(rule)) continue
+    const target = fixedTarget(rule.target)
+    if (target) rule.target = { ...target }
+  }
+  config.rules = rules
 }
 
 export function parseConfig(text: string): Partial<Config> {

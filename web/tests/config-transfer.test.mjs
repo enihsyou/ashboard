@@ -114,6 +114,18 @@ test('invalid settings, hidden labels and anomaly filters reject the entire conf
   )
 })
 
+test('固定标的按类型和代码恢复现名，保留自选证券的名称和规则', () => {
+  const rules = [base, flip, { ...base, id: 'flow', kind: 'flow', target: marketTargets[0] }]
+  const saved = rules.map(rule => ({ ...rule, target: { ...rule.target, name: '旧名称' } }))
+  const text = document({ rules: [...saved, rise] })
+  assert.deepEqual(parseConfig(text).rules, [...rules, rise])
+  assert.deepEqual(receivedConfig(text, ['rules']).rules, [...rules, rise])
+  for (const target of [
+    { ...base.target, name: ' ' }, { ...base.target, name: null }, { ...base.target, extra: 1 },
+    { ...base.target, kind: 'funding' }, { ...marketTargets[0], kind: 'index' },
+  ]) assert.throws(() => parseConfig(document({ rules: [{ ...base, target }] })), /报警规则/)
+})
+
 test('rule validation rejects missing identities, incompatible targets and invalid numeric parameters', () => {
   for (const rule of [
     null, { ...rise, target: undefined }, { ...rise, target: { ...stock, name: ' ' } }, { ...rise, target: { ...stock, kind: 'etf' } },

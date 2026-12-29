@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchApi } from '../telemetry'
+import { operationLabels } from './config-labels'
 import { credentialStore } from './config-socket'
 
 function senderToken(key: string) {
@@ -75,7 +76,7 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
   }
 
   const devices = Object.entries(screens)
-  const hint = result || (pairing ? '输入大屏上的配对码' : !target ? '在对方设备上打开「接收」'
+  const hint = result || (pairing ? '输入大屏上的配对码' : !target ? `在对方设备上打开「${operationLabels.receive}」`
     : token ? '已配对，可直接发送' : '首次发送需先配对')
 
   return <form onSubmit={event => {
