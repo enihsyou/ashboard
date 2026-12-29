@@ -55,7 +55,7 @@ function download(text: string) {
   const link = document.createElement('a')
   link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }))
   const { ASHBOARD_BUILD_VERSION: tag, ASHBOARD_GIT_COMMIT: commit } = import.meta.env
-  const version = commit ? `${tag}-${commit.slice(0, 10)}` : tag
+  const version = commit ? `${tag}-${commit.slice(0, 8)}` : tag
   const time = new Date(marketNow()).toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).replace(' ', '_').replaceAll(':', '')
   link.download = `ashboard-${version}-${time}.json`
   link.click()

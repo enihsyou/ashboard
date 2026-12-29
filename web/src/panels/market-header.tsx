@@ -259,7 +259,7 @@ export function MarketHeader({
                   {' '}
                   (
                   <a href={`${repository}/commit/${commit}`} target='_blank' rel='noopener noreferrer'>
-                    {commit.slice(0, 10)}
+                    {commit.slice(0, 8)}
                   </a>
                   )
                 </>
