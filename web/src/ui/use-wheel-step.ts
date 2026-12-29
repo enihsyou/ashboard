@@ -1,14 +1,14 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
 
-// A wheel notch is usually ~100 px. Accumulate small trackpad events so a
-// single gesture doesn't cross every price step.
+// A wheel notch is usually ~100 px. Accumulate smaller trackpad movements.
 const threshold = 48
 const gestureGap = 180
 
-export function useProfileWheel(ref: RefObject<HTMLElement | null>, turn: (event: WheelEvent, inward: boolean) => void) {
+export function useWheelStep(ref: RefObject<HTMLElement | null> | null, turn: (event: WheelEvent, up: boolean) => void) {
   const handle = useEffectEvent(turn)
   useEffect(() => {
-    const element = ref.current!
+    const element = ref?.current
+    if (!element) return
     let delta = 0
     let time = 0
     function wheel(event: WheelEvent) {

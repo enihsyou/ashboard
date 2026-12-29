@@ -1,4 +1,5 @@
-import { useId, useImperativeHandle, useLayoutEffect, useRef, type ReactNode, type Ref } from 'react'
+import { useId, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useWheelStep } from './use-wheel-step'
 import '../styles/segmented-control.css'
 
 type Option<T> = {
@@ -15,9 +16,9 @@ type Props<T> = {
   // A named group uses native radios, including arrow navigation and form submission.
   name?: string
   sliding?: boolean
+  wheel?: boolean
   disabled?: boolean
   className?: string
-  ref?: Ref<HTMLDivElement>
   options: readonly Option<T>[]
   value: T | undefined
   onChange: (value: T) => void
@@ -27,8 +28,8 @@ export function SegmentedControl<T extends string | number>({
   className,
   name,
   sliding,
+  wheel,
   disabled,
-  ref,
   options,
   value,
   onChange,
@@ -38,7 +39,14 @@ export function SegmentedControl<T extends string | number>({
   const field = 'label' in caption ? caption : undefined
   const container = useRef<HTMLDivElement>(null)
   const current = options.findIndex(option => option.key === value)
-  useImperativeHandle(ref, () => container.current!)
+
+  useWheelStep(wheel && !disabled && current >= 0 ? container : null, (_, up) => {
+    const step = up ? -1 : 1
+    for (let i = current + step; i >= 0 && i < options.length; i += step) {
+      const option = options[i]!
+      if (!option.disabled) return onChange(option.key)
+    }
+  })
 
   useLayoutEffect(() => {
     if (current < 0) return

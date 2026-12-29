@@ -1,6 +1,6 @@
 import { chartTitles } from '../copy'
 import { memo, useMemo, useState, type PointerEvent } from 'react'
-import { useProfileWheel } from './useProfileWheel'
+import { useWheelStep } from '../ui/use-wheel-step'
 import { usePlotSize } from './usePlotSize'
 import { barTicks, date, price } from './profile-labels'
 import { displayRows, dragBox, plotCell, type Cell, type Hit, type Tool, type ZoomAnchor } from './profile-viewport'
@@ -255,7 +255,7 @@ export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navig
   const [drag, setDrag] = useState<{ start: Hit; end: Hit; canDrag: boolean }>()
   const grid = useMemo(() => layout(width, Math.max(1, height - 24), bands), [width, height, bands])
   const { left, right, column, rowHeight, indices, x, y } = grid
-  useProfileWheel(ref, (event, inward) => {
+  useWheelStep(ref, (event, inward) => {
     if (drag) return
     const rect = ref.current!.getBoundingClientRect()
     const px = event.clientX - rect.left
