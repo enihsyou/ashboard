@@ -47,6 +47,7 @@ export const copy = {
   paired: '配对成功',
 
   watchlist: '自选关注',
+  watchTemplate: '新加自选模板',
   addWatch: '加入自选',
   removeWatch: '删除自选',
   removeWithRules: '删除自选与报警规则',

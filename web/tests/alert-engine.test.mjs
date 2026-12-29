@@ -1282,7 +1282,7 @@ test('watched stock anomaly takes immediate priority without cooldown or duplica
   assert.deepEqual(r2.marketAnomalies, [])
 })
 
-test('满 60 个交易分钟时按小时冷却的提醒恢复，仅当日首次仍静默直到次日', () => {
+test('满 60 个交易分钟时按小时冷却的提醒恢复，「每日首次」仍静默直到次日', () => {
   const book = new AlertBook([], [])
   for (const cooldownMinutes of [60, null]) {
     const engine = new AlertEngine()

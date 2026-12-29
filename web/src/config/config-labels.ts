@@ -1,4 +1,4 @@
-import { copy } from '../copy.ts'
+import { chartTitles, copy } from '../copy.ts'
 import type { Module } from './config-transfer'
 
 export const themes = { light: '浅色', dark: '深色', system: '跟随系统' }
@@ -9,7 +9,7 @@ export type Layout = keyof typeof layouts
 export const configLabels = {
   theme: '主题', layout: '布局', watchlist: copy.watchlist, hiddenAnomalies: copy.anomalyTypes,
   marketAnomalies: '全市场异动', rules: '报警规则',
-  watchTemplate: '自选模板', speech: copy.speech, stockIndicators: '股票与 ETF 日 K 指标',
+  watchTemplate: copy.watchTemplate, speech: copy.speech, stockIndicators: `股票与 ETF ${chartTitles.candles} 指标`,
 } satisfies Record<Module, string>
 
 export const operationLabels = {

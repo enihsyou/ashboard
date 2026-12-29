@@ -133,7 +133,7 @@ export function MarketHeader({
             <button type="button" disabled={!onReplay} onClick={() => {
               setChoosing(false)
               onReplay?.()
-            }}>{reviewDate ? '当日分时回放' : '今日分时回放'}</button>
+            }}>{reviewDate ? '当日' : '今日'}{copy.replay}</button>
           </div>}
           <button
             ref={buttonRef}

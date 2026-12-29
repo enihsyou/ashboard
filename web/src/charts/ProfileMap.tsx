@@ -1,3 +1,4 @@
+import { chartTitles } from '../copy'
 import { memo, useMemo, useState, type PointerEvent } from 'react'
 import { useProfileWheel } from './useProfileWheel'
 import { usePlotSize } from './usePlotSize'
@@ -242,7 +243,7 @@ export function ProfileMap({ zones, cursor, tool, selectBox, wheel, reset, navig
   }
   const strokeHeight = Math.max(2, rowHeight)
   return <div ref={ref} className="profile-map" role="group" tabIndex={0} data-drawing={!!tool} data-editing={!!editing}
-    aria-label={`分价成交，方向键选择价档与日期，回车定位最大日。已选 ${label}`} onKeyDown={keyDown}>
+    aria-label={`${chartTitles.profile}，方向键选择价档与日期，回车定位最大日。已选 ${label}`} onKeyDown={keyDown}>
     {width > 120 && height > 24 && <svg width={width} height={height} aria-hidden="true"
       onPointerDown={begin} onPointerMove={move} onPointerUp={finish}
       onPointerCancel={() => setDrag(undefined)} onLostPointerCapture={() => setDrag(undefined)} onPointerLeave={() => preview(undefined)}

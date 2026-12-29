@@ -24,6 +24,7 @@ type Props = {
   onClose: () => void
 }
 
+const templateAnomaly = '新加自选开启异动'
 const filters = [
   { key: 'all', title: '全部' },
   { key: 'configured', title: '已配' },
@@ -104,19 +105,19 @@ export function AlertBatch({
   }
 
   function applyTemplate() {
-    change(batch.apply(template, 'append'), `已对 ${count} 项套用默认模板`)
+    change(batch.apply(template, 'append'), `已对 ${count} 项套用${copy.watchTemplate}`)
   }
 
   function saveTemplate(recipe: BatchRecipe) {
     onTemplateChange(recipe)
     if (isTemplate) setComposer(undefined)
-    setNotice(isTemplate ? '已保存默认模板' : '已存为默认模板')
+    setNotice(`已保存${copy.watchTemplate}`)
   }
 
   function clearTemplate() {
     onTemplateChange({})
     setTemplateDraft(draftFromRecipe({}, true))
-    setNotice('已清空默认模板')
+    setNotice(`已清空${copy.watchTemplate}`)
   }
 
   function apply(recipe: BatchRecipe) {
@@ -144,7 +145,7 @@ export function AlertBatch({
 
     return <div className="batch-composer" data-kind={composer}>
       <div className="batch-composer-head">
-        {isTemplate ? <strong>新加自选默认模板</strong> :
+        {isTemplate ? <strong>{copy.watchTemplate}</strong> :
           <Choices label="批量动作" options={modes} value={mode} onChange={setMode} />}
         <button type="button" onClick={() => setComposer(undefined)}>收起</button>
       </div>
@@ -219,7 +220,7 @@ export function AlertBatch({
   return <SettingsDialog title={dialogs.batch} onClose={onClose} controls={controls}>
     {key === 'stock' && <div className="batch-template-bar">
       <span className="batch-template-text">
-        <small>新加自选模板</small>
+        <small>{copy.watchTemplate}</small>
         <span>{formatRecipeSummary(template).join(' · ') || copy.notSet}</span>
       </span>
       <div className="batch-template-actions">
@@ -283,8 +284,8 @@ function RecipeFields({ action, draft, onChange, scope, targets }: {
         </div>
       </div>
       {supportsAnomaly && template && <div className="batch-template-anomaly">
-        <small>新加自选开启异动</small>
-        <Switch aria-label="新加自选开启异动" checked={draft.anomaly}
+        <small>{templateAnomaly}</small>
+        <Switch aria-label={templateAnomaly} checked={draft.anomaly}
           onChange={anomaly => onChange({ ...draft, anomaly })} />
       </div>}
     </div>

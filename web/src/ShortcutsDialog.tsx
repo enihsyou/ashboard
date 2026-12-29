@@ -1,4 +1,4 @@
-import { copy, dialogs } from './copy'
+import { chartTitles, copy, dialogs } from './copy'
 import { SettingsDialog } from './ui/SettingsDialog'
 import { ignoreKey } from './keyboard-nav'
 import './styles/shortcuts.css'
@@ -20,7 +20,7 @@ const groups = {
     ['Enter', '进入海外切换，用 ← → 选市场'],
   ],
   图表明细与直达: [
-    ['Enter', '查看图表明细，在股票行打开日 K'],
+    ['Enter', `查看图表明细，在股票行打开${chartTitles.candles}`],
     ['← →', '逐分钟或逐档查看'],
     ['Home End', '跳到首尾'],
     ['P', '暂停或恢复实时更新'],

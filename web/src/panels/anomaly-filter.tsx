@@ -41,8 +41,10 @@ const controlIcons = {
   bellOff: 'M6 9a6 6 0 0 1 12 0c0 5 2 6 2 8H4c0-2 2-3 2-8ZM10 20a2.5 2.5 0 0 0 4 0M3 3l18 18',
 }
 
+const broadcastTitle = '全市场异动播报'
+
 function cooldownLabel(minutes: MarketAnomalyCooldown) {
-  return minutes == null ? '仅首次' : `${minutes} 分钟`
+  return minutes == null ? '每日首次' : `${minutes} 分钟`
 }
 
 function InlineHelp({ id, label, children }: { id: string; label: string; children: string }) {
@@ -201,9 +203,9 @@ export function AnomalyPreferenceEditor({
 
   return <div className="market-anomaly-editor">
     <div className="alert-anomaly">
-      <label id={toggleId + '-label'} htmlFor={toggleId}>全市场异动播报</label>
-      <InlineHelp id={toggleId + '-help'} label="全市场异动播报">
-        本股即时提醒优先，不受全市场冷却限制。其余股票和类型按全市场设置播报。关闭时保留已选类型与冷却时长。
+      <label id={toggleId + '-label'} htmlFor={toggleId}>{broadcastTitle}</label>
+      <InlineHelp id={toggleId + '-help'} label={broadcastTitle}>
+        {`${copy.stockReminder}优先，不受全市场冷却限制。其余股票和类型按全市场设置播报。关闭时保留已选类型与冷却时长。`}
       </InlineHelp>
       <Switch id={toggleId} aria-describedby={toggleId + '-help'} checked={marketAnomalies.enabled}
         onChange={enabled => onMarketAnomaliesChange({ ...marketAnomalies, enabled })} />
@@ -319,7 +321,7 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, book, onCh
     if (!total) return '所有类型已隐藏'
     if (!marketAnomalies.enabled) return '全市场播报已关闭'
     const minutes = marketAnomalies.cooldownMinutes
-    return '全市场播报 · ' + (minutes == null ? '当日仅首次' : '冷却 ' + cooldownLabel(minutes))
+    return `全市场播报 · ${minutes == null ? '' : '冷却 '}${cooldownLabel(minutes)}`
   }
 
   return <>

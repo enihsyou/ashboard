@@ -1,3 +1,4 @@
+import { chartTitles } from '../copy.ts'
 import { barTime } from '../charts/geometry.ts'
 import type { PricePoint, VolumeCandle } from '../contract'
 import type { Breadth } from '../market/market-sync'
@@ -99,7 +100,7 @@ function seriesFor(source: BreakoutSource, data?: VolumeCandle[] | null): Series
   return { ...intradaySeries(source.date, minutes, source.price, source.fundingTime), reference: 0 }
 }
 
-const daily = { chartLabel: '日 K 与突破价', referenceLabel: '昨收', factor: 1, floor: undefined, unit: '元' }
+const daily = { chartLabel: `${chartTitles.candles} 与突破价`, referenceLabel: '昨收', factor: 1, floor: undefined, unit: '元' }
 const formats = {
   stock: daily, etf: daily, index: { ...daily, unit: '点' },
   funding: { chartLabel: '今日分时与日内高低点', referenceLabel: '零轴', factor: hundredMillion, floor: -Infinity, unit: '亿' },
