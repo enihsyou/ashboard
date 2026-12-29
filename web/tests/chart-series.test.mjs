@@ -197,3 +197,20 @@ test('指数大单按采样时长折算，断采、午休、零成交、快照�
   assert.deepEqual([...minutes.keys()], ['11:30'])
   assert.equal(minutes.get('11:30').rate, 24)
 })
+
+test('分布图峰值和涨跌幅分别预留半个标签宽度，不改变柱子与指针位置', () => {
+  const count = { width: 44, height: 16 }
+  const percent = { width: 40, height: 16 }
+  const axis = distributionAxis(23, 180, { count, percent })
+  assert.equal(axis.tickX(0, 'count'), 24)
+  assert.equal(axis.tickX(1), 22)
+  assert.equal(axis.tickX(21), 158)
+  assert.equal(axis.tickX(22, 'count'), 156)
+  assert.equal(axis.x(0), distributionAxis(23, 180).x(0))
+  assert.equal(axis.indexAt(axis.x(22)), 22)
+  assert.equal(axis.showTick(6), false)
+  assert.equal(axis.showTick(1), true)
+  const narrow = distributionAxis(23, 120, { count, percent })
+  assert.equal(narrow.showTick(1), false)
+  assert.equal(narrow.showTick(11), true)
+})

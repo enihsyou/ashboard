@@ -1,5 +1,5 @@
 import { linearScale } from './kernel.ts'
-import type { PlotStyle } from './plot-presets.ts'
+import type { PlotStyle, SideAxisInsets } from './plot-presets.ts'
 import {
   beijingTime,
   chartDomain,
@@ -97,6 +97,7 @@ export function volumeLayout(values: readonly (number | null)[], height: number,
 interface FrameInput {
   axis: ReturnType<typeof plotTimeAxis>
   style: PlotStyle
+  sideInsets?: SideAxisInsets
   formatChange?: (value: number) => string
   width: number
   height: number
@@ -111,12 +112,12 @@ interface FrameInput {
 
 const defaultInsets = { top: 0, left: 2, right: 3 }
 
-function plotBounds({ axis, style, width, height, bottomValues, formatChange }: FrameInput) {
+function plotBounds({ axis, style, sideInsets, width, height, bottomValues, formatChange }: FrameInput) {
   const time = style.timeAxis
   const showTime = time && (!time.marketOnly || axis.timed)
   const side = style.sideAxis
   const showPrice = side && formatChange && width >= side.minWidth
-  const { left, top, right: insetRight } = showPrice ? side : defaultInsets
+  const { top, left, right: insetRight } = showPrice ? { ...side, ...sideInsets } : defaultInsets
   const right = Math.max(left, width - insetRight)
   const plotEnd = Math.max(top + 1, height - (showTime ? time.height : 0))
   const { stripHeight, scale: volumeScale } = volumeLayout(bottomValues, plotEnd - top, style.volume)

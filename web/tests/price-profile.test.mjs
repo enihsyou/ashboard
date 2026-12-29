@@ -9,6 +9,7 @@ import {
   initialCell,
   moveCell,
   plotCell,
+  profileAxes,
   selectedArea,
   slotAtOffset,
   slotColumns,
@@ -605,4 +606,15 @@ test('分时成交背景条在典型宽度下严格等距且贴齐边界，指�
   assert.equal(slotColumns(49, count), undefined)
   assert.equal(slotColumns(98, count).gap, 0)
   assert.equal(slotColumns(99, count).gap, 1)
+})
+
+test('分价轴同时容纳常规刻度和加粗游标，底边随实测行高扩展', () => {
+  assert.deepEqual(profileAxes({}), { left: 64, cursorWidth: 42, cursorHeight: 18, bottom: 24 })
+  const axes = profileAxes({
+    price: { width: 48, height: 14 },
+    priceCursor: { width: 55, height: 18 },
+    date: { width: 42, height: 19 },
+    dateCursor: { width: 40, height: 17 },
+  })
+  assert.deepEqual(axes, { left: 70, cursorWidth: 50, cursorHeight: 23, bottom: 29 })
 })

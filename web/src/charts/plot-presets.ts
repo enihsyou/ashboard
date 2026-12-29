@@ -1,6 +1,31 @@
+import type { TextSizes } from './svg-text'
+
+export const sideLabelGap = 5
+
+export interface SideAxisInsets {
+  left: number
+  right: number
+}
+
+export interface SideAxisStyle extends SideAxisInsets {
+  minWidth: number
+  top: number
+}
+
+// Fixed samples keep the plot still when the quote or selected index changes.
+const priceTick = 'charts-tick charts-price-tick'
+export const sideAxisSamples = {
+  left: { texts: ['00000.00'], className: priceTick },
+  right: { texts: ['+00.00%', '-00.00%'], className: priceTick },
+}
+
+export function sideAxisInsets({ left, right }: TextSizes<keyof typeof sideAxisSamples>): SideAxisInsets | undefined {
+  if (left && right) return { left: left.width + sideLabelGap, right: right.width + sideLabelGap }
+}
+
 export interface PlotStyle {
   className: string
-  sideAxis?: { minWidth: number; top: number; left: number; right: number }
+  sideAxis?: SideAxisStyle
   timeAxis?: { height: number; marketOnly?: boolean; className?: string }
   markerRadius: number
   keepMarkersInside?: boolean
@@ -11,7 +36,12 @@ export interface PlotStyle {
 
 const full: PlotStyle = {
   className: 'charts-plot charts-full-plot',
-  sideAxis: { minWidth: 210, top: 10, left: 55, right: 49 },
+  sideAxis: {
+    minWidth: 210,
+    top: 10,
+    left: 60,
+    right: 56,
+  },
   timeAxis: { height: 20 },
   markerRadius: 2.3,
   dividers: true,

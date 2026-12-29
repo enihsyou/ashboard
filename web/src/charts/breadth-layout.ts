@@ -3,22 +3,41 @@ import type { BreadthPoint } from '../contract'
 import { adjacentMinutes } from './geometry.ts'
 import type { PlotFrame } from './plot-layout'
 import type { Series } from './series-layout'
+import type { TextSizes } from './svg-text'
+
+export const distributionSamples = {
+  count: { texts: ['0000'], className: 'charts-tick' },
+  percent: { texts: ['-10%', '+10%'], className: 'charts-tick' },
+}
 
 // Bins are symmetric around zero in one-percent steps, with overflow bins at both ends.
-export function distributionAxis(count: number, width: number) {
+export function distributionAxis(count: number, width: number, text: TextSizes<keyof typeof distributionSamples> = {}) {
   const left = 2
   const right = width - left
   const center = Math.floor(count / 2)
   const columnWidth = (right - left) / Math.max(1, count)
   const x = (index: number) => left + (index + 0.5) * columnWidth
-  const tickStep = right - left >= 155 ? 5 : 10
+  function tickX(index: number, kind: keyof typeof distributionSamples = 'percent') {
+    const label = text[kind]
+    const inset = label ? label.width / 2 + left : 18
+    return Math.max(inset, Math.min(width - inset, x(index)))
+  }
+
+  // The outer label moves inward at narrow widths. Check the space after clamping.
+  const spacing = (text.percent?.width ?? 0) + 2
+  const tickStep =
+    [5, 10].find(step => {
+      if (step === 5 && right - left < 155) return false
+      const first = center - Math.floor((center - 1) / step) * step
+      return tickX(first + step) - tickX(first) >= spacing
+    }) ?? count
   return {
     left,
     right,
     columnWidth,
     center,
     x,
-    tickX: (index: number) => Math.max(18, Math.min(width - 18, x(index))),
+    tickX,
     markerX: (percent: number) => x(Math.max(0, Math.min(count - 1, center + percent))),
     showTick: (index: number) => index > 0 && index < count - 1 && (index - center) % tickStep === 0,
     indexAt(pointerX: number) {

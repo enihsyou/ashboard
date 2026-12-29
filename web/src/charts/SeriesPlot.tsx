@@ -7,6 +7,7 @@ import { loadMessage } from '../market/data-status'
 import { ChartTip, type TipRow } from './ChartTip'
 import type { TimedPoint } from './geometry'
 import type { PlotFrame } from './plot-layout'
+import { sideAxisInsets, sideAxisSamples, sideLabelGap, type SideAxisInsets } from './plot-presets'
 import { diffSeriesPoints } from './kernel'
 import { prepareSeries, type Series, type SeriesColor, type SeriesHistory, type SeriesInput } from './series-layout'
 import { usePlotSize } from './usePlotSize'
@@ -94,8 +95,9 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
       rect.setAttribute('height', String(bounds.height))
     }
     fitBackground()
-    document.fonts.addEventListener('loadingdone', fitBackground)
-    return () => document.fonts.removeEventListener('loadingdone', fitBackground)
+    const observer = new ResizeObserver(fitBackground)
+    observer.observe(number)
+    return () => observer.disconnect()
   }, [text, toRight])
 
   return (
@@ -108,7 +110,6 @@ function ExtremeLabel({ text, x, y, toRight }: { text: string; x: number; y: num
   )
 }
 
-const sideLabelGap = 5
 const timeLabelBottomInset = 4
 
 function tickAnchor(index: number, count: number) {
@@ -116,8 +117,23 @@ function tickAnchor(index: number, count: number) {
   return index === count - 1 ? 'end' : 'middle'
 }
 
-function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: number, height: number, histories: SeriesHistory[]) {
-  const { frame, visible, paths, labels: extrema, markerRadius, dimmed, baseline, volume } = prepareSeries(props, width, height, histories)
+function renderSeries<T extends TimedPoint>(
+  props: SeriesPlotProps<T>,
+  width: number,
+  height: number,
+  histories: SeriesHistory[],
+  sideInsets?: SideAxisInsets,
+) {
+  const {
+    frame,
+    visible,
+    paths,
+    labels: extrema,
+    markerRadius,
+    dimmed,
+    baseline,
+    volume,
+  } = prepareSeries(props, width, height, histories, sideInsets)
   const { top, left, right, bottom, plotEnd, formatChange, xPosition, y, ticks, dividers, gridValues } = frame
 
   function interval(start: number, end: number) {
@@ -220,14 +236,14 @@ function renderSeries<T extends TimedPoint>(props: SeriesPlotProps<T>, width: nu
 
 export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { label, points, chartState = 'ready', tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props
-  const { ref, width, height } = usePlotSize()
+  const { ref, width, height, text } = usePlotSize(props.formatChange ? sideAxisSamples : undefined)
   const streamFailed = use(DashboardCapabilities).streamFailed
   const hint = points.length ? '按回车查看分钟明细' : loadMessage(chartState, copy.noIntraday, streamFailed)
   const histories = useMemo<SeriesHistory[]>(() => [], [])
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
   const { frame, visible, content, labels } = useMemo(
-    () => renderSeries(props, width, height, histories),
-    [props, width, height, histories],
+    () => renderSeries(props, width, height, histories, sideAxisInsets(text)),
+    [props, width, height, histories, text],
   )
   const { x, top, indexAt, className, plotEnd } = frame
   const { active, handlers } = useInspection({
