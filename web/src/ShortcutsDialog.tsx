@@ -1,4 +1,4 @@
-import { chartTitles, copy, dialogs } from './copy'
+import { breadthLabels, chartTitles, copy, dialogs } from './copy'
 import { SettingsDialog } from './ui/SettingsDialog'
 import { ignoreKey } from './keyboard-nav'
 import './styles/shortcuts.css'
@@ -13,8 +13,8 @@ const groups = {
   ],
   板面切换: [
     ['空格', '副指数与主图交换'],
-    ['空格', '切换涨跌家数图、资金分档或成交额视图'],
-    ['空格 Enter', '涨跌家数行固定分布，涨跌停行叠加曲线'],
+    ['空格', `切换${breadthLabels.counts}图、资金分档或成交额视图`],
+    ['空格 Enter', `${breadthLabels.counts}行固定分布，涨跌停行叠加曲线`],
     ['空格', '锁定或解锁海外轮播'],
     ['[ ]', '上一个或下一个海外市场'],
     ['Enter', '进入海外切换，用 ← → 选市场'],

@@ -1,4 +1,4 @@
-import { chartTitles } from '../copy.ts'
+import { breadthLabels, chartTitles } from '../copy.ts'
 import { barTime } from '../charts/geometry.ts'
 import type { PricePoint, VolumeCandle } from '../contract'
 import type { Breadth } from '../market/market-sync'
@@ -104,7 +104,7 @@ const daily = { chartLabel: `${chartTitles.candles} 与突破价`, referenceLabe
 const formats = {
   stock: daily, etf: daily, index: { ...daily, unit: '点' },
   funding: { chartLabel: '今日分时与日内高低点', referenceLabel: '零轴', factor: hundredMillion, floor: -Infinity, unit: '亿' },
-  breadth: { chartLabel: '今日涨跌家数分时与日内高低点', referenceLabel: '反超', factor: 1, floor: 0, unit: '家' },
+  breadth: { chartLabel: `今日${breadthLabels.intraday}与日内高低点`, referenceLabel: '反超', factor: 1, floor: 0, unit: '家' },
 }
 
 export function breakoutView(source: BreakoutSource, rules: Rule[], data?: VolumeCandle[] | null) {

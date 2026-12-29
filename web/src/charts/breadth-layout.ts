@@ -37,7 +37,7 @@ export function breadthSeries(points: readonly BreadthPoint[], total: number, ar
   const domain = bounded ? [0, total] as const : undefined;
   const extra = showLimits ? limits : [];
   if (!area || !bounded) return {
-    domain, stacked: false, label: showLimits ? "涨跌及涨跌停家数分时" : "涨跌家数分时",
+    domain, stacked: false, label: showLimits ? "涨跌及涨跌停家数分时" : breadthLabels.intraday,
     series: [up, down, ...extra],
   };
   const flat: Series<BreadthPoint> = { label: breadthLabels.flat, color: "muted", value: point => total - point.up - point.down };

@@ -1,4 +1,4 @@
-import { copy } from '../copy.ts'
+import { breadthLabels, copy } from '../copy.ts'
 import type { Silence } from './announcement-policy.ts'
 
 export const icons = {
@@ -96,7 +96,11 @@ const anomalyGroupLabels = (priority: 1 | 2 | 3 | 4 | 5) =>
 
 export const alertPriorityLevels: { priority: 0 | 1 | 2 | 3 | 4 | 5; name: string; items: string[] }[] = [
   { priority: 0, name: '0 级 · 价格、放量与涨跌反转（不替换）', items: [
-    '价格 / 点位穿越', '当日涨跌幅', 'ETF 放量', '涨跌反转（翻红 / 翻绿、净流入转正 / 转负、涨跌家数反超）', '回放与配置提示',
+    '价格 / 点位穿越',
+    '当日涨跌幅',
+    'ETF 放量',
+    `涨跌反转（翻红 / 翻绿、净流入转正 / 转负、${breadthLabels.counts}反超）`,
+    '回放与配置提示',
   ] },
   { priority: 1, name: '1 级 · 涨跌停状态与多日极值', items: [
     '5 日 / 10 日 / 20 日新高新低', ...anomalyGroupLabels(1),

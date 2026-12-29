@@ -29,7 +29,11 @@ export const chartTitles = {
   demo: 'AI 演示',
 }
 
+const breadthCounts = '涨跌家数'
+
 export const breadthLabels = {
+  counts: breadthCounts,
+  intraday: `${breadthCounts}分时`,
   up: '上涨',
   down: '下跌',
   flat: '平盘',

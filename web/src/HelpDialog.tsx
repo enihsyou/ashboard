@@ -64,7 +64,7 @@ export function HelpDialog({
             <span className="help-key"><span><i className="charts-accent" />指数</span><span><i className="charts-amber" />领先指数</span></span>
           </Guide>
           {!unavailable.breadth && <Guide title={breadthLabels.distribution} target="breadth" icon="M3 20h18M5 16v-4m5 4V4m5 12V7m5 9v-2">
-            <span className="help-pointer"><kbd>悬停</kbd>涨跌家数查看分布。</span><kbd>点击</kbd>家数固定分布图，再点一次收起。<kbd>双击</kbd>分时图切换折线图和面积图。悬停或按住右上角涨跌停家数，临时叠加两条曲线。
+            <span className="help-pointer"><kbd>悬停</kbd>{breadthLabels.counts}查看分布。</span><kbd>点击</kbd>家数固定分布图，再点一次收起。<kbd>双击</kbd>分时图切换折线图和面积图。悬停或按住右上角涨跌停家数，临时叠加两条曲线。
             <span className="help-key dashed"><span><i className="charts-violet" />平均涨跌幅</span><span><i className="charts-amber" />{breadthLabels.median}</span></span>
           </Guide>}
           {!unavailable.turnover && <Guide title={panels.turnover} target="turnover" icon="M3 15l6-5 4 2 8-9M3 20l3-2m3-2 3-1m4-1 4-3">
