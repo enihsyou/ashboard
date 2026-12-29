@@ -31,6 +31,7 @@ from ashboard.instruments import SHANGHAI_INDEX, STOCK_SYMBOL
 from ashboard.models import (
     AnalysisInput,
     AnalysisReport,
+    AnalysisReportEntry,
     AnalysisRequest,
     AnalysisTask,
     Analyst,
@@ -250,6 +251,25 @@ async def active(db: Store) -> AsyncGenerator[ServerSentEvent]:
 @router.get("/tasks")
 async def history(symbol: str, db: Store) -> list[AnalysisTask]:
     return db.history(symbol)
+
+
+@router.get("/reports")
+async def reports(db: Store) -> list[AnalysisReportEntry]:
+    entries = [
+        AnalysisReportEntry(
+            id=t.id,
+            symbol=t.symbol,
+            analyst_id=t.analyst_id,
+            analyst=t.analyst,
+            as_of=t.as_of,
+            horizon=t.horizon,
+            created=t.created,
+            title=t.report.title,
+        )
+        for t in db.tasks.values()
+        if t.state == "completed" and t.report
+    ]
+    return sorted(entries, key=lambda entry: entry.created, reverse=True)
 
 
 @router.get("/tasks/{task_id}")

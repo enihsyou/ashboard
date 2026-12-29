@@ -4,6 +4,7 @@ export const endpointLabels = {
   'POST /api/analysis/analysts': '添加分析师',
   'PATCH /api/analysis/analysts/{analyst_id}': '重命名分析师',
   'DELETE /api/analysis/analysts/{analyst_id}': '移除分析师',
+  'GET /api/analysis/reports': '研判报告列表',
   'GET /api/analysis/tasks': '个股分析历史',
   'POST /api/analysis/tasks': '发起个股分析',
   'GET /api/analysis/tasks/{task_id}': '分析进度',

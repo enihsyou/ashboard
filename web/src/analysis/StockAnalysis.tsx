@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { AnalysisInput, AnalysisLevel, AnalysisTask, AnalystList, SecurityRef, VolumeCandle } from '../contract'
 import { copy, dialogs } from '../copy'
-import { useJson } from '../use-json'
+import { useJson, useResource } from '../use-json'
 import { fetchJson } from '../fetch-json'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { HistoryIcon } from '../ui/Icon'
@@ -14,11 +14,16 @@ import { ReportBody } from './ReportBody'
 import { change, horizons, initialTask, pending, preference, root, stages } from './tasks'
 import './report.css'
 
-type Props = { target: SecurityRef; onClose: () => void }
+type Props = { target: SecurityRef; reportId?: string; onClose: () => void }
 const pollDelay = 3000
 
+async function readReport(url: string, signal: AbortSignal) {
+  return [await fetchJson<AnalysisTask>(url, signal)]
+}
+
 export default function StockAnalysis(props: Props) {
-  const { data, retry } = useJson<AnalysisTask[]>(root + '/tasks?symbol=' + props.target.symbol)
+  const path = props.reportId ? '/tasks/' + props.reportId : '/tasks?symbol=' + props.target.symbol
+  const { data, retry } = useResource<AnalysisTask[]>(root + path, props.reportId ? readReport : fetchJson)
   if (!data)
     return (
       <div role='status'>
@@ -29,7 +34,7 @@ export default function StockAnalysis(props: Props) {
   return <Analysis {...props} initial={data} />
 }
 
-function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[] }) {
+function Analysis({ target, onClose, initial, reportId }: Props & { initial: AnalysisTask[] }) {
   const [tasks, setTasks] = useState(initial)
   const [selected, select] = useState(initialTask(initial)?.id)
   const [history, showHistory] = useState(false)
@@ -214,7 +219,7 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
         <section className='ad-side'>
           <div className='ad-line'>
             <b>{history ? '分析历史' : { report: '走势分析', request: '发起分析', progress: '分析任务' }[panel]}</b>
-            {tasks.length > 0 && (
+            {!reportId && tasks.length > 0 && (
               <button onClick={() => showHistory(!history)}>
                 <HistoryIcon />
                 {history ? '返回' : '历史 ' + tasks.length}
@@ -251,18 +256,19 @@ function Analysis({ target, onClose, initial }: Props & { initial: AnalysisTask[
                   <p>{task.error}</p>
                 </>
               )}
-              {pending(task) ? (
-                <>
-                  <p>关掉页面后仍可接收报告。取消仅停止看板接收结果。</p>
-                  <button disabled={busy} onClick={() => void request(task)}>
-                    取消任务
+              {!reportId &&
+                (pending(task) ? (
+                  <>
+                    <p>关掉页面后仍可接收报告。取消仅停止看板接收结果。</p>
+                    <button disabled={busy} onClick={() => void request(task)}>
+                      取消任务
+                    </button>
+                  </>
+                ) : (
+                  <button className='ad-primary' onClick={() => read(active)}>
+                    {active ? '查看进行中的分析' : '分析最新收盘行情'}
                   </button>
-                </>
-              ) : (
-                <button className='ad-primary' onClick={() => read(active)}>
-                  {active ? '查看进行中的分析' : '分析最新收盘行情'}
-                </button>
-              )}
+                ))}
             </div>
           )}
           {error && <p role='alert'>{error}</p>}

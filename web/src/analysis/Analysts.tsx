@@ -5,6 +5,8 @@ import type { Analyst, AnalystList } from '../contract'
 import { useJson } from '../use-json'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import { ConfirmButton } from '../ui/ConfirmButton'
+import { HistoryIcon } from '../ui/Icon'
+import { ReportHistory } from './ReportHistory'
 import { root, change } from './tasks'
 import './analysis.css'
 
@@ -53,6 +55,7 @@ function selectName(field: HTMLInputElement | null) {
 
 export function Analysts({ onClose }: { onClose: () => void }) {
   const { data, retry } = useJson<AnalystList>(root + '/analysts')
+  const [history, showHistory] = useState(false)
   const [editor, edit] = useState<Analyst | 'add'>()
   const keyField = useRef<HTMLInputElement>(null)
   const [keyInput, setKeyInput] = useState('')
@@ -216,8 +219,20 @@ export function Analysts({ onClose }: { onClose: () => void }) {
     )
   }
 
+  const controls = (
+    <button
+      className='alert-history-trigger'
+      title={dialogs.reports}
+      aria-label={dialogs.reports}
+      aria-haspopup='dialog'
+      onClick={() => showHistory(true)}
+    >
+      <HistoryIcon />
+    </button>
+  )
   return createPortal(
-    <SettingsDialog title={dialogs.analysts} onClose={onClose}>
+    <SettingsDialog title={dialogs.analysts} onClose={onClose} controls={controls}>
+      {history && <ReportHistory onClose={() => showHistory(false)} />}
       <div className='analyst-settings'>
         {content()}
         <p className='analyst-note'>每位分析师对应一个 Webhook，模型和分析方法由外部任务管理。同一看板的设备共享分析师和报告。</p>

@@ -1,4 +1,4 @@
-import type { AnalysisState, AnalysisTask } from '../contract'
+import type { AnalysisReportEntry, AnalysisState, AnalysisTask } from '../contract'
 import { createStore, isObject } from '../storage.ts'
 import { fetchApi, openApiStream } from '../telemetry.ts'
 
@@ -21,6 +21,14 @@ export function pending(task: AnalysisTask) {
 
 export function initialTask(tasks: AnalysisTask[]) {
   return tasks.find(pending) ?? tasks[0]
+}
+
+export function filterReports(entries: AnalysisReportEntry[], names: Map<string, string>, query: string) {
+  const term = query.trim().toLowerCase()
+  if (!term) return entries
+  return entries.filter(entry =>
+    [entry.symbol, names.get(entry.symbol), entry.analyst, entry.title].some(value => value?.toLowerCase().includes(term)),
+  )
 }
 
 export function watchAnalyses(display: (symbols?: Set<string>) => void) {

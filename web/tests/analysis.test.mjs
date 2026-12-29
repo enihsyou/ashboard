@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initialTask, pending, change, watchAnalyses } from '../src/analysis/tasks.ts'
+import { filterReports, initialTask, pending, change, watchAnalyses } from '../src/analysis/tasks.ts'
 import { dashboardDialog } from '../src/dashboard-dialog.ts'
 
 test('重开分析优先显示未完成任务，结束后回到最近一条记录', () => {
@@ -71,6 +71,20 @@ test('自选只在前台订阅分析中的股票，断线清除光圈，重连�
   assert.equal(streams[1].closed, true)
   document.dispatchEvent(new Event('visibilitychange'))
   assert.equal(streams.length, 2)
+})
+
+test('研判报告可按股票、分析师和结论查找，保留同股多次研判的顺序，名录缺失时仍可用代码搜索', () => {
+  const names = new Map([['sh600050', '中国联通']])
+  const recent = { symbol: 'sh600050', analyst: '量价研判 · Workflow', title: '震荡回踩' }
+  const other = { symbol: 'sz000001', analyst: '短线', title: '回落缩量' }
+  const old = { ...recent, title: '放量突破' }
+  const entries = [recent, other, old]
+  assert.deepEqual(filterReports(entries, names, ' 联通 '), [recent, old])
+  assert.deepEqual(filterReports(entries, names, 'workflow'), [recent, old])
+  assert.deepEqual(filterReports(entries, names, '000001'), [other])
+  assert.deepEqual(filterReports(entries, names, '突破'), [old])
+  assert.deepEqual(filterReports(entries, names, '  '), entries)
+  assert.deepEqual(filterReports(entries, names, '未找到'), [])
 })
 
 test('重命名只向选中分析师提交新名称和管理凭据', async t => {

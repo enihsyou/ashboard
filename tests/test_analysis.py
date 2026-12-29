@@ -85,7 +85,7 @@ class AnalysisTest(unittest.TestCase):
         self.candles, self.rows = sample()
         series = SimpleNamespace(candles=AsyncMock(return_value=self.candles))
         queries = SimpleNamespace(
-            series={"sh600050": series, "sh000001": series},
+            series={"sh600050": series, "sh000001": series, "sz000001": series},
             profiles=SimpleNamespace(read=AsyncMock(return_value=self.rows)),
         )
         self.enterContext(
@@ -270,6 +270,38 @@ class AnalysisTest(unittest.TestCase):
         new = self.start()
         self.assertEqual(self.client.get(new).json()["analyst"], "新名称")
         self.claim(new)
+
+    def test_report_index_across_stocks_after_removal(self):
+        reports = ROOT + "/reports"
+        first = self.start()
+        self.assertEqual(self.client.get(reports).json(), [])
+        _, auth = self.claim(first)
+        self.client.put(first + "/report", headers=auth, json=REPORT).raise_for_status()
+        second = self.start(symbol="sz000001", horizon=10)
+        _, auth = self.claim(second)
+        self.client.put(
+            second + "/report", headers=auth, json=REPORT
+        ).raise_for_status()
+        cancelled = self.start()
+        self.client.delete(cancelled, headers=DASHBOARD).raise_for_status()
+        self.client.delete(
+            ANALYSTS + "/" + self.body["analyst_id"], headers=ADMIN
+        ).raise_for_status()
+        self.reopen()
+        self.db.admin = ""
+        result = self.client.get(reports)
+        self.assertEqual(result.headers["Cache-Control"], "no-store")
+        entries = result.json()
+        self.assertEqual([TASKS + "/" + e["id"] for e in entries], [second, first])
+        self.assertEqual([e["symbol"] for e in entries], ["sz000001", "sh600050"])
+        self.assertEqual(entries[0]["horizon"], 10)
+        self.assertEqual(entries[1]["title"], REPORT["title"])
+        self.assertNotIn("summary", result.text)
+        self.assertNotIn(self.key, result.text)
+        self.assertNotIn(self.origin, result.text)
+        self.assertEqual(
+            self.client.get(first + "/snapshot").json()["symbol"], "sh600050"
+        )
 
     def test_configuration_and_redirects(self):
         body = {"name": "外部", "webhook": "https://example.invalid/hook"}

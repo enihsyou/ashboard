@@ -466,6 +466,13 @@ class AnalysisTask(AnalysisRequest):
     report: AnalysisReport | None = None
 
 
+class AnalysisReportEntry(AnalysisRequest):
+    id: str
+    analyst: str
+    created: datetime
+    title: str
+
+
 class PriceEvidence(ResponseModel):
     lots: int
     recent_lots: int

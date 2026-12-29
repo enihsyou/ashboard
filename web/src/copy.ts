@@ -20,9 +20,10 @@ export const dialogs = {
   batch: '批量管理',
   config: '配置管理',
   analysts: 'AI 分析服务',
+  reports: '研判报告',
   pipLayout: '画中画布局',
   watchImport: '批量导入自选',
-} satisfies Record<DashboardDialog['kind'] | 'batch' | 'watchImport', string>
+} satisfies Record<DashboardDialog['kind'] | 'batch' | 'reports' | 'watchImport', string>
 
 export const chartTitles = {
   candles: '日 K',

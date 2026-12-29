@@ -6,6 +6,7 @@ from pydantic import TypeAdapter
 
 from ashboard.models import (
     AnalysisInput,
+    AnalysisReportEntry,
     AnalysisTask,
     AnalystList,
     AnomalyPage,
@@ -25,6 +26,7 @@ from ashboard.models import (
 type Dashboard = (
     AnalystList
     | AnalysisInput
+    | AnalysisReportEntry
     | AnalysisTask
     | AnomalyPage
     | LimitWave

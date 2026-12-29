@@ -3,6 +3,7 @@
 export type Dashboard =
   | AnalystList
   | AnalysisInput
+  | AnalysisReportEntry
   | AnalysisTask
   | AnomalyPage
   | LimitWave
@@ -62,6 +63,16 @@ export interface PriceEvidence {
   lots: number;
   recent_lots: number;
   concentration: number;
+}
+export interface AnalysisReportEntry {
+  symbol: string;
+  analyst_id: string;
+  as_of: string;
+  horizon: 1 | 5 | 10;
+  id: string;
+  analyst: string;
+  created: string;
+  title: string;
 }
 export interface AnalysisTask {
   symbol: string;
