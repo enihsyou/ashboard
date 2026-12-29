@@ -8,7 +8,7 @@ import '../styles/help-dialog.css'
 type ChartTopic = keyof typeof chartTitles
 const guides = { candles: CandleGuide, profile: ProfileGuide, demo: DemoGuide } satisfies Record<ChartTopic, React.ComponentType>
 
-export function ChartGuide({ topic }: { topic: ChartTopic }) {
+function ChartGuide({ topic }: { topic: ChartTopic }) {
   const Guide = guides[topic]
   return <Guide />
 }

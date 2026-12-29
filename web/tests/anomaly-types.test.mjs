@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  alertPriorityLevels,
   anomalyGroups,
   anomalyLabels,
   anomalyPriority,
@@ -23,10 +22,6 @@ test('each anomaly option has a unique label, an icon, a description and an orde
   assert.deepEqual(
     anomalyGroups.map(group => group.priority),
     [1, 2, 3, 4, 5],
-  )
-  assert.deepEqual(
-    alertPriorityLevels.map(level => level.priority),
-    [0, 1, 2, 3, 4, 5],
   )
   for (const { priority, options } of anomalyGroups) {
     for (const [label, icon, description] of options) {

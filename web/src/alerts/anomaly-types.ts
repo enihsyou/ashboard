@@ -1,4 +1,3 @@
-import { breadthLabels, copy } from '../copy.ts'
 import type { Silence } from './announcement-policy.ts'
 
 export const icons = {
@@ -116,28 +115,6 @@ export const anomalyLabels = anomalyGroups.flatMap(group => group.options.map(([
 export function anomalySpec(label: string) {
   return anomalySpecs.get(label) ?? ({ priority: fallbackAnomalyPriority, silence: 'none' } as const)
 }
-
-const anomalyGroupLabels = (priority: 1 | 2 | 3 | 4 | 5) =>
-  anomalyGroups.find(group => group.priority === priority)!.options.map(([label]) => label)
-
-export const alertPriorityLevels: { priority: 0 | 1 | 2 | 3 | 4 | 5; name: string; items: string[] }[] = [
-  {
-    priority: 0,
-    name: '0 级 · 价格、放量与涨跌反转（不替换）',
-    items: [
-      '价格 / 点位穿越',
-      '当日涨跌幅',
-      'ETF 放量',
-      `涨跌反转（翻红 / 翻绿、净流入转正 / 转负、${breadthLabels.counts}反超）`,
-      '回放与配置提示',
-    ],
-  },
-  { priority: 1, name: '1 级 · 涨跌停状态与多日极值', items: ['5 日 / 10 日 / 20 日新高新低', ...anomalyGroupLabels(1)] },
-  { priority: 2, name: '2 级 · 股价大幅波动与变动速度', items: [copy.speed, '大盘主力净流速', ...anomalyGroupLabels(2)] },
-  { priority: 3, name: '3 级 · 价格走势与关键时段', items: anomalyGroupLabels(3) },
-  { priority: 4, name: '4 级 · 放量与主力成交', items: anomalyGroupLabels(4) },
-  { priority: 5, name: '5 级 · 盘口、弱量能与日内极值', items: ['日内新高新低（含高点 / 回落 / 反转）', ...anomalyGroupLabels(5)] },
-]
 
 export function anomalyPriority(label: string): AlertPriority {
   return anomalySpec(label).priority
