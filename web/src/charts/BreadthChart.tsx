@@ -1,3 +1,4 @@
+import { breadthLabels } from '../copy'
 import { memo, useId } from "react";
 import { useInspection } from "./useInspection";
 import type { BreadthBin, BreadthDistributionStats, BreadthPoint } from "../contract";
@@ -27,7 +28,7 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
   // Offset the 3px dashes so both colors remain visible when the lines coincide.
   const markers = stats ? [
     { label: "平均", value: stats.mean_pct, color: "charts-violet", offset: 0 },
-    { label: "中位数", value: stats.median_pct, color: "charts-amber", offset: 3 },
+    { label: breadthLabels.median, value: stats.median_pct, color: "charts-amber", offset: 3 },
   ] : [];
   const { active, handlers } = useInspection({
     width, x, indexAt, anchorYRatio: 0.5, items: orderedBins, initial: center,
@@ -37,7 +38,7 @@ export function BreadthDistribution({ bins, stats, stale }: DistributionProps) {
     <div
       ref={ref}
       className="charts-plot charts-full-plot"
-      aria-label="最新涨跌幅分布，按回车查看各档"
+      aria-label={`最新${breadthLabels.distribution}，按回车查看各档`}
       aria-describedby={stats ? legendId : undefined}
       tabIndex={0}
       {...handlers}

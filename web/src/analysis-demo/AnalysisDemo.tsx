@@ -1,3 +1,4 @@
+import { chartTitles } from '../copy'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChartHelp } from '../charts/ChartHelp'
 import { HelpIcon, HistoryIcon, Icon } from '../ui/Icon'
@@ -81,15 +82,15 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
   </div>
 
   return <div className="ad-demo">
-    {help && <ChartHelp topic="AI 演示" onClose={() => setHelp(false)} />}
+    {help && <ChartHelp topic="demo" onClose={() => setHelp(false)} />}
     <div className="ad-line ad-head">
       <strong>中国联通</strong><small>600050</small>
       <b className={change < 0 ? 'negative' : 'positive'}>{formatPrice(end.close)}　{formatDelta(change, '%')}</b>
       <span className="ad-tag">演示</span>
       <div className="ad-toolbar">
         <div className="ad-tabs">
-          <button aria-pressed={!profile} onClick={() => setProfile(false)}>日 K</button>
-          <button aria-pressed={profile} onClick={() => setProfile(true)}>分价成交</button>
+          <button aria-pressed={!profile} onClick={() => setProfile(false)}>{chartTitles.candles}</button>
+          <button aria-pressed={profile} onClick={() => setProfile(true)}>{chartTitles.profile}</button>
         </div>
         <button className="ad-toggle" aria-pressed={overlay} onClick={() => annotate(!overlay)}>
           <Icon size={15}><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" />

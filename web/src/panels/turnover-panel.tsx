@@ -1,9 +1,9 @@
+import { panels } from '../copy'
 import { memo, use, useEffect, useState } from 'react'
 import type { EtfOverlay } from '../etf/etf'
 import { TurnoverChart } from '../charts'
 import type { MarketView, Turnover } from '../market/market-sync'
 import type { TurnoverPoint } from '../contract'
-import { copy } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { fetchLine } from '../market/intraday'
 import { readTurnover, saveTurnover } from '../market/market-cache'
@@ -12,8 +12,6 @@ import { forecastTurnover, turnoverByTime, turnoverChangePercent } from '../mark
 import { RollingNumber } from '../ui/RollingNumber'
 import { DelayClock } from './delay-clock'
 import { Empty, Panel } from './shared'
-
-const labels = copy.turnoverAndCapital
 
 export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, previousDate, comparisonPoints, phase, etfs }: {
   etfs?: EtfOverlay
@@ -65,7 +63,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({ turnover, tradeDate, 
   const shortDifference = magnitude >= 1e8 ? `${formatInteger(magnitude / 1e8)}亿` : formatAmount(magnitude)
   return (
     <Panel
-      title={<>{labels.title}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
+      title={<>{panels.turnover}{latest && turnover?.feed.as_of && <DelayClock asOf={turnover.feed.as_of} />}
         <strong><RollingNumber key={tradeDate} value={latest?.today} displayed={displayed} /></strong></>}
       feed={turnover?.feed}
       meta={difference != null ? '' : undefined}

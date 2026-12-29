@@ -1,7 +1,6 @@
 import { marketMeta } from './market/market-meta.ts'
 import type { MarketTimeAxis } from './charts/geometry'
 import type { PlottedQuote as Quote } from './market/market-sync'
-import { copy } from './copy.ts'
 
 const integer = new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 0, useGrouping: false })
 const price = new Intl.NumberFormat('zh-CN', {
@@ -48,8 +47,8 @@ export function formatAmount(value: number | null | undefined, signed = false) {
   if (value == null) return '—'
   const format = signed ? formatDelta : formatPrice
   const absolute = Math.abs(value)
-  if (absolute >= 1e12) return format(value / 1e12) + copy.common.wanYi
-  if (absolute >= 1e8) return format(value / 1e8) + copy.common.yi
+  if (absolute >= 1e12) return format(value / 1e12) + '万亿'
+  if (absolute >= 1e8) return format(value / 1e8) + '亿'
   if (absolute >= 1e4) return format(value / 1e4) + '万'
   return format(value)
 }

@@ -1,10 +1,10 @@
+import { copy } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { memo, use } from 'react'
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { PlottedQuote as Quote } from '../market/market-sync'
 import type { IndexFunding, PricePoint } from '../contract'
 import { formatAmount, formatDelta, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
-import { copy } from '../copy'
 import { IndexQuote } from './index-quote'
 import { Panel } from './shared'
 
@@ -71,7 +71,7 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, points = [], c
   const hasLeading = points.some((point) => point.leading_value != null)
   const hasBars = points.some((point) => point.amount != null)
   return use(DashboardCapabilities).historicalEmptyState && !points.length
-    ? <div className="empty-state">{copy.status.historyUnavailable}</div>
+    ? <div className="empty-state">{copy.historyUnavailable}</div>
     : <SeriesPlot
         preset="full"
         label={name + '分时'}
@@ -84,7 +84,7 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, points = [], c
         formatChange={change}
         baselineBars={momentum}
         bottomBars={hasBars ? {
-          label: '成交额',
+          label: copy.turnover,
           value: (point) => point.amount,
           color: (point, index) => {
             const previous = points[index - 1]?.price ?? close ?? point.price
@@ -94,9 +94,9 @@ const IndexChart = memo(function IndexChart({ name, leadingLabel, points = [], c
         detail={(point) => {
           const traded = point.amount
           return [
-            ...(change ? [{ name: '涨跌幅', value: change(point.price) }] : []),
+            ...(change ? [{ name: copy.changePct, value: change(point.price) }] : []),
             ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
-            ...(traded != null ? [{ name: '成交额', value: formatAmount(traded) + '元' }] : []),
+            ...(traded != null ? [{ name: copy.turnover, value: formatAmount(traded) + '元' }] : []),
           ]
         }}
       />

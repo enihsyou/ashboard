@@ -1,3 +1,4 @@
+import { dialogs } from '../copy'
 import { Icon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
 import { useEffect, useRef, useState } from 'react'
@@ -196,7 +197,7 @@ export function PipEditor({ watchlist, securities, settings, save, onClose, day,
     </div>
   }
 
-  return <SettingsDialog title="画中画布局" onClose={onClose} controls={<span>每屏 {settings.limit} 只</span>}>
+  return <SettingsDialog title={dialogs.pipLayout} onClose={onClose} controls={<span>每屏 {settings.limit} 只</span>}>
     <div className="pip-search">
       <SecurityPicker label="添加股票或 ETF" search={search} inline onSelect={add} />
     </div>

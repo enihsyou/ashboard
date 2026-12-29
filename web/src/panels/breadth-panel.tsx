@@ -1,3 +1,4 @@
+import { breadthLabels, copy, panels } from '../copy'
 import { ignoreKey } from '../keyboard-nav'
 import { memo, useEffect, useId, useRef, useState } from 'react'
 import { usePopoverDismiss } from '../ui/use-popover-dismiss'
@@ -6,7 +7,6 @@ import { BreadthDistribution } from '../charts/BreadthChart'
 import { watchDistribution } from '../market/watch-distribution'
 import type { Breadth } from '../market/market-sync'
 import type { BreadthDistribution as Distribution } from '../contract'
-import { copy } from '../copy'
 import { formatInteger } from '../presentation'
 import { RollingNumber } from '../ui/RollingNumber'
 import { Empty, OpeningEmpty, Panel } from './shared'
@@ -33,9 +33,9 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
   const lastPoint = points.at(-1)
   const counts = (
     <>
-      <BreadthCount value={up ?? lastPoint?.up} label={copy.breadth.up} tone="positive" />
-      <BreadthCount value={down ?? lastPoint?.down} label={copy.breadth.down} tone="negative" />
-      {showFlat && <BreadthCount value={flat} label={copy.breadth.flat} tone="neutral" />}
+      <BreadthCount value={up ?? lastPoint?.up} label={breadthLabels.up} tone="positive" />
+      <BreadthCount value={down ?? lastPoint?.down} label={breadthLabels.down} tone="negative" />
+      {showFlat && <BreadthCount value={flat} label={breadthLabels.flat} tone="neutral" />}
     </>
   )
 
@@ -80,13 +80,13 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
   }, [open, polling])
 
   const currentFeed = open ? cached?.feed : feed
-  const title = open ? <>涨跌幅分布{status === 'loading' && (
-    <svg className="breadth-hourglass" viewBox="0 0 20 20" role="img" aria-label="加载中">
+  const title = open ? <>{breadthLabels.distribution}{status === 'loading' && (
+    <svg className="breadth-hourglass" viewBox="0 0 20 20" role="img" aria-label={copy.loading}>
       <path d="M4 2h12M4 18h12M5 2v3c0 3 5 4 5 5s-5 2-5 5v3m10 0v-3c0-3-5-4-5-5s5-2 5-5V2"
         stroke="currentColor" fill="none" strokeWidth="1.6" strokeLinecap="round" />
       <path d="M7 5h6l-3 3zM6 17l4-3 4 3z" fill="currentColor" />
     </svg>
-  )}</> : copy.breadth.title
+  )}</> : panels.breadth
   function renderChart() {
     if (open && cached) return <BreadthDistribution bins={cached.bins} stats={cached.stats} stale={status !== 'ready'} />
     if (!points.length || (open && status !== 'loading')) return null
@@ -128,13 +128,13 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
     onPointerCancel={() => setHoverLimits(false)}
     onPointerLeave={() => setHoverLimits(false)}
   >
-    <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label="涨停" tone="positive" />
-    <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label="跌停" tone="negative" />
+    <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label={breadthLabels.limitUp} tone="positive" />
+    <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label={breadthLabels.limitDown} tone="negative" />
   </span>
 
   return (
     <Panel className="breadth-panel" title={title} feed={currentFeed} delayAsOf={currentFeed?.as_of}
-      meta={open && cached && status === 'failed' ? '加载失败' : undefined} headerEnd={limits}>
+      meta={open && cached && status === 'failed' ? copy.loadFailed : undefined} headerEnd={limits}>
       <div
         className="primary-chart"
         onPointerLeave={() => {
@@ -147,7 +147,7 @@ export const BreadthPanel = memo(function BreadthPanel({ data, showFlat, interac
             type="button"
             className="breadth-summary"
             ref={triggerRef}
-            aria-description="查看涨跌幅分布"
+            aria-description={`查看${breadthLabels.distribution}`}
             aria-pressed={distribution === 'pinned'}
             onPointerEnter={(event) => {
               if (event.pointerType !== 'mouse' || open) return

@@ -1,6 +1,8 @@
+import { breadthLabels, copy } from '../copy'
 import { Icon } from '../ui/Icon'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { simulationPresets as presets } from '../alerts/anomaly-types'
 import { simulationBurst, speechLimit } from '../alerts/alert-constants'
 import type { MarketView } from '../market/market-sync'
 import type { SecurityRef, Anomaly } from '../contract'
@@ -10,13 +12,10 @@ import { ConfirmButton } from '../ui/ConfirmButton'
 import { DeveloperDiagnostics } from './developer-diagnostics'
 import '../styles/developer-menu.css'
 
-const modes = ['真实异动', '自选关注', '自定义'] as const
-const presets = [
-  { label: '快速拉升', direction: 'up' },
-  { label: '急速下跌', direction: 'down' },
-  { label: '封涨停', direction: 'up' },
-  { label: '封跌停', direction: 'down' },
-  { label: '大笔成交', direction: 'neutral' },
+const modes = [
+  { key: 'recent', title: '真实异动' },
+  { key: 'watchlist', title: copy.watchlist },
+  { key: 'custom', title: '自定义' },
 ] as const
 
 type Props = {
@@ -100,7 +99,7 @@ function useWatchEvent(stocks: SecurityRef[]) {
           {!stock && <option value="">暂无自选关注</option>}
           {stocks.map(row => <option key={row.symbol} value={row.symbol}>{row.name} · {row.symbol.slice(2)}</option>)}
         </select>
-        <select aria-label="异动类型" value={preset} onChange={event => setPreset(Number(event.target.value))}>
+        <select aria-label={copy.anomalyTypes} value={preset} onChange={event => setPreset(Number(event.target.value))}>
           {presets.map((row, index) => <option key={row.label} value={index}>{row.label}</option>)}
         </select>
       </>,
@@ -124,7 +123,7 @@ function useCustomEvent() {
           value={label} onChange={event => setLabel(event.target.value)} />
         <select aria-label="异动方向" value={direction}
           onChange={event => setDirection(event.target.value as Anomaly['direction'])}>
-          <option value="up">上涨</option><option value="down">下跌</option><option value="neutral">中性</option>
+          <option value="up">{breadthLabels.up}</option><option value="down">{breadthLabels.down}</option><option value="neutral">中性</option>
         </select>
       </>,
       error: tooLong ? `股票名称和异动内容合计最多 ${speechLimit - 1} 个字符` : undefined,
@@ -134,12 +133,12 @@ function useCustomEvent() {
 }
 
 function Simulator({ events, quotes, stocks, onSend }: Props) {
-  const [mode, setMode] = useState<typeof modes[number]>(stocks.length ? '自选关注' : '自定义')
+  const [mode, setMode] = useState<typeof modes[number]['key']>(stocks.length ? 'watchlist' : 'custom')
   // Preserve each draft across switches, but build only the active source's options.
   const sources = {
-    真实异动: useRecentEvent(events, quotes),
-    自选关注: useWatchEvent(stocks),
-    自定义: useCustomEvent(),
+    recent: useRecentEvent(events, quotes),
+    watchlist: useWatchEvent(stocks),
+    custom: useCustomEvent(),
   }
   const { fields, item, error, onSelect } = sources[mode]()
   const ready = !!item?.name && !!item.label && !error
@@ -173,9 +172,9 @@ function Simulator({ events, quotes, stocks, onSend }: Props) {
   }}>
     <fieldset disabled={sending}>
       <legend>异动来源</legend>
-      {modes.map(source => <label key={source}>
-        <input type="radio" name="source" checked={mode === source} onChange={() => setMode(source)} />
-        <span>{source}</span>
+      {modes.map(({ key, title }) => <label key={key}>
+        <input type="radio" name="source" checked={mode === key} onChange={() => setMode(key)} />
+        <span>{title}</span>
       </label>)}
     </fieldset>
     <fieldset className="developer-fields" disabled={sending}>{fields}</fieldset>

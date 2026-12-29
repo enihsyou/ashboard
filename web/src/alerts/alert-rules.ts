@@ -1,3 +1,4 @@
+import { copy } from '../copy.ts'
 import { ruleKinds, ruleSpecs, validWindow, type Rule, type RuleKind } from './alert-book.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 
@@ -22,7 +23,7 @@ function groupKinds(group: Group['id']) {
   return ruleKinds.filter((kind): kind is Kind => ruleSpecs[kind].editor === group)
 }
 
-const replayTitle = () => '分时回放'
+const replayTitle = () => copy.replay
 const relative = {
   initial: () => '1',
   invalid: '请填写有效的报警条件',
@@ -32,7 +33,7 @@ const relative = {
 
 const daily: Group = {
   ...relative,
-  id: 'daily', title: '涨跌幅', kinds: groupKinds('daily'), unit: '%',
+  id: 'daily', title: copy.changePct, kinds: groupKinds('daily'), unit: '%',
   windowed: false, paired: true,
 }
 const speed: Group = {

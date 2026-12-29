@@ -1,3 +1,4 @@
+import { copy, panels } from '../copy'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import type { Rule } from '../alerts/alert-book'
 import { followsAnomaly, anomalyLabels, intradayAnomalyPrefix } from '../alerts/anomaly-types'
@@ -8,7 +9,6 @@ import { Sparkline } from '../charts'
 import { StockSparkline } from './stock-sparkline'
 import type { MarketView } from '../market/market-sync'
 import type { SecurityRef, Anomalies, Anomaly, SecurityQuote } from '../contract'
-import { copy } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { fetchAnomalyPage } from '../securities/security-series'
 import { useSecurityView } from '../securities/use-security-view'
@@ -68,7 +68,7 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
   </div>
 
   return (
-    <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel" headerEnd={tools}>
+    <Panel title={panels.anomalies} feed={data?.feed} className="anomalies-panel" headerEnd={tools}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
           <time>{sample.time}</time><SecurityName kind="stock" tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
@@ -77,7 +77,7 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
       </ol>}
       {listData?.items.length
         ? <AnomalyList quotes={quotes} hidden={hidden} key={listData.trade_date} data={listData} phase={phase} watchlist={watchlist} />
-        : <Empty feed={data?.feed} label={copy.anomalies.empty} />}
+        : <Empty feed={data?.feed} label={copy.noAnomalies} />}
     </Panel>
   )
 }
@@ -210,7 +210,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   }
 
   return (
-    <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={copy.anomalies.title} tabIndex={-1}
+    <ol className="anomaly-list" data-paused={paused} ref={list} aria-label={panels.anomalies} tabIndex={-1}
       onScroll={scrollList}>
       {!stocks.length && <li className="anomaly-page-loader">{noneSelected ? '未关注任何异动类型' : '暂无符合条件的异动'}</li>}
       {visible.map((item) => {
@@ -245,9 +245,9 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
       })}
       {(moreLoaded || (!noneSelected && cursor)) && <li className="anomaly-page-loader">
         {pageStatus === 'loading'
-          ? <span role="status"><span className="anomaly-spinner" aria-hidden="true" />加载中</span>
+          ? <span role="status"><span className="anomaly-spinner" aria-hidden="true" />{copy.loading}</span>
           : <button type="button" tabIndex={visible.length && pageStatus !== 'failed' ? -1 : 0} onClick={() => { void loadOlder() }}>
-              {pageStatus === 'failed' ? '加载失败，重试' : '加载更多'}
+              {pageStatus === 'failed' ? '加载失败，重试' : copy.loadMore}
             </button>}
       </li>}
       <OverlayScrollbar list />

@@ -1,3 +1,4 @@
+import { breadthLabels } from '../copy.ts'
 import type { BreadthPoint } from "../contract";
 import { adjacentMinutes } from "./geometry.ts";
 import type { PlotFrame } from "./plot-layout";
@@ -23,12 +24,12 @@ export function distributionAxis(count: number, width: number) {
   };
 }
 
-const up: Series<BreadthPoint> = { label: "上涨", color: "up", value: point => point.up };
-const down: Series<BreadthPoint> = { label: "下跌", color: "down", value: point => point.down };
+const up: Series<BreadthPoint> = { label: breadthLabels.up, color: "up", value: point => point.up };
+const down: Series<BreadthPoint> = { label: breadthLabels.down, color: "down", value: point => point.down };
 const limitStyle = { overlayScale: true, width: 1 };
 const limits: Series<BreadthPoint>[] = [
-  { ...limitStyle, label: "涨停", color: "limit-up", value: point => point.limit_up ?? null },
-  { ...limitStyle, label: "跌停", color: "limit-down", value: point => point.limit_down ?? null },
+  { ...limitStyle, label: breadthLabels.limitUp, color: "limit-up", value: point => point.limit_up ?? null },
+  { ...limitStyle, label: breadthLabels.limitDown, color: "limit-down", value: point => point.limit_down ?? null },
 ];
 
 export function breadthSeries(points: readonly BreadthPoint[], total: number, area: boolean, showLimits: boolean) {
@@ -39,7 +40,7 @@ export function breadthSeries(points: readonly BreadthPoint[], total: number, ar
     domain, stacked: false, label: showLimits ? "涨跌及涨跌停家数分时" : "涨跌家数分时",
     series: [up, down, ...extra],
   };
-  const flat: Series<BreadthPoint> = { label: "平盘", color: "muted", value: point => total - point.up - point.down };
+  const flat: Series<BreadthPoint> = { label: breadthLabels.flat, color: "muted", value: point => total - point.up - point.down };
   return {
     domain, stacked: true, label: "涨跌平家数占比",
     series: extra, tipSeries: [up, flat, down, ...extra],

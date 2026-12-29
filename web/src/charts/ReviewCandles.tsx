@@ -2,6 +2,7 @@ import { linearScale } from './kernel'
 import { formatEtfPrice } from './chart-labels'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { defaultCandleIndicators, readConfig, updateConfig } from '../config/preferences'
+import { chartTitles } from '../copy'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
 import { seriesPath, candlesWithIndicators, zoomCandles } from './geometry'
 import './review-candles.css'
@@ -26,9 +27,9 @@ function wheelPixels(event: WheelEvent, pageWidth: number) {
 }
 
 const chartLabels = {
-  index: '上证指数日 K 线，选择复盘日期',
-  stock: '个股日 K 线',
-  etf: 'ETF 日 K 线',
+  index: `上证指数${chartTitles.candles}，选择复盘日期`,
+  stock: `个股${chartTitles.candles}`,
+  etf: `ETF ${chartTitles.candles}`,
 }
 
 export function ReviewCandles({ kind, candles: history, selected, onSelect, expanded }: Props) {

@@ -1,3 +1,5 @@
+import { copy, dialogs } from '../copy'
+import { configLabels, layouts, themes, type Layout, type Theme } from '../config/config-labels'
 import { HelpIcon, HistoryIcon } from '../ui/Icon'
 import { speechSpeed } from '../alerts/alert-constants'
 import { Switch } from '../ui/Switch'
@@ -10,7 +12,6 @@ import { WatchPip, type PipSource } from '../pip/WatchPip'
 import { alertSettings, useDashboardDialogs, type DashboardDialog } from '../dashboard-dialog'
 import { HelpDialog } from '../HelpDialog'
 import { usePopoverDismiss } from '../ui/use-popover-dismiss'
-import { copy } from '../copy'
 import favicon from '../favicon.svg?no-inline'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
@@ -18,9 +19,6 @@ import '../styles/clock.css'
 const repository = import.meta.env.ASHBOARD_REPOSITORY_URL
 const tag = import.meta.env.ASHBOARD_BUILD_VERSION
 const commit = import.meta.env.ASHBOARD_GIT_COMMIT
-
-export type Theme = keyof typeof copy.controls.themes
-export type Layout = keyof typeof copy.controls.modes
 
 export function MarketHeader({
   unavailable,
@@ -118,13 +116,13 @@ export function MarketHeader({
         </span>}
         {!reviewDate && !playback && <h1 className="clock-brand">
           <img src={favicon} width="22" height="22" alt="" />
-          {copy.header.brand}
+          {copy.brand}
         </h1>}
         <div className="clock-tools">
           {!playback && <button type="button" className="review-trigger" aria-expanded={reviewOpen || choosing} data-active={!!reviewDate}
-            aria-label="行情复盘与回放" onClick={toggleReview} ref={reviewTrigger}>
+            aria-label={copy.review} onClick={toggleReview} ref={reviewTrigger}>
             <HistoryIcon />
-            <span role="tooltip">行情复盘与回放</span>
+            <span role="tooltip">{copy.review}</span>
           </button>}
           {choosing && <div className="review-choices" ref={choices}>
             <button type="button" aria-haspopup="dialog" onClick={() => {
@@ -141,7 +139,7 @@ export function MarketHeader({
             ref={buttonRef}
             type="button"
             className="clock-settings"
-            aria-label="看板设置"
+            aria-label={copy.settings}
             aria-controls="clock-options"
             aria-expanded={open}
             onClick={() => { setBrand(false); setMedia(false); setOpen(!open) }}
@@ -157,10 +155,10 @@ export function MarketHeader({
 
       <div id="clock-options" className="clock-options" data-open={open} data-media={media} inert={!open}>
         <div>
-          <RadioGroup name="dashboard-layout" legend={copy.controls.modeLabel}
-            options={copy.controls.modes} value={layout} onChange={onLayoutChange} />
-          <RadioGroup name="dashboard-theme" legend={copy.controls.themeLabel}
-            options={copy.controls.themes} value={theme} onChange={onThemeChange} />
+          <RadioGroup name="dashboard-layout" legend={configLabels.layout}
+            options={layouts} value={layout} onChange={onLayoutChange} />
+          <RadioGroup name="dashboard-theme" legend={configLabels.theme}
+            options={themes} value={theme} onChange={onThemeChange} />
         </div>
         <button className="clock-media" type="button" aria-controls="media-options" aria-expanded={media}
           onClick={() => setMedia(!media)}>
@@ -172,8 +170,8 @@ export function MarketHeader({
         </button>
         <div>
           <div className="clock-actions">
-            <button type="button" aria-haspopup="dialog" onClick={() => openFromMenu(alertSettings())}>报警设置</button>
-            <button type="button" aria-haspopup="dialog" onClick={() => openFromMenu({ kind: 'config' })}>配置管理</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => openFromMenu(alertSettings())}>{dialogs.alerts}</button>
+            <button type="button" aria-haspopup="dialog" onClick={() => openFromMenu({ kind: 'config' })}>{dialogs.config}</button>
           </div>
           <div className="clock-build">
             <span>
@@ -183,7 +181,7 @@ export function MarketHeader({
               </a>)</>}
             </span>
             {open && developerMenu}
-            <button type="button" aria-label="看板帮助" title="看板帮助" aria-haspopup="dialog"
+            <button type="button" aria-label={dialogs.help} title={dialogs.help} aria-haspopup="dialog"
               onClick={() => openFromMenu({ kind: 'help' })}>
               <HelpIcon />
             </button>
@@ -198,9 +196,9 @@ export function MarketHeader({
         <OverlayScrollbar />
       </div>
       <div id="media-options" className="clock-media-panel" hidden={!open || !media}>
-        <button type="button" className="clock-media-back" onClick={() => setMedia(false)}>‹ 返回看板设置</button>
+        <button type="button" className="clock-media-back" onClick={() => setMedia(false)}>‹ 返回{copy.settings}</button>
         <div className="clock-voice">
-          <strong id="voice-title">语音播报</strong>
+          <strong id="voice-title">{copy.speech}</strong>
           <Switch aria-labelledby="voice-title" checked={voice}
             onChange={onVoiceChange} />
         </div>

@@ -1,3 +1,4 @@
+import { copy, dialogs } from './copy'
 import { SettingsDialog } from './ui/SettingsDialog'
 import { ignoreKey } from './keyboard-nav'
 import './styles/shortcuts.css'
@@ -7,7 +8,7 @@ const groups = {
     ['↑ ↓ ← →', '按位置移动，首次定位主指数'],
     ['Tab', '下一项'],
     ['Shift + Tab', '上一项'],
-    ['↑ ↓', '逐行浏览涨跌速榜和异动'],
+    ['↑ ↓', `逐行浏览${copy.rankingList}和异动`],
     ['Esc', '退出当前操作，再按清除焦点'],
   ],
   板面切换: [
@@ -23,9 +24,9 @@ const groups = {
     ['← →', '逐分钟或逐档查看'],
     ['Home End', '跳到首尾'],
     ['P', '暂停或恢复实时更新'],
-    ['R', '行情复盘与回放'],
-    [',', '看板设置'],
-    ['?', '打开或关闭快捷键帮助'],
+    ['R', copy.review],
+    [',', copy.settings],
+    ['?', `打开或关闭${dialogs.shortcuts}`],
   ],
 } as const
 
@@ -37,7 +38,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     }
   }
 
-  return <SettingsDialog title="键盘快捷键" onClose={onClose} onKeyDown={closeShortcut}>
+  return <SettingsDialog title={dialogs.shortcuts} onClose={onClose} onKeyDown={closeShortcut}>
     <div className="shortcuts">
       {Object.entries(groups).map(([title, entries]) => <section key={title}>
         <h3>{title}</h3>

@@ -1,11 +1,12 @@
+import { chartTitles, dialogs } from '../copy'
 import { ProfileExample } from './ProfileExample'
 import { modeLabels, traceLabels } from './profile-labels'
 import { createPortal } from 'react-dom'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import '../styles/help-dialog.css'
 
-const guides = { '日 K': CandleGuide, '分价成交': ProfileGuide, 'AI 演示': DemoGuide }
-type ChartTopic = keyof typeof guides
+type ChartTopic = keyof typeof chartTitles
+const guides = { candles: CandleGuide, profile: ProfileGuide, demo: DemoGuide } satisfies Record<ChartTopic, React.ComponentType>
 
 export function ChartGuide({ topic }: { topic: ChartTopic }) {
   const Guide = guides[topic]
@@ -23,7 +24,7 @@ function DemoGuide() {
   return <>
     <p>图表取自中国联通的历史行情。分析报告、任务和 Webhook 回调都是模拟的，刷新后重置。请保留示例地址。</p>
     <p>点报告中的价格区间定位标注，切换日 K 与分价成交可对照同一区域。选择历史报告，两张图会一起退回当时的收盘日。</p>
-    <h3>分价成交</h3>
+    <h3>{chartTitles.profile}</h3>
     <ProfileGuide demo />
   </>
 }
@@ -60,7 +61,7 @@ function ProfileGuide({ demo = false }: { demo?: boolean }) {
 }
 
 export function ChartHelp({ topic, onClose }: { topic: ChartTopic; onClose: () => void }) {
-  return createPortal(<SettingsDialog title={`看板帮助 · ${topic}`} onClose={onClose}>
+  return createPortal(<SettingsDialog title={`${dialogs.help} · ${chartTitles[topic]}`} onClose={onClose}>
     <div className="help-content chart-guide">
       <ChartGuide topic={topic} />
     </div>

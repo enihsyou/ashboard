@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { Switch } from '../ui/Switch'
 import { BreakoutEditor } from './BreakoutEditor'
 import type { BreakoutSource } from './breakout-view'
@@ -191,7 +192,7 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
     {message ? <div className="alert-plot"><div className="alert-plot-area"><small>{message}</small></div></div>
       : <AlertPlot rules={draft} group={group} points={points} previousClose={previousClose} onDrag={drag} />}
     <div className="alert-actions">
-      {editing && <button type="button" onClick={onCancel}>取消</button>}
+      {editing && <button type="button" onClick={onCancel}>{copy.cancel}</button>}
       <button className="alert-save" disabled={!!error || duplicate}>
         {saveLabel()}
       </button>

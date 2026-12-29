@@ -1,3 +1,4 @@
+import { panels } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { memo, use } from 'react'
 import { FundingChart } from '../charts'
@@ -23,7 +24,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: {
 
   return (
     <Panel
-      title={<>主力净流入{data?.points.length ? data.feed.as_of && <DelayClock asOf={data.feed.as_of} /> : null}
+      title={<>{panels.funding}{data?.points.length ? data.feed.as_of && <DelayClock asOf={data.feed.as_of} /> : null}
         <strong className={tone(net)}><RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, true)} /></strong></>}
       feed={data?.feed}
       meta=""

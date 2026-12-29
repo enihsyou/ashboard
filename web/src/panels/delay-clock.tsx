@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { use } from 'react'
 import { DashboardCapabilities, useMarketFlag } from '../dashboard-view'
 import { formatMarketTime, marketIndicator } from '../presentation'
@@ -12,8 +13,8 @@ export function DelayClock({ asOf, sessionKey = 'CN' }: {
 
   if (!status || snapshotQuotes) return null
   if (status === 'delayed' && asOf) {
-    return <span className="delay-clock" role="img" aria-label="行情延迟"
-      title={`行情延迟，数据截至 ${formatMarketTime(asOf)}（北京时间）`} />
+    return <span className="delay-clock" role="img" aria-label={copy.delayed}
+      title={`${copy.delayed}，数据截至 ${formatMarketTime(asOf)}（北京时间）`} />
   }
   if (sessionKey === 'CN') return null
   return <span className="market-holiday" role="img" aria-label={status} title={status}>

@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { usePopoverDismiss } from './use-popover-dismiss'
 import '../styles/confirm-button.css'
@@ -116,7 +117,7 @@ export function ConfirmButton({ children, className, label, question, note, alte
       <p>{question}</p>
       {note && <small>{note}</small>}
       <div className={alternative && 'confirm-options'}>
-        <button type="button" ref={cancelButton} onClick={cancel}>取消</button>
+        <button type="button" ref={cancelButton} onClick={cancel}>{copy.cancel}</button>
         {alternative && <button type="button" onClick={() => confirmAction(alternative.action)}>{alternative.label}</button>}
         <button type="button" onClick={() => confirmAction(onConfirm)}>{confirm}</button>
       </div>

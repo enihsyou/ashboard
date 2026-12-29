@@ -1,3 +1,4 @@
+import { copy, dialogs } from '../copy'
 import { Icon } from '../ui/Icon'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -24,7 +25,7 @@ export function WatchlistImport({ watchlist, onChange, onOpen }: {
   const [open, setOpen] = useState(false)
   return <>
     <button type="button" className="watchlist-import-trigger" aria-haspopup="dialog"
-      title="批量导入" aria-label="批量导入" onClick={() => {
+      title={dialogs.watchImport} aria-label={dialogs.watchImport} onClick={() => {
       onOpen()
       setOpen(true)
     }}>
@@ -107,7 +108,7 @@ function WatchlistImportDialog({ watchlist, onChange, onClose }: {
     }
   }
 
-  return <SettingsDialog title="批量导入自选" onClose={onClose}
+  return <SettingsDialog title={dialogs.watchImport} onClose={onClose}
     controls={<Choices label="导入方式" options={modes} value={mode} onChange={setMode} />}>
     <textarea className="watchlist-import-text" ref={area} aria-label="股票或 ETF 代码列表" spellCheck={false}
       value={text} onChange={event => setText(event.target.value)}
@@ -119,7 +120,7 @@ function WatchlistImportDialog({ watchlist, onChange, onClose }: {
         return <li key={item.symbol} data-existing={duplicate || undefined}>
           <span className="security-name-text">{item.name}</span>
           <small>{item.kind === 'etf' ? 'ETF ' : ''}{item.symbol.slice(2)}</small>
-          {duplicate && <small>已关注</small>}
+          {duplicate && <small>{copy.watched}</small>}
         </li>
       })}
     </ul>}
@@ -129,8 +130,8 @@ function WatchlistImportDialog({ watchlist, onChange, onClose }: {
     </p>}
     <div className="alert-actions watchlist-import-actions">
       <small role="status" data-error={statusError}>{status}</small>
-      {failed && <button type="button" onClick={retry}>重试</button>}
-      <button type="button" onClick={onClose}>取消</button>
+      {failed && <button type="button" onClick={retry}>{copy.retry}</button>}
+      <button type="button" onClick={onClose}>{copy.cancel}</button>
       <button type="button" className="alert-save" disabled={!canSubmit} onClick={submit}>{submitLabel}</button>
     </div>
   </SettingsDialog>

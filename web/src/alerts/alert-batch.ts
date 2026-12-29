@@ -1,3 +1,4 @@
+import { copy } from '../copy.ts'
 import {
   breakoutColumns, flipRuleLabel, positive, ruleKey, ruleSpecs, validPeriods, validWindow,
   type AlertBook, type Rule, type RuleKind,
@@ -97,8 +98,8 @@ export function hasBatchRecipe(recipe: BatchRecipe) {
 export const thresholds = [
   { kind: 'gain', caption: '日涨', name: ruleSpecs.gain.label, tone: 'up' },
   { kind: 'loss', caption: '日跌', name: ruleSpecs.loss.label, tone: 'down' },
-  { kind: 'rise', caption: '分涨', name: '涨速', tone: 'up' },
-  { kind: 'fall', caption: '分跌', name: '跌速', tone: 'down' },
+  { kind: 'rise', caption: '分涨', name: copy.riseSpeed, tone: 'up' },
+  { kind: 'fall', caption: '分跌', name: copy.fallSpeed, tone: 'down' },
 ] as const
 export type ThresholdKind = typeof thresholds[number]['kind']
 

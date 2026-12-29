@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { use, type ReactNode } from 'react'
 import type { Feed, LoadState } from '../contract'
 import { DashboardCapabilities, useMarketFlag } from '../dashboard-view'
@@ -35,7 +36,7 @@ export function Panel({
   )
 }
 
-export function Empty({ feed, state = feedLoadState(feed), label = '暂无数据' }: {
+export function Empty({ feed, state = feedLoadState(feed), label = copy.noData }: {
   feed?: Feed; state?: LoadState; label?: string
 }) {
   const failed = use(DashboardCapabilities).streamFailed

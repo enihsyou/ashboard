@@ -1,63 +1,73 @@
-/**
- * Centralized Simplified Chinese UI copy for the A-share market dashboard.
- * Optimized for across-the-room readability with concise, market-native terminology.
- */
+import type { Card } from './app'
+import type { DashboardDialog } from './dashboard-dialog'
+
+// 同一个入口、标题或空态跨界面复用。业务选项和动态句子由各自模块维护。
+export const panels = {
+  breadth: '涨跌统计',
+  funding: '主力净流入',
+  turnover: '累计成交额',
+  rankings: '涨跌速',
+  anomalies: '个股异动',
+} satisfies Record<Exclude<Card, 'overview' | 'mainIndex'>, string>
+
+export const dialogs = {
+  help: '看板帮助',
+  shortcuts: '键盘快捷键',
+  alerts: '报警设置',
+  history: '报警历史',
+  batch: '批量管理',
+  config: '配置管理',
+  pipLayout: '画中画布局',
+  watchImport: '批量导入自选',
+} satisfies Record<DashboardDialog['kind'] | 'batch' | 'watchImport', string>
+
+export const chartTitles = {
+  candles: '日 K',
+  profile: '分价成交',
+  demo: 'AI 演示',
+}
+
+export const breadthLabels = {
+  up: '上涨', down: '下跌', flat: '平盘',
+  limitUp: '涨停', limitDown: '跌停',
+  distribution: '涨跌幅分布', median: '中位数',
+}
+
 export const copy = {
-  /** Top bar: brand & market status */
-  header: {
-    brand: 'A 股行情看板',
-  },
+  brand: 'A 股行情看板',
+  settings: '看板设置',
+  review: '行情复盘与回放',
+  replay: '分时回放',
+  simulation: '模拟分时',
+  speech: '语音播报',
+  chartHelp: '图表帮助',
+  pipLimit: '同屏上限',
+  paired: '配对成功',
 
-  /** Data connection & freshness states */
-  status: {
-    historyUnavailable: '历史行情不可用',
-    delayed: '延迟',
-  },
+  watchlist: '自选关注',
+  addWatch: '加入自选',
+  removeWatch: '删除自选',
+  removeWithRules: '删除自选与报警规则',
+  watched: '已关注',
+  anomalyTypes: '异动类型',
+  marketAnomalies: '市场异动',
+  stockReminder: '本股即时提醒',
 
-  /** View & appearance controls */
-  controls: {
-    modeLabel: '布局',
-    modes: {
-      auto: '自动',
-      tv: '超宽',
-    },
-    themeLabel: '主题',
-    themes: {
-      light: '浅色',
-      dark: '深色',
-      system: '跟随系统',
-    },
-  },
-
-  /** Market breadth (涨跌统计) */
-  breadth: {
-    title: '涨跌统计',
-    up: '上涨',
-    down: '下跌',
-    flat: '平盘',
-  },
-
-  /** Turnover (累计成交额) */
-  turnoverAndCapital: {
-    title: '累计成交额',
-  },
-
-  /** Speed movers (涨跌速) */
-  rates: {
-    title: '涨跌速',
-    topGainers: '涨速前5',
-    topLosers: '跌速前5',
-  },
-
-  /** Recent individual stock anomalies */
-  anomalies: {
-    title: '个股异动',
-    empty: '暂无异动',
-  },
-
-  /** Common units */
-  common: {
-    yi: '亿',
-    wanYi: '万亿',
-  },
-} as const
+  rankingList: `${panels.rankings}榜`,
+  turnover: '成交额',
+  changePct: '涨跌幅',
+  riseSpeed: '涨速',
+  fallSpeed: '跌速',
+  delayed: '行情延迟',
+  historyUnavailable: '历史行情不可用',
+  candlesUnavailable: `${chartTitles.candles} 暂不可用`,
+  noData: '暂无数据',
+  noIntraday: '暂无分时',
+  noAnomalies: '暂无异动',
+  loading: '加载中',
+  loadFailed: '加载失败',
+  loadMore: '加载更多',
+  retry: '重试',
+  cancel: '取消',
+  notSet: '未设置',
+}

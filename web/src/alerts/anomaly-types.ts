@@ -19,10 +19,23 @@ export const fallbackAnomalyPriority: AlertPriority = 6
 
 export type AnomalyOption = [label: string, icon: keyof typeof icons, description: string, silence?: Exclude<Silence, 'atOpenExceptMultiDay'>]
 
+const rise = '急速拉升'
+const fall = '急速下跌'
+const limitUp = '封涨停板'
+const limitDown = '封跌停板'
+
+export const simulationPresets = [
+  { label: rise, direction: 'up' },
+  { label: fall, direction: 'down' },
+  { label: limitUp, direction: 'up' },
+  { label: limitDown, direction: 'down' },
+  { label: '大笔成交', direction: 'neutral' },
+] as const
+
 export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options: AnomalyOption[] }[] = [
   { priority: 1, name: '1 级 · 涨跌停状态', options: [
-    ['封涨停板', 'top', '股价封在涨停价'],
-    ['封跌停板', 'bottom', '股价封在跌停价'],
+    [limitUp, 'top', '股价封在涨停价'],
+    [limitDown, 'bottom', '股价封在跌停价'],
     ['打开涨停', 'retreat', '股价从涨停价回落'],
     ['打开跌停', 'rebound', '股价从跌停价回升'],
     ['封涨大减', 'fall', '涨停价上的买入封单大幅减少'],
@@ -31,8 +44,8 @@ export const anomalyGroups: { priority: 1 | 2 | 3 | 4 | 5; name: string; options
   { priority: 2, name: '2 级 · 股价大幅波动', options: [
     ['逼近涨停', 'rise', '股价接近涨停价'],
     ['逼近跌停', 'fall', '股价接近跌停价'],
-    ['急速拉升', 'rise', '股价在短时间内快速上涨'],
-    ['急速下跌', 'fall', '股价在短时间内快速下跌'],
+    [rise, 'rise', '股价在短时间内快速上涨'],
+    [fall, 'fall', '股价在短时间内快速下跌'],
     ['加速拉升', 'rise', '上涨过程中涨速进一步加快'],
     ['加速下跌', 'fall', '下跌过程中跌速进一步加快'],
     ['撑杆跳高', 'rise', '股价突然向上突破整理区间'],

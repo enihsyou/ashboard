@@ -176,7 +176,7 @@ test('migration prompt embeds source links for the current ref, failed modules a
   const prefix = '- https://github.com/enihsyou/ashboard/blob/abc1234/'
   const files = prompt.split('\n').filter(line => line.startsWith(prefix)).map(line => line.slice(prefix.length))
   assert.deepEqual(files.map(file => file.split('/').at(-1)),
-    ['config-transfer.ts', 'alert-book.ts', 'target-catalog.ts', 'alert-batch.ts'])
+    ['config-transfer.ts', 'config-labels.ts', 'alert-book.ts', 'target-catalog.ts', 'alert-batch.ts'])
   for (const file of files) assert.ok(existsSync(new URL('../../' + file, import.meta.url)), file)
   assert.match(prompt, /https:\/\/github\.com\/enihsyou\/ashboard\/tags/)
   assert.match(prompt, /\{"version":4,"rules":\[\]\}/)

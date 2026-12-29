@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchApi } from '../telemetry'
+import { copy } from '../copy'
 import { operationLabels } from './config-labels'
 import { credentialStore } from './config-socket'
 
@@ -63,7 +64,7 @@ export function SendConfig({ text, ownId }: { text: string; ownId: string }) {
         setTokens({ ...tokens, [target]: paired })
         setPairing(false)
         setCode('')
-        setResult('配对成功')
+        setResult(copy.paired)
       } else {
         setCode('')
         setResult('配置已发送')

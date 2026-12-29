@@ -1,3 +1,4 @@
+import { copy, panels } from './copy'
 import type { SecurityRef } from './contract'
 import { ActiveDialog, DialogDispatch, dashboardDialog, useDashboardDialogs } from './dashboard-dialog'
 import { dashboardKey } from './keyboard-nav'
@@ -12,11 +13,11 @@ import { ReplayControls } from './playback/ReplayControls'
 import { replayNotices } from './playback/replay'
 import { Review } from './playback/Review'
 import { Panel } from './panels/shared'
-import { copy } from './copy'
 import type { MarketView } from './market/market-sync'
 import { AlertDialog } from './alerts/AlertDialog'
 import { RuleBatch } from './alerts/alert-batch'
-import { configLabels, configModules, receivedConfig, type Config, type Module } from './config/config-transfer'
+import { configLabels } from './config/config-labels'
+import { configModules, receivedConfig, type Config, type Module } from './config/config-transfer'
 import { useConfigScreen } from './config/use-config-screen'
 import { ConfigDialog } from './config/ConfigDialog'
 import { AlertStack } from './alerts/AlertStack'
@@ -63,31 +64,31 @@ export function App() {
   </DialogDispatch>
 }
 
-function Unavailable({ title, message = copy.status.historyUnavailable }: { title: string; message?: string }) {
+function Unavailable({ title, message = copy.historyUnavailable }: { title: string; message?: string }) {
   return <Panel title={title}><div className="empty-state">{message}</div></Panel>
 }
 
 function unavailableCards({ capabilities, source, snapshot, intradayItems }: DashboardView) {
   const cards: Partial<Record<Card, React.ReactElement>> = {}
   if (!capabilities.showMarketEvents) {
-    cards.rankings = <Unavailable title={copy.rates.title} message="模拟分时不含个股排行" />
-    cards.anomalies = <Unavailable title={copy.anomalies.title} message="模拟分时不含个股异动" />
+    cards.rankings = <Unavailable title={panels.rankings} message={`${copy.simulation}不含${copy.rankingList}`} />
+    cards.anomalies = <Unavailable title={panels.anomalies} message={`${copy.simulation}不含${panels.anomalies}`} />
     return cards
   }
-  if (!capabilities.showRankings) cards.rankings = <Unavailable title={copy.rates.title} />
+  if (!capabilities.showRankings) cards.rankings = <Unavailable title={panels.rankings} />
   if (!capabilities.historicalEmptyState || !source) return cards
-  if (!intradayItems?.length) cards.anomalies = <Unavailable title={copy.anomalies.title} />
+  if (!intradayItems?.length) cards.anomalies = <Unavailable title={panels.anomalies} />
 
-  if (!source.funding.points.length && !snapshot?.funding.current) cards.funding = <Unavailable title="主力净流入" />
-  if (!source.breadth.points.length) cards.breadth = <Unavailable title={copy.breadth.title} />
-  if (!source.turnover.points.length) cards.turnover = <Unavailable title={copy.turnoverAndCapital.title} />
+  if (!source.funding.points.length && !snapshot?.funding.current) cards.funding = <Unavailable title={panels.funding} />
+  if (!source.breadth.points.length) cards.breadth = <Unavailable title={panels.breadth} />
+  if (!source.turnover.points.length) cards.turnover = <Unavailable title={panels.turnover} />
   return cards
 }
 
 function playbackControls(view: DashboardView, audible: boolean) {
   const { simulation, replay, frame, seek, exit, alerts, etfs } = view
   if (simulation) return <span className="clock-display simulation-clock">
-    <strong>模拟分时</strong>
+    <strong>{copy.simulation}</strong>
     <time>{simulation.turnover.points.at(-1)?.time ?? '开盘前'}</time>
     <button className="review-return" onClick={exit}>退出模拟</button>
   </span>
@@ -175,7 +176,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
     }
   }
 
-  const screen = useConfigScreen(receiveConfig, () => notifyConfig('配对成功', '已允许此设备发送配置'))
+  const screen = useConfigScreen(receiveConfig, () => notifyConfig(copy.paired, '已允许此设备发送配置'))
 
   const unavailable = unavailableCards(view)
   const developerMenu = <DeveloperMenu

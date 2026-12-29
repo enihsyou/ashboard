@@ -3,8 +3,7 @@ import { isAnomalyList, validRules, type Rule } from '../alerts/alert-book.ts'
 import { marketAnomalyCooldowns, speechSpeed, type MarketAnomalyCooldown } from '../alerts/alert-constants.ts'
 import { fixedTarget, isSecurity } from '../alerts/target-catalog.ts'
 import type { SecurityRef } from '../contract'
-import { copy } from '../copy.ts'
-import type { Layout, Theme } from '../panels/market-header'
+import { configLabels, layouts, themes, type Layout, type Theme } from './config-labels.ts'
 import { isObject } from '../storage.ts'
 
 export const configVersion = 5
@@ -30,16 +29,11 @@ export type Config = {
 }
 
 export type Module = keyof Config
-export const configLabels = {
-  theme: '主题', layout: '布局', watchlist: '自选关注', hiddenAnomalies: '异动类型',
-  marketAnomalies: '全市场异动', rules: '报警规则',
-  watchTemplate: '自选模板', speech: '语音播报', stockIndicators: '股票与 ETF 日 K 指标',
-} satisfies Record<Module, string>
 export const configModules = Object.keys(configLabels) as Module[]
 
 export const validModule: { [K in Module]: (value: unknown) => value is Config[K] } = {
-  theme: (value): value is Theme => typeof value === 'string' && Object.hasOwn(copy.controls.themes, value),
-  layout: (value): value is Layout => typeof value === 'string' && Object.hasOwn(copy.controls.modes, value),
+  theme: (value): value is Theme => typeof value === 'string' && Object.hasOwn(themes, value),
+  layout: (value): value is Layout => typeof value === 'string' && Object.hasOwn(layouts, value),
   watchlist: (value): value is SecurityRef[] => Array.isArray(value) && value.every(isSecurity) &&
     new Set(value.map(item => item.symbol)).size === value.length,
   hiddenAnomalies: isAnomalyList,
@@ -135,6 +129,7 @@ export function receivedConfig(text: string, allowed: Module[]): Partial<Config>
 
 const schemaSourceFiles = [
   'web/src/config/config-transfer.ts',
+  'web/src/config/config-labels.ts',
   'web/src/alerts/alert-book.ts',
   'web/src/alerts/target-catalog.ts',
   'web/src/alerts/alert-batch.ts',

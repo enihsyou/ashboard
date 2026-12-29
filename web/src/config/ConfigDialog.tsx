@@ -1,14 +1,14 @@
+import { copy, dialogs } from '../copy'
 import { formatRecipeSummary } from '../alerts/alert-batch'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { marketNow } from '../market/market-time.ts'
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import {
-  buildMigrationPrompt, configLabels as labels, configModules as modules, ConfigVersionError,
+  buildMigrationPrompt, configModules as modules, ConfigVersionError,
   parseConfig, serializeConfig, type Config, type Module,
 } from './config-transfer'
-import { operationLabels, type ConfigMode } from './config-labels'
-import { copy } from '../copy'
+import { configLabels as labels, layouts, operationLabels, themes, type ConfigMode } from './config-labels'
 import { readLegacyConfigs, removeLegacyConfig } from './preferences'
 import { SendConfig } from './SendConfig'
 import type { useConfigScreen } from './use-config-screen'
@@ -18,13 +18,13 @@ import '../styles/config-dialog.css'
 function summaries({ theme, layout, watchlist, hiddenAnomalies, marketAnomalies, rules, watchTemplate, speech, stockIndicators }: Partial<Config>) {
   const templateItems = watchTemplate && formatRecipeSummary(watchTemplate)
   return {
-    theme: theme && copy.controls.themes[theme],
-    layout: layout && copy.controls.modes[layout],
+    theme: theme && themes[theme],
+    layout: layout && layouts[layout],
     watchlist: watchlist && watchlist.length + ' 只',
     hiddenAnomalies: hiddenAnomalies && (hiddenAnomalies.length ? '已关闭 ' + hiddenAnomalies.length + ' 种' : '全部开启'),
     marketAnomalies: marketAnomalies && marketAnomalies.types.length + ' 种',
     rules: rules && rules.length + ' 条',
-    watchTemplate: templateItems && (templateItems.length ? templateItems.length + ' 项' : '未设置'),
+    watchTemplate: templateItems && (templateItems.length ? templateItems.length + ' 项' : copy.notSet),
     speech: speech && (speech.voice ? speech.speed + '×' : '关闭'),
     stockIndicators: stockIndicators && ([
       stockIndicators.ma && 'MA', stockIndicators.bbi && 'BBI',
@@ -296,7 +296,7 @@ export function ConfigDialog({ current, onClose, onImport, screen, onReceive }: 
       onClick={() => { setMode(item); setMessage('') }}>{operationLabels[item]}</button>)}
   </div>
 
-  return <SettingsDialog title="配置管理" onClose={onClose} controls={controls} onDrop={dropFile}
+  return <SettingsDialog title={dialogs.config} onClose={onClose} controls={controls} onDrop={dropFile}
     onDragOver={event => { if (event.dataTransfer.types.includes('Files')) event.preventDefault() }}>
     {mode !== 'legacy' && <div className="config-modules" role="group" aria-label={operationLabels[mode] + '模块'}>
       {modules.map(key => <label key={key}>

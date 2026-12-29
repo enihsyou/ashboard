@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { memo, use, useLayoutEffect, useState } from 'react'
 import { Sparkline } from '../charts'
 import { usePlotSize } from '../charts/usePlotSize'
@@ -40,7 +41,7 @@ export const StockSparkline = memo(function StockSparkline({ source, name, symbo
       {!narrow && (history?.points.length
         ? <Sparkline preset="compact" points={history.points} previousClose={history.previousClose}
             label={`${name}分时`} session="mainland" />
-        : <span data-loading={state === 'loading'}>{loadMessage(state, '暂无分时')}</span>)}
+        : <span data-loading={state === 'loading'}>{loadMessage(state, copy.noIntraday)}</span>)}
     </div>
   )
 })

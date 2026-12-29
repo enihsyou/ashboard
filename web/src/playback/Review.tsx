@@ -1,5 +1,5 @@
+import { chartTitles, copy } from '../copy'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { copy } from '../copy'
 import { ReviewCandles } from '../charts/ReviewCandles'
 import type { MarketView } from '../market/market-sync'
 import type { Candle } from '../contract'
@@ -74,16 +74,16 @@ export function Review({ anchor, selected, onSelect, onClose }: {
     <dialog ref={dialog} className="review-dialog" aria-labelledby="review-title" onCancel={onClose}>
       <div>
         <header>
-          <h2 id="review-title">上证指数 · 日 K</h2>
+          <h2 id="review-title">上证指数 · {chartTitles.candles}</h2>
           <span role="status">
-            {failed ? <>{copy.status.historyUnavailable}
-              <button onClick={() => load(query.date)}>重试</button>
-            </> : query.date ? '加载中…' : null}
+            {failed ? <>{copy.historyUnavailable}
+              <button onClick={() => load(query.date)}>{copy.retry}</button>
+            </> : query.date ? copy.loading : null}
           </span>
           <button aria-label="关闭复盘选日" onClick={onClose}>×</button>
         </header>
         {!date && !failed && <div className="review-loading" role="status">
-          <span className="anomaly-spinner" aria-hidden="true" />加载中
+          <span className="anomaly-spinner" aria-hidden="true" />{copy.loading}
         </div>}
         {date && <ReviewCandles kind="index" candles={candles} selected={date} onSelect={load} />}
       </div>

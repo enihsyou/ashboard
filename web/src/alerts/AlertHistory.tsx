@@ -1,3 +1,4 @@
+import { copy, dialogs } from '../copy'
 import { useState } from 'react'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import { speechStatusView, type AlertEntry } from './alert-history'
@@ -12,7 +13,7 @@ const pageSize = 100
 
 export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onClose: () => void }) {
   const [visibleCount, setVisibleCount] = useState(pageSize)
-  return <SettingsDialog title="报警历史" onClose={onClose}>
+  return <SettingsDialog title={dialogs.history} onClose={onClose}>
     {entries.length ? <ol className="alert-history">
       {entries.slice(0, visibleCount).map(({ id, at, name, stockSymbol: symbol, kind, event, status }) => {
         const speech = speechStatusView(status)
@@ -22,7 +23,7 @@ export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onCl
           <span>{event}<small data-status={speech.tone}>{speech.text}</small></span>
         </li>
       })}
-      {visibleCount < entries.length && <li><button type="button" onClick={() => setVisibleCount(count => count + pageSize)}>加载更多</button></li>}
+      {visibleCount < entries.length && <li><button type="button" onClick={() => setVisibleCount(count => count + pageSize)}>{copy.loadMore}</button></li>}
       <OverlayScrollbar list />
     </ol> : <p className="alert-history-empty">暂无报警记录</p>}
   </SettingsDialog>

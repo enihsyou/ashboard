@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { useEffect, useEffectEvent, useState } from 'react'
 
 export function ReplayControls({ times, index, seek, onFrame, exit }: {
@@ -23,7 +24,7 @@ export function ReplayControls({ times, index, seek, onFrame, exit }: {
     return () => window.clearTimeout(timer)
   }, [index, playing, seek, speed])
 
-  return <div className="replay-controls" role="group" aria-label="分时回放">
+  return <div className="replay-controls" role="group" aria-label={copy.replay}>
     <button type="button" aria-label={ended ? '重新播放' : playing ? '暂停回放' : '继续回放'}
       onClick={() => {
         if (ended) seek(0)

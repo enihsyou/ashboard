@@ -1,3 +1,4 @@
+import { copy, dialogs } from '../copy'
 import { Icon, HistoryIcon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
@@ -22,7 +23,7 @@ import { targetScope, targetScopes, type Target, type TargetScope } from './targ
 const scopes = [...targetScopes, { key: 'anomaly', title: '异动' }] as const
 const anomalyScopes = [
   { key: 'all', title: '全市场' },
-  { key: 'market', title: '市场异动' },
+  { key: 'market', title: copy.marketAnomalies },
   { key: 'stock', title: '按个股' },
 ] as const
 type Selection = { [K in TargetScope]?: AlertBook['catalog'][K][number] }
@@ -119,17 +120,17 @@ export function AlertDialog({
 
   function stockTarget() {
     if (!stock) return <div className="alert-target stock-target">
-      {scope === 'anomaly' ? '添加自选股后可设置本股提醒' : '请先在自选关注中添加股票'}
+      {scope === 'anomaly' ? `添加自选股后可设置${copy.stockReminder}` : `请先在${copy.watchlist}中添加股票`}
     </div>
     const selecting = scope === 'anomaly' && anomalyScope !== 'stock'
     return <div className="alert-target stock-target">
       <SecurityPicker label="监控对象" value={selecting ? undefined : stock} search={search} onSelect={selectStock}
-        placeholder="选择自选股设置本股提醒"
+        placeholder={`选择自选股设置${copy.stockReminder}`}
         count={scope === 'stock' ? ruleCount : undefined} />
       {scope === 'stock'
-        ? <button type="button" title="本股异动提醒" aria-label="本股异动提醒"
+        ? <button type="button" title={copy.stockReminder} aria-label={copy.stockReminder}
             onClick={openStockAnomalies}>
-            <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>异动提醒
+            <Icon><path d="M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 2 4 0" /></Icon>即时提醒
           </button>
         : !selecting && <button type="button" onClick={() => setScope('stock')}>自定义报警 ›</button>}
     </div>
@@ -185,19 +186,19 @@ export function AlertDialog({
 
   const controls = <>
     <Choices label="报警范围" options={scopes} value={scope} onChange={setScope} />
-    <button type="button" className="alert-batch-trigger" title="批量管理" aria-label="批量管理"
+    <button type="button" className="alert-batch-trigger" title={dialogs.batch} aria-label={dialogs.batch}
       aria-haspopup="dialog" onClick={() => setPanel('batch')}>
       <Icon>
         <path d="m3 6 1.5 1.5L8 4M12 6h9M3 12l1.5 1.5L8 10M12 12h9M3 18l1.5 1.5L8 16M12 18h9" />
       </Icon>
     </button>
-    <button type="button" className="alert-history-trigger" title="报警历史" aria-label="报警历史"
+    <button type="button" className="alert-history-trigger" title={dialogs.history} aria-label={dialogs.history}
       aria-haspopup="dialog" onClick={() => setPanel('history')}>
       <HistoryIcon />
     </button>
   </>
 
-  return <SettingsDialog title="报警设置" onClose={onClose} onCancel={cancel} controls={controls}>
+  return <SettingsDialog title={dialogs.alerts} onClose={onClose} onCancel={cancel} controls={controls}>
     {panel === 'batch' && <AlertBatch {...nestedDialog} book={book} hidden={hidden}
       initialScope={activeScope} template={template} onTemplateChange={onTemplateChange}
       onOpenTarget={openTarget} onChange={onChange} />}

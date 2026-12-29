@@ -1,3 +1,4 @@
+import { copy } from '../copy.ts'
 import type { Feed, LoadState } from '../contract'
 
 export function feedLoadState(feed?: Feed): LoadState {
@@ -7,7 +8,7 @@ export function feedLoadState(feed?: Feed): LoadState {
 
 export function loadMessage(state: LoadState, empty: string, streamFailed = false) {
   if (state === 'ready') return empty
-  return state === 'failed' || streamFailed ? '加载失败' : '加载中'
+  return state === 'failed' || streamFailed ? copy.loadFailed : copy.loading
 }
 
 // Feed.scope 沿用后端 MARKET_SCOPE 和行情源名称，只有完整的默认范围省略标注。

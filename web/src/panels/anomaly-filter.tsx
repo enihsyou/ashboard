@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { Icon } from '../ui/Icon'
 import { useId, useState, type CSSProperties } from 'react'
 import { RuleBatch } from '../alerts/alert-batch'
@@ -233,8 +234,8 @@ export function AnomalyPreferenceEditor({
     </div>
     <div className="market-anomaly-head">
       <span className="market-anomaly-title">
-        <strong>异动类型</strong>
-        <InlineHelp id={typesHelpId} label="异动类型">
+        <strong>{copy.anomalyTypes}</strong>
+        <InlineHelp id={typesHelpId} label={copy.anomalyTypes}>
           按播报优先级从高到低排列；眼睛控制列表与自选提醒是否关注，铃铛控制全市场播报。
         </InlineHelp>
       </span>
@@ -308,7 +309,7 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, book, onCh
     return <tr key={label} data-immediate={immediate} data-hidden={locked}>
       <th scope="row" title={description}>{label}</th>
       <td>{market ? '已开' : '—'}</td>
-      <td><label><input type="checkbox" aria-label={label + ' 本股即时提醒'} checked={selected}
+      <td><label><input type="checkbox" aria-label={`${label} ${copy.stockReminder}`} checked={selected}
         disabled={locked || !enabled} onChange={() => toggleType(label)} /></label></td>
       <td>{result}</td>
     </tr>
@@ -323,8 +324,8 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, book, onCh
 
   return <>
     <div className="alert-anomaly">
-      <label htmlFor={toggleId}>本股即时提醒</label>
-      <InlineHelp id={toggleId + '-help'} label="本股即时提醒">
+      <label htmlFor={toggleId}>{copy.stockReminder}</label>
+      <InlineHelp id={toggleId + '-help'} label={copy.stockReminder}>
         选中的类型优先即时提醒，不重复播报。暂停后保留选择，仍可收到全市场播报。
       </InlineHelp>
       <Switch id={toggleId} aria-describedby={toggleId + '-help'} checked={enabled} disabled={!total}
@@ -350,7 +351,7 @@ export function StockAnomalyEditor({ target, hidden, marketAnomalies, book, onCh
           <small>{selectedCount}/{available.length}</small>
         </summary>
         <table className="stock-anomaly-table" aria-label={name}>
-          <thead><tr><th>异动类型</th><th>全市场</th><th>本股</th><th>本股结果</th></tr></thead>
+          <thead><tr><th>{copy.anomalyTypes}</th><th>全市场</th><th>本股</th><th>本股结果</th></tr></thead>
           <tbody>{options.map(renderRow)}</tbody>
         </table>
       </details>

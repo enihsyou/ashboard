@@ -1,3 +1,4 @@
+import { chartTitles, copy } from '../copy'
 import { HelpIcon } from '../ui/Icon'
 import { ProfilePlaceholder } from '../charts/ProfilePlaceholder'
 import { ChartHelp } from '../charts/ChartHelp'
@@ -34,7 +35,7 @@ export function SecurityName({ symbol, name, kind, className = '', tabIndex, chi
   }
 
   return <button type="button" tabIndex={tabIndex} className={`security-name ${className}`} aria-haspopup="dialog"
-    aria-label={`${name} 日 K 线`} onClick={openChart}>{children ?? name}</button>
+    aria-label={`${name} ${chartTitles.candles}`} onClick={openChart}>{children ?? name}</button>
 }
 
 type WatchActions = {
@@ -64,7 +65,7 @@ function WatchButton({ target }: { target: SecurityRef }) {
     <path d={watched ? 'M2 8h12' : 'M2 8h12M8 2v12'} />
   </svg>
 
-  if (!watched) return <button type="button" aria-label="加入自选" title="加入自选"
+  if (!watched) return <button type="button" aria-label={copy.addWatch} title={copy.addWatch}
     onClick={() => onChange(addToWatchlist(watchlist, target))}>{icon}</button>
 
   return <RemoveWatchButton target={target}>{icon}</RemoveWatchButton>
@@ -74,8 +75,8 @@ export function RemoveWatchButton({ target, children }: { target: SecurityRef; c
   const { onRemove, hasRules } = use(WatchContext)!
   const configured = hasRules(target.symbol)
   return <ConfirmButton className="security-watch" label={`将${target.name}移出自选`} question={`将「${target.name}」移出自选？`}
-    alternative={configured ? { label: '删除自选', action: () => onRemove(target, false) } : undefined}
-    confirm={configured ? '删除自选与报警规则' : '删除自选'} onConfirm={() => onRemove(target, configured)}>
+    alternative={configured ? { label: copy.removeWatch, action: () => onRemove(target, false) } : undefined}
+    confirm={configured ? copy.removeWithRules : copy.removeWatch} onConfirm={() => onRemove(target, configured)}>
     {children}
   </ConfirmButton>
 }
@@ -90,7 +91,8 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
   const { data: rows, retry } = useResource(target.symbol, readCandles)
   const [view, setView] = useState<'initial' | 'candles' | 'profile'>('initial')
   const profile = view === 'profile'
-  const title = profile ? '分价成交' : '日 K 线'
+  const topic = profile ? 'profile' : 'candles'
+  const title = chartTitles[topic]
   const [selected, select] = useState<string>()
 
   useLayoutEffect(() => {
@@ -166,27 +168,27 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
       event.preventDefault()
       setDemo(false)
     }}>
-    {help && <ChartHelp topic={profile ? '分价成交' : '日 K'} onClose={() => setHelp(false)} />}
+    {help && <ChartHelp topic={topic} onClose={() => setHelp(false)} />}
     {demo && <Suspense fallback={<div role="status">加载演示…</div>}>
       <AnalysisDemo onClose={() => setDemo(false)} />
     </Suspense>}
     <section hidden={demo}>
       <header>
         <strong className="security-name-text">{target.name}</strong>
-        <span>{target.symbol.slice(2)}{target.kind === 'etf' && ' · 日 K'}</span>
+        <span>{target.symbol.slice(2)}{target.kind === 'etf' && ` · ${chartTitles.candles}`}</span>
         {target.kind === 'stock' && <div className="stock-views" role="group" aria-label="个股图表">
-          <button aria-pressed={!profile} onClick={() => { if (profile) setView('candles') }}>日 K</button>
+          <button aria-pressed={!profile} onClick={() => { if (profile) setView('candles') }}>{chartTitles.candles}</button>
           <button aria-pressed={profile} onClick={() => {
             if (view === 'initial') setExpanded(true)
             setView('profile')
-          }}>分价成交</button>
+          }}>{chartTitles.profile}</button>
         </div>}
         {target.kind === 'stock' && <button className="demo-entry" title="用中国联通历史行情体验分析流程" onClick={() => {
           setExpanded(true)
           setDemo(true)
-        }}>AI 演示</button>}
+        }}>{chartTitles.demo}</button>}
         <WatchButton target={target} />
-        <button aria-label="图表帮助" title="图表帮助" aria-haspopup="dialog" onClick={() => setHelp(true)}><HelpIcon /></button>
+        <button aria-label={copy.chartHelp} title={copy.chartHelp} aria-haspopup="dialog" onClick={() => setHelp(true)}><HelpIcon /></button>
         <button className="security-resize" aria-label={resizeLabel} title={resizeLabel}
           onClick={() => setExpanded(!expanded)}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -201,9 +203,9 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
       <div hidden={profile}>
         {rows?.length ? <ReviewCandles kind={target.kind} candles={rows} expanded={expanded}
           selected={selected ?? rows.at(-1)!.date} onSelect={select} />
-          : <div role="status">{rows !== undefined ? <>日 K 暂不可用
-            <button onClick={retry}>重试</button>
-          </> : '加载中…'}</div>}
+          : <div role="status">{rows !== undefined ? <>{copy.candlesUnavailable}
+            <button onClick={retry}>{copy.retry}</button>
+          </> : copy.loading}</div>}
       </div>
       {view !== 'initial' && <div hidden={!profile}>
         <Suspense fallback={<div className="price-profile"><ProfilePlaceholder /></div>}>

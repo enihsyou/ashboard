@@ -1,8 +1,8 @@
+import { copy } from '../copy'
 import { ignoreKey } from '../keyboard-nav'
 import { DashboardCapabilities } from '../dashboard-view'
 import { use, type ReactNode } from 'react'
 import { overseasIndexes, type mainlandIndexes } from '../market/index-catalog'
-import { copy } from '../copy'
 import { QuoteSparkline } from '../charts'
 import type { MarketView } from '../market/market-sync'
 import { oldestQuoteTimestamp } from '../presentation'
@@ -45,7 +45,7 @@ export function MarketIndexes({ snapshot, indexes, onSelect, controls }: {
             </div>
             <div className="index-chart">
               {historicalEmptyState && !quote?.points.length
-                ? <div className="empty-state">{copy.status.historyUnavailable}</div>
+                ? <div className="empty-state">{copy.historyUnavailable}</div>
                 : <QuoteSparkline key={symbol} preset="spark" quote={quote} label={`${name}分时`} session="mainland" />}
             </div>
           </article>
@@ -57,7 +57,7 @@ export function MarketIndexes({ snapshot, indexes, onSelect, controls }: {
             <h2><span>海外指数</span></h2>
             <IndexQuote fitRows />
           </div>
-          <div className="index-chart empty-state">{copy.status.historyUnavailable}</div>
+          <div className="index-chart empty-state">{copy.historyUnavailable}</div>
         </article>
       ) : <OverseasCarousel snapshot={snapshot} />)}
     </section>

@@ -1,15 +1,19 @@
+import { copy, panels } from '../copy'
 import { SecurityName } from '../securities/SecurityChart'
 import { memo, useId, useState } from 'react'
 import { useSecurityView } from '../securities/use-security-view'
 import { StockSparkline } from './stock-sparkline'
 import type { SecurityRef, LoadState, Rank, Rankings } from '../contract'
-import { copy } from '../copy'
 import { feedLabel } from '../market/data-status'
 import { formatDelta, tone } from '../presentation'
 import { QuoteDetails } from './quote-details'
 import { Empty, OpeningEmpty, Panel } from './shared'
 
 const groupSize = 5
+const rankTitles = {
+  rising: `${copy.riseSpeed}前${groupSize}`,
+  falling: `${copy.fallSpeed}前${groupSize}`,
+}
 
 function RankRow({
   quote, day, live, active, onFocus,
@@ -87,20 +91,20 @@ export const RankingsPanel = memo(function RankingsPanel({ data, watchlist, day,
   const active = Math.min(position, count - 1)
   const groups = <>
     <RankGroup offset={0} active={active} onFocus={setPosition}
-      day={day} live={live} title={copy.rates.topGainers} direction="positive" rows={data?.rising} state={data?.rising_state} watchlist={watchlist} />
+      day={day} live={live} title={rankTitles.rising} direction="positive" rows={data?.rising} state={data?.rising_state} watchlist={watchlist} />
     <RankGroup offset={rising} active={active} onFocus={setPosition}
-      day={day} live={live} title={copy.rates.topLosers} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
+      day={day} live={live} title={rankTitles.falling} direction="negative" rows={data?.falling} state={data?.falling_state} watchlist={watchlist} />
   </>
   return (
     <Panel
-      title={<span title={feedLabel(data?.feed) || undefined}>{copy.rates.title}</span>}
+      title={<span title={feedLabel(data?.feed) || undefined}>{panels.rankings}</span>}
       feed={data?.feed}
       delayAsOf={hasRows ? data?.feed.as_of : undefined}
       meta={hasRows ? '' : undefined}
       headerEnd={hasRows && (
         <>
-          <span className="rank-column rank-speed" aria-hidden="true">涨速</span>
-          <span className="rank-column" aria-hidden="true">涨跌幅</span>
+          <span className="rank-column rank-speed" aria-hidden="true">{copy.riseSpeed}</span>
+          <span className="rank-column" aria-hidden="true">{copy.changePct}</span>
         </>
       )}
       className="rankings-panel"

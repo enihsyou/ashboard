@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { formatAmount, formatEtfPrice } from "./chart-labels";
 import { seriesUrl } from "../market/intraday";
 import { useJson } from "../use-json";
@@ -45,7 +46,7 @@ function EtfMinutes({ selected }: { selected: EtfHit }) {
         format={formatEtfPrice}
         bands={[{ start: point.index + .5, end: point.index + 1.5, count: 5 }]}
         series={[{ label: "价格", color: "accent", value: item => item.price }]}
-        bottomBars={{ label: "成交额", value: item => item.amount,
+        bottomBars={{ label: copy.turnover, value: item => item.amount,
           color: (item, i) => item.price >= (minutes[i - 1]?.price ?? item.price) ? "up" : "down" }} />
     </div>
   </>;

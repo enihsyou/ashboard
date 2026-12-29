@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { alertSettings, useOpenDialog } from '../dashboard-dialog'
 import { Icon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
@@ -92,7 +93,7 @@ export function Watchlist({ hidden, watchlist, anomalyRules, onChange }: {
   return <div className="watchlist" ref={container} onBlur={event => {
     if (event.relatedTarget?.closest('.dashboard-frame') && !event.currentTarget.contains(event.relatedTarget)) setOpen(false)
   }} onKeyDown={closeOnEscape}>
-    <button type="button" ref={toggle} className="watchlist-toggle" aria-label="配置异动类型和自选关注" aria-expanded={open}
+    <button type="button" ref={toggle} className="watchlist-toggle" aria-label={`配置${copy.anomalyTypes}和${copy.watchlist}`} aria-expanded={open}
       onClick={() => setOpen(!open)}>
       <Icon size={17}>
         <path d="M3 7h4m4 0h10M3 17h10m4 0h4" />
@@ -102,10 +103,10 @@ export function Watchlist({ hidden, watchlist, anomalyRules, onChange }: {
     <div className="watchlist-popover" data-open={open} inert={!open}>
       <AnomalyFilter hidden={hidden} onOpen={() => openAlerts('marketAnomalies')} />
       <div className="watchlist-title">
-        <span>自选关注</span>
+        <span>{copy.watchlist}</span>
         <WatchlistImport watchlist={watchlist} onChange={onChange} onOpen={dismissWatchlist} />
       </div>
-      <SecurityPicker label="自选关注搜索" inline inputRef={input} search={search} onSelect={add}
+      <SecurityPicker label={`${copy.watchlist}搜索`} inline inputRef={input} search={search} onSelect={add}
         onQuery={text => setInferred(watchCategory(text))}>
         <select aria-label="自选分类" value={category} onChange={event => {
           setFilterTab(categories[event.target.selectedIndex]!.value)
@@ -115,7 +116,7 @@ export function Watchlist({ hidden, watchlist, anomalyRules, onChange }: {
           {categories.map(({ value, label }) => <option key={value} value={value}>{label}</option>)}
         </select>
       </SecurityPicker>
-      {query.trim() && selected.length > 0 && <span className="watchlist-hint" role="status">已关注</span>}
+      {query.trim() && selected.length > 0 && <span className="watchlist-hint" role="status">{copy.watched}</span>}
       <ul className="watchlist-selected">{selected.map(security => {
         const etf = security.kind === 'etf'
         const rule = anomalyRules.get(security.symbol)

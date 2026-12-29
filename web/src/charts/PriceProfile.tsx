@@ -1,3 +1,4 @@
+import { chartTitles, copy } from '../copy'
 import { useMemo, useState, type MouseEvent } from 'react'
 import { plotCell } from './profile-viewport'
 import { createStore } from '../storage'
@@ -61,11 +62,11 @@ export default function PriceProfile({ symbol }: { symbol: string }) {
   function content() {
     if (history) return <ProfilePlot key={period} history={history} periods={periods} notice={notice}
       views={views} stepChoice={stepChoice} detail={Intraday} />
-    const message = data === null ? '分价成交暂不可用' : '区间内暂无可用的已收盘成交'
+    const message = data === null ? `${chartTitles.profile}暂不可用` : '区间内暂无可用的已收盘成交'
     return <ProfilePlaceholder periods={periods}
       steps={<ProfileStep steps={pendingSteps} {...stepChoice} />}
       views={<ProfileViews {...views} hasSlots canCompare />}>
-      {loading ? undefined : <>{message}{notice || <button onClick={retryProfile}>重试</button>}</>}
+      {loading ? undefined : <>{message}{notice || <button onClick={retryProfile}>{copy.retry}</button>}</>}
     </ProfilePlaceholder>
   }
   return <div className="price-profile" aria-busy={loading}>

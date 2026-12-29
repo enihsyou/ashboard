@@ -1,3 +1,4 @@
+import { chartTitles, copy } from '../copy'
 import { useState, type PointerEvent, type ReactNode } from 'react'
 import { barTime, seriesPath, timePositions, tradingSessions } from '../charts/geometry'
 import { linearScale, relaxPositions } from '../charts/kernel'
@@ -24,9 +25,9 @@ export function BreakoutEditor({ rules, onChange, ...source }: Props) {
   const view = breakoutView(source, rules, data)
 
   function emptyState() {
-    if (view.market) return '暂无分时数据'
-    if (data === undefined) return '加载中…'
-    return <>日 K 暂不可用 <button type="button" onClick={retry}>重试</button></>
+    if (view.market) return copy.noIntraday
+    if (data === undefined) return copy.loading
+    return <>{copy.candlesUnavailable} <button type="button" onClick={retry}>{copy.retry}</button></>
   }
 
   return <BreakoutPanel view={view} empty={emptyState()}>
@@ -53,7 +54,7 @@ function Caption({ view }: { view: BreakoutView }) {
   const { market, candles, today, flat, current, falling, format, unit } = view
   const down = falling?.at(-1)?.value
   return <div className="breakout-caption">
-    <strong>{market ? '今日分时' : '日 K'}</strong>
+    <strong>{market ? '今日分时' : chartTitles.candles}</strong>
     <small>{today?.date}</small>
     {down != null && current != null ? <span className="breakout-breadth-stats">
       <span className="positive">涨 {format(current)}</span>

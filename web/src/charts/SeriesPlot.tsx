@@ -1,3 +1,4 @@
+import { copy } from '../copy'
 import { useInspection } from "./useInspection";
 import { memo, use, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import type { LoadState } from "../contract";
@@ -177,7 +178,7 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { label, points, chartState = "ready", tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props;
   const { ref, width, height } = usePlotSize();
   const streamFailed = use(DashboardCapabilities).streamFailed;
-  const hint = points.length ? "按回车查看分钟明细" : loadMessage(chartState, "暂无分时", streamFailed);
+  const hint = points.length ? "按回车查看分钟明细" : loadMessage(chartState, copy.noIntraday, streamFailed);
   const histories = useMemo<SeriesHistory[]>(() => [], []);
   // Pointer movement updates the crosshair and tooltip without rebuilding SVG paths.
   const { frame, visible, content, labels } = useMemo(

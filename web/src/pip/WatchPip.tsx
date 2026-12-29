@@ -1,3 +1,4 @@
+import { copy, dialogs } from '../copy'
 import { useDashboardDialogs } from '../dashboard-dialog'
 import { HelpIcon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
@@ -6,7 +7,7 @@ import { validModule } from '../config/config-transfer'
 import { createStore, isObject } from '../storage'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import type { Theme } from '../panels/market-header'
+import type { Theme } from '../config/config-labels'
 import { PipEditor } from './PipEditor'
 import { drawPip, sizePipCanvas } from './pip-canvas'
 import { pipLimit, pipPages, pipSecurities, type PipSettings } from './pip-pages'
@@ -171,7 +172,7 @@ export function WatchPip({ open, watchlist, day, live, theme, onDismissMenu, sup
         <HelpIcon />
       </button>
       {supported && <button type="button" className="pip-icon" aria-haspopup="dialog"
-        aria-label="画中画布局" title="画中画布局" onClick={editLayout}>
+        aria-label={dialogs.pipLayout} title={dialogs.pipLayout} onClick={editLayout}>
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d="M3 6h10M3 12h7M3 18h6M13 15l6-6 2 2-6 6-3 1z" />
         </svg>
@@ -182,16 +183,16 @@ export function WatchPip({ open, watchlist, day, live, theme, onDismissMenu, sup
     </div>
     <div className="clock-suboptions" role="group" aria-labelledby="pip-title" aria-disabled={!supported}>
       <label className="clock-speed">
-        同屏上限
+        {copy.pipLimit}
         <input ref={slider} type="range" min={pipLimit.min} max={pipLimit.max} step={1} value={displayLimit} disabled={!supported}
-          aria-label="同屏上限" aria-valuetext={`${displayLimit} 只`}
+          aria-label={copy.pipLimit} aria-valuetext={`${displayLimit} 只`}
           onChange={event => setDisplayLimit(event.currentTarget.valueAsNumber)} />
         <span>{displayLimit} 只</span>
       </label>
     </div>
     {!supported ? <p>当前浏览器不支持视频画中画。</p> : !securities.length ?
       <p key={missingSelectionAttempt} id="pip-missing-securities" className="pip-notice"
-        data-flash={missingSelectionAttempt > 0}>请在画中画布局中添加股票或 ETF。</p>
+        data-flash={missingSelectionAttempt > 0}>请在{dialogs.pipLayout}中添加股票或 ETF。</p>
       : !day ? <p>等待行情加载…</p> : null}
     {error && <p role="alert">{error}</p>}
     {help && <div className="pip-instructions">

@@ -1,3 +1,4 @@
+import { copy, dialogs } from '../copy'
 import { useMemo, useState } from 'react'
 import {
   RuleBatch, batchScopes, formatRecipeSummary, hasBatchRecipe, removeRuleChip, thresholds,
@@ -199,7 +200,7 @@ export function AlertBatch({
         <div className="batch-footer-status">
           {count > 0 && <>
             <strong>已选 {count}</strong>
-            <button type="button" onClick={cancelSelection}>取消</button>
+            <button type="button" onClick={cancelSelection}>{copy.cancel}</button>
           </>}
           {notice && <small role="status">{notice}</small>}
         </div>
@@ -215,11 +216,11 @@ export function AlertBatch({
     </div>
   }
 
-  return <SettingsDialog title="批量管理" onClose={onClose} controls={controls}>
+  return <SettingsDialog title={dialogs.batch} onClose={onClose} controls={controls}>
     {key === 'stock' && <div className="batch-template-bar">
       <span className="batch-template-text">
         <small>新加自选模板</small>
-        <span>{formatRecipeSummary(template).join(' · ') || '未设置'}</span>
+        <span>{formatRecipeSummary(template).join(' · ') || copy.notSet}</span>
       </span>
       <div className="batch-template-actions">
         {count > 0 && hasTemplate && <button type="button" onClick={applyTemplate}>套用</button>}

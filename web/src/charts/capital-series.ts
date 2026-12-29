@@ -1,3 +1,4 @@
+import { panels } from '../copy.ts'
 import type { FlowPoint } from "../contract";
 import { turnoverChangePercent, type TurnoverComparison } from "../market/turnover.ts";
 import { formatAmount as formatSignedAmount, formatDelta } from "../presentation.ts";
@@ -35,12 +36,12 @@ function changeDetail(point: TurnoverComparison) {
 export function turnoverView(points: readonly TurnoverComparison[], showAmounts: boolean) {
   const comparable = points.some(point => turnoverChangePercent(point) !== null);
   if (comparable && !showAmounts) return {
-    comparable, label: "累计成交额较上日同刻增减幅，双击或按空格切换至金额",
+    comparable, label: `${panels.turnover}较上日同刻增减幅，双击或按空格切换至金额`,
     series: changeSeries, detail: changeDetail,
     format: (value: number) => value === 0 ? "0%" : formatDelta(value, "%"),
   };
   return {
-    comparable, label: comparable ? "累计成交额，双击或按空格切换至增减幅" : "累计成交额",
+    comparable, label: comparable ? `${panels.turnover}，双击或按空格切换至增减幅` : panels.turnover,
     series: turnoverSeries, detail: minuteDetail, format: formatAmount,
   };
 }
@@ -48,7 +49,7 @@ export function turnoverView(points: readonly TurnoverComparison[], showAmounts:
 type FundingPoint = FlowPoint & { minuteChange: number | null };
 const orderLine = { behind: true, width: 0.8 };
 export const fundingSeries: Series<FundingPoint>[] = [
-  { label: "主力净流入", color: "accent", showExtrema: true, value: point => point.main_net },
+  { label: panels.funding, color: "accent", showExtrema: true, value: point => point.main_net },
   { ...orderLine, label: "超大单净流入", color: "up", value: point => point.super_large_net },
   { ...orderLine, label: "大单净流入", color: "amber", value: point => point.large_net },
   { ...orderLine, label: "中单净流入", color: "violet", value: point => point.medium_net },
