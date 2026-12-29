@@ -32,6 +32,9 @@ export function SecurityPicker({
   const localInput = useRef<HTMLInputElement>(null)
   const input = inputRef ?? localInput
   const list = useRef<HTMLDivElement>(null)
+  // 组合开始和首个输入事件可能在同一次渲染前到达。
+  const composing = useRef(false)
+  const [draft, setDraft] = useState<string>()
   const [focused, focus] = useState(false)
   const [highlighted, highlight] = useState(-1)
   const active = highlighted < choices.length ? highlighted : -1
@@ -41,26 +44,35 @@ export function SecurityPicker({
     if (!inline && open && active >= 0) list.current?.children[active]?.scrollIntoView({ block: 'nearest' })
   }, [active, open, inline])
 
-  function change(text: string) {
+  function commitQuery(text: string) {
+    composing.current = false
+    setDraft(undefined)
+    highlight(-1)
+    if (text === query) return
     search.setQuery(text)
     onQuery?.(text)
-    highlight(-1)
+  }
+
+  function edit(text: string) {
+    focus(true)
+    if (composing.current) setDraft(text)
+    else commitQuery(text)
   }
 
   function choose(item: SecurityRef) {
-    change('')
+    commitQuery('')
     onSelect(item)
     if (inline) input.current?.focus()
     else focus(false)
   }
 
   function navigateInput(event: React.KeyboardEvent<HTMLInputElement>) {
-    if (event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
+    if (composing.current || event.nativeEvent.isComposing || event.nativeEvent.keyCode === 229) return
     const { key } = event
     if (key === 'Escape' && (query || (!inline && open))) {
       event.preventDefault()
       event.stopPropagation()
-      change('')
+      commitQuery('')
       focus(false)
     } else if (choices.length && (key === 'ArrowDown' || key === 'ArrowUp')) {
       event.preventDefault()
@@ -93,8 +105,7 @@ export function SecurityPicker({
 
   function blurInput() {
     focus(false)
-    if (inline) highlight(-1)
-    else change('')
+    commitQuery(inline ? query : '')
   }
 
   const total = value && count?.(value.symbol)
@@ -107,7 +118,7 @@ export function SecurityPicker({
         type={inline ? 'search' : 'text'}
         role='combobox'
         autoComplete='off'
-        value={query}
+        value={draft ?? query}
         aria-label={label}
         placeholder={selected ?? placeholder ?? '输入代码或名称'}
         aria-autocomplete='list'
@@ -117,10 +128,11 @@ export function SecurityPicker({
         onFocus={focusInput}
         onClick={() => focus(true)}
         onBlur={blurInput}
-        onChange={event => {
-          change(event.target.value)
-          focus(true)
+        onCompositionStart={() => {
+          composing.current = true
         }}
+        onCompositionEnd={event => commitQuery(event.currentTarget.value)}
+        onChange={event => edit(event.currentTarget.value)}
         onKeyDown={navigateInput}
       />
       {open && (
