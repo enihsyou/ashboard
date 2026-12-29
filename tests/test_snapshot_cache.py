@@ -22,7 +22,7 @@ from ashboard.models import (
     PriceSeries,
     Rank,
     Rankings,
-    StockQuote,
+    SecurityQuote,
 )
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
@@ -54,7 +54,7 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             direction="up",
             label="急速拉升",
         )
-        quote = StockQuote(
+        quote = SecurityQuote(
             kind="stock",
             symbol=symbol,
             name="测试",

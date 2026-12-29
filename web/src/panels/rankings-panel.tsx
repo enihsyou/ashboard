@@ -31,7 +31,7 @@ function RankRow({
   return (
     <li className="rank-row" tabIndex={active ? 0 : -1} onFocus={onFocus} aria-describedby={detailsId}>
       <span key={quote.symbol} className="neutral" data-replaced={!initial} aria-hidden="true">{rank}</span>
-      <SecurityName tabIndex={-1} symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
+      <SecurityName kind="stock" tabIndex={-1} symbol={quote.symbol} name={quote.name} className={`rank-name${watched ? ' watched-name' : ''}`} />
       <StockSparkline source="rankings" key={day + quote.symbol} className="rank-chart" tradeDate={day} live={live} symbol={quote.symbol} name={quote.name} />
       <strong className={`rank-speed ${tone(quote.speed_pct)}`}>{formatDelta(quote.speed_pct, '%')}</strong>
       <span className={`rank-change ${tone(current?.change_pct)}`}>{formatDelta(current?.change_pct, '%')}</span>
@@ -70,7 +70,7 @@ function RankGroup({
             <RankRow day={day} live={live} key={index} quote={quote}
               active={active === offset + index} onFocus={() => onFocus(offset + index)}
               rank={reversed ? displayed.length - index : index + 1}
-              watched={watchlist.some((stock) => stock.symbol === quote.symbol)} />
+              watched={watchlist.some(item => item.symbol === quote.symbol)} />
           ))}
         </ol>
       ) : <Empty state={state} />}

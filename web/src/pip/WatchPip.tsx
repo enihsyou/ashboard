@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom'
 import type { Theme } from '../panels/market-header'
 import { PipEditor } from './PipEditor'
 import { drawPip, sizePipCanvas } from './pip-canvas'
-import { pipLimit, pipPages, pipStocks, type PipSettings } from './pip-pages'
+import { pipLimit, pipPages, pipSecurities, type PipSettings } from './pip-pages'
 import { createPipSession } from './pip-session'
 import '../styles/watch-pip.css'
 
@@ -30,12 +30,12 @@ const pipSettings = createStore<PipSettings>({
 })
 
 export type PipSource = {
-  stocks: SecurityRef[]
+  watchlist: SecurityRef[]
   day?: string | null
   live: boolean
 }
 
-export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, grouping, setGrouping, supported }: PipSource & {
+export function WatchPip({ open, watchlist, day, live, theme, onStart, grouping, setGrouping, supported }: PipSource & {
   grouping: boolean; setGrouping: (open: boolean) => void; supported: boolean
   open: boolean; theme: Theme; onStart: () => void
 }) {
@@ -43,15 +43,15 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
   const [active, setActive] = useState(false)
   const [error, setError] = useState('')
   const [help, setHelp] = useState(false)
-  const [missingStocksAttempt, setMissingStocksAttempt] = useState(0)
+  const [missingSelectionAttempt, setMissingSelectionAttempt] = useState(0)
   const video = useRef<HTMLVideoElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const { limit } = settings
-  const stocks = useMemo(() => pipStocks(watchlist, settings), [watchlist, settings])
+  const securities = useMemo(() => pipSecurities(watchlist, settings), [watchlist, settings])
   const [displayLimit, setDisplayLimit] = useState(limit)
   const slider = useRef<HTMLInputElement>(null)
   const session = useRef<ReturnType<typeof createPipSession> | null>(null)
-  const layout = useMemo(() => pipPages(stocks, settings), [stocks, settings])
+  const layout = useMemo(() => pipPages(securities, settings), [securities, settings])
   const ready = supported && !!day && !!layout.pages.length
   const prepare = ready && (open || active)
   if (active && !ready) setActive(false)
@@ -107,8 +107,8 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
   }, [prepare, active, day, live, layout, theme])
 
   async function toggle() {
-    if (!stocks.length) {
-      setMissingStocksAttempt(attempt => attempt + 1)
+    if (!securities.length) {
+      setMissingSelectionAttempt(attempt => attempt + 1)
       return
     }
     const player = video.current!
@@ -170,8 +170,8 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
         </svg>
       </button>}
       <Switch aria-labelledby="pip-title" checked={active}
-        aria-describedby={supported && !stocks.length ? 'pip-missing-stocks' : undefined}
-        aria-disabled={!ready} disabled={!ready && (!supported || stocks.length > 0)} onChange={toggle} />
+        aria-describedby={supported && !securities.length ? 'pip-missing-securities' : undefined}
+        aria-disabled={!ready} disabled={!ready && (!supported || securities.length > 0)} onChange={toggle} />
     </div>
     <div className="clock-suboptions" role="group" aria-labelledby="pip-title" aria-disabled={!supported}>
       <label className="clock-speed">
@@ -182,16 +182,16 @@ export function WatchPip({ open, stocks: watchlist, day, live, theme, onStart, g
         <span>{displayLimit} 只</span>
       </label>
     </div>
-    {!supported ? <p>当前浏览器不支持视频画中画。</p> : !stocks.length ?
-      <p key={missingStocksAttempt} id="pip-missing-stocks" className="pip-notice"
-        data-flash={missingStocksAttempt > 0}>请在画中画布局中添加股票或 ETF。</p>
+    {!supported ? <p>当前浏览器不支持视频画中画。</p> : !securities.length ?
+      <p key={missingSelectionAttempt} id="pip-missing-securities" className="pip-notice"
+        data-flash={missingSelectionAttempt > 0}>请在画中画布局中添加股票或 ETF。</p>
       : !day ? <p>等待行情加载…</p> : null}
     {error && <p role="alert">{error}</p>}
     {help && <div className="pip-instructions">
       <p><strong>iPhone</strong> 在 Safari 中打开看板，轻点「画中画」开关，等小窗出现后再切换 App。iPhone 无需为网站单独授权自动播放。</p>
       <p><strong>Mac</strong> 若 Safari 阻止播放，前往「Safari 浏览器 → 设置 → 网站 → 自动播放」，将本站设为「允许所有自动播放」，再重试。</p>
     </div>}
-    {grouping && createPortal(<PipEditor watchlist={watchlist} day={day} scheme={pipScheme(theme)} stocks={stocks} settings={settings} save={save}
+    {grouping && createPortal(<PipEditor watchlist={watchlist} day={day} scheme={pipScheme(theme)} securities={securities} settings={settings} save={save}
       onClose={() => setGrouping(false)} />, document.body)}
   </>
 }

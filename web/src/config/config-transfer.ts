@@ -33,7 +33,7 @@ export type Module = keyof Config
 export const configLabels = {
   theme: '主题', layout: '布局', watchlist: '自选关注', hiddenAnomalies: '异动类型',
   marketAnomalies: '全市场异动', rules: '报警规则',
-  watchTemplate: '自选模板', speech: '语音播报', stockIndicators: '个股指标',
+  watchTemplate: '自选模板', speech: '语音播报', stockIndicators: '股票与 ETF 日 K 指标',
 } satisfies Record<Module, string>
 export const configModules = Object.keys(configLabels) as Module[]
 

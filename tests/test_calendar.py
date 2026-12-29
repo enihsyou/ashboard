@@ -128,7 +128,7 @@ class MarketScheduleTests(unittest.TestCase):
                 market_schedule(name, now.replace(second=30), prewarm=True), (False, 30)
             )
             self.assertEqual(market_schedule(name, now), (False, 60))
-        for name in ("stock quotes", "rankings"):
+        for name in ("security quotes", "rankings"):
             self.assertEqual(market_schedule(name, now, prewarm=True), (False, 60))
         self.assertGreater(
             market_schedule("index quotes", now.replace(day=13), prewarm=True)[1], 3600

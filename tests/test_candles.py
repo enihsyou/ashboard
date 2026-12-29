@@ -7,14 +7,14 @@ from unittest.mock import call, patch
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
 
-from ashboard.api.stocks import candles
+from ashboard.api.securities import candles
 from ashboard.calendar import SHANGHAI
-from ashboard.models import StockCandle
+from ashboard.models import VolumeCandle
 from ashboard.sources.clients import MarketPools
-from ashboard.sources.stock_series import StockSeriesPool
+from ashboard.sources.instrument_series import InstrumentSeriesPool
 
 
-class StockCandleTests(unittest.IsolatedAsyncioTestCase):
+class VolumeCandleTests(unittest.IsolatedAsyncioTestCase):
     async def test_limit_keeps_latest_available_bars_and_reuses_chart(self):
         rows = [
             SimpleNamespace(
@@ -56,12 +56,12 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
             client.close.assert_called_once()
         self.assertEqual(rows[0].date, bar.time.date())
         self.assertEqual(rows[0].close, 11)
-        assert isinstance(rows[0], StockCandle)
+        assert isinstance(rows[0], VolumeCandle)
         self.assertEqual(rows[0].amount, 123456)
         self.assertEqual(rows[0].volume_lots, 112.23)
 
     async def test_shared_reads_refresh_tail_then_reload_next_day(self):
-        pool = StockSeriesPool(MarketPools())
+        pool = InstrumentSeriesPool(MarketPools())
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
 
         def bar(days: int, price: float):
@@ -77,7 +77,7 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
 
         with (
             patch.object(TdxClient, "from_hosts") as connect,
-            patch("ashboard.sources.stock_series.datetime") as clock,
+            patch("ashboard.sources.instrument_series.datetime") as clock,
         ):
             clock.now.return_value = now
             entry = pool.get("sh510300")
@@ -130,7 +130,7 @@ class StockCandleTests(unittest.IsolatedAsyncioTestCase):
                 ),
             )
             rows = await candles("sh000688", Response())
-            assert isinstance(rows[0], StockCandle)
+            assert isinstance(rows[0], VolumeCandle)
             self.assertEqual(rows[0].volume_lots, 123)
             self.assertEqual(rows[0].amount, 123456)
             get.assert_called_once_with(

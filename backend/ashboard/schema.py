@@ -16,7 +16,7 @@ from ashboard.models import (
     PriceDay,
     SecurityRef,
     Series,
-    StockCandle,
+    VolumeCandle,
 )
 
 type Dashboard = (
@@ -30,7 +30,7 @@ type Dashboard = (
     | Series
     | Candle
     | EtfFrame
-    | StockCandle
+    | VolumeCandle
     | BreadthDistribution
 )
 

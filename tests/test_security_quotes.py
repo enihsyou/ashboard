@@ -8,21 +8,21 @@ from eltdx import TdxClient
 from fastapi import HTTPException
 from pydantic import TypeAdapter, ValidationError
 
-from ashboard.api import stocks as dashboard
+from ashboard.api import securities as dashboard
 from ashboard.calendar import SHANGHAI
 from ashboard.instruments import INDEXES, make_quote, price_decimals, security
-from ashboard.models import MarketState, Quote
+from ashboard.models import MarketState, Quote, SecurityQuote
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.live_quotes import live_quotes
-from ashboard.sources.stock_quotes import StockQuotePool
+from ashboard.sources.security_quotes import SecurityQuotePool
 
 
-class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
+class SecurityQuoteTests(unittest.IsolatedAsyncioTestCase):
     def test_quote_symbols_include_etfs(
         self,
     ):
         symbols = "sh600000,sh510300,sh551580,sz159915,sz158001"
-        adapter = TypeAdapter(dashboard.StockSymbols)
+        adapter = TypeAdapter(dashboard.SecuritySymbols)
         self.assertEqual(adapter.validate_python(symbols), symbols)
         with self.assertRaises(ValidationError):
             adapter.validate_python("sh600000,sh000001")
@@ -40,7 +40,8 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(item.kind, "index")
             self.assertEqual(price_decimals(item.kind), 2)
         for item, expected in [(stock, (0.12, 1.2)), (etf, (0.123, 1.23))]:
-            quote = make_quote(Quote, item, last=10.123, previous=10)
+            quote = make_quote(SecurityQuote, item, last=10.123, previous=10)
+            self.assertEqual(quote.kind, item.kind)
             self.assertEqual((quote.change, quote.change_pct), expected)
             self.assertEqual((quote.market, quote.currency), (item.market, "CNY"))
         with self.assertLogs("ashboard.instruments", "WARNING"):
@@ -49,7 +50,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNone(invalid.change_pct)
 
     async def test_cross_device_quote_union_baseline_and_release(self):
-        pool = StockQuotePool()
+        pool = SecurityQuotePool()
         deadline = asyncio.get_running_loop().time() + 60
         opened = []
         closed = []
@@ -74,7 +75,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         def prices(rows):
             return {row.symbol: row.price for row in rows}
 
-        with patch("ashboard.sources.stock_quotes.live_quotes", updates):
+        with patch("ashboard.sources.security_quotes.live_quotes", updates):
             async with asyncio.timeout(2):
                 tv = pool.subscribe([stock, stock], deadline)
                 phone = pool.subscribe([stock], deadline)
@@ -93,14 +94,14 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(opened, closed)
 
     async def test_shared_reader_failure_reaches_subscribers_and_allows_retry(self):
-        pool = StockQuotePool()
+        pool = SecurityQuotePool()
         deadline = asyncio.get_running_loop().time() + 60
 
         async def fail(symbols, until, *, stop):
             yield []
             raise OSError("disconnected")
 
-        with patch("ashboard.sources.stock_quotes.live_quotes", fail):
+        with patch("ashboard.sources.security_quotes.live_quotes", fail):
             results = await asyncio.gather(
                 *(anext(pool.subscribe(["sh600000"], deadline)) for _ in range(2)),
                 return_exceptions=True,
@@ -130,10 +131,10 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(dashboard.market.engine, "state", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(dashboard.source.queries, "stream_stock_quotes", updates),
+            patch.object(dashboard.source.queries, "stream_security_quotes", updates),
         ):
             clock.now.return_value = now
-            stream = dashboard.stock_quotes("sz000001,sh600000")
+            stream = dashboard.security_quotes("sz000001,sh600000")
             self.assertEqual((await anext(stream)).data, [quote])
             await stream.aclose()
             self.assertTrue(closed)
@@ -146,23 +147,23 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(dashboard.market.engine, "state", current),
             patch.object(dashboard, "datetime") as clock,
-            patch.object(dashboard.source.queries, "stream_stock_quotes") as read,
+            patch.object(dashboard.source.queries, "stream_security_quotes") as read,
             patch.object(dashboard.asyncio, "sleep", side_effect=TimeoutError) as sleep,
         ):
             clock.now.return_value = now
             with self.assertRaises(TimeoutError):
-                await anext(dashboard.stock_quotes("sz000001"))
+                await anext(dashboard.security_quotes("sz000001"))
             read.assert_not_called()
             sleep.assert_awaited_once_with(3600)
 
-    def test_stock_snapshots_batch_unique_symbols_without_minute_data(self):
+    def test_security_snapshots_batch_unique_symbols_without_minute_data(self):
         quote = Quote(
             symbol="sz000001", name="平安银行", market="深", currency="CNY", price=12
         )
         with patch.object(
-            dashboard.source.queries, "read_stock_quotes", return_value=[quote]
+            dashboard.source.queries, "read_security_quotes", return_value=[quote]
         ) as read:
-            result = dashboard.stock_snapshots("sz000001,sh600000,sz000001")
+            result = dashboard.security_snapshots("sz000001,sh600000,sz000001")
         read.assert_called_once_with(["sz000001", "sh600000"])
         self.assertEqual(result, [quote])
 
@@ -202,7 +203,7 @@ class StockQuoteTests(unittest.IsolatedAsyncioTestCase):
         ):
             snapshots = factory.return_value.quotes.get_snapshots
             snapshots.side_effect = [TimeoutError(), [row]]
-            quotes = EltdxSource().queries.read_stock_quotes(symbols)
+            quotes = EltdxSource().queries.read_security_quotes(symbols)
         self.assertEqual(
             [len(call.args[0]) for call in snapshots.call_args_list], [80, 1]
         )

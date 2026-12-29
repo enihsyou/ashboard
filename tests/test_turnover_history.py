@@ -151,7 +151,7 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
     async def test_anomaly_chart_filters_sessions_and_overwrites_cached_tail(self):
         stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
         clock = self.enterContext(
-            patch("ashboard.sources.stock_series.datetime", wraps=datetime)
+            patch("ashboard.sources.instrument_series.datetime", wraps=datetime)
         )
         clock.now.return_value = stamp + timedelta(minutes=1)
         client = BarsClient(
@@ -168,9 +168,9 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         source = EltdxSource()
         self.enterContext(patch.object(TdxClient, "from_hosts", return_value=client))
         with patch(
-            "ashboard.sources.stock_series.monotonic", return_value=0
+            "ashboard.sources.instrument_series.monotonic", return_value=0
         ) as elapsed:
-            first = await source.queries.stocks.get("sh600519").minutes(stamp.date())
+            first = await source.queries.series.get("sh600519").minutes(stamp.date())
             assert first is not None
             self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(client.calls, [("sh600519", 240)])
@@ -179,11 +179,11 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
             )
             elapsed.return_value = 2.999
             self.assertEqual(
-                await source.queries.stocks.get("sh600519").minutes(stamp.date()), first
+                await source.queries.series.get("sh600519").minutes(stamp.date()), first
             )
             self.assertEqual(len(client.calls), 1)
             elapsed.return_value = 3
-            refreshed = await source.queries.stocks.get("sh600519").minutes(
+            refreshed = await source.queries.series.get("sh600519").minutes(
                 stamp.date()
             )
             assert refreshed is not None
@@ -192,7 +192,7 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual([point.price for point in first], [1, 2])
             self.assertEqual(len(client.calls), 2)
 
-        prior = await source.queries.stocks.get("sh600519").minutes(
+        prior = await source.queries.series.get("sh600519").minutes(
             stamp.date() - timedelta(days=1)
         )
         assert prior is not None

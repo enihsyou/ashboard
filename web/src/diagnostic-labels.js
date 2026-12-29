@@ -9,8 +9,8 @@ export const endpointLabels = {
   'GET /api/series': '分时走势与成交额',
   'GET /api/etf-activity': '宽基放量区间',
   'GET /api/etf-activity/events': '宽基放量订阅',
-  'GET /api/stock-quotes/events': '个股报价订阅',
-  'GET /api/stock-quotes': '个股报价快照',
+  'GET /api/stock-quotes/events': '股票与 ETF 报价订阅',
+  'GET /api/stock-quotes': '股票与 ETF 报价快照',
   'GET /api/anomalies/{trade_date}/history': '历史异动',
   'POST /api/config/send': '通过接收码发送配置',
   'GET /api/config/screens': '获取大屏列表',
@@ -30,5 +30,5 @@ export const streamEventLabels = {
   'GET /api/events · wave': '炸板潮与翘板潮',
   'GET /api/events · alerts': '异动补充提醒',
   'GET /api/events · update': '行情增量推送',
-  'GET /api/stock-quotes/events · message': '个股报价推送',
+  'GET /api/stock-quotes/events · message': '股票与 ETF 报价推送',
 }

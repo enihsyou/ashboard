@@ -1,6 +1,6 @@
 import type {
   BreadthCounts, BreadthPoint, Feed, FlowPoint, FundingState, LoadState, MarketPatch, MarketState,
-  PricePoint, Quote, Series, StockQuote, TurnoverPoint,
+  PricePoint, Quote, Series, SecurityQuote, TurnoverPoint,
 } from '../contract'
 import { fetchSeries } from './intraday.ts'
 import { marketMeta } from './market-meta.ts'
@@ -12,7 +12,7 @@ export type Turnover = { feed: Feed; points: TurnoverPoint[] }
 
 export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding' | 'stocks'> & {
   quotes: Record<string, PlottedQuote>
-  stocks: Record<string, StockQuote & { points?: PricePoint[] }>
+  stocks: Record<string, SecurityQuote & { points?: PricePoint[] }>
   breadth: Breadth
   funding: Funding
   turnover: Turnover

@@ -16,7 +16,7 @@ from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import MAINLAND, profile_slot
 from ashboard.constants import PROFILE_CACHE_DAYS, PROFILE_WORKERS
 from ashboard.instruments import price_decimals
-from ashboard.models import PriceDay, StockCandle
+from ashboard.models import PriceDay, VolumeCandle
 from ashboard.sources.clients import ClientPool, request, tdx_client
 
 log = logging.getLogger(__name__)
@@ -68,8 +68,8 @@ class PriceProfiles:
     async def read(
         self,
         symbol: str,
-        history: list[StockCandle],
-        index: list[StockCandle],
+        history: list[VolumeCandle],
+        index: list[VolumeCandle],
         now: datetime,
         days: int,
     ) -> list[PriceDay]:

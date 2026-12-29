@@ -16,9 +16,9 @@ export function AlertHistory({ entries, onClose }: { entries: AlertEntry[]; onCl
   const [visibleCount, setVisibleCount] = useState(pageSize)
   return <SettingsDialog title="报警历史" controls={null} onClose={onClose}>
     {entries.length ? <ol className="alert-history">
-      {entries.slice(0, visibleCount).map(({ id, at, name, stockSymbol, kind, event, status }) => <li key={id}>
+      {entries.slice(0, visibleCount).map(({ id, at, name, stockSymbol: symbol, kind, event, status }) => <li key={id}>
         <time dateTime={new Date(at).toISOString()}>{stamp.format(at)}</time>
-        {stockSymbol ? <SecurityName symbol={stockSymbol} kind={kind} name={name} /> : <strong className="security-name-text">{name}</strong>}
+        {symbol && kind ? <SecurityName symbol={symbol} kind={kind} name={name} /> : <strong className="security-name-text">{name}</strong>}
         <span>{event}<small data-status={status && speechErrors.has(status) ? 'error' : status && speechWarnings.has(status) ? 'warning' : status === '已播报' ? 'success' : undefined}>
           {status === '同标的已排队' ? '跳过播报（同标的语音未播完）' : status ?? '未记录结果'}
         </small></span>

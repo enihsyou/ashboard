@@ -248,7 +248,7 @@ export function zoomCandles(scale: number, left: number, pointer: number, delta:
   return { scale: next, left: (left + pointer) * next / scale - pointer }
 }
 
-export function stockChartData<T extends { close: number }>(history: readonly T[]) {
+export function candlesWithIndicators<T extends { close: number }>(history: readonly T[]) {
   const candles = history.slice(-120)
   const offset = history.length - candles.length
   const sums = [0]

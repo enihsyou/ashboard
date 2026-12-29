@@ -4,7 +4,7 @@ import {
 } from './config-transfer.ts'
 import { createVersionedRawStore, isObject } from '../storage.ts'
 
-export const defaultStockIndicators = { ma: true, bbi: false }
+export const defaultCandleIndicators = { ma: true, bbi: false }
 export const defaultMarketAnomalies: MarketAnomalyAlertConfig = {
   enabled: false,
   etfVoice: true,
@@ -22,7 +22,7 @@ export const defaultConfig: Config = {
   rules: [],
   watchTemplate: {},
   speech: { voice: true, speed: speechSpeed.initial },
-  stockIndicators: defaultStockIndicators,
+  stockIndicators: defaultCandleIndicators,
 }
 
 const configStore = createVersionedRawStore({ prefix: 'ashboard:config', version: configVersion })

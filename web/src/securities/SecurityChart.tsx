@@ -16,14 +16,13 @@ const PriceProfile = lazy(() => import('../charts/PriceProfile'))
 type Target = SecurityRef & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
 const OpenChart = createContext<(target: Target) => void>(() => {})
 
-type SecurityNameProps = Omit<SecurityRef, 'kind'> & {
-  kind?: SecurityRef['kind']
+type SecurityNameProps = SecurityRef & {
   tabIndex?: number
   className?: string
   children?: ReactNode
 }
 
-export function SecurityName({ symbol, name, kind = 'stock', className = '', tabIndex, children }: SecurityNameProps) {
+export function SecurityName({ symbol, name, kind, className = '', tabIndex, children }: SecurityNameProps) {
   const open = use(OpenChart)
   function openChart(event: React.MouseEvent<HTMLButtonElement>) {
     const anchor = event.currentTarget
@@ -200,7 +199,7 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
         <button aria-label={`关闭${title}`} onClick={() => close()}>×</button>
       </header>
       <div hidden={profile}>
-        {rows?.length ? <ReviewCandles etf={target.kind === 'etf'} candles={rows} expanded={expanded}
+        {rows?.length ? <ReviewCandles kind={target.kind} candles={rows} expanded={expanded}
           selected={selected ?? rows.at(-1)!.date} onSelect={select} />
           : <div role="status">{rows !== undefined ? <>日 K 暂不可用
             <button onClick={retry}>重试</button>

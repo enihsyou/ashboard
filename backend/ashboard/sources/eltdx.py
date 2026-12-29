@@ -15,7 +15,7 @@ from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
 from ashboard.models import Anomalies, Feed, Funding, IndexRead, Observation
 from ashboard.scheduler import Collector
-from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
+from ashboard.sources.anomaly_quotes import anomaly_stock_names, security_quotes
 from ashboard.sources.clients import MarketPools
 from ashboard.sources.eastmoney import read_market_flow
 from ashboard.sources.live_quotes import stream_index_quotes
@@ -181,7 +181,7 @@ class EltdxSource:
             )
             return None
         with self.pools.tdx.borrow("anomalies") as client:
-            quotes = stock_quotes(client, anomaly_stock_names(events), feed)
+            quotes = security_quotes(client, anomaly_stock_names(events), feed)
         return Observation(anomalies=events, stocks=quotes, alerts=alerts, waves=waves)
 
     def _funding(self) -> Observation | None:

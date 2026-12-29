@@ -19,8 +19,8 @@ from ashboard.models import (
     MarketState,
     Observation,
     Rankings,
+    SecurityQuote,
     Series,
-    StockQuote,
     TurnoverSeries,
 )
 
@@ -40,7 +40,7 @@ def _rankings(current: Rankings, incoming: Rankings) -> Rankings:
     return incoming.model_copy(update=retained)
 
 
-def _stocks(state: MarketState, read: Observation) -> dict[str, StockQuote]:
+def _stocks(state: MarketState, read: Observation) -> dict[str, SecurityQuote]:
     rankings = state.rankings
     symbols = {row.symbol for row in (*rankings.rising, *rankings.falling)}
     symbols.update(

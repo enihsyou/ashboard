@@ -97,6 +97,6 @@ class HolidayTests(TestCase):
         window = _CollectionSchedule("index quotes", 5).window(now, True)
         self.assertEqual(window.action, "closing")
         self.assertFalse(window.warming)
-        self.assertFalse(market_schedule("stock quotes", now.replace(hour=10))[0])
+        self.assertFalse(market_schedule("security quotes", now.replace(hour=10))[0])
         self.assertEqual(calendar.trading_phase(now, now), "closed")
         self.assertTrue(market_schedule("index quotes", now.replace(day=8))[0])

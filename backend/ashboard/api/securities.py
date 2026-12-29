@@ -16,9 +16,9 @@ from ashboard.api.shared import available, market, source, upstream
 from ashboard.calendar import CALENDARS, MAINLAND, SHANGHAI, market_schedule
 from ashboard.constants import (
     REVIEW_DAYS,
-    STOCK_SEARCH_LIMIT,
-    STOCK_STREAM_RETRY,
-    STOCK_SYMBOLS_MAX_LENGTH,
+    SECURITY_SEARCH_LIMIT,
+    SECURITY_STREAM_RETRY,
+    SECURITY_SYMBOLS_MAX_LENGTH,
 )
 from ashboard.instruments import (
     DOMESTIC_INDEXES,
@@ -27,7 +27,7 @@ from ashboard.instruments import (
     SHANGHAI_INDEX,
     STOCK_SYMBOL,
 )
-from ashboard.models import Candle, PriceDay, SecurityRef, StockCandle, StockQuote
+from ashboard.models import Candle, PriceDay, SecurityQuote, SecurityRef, VolumeCandle
 from ashboard.sources.eastmoney import read_index_candles
 from ashboard.sources.etf import catalog as etf_catalog
 from ashboard.sources.overseas import secid_for
@@ -72,7 +72,7 @@ async def catalog(
         for row in rows
         if query in row.symbol.casefold() or query in row.name.casefold()
     )
-    return list(islice(matches, limit or STOCK_SEARCH_LIMIT))
+    return list(islice(matches, limit or SECURITY_SEARCH_LIMIT))
 
 
 def require_symbol(symbol: str) -> None:
@@ -86,7 +86,7 @@ async def candles(
     response: Response,
     review: bool = False,
     limit: Annotated[int | None, Query(ge=1)] = None,
-) -> list[StockCandle | Candle]:
+) -> list[VolumeCandle | Candle]:
     clock = MAINLAND
     if symbol in INDEXES and symbol not in DOMESTIC_INDEXES:
         instrument = INDEXES[symbol]
@@ -97,7 +97,7 @@ async def candles(
     else:
         if symbol not in DOMESTIC_INDEXES:
             require_symbol(symbol)
-        rows = available(await source.queries.stocks.get(symbol).candles())
+        rows = available(await source.queries.series.get(symbol).candles())
     if review:
         now = datetime.now(SHANGHAI)
         rows = [row for row in rows if clock.is_closed_day(row.date, now)][
@@ -118,10 +118,10 @@ async def price_profile(
 ) -> Response:
     if not fullmatch(STOCK_SYMBOL, symbol):
         raise HTTPException(status_code=404)
-    stocks = source.queries.stocks
+    series = source.queries.series
     now = datetime.now(SHANGHAI)
     history, index = await asyncio.gather(
-        stocks.get(symbol).candles(), stocks.get(SHANGHAI_INDEX).candles()
+        series.get(symbol).candles(), series.get(SHANGHAI_INDEX).candles()
     )
     history, index = available(history), available(index)
     if not index:
@@ -132,27 +132,27 @@ async def price_profile(
     return await asyncio.to_thread(profile_response, rows, base, accept_encoding)
 
 
-StockSymbols = Annotated[
+SecuritySymbols = Annotated[
     str,
     Query(
-        max_length=STOCK_SYMBOLS_MAX_LENGTH,
+        max_length=SECURITY_SYMBOLS_MAX_LENGTH,
         pattern=rf"^{QUOTE_SYMBOL}(,{QUOTE_SYMBOL})*$",
     ),
 ]
 
 
 @router.get("/stock-quotes")
-def stock_snapshots(symbols: StockSymbols) -> list[StockQuote]:
-    return source.queries.read_stock_quotes(list(dict.fromkeys(symbols.split(","))))
+def security_snapshots(symbols: SecuritySymbols) -> list[SecurityQuote]:
+    return source.queries.read_security_quotes(list(dict.fromkeys(symbols.split(","))))
 
 
 @router.get("/stock-quotes/events", response_class=EventSourceResponse)
-async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent]:
+async def security_quotes(symbols: SecuritySymbols) -> AsyncGenerator[ServerSentEvent]:
     codes = symbols.split(",")
     loop = asyncio.get_running_loop()
     while True:
         now = datetime.now(SHANGHAI)
-        active, boundary = market_schedule("stock quotes", now)
+        active, boundary = market_schedule("security quotes", now)
         if (
             active
             and market.snapshot.phase == "open"
@@ -160,16 +160,20 @@ async def stock_quotes(symbols: StockSymbols) -> AsyncGenerator[ServerSentEvent]
         ):
             try:
                 async with aclosing(
-                    source.queries.stream_stock_quotes(codes, loop.time() + boundary)
+                    source.queries.stream_security_quotes(codes, loop.time() + boundary)
                 ) as updates:
                     async for quotes in updates:
                         if quotes:
                             yield ServerSentEvent(data=quotes)
             except (EltdxError, OSError) as error:
                 logging.getLogger(__name__).warning(
-                    "eltdx stock quotes unavailable: %s", error
+                    "eltdx security quotes unavailable: %s", error
                 )
             else:
                 continue
-            active, boundary = market_schedule("stock quotes", datetime.now(SHANGHAI))
-        await asyncio.sleep(min(STOCK_STREAM_RETRY, boundary) if active else boundary)
+            active, boundary = market_schedule(
+                "security quotes", datetime.now(SHANGHAI)
+            )
+        await asyncio.sleep(
+            min(SECURITY_STREAM_RETRY, boundary) if active else boundary
+        )

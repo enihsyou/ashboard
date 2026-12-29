@@ -264,7 +264,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(api, "etf_days", return_value=days),
             patch.object(
-                api.source.queries.stocks.get("sh600000"),
+                api.source.queries.series.get("sh600000"),
                 "minutes",
                 return_value=self.chart.points,
             ),
@@ -412,7 +412,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         api.archive.append([stock, full.model_copy(update={"means": []})])
         with (
             patch.object(
-                api.source.queries.stocks.get(stock.symbol),
+                api.source.queries.series.get(stock.symbol),
                 "historical_minutes",
                 return_value=prices,
             ) as stocks,
@@ -442,7 +442,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         tail = full.model_copy(update={"points": full.points[2:], "means": []})
         with (
             patch.object(
-                api.source.queries.stocks.get(stock.symbol),
+                api.source.queries.series.get(stock.symbol),
                 "historical_minutes",
                 side_effect=[OSError("offline"), [], stock.points[:1]],
             ) as stocks,

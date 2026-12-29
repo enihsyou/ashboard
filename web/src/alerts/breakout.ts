@@ -1,11 +1,11 @@
 import { linearScale } from '../charts/kernel.ts'
-import type { StockCandle } from '../contract'
+import type { VolumeCandle } from '../contract'
 
 const multiDayPeriods = [5, 10, 20] as const
 export const periods = [1, ...multiDayPeriods] as const
 export type Period = typeof periods[number]
 export type BreakoutKind = 'newHigh' | 'newLow'
-type Range = Pick<StockCandle, 'high' | 'low'>
+type Range = Pick<VolumeCandle, 'high' | 'low'>
 export type DailyRanges = Partial<Record<typeof multiDayPeriods[number], Range>>
 
 type FlipSide = 'up' | 'down'

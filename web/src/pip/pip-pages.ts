@@ -10,22 +10,22 @@ export type PipSettings = {
   slots: Record<string, 'pin' | 'hide' | number>
 }
 
-export function pipStocks(watchlist: SecurityRef[], { extras = [], order = [] }: PipSettings) {
-  const items = new Map([...extras, ...watchlist].map(stock => [stock.symbol, stock]))
+export function pipSecurities(watchlist: SecurityRef[], { extras = [], order = [] }: PipSettings) {
+  const items = new Map([...extras, ...watchlist].map(security => [security.symbol, security]))
   const symbols = new Set([...order, ...watchlist.map(s => s.symbol), ...items.keys()])
   return [...symbols].flatMap(symbol => items.get(symbol) ?? [])
 }
 
-export function pipPages(stocks: SecurityRef[], { limit, slots }: PipSettings) {
-  const pinned = stocks.filter(stock => slots[stock.symbol] === 'pin').slice(0, limit)
+export function pipPages(securities: SecurityRef[], { limit, slots }: PipSettings) {
+  const pinned = securities.filter(security => slots[security.symbol] === 'pin').slice(0, limit)
   const capacity = limit - pinned.length
   const groups = new Map<number, SecurityRef[]>()
-  if (capacity) for (const stock of stocks) {
-    const slot = slots[stock.symbol] ?? 0
-    if (slot === 'hide' || pinned.includes(stock)) continue
+  if (capacity) for (const security of securities) {
+    const slot = slots[security.symbol] ?? 0
+    if (slot === 'hide' || pinned.includes(security)) continue
     const id = slot === 'pin' ? 0 : slot
     const group = groups.get(id) ?? []
-    group.push(stock)
+    group.push(security)
     groups.set(id, group)
   }
   const pages: SecurityRef[][] = []
@@ -38,12 +38,12 @@ export function pipPages(stocks: SecurityRef[], { limit, slots }: PipSettings) {
 
 export type PipZone = 'pin' | 'hide' | number
 
-export function pipZones(stocks: SecurityRef[], settings: PipSettings) {
-  const { pinned, pages } = pipPages(stocks, settings)
+export function pipZones(securities: SecurityRef[], settings: PipSettings) {
+  const { pinned, pages } = pipPages(securities, settings)
   const zones = new Map<PipZone, SecurityRef[]>([['pin', pinned]])
-  const hidden = stocks.filter(s => settings.slots[s.symbol] === 'hide')
+  const hidden = securities.filter(s => settings.slots[s.symbol] === 'hide')
   if (pinned.length === settings.limit) {
-    zones.set(0, stocks.filter(s => !pinned.includes(s) && !hidden.includes(s)))
+    zones.set(0, securities.filter(s => !pinned.includes(s) && !hidden.includes(s)))
   } else {
     pages.forEach((page, i) => { if (page.length) zones.set(i + 1, page) })
     zones.set(zones.size, [])
@@ -52,8 +52,8 @@ export function pipZones(stocks: SecurityRef[], settings: PipSettings) {
   return zones
 }
 
-export function movePip(stocks: SecurityRef[], settings: PipSettings, symbol: string, to: PipZone, before?: string) {
-  const zones = pipZones(stocks, settings)
+export function movePip(securities: SecurityRef[], settings: PipSettings, symbol: string, to: PipZone, before?: string) {
+  const zones = pipZones(securities, settings)
   const source = [...zones.values()].find(items => items.some(s => s.symbol === symbol))
   const target = zones.get(to)
   if (!source || !target || before === symbol) return settings
@@ -67,14 +67,14 @@ export function movePip(stocks: SecurityRef[], settings: PipSettings, symbol: st
     source.splice(index, 0, other!)
   } else target.splice(at, 0, item!)
   const slots: PipSettings['slots'] = {}
-  for (const [zone, items] of zones) for (const stock of items) slots[stock.symbol] = zone
+  for (const [zone, items] of zones) for (const security of items) slots[security.symbol] = zone
   return { ...settings, slots, order: Object.keys(slots) }
 }
 
-export function restorePip(stocks: SecurityRef[], settings: PipSettings, symbol: string) {
-  const { pinned, pages } = pipPages(stocks, settings)
+export function restorePip(securities: SecurityRef[], settings: PipSettings, symbol: string) {
+  const { pinned, pages } = pipPages(securities, settings)
   const capacity = settings.limit - pinned.length
-  if (!capacity) return movePip(stocks, settings, symbol, 0)
+  if (!capacity) return movePip(securities, settings, symbol, 0)
   const last = pages.findLastIndex(page => page.length < capacity)
-  return movePip(stocks, settings, symbol, last < 0 ? pages.length + 1 : last + 1)
+  return movePip(securities, settings, symbol, last < 0 ? pages.length + 1 : last + 1)
 }

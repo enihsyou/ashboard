@@ -131,18 +131,18 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
   }
 
   function updateWatchlist(next: SecurityRef[]) {
-    const existing = new Set(watchlist.map(stock => stock.symbol))
-    const added = next.filter(stock => !existing.has(stock.symbol))
+    const existing = new Set(watchlist.map(item => item.symbol))
+    const added = next.filter(item => !existing.has(item.symbol))
     changeConfig({ watchlist: next })
     if (added.length && hasBatchRecipe(watchTemplate)) {
-      const watchedSymbols = new Set(next.map(stock => stock.symbol))
+      const watchedSymbols = new Set(next.map(item => item.symbol))
       alerts.configure({ rules: applyBatchRecipe(alerts.rules, added, watchTemplate, 'append', watchedSymbols) })
     }
   }
 
   function removeWatch(target: SecurityRef, deleteRules: boolean) {
     if (deleteRules) alerts.configure({ rules: alerts.rules.filter(rule => rule.target.symbol !== target.symbol) })
-    changeConfig({ watchlist: watchlist.filter(stock => stock.symbol !== target.symbol) })
+    changeConfig({ watchlist: watchlist.filter(item => item.symbol !== target.symbol) })
   }
 
   function importConfig(input: Partial<Config>) {
@@ -198,7 +198,7 @@ function Dashboard({ review, reviewOpen, onReview, onExit }: {
           onVoiceChange={voice => alerts.configure({ voice })}
           onSpeedChange={speed => alerts.configure({ speed })}
           onAlerts={() => setScope('funding')}
-          pip={{ stocks: watchlist, day: live?.trade_date, live: capabilities.pipLive }}
+          pip={{ watchlist, day: live?.trade_date, live: capabilities.pipLive }}
           onTransfer={() => setTransferring(true)}
           developerMenu={developerMenu}
           theme={theme}

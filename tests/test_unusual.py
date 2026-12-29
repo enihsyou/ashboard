@@ -9,7 +9,7 @@ from eltdx.mac.models import UnusualItem
 
 from ashboard.calendar import SHANGHAI
 from ashboard.models import Anomalies, Anomaly, Feed
-from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
+from ashboard.sources.anomaly_quotes import anomaly_stock_names, security_quotes
 from ashboard.sources.unusual import (
     EventWindow,
     LimitWaves,
@@ -38,7 +38,7 @@ class UnusualTests(unittest.TestCase):
             )
         ]
         page.items.append(event)
-        quotes = stock_quotes(client, anomaly_stock_names(page), Feed())
+        quotes = security_quotes(client, anomaly_stock_names(page), Feed())
         self.assertEqual(list(quotes), [event.symbol])
         self.assertEqual(quotes[event.symbol].amount, 2e8)
         self.assertIsNone(quotes[event.symbol].turnover_pct)

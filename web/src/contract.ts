@@ -11,7 +11,7 @@ export type Dashboard =
   | Series
   | Candle
   | EtfFrame
-  | StockCandle
+  | VolumeCandle
   | BreadthDistribution;
 export type Availability = "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
 export type Direction = "up" | "down" | "neutral";
@@ -24,7 +24,7 @@ export interface AnomalyPage {
   items: Anomaly[];
   history_cursor: string | null;
   stock_quotes: {
-    [k: string]: StockQuote;
+    [k: string]: SecurityQuote;
   };
 }
 export interface Feed {
@@ -42,7 +42,7 @@ export interface Anomaly {
   label: string;
   value: string | null;
 }
-export interface StockQuote {
+export interface SecurityQuote {
   symbol: string;
   name: string;
   kind: "stock" | "etf";
@@ -102,7 +102,7 @@ export interface MarketState {
     [k: string]: ChartMeta;
   };
   stocks: {
-    [k: string]: StockQuote;
+    [k: string]: SecurityQuote;
   };
   index_funding: {
     [k: string]: IndexFunding;
@@ -182,7 +182,7 @@ export interface MarketPatch {
     [k: string]: ChartMeta;
   };
   stocks?: {
-    [k: string]: StockQuote | null;
+    [k: string]: SecurityQuote | null;
   };
   index_funding?: {
     [k: string]: IndexFunding | null;
@@ -318,7 +318,7 @@ export interface EtfSurge {
   };
   benchmarks: string[];
 }
-export interface StockCandle {
+export interface VolumeCandle {
   volume_lots: number;
   amount: number;
   open: number;

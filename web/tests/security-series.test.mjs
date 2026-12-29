@@ -3,7 +3,7 @@ import test from 'node:test'
 import { AlertBook } from '../src/alerts/alert-book.ts'
 import { subscriptionPlan } from '../src/market/subscription-plan.ts'
 import { AlertSources } from '../src/alerts/alert-sources.ts'
-import { subscribeChart, finishSecuritySession, securitySeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveSecurityQuotes, replaySecurities } from '../src/securities/security-series.ts'
+import { subscribeChart, finishSecuritySession, securitySeries, loadQuotes, subscribeAlertPlan, subscribeView, fetchAnomalyPage, receiveSecurityQuotes, replayStockQuotes } from '../src/securities/security-series.ts'
 
 const day = '2026-12-16'
 const symbol = 'sh600000'
@@ -222,7 +222,7 @@ test('public and paged quotes share display data without creating alert ticks or
   assert.equal(series.view.quote.price, 11)
   assert.equal(series.liveQuote, undefined)
   await series.read()
-  assert.deepEqual(replaySecurities(snapshot)[symbol].points, chart.points)
+  assert.deepEqual(replayStockQuotes(snapshot)[symbol].points, chart.points)
   const pending = fetchAnomalyPage(day, '2,3')
   const next = securitySeries('2026-12-17', symbol)
   await assert.rejects(pending, /session/)

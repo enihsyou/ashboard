@@ -1,32 +1,34 @@
 import { linearScale } from './kernel'
 import { priceDecimals } from '../securities/security-catalog'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { defaultStockIndicators, readConfig, updateConfig } from '../config/preferences'
+import { defaultCandleIndicators, readConfig, updateConfig } from '../config/preferences'
 import { formatAmount, formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
-import { seriesPath, stockChartData, zoomCandles } from './geometry'
+import { seriesPath, candlesWithIndicators, zoomCandles } from './geometry'
 import './review-candles.css'
 
-import type { Candle, StockCandle } from '../contract'
+import type { Candle, SecurityRef, VolumeCandle } from '../contract'
 
-type Props = { etf?: boolean } & ({
-  expanded?: never
-  candles: Candle[]
+type Props = {
   selected: string
   onSelect: (date: string) => void
-} | {
-  expanded: boolean
-  candles: StockCandle[]
-  selected: string
-  onSelect: (date: string) => void
-})
+} & (
+  | { kind: 'index'; candles: Candle[]; expanded?: never }
+  | { kind: SecurityRef['kind']; candles: VolumeCandle[]; expanded: boolean }
+)
 
-export function ReviewCandles({ etf, candles: history, selected, onSelect, expanded }: Props) {
-  const formatPrice = etf ? (value: number | null | undefined) => value?.toFixed(priceDecimals('etf')) ?? '—' : defaultPrice
-  const stock = expanded !== undefined
+const chartLabels = {
+  index: '上证指数日 K 线，选择复盘日期',
+  stock: '个股日 K 线',
+  etf: 'ETF 日 K 线',
+}
+
+export function ReviewCandles({ kind, candles: history, selected, onSelect, expanded }: Props) {
+  const formatPrice = kind === 'etf' ? (value: number | null | undefined) => value?.toFixed(priceDecimals(kind)) ?? '—' : defaultPrice
+  const isSecurity = kind !== 'index'
   const [{ ma, bbi }, setIndicators] = useState(() =>
-    stock ? readConfig().stockIndicators : defaultStockIndicators,
+    isSecurity ? readConfig().stockIndicators : defaultCandleIndicators,
   )
-  function toggleIndicator(indicator: keyof typeof defaultStockIndicators) {
+  function toggleIndicator(indicator: keyof typeof defaultCandleIndicators) {
     const current = { ma, bbi }
     const next = { ...current, [indicator]: !current[indicator] }
     setIndicators(next)
@@ -34,7 +36,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
   }
 
   const { candles, indicators } = useMemo(() => {
-    const data = stock ? stockChartData(history) : { candles: history, indicators: {} }
+    const data = isSecurity ? candlesWithIndicators(history) : { candles: history, indicators: {} }
     const offset = history.length - data.candles.length
     const candles = data.candles.map((candle, index) => {
       const previous = history[offset + index - 1]?.close
@@ -42,7 +44,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
       return { ...candle, percent, changeLabel: `涨跌幅 ${formatDelta(percent, '%')}` }
     })
     return { candles, indicators: data.indicators }
-  }, [history, stock])
+  }, [history, isSecurity])
   const lines = Object.entries(indicators).filter(([name]) => expanded && (name === 'BBI' ? bbi : ma))
   const [preview, setPreview] = useState<string>()
   const viewport = useRef<HTMLDivElement>(null)
@@ -72,7 +74,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
     const observer = new ResizeObserver(() => {
       if (!box.clientWidth) return
       // On shrink the browser clamps scrollLeft before the resize callback.
-      if (stock && firstDay !== undefined) {
+      if (isSecurity && firstDay !== undefined) {
         box.scrollLeft = firstDay * box.scrollWidth / candles.length
       } else {
         const current = box.querySelector<HTMLButtonElement>('[aria-pressed=true]')
@@ -87,7 +89,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
       const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? 16
         : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? box.clientWidth : 1
       const pointer = event.clientX - box.getBoundingClientRect().left
-      const next = zoomCandles(scale, box.scrollLeft, pointer, event.deltaY * unit, stock ? visible / candles.length : 1)
+      const next = zoomCandles(scale, box.scrollLeft, pointer, event.deltaY * unit, isSecurity ? visible / candles.length : 1)
       scale = next.scale
       box.style.setProperty('--day-width', `${100 * scale / visible}%`)
       box.scrollLeft = next.left
@@ -100,7 +102,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
       box.removeEventListener('wheel', zoom)
       box.removeEventListener('scroll', updateRange)
     }
-  }, [candles.length, visible, stock])
+  }, [candles.length, visible, isSecurity])
 
   function startPan(event: React.PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0) return
@@ -181,7 +183,7 @@ export function ReviewCandles({ etf, candles: history, selected, onSelect, expan
             <span>{formatPrice(tickPrice(i))}</span>
           </div>
         ))}
-        <div ref={viewport} className="candle-days" role="group" aria-label={stock ? '个股日 K 线' : '上证指数日 K 线，选择复盘日期'}
+        <div ref={viewport} className="candle-days" role="group" aria-label={chartLabels[kind]}
           onPointerDown={startPan} onPointerMove={pan} onLostPointerCapture={endPan}
           onPointerLeave={() => setPreview(undefined)} onBlur={() => setPreview(undefined)}>
           {candles.map(({ date, open, close, high, low, changeLabel }, i) => (

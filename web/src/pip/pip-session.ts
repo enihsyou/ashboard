@@ -69,7 +69,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
   function prepare() {
     const { pinned, pages } = layout
     const next = pages.length > 1 ? pages[(index + 1) % pages.length]! : []
-    const visible = new Set([...pinned, ...pages[index]!, ...next].map(stock => stock.symbol))
+    const visible = new Set([...pinned, ...pages[index]!, ...next].map(security => security.symbol))
     if (live) {
       stopQuotes?.()
       stopQuotes = subscribeView(day, { source: 'pip', symbols: [...pinned, ...pages.flat()].map(item => item.symbol), visible })
@@ -109,7 +109,7 @@ export function createPipSession(canvas: HTMLCanvasElement, day: string, live: b
     prepare()
     draw()
     if (pages.length > 1) rotate = window.setInterval(() => {
-      for (const stock of pages[index]!) rolls.delete(stock.symbol)
+      for (const security of pages[index]!) rolls.delete(security.symbol)
       slideStart = performance.now()
       invalidate(16)
     }, 8000)

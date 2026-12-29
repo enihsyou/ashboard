@@ -8,7 +8,7 @@ import { flipRuleLabel, type Rule } from './alert-book'
 import { breakoutLabel, breakoutLevel, breakoutOrigin, dailyRanges, flipPreview, periodLabel, periods, priceScale, winningPeriod, type Period } from './breakout'
 import { barTime, timePositions, tradingSessions } from '../charts/geometry'
 import { usePlotSize } from '../charts/usePlotSize'
-import type { StockCandle } from '../contract'
+import type { VolumeCandle } from '../contract'
 import { formatDelta, formatMarketTime } from '../presentation'
 import { readCandles } from '../securities/security-series'
 import { useResource } from '../use-json'
@@ -202,7 +202,7 @@ function BreakoutChart({
   candles, lines, decimals, cursorPrice, current, setCursorPrice, factor, minutes,
   counterpartMinutes, counterpartCurrent, activeTotal,
 }: {
-  candles: StockCandle[]
+  candles: VolumeCandle[]
   lines: BreakoutLine[]
   decimals: number
   cursorPrice?: number

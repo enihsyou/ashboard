@@ -1,10 +1,10 @@
 import type { CSSProperties } from 'react'
-import type { StockQuote } from '../contract'
+import type { SecurityQuote } from '../contract'
 import { formatAmount, formatDelta, formatPercent, tone } from '../presentation'
 
 export function QuoteDetails({ id, quote, className, style }: {
   id: string
-  quote?: StockQuote | null
+  quote?: SecurityQuote | null
   className: string
   style?: CSSProperties
 }) {

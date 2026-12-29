@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { placeExtrema, seriesPath, stockChartData, timePositions, zoomCandles } from '../src/charts/geometry.ts'
+import { placeExtrema, seriesPath, candlesWithIndicators, timePositions, zoomCandles } from '../src/charts/geometry.ts'
 
 test('gaps restart the line and the marker keeps the last valid unrounded coordinates', () => {
   const x = (i) => i * 10
@@ -26,7 +26,7 @@ test('stock candles zoom out beyond 25 sessions while retaining the pointer anch
 })
 
 test('daily overlays use the complete price history and omit incomplete windows', () => {
-  const { indicators: lines } = stockChartData(Array.from({ length: 50 }, (_, i) => ({ close: i + 1 })))
+  const { indicators: lines } = candlesWithIndicators(Array.from({ length: 50 }, (_, i) => ({ close: i + 1 })))
   assert.equal(lines.MA5[3], null)
   assert.equal(lines.MA5[4], 3)
   assert.equal(lines.MA10[9], 5.5)
@@ -39,7 +39,7 @@ test('daily overlays use the complete price history and omit incomplete windows'
 
 test('the oldest browsable candle has all overlays without exposing the 23 earlier sessions', () => {
   const history = Array.from({ length: 143 }, (_, i) => ({ close: i + 1 }))
-  const { candles, indicators } = stockChartData(history)
+  const { candles, indicators } = candlesWithIndicators(history)
   assert.equal(candles.length, 120)
   assert.equal(candles[0].close, 24)
   assert.equal(candles.at(-1).close, 143)
@@ -52,7 +52,7 @@ test('the oldest browsable candle has all overlays without exposing the 23 earli
 
 test('a stock with partial history uses every available prior close', () => {
   const history = Array.from({ length: 130 }, () => ({ close: 8 }))
-  const { indicators } = stockChartData(history)
+  const { indicators } = candlesWithIndicators(history)
   assert.equal(indicators.MA10[0], 8)
   assert.equal(indicators.MA20[0], null)
   assert.equal(indicators.BBI[12], null)

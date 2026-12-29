@@ -219,9 +219,9 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
   }
   ctx.textBaseline = 'middle'
   ctx.font = '400 15px "MiSans VF", "PingFang SC", system-ui, sans-serif'
-  function drawRows(stocks: SecurityRef[], start: number, sliding = false) {
+  function drawRows(securities: SecurityRef[], start: number, sliding = false) {
     ctx.save()
-    stocks.forEach(({ symbol, name, kind }, i) => {
+    securities.forEach(({ symbol, name, kind }, i) => {
       const y = 2 + (start + i + .5) * rowHeight
       const q = quotes.get(symbol)
       const color = !q?.change ? palette.ink : q.change > 0 ? palette.up : palette.down
@@ -313,8 +313,8 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
     ctx.fillStyle = palette.surface
     ctx.fillRect(0, top, width, rowHeight)
     if (outgoing) frame.rows.delete(outgoing.symbol)
-    const stock = arriving ? entering : outgoing
-    if (!stock) continue
+    const security = arriving ? entering : outgoing
+    if (!security) continue
     const t = arriving ? Math.min(1, (local - exitDuration) / (rowDuration - exitDuration)) : Math.max(0, local / exitDuration)
     const ease = t * t * (3 - 2 * t)
     const alpha = arriving ? ease : 1 - ease
@@ -328,7 +328,7 @@ export function drawPip(canvas: HTMLCanvasElement, layout: ReturnType<typeof pip
     ctx.rect(0, top + 1, width, rowHeight - 1)
     ctx.clip()
     ctx.translate(0, arriving ? 8 * (1 - ease) : -7 * ease)
-    drawRows([stock], row, true)
+    drawRows([security], row, true)
     ctx.restore()
   }
   frame.slideMs = elapsed

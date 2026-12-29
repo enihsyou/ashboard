@@ -8,6 +8,7 @@ from typing import Annotated
 from fastapi import APIRouter, HTTPException, Query, Response
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 
+from ashboard.api.securities import require_symbol
 from ashboard.api.shared import (
     archive,
     available,
@@ -16,7 +17,6 @@ from ashboard.api.shared import (
     source,
     upstream,
 )
-from ashboard.api.stocks import require_symbol
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import (
     AUCTION,
@@ -54,9 +54,9 @@ from ashboard.models import (
     MarketMeta,
     MarketState,
     PriceSeries,
+    SecurityQuote,
     SecurityRef,
     Series,
-    StockQuote,
     TurnoverSeries,
 )
 from ashboard.sources.etf import broad_etfs, etf_days, synchronous_volume, volume_hits
@@ -164,7 +164,7 @@ async def security_lines(day: date, codes: list[str], live: bool) -> dict[str, S
         if security(key, key).kind == "etf":
             etfs.append(key)
             continue
-        stock = source.queries.stocks.get(key)
+        stock = source.queries.series.get(key)
         if live:
             points = available(await stock.minutes(day))
         else:
@@ -179,7 +179,7 @@ async def security_lines(day: date, codes: list[str], live: bool) -> dict[str, S
             trade_date=day,
             points=points,
             previous_close=quote.previous_close
-            if isinstance(quote, (StockQuote, PriceSeries))
+            if isinstance(quote, (SecurityQuote, PriceSeries))
             else None,
         )
         result[key] = merge_series(prior, line)

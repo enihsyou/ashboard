@@ -10,7 +10,7 @@ from eltdx.mac.models import MacQuoteField
 
 from ashboard.constants import RANKING_LIMIT, RANKING_PAGE
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, make_quote, security
-from ashboard.models import Observation, Rank, Rankings, StockQuote
+from ashboard.models import Observation, Rank, Rankings, SecurityQuote
 from ashboard.sources.clients import finite_metric, request
 from ashboard.sources.totals import market_feed
 
@@ -62,7 +62,7 @@ def rank_quotes(
     now: datetime,
     *,
     rising: bool,
-) -> tuple[list[Rank], dict[str, StockQuote]]:
+) -> tuple[list[Rank], dict[str, SecurityQuote]]:
     candidates: list[tuple[MacQuoteField, float, str]] = []
     for row in rows:
         if row.market not in MAINLAND_MARKETS:
@@ -82,13 +82,13 @@ def rank_quotes(
     candidates.sort(key=lambda candidate: (direction * candidate[1], candidate[2]))
     feed = market_feed(now, now)
     result: list[Rank] = []
-    quotes: dict[str, StockQuote] = {}
+    quotes: dict[str, SecurityQuote] = {}
     for row, speed, symbol in candidates[:RANKING_LIMIT]:
         turnover = row.fields.get("turnover")
         amount = row.fields.get("amount")
         result.append(Rank(symbol=symbol, name=row.name, speed_pct=speed))
         quotes[symbol] = make_quote(
-            StockQuote,
+            SecurityQuote,
             security(symbol, row.name),
             last=row.fields.get("close"),
             previous=row.fields.get("pre_close"),

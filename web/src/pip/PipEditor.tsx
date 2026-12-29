@@ -25,12 +25,12 @@ function PipIcon({ name }: { name: keyof typeof icons }) {
 
 type Preview = { day?: string | null; scheme: PipScheme }
 
-function PipRow({ day, scheme, stock }: Preview & { stock: SecurityRef }) {
+function PipRow({ day, scheme, security }: Preview & { security: SecurityRef }) {
   const canvas = useRef<HTMLCanvasElement>(null)
-  const { symbol, name } = stock
+  const { symbol, name } = security
   useEffect(() => {
     const element = canvas.current!
-    const layout = { pinned: [], pages: [[stock]] }
+    const layout = { pinned: [], pages: [[security]] }
     const quotes = new Map<string, PipQuote>()
     drawPip(element, layout, quotes, 0, scheme)
     if (!day) return
@@ -49,7 +49,7 @@ function PipRow({ day, scheme, stock }: Preview & { stock: SecurityRef }) {
     })
     observer.observe(element)
     return () => { observer.disconnect(); stop?.() }
-  }, [day, scheme, stock, symbol])
+  }, [day, scheme, security, symbol])
   const label = name + ' ' + symbol.slice(2)
   return <canvas ref={canvas} title={label} aria-label={label} />
 }
@@ -58,21 +58,21 @@ function touchTarget(event: React.PointerEvent) {
   return document.elementFromPoint(event.clientX, event.clientY)?.closest<HTMLElement>('.pip-board [data-zone]')?.dataset
 }
 
-export function PipEditor({ watchlist, stocks, settings, save, onClose, day, scheme }: Preview & {
-  watchlist: SecurityRef[]; stocks: SecurityRef[]; settings: PipSettings; save: (next: PipSettings) => void; onClose: () => void
+export function PipEditor({ watchlist, securities, settings, save, onClose, day, scheme }: Preview & {
+  watchlist: SecurityRef[]; securities: SecurityRef[]; settings: PipSettings; save: (next: PipSettings) => void; onClose: () => void
 }) {
   const ghost = useRef<{ row: HTMLElement; x: number; y: number } | null>(null)
-  const search = useSecuritySearch({ exclude: stocks })
+  const search = useSecuritySearch({ exclude: securities })
   const [drag, setDrag] = useState('')
   const [over, setOver] = useState<string>()
-  const zones = pipZones(stocks, settings)
+  const zones = pipZones(securities, settings)
   const { extras = [], slots } = settings
   useEffect(() => {
-    if (day) void loadQuotes(day, stocks.map(stock => stock.symbol)).catch(() => {})
-  }, [day, stocks])
+    if (day) void loadQuotes(day, securities.map(security => security.symbol)).catch(() => {})
+  }, [day, securities])
 
-  function add(stock: SecurityRef) {
-    save({ ...settings, extras: [...extras, stock], slots: { ...slots, [stock.symbol]: 0 } })
+  function add(security: SecurityRef) {
+    save({ ...settings, extras: [...extras, security], slots: { ...slots, [security.symbol]: 0 } })
   }
 
   function remove(symbol: string) {
@@ -123,7 +123,7 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
     endTouch(event)
     const hit = touchTarget(event)
     const to = hit?.zone
-    if (to) save(movePip(stocks, settings, symbol, to === 'hide' || to === 'pin' ? to : Number(to), hit?.symbol))
+    if (to) save(movePip(securities, settings, symbol, to === 'hide' || to === 'pin' ? to : Number(to), hit?.symbol))
   }
 
   function endTouch(event: React.PointerEvent) {
@@ -156,22 +156,22 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
       onDrop(event: React.DragEvent) {
         event.preventDefault()
         event.stopPropagation()
-        save(movePip(stocks, settings, drag, zone, before))
+        save(movePip(securities, settings, drag, zone, before))
         setOver(undefined)
         setDrag('')
       },
     }
   }
 
-  const watched = new Set(watchlist.map(stock => stock.symbol))
+  const watched = new Set(watchlist.map(security => security.symbol))
   const pinFull = zones.get('pin')!.length >= settings.limit
 
-  function renderStock(stock: SecurityRef, zone: PipZone) {
-    const { name, symbol } = stock
+  function renderSecurity(security: SecurityRef, zone: PipZone) {
+    const { name, symbol } = security
     const pin = zone === 'pin' ? '取消置顶' : '置顶'
     const hide = zone === 'hide' ? '恢复显示' : '隐藏'
     function toggle(target: 'pin' | 'hide') {
-      if (zone === 'hide' && target === 'hide') return save(restorePip(stocks, settings, symbol))
+      if (zone === 'hide' && target === 'hide') return save(restorePip(securities, settings, symbol))
       save({ ...settings, slots: { ...slots, [symbol]: zone === target ? 0 : target } })
     }
     return <div key={symbol} className="pip-row" draggable {...drop(zone, symbol)}
@@ -181,7 +181,7 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
         onPointerUp={event => dropTouch(event, symbol)} onPointerCancel={endTouch} onLostPointerCapture={endTouch}>
         <PipIcon name="grip" />
       </span>
-      <PipRow {...{ stock, day, scheme }} />
+      <PipRow {...{ security, day, scheme }} />
       <small>{symbol.slice(2)}</small>
       <button title={pin} aria-label={pin + name} aria-pressed={zone === 'pin'}
         disabled={zone !== 'pin' && pinFull}
@@ -205,7 +205,7 @@ export function PipEditor({ watchlist, stocks, settings, save, onClose, day, sch
         const [icon, label] = heading(zone, items.length)
         return <section key={zone} data-empty={!items.length} {...drop(zone)}>
           <strong><PipIcon name={icon} />{label}</strong>
-          {items.map(stock => renderStock(stock, zone))}
+          {items.map(security => renderSecurity(security, zone))}
         </section>
       })}
     </div>

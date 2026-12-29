@@ -10,7 +10,7 @@ from eltdx.models.quote import QuoteRefreshRecord
 
 from ashboard.calendar import SHANGHAI
 from ashboard.instruments import security
-from ashboard.models import StockQuote
+from ashboard.models import SecurityQuote
 from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.totals import market_feed
 
@@ -19,9 +19,9 @@ from ashboard.sources.totals import market_feed
 class _Listener:
     symbols: frozenset[str]
     ready: asyncio.Event = field(default_factory=asyncio.Event)
-    pending: dict[str, StockQuote] = field(default_factory=dict)
+    pending: dict[str, SecurityQuote] = field(default_factory=dict)
 
-    def offer(self, quotes: dict[str, StockQuote]) -> None:
+    def offer(self, quotes: dict[str, SecurityQuote]) -> None:
         # A slow SSE client only retains the latest price per requested symbol.
         for symbol in self.symbols.intersection(quotes):
             self.pending[symbol] = quotes[symbol]
@@ -29,10 +29,10 @@ class _Listener:
             self.ready.set()
 
 
-class StockQuotePool:
+class SecurityQuotePool:
     def __init__(self) -> None:
         self._listeners: set[_Listener] = set()
-        self._latest: dict[str, StockQuote] = {}
+        self._latest: dict[str, SecurityQuote] = {}
         self._symbols: set[str] = set()
         self._changed = asyncio.Event()
         self._released = asyncio.Event()
@@ -52,7 +52,7 @@ class StockQuotePool:
 
     async def subscribe(
         self, symbols: list[str], deadline: float
-    ) -> AsyncGenerator[list[StockQuote]]:
+    ) -> AsyncGenerator[list[SecurityQuote]]:
         listener = _Listener(frozenset(symbols))
         self._listeners.add(listener)
         self._sync()
@@ -104,7 +104,7 @@ class StockQuotePool:
         feed = market_feed(now, now)
         batch = {
             row.full_code: quote_from_refresh(
-                StockQuote, row, security(row.full_code, row.full_code), feed
+                SecurityQuote, row, security(row.full_code, row.full_code), feed
             )
             for row in records
             if row.full_code in self._symbols

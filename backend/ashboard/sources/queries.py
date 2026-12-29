@@ -19,16 +19,16 @@ from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
     BreadthPoint,
+    SecurityQuote,
     SecurityRef,
-    StockQuote,
     TurnoverPoint,
 )
-from ashboard.sources.anomaly_quotes import anomaly_stock_names, stock_quotes
+from ashboard.sources.anomaly_quotes import anomaly_stock_names, security_quotes
 from ashboard.sources.clients import MarketPools, request
+from ashboard.sources.instrument_series import InstrumentSeriesPool
 from ashboard.sources.minute_bars import read_market_bars
 from ashboard.sources.price_profile import PriceProfiles
-from ashboard.sources.stock_quotes import StockQuotePool
-from ashboard.sources.stock_series import StockSeriesPool
+from ashboard.sources.security_quotes import SecurityQuotePool
 from ashboard.sources.totals import (
     LIMIT_INDEXES,
     limit_points,
@@ -47,9 +47,9 @@ class MarketQueries:
     def __init__(self, pools: MarketPools, archive: DaySeriesLog | None = None) -> None:
         self.pools = pools
         self.archive = archive or DaySeriesLog(None)
-        self.stocks = StockSeriesPool(pools)
+        self.series = InstrumentSeriesPool(pools)
         self.profiles = PriceProfiles()
-        self.quotes = StockQuotePool()
+        self.quotes = SecurityQuotePool()
 
     def read_limits(self) -> list[BreadthPoint]:
         with self.pools.tdx.borrow() as client:
@@ -129,17 +129,17 @@ class MarketQueries:
             feed.state = "partial"
         return percent_distribution(quotes, feed)
 
-    def read_stock_quotes(self, symbols: list[str]) -> list[StockQuote]:
+    def read_security_quotes(self, symbols: list[str]) -> list[SecurityQuote]:
         with self.pools.tdx.borrow() as client:
             now = datetime.now(SHANGHAI)
-            quotes = stock_quotes(
+            quotes = security_quotes(
                 client, {symbol: symbol for symbol in symbols}, market_feed(now, now)
             )
             return list(quotes.values())
 
-    def stream_stock_quotes(
+    def stream_security_quotes(
         self, symbols: list[str], deadline: float
-    ) -> AsyncGenerator[list[StockQuote]]:
+    ) -> AsyncGenerator[list[SecurityQuote]]:
         return self.quotes.subscribe(symbols, deadline)
 
     def read_anomaly_history(
@@ -158,5 +158,5 @@ class MarketQueries:
         page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
         feed = market_feed(now, now)
         with self.pools.tdx.borrow() as client:
-            quotes = stock_quotes(client, anomaly_stock_names(page), feed)
+            quotes = security_quotes(client, anomaly_stock_names(page), feed)
         return AnomalyPage(**dict(page), stock_quotes=quotes)

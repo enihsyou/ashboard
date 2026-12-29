@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom'
 import { Sparkline } from '../charts'
 import { StockSparkline } from './stock-sparkline'
 import type { MarketView } from '../market/market-sync'
-import type { SecurityRef, Anomalies, Anomaly, StockQuote } from '../contract'
+import type { SecurityRef, Anomalies, Anomaly, SecurityQuote } from '../contract'
 import { copy } from '../copy'
 import { DashboardCapabilities } from '../dashboard-view'
 import { fetchAnomalyPage } from '../securities/security-series'
@@ -23,7 +23,7 @@ const pageSize = 100
 
 function AnomalyChange({ item, fallback, day, detailsId, detailStyle }: {
   item: Anomaly
-  fallback?: StockQuote
+  fallback?: SecurityQuote
   day?: string | null
   detailsId: string
   detailStyle?: CSSProperties
@@ -49,7 +49,7 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
   phase?: MarketView['phase']
   watchlist: SecurityRef[]
   anomalyRules: ReadonlyMap<string, Rule>
-  onWatchlistChange: (stocks: SecurityRef[]) => void
+  onWatchlistChange: (watchlist: SecurityRef[]) => void
   onTogglePause?: () => void
 }) {
   const { paused } = use(DashboardCapabilities)
@@ -72,7 +72,7 @@ export function AnomaliesPanel({ hidden, data, intradayItems, tradeDate, quotes,
     <Panel title={copy.anomalies.title} feed={data?.feed} className="anomalies-panel" headerEnd={tools}>
       {sample && <ol className="anomaly-list sample-list" aria-label="模拟异动">
         <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
-          <time>{sample.time}</time><SecurityName tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
+          <time>{sample.time}</time><SecurityName kind="stock" tabIndex={-1} symbol={sample.symbol} name={sample.name} /><span>测试</span>
           <span /><span className="anomaly-type">{sample.label}</span>
         </li>
       </ol>}
@@ -136,7 +136,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
   // Keep local breakouts within the loaded market window, including ties at its oldest second.
   const floor = cursor && matching.findLast(item => !item.id.startsWith(intradayAnomalyPrefix))?.time
   const stocks = floor ? matching.filter(item => item.time >= floor) : matching
-  const watchedSymbols = useMemo(() => new Set(watchlist.map(stock => stock.symbol)), [watchlist])
+  const watchedSymbols = useMemo(() => new Set(watchlist.map(item => item.symbol)), [watchlist])
   const moreLoaded = stocks.length > visibleCount
   const visible = stocks.slice(0, visibleCount)
   const active = visible.find(item => item.id === focusedId) ?? visible[0]
@@ -233,7 +233,7 @@ const AnomalyList = memo(function AnomalyList({ hidden, data, quotes, phase, wat
             onBlur={() => setDetails(undefined)}
             onKeyDown={event => { if (event.key === 'Escape') setDetails(undefined) }}>
             <time dateTime={item.time}>{item.time}</time>
-            <SecurityName tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
+            <SecurityName kind="stock" tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
             {snapshotQuotes ? <div className="anomaly-chart">{!!quote?.points?.length &&
               <Sparkline preset="compact" points={quote.points} previousClose={quote.previous_close} label={name + '分时'} session="mainland" />}
             </div> : <StockSparkline source="anomalies" className="anomaly-chart" key={data.trade_date + item.symbol} name={name}

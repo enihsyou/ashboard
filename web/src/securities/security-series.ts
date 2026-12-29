@@ -5,7 +5,7 @@ import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from '../mar
 import { clockSample, marketNow } from '../market/market-time.ts'
 import { barTime, beijingTime, minuteOfDay, mainlandHours } from '../charts/geometry.ts'
 import type { MarketView } from '../market/market-sync'
-import type { AnomalyPage, PriceSeries, EtfSeries, PricePoint, StockCandle, StockQuote } from '../contract'
+import type { AnomalyPage, PriceSeries, EtfSeries, PricePoint, VolumeCandle, SecurityQuote } from '../contract'
 import { openApiStream, recordCacheLookup } from '../telemetry.ts'
 import { fetchJson } from '../fetch-json.ts'
 import { fetchLine } from '../market/intraday.ts'
@@ -56,7 +56,7 @@ export function readCandles(symbol: string) {
   return currentSecuritySeries(symbol).readCandles()
 }
 
-export function receiveSecurityQuotes(day: string, quotes: Record<string, StockQuote | null>) {
+export function receiveSecurityQuotes(day: string, quotes: Record<string, SecurityQuote | null>) {
   selectDay(day)
   for (const quote of Object.values(quotes)) if (quote) currentSecuritySeries(quote.symbol).receive(quote)
 }
@@ -72,7 +72,7 @@ export async function fetchAnomalyPage(day: string, cursor: string) {
   return page
 }
 
-export function replaySecurities(snapshot: MarketView) {
+export function replayStockQuotes(snapshot: MarketView) {
   return Object.fromEntries(Object.entries(snapshot.stocks).map(([symbol, quote]) =>
     [symbol, { ...quote, points: session === snapshot.trade_date ? pool.get(symbol)?.officialPoints ?? [] : [] }]))
 }
@@ -117,7 +117,7 @@ function syncQuoteStream(next: string) {
   }
 }
 
-function receiveTicks(quotes: StockQuote[]) {
+function receiveTicks(quotes: SecurityQuote[]) {
   const changed: string[] = []
   for (const quote of quotes) {
     if (currentSecuritySeries(quote.symbol).receive(quote, true)) changed.push(quote.symbol)
@@ -151,7 +151,7 @@ export function subscribeView(day: string, view: ViewDemand) {
 export interface SecurityView {
   symbol: string
   points: PricePoint[]
-  quote?: StockQuote
+  quote?: SecurityQuote
   previousClose?: number | null
   state: 'loading' | 'ready' | 'failed'
 }
@@ -183,13 +183,13 @@ function tradingMinuteEnd(stamp: string, day: string) {
 class SecuritySeries {
   readonly day: string
   readonly symbol: string
-  private daily?: { bucket: number; rows: StockCandle[] }
-  private closedRequest?: Promise<StockCandle[]>
-  private dailyRequest?: Promise<StockCandle[]>
+  private daily?: { bucket: number; rows: VolumeCandle[] }
+  private closedRequest?: Promise<VolumeCandle[]>
+  private dailyRequest?: Promise<VolumeCandle[]>
   private chart?: PriceSeries | EtfSeries
   private points: PricePoint[] = []
   private metricsAt?: string | null
-  private tick?: { version: number; quote: StockQuote }
+  private tick?: { version: number; quote: SecurityQuote }
   view: SecurityView
   loadingQuote = false
   private tail: PricePoint[] = []
@@ -211,7 +211,7 @@ class SecuritySeries {
     const bucket = Math.floor(marketNow() / interval)
     if (this.daily?.bucket === bucket) return Promise.resolve(this.daily.rows)
     const url = `/api/candles/${this.symbol}`
-    return this.dailyRequest ??= fetchJson<StockCandle[]>(url)
+    return this.dailyRequest ??= fetchJson<VolumeCandle[]>(url)
       .then(rows => {
         this.daily = { bucket, rows }
         return rows
@@ -225,7 +225,7 @@ class SecuritySeries {
     const rows = this.daily?.rows ?? this.dailyRequest
     if (rows) return (await rows).filter(row => row.date < this.day)
     const url = `/api/candles/${this.symbol}?limit=${Math.max(...periods)}`
-    return this.closedRequest ??= fetchJson<StockCandle[]>(url)
+    return this.closedRequest ??= fetchJson<VolumeCandle[]>(url)
       .then(candles => candles.filter(row => row.date < this.day))
       .catch(error => {
         this.closedRequest = undefined
@@ -326,7 +326,7 @@ class SecuritySeries {
     this.tail = this.tail.filter(point => point.time > last)
   }
 
-  receive(quote: StockQuote, live = false) {
+  receive(quote: SecurityQuote, live = false) {
     const previous = this.view.quote
     if (quote === previous) return false
     const state = this.chart ? 'ready' : this.view.state
@@ -378,7 +378,7 @@ class SecuritySeries {
     })
   }
 
-  private publish(quote: StockQuote | undefined, state: SecurityView['state']) {
+  private publish(quote: SecurityQuote | undefined, state: SecurityView['state']) {
     const points = this.points
     // A quote can update the price immediately, but a lone provisional point would rescale the first frame.
     const tail = points.length ? this.tail : []
@@ -402,7 +402,7 @@ export async function loadQuotes(day: string, symbols: string[]) {
   for (const entry of missing) entry.loadingQuote = true
   try {
     const symbolsQuery = missing.map(entry => entry.symbol).join(',')
-    const quotes = await fetchJson<StockQuote[]>('/api/stock-quotes?symbols=' + symbolsQuery)
+    const quotes = await fetchJson<SecurityQuote[]>('/api/stock-quotes?symbols=' + symbolsQuery)
     if (session === day) for (const quote of quotes) securitySeries(day, quote.symbol).receive(quote)
   } finally {
     for (const entry of missing) entry.loadingQuote = false

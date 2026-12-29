@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { pipPages, pipStocks, movePip, restorePip } from '../src/pip/pip-pages.ts'
+import { pipPages, pipSecurities, movePip, restorePip } from '../src/pip/pip-pages.ts'
 import { createPipSession } from '../src/pip/pip-session.ts'
 import { drawPip, slideDuration } from '../src/pip/pip-canvas.ts'
 import { marketRollDuration, marketStagger, sampleDigitRoll } from '../src/ui/number-roll.ts'
@@ -397,9 +397,9 @@ test('desktop uses display density while iPhone keeps its 3x canvas', t => {
 test('PiP-only funds can rotate alone, swap onto full pages, reorder and move to a new page', () => {
   const fund = { symbol: 'sh510300', name: '沪深300ETF' }
   let settings = { limit: 2, slots: {}, extras: [fund] }
-  assert.deepEqual(pipPages(pipStocks([], settings), settings).pages, [[fund]])
+  assert.deepEqual(pipPages(pipSecurities([], settings), settings).pages, [[fund]])
   const shares = stocks.slice(0, 3)
-  const current = () => pipStocks(shares, settings)
+  const current = () => pipSecurities(shares, settings)
   const pages = () => pipPages(current(), settings).pages.map(page => page.map(s => s.symbol))
   settings = movePip(current(), settings, fund.symbol, 1, 'B')
   assert.deepEqual(pages(), [['A', fund.symbol], ['C', 'B']])
@@ -415,8 +415,8 @@ test('PiP-only funds can rotate alone, swap onto full pages, reorder and move to
 test('restoring fills the last available page before creating another', () => {
   let settings = { limit: 3, slots: { A: 'pin', B: 1, C: 2, D: 3, E: 3, F: 'hide', G: 'hide' } }
   const restore = symbol => {
-    settings = restorePip(pipStocks(stocks, settings), settings, symbol)
-    return pipPages(pipStocks(stocks, settings), settings).pages.map(page => page.map(s => s.symbol))
+    settings = restorePip(pipSecurities(stocks, settings), settings, symbol)
+    return pipPages(pipSecurities(stocks, settings), settings).pages.map(page => page.map(s => s.symbol))
   }
   assert.deepEqual(restore('F'), [['B'], ['C', 'F'], ['D', 'E']])
   assert.deepEqual(restore('G'), [['B', 'G'], ['C', 'F'], ['D', 'E']])

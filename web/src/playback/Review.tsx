@@ -85,7 +85,7 @@ export function Review({ anchor, selected, onSelect, onClose }: {
         {!date && !failed && <div className="review-loading" role="status">
           <span className="anomaly-spinner" aria-hidden="true" />加载中
         </div>}
-        {date && <ReviewCandles candles={candles} selected={date} onSelect={load} />}
+        {date && <ReviewCandles kind="index" candles={candles} selected={date} onSelect={load} />}
       </div>
     </dialog>
   )

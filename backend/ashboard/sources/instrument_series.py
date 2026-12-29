@@ -14,7 +14,7 @@ from ashboard.constants import (
     STOCK_MINUTE_TTL,
 )
 from ashboard.instruments import DOMESTIC_INDEXES
-from ashboard.models import PricePoint, StockCandle
+from ashboard.models import PricePoint, VolumeCandle
 from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
 from ashboard.sources.minute_bars import (
@@ -25,7 +25,7 @@ from ashboard.sources.minute_bars import (
 )
 
 
-class StockSeries:
+class InstrumentSeries:
     def __init__(self, symbol: str, pools: MarketPools) -> None:
         self.symbol = symbol
         self.pools = pools
@@ -33,9 +33,9 @@ class StockSeries:
         self._points: list[PricePoint] = []
         self._updated = 0.0
         self._minute_reads: dict[date, asyncio.Task[list[PricePoint] | None]] = {}
-        self._candles: list[StockCandle] = []
+        self._candles: list[VolumeCandle] = []
         self._daily_at: datetime | None = None
-        self._daily_read: asyncio.Task[list[StockCandle] | None] | None = None
+        self._daily_read: asyncio.Task[list[VolumeCandle] | None] | None = None
 
     async def minutes(self, day: date) -> list[PricePoint] | None:
         if self._day == day and (
@@ -91,7 +91,7 @@ class StockSeries:
             for bar in session_price_bars(normalized_bars(bars), day, self.symbol)
         ]
 
-    async def candles(self) -> list[StockCandle] | None:
+    async def candles(self) -> list[VolumeCandle] | None:
         now = datetime.now(SHANGHAI)
         if (
             self._daily_at
@@ -103,7 +103,7 @@ class StockSeries:
             self._daily_read = asyncio.create_task(self._load_daily(now))
         return await asyncio.shield(self._daily_read)
 
-    async def _load_daily(self, now: datetime) -> list[StockCandle] | None:
+    async def _load_daily(self, now: datetime) -> list[VolumeCandle] | None:
         try:
             # Reload the full window across dates. During a session only the tail changes.
             same_day = self._daily_at and self._daily_at.date() == now.date()
@@ -114,7 +114,7 @@ class StockSeries:
             if not series.bars:
                 return []
             fresh = (
-                StockCandle(
+                VolumeCandle(
                     date=bar.time.date(),
                     open=bar.open,
                     high=bar.high,
@@ -149,13 +149,13 @@ class StockSeries:
             )
 
 
-class StockSeriesPool:
+class InstrumentSeriesPool:
     def __init__(self, pools: MarketPools) -> None:
         self._pools = pools
-        self._entries: dict[str, StockSeries] = {}
+        self._entries: dict[str, InstrumentSeries] = {}
         self._date: date | None = None
 
-    def get(self, symbol: str) -> StockSeries:
+    def get(self, symbol: str) -> InstrumentSeries:
         today = datetime.now(SHANGHAI).date()
         if self._date != today:
             self._entries.clear()
@@ -163,5 +163,5 @@ class StockSeriesPool:
         if symbol not in self._entries:
             if len(self._entries) >= STOCK_CACHE_SIZE:
                 self._entries.pop(next(iter(self._entries)))
-            self._entries[symbol] = StockSeries(symbol, self._pools)
+            self._entries[symbol] = InstrumentSeries(symbol, self._pools)
         return self._entries[symbol]

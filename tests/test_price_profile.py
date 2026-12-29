@@ -10,9 +10,9 @@ from eltdx.models.trade import TradePage, TradeTick
 from fastapi import HTTPException
 
 from ashboard.api.profile_response import profile_response
-from ashboard.api.stocks import price_profile
+from ashboard.api.securities import price_profile
 from ashboard.calendar import SHANGHAI
-from ashboard.models import PriceDay, StockCandle
+from ashboard.models import PriceDay, VolumeCandle
 from ashboard.sources.price_profile import PriceProfiles, aggregate
 
 symbol = "sh600050"
@@ -43,7 +43,7 @@ def page(*ticks: TradeTick, stamp: date = day):
 
 
 def bar(d: int, lots: float = 1):
-    return StockCandle(
+    return VolumeCandle(
         date=day.replace(day=d),
         open=4.2,
         high=4.2,

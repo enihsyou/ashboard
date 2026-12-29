@@ -10,7 +10,7 @@
 | --- | --- | --- |
 | 采集与调度 | [sources/eltdx.py](../backend/ashboard/sources/eltdx.py)、[scheduler.py](../backend/ashboard/scheduler.py) 与 [calendar.py](../backend/ashboard/calendar.py) | 数据源只声明采集任务、时段与连接释放；五个市场的时钟、标的精度与采集常量集中在 [calendar.py](../backend/ashboard/calendar.py)、[instruments.py](../backend/ashboard/instruments.py) 和 [constants.py](../backend/ashboard/constants.py)。 |
 | 发布与增量 | [service.py](../backend/ashboard/service.py)、[incremental.py](../backend/ashboard/incremental.py) 与 [intraday.py](../backend/ashboard/intraday.py) | 采集结果以 [Observation](../backend/ashboard/models.py) 进入 [IncrementalEngine](../backend/ashboard/incremental.py)。标量状态 [MarketState](../backend/ashboard/models.py) 与内存点列 [SeriesStore](../backend/ashboard/intraday.py) 分离，所有映射按 `symbol` 键控，[MarketPatch](../backend/ashboard/models.py) 只推变化字段或单个标的。 |
-| 推送与接口 | [api/events.py](../backend/ashboard/api/events.py)、[api/charts.py](../backend/ashboard/api/charts.py) 与 [api/stocks.py](../backend/ashboard/api/stocks.py) | SSE `/api/events` 只推标量状态和 `charts[key].rev`，曲线统一走 `GET /api/series` 增量游标，慢客户端按自身版本一次追齐。 |
+| 推送与接口 | [api/events.py](../backend/ashboard/api/events.py)、[api/charts.py](../backend/ashboard/api/charts.py) 与 [api/securities.py](../backend/ashboard/api/securities.py) | SSE `/api/events` 只推标量状态和 `charts[key].rev`，曲线统一走 `GET /api/series` 增量游标，慢客户端按自身版本一次追齐。 |
 | 同步与视图 | [market-stream.ts](../web/src/market/market-stream.ts)、[market-sync.ts](../web/src/market/market-sync.ts) 与 [use-dashboard-view.ts](../web/src/use-dashboard-view.ts) | [MarketSyncEngine](../web/src/market/market-sync.ts) 合并补丁并按 `rev` 补拉分时，未变化分区保持引用稳定；[dashboard-view.ts](../web/src/dashboard-view.ts) 用 `DashboardCapabilities` 统一驱动实时、暂停、复盘、回放与模拟。 |
 | 显示与交互 | [app.tsx](../web/src/app.tsx)、[panels](../web/src/panels) 与 [charts](../web/src/charts) | 卡片读取自己的分区与能力开关；图表遵守三层边界，主题颜色、间距和动效收敛在 [theme.css](../web/src/styles/theme.css)。 |
 
@@ -28,7 +28,7 @@
 
 ## 分时与按需查询
 
-[api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供元数据、统一分时、涨跌幅分布、复盘状态和异动历史。[api/stocks.py](../backend/ashboard/api/stocks.py) 提供股票与 ETF 名录、统一日 K、分价成交、个股报价快照与报价订阅。
+[api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供元数据、统一分时、涨跌幅分布、复盘状态和异动历史。[api/securities.py](../backend/ashboard/api/securities.py) 提供股票与 ETF 名录、统一日 K、分价成交、股票与 ETF 的报价快照与订阅。
 
 - `GET /api/meta`：下发五个市场（`CN`/`HK`/`JP`/`KR`/`TW`）的交易时段、集合竞价窗口、收盘集合竞价起点、统一的报价延迟阈值 `quote_delay_ms`（120000 毫秒）和指数名录。前端启动后同步刷新本地市场元信息，不再在两边重复硬编码时段和延迟阈值。
 - `GET /api/etf-activity/events?trade_date=YYYY-MM-DD` 订阅宽基放量，首包和后续更新均以 `rows` 提供各标的最新分钟序号和当日达标分钟，以 `surges` 提供同步放量区间、起点成员和跟踪指数，收盘后以 `final` 结束。复盘通过 `GET /api/etf-activity?trade_date=YYYY-MM-DD` 一次读取。启用归档时，`etfs-YYYY-MM-DD.json` 保存首次查询的当日名单和跟踪指数。旧归档缺少跟踪关系时只汇总产品数量。缺少当日名单时只能按最新可得规模回推，无法还原历史规模。
@@ -147,7 +147,7 @@
 
 新增报警时先看数据需求。已有报价和分时能直接计算的规则留在浏览器。只缺少历史数据时，优先扩展通用行情接口。需要多步查询、跨标的统计或维护公共基准的事件由后端按需统一检测。各设备独立保存个人阈值，决定如何展示、合并与播报。接入时同步当前状态，不补播过期事件。
 
-报警引擎在浏览器中处理实时推送，复用 `/api/events` 的指数、资金、异动以及独立的 `alerts` 溢出事件。共享池合并画中画和个股价格报警所需的股票代码，通过一条 `/api/stock-quotes/events` 连接接收报价，仅在代码集合变化时重建连接，关闭画中画后仍保留报警订阅。后端按所有在线设备所需的个股和 ETF 代码取并集，相同集合或子集接入时直接发送池内最新报价。并集变化时释放旧订阅后再按新集合激活，慢连接按标的保留最新价，各端只收到自己订阅的标的。开盘后，后端通过通达信 `0x0547` 订阅个股报价，激活后接收主站推送并每 7 秒续期，午休、收盘和最后一个客户端断开时结束上游订阅。首次连接或重连时先建立基准，历史分页和缓存快照不进入报警。异动只按事件 ID 去重，同股同类型的新事件也会触发报警。阈值规则只在进入触发区间时报警，同规则同方向冷却 60 秒。
+报警引擎在浏览器中处理实时推送，复用 `/api/events` 的指数、资金、异动以及独立的 `alerts` 溢出事件。共享池合并画中画和价格报警所需的证券代码，通过一条 `/api/stock-quotes/events` 连接接收报价，仅在代码集合变化时重建连接，关闭画中画后仍保留报警订阅。后端按所有在线设备所需的个股和 ETF 代码取并集，相同集合或子集接入时直接发送池内最新报价。并集变化时释放旧订阅后再按新集合激活，慢连接按标的保留最新价，各端只收到自己订阅的标的。开盘后，后端通过通达信 `0x0547` 订阅个股报价，激活后接收主站推送并每 7 秒续期，午休、收盘和最后一个客户端断开时结束上游订阅。首次连接或重连时先建立基准，历史分页和缓存快照不进入报警。异动只按事件 ID 去重，同股同类型的新事件也会触发报警。阈值规则只在进入触发区间时报警，同规则同方向冷却 60 秒。
 
 报警配置复用快照里的指数分时和主力净流入。个股与 ETF 优先复用已有报价，缺少新鲜报价时通过 `/api/stock-quotes?symbols=sz000001,sh600000` 批量获取快照；预填价格可取自分时末点。规则预览使用独立状态，和实时引擎共用阈值、越界及冷却逻辑，不触发播报。配置导入导出（v5）直接携带完整 `SecurityRef`、`Rule` 与自选模板结构，由 [config-transfer.ts](../web/src/config/config-transfer.ts) 与 `alert-book.ts` 同步校验，导入时零网络请求，读取与导入时自动忽略已移除的旧 ETF 逐只放量规则并保留 ETF 自选与其余规则。
 
@@ -208,6 +208,7 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 
 `web/src` 根目录保留应用入口、看板视图和全局基础能力。同一功能的组件、Hook 和业务逻辑放在一起，跨功能复用的控件放在 [ui](../web/src/ui)。
 
+- 名称按实际覆盖范围区分。股票专用逻辑用 `stock`，ETF 专用逻辑用 `etf`，两者共用的引用与报价用 `SecurityRef` 和 `SecurityQuote`。指数另算，跨股票、ETF 和指数的行情序列用 `InstrumentSeries`。公共行情的 `stocks` 来自股票榜单与个股异动，独立的 `/api/stock-quotes` 接口同时支持股票和 ETF。
 - [market](../web/src/market) 管行情同步、交易时段和订阅计划，[securities](../web/src/securities) 管股票和 ETF 共用的搜索、行情和详情，[etf](../web/src/etf) 管 ETF 分钟数据、放量和规则编辑。
 - [alerts](../web/src/alerts) 管报警设置、检测、播报和历史，[config](../web/src/config) 管偏好、配置传输和设备配对。
 - [pip](../web/src/pip) 管画中画布局、绘制和会话，[playback](../web/src/playback) 管历史复盘、分时回放和模拟。
@@ -219,7 +220,7 @@ GitHub Release 的 Latest 和 GHCR 的 `latest` 都指向已发布的正式版�
 | 采集、连接池与镜像 | [scheduler.py](../backend/ashboard/scheduler.py)、[http.py](../backend/ashboard/http.py)、[cache_utils.py](../backend/ashboard/cache_utils.py)、[sources/](../backend/ashboard/sources) | [market-stream.ts](../web/src/market/market-stream.ts)、[security-series.ts](../web/src/securities/security-series.ts)、[fetch-json.ts](../web/src/fetch-json.ts) |
 | 缓存与历史归档 | [cache.py](../backend/ashboard/cache.py)、[history.py](../backend/ashboard/history.py)、[closing.py](../backend/ashboard/closing.py) | [storage.ts](../web/src/storage.ts)、[market-cache.ts](../web/src/market/market-cache.ts) |
 | 视图模式与交互 | — | [dashboard-view.ts](../web/src/dashboard-view.ts)、[use-dashboard-view.ts](../web/src/use-dashboard-view.ts)、[page-activity.ts](../web/src/page-activity.ts) |
-| 报警与语音 | [api/speech.py](../backend/ashboard/api/speech.py)、[api/stocks.py](../backend/ashboard/api/stocks.py) | [target-catalog.ts](../web/src/alerts/target-catalog.ts)、[alert-book.ts](../web/src/alerts/alert-book.ts)、[subscription-plan.ts](../web/src/market/subscription-plan.ts)、[alert-engine.ts](../web/src/alerts/alert-engine.ts)、[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts)、[audio-player.ts](../web/src/alerts/audio-player.ts)、[etf.ts](../web/src/etf/etf.ts) |
+| 报警与语音 | [api/speech.py](../backend/ashboard/api/speech.py)、[api/securities.py](../backend/ashboard/api/securities.py) | [target-catalog.ts](../web/src/alerts/target-catalog.ts)、[alert-book.ts](../web/src/alerts/alert-book.ts)、[subscription-plan.ts](../web/src/market/subscription-plan.ts)、[alert-engine.ts](../web/src/alerts/alert-engine.ts)、[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts)、[audio-player.ts](../web/src/alerts/audio-player.ts)、[etf.ts](../web/src/etf/etf.ts) |
 | 远程配置 | [api/transfer.py](../backend/ashboard/api/transfer.py) | [config-transfer.ts](../web/src/config/config-transfer.ts)、[config-socket.ts](../web/src/config/config-socket.ts)、[use-config-screen.ts](../web/src/config/use-config-screen.ts) |
 | 搜索、图表与样式 | — | [SecurityPicker.tsx](../web/src/securities/SecurityPicker.tsx)、[charts/kernel.ts](../web/src/charts/kernel.ts)、[charts/SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx)、[styles/theme.css](../web/src/styles/theme.css)、[telemetry.ts](../web/src/telemetry.ts) |
 

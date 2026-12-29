@@ -8,7 +8,7 @@ import type { MarketView } from './market/market-sync'
 import { marketNow } from './market/market-time'
 import { canReplay, replaySnapshot, replayTimes } from './playback/replay'
 import { createSimulation, type SimulatedMarket } from './playback/simulated-market'
-import { replaySecurities } from './securities/security-series'
+import { replayStockQuotes } from './securities/security-series'
 import { useAlerts } from './alerts/use-alerts'
 import { useEtfs } from './etf/use-etfs'
 import { useMarketStream } from './market/use-market-stream'
@@ -76,7 +76,7 @@ export function useDashboardView(review: MarketView | undefined, watchlist: Secu
     startSimulation: capabilities.canPause ? () => simulate(createSimulation(beijingDate.format(marketNow()), live)) : undefined,
     startReplay: capabilities.canReplay && playable && canReplay(playable) ? () => {
       seek(0)
-      setDisplay({ kind: 'replay', source: review ?? { ...playable, stocks: replaySecurities(playable) },
+      setDisplay({ kind: 'replay', source: review ?? { ...playable, stocks: replayStockQuotes(playable) },
         times: replayTimes(playable), etfs: funds })
     } : undefined,
   }

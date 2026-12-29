@@ -34,7 +34,7 @@ class Candle(Ohlc):
     date: date
 
 
-class StockCandle(Candle, VolumeMetrics):
+class VolumeCandle(Candle, VolumeMetrics):
     pass
 
 
@@ -197,7 +197,7 @@ class Funding(FundingState):
     points: list[FlowPoint] = []
 
 
-class StockQuote(Quote, SecurityRef):
+class SecurityQuote(Quote, SecurityRef):
     amount: float | None = None
     turnover_pct: float | None = None
 
@@ -241,7 +241,7 @@ class Anomalies(ResponseModel):
 
 
 class AnomalyPage(Anomalies):
-    stock_quotes: dict[str, StockQuote] = {}
+    stock_quotes: dict[str, SecurityQuote] = {}
 
 
 class MarketState(ResponseModel):
@@ -252,7 +252,7 @@ class MarketState(ResponseModel):
     phase: MarketPhase = "unknown"
     quotes: dict[str, Quote] = {}
     charts: dict[str, ChartMeta] = {}
-    stocks: dict[str, StockQuote] = {}
+    stocks: dict[str, SecurityQuote] = {}
     index_funding: dict[str, IndexFunding] = {}
     breadth: BreadthCounts = BreadthCounts()
     funding: FundingState = FundingState()
@@ -266,7 +266,7 @@ class MarketPatch(TypedDict, total=False):
     phase: MarketPhase
     quotes: dict[str, Quote]
     charts: dict[str, ChartMeta]
-    stocks: dict[str, StockQuote | None]
+    stocks: dict[str, SecurityQuote | None]
     index_funding: dict[str, IndexFunding | None]
     breadth: BreadthCounts
     funding: FundingState
@@ -374,7 +374,7 @@ class Observation:
     turnover: Turnover | None = None
     funding: Funding | None = None
     index_funding: dict[str, IndexFunding] | None = None
-    stocks: dict[str, StockQuote] = field(default_factory=dict)
+    stocks: dict[str, SecurityQuote] = field(default_factory=dict)
     rankings: Rankings | None = None
     anomalies: Anomalies | None = None
     alerts: list[Anomaly] = field(default_factory=list)
