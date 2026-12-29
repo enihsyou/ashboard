@@ -1,7 +1,8 @@
 import type { MarketAnomalyAlertConfig } from './config/config-transfer'
 import type { SecurityRef } from './contract'
 import { useEffect, useMemo, useState } from 'react'
-import { dashboardCapabilities } from './dashboard-view'
+import { dashboardCapabilities, type DelayPreview } from './dashboard-view'
+import { simulationDuration } from './alerts/alert-constants'
 import { etfOverlay, type EtfOverlay } from './etf/etf'
 import { readIntradayAnomalies } from './market/intraday-history'
 import type { MarketView } from './market/market-sync'
@@ -44,10 +45,17 @@ export function useDashboardView(
 
   // Switching dates only changes the display. The stream, scheduler and PiP keep their live session.
   const { snapshot: live, connection, selectCharts, alertListenerRef } = useMarketStream()
+  const [delayPreview, setDelayPreview] = useState<DelayPreview>('off')
   const capabilities = useMemo(
-    () => dashboardCapabilities(mode, !!review, suspended, connection, live?.phase),
-    [mode, review, suspended, connection, live?.phase],
+    () => dashboardCapabilities(mode, !!review, suspended, connection, live?.phase, delayPreview),
+    [mode, review, suspended, connection, live?.phase, delayPreview],
   )
+  if (delayPreview !== capabilities.delayPreview) setDelayPreview('off')
+  useEffect(() => {
+    if (delayPreview === 'off') return
+    const timer = window.setTimeout(() => setDelayPreview('off'), simulationDuration)
+    return () => window.clearTimeout(timer)
+  }, [delayPreview])
   const alerts = useAlerts(live, capabilities.backgroundAlerts, watchlist, hidden, marketAnomalies, alertListenerRef)
   const { plan } = alerts
   useEffect(() => {
@@ -78,6 +86,7 @@ export function useDashboardView(
   return {
     mode,
     capabilities,
+    setDelayPreview,
     alerts,
     live,
     connection,

@@ -11,7 +11,7 @@ import { MarketLabel } from './market-label'
 import { Empty, Panel } from './shared'
 
 export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { data?: Funding; tradeDate?: string | null }) {
-  const { historicalEmptyState } = use(DashboardCapabilities)
+  const { historicalEmptyState, delayPreview } = use(DashboardCapabilities)
   const current = data?.current
   const net = current?.main_net
   const orders = [
@@ -26,7 +26,11 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
     <Panel
       title={
         <>
-          <MarketLabel name={panels.funding} asOf={data?.points.length ? data.feed.as_of : undefined} />
+          <MarketLabel
+            name={panels.funding}
+            asOf={data?.points.length ? data.feed.as_of : undefined}
+            preview={delayPreview === 'multiple'}
+          />
           <strong className={tone(net)}>
             <RollingNumber key={tradeDate} value={net} displayed={formatAmount(net, 'signed')} />
           </strong>

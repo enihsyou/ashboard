@@ -6,11 +6,13 @@ import { formatMarketTime, marketIndicator } from '../presentation'
 export function MarketLabel({
   name,
   asOf,
+  preview,
   sessionKey = 'CN',
   title,
 }: {
   name: string
   asOf?: string | null
+  preview?: boolean
   sessionKey?: string
   title?: string
 }) {
@@ -18,8 +20,9 @@ export function MarketLabel({
   const timestamp = asOf && showQuoteDelay ? Date.parse(asOf) : undefined
   const status = useMarketFlag(now => (snapshotQuotes ? '' : marketIndicator(now, timestamp, sessionKey)))
 
-  if (status === 'delayed' && asOf) {
-    const detail = `${copy.delayed}，数据截至 ${formatMarketTime(asOf)}（北京时间）`
+  const delayed = status === 'delayed' && asOf
+  if (delayed || preview) {
+    const detail = delayed ? `${copy.delayed}，数据截至 ${formatMarketTime(asOf)}（北京时间）` : `模拟${copy.delayed}`
     return (
       <span className='market-delayed' title={detail} aria-description={detail}>
         {name}

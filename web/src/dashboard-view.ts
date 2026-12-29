@@ -4,6 +4,7 @@ import type { Connection } from './market/market-stream'
 import type { MarketView } from './market/market-sync'
 
 type Mode = 'live' | 'paused' | 'review' | 'replay' | 'simulation'
+export type DelayPreview = 'off' | 'single' | 'multiple'
 
 export function dashboardCapabilities(
   mode: Mode,
@@ -11,18 +12,21 @@ export function dashboardCapabilities(
   suspended: boolean,
   connection: Connection,
   phase?: MarketView['phase'],
+  delayPreview: DelayPreview = 'off',
 ) {
   const live = mode === 'live'
   const paused = mode === 'paused'
   const simulation = mode === 'simulation'
   const canPause = live || paused
+  const showQuoteDelay = live && connection === 'connected'
   return {
     paused,
     canPause,
     canReplay: canPause || mode === 'review',
     liveClock: live,
     liveQuotes: live,
-    showQuoteDelay: live && connection === 'connected',
+    showQuoteDelay,
+    delayPreview: showQuoteDelay ? delayPreview : ('off' as const),
     liveCharts: live && !suspended,
     backgroundAlerts: connection === 'connected',
     pipLive: phase === 'open',

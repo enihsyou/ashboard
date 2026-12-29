@@ -1,10 +1,11 @@
-import { breadthLabels, copy } from '../copy'
+import { breadthLabels, copy, panels } from '../copy'
+import { DashboardCapabilities, type DelayPreview } from '../dashboard-view'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Icon } from '../ui/Icon'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { use, useEffect, useRef, useState, type ReactNode } from 'react'
 import { simulationPresets as presets } from '../alerts/anomaly-types'
-import { simulationBurst, speechLimit } from '../alerts/alert-constants'
+import { simulationBurst, simulationDuration, speechLimit } from '../alerts/alert-constants'
 import type { MarketView } from '../market/market-sync'
 import type { SecurityRef, Anomaly } from '../contract'
 import { clearMarketCache } from '../market/market-cache'
@@ -19,6 +20,12 @@ const modes = [
   { key: 'custom', title: '自定义' },
 ] as const
 
+const delayOptions = [
+  { key: 'off', title: '关闭' },
+  { key: 'single', title: '单项', hint: panels.turnover },
+  { key: 'multiple', title: '多项', hint: `${panels.turnover}、${panels.funding}` },
+] as const
+
 type Props = {
   events?: Anomaly[]
   quotes?: MarketView['stocks']
@@ -26,8 +33,13 @@ type Props = {
   onSend: (item: Simulation) => void
 }
 
-export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimulateMarket?: () => void }) {
+export function DeveloperMenu({
+  onSimulateMarket,
+  onDelayPreview,
+  ...props
+}: Props & { onSimulateMarket?: () => void; onDelayPreview: (preview: DelayPreview) => void }) {
   const [open, setOpen] = useState(false)
+  const { showQuoteDelay, delayPreview } = use(DashboardCapabilities)
   return (
     <>
       <button type='button' popoverTarget='developer-menu' aria-label='开发模式' title='开发模式'>
@@ -60,6 +72,18 @@ export function DeveloperMenu({ onSimulateMarket, ...props }: Props & { onSimula
                 <button type='button' onClick={onSimulateMarket}>
                   开始模拟
                 </button>
+              </div>
+            )}
+            {showQuoteDelay && (
+              <div className='clock-voice developer-action'>
+                <h3>延迟模拟 · {simulationDuration / 1000} 秒</h3>
+                <SegmentedControl
+                  name='delay-preview'
+                  aria-label='延迟模拟'
+                  options={delayOptions}
+                  value={delayPreview}
+                  onChange={onDelayPreview}
+                />
               </div>
             )}
             <h3 className='clock-voice' id='anomaly-simulator-title'>

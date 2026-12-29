@@ -30,7 +30,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({
   phase?: MarketView['phase']
 }) {
   const [previous, setPrevious] = useState(() => readTurnover(previousDate))
-  const { loadComparison } = use(DashboardCapabilities)
+  const { loadComparison, delayPreview } = use(DashboardCapabilities)
 
   useEffect(() => {
     if (!loadComparison || !previousDate || previous?.date === previousDate) return
@@ -68,7 +68,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({
     <Panel
       title={
         <>
-          <MarketLabel name={panels.turnover} asOf={latest && turnover?.feed.as_of} />
+          <MarketLabel name={panels.turnover} asOf={latest && turnover?.feed.as_of} preview={delayPreview !== 'off'} />
           <strong>
             <RollingNumber key={tradeDate} value={latest?.today} displayed={displayed} />
           </strong>

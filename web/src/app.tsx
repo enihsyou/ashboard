@@ -216,6 +216,7 @@ function Dashboard({
       events={anomalies?.items}
       onSend={alerts.simulate}
       onSimulateMarket={view.startSimulation}
+      onDelayPreview={view.setDelayPreview}
     />
   )
   const day = snapshot?.trade_date
