@@ -1,10 +1,11 @@
-import type { Anomaly, Direction, SecurityRef } from '../contract'
-import type { ruleSpecs, Rule } from './alert-book.ts'
-import { speechLimit } from './alert-constants.ts'
+import type { Anomaly, Direction, LimitWave, SecurityRef } from '../contract'
+import type { QuietReason } from './announcement-policy'
+import { ruleSpecs, type Rule } from './alert-book.ts'
+import type { Tick } from './alert-engine'
+import { breakoutMovement, flipLabel, type Period } from './breakout.ts'
+import { hundredMillion, speechLimit } from './alert-constants.ts'
 import { anomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import { priceDecimals } from '../securities/stock-catalog.ts'
-
-type QuietReason = '开盘静默' | '幅度过小' | '合并播报'
 
 export type Notice = {
   tag?: '回放' | '测试'
@@ -27,11 +28,20 @@ export function noticeText(notice: Notice) {
 
 const change = (value: number) => `${value >= 0 ? '上涨' : '下跌'}${Math.abs(value).toFixed(2)}%`
 
-export function shortSpeech(name: string, symbol: string, event: string) {
+function punctuate(text: string) {
+  const length = [...text].length
+  if (length < speechLimit) return text + '！'
+  if (length === speechLimit) return text
+}
+
+export function mergedSpeech(name: string, count: number, label: string) {
+  return punctuate(`${name}等${count}只${label}`) ?? `${count}只标的${label}！`
+}
+
+function shortSpeech(name: string, symbol: string, event: string) {
   // Keep the event intact. Long stock names can be read as six-digit codes.
-  const text = name + event
-  if ([...text].length < speechLimit) return text + '！'
-  if ([...text].length === speechLimit) return text
+  const text = punctuate(name + event)
+  if (text) return text
   const code = symbol.slice(2)
   return [...(code + event)].length <= speechLimit ? code + event : code + '，出现异动'
 }
@@ -48,8 +58,9 @@ export function anomalyNotice(item: Anomaly, pct?: number | null): Notice {
 
 type Spec = typeof ruleSpecs[Rule['kind']]
 
-export function thresholdNotice(rule: Rule, spec: Spec, value: number, direction: Direction,
+export function thresholdNotice(rule: Rule, value: number, direction: Direction,
   { name, security }: Pick<Notice, 'name' | 'security'>): Notice {
+  const spec = ruleSpecs[rule.kind]
   const event = noticeEvent(rule, spec, value)
   const priority: AlertPriority = spec.editor === 'speed' || spec.editor === 'flow' ? 2 : 0
   if (spec.editor === 'flow') {
@@ -71,4 +82,61 @@ function noticeEvent({ target, minutes, threshold }: Rule, spec: Spec, value: nu
   }
   const period = spec.editor === 'daily' ? '今日' : `近${minutes}分钟`
   return `${period}${change(value)}`
+}
+
+function formatFlow(value: number) {
+  return `${(value / hundredMillion).toFixed(2)} 亿`
+}
+
+function breakoutValue(kind: Rule['target']['kind'], current: number, peak?: number) {
+  if (kind === 'funding') return valueText(formatFlow, '现值')
+  if (kind === 'breadth') return valueText(value => `${value} 家`, '现值')
+  return valueText(String, '现价')
+
+  function valueText(format: (value: number) => string, latest: string) {
+    if (peak == null || peak === current) return format(current)
+    return `${format(peak)}，${latest} ${format(current)}`
+  }
+}
+
+export function breakoutNotice(rule: Rule, { name, security, current }: Tick, period: Period,
+  deferred?: { base: number; value: number }, quiet?: QuietReason) {
+  const retraced = deferred ? (deferred.value - current) / (deferred.value - deferred.base) : 0
+  const { label, direction, reversed } = breakoutMovement(period, rule.kind === 'newHigh', retraced)
+  const { kind, symbol } = rule.target
+  const breadth = kind === 'breadth'
+  const value = breakoutValue(kind, current, deferred?.value)
+  const notice: Notice = {
+    priority: period === 1 ? 5 : 1,
+    name, security, direction, event: `${breadth ? '上涨' : ''}${label}，${value}`,
+    speech: shortSpeech(breadth ? '上涨家数' : name, symbol, '，' + label),
+    ...(quiet && { quiet }),
+  }
+  return { label, notice, reversed }
+}
+
+export function flipNotice({ target }: Rule, { name, security, current, breadth }: Tick, direction: 'up' | 'down') {
+  const label = flipLabel(target.symbol, direction)
+  const common = { priority: 0, name, direction } as const
+  if (target.kind === 'funding') {
+    const event = `${label}，${formatFlow(current)}`
+    return { label, notice: { ...common, event, speech: `${name}${label}！` } }
+  }
+  if (breadth) {
+    const event = `${label}，涨 ${breadth.up} 跌 ${breadth.down}`
+    return { label, notice: { ...common, event, speech: `${label}！` } }
+  }
+  const speech = shortSpeech(name, target.symbol, '，' + label)
+  return { label, notice: { ...common, security, event: `${label}，${current}`, speech } }
+}
+
+const waves = {
+  炸板潮: { limit: '涨停', direction: 'down' },
+  翘板潮: { limit: '跌停', direction: 'up' },
+} as const satisfies Record<LimitWave['label'], { limit: string; direction: Direction }>
+
+export function waveNotice({ label, count }: LimitWave, at: number): Notice {
+  const { limit, direction } = waves[label]
+  const event = `近1分钟${count}只股票打开${limit}`
+  return { name: label, event, speech: `${label}，${event}！`, direction, priority: 0, speechKey: `${label}:${at}` }
 }

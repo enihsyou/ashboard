@@ -1,6 +1,6 @@
 import { linearScale } from '../charts/kernel'
 import { useRef, useState, type PointerEvent } from 'react'
-import { previewBreakouts } from './alert-engine'
+import { previewBreakouts } from './breakout-monitor'
 
 const example = [0, 1, 1, 3, 5, 4, 3, 2, 1, 2, 2, 4, 5, 4, 4, 5, 6, 4, 3, 1, 2, 4, 5, 6, 7]
 const last = example.length - 1
@@ -19,7 +19,7 @@ export function BreakoutExample() {
   const highs = previewBreakouts(prices, 'newHigh', 15)
   const lows = previewBreakouts(prices, 'newLow', 15)
   const active = cursor == null ? [] : [highs[cursor], lows[cursor]]
-    .flatMap(event => event ? [event.spoken ? '播报「' + event.label + '」' : event.label] : [])
+    .flatMap(event => event ? [event.state === 'speech' ? '播报「' + event.label + '」' : event.label] : [])
 
   function draw(event: PointerEvent<HTMLDivElement>) {
     const plot = event.currentTarget
@@ -82,9 +82,9 @@ export function BreakoutExample() {
           fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
       </svg>
       {[highs, lows].map((events, side) => events.map((event, i) => event &&
-        <span key={i} className="trace-mark" data-side={side} data-state={event.spoken ? 'speech' : event.label === '等待' ? 'wait' : 'quiet'}
+        <span key={i} className="trace-mark" data-side={side} data-state={event.state}
           style={{ left: x(i), top: side ? y(line[i]!) : 0, bottom: side ? 0 : y(-line[i]!) }}>
-          {event.spoken && <b>{event.label}</b>}
+          {event.state === 'speech' && <b>{event.label}</b>}
         </span>))}
       {cursor != null && <i className="trace-cursor" style={{ left: x(cursor), top: y(line[cursor]!) }} />}
     </div>

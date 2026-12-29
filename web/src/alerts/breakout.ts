@@ -1,4 +1,6 @@
 import { linearScale } from '../charts/kernel.ts'
+import { epsilon, minimumStep, retracement } from './alert-constants.ts'
+import type { Target } from './target-catalog'
 import type { StockCandle } from '../contract'
 
 const multiDayPeriods = [5, 10, 20] as const
@@ -7,6 +9,15 @@ export type Period = typeof periods[number]
 export type BreakoutKind = 'newHigh' | 'newLow'
 type Range = Pick<StockCandle, 'high' | 'low'>
 export type DailyRanges = Partial<Record<typeof multiDayPeriods[number], Range>>
+
+// A twenty-cent move from ten yuan can arrive as 1.99999999999999%.
+export const reached = (value: number, threshold: number) => value >= threshold - epsilon
+
+export function minAlertStep(kind: Target['kind'], base: number, total?: number) {
+  if (kind === 'funding') return minimumStep.funding
+  if (kind === 'breadth') return (total || Math.abs(base)) * minimumStep.breadth
+  return Math.abs(base) * minimumStep[kind]
+}
 
 type FlipSide = 'up' | 'down'
 
@@ -21,10 +32,9 @@ export function flipLabel(symbol: string, side: FlipSide) {
 }
 
 export function flipPreview(symbol: string, current: number, preview: number, level: number) {
-  const a = current - level
-  const b = preview - level
-  const side: FlipSide | undefined = b > 0 && a <= 0 ? 'up' : b < 0 && a >= 0 ? 'down' : undefined
-  return side && { label: flipLabel(symbol, side), color: `var(--${side})` }
+  if (preview === level || (current - level) * (preview - level) > 0) return
+  const side = preview > level ? 'up' : 'down'
+  return { label: flipLabel(symbol, side), color: `var(--${side})` }
 }
 
 export function periodLabel(period: Period) {
@@ -33,6 +43,20 @@ export function periodLabel(period: Period) {
 
 export function breakoutLabel(period: Period, high: boolean) {
   return periodLabel(period) + (high ? '新高' : '新低')
+}
+
+const reversals = [
+  { ratio: retracement.reversed, high: '触顶反转', low: '触底反弹' },
+  { ratio: retracement.returned, high: '冲高回落', low: '探低回升' },
+  { ratio: retracement.unstable, high: '日内高点', low: '日内低点' },
+]
+
+export function breakoutMovement(period: Period, high: boolean, retraced: number) {
+  const reversal = reversals.find(step => reached(retraced, step.ratio))
+  const label = reversal?.[high ? 'high' : 'low'] ?? breakoutLabel(period, high)
+  const rising = reversal ? !high : high
+  const direction: FlipSide = rising ? 'up' : 'down'
+  return { label, direction, reversed: !!reversal }
 }
 
 // Today contributes the live record. Only completed sessions go into the fixed part.

@@ -1,22 +1,15 @@
 import { recordAlertCount } from '../telemetry.ts'
 import { AudioPlayer } from './audio-player.ts'
-import { intradayMergeThreshold, speechLimit } from './alert-constants.ts'
+import { intradayMergeThreshold } from './alert-constants.ts'
 import { fallbackAnomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import type { Detection, IntradayCandidate, MarketAnomalyNotice } from './alert-engine'
-import type { Notice } from './alert-notice'
+import { mergedSpeech, type Notice } from './alert-notice.ts'
+import { quietReasons } from './announcement-policy.ts'
 import { playbackLabels, recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
 import { marketNow } from '../market/market-time.ts'
 
 export function noticeSpeechKey(notice: Notice) {
   return notice.speechKey ?? notice.episode ?? notice.security?.symbol ?? notice.name
-}
-
-function mergedSpeech(leadName: string, count: number, label: string) {
-  const full = leadName + `等${count}只${label}`
-  const length = [...full].length
-  if (length < speechLimit) return full + '！'
-  if (length === speechLimit) return full
-  return `${count}只标的${label}！`
 }
 
 type Delivery = Notice & { id: number }
@@ -69,7 +62,7 @@ function batchNotices(batch: Candidate[], prefix: 'merged' | 'merged-anomaly'): 
   const speech = mergedSpeech(notice.name, batch.length, label)
   const batchAt = Math.max(...batch.map(item => item.at))
   return [
-    ...others.map(item => ({ ...item.notice, quiet: '合并播报' as const })),
+    ...others.map(item => ({ ...item.notice, quiet: quietReasons.merged })),
     { ...notice, speech, speechKey: `${prefix}:${label}:${batchAt}` },
   ]
 }
@@ -163,7 +156,7 @@ export class AnnouncementScheduler {
     const at = marketNow()
     if (record) {
       recordAlertCount(incoming.length)
-      this.history = recordAlerts(this.history, incoming, at, item => audible ? item.quiet : '语音已关闭')
+      this.history = recordAlerts(this.history, incoming, at, item => audible ? item.quiet : playbackLabels.stopped)
       this.output.history(this.history)
     }
     if (!audible) return

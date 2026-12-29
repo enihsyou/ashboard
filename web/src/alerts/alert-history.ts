@@ -1,3 +1,4 @@
+import { quietReasons } from './announcement-policy.ts'
 import type { AudioStatus } from './audio-player'
 import type { Notice } from './alert-notice'
 import { isSecurity } from './target-catalog.ts'
@@ -6,12 +7,30 @@ import { DatedLog, historyDays, isObject } from '../storage.ts'
 import { dayMs, shanghaiOffset } from './alert-constants.ts'
 
 export const playbackLabels = {
-  merged: '合并播报', started: '已播报', duplicate: '同标的已排队', cancelled: '手动取消', replaced: '新异动替换',
+  merged: quietReasons.merged, started: '已播报', duplicate: '同标的已排队', cancelled: '手动取消', replaced: '新异动替换',
   stopped: '语音已关闭', disposed: '页面已关闭', blocked: '浏览器拦截', request: '语音请求失败',
   service: '语音服务异常', empty: '音频为空', playback: '音频播放失败',
 } as const satisfies Record<AudioStatus, string>
-const speechStatuses = [...Object.values(playbackLabels), '开盘静默', '幅度过小'] as const
+const speechStatuses = [...Object.values(playbackLabels), quietReasons.opening, quietReasons.small] as const
 type SpeechStatus = typeof speechStatuses[number]
+
+// These labels are also the values stored in existing browser history.
+const statusViews: Partial<Record<SpeechStatus, { tone: 'error' | 'warning' | 'success'; text?: string }>> = {
+  [playbackLabels.started]: { tone: 'success' },
+  [playbackLabels.duplicate]: { tone: 'warning', text: '跳过播报（同标的语音未播完）' },
+  [playbackLabels.blocked]: { tone: 'warning' },
+  [playbackLabels.disposed]: { tone: 'warning' },
+  [playbackLabels.replaced]: { tone: 'warning' },
+  [playbackLabels.request]: { tone: 'error' },
+  [playbackLabels.service]: { tone: 'error' },
+  [playbackLabels.empty]: { tone: 'error' },
+  [playbackLabels.playback]: { tone: 'error' },
+}
+
+export function speechStatusView(status?: SpeechStatus) {
+  const view = status && statusViews[status]
+  return { tone: view?.tone, text: view?.text ?? status ?? '未记录结果' }
+}
 
 export type AlertEntry = Pick<Notice, 'name' | 'event'> & {
   stockSymbol?: string
