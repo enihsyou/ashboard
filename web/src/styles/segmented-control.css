@@ -11,9 +11,19 @@
   white-space: nowrap;
 }
 .segmented-field {
-  gap: var(--space-xs);
-  padding-inline: var(--space-md);
   border: 1px solid var(--rule);
+}
+.segmented-field > span:first-child {
+  display: flex;
+  align-self: stretch;
+  align-items: center;
+  padding-inline: var(--space-md);
+  border-radius: var(--radius-field) 0 0 var(--radius-field);
+  background: var(--rule);
+  color: color-mix(in srgb, var(--ink) 20%, var(--muted));
+}
+.segmented-field > span:last-child {
+  padding-inline: var(--space-xs) var(--space-md);
 }
 .segmented-control {
   --segment-inset: var(--space-hair);
