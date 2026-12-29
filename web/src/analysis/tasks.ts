@@ -1,6 +1,6 @@
 import type { AnalysisState, AnalysisTask } from '../contract'
 import { createStore, isObject } from '../storage.ts'
-import { fetchApi } from '../telemetry.ts'
+import { fetchApi, openApiStream } from '../telemetry.ts'
 
 export const root = '/api/analysis'
 export const horizons = ([1, 5, 10] as const).map(key => ({ key, title: String(key) }))
@@ -21,6 +21,24 @@ export function pending(task: AnalysisTask) {
 
 export function initialTask(tasks: AnalysisTask[]) {
   return tasks.find(pending) ?? tasks[0]
+}
+
+export function watchAnalyses(display: (symbols?: Set<string>) => void) {
+  let stream: EventSource | undefined
+  function connect() {
+    stream?.close()
+    if (document.hidden) return display()
+    stream = openApiStream(root + '/active/events', 'message')
+    stream.onmessage = event => display(new Set(JSON.parse(event.data)))
+    stream.onerror = () => display()
+  }
+  connect()
+  document.addEventListener('visibilitychange', connect)
+  return () => {
+    document.removeEventListener('visibilitychange', connect)
+    stream?.close()
+    display()
+  }
 }
 
 type Choice = Pick<AnalysisTask, 'analyst_id' | 'horizon'>

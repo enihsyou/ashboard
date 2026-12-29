@@ -20,11 +20,12 @@ const OpenChart = createContext<(target: Target) => void>(() => {})
 
 type SecurityNameProps = SecurityRef & {
   tabIndex?: number
+  description?: string
   className?: string
   children?: ReactNode
 }
 
-export function SecurityName({ symbol, name, kind, className = '', tabIndex, children }: SecurityNameProps) {
+export function SecurityName({ symbol, name, kind, className = '', tabIndex, description, children }: SecurityNameProps) {
   const open = use(OpenChart)
   function openChart(event: React.MouseEvent<HTMLButtonElement>) {
     const anchor = event.currentTarget
@@ -49,6 +50,7 @@ export function SecurityName({ symbol, name, kind, className = '', tabIndex, chi
       className={`security-name ${className}`}
       aria-haspopup='dialog'
       aria-label={`${name} ${chartTitles.candles}`}
+      aria-description={description}
       onClick={openChart}
     >
       {children ?? name}

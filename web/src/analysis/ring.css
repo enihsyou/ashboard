@@ -1,0 +1,41 @@
+@property --analysis-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: true;
+}
+
+@keyframes analysis-orbit {
+  to {
+    --analysis-angle: 1turn;
+  }
+}
+
+[data-analyzing='true'] {
+  position: relative;
+  isolation: isolate;
+  animation: analysis-orbit var(--motion-hourglass) linear var(--motion-repeat);
+}
+
+[data-analyzing='true']::before,
+[data-analyzing='true']::after {
+  content: '';
+  position: absolute;
+  pointer-events: none;
+  inset: -3px -5px;
+  border-radius: var(--radius-card);
+  background: conic-gradient(from var(--analysis-angle), #50dfff, #537aff, #b256ff, #ff63a3, #ffb463, #ff68c2, #896bff, #50dfff);
+}
+
+[data-analyzing='true']::before {
+  z-index: -1;
+  opacity: 0.2;
+  filter: blur(4px);
+}
+
+[data-analyzing='true']::after {
+  padding: 1.5px;
+  mask:
+    linear-gradient(black 0 0) content-box,
+    linear-gradient(black 0 0);
+  mask-composite: exclude;
+}

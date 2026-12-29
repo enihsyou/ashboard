@@ -8,10 +8,11 @@ import { ReportBody } from '../analysis/ReportBody'
 import { Candles, Profile } from '../analysis/Charts'
 import { latest, prior, sampleReport, snapshot, type Level, type Report } from './sample'
 import '../analysis/report.css'
+import '../analysis/ring.css'
 
 const horizons = [1, 5, 10].map(key => ({ key, title: String(key) }))
 const steps = ['等待 Webhook 接收', '已领取任务，正在分析', '正在回传报告']
-const stepDuration = 1300
+const stepDuration = 3000
 const example = 'https://example.invalid/hooks/ashboard'
 type Panel = 'report' | 'request' | 'history' | 'progress'
 
@@ -87,7 +88,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
           <small>演示 · 12 月 25 日收盘</small>
         </div>
         <button className='ad-watch' onClick={() => setOpen(true)}>
-          <b>中国联通</b> 600050 <strong>4.23</strong> <span className='negative'>−0.24%</span>
+          <b data-analyzing={running}>中国联通</b> 600050 <strong>4.23</strong> <span className='negative'>−0.24%</span>
           <span>{running ? steps[step] : '查看分析 ›'}</span>
         </button>
       </div>

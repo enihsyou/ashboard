@@ -4,6 +4,7 @@ import asyncio
 import hmac
 import logging
 import os
+from collections.abc import AsyncGenerator
 from datetime import datetime
 from functools import cache
 from re import fullmatch
@@ -12,6 +13,7 @@ from typing import Annotated
 
 import aiohttp
 from fastapi import APIRouter, BackgroundTasks, Depends, Header, HTTPException, Response
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import BaseModel, ConfigDict, Field
 
 from ashboard.analysis import (
@@ -215,6 +217,12 @@ async def start(
     task = db.create(body, analyst)
     background.add_task(deliver, db, task, analyst)
     return task
+
+
+@router.get("/active/events", response_class=EventSourceResponse)
+async def active(db: Store) -> AsyncGenerator[ServerSentEvent]:
+    async for symbols in db.active_symbols():
+        yield ServerSentEvent(data=symbols)
 
 
 @router.get("/tasks")

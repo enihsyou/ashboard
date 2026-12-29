@@ -333,6 +333,14 @@
   background: transparent;
   cursor: pointer;
 }
+.watchlist-selected .security-name {
+  overflow: visible;
+}
+.watch-label {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+}
 .watch-name {
   display: block;
   min-width: 0;

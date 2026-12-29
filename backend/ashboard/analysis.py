@@ -1,8 +1,11 @@
 """A stock report and its immutable, close-of-session evidence."""
 
+import asyncio
 import gzip
 import os
 from collections import Counter
+from collections.abc import AsyncIterator
+from contextlib import suppress
 from datetime import datetime
 from pathlib import Path
 from secrets import token_hex
@@ -132,6 +135,7 @@ class AnalysisStore:
             else []
         )
         self.tasks: dict[str, AnalysisTask] = {}
+        self._activity = asyncio.Event()
         for path in (directory / "tasks").glob("*.json"):
             task = AnalysisTask.model_validate_json(path.read_bytes())
             self.tasks[task.id] = task
@@ -149,8 +153,32 @@ class AnalysisStore:
     def save(self, task: AnalysisTask) -> AnalysisTask:
         path = self.directory / "tasks" / f"{task.id}.json"
         atomic_write(path, task.model_dump_json().encode())
+        previous = self.tasks.get(task.id)
         self.tasks[task.id] = task
+        if not previous or (previous.state in ACTIVE) != (task.state in ACTIVE):
+            self._activity.set()
+            self._activity = asyncio.Event()
         return task
+
+    async def active_symbols(self) -> AsyncIterator[list[str]]:
+        previous = None
+        while True:
+            tasks = [t for t in self.tasks.values() if self.current(t).state in ACTIVE]
+            symbols = sorted({t.symbol for t in tasks})
+            deadline = min((t.expires for t in tasks), default=None)
+            changed = self._activity
+            if symbols != previous:
+                previous = symbols
+                yield symbols
+            # An abandoned task can expire without a webhook or a dashboard request.
+            delay = (
+                (deadline - datetime.now(SHANGHAI)).total_seconds()
+                if deadline
+                else None
+            )
+            with suppress(TimeoutError):
+                async with asyncio.timeout(delay):
+                    await changed.wait()
 
     def update(
         self,

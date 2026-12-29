@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { initialTask, pending, change } from '../src/analysis/tasks.ts'
+import { initialTask, pending, change, watchAnalyses } from '../src/analysis/tasks.ts'
 import { dashboardDialog } from '../src/dashboard-dialog.ts'
 
 test('重开分析优先显示未完成任务，结束后回到最近一条记录', () => {
@@ -32,4 +32,42 @@ test('分析服务设置不受设备配置接收影响，关闭后返回看板',
   const settings = dashboardDialog(undefined, { kind: 'analysts' })
   assert.equal(dashboardDialog(settings, { kind: 'close', target: 'config' }), settings)
   assert.equal(dashboardDialog(settings, { kind: 'close', target: 'analysts' }), undefined)
+})
+
+test('自选只在前台订阅分析中的股票，断线清除光圈，重连按整份列表恢复', t => {
+  const original = { document: globalThis.document, EventSource: globalThis.EventSource }
+  t.after(() => Object.assign(globalThis, original))
+  const streams = []
+  const document = new EventTarget()
+  globalThis.document = document
+  globalThis.EventSource = class extends EventTarget {
+    constructor(url) {
+      super()
+      assert.equal(url, '/api/analysis/active/events')
+      streams.push(this)
+    }
+    close() {
+      this.closed = true
+    }
+  }
+  let active
+  const close = watchAnalyses(symbols => (active = symbols))
+  streams[0].onmessage({ data: '["sh600050"]' })
+  assert.deepEqual(active, new Set(['sh600050']))
+  streams[0].onerror()
+  assert.equal(active, undefined)
+  streams[0].onmessage({ data: '["sz000001"]' })
+  assert.deepEqual(active, new Set(['sz000001']))
+  document.hidden = true
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(streams[0].closed, true)
+  assert.equal(active, undefined)
+  document.hidden = false
+  document.dispatchEvent(new Event('visibilitychange'))
+  streams[1].onmessage({ data: '[]' })
+  assert.deepEqual(active, new Set())
+  close()
+  assert.equal(streams[1].closed, true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  assert.equal(streams.length, 2)
 })

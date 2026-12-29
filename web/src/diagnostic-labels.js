@@ -1,4 +1,5 @@
 export const endpointLabels = {
+  'GET /api/analysis/active/events': '分析中股票订阅',
   'GET /api/analysis/analysts': '分析师列表',
   'POST /api/analysis/analysts': '添加分析师',
   'DELETE /api/analysis/analysts/{analyst_id}': '移除分析师',
@@ -31,6 +32,7 @@ export const endpointLabels = {
 }
 
 export const streamEventLabels = {
+  'GET /api/analysis/active/events · message': '分析中股票更新',
   'GET /api/etf-activity/events · message': '宽基放量区间更新',
   'GET /api/etf-activity/events · final': '宽基放量收盘区间',
   'GET /api/etf-activity/events · unavailable': '宽基放量数据暂缺',

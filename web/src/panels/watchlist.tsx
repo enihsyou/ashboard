@@ -1,4 +1,6 @@
 import { copy } from '../copy'
+import { watchAnalyses } from '../analysis/tasks'
+import '../analysis/ring.css'
 import { alertSettings, useOpenDialog } from '../dashboard-dialog'
 import { Icon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
@@ -32,10 +34,12 @@ function fitWatchName(box: HTMLSpanElement | null) {
   return () => observer.disconnect()
 }
 
-function WatchName({ name }: { name: string }) {
+function WatchName({ name, status }: { name: string; status?: string }) {
   return (
-    <span className='watch-name security-name-text' title={name} ref={fitWatchName}>
-      <span>{name}</span>
+    <span className='watch-label' data-analyzing={!!status} title={status ? name + ' · ' + status : name}>
+      <span className='watch-name security-name-text' ref={fitWatchName}>
+        <span>{name}</span>
+      </span>
     </span>
   )
 }
@@ -78,11 +82,17 @@ export function Watchlist({
   const category = inferred ?? filterTab
   const search = useSecuritySearch({ enabled: open, exclude: watchlist, category })
   const { selected, query } = search
+  const [analyzing, showAnalyses] = useState<Set<string>>()
+  const hasStocks = open && selected.some(item => item.kind === 'stock')
   const input = useRef<HTMLInputElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const container = useRef<HTMLDivElement>(null)
 
   usePopoverDismiss(open, container, () => setOpen(false))
+
+  useEffect(() => {
+    if (hasStocks) return watchAnalyses(showAnalyses)
+  }, [hasStocks])
 
   useEffect(() => {
     if (open) input.current?.focus()
@@ -171,6 +181,7 @@ export function Watchlist({
         <ul className='watchlist-selected'>
           {selected.map(security => {
             const etf = security.kind === 'etf'
+            const status = !etf && analyzing?.has(security.symbol) ? 'AI 分析中' : undefined
             const rule = anomalyRules.get(security.symbol)
             const { count, total } = availableTypes(hidden, rule?.excludedTypes)
             const muted = !etf && (rule?.enabled === false || !count)
@@ -178,8 +189,8 @@ export function Watchlist({
             const alertLabel = etf ? `配置 ${security.name} ETF 报警` : `配置 ${security.name} 异动（即时提醒${mode}）`
             return (
               <li key={security.symbol}>
-                <SecurityName {...security} className='watched-name'>
-                  <WatchName name={security.name} />
+                <SecurityName {...security} className='watched-name' description={status}>
+                  <WatchName name={security.name} status={status} />
                 </SecurityName>
                 <WatchCode {...security} />
                 <button

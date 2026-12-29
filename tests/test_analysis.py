@@ -1,3 +1,4 @@
+import asyncio
 import json
 import unittest
 from datetime import date, timedelta
@@ -13,7 +14,7 @@ from fastapi.testclient import TestClient
 
 from ashboard.analysis import AnalysisStore
 from ashboard.api import analysis
-from ashboard.models import PriceDay, VolumeCandle
+from ashboard.models import AnalysisRequest, Analyst, PriceDay, VolumeCandle
 
 ROOT = "/api/analysis"
 TASKS = ROOT + "/tasks"
@@ -247,3 +248,47 @@ class AnalysisTest(unittest.TestCase):
             self.client.delete(ANALYSTS + "/" + analyst.id, headers=ADMIN).status_code,
             200,
         )
+
+
+class AnalysisActivityTest(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        directory = Path(self.enterContext(TemporaryDirectory()))
+        self.db = AnalysisStore(directory, "", set())
+        self.analyst = Analyst(id="trial", name="量价")
+        self.request = AnalysisRequest(
+            symbol="sh600050",
+            as_of=date(2026, 12, 25),
+            horizon=5,
+            analyst_id=self.analyst.id,
+        )
+
+    async def test_publish_only_changes_to_active_symbols(self):
+        stream = analysis.active(self.db)
+        self.addAsyncCleanup(stream.aclose)
+        async with asyncio.timeout(2):
+            self.assertEqual((await anext(stream)).data, [])
+            first = self.db.create(self.request, self.analyst)
+            self.assertEqual((await anext(stream)).data, ["sh600050"])
+            second = self.db.create(
+                self.request.model_copy(update={"horizon": 10}), self.analyst
+            )
+            self.db.update(first, "cancelled")
+            other = self.db.create(
+                self.request.model_copy(update={"symbol": "sz000001"}), self.analyst
+            )
+            self.assertEqual((await anext(stream)).data, ["sh600050", "sz000001"])
+            self.db.update(second, "claimed")
+            self.db.update(other, "failed")
+            self.assertEqual((await anext(stream)).data, ["sh600050"])
+            self.db.update(second, "completed")
+            self.assertEqual((await anext(stream)).data, [])
+
+    async def test_expire_without_a_status_request(self):
+        task = self.db.create(self.request, self.analyst)
+        task.expires = task.created + timedelta(milliseconds=100)
+        stream = analysis.active(self.db)
+        self.addAsyncCleanup(stream.aclose)
+        async with asyncio.timeout(2):
+            self.assertEqual((await anext(stream)).data, ["sh600050"])
+            self.assertEqual((await anext(stream)).data, [])
+            self.assertEqual(self.db.tasks[task.id].state, "expired")
