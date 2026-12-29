@@ -299,7 +299,33 @@ class ReviewTests(unittest.TestCase):
             datetime.combine(self.monday, time(15), SHANGHAI),
         )
 
-    def test_archived_funding_skips_daily_flow_fallback(self):
+    def test_only_missing_close_uses_daily_flow_without_rewriting_minutes(self):
+        morning = FlowPoint(time="11:30", main_net=50)
+        self.archive.append([FundingSeries(trade_date=self.monday, points=[morning])])
+        self.daily_flow.return_value = FlowValues(main_net=-120)
+        snapshot = self.monday_review()
+        self.assertEqual(snapshot.funding.current, self.daily_flow.return_value)
+        self.assertEqual(
+            snapshot.funding.feed.as_of,
+            datetime.combine(self.monday, time(15), SHANGHAI),
+        )
+        self.assertEqual(self.flow, [morning])
+
+        self.daily_flow.assert_called_once()
+        self.daily_flow.reset_mock()
+        archived = FlowPoint(time="15:00", main_net=25, hs300_net=10)
+        self.archive.append([FundingSeries(trade_date=self.monday, points=[archived])])
+        self.assertEqual(self.monday_review().funding.current, FlowValues(main_net=25))
+        self.daily_flow.assert_not_called()
+        self.assertEqual(self.flow, [morning, archived])
+
+    def test_partial_archive_cannot_supply_a_missing_close(self):
+        morning = FlowPoint(time="11:30", main_net=50)
+        self.archive.append([FundingSeries(trade_date=self.monday, points=[morning])])
+        self.assertIsNone(self.monday_review().funding.current)
+        self.assertEqual(self.flow, [morning])
+
+    def test_archived_close_skips_daily_flow(self):
         archived = FlowPoint(
             time="15:00",
             main_net=50,

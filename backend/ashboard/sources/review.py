@@ -262,18 +262,20 @@ class _ReviewBars:
 
 
 def _funding(day: date, now: datetime, archived: Series | None) -> Funding | None:
-    if isinstance(archived, FundingSeries) and archived.points:
-        points = archived.points
+    points = archived.points if isinstance(archived, FundingSeries) else []
+    # The final minute is cumulative, even if earlier samples are missing.
+    close = MAINLAND.close
+    if points and time.fromisoformat(points[-1].time) == close:
         current = FlowValues(**points[-1].model_dump())
-        close = time.fromisoformat(points[-1].time)
     else:
-        if (current := read_daily_market_flow(day, now)) is None:
+        current = read_daily_market_flow(day, now)
+    if current is None:
+        if not points:
             return None
-        points = []
-        close = MAINLAND.close
+        close = time.fromisoformat(points[-1].time)
     return Funding(
         feed=Feed(
-            state="closed",
+            state="closed" if current else "partial",
             scope=MARKET_SCOPE,
             as_of=datetime.combine(day, close, SHANGHAI),
         ),

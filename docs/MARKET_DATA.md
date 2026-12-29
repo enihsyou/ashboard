@@ -8,7 +8,7 @@ A 股统计、异动、榜单、搜索、自选和个股报警覆盖沪深两市
 | --- | --- | --- |
 | A 股指数报价、分时、领先线、动量、日 K | 通达信 | 上证指数、深证成指、创业板指、科创 50 |
 | 涨跌家数、涨跌停家数、涨跌幅分布、累计成交额 | 通达信 | 看板汇总沪深主板、创业板和科创板行情 |
-| 两市主力净流入和超大、大、中、小单净流入 | 东方财富 | 直接读取沪深合计的分钟累计值。缺分时归档时，复盘可读取收盘汇总 |
+| 两市主力净流入和超大、大、中、小单净流入 | 东方财富 | 直接读取沪深合计的分钟累计值。复盘仅在归档缺少 15:00 的累计值时查询收盘汇总 |
 | 沪深 300 与两市其余股票的主力净流入 | 东方财富 | 沪深 300 直接取指数汇总，两市其余按同一分钟的差额估算 |
 | 指数大单参与占比、大单放量 | 东方财富 | 从四个主图指数和沪深 300 的大单、超大单流入流出及成交额计算 |
 | 指数主力净额和主买净额 | 通达信 | 两项净额均独立显示，不参与分档资金计算 |
@@ -32,7 +32,7 @@ A 股统计、异动、榜单、搜索、自选和个股报警覆盖沪深两市
 采集周期与常量集中在 [constants.py](../backend/ashboard/constants.py)，采集任务由 [EltdxSource.collectors](../backend/ashboard/sources/eltdx.py) 声明并交给 [CollectorScheduler](../backend/ashboard/scheduler.py) 调度；五个市场的交易时段与标的精度分别定义在 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py)，经 `GET /api/meta` 统一下发给前端。服务生命周期与浏览器协议见[架构说明](ARCHITECTURE.md)。
 
 - 通达信行情通过 [eltdx](https://github.com/electkismet/eltdx) 采集，入口过滤非正数和非法价格，按标的类别处理小数精度。部分行情协议解析参考 [gotdx](https://github.com/bensema/gotdx/blob/c01a48c3d3da60c1242b8a6ef86c72e018ac5483/proto/get_unusual.go#L239-L243)。
-- [东方财富采集](../backend/ashboard/sources/eastmoney.py)每轮并行读取两市分钟净额、沪深 300 分钟净额和一份多指数快照。三组请求分别切换镜像，两个站点都发生传输错误时各自冷却 5 分钟。暂时取不到两市分钟净额时保留同日最近一次成功读取的曲线。复盘缺少归档时按需获取最近 60 个交易日的两市收盘汇总，在内存复用。
+- [东方财富采集](../backend/ashboard/sources/eastmoney.py)每轮并行读取两市分钟净额、沪深 300 分钟净额和一份多指数快照。三组请求分别切换镜像，两个站点都发生传输错误时各自冷却 5 分钟。暂时取不到两市分钟净额时保留同日最近一次成功读取的曲线。复盘直接使用归档中 15:00 的累计值。缺少该记录时才读取最近 60 个交易日的两市收盘汇总，在内存复用。分钟曲线按实际归档展示，日汇总不填补分钟缺口。
 - [海外指数](../backend/ashboard/sources/overseas.py)以最新有效分钟的收盘价和昨收计算涨跌，分时统一换算为北京时间。备用行情见 [NAVER 日经 225](https://api.stock.naver.com/chart/foreign/index/.N225?periodType=day)、[NAVER KOSPI](https://api.stock.naver.com/chart/domestic/index/KOSPI?periodType=day) 和[台湾证券交易所](https://mis.twse.com.tw/stock/api/getChartOhlcStatis.jsp?ex=tse&ch=t00.tw)。
 
 项目的 MIT 许可适用于 ashboard 自身的代码。第三方依赖和行情数据各有使用条件，向他人提供行情前请确认数据源的授权范围。
