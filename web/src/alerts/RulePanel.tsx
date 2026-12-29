@@ -1,9 +1,9 @@
 import { Switch } from '../ui/Switch'
 import { BreakoutEditor } from './BreakoutEditor'
-import type { Target } from './target-catalog'
+import type { BreakoutSource } from './breakout-view'
 import { ruleKey, ruleSpecs, type Rule } from './alert-book'
 import { windowMinutes } from './alert-constants'
-import type { MarketView, PlottedQuote as Quote } from '../market/market-sync'
+import type { PlottedQuote as Quote } from '../market/market-sync'
 import { useRef, useState } from 'react'
 import type { previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
@@ -12,37 +12,30 @@ import {
   type Field, type Fields, type Group, type Kind, type ThresholdRule,
 } from './alert-rules'
 
-type Source = {
-  fundingTime?: string | null
-  breadth?: MarketView['breadth']
-  date?: string | null
-  target: Target
+type Source = BreakoutSource & {
   rules: Rule[]
   points: Parameters<typeof previewRule>[1]
-  previousClose?: number | null
-  price?: number
   loading?: boolean
 }
 
 type PanelProps = Source & {
   groups: Group[]
-  resetKey?: string
   onChange: (rules: Rule[]) => void
 }
 
-export function QuoteRules({ date, quote, ...props }: Omit<PanelProps, 'points'> & {
+export function QuoteRules({ quote, ...props }: Omit<PanelProps, 'points'> & {
   quote?: Pick<Quote, 'price' | 'points' | 'previous_close'> | null
 }) {
-  return <RulePanel {...props} date={date} resetKey={props.target.symbol + date}
+  return <RulePanel {...props}
     price={quote?.price ?? quote?.points.at(-1)?.price} previousClose={quote?.previous_close}
     points={quote?.points.map(({ time, price, high, low, opening_price }) => ({ time, value: price, high, low, opening_price })) ?? []} />
 }
 
-export function RulePanel({ resetKey, ...props }: PanelProps) {
+export function RulePanel(props: PanelProps) {
   // Switching symbols keeps the selected tab, but discards the previous symbol's draft.
   const [selected, setGroup] = useState<Group | 'breakout'>()
   const group = props.groups.length ? selected ?? props.groups[0]! : 'breakout'
-  return <RuleList key={resetKey} {...props} group={group} setGroup={setGroup} />
+  return <RuleList key={props.target.symbol + props.date} {...props} group={group} setGroup={setGroup} />
 }
 
 function RuleList({ groups, group, setGroup, onChange, ...source }: PanelProps & {
@@ -70,8 +63,7 @@ function RuleList({ groups, group, setGroup, onChange, ...source }: PanelProps &
       <RuleEditor key={editing?.id ?? group.id} {...source} group={group} editing={editing}
         onCancel={() => setEditingId(undefined)} onSave={save} />
     </div>
-    if (target.kind === 'funding' || target.kind === 'breadth') return <MarketBreakout {...source} onChange={onChange} />
-    return <BreakoutEditor {...source} unit={groups[0]!.unit} onChange={onChange} />
+    return <BreakoutEditor {...source} onChange={onChange} />
   }
 
   return <section>
@@ -174,7 +166,12 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
     ruleKey(rule) === ruleKey(next)))
   const error = draftError(group, draft)
   const message = loading ? '正在加载分时图…' : error
-  const addLabel = draft.length > 1 ? '＋ 添加两条规则' : '＋ 添加规则'
+  function saveLabel() {
+    if (duplicate) return '已添加'
+    if (editing) return '保存修改'
+    return draft.length > 1 ? '＋ 添加两条规则' : '＋ 添加规则'
+  }
+
   function drag(kind: Kind, threshold: number) {
     setFields(changeThreshold(fields, kind, threshold.toFixed(group.decimals ?? 2)))
   }
@@ -196,23 +193,8 @@ function RuleEditor({ target, group, editing, rules, points, loading, previousCl
     <div className="alert-actions">
       {editing && <button type="button" onClick={onCancel}>取消</button>}
       <button className="alert-save" disabled={!!error || duplicate}>
-        {duplicate ? '已添加' : editing ? '保存修改' : addLabel}
+        {saveLabel()}
       </button>
     </div>
   </form>
-}
-
-function MarketBreakout({ breadth, fundingTime, points, price, ...props }: Source & Pick<PanelProps, 'onChange'>) {
-  if (props.target.kind === 'funding') {
-    return <BreakoutEditor {...props} unit="亿" flipLevel={0} price={price} asOf={fundingTime} intraday={points} />
-  }
-  const flipLevel = breadth?.up != null && breadth.down != null ? Math.round((breadth.up + breadth.down) / 2) : undefined
-  const counterpart = breadth && {
-    current: breadth.down ?? undefined,
-    flat: breadth.flat,
-    intraday: breadth.points.map(({ time, down }) => ({ time, value: down })),
-  }
-  return <BreakoutEditor {...props} unit="家" flipLevel={flipLevel} price={breadth?.up ?? undefined}
-    asOf={breadth?.feed.as_of} counterpart={counterpart}
-    intraday={breadth?.points.map(({ time, up }) => ({ time, value: up })) ?? []} />
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breakoutOrigin, dailyRanges, breakoutLevel, flipLabel, flipPreview, winningPeriod, priceScale } from '../src/alerts/breakout.ts'
-import { setAlerts, togglePeriod } from '../src/alerts/alert-batch.ts'
+import { setTargetsEnabled, toggleBreakout } from '../src/alerts/alert-batch.ts'
 import { parseConfig, serializeConfig } from '../src/config/config-transfer.ts'
 
 const rows = [
@@ -44,17 +44,21 @@ test('chart pointer prices round-trip at stock and ETF precision', () => {
 
 test('period buttons preserve the opposite side, batch suspension and config transfer preserve selections', () => {
   const target = { symbol: 'sh510300', kind: 'etf', name: '沪深300ETF' }
-  let rules = togglePeriod([], target, 'newLow', 20)
-  rules = togglePeriod(rules, target, 'newLow', 5)
-  rules = togglePeriod(rules, target, 'newHigh', 1)
+  const toggle = (rules, kind, period) => toggleBreakout(rules, target, { kind, period })
+  let rules = toggle([], 'newLow', 20)
+  rules = toggle(rules, 'newLow', 5)
+  rules = toggle(rules, 'newHigh', 1)
   assert.equal(rules.length, 2)
   assert.deepEqual(rules[0].periods, [5, 20])
-  const cells = [{ target, kind: 'newLow' }]
-  const paused = setAlerts(rules, cells, false)
+  const watched = new Set([target.symbol])
+  const paused = setTargetsEnabled(rules, [target], false, watched)
   assert.equal(paused[0].enabled, false)
-  assert.deepEqual(setAlerts(paused, cells, true), rules)
+  assert.deepEqual(setTargetsEnabled(paused, [target], true, watched), rules)
+  const withFlip = toggle(rules, 'flip')
+  assert.deepEqual(toggle(withFlip, 'flip'), rules)
+  assert.deepEqual(parseConfig(serializeConfig({ rules: withFlip })).rules, withFlip)
   assert.deepEqual(parseConfig(serializeConfig({ rules })).rules[0].periods, [5, 20])
-  rules = togglePeriod(togglePeriod(rules, target, 'newLow', 20), target, 'newLow', 5)
+  rules = toggle(toggle(rules, 'newLow', 20), 'newLow', 5)
   assert.deepEqual(rules.map(r => r.kind), ['newHigh'])
   const text = serializeConfig({ rules })
   for (const periods of [[2], [], [5, 5]]) {

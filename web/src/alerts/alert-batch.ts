@@ -5,50 +5,30 @@ import { priceDecimals } from '../securities/stock-catalog.ts'
 import { isObject } from '../storage.ts'
 import { capabilities, type Target } from './target-catalog.ts'
 
-type Toggle = { [K in RuleKind]: typeof ruleSpecs[K]['batch'] extends 'toggle' ? K : never }[RuleKind]
-type Kind = Toggle | 'custom'
 export const breakoutColumns = ruleKinds.filter((kind): kind is BreakoutKind => ruleSpecs[kind].daily)
   .map(kind => ({ kind, label: ruleSpecs[kind].label }))
-type Selection = { target: Target; kind: Kind }
-
-function columnFor({ kind }: Rule) {
-  const batch = ruleSpecs[kind].batch
-  return batch === 'toggle' ? kind : batch
-}
-
-export function setAlerts(rules: Rule[], targets: Selection[], enabled: boolean) {
-  const changes = new Map(targets.map(item => [item.target.symbol + ':' + item.kind, item]))
-  const next: Rule[] = []
-  for (const rule of rules) {
-    const kind = columnFor(rule)
-    const key = rule.target.symbol + ':' + kind
-    if (!changes.has(key)) {
-      next.push(rule)
-      continue
-    }
-    if (kind !== 'custom') changes.delete(key)
-    if (kind === 'anomaly' && enabled && !rule.excludedTypes?.length) continue
-    if (!enabled && kind !== 'custom' && kind !== 'anomaly' && !rule.periods) continue
-    next.push(rule.enabled === enabled ? rule : { ...rule, enabled })
-  }
-  for (const { target, kind } of changes.values()) {
-    if (kind === 'custom' || (kind === 'anomaly' ? enabled : !enabled)) continue
-    next.push({ id: kind + '-' + target.symbol, target, kind, enabled, threshold: 0, minutes: breakoutMinutes })
-  }
-  return next
-}
 
 export function toggleDay(list: readonly Period[], day: Period) {
   return periods.filter(item => list.includes(item) !== (item === day))
 }
 
-export function togglePeriod(rules: Rule[], target: Target, kind: BreakoutKind, period: Period) {
-  const saved = rules.find(rule => rule.target.symbol === target.symbol && rule.kind === kind)
-  const selected = toggleDay(saved?.enabled ? saved.periods ?? [1] : [], period)
-  if (!selected.length) return rules.filter(rule => rule !== saved)
-  return setAlerts(rules, [{ target, kind }], true).map(rule =>
-    rule.target.symbol === target.symbol && rule.kind === kind
-      ? { ...rule, periods: selected.at(-1) === 1 ? undefined : selected } : rule)
+export type BreakoutChange = { kind: 'flip' } | { kind: BreakoutKind; period: Period }
+
+export function toggleBreakout(rules: Rule[], target: Target, change: BreakoutChange) {
+  const { kind } = change
+  const index = rules.findIndex(rule => rule.target.symbol === target.symbol && rule.kind === kind)
+  const saved = rules[index]
+  const id = saved?.id ?? uniqueId(new Set(rules.map(rule => rule.id)), `${kind}-${target.symbol}`)
+  let next: Rule = { id, target, kind, enabled: true, threshold: 0, minutes: breakoutMinutes }
+  if (change.kind === 'flip') {
+    if (saved?.enabled) return rules.toSpliced(index, 1)
+  } else {
+    const selected = saved?.enabled ? saved.periods ?? [1] : []
+    const days = toggleDay(selected, change.period)
+    if (!days.length) return rules.toSpliced(index, 1)
+    next = withPeriods(next, days)
+  }
+  return saved ? rules.with(index, next) : [...rules, next]
 }
 
 export type BatchScopeKey = 'market' | 'index' | 'stock' | 'etf'

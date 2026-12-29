@@ -134,7 +134,7 @@ export function AlertDialog({
       case '大盘':
         return <>
           {targetSelect(catalog.market, market.symbol, setMarket)}
-          <RulePanel {...common} resetKey={market.symbol + snapshot?.trade_date}
+          <RulePanel {...common}
             target={market} groups={market.kind === 'funding' ? funding : []}
             breadth={snapshot?.breadth} fundingTime={snapshot?.funding.feed.as_of} price={snapshot?.funding.current?.main_net}
             points={snapshot?.funding.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? []} />
