@@ -1,6 +1,8 @@
 import { createContext, use, type Dispatch } from 'react'
 
-export type DashboardDialog = { kind: 'help' | 'shortcuts' | 'history' | 'config' | 'pipLayout' } | { kind: 'alerts'; symbol: string }
+export type DashboardDialog =
+  | { kind: 'help' | 'shortcuts' | 'history' | 'config' | 'analysts' | 'pipLayout' }
+  | { kind: 'alerts'; symbol: string }
 
 export function alertSettings(symbol = 'funding'): DashboardDialog {
   return { kind: 'alerts', symbol }

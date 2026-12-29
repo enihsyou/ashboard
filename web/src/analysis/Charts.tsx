@@ -2,23 +2,25 @@ import { price, range } from './price'
 import { useMemo, useState } from 'react'
 import { linearScale } from '../charts/kernel'
 import { formatPrice } from '../presentation'
-import { profileHistory, type Day, type Level } from './sample'
+import { profileHistory, type Day } from './profile'
+import type { AnalysisLevel as Level } from '../contract'
 import type { StepChoice } from '../charts/ProfileStep'
 import { useProfileViews } from '../charts/useProfileViews'
 import { ProfilePlot } from '../charts/ProfilePlot'
 
 const wan = (lots: number) => (lots / 10000).toFixed(2)
 const percent = (value: number) => value * 100 + '%'
-const shortDate = (day: Day) => day.date.slice(5).replace('-', '/')
+type Bar = Omit<Day, 'prices'>
+const shortDate = (day: Bar) => day.date.slice(5).replace('-', '/')
 
 type ChartProps = {
-  days: Day[]
+  days: Bar[]
   focus?: Level
   levels: Level[]
   select: (level?: Level) => void
 }
 
-function Dates({ days }: { days: Day[] }) {
+function Dates({ days }: { days: Bar[] }) {
   return (
     <div className='ad-dates'>
       {days.map((day, i) => (
@@ -32,7 +34,7 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
   const [selected, pick] = useState(days.length - 1)
   const [hover, preview] = useState<number>()
   const day = days[hover ?? selected]!
-  const maxVolume = Math.max(...days.map(d => d.vol))
+  const maxVolume = Math.max(1, ...days.map(d => d.vol))
   const high = Math.round(Math.max(...days.map(d => d.high)) * 100) + 2
   const low = Math.round(Math.min(...days.map(d => d.low)) * 100) - 2
   const y = linearScale(high, low, 0, 1)
@@ -54,23 +56,28 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
             <span>{price(tick)}</span>
           </div>
         ))}
-        {levels.map(level => (
-          <div
-            key={level.kind}
-            data-kind={level.kind}
-            className='ad-band'
-            data-active={level === focus}
-            style={{ top: percent(y(level.high + 0.5)), height: percent((level.high - level.low + 1) / (high - low)) }}
-          >
-            <button
-              onClick={() => select(level === focus ? undefined : level)}
-              aria-pressed={level === focus}
-              aria-label={level.kind + ' ' + range(level) + ' 元'}
+        {levels
+          .filter(level => level.high >= low && level.low <= high)
+          .map(level => (
+            <div
+              key={level.id}
+              data-kind={level.kind}
+              className='ad-band'
+              data-active={level === focus}
+              style={{
+                top: percent(y(Math.min(high, level.high + 0.5))),
+                height: percent((Math.min(high, level.high + 0.5) - Math.max(low, level.low - 0.5)) / (high - low)),
+              }}
             >
-              {level.kind}
-            </button>
-          </div>
-        ))}
+              <button
+                onClick={() => select(level === focus ? undefined : level)}
+                aria-pressed={level === focus}
+                aria-label={level.kind + ' ' + range(level) + ' 元'}
+              >
+                {level.kind}
+              </button>
+            </div>
+          ))}
         <div className='ad-bars'>
           {days.map((d, i) => {
             const top = Math.max(d.open, d.close)
@@ -104,7 +111,7 @@ export function Candles({ days, focus, levels, select }: ChartProps) {
   )
 }
 
-export function Profile({ days, levels, focus, select, stepChoice }: ChartProps & { stepChoice: StepChoice }) {
+export function Profile({ days, levels, focus, select, stepChoice }: Omit<ChartProps, 'days'> & { days: Day[]; stepChoice: StepChoice }) {
   const views = useProfileViews(false)
   const history = useMemo(() => profileHistory(days), [days])
   return (

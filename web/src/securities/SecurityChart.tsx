@@ -12,7 +12,7 @@ import { ReviewCandles } from '../charts/ReviewCandles'
 import { useResource } from '../use-json'
 import '../styles/security-chart.css'
 
-const AnalysisDemo = lazy(() => import('../analysis-demo/AnalysisDemo'))
+const StockAnalysis = lazy(() => import('../analysis/StockAnalysis'))
 const PriceProfile = lazy(() => import('../charts/PriceProfile'))
 
 type Target = SecurityRef & { anchor: HTMLButtonElement; fromRow: boolean; x: number; y: number }
@@ -124,7 +124,7 @@ export function RemoveWatchButton({ target, children }: { target: SecurityRef; c
 
 function SecurityChart({ target, close }: { target: Target; close: (value?: undefined) => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
-  const [demo, setDemo] = useState(false)
+  const [analysis, setAnalysis] = useState(false)
   const [help, setHelp] = useState(false)
   const showingHelp = useEffectEvent(() => help)
   // Opening from a focused row lets the native modal restore that row on close.
@@ -212,21 +212,21 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
       ref={dialog}
       className='security-chart'
       data-expanded={expanded}
-      aria-label={demo ? '中国联通分析演示' : `${target.name} ${title}`}
+      aria-label={analysis ? `${target.name} ${chartTitles.analysis}` : `${target.name} ${title}`}
       onCancel={event => {
         if (event.target !== event.currentTarget) return
-        if (!demo) return close()
+        if (!analysis) return close()
         event.preventDefault()
-        setDemo(false)
+        setAnalysis(false)
       }}
     >
       {help && <ChartHelp topic={topic} onClose={() => setHelp(false)} />}
-      {demo && (
-        <Suspense fallback={<div role='status'>加载演示…</div>}>
-          <AnalysisDemo onClose={() => setDemo(false)} />
+      {analysis && (
+        <Suspense fallback={<div role='status'>加载分析…</div>}>
+          <StockAnalysis target={target} onClose={() => setAnalysis(false)} />
         </Suspense>
       )}
-      <section hidden={demo}>
+      <section hidden={analysis}>
         <header>
           <strong className='security-name-text'>{target.name}</strong>
           <span>
@@ -236,14 +236,14 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
           {target.kind === 'stock' && <StockChartViews value={topic} onChange={changeView} />}
           {target.kind === 'stock' && (
             <button
-              className='demo-entry'
-              title='用中国联通历史行情体验分析流程'
+              className='analysis-entry'
+              title={chartTitles.analysis}
               onClick={() => {
                 setExpanded(true)
-                setDemo(true)
+                setAnalysis(true)
               }}
             >
-              {chartTitles.demo}
+              {chartTitles.analysis}
             </button>
           )}
           <WatchButton target={target} />

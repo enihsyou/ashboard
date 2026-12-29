@@ -211,7 +211,7 @@
 .security-chart[data-expanded='true']:has(.ad-demo) {
   width: min(1120px, 96vw);
 }
-.security-chart header > .demo-entry {
+.security-chart header > .analysis-entry {
   width: auto;
   padding-inline: var(--space-sm);
   white-space: nowrap;

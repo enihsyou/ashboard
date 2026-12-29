@@ -1,0 +1,49 @@
+import type { AnalysisState, AnalysisTask } from '../contract'
+import { createStore, isObject } from '../storage.ts'
+import { fetchApi } from '../telemetry.ts'
+
+export const root = '/api/analysis'
+export const horizons = ([1, 5, 10] as const).map(key => ({ key, title: String(key) }))
+export const stages = {
+  preparing: '正在准备行情',
+  sending: '正在发送请求',
+  waiting: '等待分析师领取',
+  claimed: '已领取，等待报告',
+  completed: '分析完成',
+  failed: '分析失败',
+  expired: '等待超时',
+  cancelled: '已取消',
+} satisfies Record<AnalysisState, string>
+
+export function pending(task: AnalysisTask) {
+  return ['preparing', 'sending', 'waiting', 'claimed'].includes(task.state)
+}
+
+export function initialTask(tasks: AnalysisTask[]) {
+  return tasks.find(pending) ?? tasks[0]
+}
+
+type Choice = Pick<AnalysisTask, 'analyst_id' | 'horizon'>
+export const preference = createStore<Choice>({
+  key: 'ashboard:analysis',
+  version: 1,
+  fallback: { analyst_id: '', horizon: 5 },
+  validate: (v): v is Choice => isObject(v) && typeof v.analyst_id === 'string' && horizons.some(h => h.key === v.horizon),
+})
+
+export async function change<T>(path: string, method: 'POST' | 'DELETE', body?: unknown, admin?: string): Promise<T> {
+  const response = await fetchApi(root + path, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Ashboard': 'analysis',
+      ...(admin && { Authorization: 'Bearer ' + admin }),
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) {
+    const detail = (await response.json()).detail
+    throw new Error(typeof detail === 'string' ? detail : '请求无效，请检查后重试')
+  }
+  return response.json()
+}

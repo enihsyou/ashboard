@@ -1,0 +1,71 @@
+.analyst-settings {
+  display: grid;
+  gap: var(--space-lg);
+  overflow-wrap: anywhere;
+}
+.analyst-settings form {
+  display: grid;
+  gap: var(--space-lg);
+}
+.analyst-settings input,
+.analysis .ad-side select {
+  display: block;
+  width: 100%;
+  margin-top: var(--space-sm);
+  padding: var(--space-md);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+  color: var(--ink);
+  background: var(--surface);
+  font: inherit;
+  cursor: text;
+}
+.analyst-settings :is(form, .analyst-secret) button {
+  background: var(--accent);
+  color: var(--surface);
+  padding: var(--space-md);
+}
+.analyst-settings button:disabled {
+  opacity: 0.55;
+}
+.analyst-settings p,
+.analysis .ad-side p {
+  margin-block: var(--space-md);
+  line-height: 1.7;
+}
+.analyst-settings a {
+  color: var(--accent);
+}
+.analyst-settings [role='alert'],
+.analysis [role='alert'] {
+  color: var(--up);
+}
+.analysis .ad-chart {
+  min-height: 470px;
+}
+.analysis .ad-side {
+  min-width: 0;
+  max-height: min(65dvh, 540px);
+  overflow-y: auto;
+  padding-right: var(--space-sm);
+}
+.analysis .ad-line + div {
+  margin-top: var(--space-md);
+}
+.analysis .ad-side .ad-primary {
+  margin-top: var(--space-md);
+}
+.analysis .ad-plot {
+  margin-left: 54px;
+}
+@container demo (max-width: 685px) {
+  .analysis .ad-content[data-panel='history'] .ad-side {
+    order: -1;
+  }
+  .analysis .ad-chart {
+    min-height: 420px;
+  }
+  .analysis .ad-side {
+    max-height: none;
+  }
+}

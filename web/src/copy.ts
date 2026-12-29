@@ -19,6 +19,7 @@ export const dialogs = {
   history: '报警历史',
   batch: '批量管理',
   config: '配置管理',
+  analysts: 'AI 分析服务',
   pipLayout: '画中画布局',
   watchImport: '批量导入自选',
 } satisfies Record<DashboardDialog['kind'] | 'batch' | 'watchImport', string>
@@ -27,6 +28,7 @@ export const chartTitles = {
   candles: '日 K',
   profile: '分价成交',
   demo: 'AI 演示',
+  analysis: 'AI 分析',
 }
 
 export const flowLabels = {

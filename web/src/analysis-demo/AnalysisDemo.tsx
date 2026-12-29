@@ -4,10 +4,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ChartHelp } from '../charts/ChartHelp'
 import { HelpIcon, HistoryIcon, Icon } from '../ui/Icon'
 import { formatDelta, formatPrice } from '../presentation'
-import { range } from './price'
-import { Candles, Profile } from './Charts'
+import { ReportBody } from '../analysis/ReportBody'
+import { Candles, Profile } from '../analysis/Charts'
 import { latest, prior, sampleReport, snapshot, type Level, type Report } from './sample'
-import './demo.css'
+import '../analysis/report.css'
 
 const horizons = [1, 5, 10].map(key => ({ key, title: String(key) }))
 const steps = ['等待 Webhook 接收', '已领取任务，正在分析', '正在回传报告']
@@ -241,18 +241,7 @@ export default function AnalysisDemo({ onClose }: { onClose?: () => void }) {
               <small>
                 {report.date} · {report.service} · 未来 {report.horizon} 个交易日
               </small>
-              <h3>{report.title}</h3>
-              <p>{report.summary}</p>
-              <div className='ad-levels'>
-                {report.levels.map(level => (
-                  <button key={level.kind} data-kind={level.kind} aria-pressed={overlay && level === focus} onClick={() => locate(level)}>
-                    <b>{level.kind}</b>
-                    <strong>{range(level)}</strong>
-                    <span>{level.why}</span>
-                  </button>
-                ))}
-              </div>
-              <p className='ad-risk'>{report.invalid}</p>
+              <ReportBody report={report} focus={overlay ? focus : undefined} locate={locate} />
             </div>
           )}
         </section>

@@ -26,7 +26,7 @@ import type { ProfileViewState } from './useProfileViews'
 import { ProfileLegend, ProfileSummary, ProfileViews } from './ProfileMetrics'
 import './price-profile.css'
 
-export type Annotation = { low: number; high: number; kind: string }
+export type Annotation = { id: string; low: number; high: number; kind: string }
 export type ProfileDetailProps = {
   day: ProfileDay
   row: PriceRow

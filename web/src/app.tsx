@@ -1,3 +1,4 @@
+import { Analysts } from './analysis/Analysts'
 import { copy, panels } from './copy'
 import type { SecurityRef } from './contract'
 import { ActiveDialog, DialogDispatch, dashboardDialog, useDashboardDialogs } from './dashboard-dialog'
@@ -363,6 +364,7 @@ function Dashboard({
           )}
           {dialogs}
         </SecurityCharts>
+        {dialog?.kind === 'analysts' && <Analysts onClose={closeCurrent} />}
         {dialog?.kind === 'shortcuts' && <ShortcutsDialog onClose={closeCurrent} />}
         {current && (
           <ConfigDialog current={current} screen={screen} onReceive={receiveConfig} onImport={importConfig} onClose={closeCurrent} />

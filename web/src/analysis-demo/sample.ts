@@ -1,18 +1,14 @@
-import { profileDay } from '../charts/profile-data.ts'
-import { priceHistory } from '../charts/price-profile.ts'
+import type { AnalysisLevel, AnalysisReport } from '../contract'
+import type { Day } from '../analysis/profile'
+export { profileHistory } from '../analysis/profile.ts'
 import source from './unicom.json' with { type: 'json' }
 
 // 中国联通 2026-11-23 至 12-25，通达信不复权日 K 和成交明细汇总。
 // prices 以分为键、手为单位，含开收盘撮合，剔除竞价快照和盘后固定价成交。
-export type Day = Omit<(typeof source)[number], 'prices'> & { prices: Partial<Record<string, number>> }
 export const days: Day[] = source
-export type Level = { kind: '压力' | '观察' | '支撑'; low: number; high: number; why: string }
-export type Report = {
+export type Level = AnalysisLevel
+export type Report = AnalysisReport & {
   date: string
-  title: string
-  summary: string
-  levels: Level[]
-  invalid: string
   horizon: number
   service: string
 }
@@ -24,9 +20,9 @@ export const latest: Report = {
   title: '反弹接近前高，量能还没跟上',
   summary: '收盘从 4.16 元回升到 4.23 元，但今天只成交了 91.47 万手。先看能否放量站上 4.26 元。',
   levels: [
-    { kind: '压力', low: 424, high: 426, why: '今天上探 4.26 元，收盘又回到区间下方。' },
-    { kind: '观察', low: 421, high: 421, why: '该价近 20 日的成交中，74.8% 集中在最近 5 日。' },
-    { kind: '支撑', low: 417, high: 419, why: '12 月 14 日至 17 日多次在这里成交，留意回踩时是否缩量。' },
+    { id: '1', kind: '压力', low: 424, high: 426, why: '今天上探 4.26 元，收盘又回到区间下方。' },
+    { id: '2', kind: '观察', low: 421, high: 421, why: '该价近 20 日的成交中，74.8% 集中在最近 5 日。' },
+    { id: '3', kind: '支撑', low: 417, high: 419, why: '12 月 14 日至 17 日多次在这里成交，留意回踩时是否缩量。' },
   ],
   invalid: '若收盘跌破 4.17 元，反弹判断失效。',
 }
@@ -38,9 +34,9 @@ export const prior: Report = {
   title: '低点继续下移，先看能否收复 4.20 元',
   summary: '12 月 11 日放量下跌后，今天再次创出阶段新低。反弹若不能站回前期成交密集区，弱势可能延续。',
   levels: [
-    { kind: '压力', low: 420, high: 422, why: '12 月 11 日的收盘价附近，随后几次反弹都没能站稳。' },
-    { kind: '观察', low: 418, high: 418, why: '14 日和 16 日在此价各成交超过 50 万手。' },
-    { kind: '支撑', low: 414, high: 416, why: '今天最低 4.14 元，收盘回到 4.16 元。' },
+    { id: '1', kind: '压力', low: 420, high: 422, why: '12 月 11 日的收盘价附近，随后几次反弹都没能站稳。' },
+    { id: '2', kind: '观察', low: 418, high: 418, why: '14 日和 16 日在此价各成交超过 50 万手。' },
+    { id: '3', kind: '支撑', low: 414, high: 416, why: '今天最低 4.14 元，收盘回到 4.16 元。' },
   ],
   invalid: '若放量收复 4.22 元，需要重新评估弱势判断。',
 }
@@ -60,17 +56,4 @@ export function sampleReport(service: string, horizon: number): Report {
 
 export function snapshot(date: string) {
   return days.filter(day => day.date <= date).slice(-20)
-}
-
-// 快照只有各价位的日合计，不提供分时明细。
-export function profileHistory(days: Day[]) {
-  return priceHistory(
-    days.map(({ date, close, prices }) =>
-      profileDay(
-        { date, close, state: 'ready' },
-        new Float64Array(Object.entries(prices).flatMap(([price, total]) => [+price, total!])),
-        new Float64Array(),
-      ),
-    ),
-  )!
 }

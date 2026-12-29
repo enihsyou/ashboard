@@ -6,7 +6,10 @@ import { SettingsDialog } from '../ui/SettingsDialog'
 import '../styles/help-dialog.css'
 
 type ChartTopic = keyof typeof chartTitles
-const guides = { candles: CandleGuide, profile: ProfileGuide, demo: DemoGuide } satisfies Record<ChartTopic, React.ComponentType>
+const guides = { candles: CandleGuide, profile: ProfileGuide, demo: DemoGuide, analysis: AnalysisGuide } satisfies Record<
+  ChartTopic,
+  React.ComponentType
+>
 
 function ChartGuide({ topic }: { topic: ChartTopic }) {
   const Guide = guides[topic]
@@ -18,6 +21,16 @@ function CandleGuide() {
     <>
       <p>滚轮缩放，左右拖动查看历史。点击蜡烛固定日期，方向键逐日查看。</p>
       <p>放大窗口后可切换均线和 BBI。个股还可切换到分价成交，查看每个价位在哪些交易日成交。</p>
+    </>
+  )
+}
+
+function AnalysisGuide() {
+  return (
+    <>
+      <p>点击「开始分析」后，看板保存截至所示收盘日的 20 个交易日不复权日 K 和逐价成交手数。停牌、缺日或成交量校验失败时不会发送请求。</p>
+      <p>分析师领取行情后，进度停在「等待报告」。关闭页面仍可接收报告。取消会拒收后续结果，外部任务可能继续运行。</p>
+      <p>报告与行情快照由同一看板的设备共享。点击价位可在日 K 和分价成交上核对，分析师的判断仅供参考。</p>
     </>
   )
 }

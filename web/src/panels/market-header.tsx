@@ -248,6 +248,9 @@ export function MarketHeader({
             <button type='button' aria-haspopup='dialog' onClick={() => openFromMenu({ kind: 'config' })}>
               {dialogs.config}
             </button>
+            <button type='button' aria-haspopup='dialog' onClick={() => openFromMenu({ kind: 'analysts' })}>
+              {dialogs.analysts}
+            </button>
           </div>
           <div className='clock-build'>
             <span>

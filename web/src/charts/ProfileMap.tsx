@@ -174,7 +174,7 @@ const Grid = memo(function Grid({ bars, levels, focus, grid, line }: GridProps) 
         const center = clampLabel((top + bottom) / 2, height, grid.cursorHeight)
         if (bottom <= 0 || top >= height) return null
         return (
-          <g key={level.kind} data-kind={level.kind}>
+          <g key={level.id} data-kind={level.kind}>
             <rect x={left} width={end - left} y={top} height={bottom - top} fill='var(--level)' opacity={level === focus ? 0.24 : 0.08} />
             <rect x={left - 3} y={top} width={3} height={bottom - top} fill='var(--level)' />
             <text className='profile-level' x={end - 4} y={center}>
