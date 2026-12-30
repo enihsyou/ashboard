@@ -14,7 +14,7 @@ from starlette.config import Config
 
 from ashboard.cache import CACHE_DIR
 from ashboard.cache_utils import atomic_write
-from ashboard.metrics import cache_lookup
+from ashboard.metrics import cache_lookup, upstream, upstream_op
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -105,13 +105,14 @@ class Synthesis:
                 remember(key, audio)
                 return
             cache_lookup("speech", "load")
-            async with asyncio.timeout(SPEECH_TIMEOUT):
-                async for chunk in minimax_audio(text, voice):
-                    if chunk:
-                        self.chunks.append(chunk)
-                        self.changed.set()
-            if not self.chunks:
-                raise ValueError("Empty speech stream")
+            with upstream_op("speech"), upstream("minimax"):
+                async with asyncio.timeout(SPEECH_TIMEOUT):
+                    async for chunk in minimax_audio(text, voice):
+                        if chunk:
+                            self.chunks.append(chunk)
+                            self.changed.set()
+                if not self.chunks:
+                    raise ValueError("Empty speech stream")
             audio = b"".join(self.chunks)
             remember(key, audio)
             try:

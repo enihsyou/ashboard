@@ -6,7 +6,7 @@ from unittest.mock import call, patch
 
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
-from metric_samples import expect_lookups
+from metric_samples import expect_lookups, expect_upstream
 
 from ashboard.api.securities import candles
 from ashboard.calendar import SHANGHAI
@@ -62,6 +62,7 @@ class VolumeCandleTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows[0].volume_lots, 112.23)
 
     async def test_shared_reads_refresh_tail_then_reload_next_day(self):
+        expect_upstream(self, "tdx", "stock_candles", success=3)
         expect_lookups(self, "stock_candles", load=2, wait=1, memory=1, refresh=1)
         pool = InstrumentSeriesPool(MarketPools())
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)

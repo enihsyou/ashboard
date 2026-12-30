@@ -15,7 +15,9 @@ from ashboard.calendar import (
 from ashboard.constants import CLOCK_INTERVAL, SETTLEMENT_DELAY
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
+from ashboard.metrics import upstream_op
 from ashboard.models import FundingSeries, PriceSeries
+from ashboard.scheduler import collector_op
 from ashboard.service import MarketService
 from ashboard.sources.eastmoney import read_dashboard_flow
 from ashboard.sources.eltdx import EltdxSource
@@ -55,7 +57,8 @@ def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
         line = saved.get(name)
         if line and len(line.points) >= market.duration:
             return
-        funding = read_dashboard_flow(day, now)
+        with upstream_op("funding"):
+            funding = read_dashboard_flow(day, now)
         if funding and funding.points:
             archive.append([FundingSeries(trade_date=day, points=funding.points)])
         return
@@ -75,7 +78,7 @@ def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
 
     if all(complete(key) for key in keys):
         return
-    with closing(EltdxSource()) as source:
+    with upstream_op(collector_op(name)), closing(EltdxSource()) as source:
         read = source.collectors()[name].read()
     if read:
         archive.append(

@@ -14,7 +14,7 @@ from ashboard.constants import (
     STOCK_MINUTE_TTL,
 )
 from ashboard.instruments import DOMESTIC_INDEXES
-from ashboard.metrics import cache_lookup, upstream
+from ashboard.metrics import cache_lookup, upstream, upstream_op
 from ashboard.models import PricePoint, VolumeCandle
 from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
@@ -63,7 +63,8 @@ class InstrumentSeries:
                     day, time.fromisoformat(previous[-1].time), SHANGHAI
                 )
                 count = minute_bar_count(last, datetime.now(SHANGHAI), count)
-            series = await asyncio.to_thread(self._read_bars, "1min", count)
+            with upstream_op("stock_minutes"):
+                series = await asyncio.to_thread(self._read_bars, "1min", count)
             if series is None:
                 return None
             fresh = (
@@ -78,6 +79,7 @@ class InstrumentSeries:
         finally:
             self._minute_reads.pop(day)
 
+    @upstream_op("stock_minutes")
     def historical_minutes(self, day: date) -> list[PricePoint]:
         """在工作线程按交易日偏移回读分时，超出日线回溯范围时返回空列表。"""
         with self.pools.tdx.borrow() as client:
@@ -121,7 +123,8 @@ class InstrumentSeries:
             same_day = self._daily_at and self._daily_at.date() == now.date()
             cache_lookup("stock_candles", "refresh" if same_day else "load")
             count = REVISION_BARS if same_day else DAILY_COUNT
-            series = await asyncio.to_thread(self._read_bars, "day", count)
+            with upstream_op("stock_candles"):
+                series = await asyncio.to_thread(self._read_bars, "day", count)
             if series is None:
                 return None
             if not series.bars:

@@ -191,10 +191,15 @@ class PriceProfileTests(unittest.IsolatedAsyncioTestCase):
                 )
             for result in ("success", "error"):
                 counts[result] = sample(
-                    "upstream_requests_total", source="tdx_trades", result=result
+                    "upstream_requests_total",
+                    source="tdx_trades",
+                    op="price_profile",
+                    result=result,
                 )
             counts["timed"] = sample(
-                "upstream_request_duration_seconds_count", source="tdx_trades"
+                "upstream_request_duration_seconds_count",
+                source="tdx_trades",
+                op="price_profile",
             )
             return counts
 

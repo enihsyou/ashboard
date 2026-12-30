@@ -23,3 +23,30 @@ def expect_lookups(test: TestCase, cache: metrics.Cache, **expected: int) -> Non
     test.enterContext(patch.object(metrics, "enabled", True))
     before = counts()
     test.addCleanup(lambda: test.assertEqual(counts() - before, Counter(expected)))
+
+
+def expect_upstream(
+    test: TestCase, source: metrics.Source, op: str, *, success: int = 0, error: int = 0
+) -> None:
+    """同时核对该业务入口的成功、失败和直方图样本增量。"""
+    test.enterContext(patch.object(metrics, "enabled", True))
+
+    def expect(name: str, delta: int, **labels: str):
+        def value():
+            return (
+                metrics.registry.get_sample_value(
+                    "ashboard_upstream_" + name, {"source": source, "op": op, **labels}
+                )
+                or 0
+            )
+
+        before = value()
+        test.addCleanup(
+            lambda: test.assertEqual(
+                value() - before, delta, (source, op, name, labels)
+            )
+        )
+
+    expect("requests_total", success, result="success")
+    expect("requests_total", error, result="error")
+    expect("request_duration_seconds_count", success + error)

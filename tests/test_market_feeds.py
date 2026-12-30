@@ -14,9 +14,10 @@ from eltdx.mac.commands import KlineOffsetCmd
 from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
-from metric_samples import expect_lookups
+from metric_samples import expect_lookups, expect_upstream
 
 from ashboard.api import charts
+from ashboard.metrics import upstream_op
 from ashboard.models import (
     Anomalies,
     Feed,
@@ -164,7 +165,9 @@ class MarketFeedTests(unittest.TestCase):
             timeout=1.0,
             socket_factory=factory,
         )
-        info = client.get_kline_offset(0, 1)
+        expect_upstream(self, "mac", "index_charts", success=1, error=1)
+        with upstream_op("index_charts"):
+            info = client.get_kline_offset(0, 1)
         self.assertEqual((info.total, info.returned), (1, 2))
         self.assertEqual(len(created), 3)
         self.assertTrue(created[0].closed)

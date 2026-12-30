@@ -1,5 +1,6 @@
 import logging
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from math import isclose, isfinite
@@ -17,7 +18,7 @@ from ashboard.calendar import (
 from ashboard.constants import DAILY_COUNT, DAILY_FLOW_DAYS, MINUTE
 from ashboard.http import MirrorJsonClient
 from ashboard.instruments import DOMESTIC_INDEXES
-from ashboard.metrics import cache_lookup
+from ashboard.metrics import cache_lookup, upstream_op
 from ashboard.models import Candle, FlowPoint, FlowValues, Funding, IndexOrders
 from ashboard.sources.totals import market_feed
 
@@ -135,6 +136,7 @@ def read_trends(secid: str) -> Trends | None:
     return _trends.read(secid, f"?{TRENDS_QUERY}&secid={secid}", parse)
 
 
+@upstream_op("stock_candles")
 def read_index_candles(secid: str) -> list[Candle] | None:
     def parse(payload: dict[str, Any]) -> list[Candle]:
         result = []
@@ -278,8 +280,8 @@ def read_dashboard_flow(
 ) -> Funding | None:
     """以市场资金流为准对齐指数数据。连续采集时复用 pending 暂存尚未匹配的大单。"""
     with ThreadPoolExecutor(max_workers=2) as pool:
-        index = pool.submit(read_market_flow, day, now, hs300=True)
-        orders = pool.submit(_read_orders, day, now)
+        index = pool.submit(copy_context().run, read_market_flow, day, now, hs300=True)
+        orders = pool.submit(copy_context().run, _read_orders, day, now)
         market = read_market_flow(day, now)
     pending = pending or PendingOrders()
     pending.collect(day, orders.result() or {})

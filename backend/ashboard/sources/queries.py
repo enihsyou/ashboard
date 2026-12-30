@@ -16,7 +16,7 @@ from ashboard.constants import (
 )
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import MAINLAND_MARKETS
-from ashboard.metrics import upstream
+from ashboard.metrics import upstream, upstream_op
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -53,6 +53,7 @@ class MarketQueries:
         self.profiles = PriceProfiles(CACHE_DIR / "price-profile")
         self.quotes = SecurityQuotePool()
 
+    @upstream_op("limits")
     def read_limits(self) -> list[BreadthPoint]:
         with self.pools.tdx.borrow() as client:
             series = request(
@@ -62,6 +63,7 @@ class MarketQueries:
             )
         return limit_points(series) if series else []
 
+    @upstream_op("stock_catalog")
     def read_stock_list(self) -> list[SecurityRef] | None:
         with self.pools.tdx.borrow() as client:
             rows = request("stock list", client.helpers.latest_stock_list, source="tdx")
@@ -81,6 +83,7 @@ class MarketQueries:
             log.warning("eltdx stock catalog returned no named securities")
         return result
 
+    @upstream_op("turnover")
     def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
         """优先读取归档，未命中时只接受并保存完整交易日的成交额序列。"""
         cached = self.archive.turnover(trade_date)
@@ -109,6 +112,7 @@ class MarketQueries:
             assert client.transport is not None
             api = QuoteApi(client.transport)
 
+            @upstream_op("distribution")
             @upstream("tdx")
             def page(start: int) -> tuple[CategoryQuoteRecord, ...]:
                 return api.list_by_category(
@@ -137,6 +141,7 @@ class MarketQueries:
             feed.state = "partial"
         return percent_distribution(quotes, feed)
 
+    @upstream_op("stock_quotes")
     def read_security_quotes(self, symbols: list[str]) -> list[SecurityQuote]:
         """一次性读取去重后的股票和 ETF 快照，持续更新用 stream_security_quotes。"""
         with self.pools.tdx.borrow() as client:
@@ -152,6 +157,7 @@ class MarketQueries:
         """共享实时推送，截止时间传入事件循环时钟的绝对秒数。"""
         return self.quotes.subscribe(symbols, deadline)
 
+    @upstream_op("anomaly_history")
     def read_anomaly_history(
         self, trade_date: date, offsets: tuple[int, ...]
     ) -> AnomalyPage | None:

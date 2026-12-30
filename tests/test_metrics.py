@@ -10,7 +10,9 @@ from fastapi.testclient import TestClient
 from ashboard import metrics
 from ashboard.api.profile_response import profile_response
 from ashboard.app import create_app
+from ashboard.instruments import APAC_SYMBOLS
 from ashboard.models import PriceDay
+from ashboard.scheduler import collector_op
 
 
 def sample(name: str, **labels: str) -> float:
@@ -39,6 +41,43 @@ class MetricsTests(IsolatedAsyncioTestCase):
         )
         self.assertNotIn("process_cpu_seconds", scrape.text)
         self.assertEqual(self.client.get("/metrics").text, scrape.text)
+
+    async def test_operations_follow_workers_and_restore_the_outer_context(self):
+        def read():
+            with metrics.upstream("tdx"):
+                pass
+
+        def calls(op: str):
+            return sample(
+                "upstream_requests_total", source="tdx", op=op, result="success"
+            )
+
+        outer, inner = calls("anomalies"), calls("stock_quotes")
+        with metrics.upstream_op(collector_op("anomalies")):
+            with metrics.upstream_op("stock_quotes"):
+                await asyncio.to_thread(read)
+            await asyncio.to_thread(read)
+        self.assertEqual(calls("anomalies"), outer + 1)
+        self.assertEqual(calls("stock_quotes"), inner + 1)
+
+    def test_only_real_source_operation_pairs_are_seeded(self):
+        self.assertEqual(
+            {collector_op(symbol) for symbol in APAC_SYMBOLS}, {"overseas"}
+        )
+        self.assertEqual(collector_op("index charts"), "index_charts")
+        for source, op in (
+            ("mac", "index_charts"),
+            ("minimax", "speech"),
+            ("eastmoney", "overseas"),
+        ):
+            sample("upstream_requests_total", source=source, op=op, result="error")
+            sample("upstream_request_duration_seconds_count", source=source, op=op)
+        self.assertIsNone(
+            metrics.registry.get_sample_value(
+                "ashboard_upstream_request_duration_seconds_count",
+                {"source": "mac", "op": "speech"},
+            )
+        )
 
     def test_invalid_symbols_and_unknown_paths_have_bounded_labels(self):
         route = "/api/price-profile/{symbol}"

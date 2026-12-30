@@ -21,6 +21,7 @@ from ashboard.constants import (
     PROFILE_WORKERS,
 )
 from ashboard.instruments import price_decimals
+from ashboard.metrics import upstream_op
 from ashboard.models import PriceDay, VolumeCandle
 from ashboard.sources.clients import ClientPool, request, tdx_client
 
@@ -133,6 +134,7 @@ class PriceProfiles:
             result.update((row.date, row) for row in batch.values())
         return [result[day] for day in dates]
 
+    @upstream_op("price_profile")
     def _batch(self, keys: list[DayKey]) -> dict[DayKey, PriceDay]:
         return self._days.get_many(
             keys,

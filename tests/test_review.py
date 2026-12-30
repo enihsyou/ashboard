@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from eltdx.models.kline import KlineBar
+from metric_samples import expect_upstream
 
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import REVIEW_DAYS
@@ -129,6 +130,7 @@ class ReviewTests(unittest.TestCase):
         return state
 
     def test_trade_leading_fills_only_missing_minutes_and_checks_date(self):
+        expect_upstream(self, "tdx_trades", "review", success=8)
         self.ticks.return_value = SimpleNamespace(
             close=105, charts=[SimpleNamespace(time=time(14, 57), avg=109, momentum=0)]
         )

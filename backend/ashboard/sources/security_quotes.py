@@ -10,6 +10,7 @@ from eltdx.models.quote import QuoteRefreshRecord
 
 from ashboard.calendar import SHANGHAI
 from ashboard.instruments import security
+from ashboard.metrics import upstream_op
 from ashboard.models import SecurityQuote
 from ashboard.sources.live_quotes import live_quotes, quote_from_refresh
 from ashboard.sources.totals import market_feed
@@ -59,7 +60,8 @@ class SecurityQuotePool:
         self._sync()
         listener.offer(self._latest)
         if self._reader is None:
-            self._reader = asyncio.create_task(self._run(deadline))
+            with upstream_op("stock_quotes"):
+                self._reader = asyncio.create_task(self._run(deadline))
         reader = self._reader
         try:
             while True:

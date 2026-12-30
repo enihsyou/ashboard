@@ -34,7 +34,7 @@ from ashboard.constants import (
 )
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
-from ashboard.metrics import upstream
+from ashboard.metrics import upstream, upstream_op
 from ashboard.models import (
     EtfActivity,
     EtfHit,
@@ -55,6 +55,7 @@ type EtfKey = tuple[date, str, bool]
 _cache = SingleFlightCache[EtfKey, EtfSeries]("etf_series", ETF_CACHE_SIZE)
 
 
+@upstream_op("etf_catalog")
 def catalog() -> dict[str, str]:
     """按北京时间自然日缓存 ETF 代码与名称。筛选宽基产品用 broad_etfs。"""
 
@@ -83,6 +84,7 @@ def catalog() -> dict[str, str]:
     return _catalog.get(datetime.now(SHANGHAI).date(), read)
 
 
+@upstream_op("etf_broad")
 def broad_etfs(day: date) -> dict[str, EtfProduct]:
     """按日筛选跟踪指定宽基指数且规模达标的场内 ETF，排除名称含增强的产品。"""
 
@@ -291,6 +293,7 @@ def _expires_at(data: EtfSeries, completed: int, now: datetime) -> datetime:
     return now.replace(second=0, microsecond=0) + MINUTE
 
 
+@upstream_op("etf_series")
 def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSeries]:
     """批量读取 ETF 分时。复盘即使选中今天也要开启 historical，单独加载历史窗口。"""
     names = catalog()

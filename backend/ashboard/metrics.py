@@ -2,6 +2,7 @@
 
 from collections.abc import Generator
 from contextlib import contextmanager
+from contextvars import ContextVar
 from os import environ
 from time import monotonic
 from typing import Literal, get_args
@@ -55,18 +56,53 @@ _cache_lookups = Counter(
 )
 _upstream_requests = Counter(
     "ashboard_upstream_requests_total",
-    "Market data reads by outcome.",
-    ("source", "result"),
+    "Upstream reads by operation and outcome.",
+    ("source", "op", "result"),
     registry=registry,
 )
 _upstream_duration = Histogram(
     "ashboard_upstream_request_duration_seconds",
-    "Market data read including client retries.",
-    ("source",),
+    "Seconds per MAC command attempt, Eastmoney mirror attempt, TDX call including client retries, or MiniMax stream.",
+    ("source", "op"),
     registry=registry,
 )
 
-type Source = Literal["tdx", "tdx_trades", "mac", "eastmoney"]
+type Source = Literal["tdx", "tdx_trades", "mac", "eastmoney", "minimax"]
+_operation = ContextVar[str]("upstream_op", default="other")
+# Seed only routes that use each source. Never label by instrument or command.
+_operations: dict[Source, tuple[str, ...]] = {
+    "tdx": (
+        "index_quotes",
+        "breadth_counts",
+        "market_history",
+        "index_charts",
+        "anomalies",
+        "stock_minutes",
+        "stock_candles",
+        "stock_quotes",
+        "stock_catalog",
+        "etf_series",
+        "etf_broad",
+        "review",
+        "distribution",
+        "anomaly_history",
+        "limits",
+        "turnover",
+    ),
+    "tdx_trades": ("price_profile", "review"),
+    "mac": (
+        "index_charts",
+        "index_funding",
+        "rankings",
+        "anomalies",
+        "etf_catalog",
+        "review",
+        "anomaly_history",
+    ),
+    "eastmoney": ("funding", "overseas", "stock_candles", "review"),
+    "minimax": ("speech",),
+}
+
 type Cache = Literal[
     "price_profile",
     "review",
@@ -104,10 +140,11 @@ def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
             if route.response_class is EventSourceResponse:
                 _sse_connections.labels(route.path)
                 _sse_events.labels(route.path)
-    for source in get_args(Source.__value__):
-        _upstream_requests.labels(source, "success")
-        _upstream_requests.labels(source, "error")
-        _upstream_duration.labels(source)
+    for source, operations in _operations.items():
+        for op in operations:
+            _upstream_requests.labels(source, op, "success")
+            _upstream_requests.labels(source, op, "error")
+            _upstream_duration.labels(source, op)
     for cache in get_args(Cache.__value__):
         for result in get_args(Lookup.__value__):
             _cache_lookups.labels(cache, result)
@@ -166,16 +203,24 @@ def cache_lookup(cache: Cache, result: Lookup, count: int = 1) -> None:
 
 
 @contextmanager
+def upstream_op(op: str) -> Generator[None]:
+    """为当前业务入口及其子任务标注固定操作名，退出时恢复外层入口。"""
+    with _operation.set(op):
+        yield
+
+
+@contextmanager
 def upstream(source: Source) -> Generator[None]:
     """记录一次上游调用的耗时与成败，异常继续向外传播。路由错误转换用 api.shared.upstream。"""
     if not enabled:
         yield
         return
+    op = _operation.get()
     started = monotonic()
     result = "error"
     try:
         yield
         result = "success"
     finally:
-        _upstream_duration.labels(source).observe(monotonic() - started)
-        _upstream_requests.labels(source, result).inc()
+        _upstream_duration.labels(source, op).observe(monotonic() - started)
+        _upstream_requests.labels(source, op, result).inc()

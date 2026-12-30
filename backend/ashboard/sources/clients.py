@@ -99,7 +99,6 @@ class MacClient(BaseMacClient):
             return
         raise last_exc or TransportError("无可用 MAC 服务器")
 
-    @upstream("mac")
     def _execute(self, cmd: Any) -> Any:
         if self._conn is None:
             self.connect()
@@ -110,6 +109,7 @@ class MacClient(BaseMacClient):
             self.connect()
             return self._execute_once(cmd)
 
+    @upstream("mac")
     def _execute_once(self, cmd: Any) -> Any:
         assert self._conn is not None
         try:

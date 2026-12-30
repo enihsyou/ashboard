@@ -19,7 +19,8 @@ from ashboard.constants import (
     MIN_POLL_DELAY,
     PREWARM,
 )
-from ashboard.instruments import HK_INDEX, NIKKEI
+from ashboard.instruments import APAC_SYMBOLS, HK_INDEX, NIKKEI
+from ashboard.metrics import upstream_op
 from ashboard.models import Observation
 
 log = logging.getLogger(__name__)
@@ -38,6 +39,11 @@ class MarketSource(Protocol):
     def collectors(self) -> dict[str, Collector]: ...
 
     def release_client(self, name: str) -> None: ...
+
+
+def collector_op(name: str) -> str:
+    """日常采集和收盘补采共用业务名，海外指数合并为一项。"""
+    return "overseas" if name in APAC_SYMBOLS else name.replace(" ", "_")
 
 
 async def _wait_for_stop(stop: asyncio.Event, delay: float) -> None:
@@ -195,7 +201,8 @@ class CollectorScheduler:
             failed = False
             try:
                 if window.action == "stream" and collector.stream:
-                    await self._consume(name, collector.stream(stop, deadline))
+                    with upstream_op(collector_op(name)):
+                        await self._consume(name, collector.stream(stop, deadline))
                 elif (
                     window.action == "preconnect"
                     and self._preconnect
@@ -203,7 +210,8 @@ class CollectorScheduler:
                 ):
                     await asyncio.to_thread(self._preconnect, name)
                 else:
-                    update = await asyncio.to_thread(collector.read)
+                    with upstream_op(collector_op(name)):
+                        update = await asyncio.to_thread(collector.read)
                     await self._accept(name, update)
                     failed = update is not None and update.failed
                     if window.action == "closing" and not failed:

@@ -2,6 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator, Sequence
 from contextlib import aclosing
+from contextvars import copy_context
 from datetime import datetime
 from math import ceil
 from time import monotonic
@@ -11,6 +12,7 @@ from eltdx.models.quote import QuoteRefreshRecord
 from ashboard.calendar import SHANGHAI, continuous_open
 from ashboard.constants import STREAM_STOP_CHECK, SUBSCRIPTION_BATCH
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, Instrument, make_quote
+from ashboard.metrics import upstream
 from ashboard.models import Feed, Observation, Quote
 from ashboard.sources.clients import tdx_client
 from ashboard.sources.market_history import MarketHistory
@@ -44,7 +46,10 @@ async def live_quotes(
         finally:
             client.close()
 
-    work = loop.run_in_executor(None, subscription.activate)
+    # Only activation requests a snapshot. run_once also wakes on local timeouts.
+    work = loop.run_in_executor(
+        None, copy_context().run, upstream("tdx")(subscription.activate)
+    )
     try:
         initial = await asyncio.shield(work)
         if remaining() > 0:

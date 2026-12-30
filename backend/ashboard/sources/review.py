@@ -26,7 +26,7 @@ from ashboard.history import DaySeriesLog
 from ashboard.incremental import IncrementalEngine
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, SHANGHAI_INDEX, make_quote
 from ashboard.intraday import SeriesStore
-from ashboard.metrics import upstream
+from ashboard.metrics import upstream, upstream_op
 from ashboard.models import (
     MARKET_SCOPE,
     BreadthCounts,
@@ -132,7 +132,7 @@ def enrich_indexes(
                     lambda symbol=symbol, points=points: trade_leading(
                         client, symbol, day, points
                     ),
-                    source="tdx",
+                    source="tdx_trades",
                 )
 
 
@@ -327,6 +327,7 @@ def _read_bars(day: date) -> _ReviewBars | None:
     return _ReviewBars(day, previous, now, daily, minutes)
 
 
+@upstream_op("review")
 def review(day: date, archive: DaySeriesLog) -> tuple[MarketState, SeriesStore] | None:
     """为已收盘日期重建独立快照和分时缓存，不改动实时行情。"""
     if (bars := _read_bars(day)) is None:

@@ -7,7 +7,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException, Response
 from fastapi.responses import StreamingResponse
-from metric_samples import expect_lookups
+from metric_samples import expect_lookups, expect_upstream
 from pydantic import ValidationError
 
 from ashboard.api.speech import SpeechRequest, cache, configured_voice, speech
@@ -91,6 +91,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
             b'data:{"data":{"status":1,"audio":"f364"}}\n',
             b'data: {"data":{"status":2,"audio":"fff364"}}\n',
         ]
+        expect_upstream(self, "minimax", "speech", success=1)
         expect_lookups(self, "speech", memory=1, disk=1, load=1)
         request = SpeechRequest(text="上证指数快速拉升！")
         response = await speech(request)
@@ -120,6 +121,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
     @patch("aiohttp.ClientSession.post")
     async def test_minimax_rejects_failed_and_truncated_audio(self, post):
         os.environ["MINIMAX_API_KEY"] = "test-key"
+        expect_upstream(self, "minimax", "speech", error=2)
         lines = post.return_value.__aenter__.return_value.content.__aiter__
         lines.return_value = [b'data: {"base_resp":{"status_code":1004},"data":null}']
         request = SpeechRequest(text="行情")
