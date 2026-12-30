@@ -71,15 +71,15 @@ export function ReportHistory({ onClose }: { onClose: () => void }) {
             <li key={entry.id}>
               <button aria-haspopup='dialog' onClick={() => select(entry)}>
                 <span className='report-heading'>
-                  <strong className='security-name-text'>{names.get(entry.symbol) ?? entry.symbol.toUpperCase()}</strong>
-                  {names.has(entry.symbol) && <small>{entry.symbol.slice(2)}</small>}
+                  <strong className='security-name-text'>{names.get(entry.request.symbol) ?? entry.request.symbol.toUpperCase()}</strong>
+                  {names.has(entry.request.symbol) && <small>{entry.request.symbol.slice(2)}</small>}
                   <time dateTime={entry.created} title='发起时间'>
                     {stamp.format(new Date(entry.created))}
                   </time>
                 </span>
                 <span>{entry.title}</span>
                 <small>
-                  截至 {entry.as_of} · 未来 {entry.horizon} 个交易日 · {entry.analyst}
+                  截至 {entry.request.as_of} · 未来 {entry.request.horizon} 个交易日 · {entry.analyst}
                 </small>
                 <Icon size={16}>
                   <path d='m9 5 7 7-7 7' />
@@ -113,7 +113,11 @@ export function ReportHistory({ onClose }: { onClose: () => void }) {
           >
             <Suspense fallback={<div role='status'>{copy.loading}</div>}>
               <StockAnalysis
-                target={{ symbol: selected.symbol, name: names.get(selected.symbol) ?? selected.symbol.toUpperCase(), kind: 'stock' }}
+                target={{
+                  symbol: selected.request.symbol,
+                  name: names.get(selected.request.symbol) ?? selected.request.symbol.toUpperCase(),
+                  kind: 'stock',
+                }}
                 reportId={selected.id}
                 onClose={closeReport}
               />

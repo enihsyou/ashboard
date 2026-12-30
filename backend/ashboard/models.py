@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from operator import is_none
 from typing import Literal, Self, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -14,6 +15,10 @@ MarketPhase = Literal["preopen", "open", "break", "closed", "unknown"]
 
 class ResponseModel(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+# 省略缺值，并让序列化 Schema 将这些属性标为可选。
+OMIT_NONE = Field(default=None, exclude_if=is_none)
 
 
 class Ohlc(ResponseModel):
@@ -66,15 +71,9 @@ class TimedPoint(ResponseModel):
 
 class PricePoint(TimedPoint):
     price: float
-    high: float | None = Field(
-        default_factory=lambda: None, exclude_if=lambda value: value is None
-    )
-    low: float | None = Field(
-        default_factory=lambda: None, exclude_if=lambda value: value is None
-    )
-    opening_price: float | None = Field(
-        default_factory=lambda: None, exclude_if=lambda value: value is None
-    )
+    high: float | None = OMIT_NONE
+    low: float | None = OMIT_NONE
+    opening_price: float | None = OMIT_NONE
     leading_value: float | None = None
     momentum: float | None = None
     amount: float | None = None
@@ -464,17 +463,19 @@ type AnalysisState = Literal[
 ]
 
 
-class AnalysisTask(AnalysisRequest):
+class AnalysisTask(ResponseModel):
+    request: AnalysisRequest
     id: str
     analyst: str
     created: datetime
     expires: datetime
     state: AnalysisState
-    error: str | None = None
-    report: AnalysisReport | None = None
+    error: str | None = OMIT_NONE
+    report: AnalysisReport | None = OMIT_NONE
 
 
-class AnalysisReportEntry(AnalysisRequest):
+class AnalysisReportEntry(ResponseModel):
+    request: AnalysisRequest
     id: str
     analyst: str
     created: datetime
@@ -487,7 +488,8 @@ class PriceEvidence(ResponseModel):
     concentration: float
 
 
-class AnalysisInput(AnalysisRequest):
+class AnalysisInput(ResponseModel):
+    request: AnalysisRequest
     version: Literal[1] = 1
     task_id: str
     adjustment: Literal["none"] = "none"

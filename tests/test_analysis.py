@@ -134,6 +134,14 @@ class AnalysisTest(unittest.TestCase):
     def test_close_reopen_claim_and_idempotent_report(self):
         path = self.start()
         self.assertEqual(self.start(), path)
+        task = self.client.get(path).json()
+        self.assertEqual(task["request"], self.body)
+        self.assertNotIn("error", task)
+        self.assertNotIn("report", task)
+        schema = self.client.get("/openapi.json").json()["components"]["schemas"][
+            "AnalysisTask"
+        ]
+        self.assertTrue({"error", "report"}.isdisjoint(schema["required"]))
         self.assertEqual(len(self.deliveries), 1)
         task_id, body = self.deliveries[0]
         self.assertEqual(
@@ -152,6 +160,7 @@ class AnalysisTest(unittest.TestCase):
         self.candles.clear()
         self.reopen()
         data, auth = self.claim(path)
+        self.assertEqual(data["request"], self.body)
         self.assertEqual(self.claim(path), (data, auth))
         self.assertEqual(self.client.get(path).json()["state"], "claimed")
         self.assertEqual(len(data["days"]), 20)
@@ -294,14 +303,16 @@ class AnalysisTest(unittest.TestCase):
         self.assertEqual(result.headers["Cache-Control"], "no-store")
         entries = result.json()
         self.assertEqual([TASKS + "/" + e["id"] for e in entries], [second, first])
-        self.assertEqual([e["symbol"] for e in entries], ["sz000001", "sh600050"])
-        self.assertEqual(entries[0]["horizon"], 10)
+        self.assertEqual(
+            [e["request"]["symbol"] for e in entries], ["sz000001", "sh600050"]
+        )
+        self.assertEqual(entries[0]["request"]["horizon"], 10)
         self.assertEqual(entries[1]["title"], REPORT["title"])
         self.assertNotIn("summary", result.text)
         self.assertNotIn(self.key, result.text)
         self.assertNotIn(self.origin, result.text)
         self.assertEqual(
-            self.client.get(first + "/snapshot").json()["symbol"], "sh600050"
+            self.client.get(first + "/snapshot").json()["request"]["symbol"], "sh600050"
         )
 
     def test_configuration_and_redirects(self):

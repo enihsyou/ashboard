@@ -33,10 +33,7 @@ export interface Analyst {
   name: string;
 }
 export interface AnalysisInput {
-  symbol: string;
-  analyst_id: string;
-  as_of: string;
-  horizon: 1 | 5 | 10;
+  request: AnalysisRequest;
   version: 1;
   task_id: string;
   adjustment: "none";
@@ -47,6 +44,12 @@ export interface AnalysisInput {
   evidence: {
     [k: string]: PriceEvidence;
   };
+}
+export interface AnalysisRequest {
+  symbol: string;
+  analyst_id: string;
+  as_of: string;
+  horizon: 1 | 5 | 10;
 }
 export interface AnalysisDay {
   open: number;
@@ -65,27 +68,21 @@ export interface PriceEvidence {
   concentration: number;
 }
 export interface AnalysisReportEntry {
-  symbol: string;
-  analyst_id: string;
-  as_of: string;
-  horizon: 1 | 5 | 10;
+  request: AnalysisRequest;
   id: string;
   analyst: string;
   created: string;
   title: string;
 }
 export interface AnalysisTask {
-  symbol: string;
-  analyst_id: string;
-  as_of: string;
-  horizon: 1 | 5 | 10;
+  request: AnalysisRequest;
   id: string;
   analyst: string;
   created: string;
   expires: string;
   state: AnalysisState;
-  error: string | null;
-  report: AnalysisReport | null;
+  error?: string | null;
+  report?: AnalysisReport | null;
 }
 export interface AnalysisReport {
   title: string;

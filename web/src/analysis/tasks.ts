@@ -1,4 +1,4 @@
-import type { AnalysisReportEntry, AnalysisState, AnalysisTask } from '../contract'
+import type { AnalysisRequest, AnalysisReportEntry, AnalysisState, AnalysisTask } from '../contract'
 import { createStore, isObject } from '../storage.ts'
 import { fetchApi, openApiStream } from '../telemetry.ts'
 
@@ -27,7 +27,7 @@ export function filterReports(entries: AnalysisReportEntry[], names: Map<string,
   const term = query.trim().toLowerCase()
   if (!term) return entries
   return entries.filter(entry =>
-    [entry.symbol, names.get(entry.symbol), entry.analyst, entry.title].some(value => value?.toLowerCase().includes(term)),
+    [entry.request.symbol, names.get(entry.request.symbol), entry.analyst, entry.title].some(value => value?.toLowerCase().includes(term)),
   )
 }
 
@@ -50,7 +50,7 @@ export function watchAnalyses(display: (symbols?: Set<string>) => void) {
   }
 }
 
-type Choice = Pick<AnalysisTask, 'analyst_id' | 'horizon'>
+type Choice = Pick<AnalysisRequest, 'analyst_id' | 'horizon'>
 export const preference = createStore<Choice>({
   key: 'ashboard:analysis',
   version: 1,

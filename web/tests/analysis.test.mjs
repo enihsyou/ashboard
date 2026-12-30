@@ -75,8 +75,8 @@ test('自选只在前台订阅分析中的股票，断线清除光圈，重连�
 
 test('研判报告可按股票、分析师和结论查找，保留同股多次研判的顺序，名录缺失时仍可用代码搜索', () => {
   const names = new Map([['sh600050', '中国联通']])
-  const recent = { symbol: 'sh600050', analyst: '量价研判 · Workflow', title: '震荡回踩' }
-  const other = { symbol: 'sz000001', analyst: '短线', title: '回落缩量' }
+  const recent = { request: { symbol: 'sh600050' }, analyst: '量价研判 · Workflow', title: '震荡回踩' }
+  const other = { request: { symbol: 'sz000001' }, analyst: '短线', title: '回落缩量' }
   const old = { ...recent, title: '放量突破' }
   const entries = [recent, other, old]
   assert.deepEqual(filterReports(entries, names, ' 联通 '), [recent, old])
