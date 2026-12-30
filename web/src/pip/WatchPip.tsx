@@ -3,18 +3,18 @@ import { useDashboardDialogs } from '../dashboard-dialog'
 import { HelpIcon } from '../ui/Icon'
 import type { SecurityRef } from '../contract'
 import { Switch } from '../ui/Switch'
-import { validModule } from '../config/config-transfer'
-import { createStore, isObject } from '../storage'
+import { SegmentedControl } from '../ui/SegmentedControl'
+import { pipSettings } from './pip-settings'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Theme } from '../config/config-labels'
 import { createRoot } from 'react-dom/client'
 import { DocumentPip } from './DocumentPip'
 import type { PipRenderer } from './pip-frame'
-import { openPipWindow, pipMode } from './pip-window'
+import { openPipWindow, pipMode, type pipModes } from './pip-window'
 import { PipEditor } from './PipEditor'
 import { drawPip, sizePipCanvas } from './pip-canvas'
-import { pipLimit, pipPages, pipSecurities, type PipSettings } from './pip-pages'
+import { pipLimit, pipPages, pipSecurities, type PipMode, type PipSettings } from './pip-pages'
 import { createPipSession } from './pip-session'
 import '../styles/watch-pip.css'
 import '../styles/document-pip.css'
@@ -35,24 +35,6 @@ function pipScheme(theme: Theme) {
   return theme
 }
 
-const pipSettings = createStore<PipSettings>({
-  key: 'ashboard:watch-pip',
-  version: 1,
-  fallback: { limit: 4, slots: {} },
-  validate: (saved): saved is PipSettings =>
-    isObject(saved) &&
-    typeof saved.limit === 'number' &&
-    Number.isInteger(saved.limit) &&
-    saved.limit >= pipLimit.min &&
-    saved.limit <= pipLimit.max &&
-    (saved.order === undefined || (Array.isArray(saved.order) && saved.order.every(s => typeof s === 'string'))) &&
-    (saved.extras === undefined || validModule.watchlist(saved.extras)) &&
-    isObject(saved.slots) &&
-    Object.values(saved.slots).every(
-      slot => slot === 'pin' || slot === 'hide' || (typeof slot === 'number' && Number.isSafeInteger(slot) && slot >= 0),
-    ),
-})
-
 export type PipSource = {
   watchlist: SecurityRef[]
   day?: string | null
@@ -66,16 +48,18 @@ export function WatchPip({
   live,
   theme,
   onDismissMenu,
-  mode,
+  modes,
 }: PipSource & {
-  mode: ReturnType<typeof pipMode>
+  modes: ReturnType<typeof pipModes>
   open: boolean
   theme: Theme
   onDismissMenu: () => void
 }) {
   const { dialog, openDialog, closeCurrent } = useDashboardDialogs()
   const [settings, setSettings] = useState(pipSettings.read)
+  const mode = pipMode(modes, settings.mode)
   const supported = !!mode
+  const [busy, setBusy] = useState(false)
   const [active, setActive] = useState<false | 'video' | Awaited<ReturnType<typeof openPipWindow>>>(false)
   const popup = typeof active === 'object' ? active : undefined
   const [error, setError] = useState('')
@@ -164,11 +148,16 @@ export function WatchPip({
     const player = video.current!
     setError('')
     setHelp(false)
+    setBusy(true)
     try {
       if (popup) return popup.close()
       if (active) return await document.exitPictureInPicture()
       if (mode === 'document') {
-        setActive(await openPipWindow(layout, pipScheme(theme), documentRenderer, () => setActive(false)))
+        setActive(
+          await openPipWindow(layout, pipScheme(theme), documentRenderer, host =>
+            setActive(current => (typeof current === 'object' && current.host === host ? false : current)),
+          ),
+        )
       } else {
         // Both calls must share the tap's user activation on iOS.
         const playing = player.play()
@@ -186,7 +175,17 @@ export function WatchPip({
       } else {
         setError(player.readyState < HTMLMediaElement.HAVE_CURRENT_DATA ? '视频正在准备，请稍后再试。' : '未能开启画中画，请重试。')
       }
+    } finally {
+      setBusy(false)
     }
+  }
+
+  function changeMode(mode: PipMode) {
+    // Release the session and window through effect cleanup. Reopening needs a fresh gesture.
+    setActive(false)
+    setError('')
+    setHelp(false)
+    save({ ...settings, mode })
   }
 
   function save(next: PipSettings) {
@@ -246,12 +245,25 @@ export function WatchPip({
           aria-labelledby='pip-title'
           checked={!!active}
           aria-describedby={supported && !securities.length ? 'pip-missing-securities' : undefined}
-          aria-disabled={!ready}
-          disabled={!ready && (!supported || securities.length > 0)}
+          aria-disabled={busy || !ready}
+          disabled={busy || (!ready && (!supported || securities.length > 0))}
           onChange={toggle}
         />
       </div>
       <div className='clock-suboptions' role='group' aria-labelledby='pip-title' aria-disabled={!supported}>
+        {modes.document && modes.video && (
+          <SegmentedControl
+            name='pip-mode'
+            aria-label='小窗模式'
+            options={[
+              { key: 'document', title: '网页小窗' },
+              { key: 'video', title: '视频小窗' },
+            ]}
+            value={mode}
+            disabled={busy}
+            onChange={changeMode}
+          />
+        )}
         <label className='clock-speed'>
           {copy.pipLimit}
           <input

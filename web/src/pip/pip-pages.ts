@@ -2,7 +2,10 @@ import type { SecurityRef } from '../contract'
 
 export const pipLimit = { min: 1, max: 10 }
 
+export type PipMode = 'document' | 'video'
+
 export type PipSettings = {
+  mode?: PipMode
   limit: number
   extras?: SecurityRef[]
   order?: string[]

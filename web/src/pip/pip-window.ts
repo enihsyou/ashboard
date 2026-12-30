@@ -1,8 +1,17 @@
+import type { PipMode } from './pip-pages.ts'
 import { pipSize, type PipRenderer, type PipLayout, type PipScheme } from './pip-frame.ts'
 
-export function pipMode() {
-  if (window.documentPictureInPicture) return 'document'
-  if (document.pictureInPictureEnabled && !!HTMLCanvasElement.prototype.captureStream) return 'video'
+export function pipModes() {
+  return {
+    document: !!window.documentPictureInPicture,
+    video: !!document.pictureInPictureEnabled && !!HTMLCanvasElement.prototype.captureStream,
+  }
+}
+
+export function pipMode(modes: ReturnType<typeof pipModes>, preferred: PipMode = 'document') {
+  if (modes[preferred]) return preferred
+  if (modes.document) return 'document'
+  if (modes.video) return 'video'
   return undefined
 }
 
@@ -10,7 +19,7 @@ export async function openPipWindow(
   layout: PipLayout,
   scheme: PipScheme,
   mount: (popup: Window) => { render: PipRenderer; dispose: () => void },
-  leave: () => void,
+  leave: (host: Window) => void,
 ) {
   const { width, height } = pipSize(layout)
   const popup = await window.documentPictureInPicture.requestWindow({ width, height })
@@ -28,7 +37,7 @@ export async function openPipWindow(
   }
   function finish() {
     view.dispose()
-    leave()
+    leave(popup)
   }
   popup.addEventListener('pagehide', finish, { once: true })
   return {

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { createElement } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
-import { openPipWindow, pipMode } from '../src/pip/pip-window.ts'
+import { openPipWindow, pipMode, pipModes } from '../src/pip/pip-window.ts'
+import { pipSettings } from '../src/pip/pip-settings.ts'
 import { pipPages, pipSecurities, movePip, restorePip } from '../src/pip/pip-pages.ts'
 import { createPipSession } from '../src/pip/pip-session.ts'
 import { slideDuration } from '../src/pip/pip-frame.ts'
@@ -677,6 +678,21 @@ test('a slide keeps its 16 ms cadence and excludes the idle interval between pag
   )
 })
 
+test('PiP keeps existing v1 layouts when saving and changing the window preference', t => {
+  const layout = { limit: 2, slots: { A: 'pin', B: 1 }, order: ['B', 'A'] }
+  const data = new Map([['ashboard:watch-pip:v1', JSON.stringify({ version: 1, data: layout })]])
+  globalThis.localStorage = { getItem: key => data.get(key), setItem: (key, raw) => data.set(key, raw) }
+  t.after(() => delete globalThis.localStorage)
+  const both = { document: true, video: true }
+  assert.deepEqual(pipSettings.read(), layout)
+  assert.equal(pipMode(both, pipSettings.read().mode), 'document')
+  for (const mode of ['video', 'document']) {
+    pipSettings.write({ ...pipSettings.read(), mode })
+    assert.deepEqual(pipSettings.read(), { ...layout, mode })
+    assert.equal(pipMode(both, pipSettings.read().mode), mode)
+  }
+})
+
 test('Document PiP takes priority without requiring video support and leaves video as the fallback', t => {
   globalThis.document = { pictureInPictureEnabled: false }
   globalThis.window = {}
@@ -688,13 +704,16 @@ test('Document PiP takes priority without requiring video support and leaves vid
     delete globalThis.document
     delete globalThis.HTMLCanvasElement
   })
-  assert.equal(pipMode(), undefined)
+  assert.equal(pipMode(pipModes()), undefined)
   globalThis.document.pictureInPictureEnabled = true
-  assert.equal(pipMode(), 'video')
+  assert.equal(pipMode(pipModes(), 'document'), 'video')
   globalThis.window.documentPictureInPicture = {}
-  assert.equal(pipMode(), 'document')
-  globalThis.document.pictureInPictureEnabled = false
-  assert.equal(pipMode(), 'document')
+  assert.deepEqual(pipModes(), { document: true, video: true })
+  assert.equal(pipMode(pipModes()), 'document')
+  assert.equal(pipMode(pipModes(), 'video'), 'video')
+  delete globalThis.HTMLCanvasElement.prototype.captureStream
+  assert.deepEqual(pipModes(), { document: true, video: false })
+  assert.equal(pipMode(pipModes(), 'video'), 'document')
 })
 
 test('Document PiP clones styles, updates theme and releases the view once for either close path', async t => {
@@ -741,6 +760,7 @@ test('Document PiP clones styles, updates theme and releases the view once for e
     else view.host.dispatchEvent(new Event('pagehide'))
     view.host.dispatchEvent(new Event('pagehide'))
     assert.equal(leave.mock.callCount(), 1)
+    assert.equal(leave.mock.calls[0].arguments[0], view.host)
     assert.equal(dispose.mock.callCount(), 1)
   }
   assert.deepEqual(sizes, [

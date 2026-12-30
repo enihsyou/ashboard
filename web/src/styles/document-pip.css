@@ -75,5 +75,6 @@
 }
 
 .document-pip[data-card='true'] > div > i {
-  grid-area: 1 / 1 / 2 / -1;
+  /* Leave columns auto so the flash spans the row's inline padding too. */
+  grid-row: 1 / 2;
 }
