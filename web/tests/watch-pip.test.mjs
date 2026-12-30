@@ -161,8 +161,8 @@ test('stock and ETF prices keep their right edges during entry, rolling and sett
       assert.deepEqual(
         labels.slice(-3).map(([text, x]) => [text, x]),
         [
-          [price, 248],
-          ['—', 318],
+          [price, 230],
+          ['—', 312],
           [index ? '+1.23' : '+1.234', 380],
         ],
       )
@@ -172,13 +172,13 @@ test('stock and ETF prices keep their right edges during entry, rolling and sett
       labels.length = 0
       drawPip(canvas, layout, quotes, 1 - index, 'dark', 0, rolls, now)
       const prices = labels.filter(([text]) => text === price)
-      assert.ok(prices.length && prices.every(([, x]) => x === 248))
+      assert.ok(prices.length && prices.every(([, x]) => x === 230))
     }
     rolls.clear()
   }
 })
 
-test('video grows once per added row up to the limit and never resizes on page turns', () => {
+test('video sizes to the fullest page and never resizes on page turns', () => {
   const { canvas } = recordingCanvas()
   const heights = []
   Object.defineProperty(canvas, 'height', {
@@ -189,7 +189,7 @@ test('video grows once per added row up to the limit and never resizes on page t
       heights.push(value)
     },
   })
-  for (const count of [2, 3, 4, 5]) {
+  for (const count of [1, 2, 3, 4, 5]) {
     const layout = pipPages(stocks.slice(0, count), { limit: 4, slots: {} })
     for (const index of layout.pages.keys()) {
       drawPip(canvas, layout, new Map(), index, 'dark')
@@ -197,7 +197,7 @@ test('video grows once per added row up to the limit and never resizes on page t
   }
   assert.deepEqual(
     heights.map(height => height / canvas.width),
-    [76 / 390, 112 / 390, 148 / 390],
+    [132 / 390, 112 / 390, 148 / 390],
   )
 })
 
@@ -349,11 +349,11 @@ test('price changes roll only changed digits with spring motion, fade and row di
     // At t=0: old digit sits at rest with full opacity; entering digit starts hidden; fixed prefix stays at y=20.
     assert.equal(drawPip(canvas, layout, quotes, 0, 'dark', 0, rolls, 0), 0)
     assert.equal(context.globalAlpha, 1)
-    assert.deepEqual(draws[1], { text: '2', x: 248, y: 20, alpha: 1 })
-    assert.deepEqual(draws[2], { text: nextPrice, x: 248, y: 20, alpha: 1 })
+    assert.deepEqual(draws[1], { text: '2', x: 230, y: 20, alpha: 1 })
+    assert.deepEqual(draws[2], { text: nextPrice, x: 230, y: 20, alpha: 1 })
     assert.deepEqual(flashes[0], {
       axis: [0, 0, 390, 0],
-      rect: [0, 3, 390, 35],
+      rect: [0, 2, 390, 36],
       alpha: 0.16,
       stops: [
         [0, 'transparent'],
@@ -501,34 +501,88 @@ test('sparkline keeps intraminute extremes in the scale and reuses the fixed pre
     return paths.at(-1).points.map(point => point[1])
   }
   const history = [[10.5, 11, 10], [11]]
-  assert.deepEqual(draw([...history, [10.25]]), [0, -15, 7.5])
-  assert.deepEqual(draw([...history, [12]]), [7.5, 0, -15])
-  assert.deepEqual(draw([...history, [11, 12]]), [7.5, 0, 0])
+  assert.deepEqual(draw([...history, [10.25]]), [0, -42, 21])
+  assert.deepEqual(draw([...history, [12]]), [21, 0, -42])
+  assert.deepEqual(draw([...history, [11, 12]]), [21, 0, 0])
   const next = [...history, [11, 12], [10.5]]
-  assert.deepEqual(draw(next), [7.5, 0, 0, 7.5])
-  assert.deepEqual(draw(next, 11), [7.5, 0, 0, 7.5])
-  assert.deepEqual(draw([[10.5, 11, 9], ...next.slice(1)]), [0, -5, -5, 0])
+  assert.deepEqual(draw(next), [21, 0, 0, 21])
+  assert.deepEqual(draw(next, 11), [21, 0, 0, 21])
+  assert.deepEqual(draw([[10.5, 11, 9], ...next.slice(1)]), [0, -14, -14, 0])
   assert.equal(paths.length, 6)
   assert.equal(new Set(paths.map(path => path.prefix)).size, 4)
   assert.equal(paths[2].prefix, paths[1].prefix)
   assert.equal(paths[4].prefix, paths[3].prefix)
-  assert.deepEqual(draw([[10.5, 11, 9], [10.75], ...next.slice(2)]), [0, -2.5, -5, 0])
+  assert.deepEqual(draw([[10.5, 11, 9], [10.75], ...next.slice(2)]), [0, -7, -14, 0])
   assert.notEqual(paths[6].prefix, paths[5].prefix)
 })
 
-test('desktop uses display density while iPhone keeps its 3x canvas', t => {
-  const { canvas } = recordingCanvas()
-  const layout = pipPages(stocks.slice(0, 4), { limit: 4, slots: {} })
-  const draw = () => drawPip(canvas, layout, new Map(), 0, 'dark')
-  globalThis.devicePixelRatio = 1.5
+test('video stays at 3x while the horizontal editor preview follows display density up to 3x', t => {
+  const { canvas, baselines } = recordingCanvas()
+  const layout = pipPages(stocks.slice(0, 1), { limit: 4, slots: { A: 'pin' } })
+  const points = [
+    { time: '09:30', price: 10 },
+    { time: '15:00', price: 11 },
+  ]
+  const quotes = new Map([['A', { previous_close: 10, points }]])
   t.after(() => {
     delete globalThis.devicePixelRatio
   })
-  draw()
-  assert.deepEqual([canvas.width, canvas.height], [585, 222])
-  t.mock.getter(navigator, 'userAgent', () => 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7)')
-  draw()
-  assert.deepEqual([canvas.width, canvas.height], [1170, 444])
+  for (const [density, w, h] of [
+    [1, 390, 40],
+    [1.25, 488, 50],
+    [4, 1170, 120],
+  ]) {
+    globalThis.devicePixelRatio = density
+    drawPip(canvas, layout, quotes, 0, 'dark')
+    assert.deepEqual([canvas.width, canvas.height], [1170, 396])
+    assert.deepEqual(baselines.at(-1), [10, 380])
+    drawPip(canvas, layout, quotes, 'preview', 'dark')
+    assert.deepEqual([canvas.width, canvas.height], [w, h])
+    assert.deepEqual(baselines.at(-1), [94, 180])
+    drawPip(canvas, pipPages(stocks, { limit: 4, slots: {} }), quotes, 0, 'dark')
+    assert.deepEqual([canvas.width, canvas.height], [1170, 444])
+  }
+})
+
+test('card rolls leave the full-width chart intact and slides carry it to the next page', () => {
+  const { canvas, paths, flashes, labels, fills } = recordingCanvas()
+  const layout = pipPages(stocks.slice(0, 2), { limit: 1, slots: {} })
+  const points = [
+    { time: '09:30', price: 10 },
+    { time: '15:00', price: 11 },
+  ]
+  const quotes = new Map([
+    ['A', { price: 11, points }],
+    ['B', { price: 10, points: points.toReversed() }],
+  ])
+  const rolls = new Map([['A', { before: { price: 10, points }, start: 0 }]])
+  const draw = (progress, now) => drawPip(canvas, layout, quotes, 0, 'dark', progress, rolls, now)
+  draw(0, 0)
+  assert.deepEqual(paths[0].points, [
+    [10, 42],
+    [380, -42],
+  ])
+  draw(0, 60)
+  assert.deepEqual(flashes.at(-1).rect, [148, 2, 242, 36])
+  assert.equal(paths.length, 1)
+  draw(0, 1136)
+  assert.deepEqual(flashes.at(-1).rect, [0, 2, 390, 36])
+  assert.equal(fills.at(-2), 390 * 36)
+  draw(0, 1300)
+  assert.equal(fills.at(-1), 390 * 36)
+  assert.equal(paths.length, 1)
+  draw(0.2, 1360)
+  assert.equal(paths.at(-1), paths[0])
+  draw(1, 1600)
+  assert.equal(fills.at(-1), 390 * 128)
+  assert.deepEqual(labels.at(-4), ['B', 10, 20])
+  assert.deepEqual(paths.at(-1).points, [
+    [380, -42],
+    [10, 42],
+  ])
+  const count = paths.length
+  drawPip(canvas, layout, quotes, 1, 'dark', 0, rolls, 1616)
+  assert.equal(paths.length, count)
 })
 
 test('PiP-only funds can rotate alone, swap onto full pages, reorder and move to a new page', () => {

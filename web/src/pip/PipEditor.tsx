@@ -37,7 +37,7 @@ function PipRow({ day, scheme, security }: Preview & { security: SecurityRef }) 
     const element = canvas.current!
     const layout = { pinned: [], pages: [[security]] }
     const quotes = new Map<string, PipQuote>()
-    drawPip(element, layout, quotes, 0, scheme)
+    drawPip(element, layout, quotes, 'preview', scheme)
     if (!day) return
     // Load minutes once as rows scroll into view. The editor never starts a live stream.
     let stop: (() => void) | undefined
@@ -52,7 +52,7 @@ function PipRow({ day, scheme, security }: Preview & { security: SecurityRef }) 
           change: quote?.change ?? null,
           change_pct: quote?.change_pct ?? null,
         })
-        drawPip(element, layout, quotes, 0, scheme)
+        drawPip(element, layout, quotes, 'preview', scheme)
       })
     })
     observer.observe(element)

@@ -7,11 +7,41 @@ import type { pipPages } from './pip-pages'
 import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSessions } from '../charts/geometry.ts'
 
 const width = 390
-const rowHeight = 36
-const sparkLeft = 94
-const sparkRight = 180
-const sparkHalfHeight = rowHeight / 2 - 3
-const numberLeft = 184
+const videoScale = 3
+const listRow = {
+  rowHeight: 36,
+  textHeight: 36,
+  fontSize: 15,
+  spark: { left: 94, right: 180, center: 18, halfHeight: 15 },
+  nameWidth: 78,
+  numberLeft: 184,
+  priceRight: 248,
+  priceWidth: 60,
+  pctRight: 318,
+  pctWidth: 62,
+  deltaWidth: 54,
+}
+const pairRow = {
+  ...listRow,
+  rowHeight: 54,
+  textHeight: 54,
+  spark: { ...listRow.spark, center: 27, halfHeight: 21 },
+}
+const card = {
+  rowHeight: 128,
+  textHeight: 36,
+  fontSize: 18,
+  spark: { left: 10, right: 380, center: 80, halfHeight: 42 },
+  nameWidth: 134,
+  numberLeft: 148,
+  priceRight: 230,
+  priceWidth: 78,
+  pctRight: 312,
+  pctWidth: 74,
+  deltaWidth: 60,
+}
+type Spark = typeof listRow.spark
+
 const digitClipHalf = 13
 const digitTravel = digitClipHalf * 2
 const flashHold = 1000
@@ -37,7 +67,7 @@ function samePrice(a: PricePoint, b: PricePoint) {
   return a === b || (a.time === b.time && a.price === b.price)
 }
 
-function pricePath(points: PipQuote['points'], old: Line | undefined): Line {
+function pricePath(points: PipQuote['points'], old: Line | undefined, spark: Spark): Line {
   if (old?.points === points) {
     return old
   }
@@ -46,8 +76,8 @@ function pricePath(points: PipQuote['points'], old: Line | undefined): Line {
   const last = points.length - 1
   const [low, high] = chartDomain(intradayPriceRange(points)!, undefined, 0)
   const { duration } = tradingSessions.mainland
-  const priceY = linearScale(low, high, sparkHalfHeight, -sparkHalfHeight)
-  const timeX = linearScale(0, duration, sparkLeft, sparkRight)
+  const priceY = linearScale(low, high, spark.halfHeight, -spark.halfHeight)
+  const timeX = linearScale(0, duration, spark.left, spark.right)
   function append(path: Path2D, i: number) {
     const { time, price } = points[i]!
     const position = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
@@ -69,10 +99,18 @@ function pricePath(points: PipQuote['points'], old: Line | undefined): Line {
   return { points, low, high, priceY, history, path }
 }
 
-function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, baseline: string, lines: Map<string, Line>, symbol: string) {
+function sparkline(
+  ctx: CanvasRenderingContext2D,
+  quote: PipQuote,
+  y: number,
+  spark: Spark,
+  baseline: string,
+  lines: Map<string, Line>,
+  symbol: string,
+) {
   const base = quote.previous_close
   if (!quote.points.length) return
-  const line = pricePath(quote.points, lines.get(symbol))
+  const line = pricePath(quote.points, lines.get(symbol), spark)
   lines.set(symbol, line)
   if (base != null && base >= line.low && base <= line.high) {
     const baselineY = y + line.priceY(base)
@@ -80,8 +118,8 @@ function sparkline(ctx: CanvasRenderingContext2D, quote: PipQuote, y: number, ba
     ctx.strokeStyle = baseline
     ctx.setLineDash([2, 2])
     ctx.beginPath()
-    ctx.moveTo(sparkLeft, baselineY)
-    ctx.lineTo(sparkRight, baselineY)
+    ctx.moveTo(spark.left, baselineY)
+    ctx.lineTo(spark.right, baselineY)
     ctx.stroke()
     ctx.setLineDash([])
   }
@@ -176,17 +214,29 @@ export function slideDuration(layout: ReturnType<typeof pipPages>, index: number
   return rowDuration + (count - 1) * stagger
 }
 
-export function sizePipCanvas(canvas: HTMLCanvasElement, { pinned, pages }: ReturnType<typeof pipPages>) {
+function videoRow(rows: number) {
+  // Video PiP windows preserve the aspect ratio even at their minimum height.
+  if (rows === 1) return card
+  if (rows === 2) return pairRow
+  return listRow
+}
+
+export function sizePipCanvas(
+  canvas: HTMLCanvasElement,
+  { pinned, pages }: ReturnType<typeof pipPages>,
+  target: 'video' | 'preview' = 'video',
+) {
   // Safari resizes the system window when the source aspect ratio changes.
   // Keep a single height across all pages, including a partial final page.
   const rows = pinned.length + Math.max(0, ...pages.map(items => items.length))
-  const height = rows * rowHeight + 4
-  const scale = /iPhone/.test(navigator.userAgent) ? 3 : Math.min(3, globalThis.devicePixelRatio ?? 1)
+  const row = target === 'preview' ? listRow : videoRow(rows)
+  const height = rows * row.rowHeight + 4
+  const scale = target === 'video' ? videoScale : Math.min(videoScale, globalThis.devicePixelRatio ?? 1)
   const w = Math.round(width * scale)
   const h = Math.round(height * scale)
   if (canvas.width !== w) canvas.width = w
   if (canvas.height !== h) canvas.height = h
-  return height
+  return { height, row }
 }
 
 type Frame = {
@@ -194,6 +244,7 @@ type Frame = {
   scheme: PipScheme
   index: number
   width: number
+  row: typeof listRow
   slideMs?: number
   lines: Map<string, Line>
   rows: Map<string, { quote?: PipQuote; roll?: PipRoll; moving: boolean }>
@@ -204,7 +255,7 @@ export function drawPip(
   canvas: HTMLCanvasElement,
   layout: ReturnType<typeof pipPages>,
   quotes: Map<string, PipQuote>,
-  index: number,
+  pageIndex: number | 'preview',
   scheme: PipScheme,
   progress = 0,
   rolls?: Map<string, PipRoll>,
@@ -213,15 +264,17 @@ export function drawPip(
   const palette = palettes[scheme]
   const { pinned, pages } = layout
   let nextFrameDelay: number | undefined
+  const index = pageIndex === 'preview' ? 0 : pageIndex
   const page = pages[index] ?? []
-  const height = sizePipCanvas(canvas, layout)
+  const { height, row: geometry } = sizePipCanvas(canvas, layout, pageIndex === 'preview' ? 'preview' : 'video')
+  const { rowHeight, textHeight, spark, numberLeft, priceRight, priceWidth, pctRight, pctWidth, deltaWidth } = geometry
   const ctx = canvas.getContext('2d', { alpha: false })!
   const scale = canvas.width / width
   const sy = canvas.height / height
   ctx.setTransform(scale, 0, 0, sy, 0, 0)
   const previous = frames.get(canvas)
-  const full =
-    !rolls || previous?.layout !== layout || previous.index !== index || previous.scheme !== scheme || previous.width !== canvas.width
+  const sameLayout = previous?.layout === layout && previous.row === geometry
+  const full = !rolls || !sameLayout || previous.index !== index || previous.scheme !== scheme || previous.width !== canvas.width
   const frame: Frame = !full
     ? previous
     : {
@@ -229,8 +282,9 @@ export function drawPip(
         scheme,
         index,
         width: canvas.width,
+        row: geometry,
         rows: new Map(),
-        lines: previous?.layout === layout ? previous.lines : new Map(),
+        lines: sameLayout ? previous.lines : new Map(),
       }
   frames.set(canvas, frame)
   if (full) {
@@ -241,11 +295,12 @@ export function drawPip(
     for (let row = 1; row < visibleRows; row++) ctx.fillRect(10, 2 + row * rowHeight, width - 20, 0.7)
   }
   ctx.textBaseline = 'middle'
-  ctx.font = '400 15px "MiSans VF", "PingFang SC", system-ui, sans-serif'
+  ctx.font = `400 ${geometry.fontSize}px "MiSans VF", "PingFang SC", system-ui, sans-serif`
   function drawRows(securities: SecurityRef[], start: number, sliding = false) {
     ctx.save()
     securities.forEach(({ symbol, name, kind }, i) => {
-      const y = 2 + (start + i + 0.5) * rowHeight
+      const rowTop = 2 + (start + i) * rowHeight
+      const y = rowTop + textHeight / 2
       const q = quotes.get(symbol)
       const color = !q?.change ? palette.ink : q.change > 0 ? palette.up : palette.down
       const roll = sliding ? undefined : rolls?.get(symbol)
@@ -263,8 +318,12 @@ export function drawPip(
         return
       }
       const left = numbersOnly ? numberLeft : 0
-      const top = Math.round((y - rowHeight / 2 + 1) * sy) / sy
-      const bottom = Math.round((y + rowHeight / 2) * sy) / sy
+      // The card chart sits below the tint. Only a new quote or a slide can change it.
+      const separateChart = textHeight < rowHeight
+      const paintChart = !numbersOnly && !(separateChart && unchanged)
+      const top = Math.round((rowTop + (separateChart ? 0 : 1)) * sy) / sy
+      const textBottom = Math.round((rowTop + textHeight) * sy) / sy
+      const bottom = paintChart ? Math.round((rowTop + rowHeight) * sy) / sy : textBottom
       if (!full && !sliding) {
         ctx.fillStyle = palette.surface
         ctx.fillRect(left, top, width - left, bottom - top)
@@ -275,13 +334,13 @@ export function drawPip(
         gradient.addColorStop(1, direction > 0 ? palette.up : palette.down)
         ctx.fillStyle = gradient
         ctx.globalAlpha = 0.16 * Math.min(1, (flashDuration - elapsed) / flashFadeOut)
-        ctx.fillRect(left, top, width - left, bottom - top)
+        ctx.fillRect(left, top, width - left, textBottom - top)
         ctx.globalAlpha = 1
       }
       if (!numbersOnly) {
         ctx.textAlign = 'left'
         ctx.fillStyle = palette.ink
-        ctx.fillText(name, 10, y, 78)
+        ctx.fillText(name, 10, y, geometry.nameWidth)
       }
 
       ctx.textAlign = 'right'
@@ -290,11 +349,21 @@ export function drawPip(
       const priceText = (value?: number | null) => (fund && value != null ? value.toFixed(priceDecimals(kind)) : formatPrice(value))
       const changeText = (value?: number | null) =>
         fund && value != null ? (value > 0 ? '+' : '') + value.toFixed(priceDecimals(kind)) : formatDelta(value)
-      const priceMoving = drawNumber(ctx, q?.price, before?.price, priceText, 248, y, 60, direction, elapsed)
-      if (q && !numbersOnly) sparkline(ctx, q, y, palette.baseline, frame.lines, symbol)
+      const priceMoving = drawNumber(ctx, q?.price, before?.price, priceText, priceRight, y, priceWidth, direction, elapsed)
+      if (q && paintChart) sparkline(ctx, q, rowTop + spark.center, spark, palette.baseline, frame.lines, symbol)
 
-      const pctMoving = drawNumber(ctx, q?.change_pct, before?.change_pct, value => formatDelta(value, '%'), 318, y, 62, direction, elapsed)
-      const deltaMoving = drawNumber(ctx, q?.change, before?.change, changeText, 380, y, 54, direction, elapsed)
+      const pctMoving = drawNumber(
+        ctx,
+        q?.change_pct,
+        before?.change_pct,
+        value => formatDelta(value, '%'),
+        pctRight,
+        y,
+        pctWidth,
+        direction,
+        elapsed,
+      )
+      const deltaMoving = drawNumber(ctx, q?.change, before?.change, changeText, 380, y, deltaWidth, direction, elapsed)
       const moving = priceMoving || pctMoving || deltaMoving
       frame.rows.set(symbol, { quote: q, roll: flashing ? roll : undefined, moving })
       if (moving) nextFrameDelay = 0

@@ -83,7 +83,7 @@
 
 运行统计与诊断报告集中在 [telemetry.ts](../web/src/telemetry.ts) 与懒挂载的 [developer-diagnostics.tsx](../web/src/panels/developer-diagnostics.tsx) 中。热路径只累加内存计数，至多每 2000 毫秒（以及 `visibilitychange`、`pagehide` 时）合并落盘一次，避免在高频推送时同步写盘；只有用户展开「开发模式 → 运行统计与诊断」后才按 1 秒周期刷新展示，支持「复制诊断」和「清空统计」。统计涵盖各接口请求次数、失败数与平均耗时（标签定义在 [diagnostic-labels.js](../web/src/diagnostic-labels.js)）、SSE 推送计数、缓存命中与字节占用、报警与播报次数、画中画单帧平均/最长耗时以及设备时钟偏差。
 
-画中画在 iPhone 保持 3×，其他设备按像素比绘制（最高 3×），并与主屏共用 [number-roll.ts](../web/src/ui/number-roll.ts) 的弹簧滚动动效（`stiffness: 320, damping: 28`，18 毫秒逐位错峰与淡入淡出）。翻页和布局变化时重绘整帧，单只股票变价时重绘所在行，底色保持期间只重绘滚动的数字区。分时线通过 [charts/kernel.ts](../web/src/charts/kernel.ts) 的 `diffSeriesPoints` 比较前缀，同一分钟只改末点且比例不变时复用历史路径接上末段，跨分钟、历史修订、昨收或比例变化时重建路径。
+视频画中画统一按 3× 绘制，宽 1170 像素。按置顶行加最长分页的行数确定布局，翻页时窗口比例不变。单行用上方报价、下方分时图的卡片，双行加高行距和分时图，避免系统最小窗口高度把小窗撑得过宽。编辑器预览始终横排，按屏幕像素比绘制（最高 3×）。画中画与主屏共用 [number-roll.ts](../web/src/ui/number-roll.ts) 的弹簧滚动动效（`stiffness: 320, damping: 28`，18 毫秒逐位错峰与淡入淡出）。翻页和布局变化时重绘整帧，单只股票变价时重绘所在行，底色保持期间只重绘滚动的数字区。分时线通过 [charts/kernel.ts](../web/src/charts/kernel.ts) 的 `diffSeriesPoints` 比较前缀，同一分钟只改末点且比例不变时复用历史路径接上末段，跨分钟、历史修订、昨收或比例变化时重建路径。
 
 页面活动状态由 [page-activity.ts](../web/src/page-activity.ts) 监测。页面隐藏，或画中画开启但主页面动画帧探测超过 1.5 秒无响应（收到一帧后每 2 秒探测一次），或 iPhone 开启画中画且连续失焦 1.5 秒时进入节能状态；恢复出帧或重新聚焦后退出节能。节能时保留主行情 SSE 和宽基 ETF 放量订阅，主看板分时请求收缩为只保留已开启涨速或跌速报警的指数，画中画与个股报警继续共用个股报价订阅；恢复时按当前交易日和已有游标补拉暂停的分时，不重连主行情。
 
