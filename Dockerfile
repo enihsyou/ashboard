@@ -1,4 +1,4 @@
-FROM node:22-bookworm-slim AS frontend
+FROM node:26-bookworm-slim AS frontend
 WORKDIR /build/web
 ARG COREPACK_NPM_REGISTRY
 ARG pnpm_config_registry

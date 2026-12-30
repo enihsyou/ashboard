@@ -7,6 +7,7 @@ import manifest from './package.json' with { type: 'json' }
 import { gitCommit } from './scripts/build-version.mjs'
 
 export default defineConfig({
+  build: { target: 'esnext' },
   plugins: [
     react(),
     {
