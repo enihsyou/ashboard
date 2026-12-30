@@ -1,7 +1,6 @@
 import asyncio
 import json
 import logging
-from collections import OrderedDict
 from collections.abc import AsyncIterator
 from hashlib import sha256
 from pathlib import Path
@@ -13,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr
 from starlette.config import Config
 
 from ashboard.cache import CACHE_DIR
-from ashboard.cache_utils import atomic_write
+from ashboard.cache_utils import LruCache, atomic_write
 from ashboard.metrics import cache_lookup, upstream, upstream_op
 
 log = logging.getLogger(__name__)
@@ -102,7 +101,7 @@ class Synthesis:
             if audio:
                 cache_lookup("speech", "disk")
                 self.chunks.append(audio)
-                remember(key, audio)
+                cache.put(key, audio)
                 return
             cache_lookup("speech", "load")
             with upstream_op("speech"), upstream("minimax"):
@@ -114,7 +113,7 @@ class Synthesis:
                 if not self.chunks:
                     raise ValueError("Empty speech stream")
             audio = b"".join(self.chunks)
-            remember(key, audio)
+            cache.put(key, audio)
             try:
                 await asyncio.to_thread(atomic_write, path, audio)
             except OSError as error:
@@ -148,14 +147,8 @@ class Synthesis:
             await self.changed.wait()
 
 
-cache: OrderedDict[tuple[Voice, str], bytes] = OrderedDict()
+cache = LruCache[tuple[Voice, str], bytes](CACHE_SIZE)
 pending: dict[tuple[Voice, str], Synthesis] = {}
-
-
-def remember(key: tuple[Voice, str], audio: bytes) -> None:
-    cache[key] = audio
-    if len(cache) > CACHE_SIZE:
-        cache.popitem(last=False)
 
 
 @router.post("/speech")
@@ -164,10 +157,9 @@ async def speech(request: SpeechRequest) -> Response:
     if voice is None:
         raise HTTPException(status_code=502, detail="语音合成服务不可用")
     key = (voice, request.text)
-    if key in cache:
+    if (audio := cache.get(key)) is not None:
         cache_lookup("speech", "memory")
-        cache.move_to_end(key)
-        return Response(content=cache[key], media_type="audio/mpeg")
+        return Response(content=audio, media_type="audio/mpeg")
     if key not in pending:
         pending[key] = Synthesis(key)
     else:
@@ -179,8 +171,8 @@ async def speech(request: SpeechRequest) -> Response:
         if not synthesis.chunks:
             await synthesis.task
             raise HTTPException(status_code=502, detail="语音合成服务不可用")
-    if synthesis.task.done() and key in cache:
-        return Response(content=cache[key], media_type="audio/mpeg")
+    if synthesis.task.done() and (audio := cache.get(key)) is not None:
+        return Response(content=audio, media_type="audio/mpeg")
     return StreamingResponse(
         synthesis.listen(),
         media_type="audio/mpeg",

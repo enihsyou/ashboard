@@ -5,10 +5,66 @@ from threading import Event
 from unittest import TestCase
 from unittest.mock import patch
 
-from ashboard.cache_utils import SingleFlightCache, atomic_write
+from ashboard.cache_utils import LruCache, SingleFlightCache, atomic_write
+
+
+class LruCacheTests(TestCase):
+    def test_get_promotes_hits_but_peek_preserves_order(self):
+        cache = LruCache[str, int](2)
+        self.assertIsNone(cache.get("a"))
+        cache.put("a", 0)
+        cache.put("b", 1)
+        self.assertEqual(cache.get("a"), 0)
+        self.assertEqual(cache.peek("b"), 1)
+        cache.put("c", 2)
+        self.assertEqual(len(cache), 2)
+        self.assertNotIn("b", cache)
+        self.assertIn("a", cache)
+        self.assertEqual(cache.get("c"), 2)
+
+    def test_overwrite_promotes_existing_key(self):
+        cache = LruCache[str, int](2)
+        cache.put("a", 1)
+        cache.put("b", 2)
+        cache.put("a", 3)
+        cache.put("c", 4)
+        self.assertEqual(cache.get("a"), 3)
+        self.assertIsNone(cache.peek("b"))
+
+    def test_clear_empties_entries_and_rejects_non_positive_capacity(self):
+        cache = LruCache[int, int](3)
+        for key in range(3):
+            cache.put(key, key)
+        self.assertEqual(len(cache), 3)
+        cache.clear()
+        self.assertFalse(cache)
+        self.assertIsNone(cache.get(0))
+        with self.assertRaises(ValueError):
+            LruCache[int, int](0)
 
 
 class CacheUtilsTests(TestCase):
+    def test_batch_eviction_keeps_recent_memory_hit(self):
+        cache = SingleFlightCache[str, int]("review", 2)
+        cache.get("a", lambda: 1)
+        cache.get("b", lambda: 2)
+        rows = cache.get_many(["a", "c"], lambda _: {"c": 3}, ttl=lambda _: 30)
+        self.assertEqual(rows, {"a": 1, "c": 3})
+        self.assertEqual(cache.get("a", lambda: 4), 1)
+        self.assertEqual(cache.get("b", lambda: 5), 5)
+
+    def test_missing_refresh_does_not_promote_expired_value(self):
+        cache = SingleFlightCache[str, int]("review", 2)
+        cache.get("a", lambda: 1, ttl=lambda _: 0)
+        cache.get("b", lambda: 2)
+
+        def load(missing):
+            self.assertEqual(missing, {"a": 1, "c": None})
+            return {"c": 3}
+
+        cache.get_many(["a", "c"], load, ttl=lambda _: 30)
+        self.assertEqual(cache.get("b", lambda: 4), 2)
+
     def test_overlapping_batches_share_reads_without_blocking_other_keys(self):
         cache = SingleFlightCache[str, int]("review", 3)
         started, other_loaded = Event(), Event()

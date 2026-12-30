@@ -9,7 +9,7 @@ from unittest.mock import patch
 from ashboard.api import shared, speech
 from ashboard.api.events import events
 from ashboard.app import app
-from ashboard.cache_utils import SingleFlightCache
+from ashboard.cache_utils import LruCache, SingleFlightCache
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import IDLE_GRACE
 from ashboard.models import BreadthCounts, Observation, Quote, UpDownCount
@@ -182,11 +182,11 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         pool = shared.source.queries.series
         entry = pool.get("sh600000")
         self.addCleanup(pool.clear)
-        self.enterContext(patch.dict(speech.cache, clear=True))
+        self.enterContext(patch.object(speech, "cache", LruCache(speech.CACHE_SIZE)))
         with patch.dict("os.environ", {"MINIMAX_API_KEY": "test"}):
             voice = speech.configured_voice()
         assert voice
-        speech.remember((voice, "异动"), b"audio")
+        speech.cache.put((voice, "异动"), b"audio")
         cache = SingleFlightCache[str, int]("review", 2)
         cache.get("fresh", lambda: 1)
         cache.get("expired", lambda: 2, ttl=lambda _: 0)

@@ -8,7 +8,7 @@ from threading import Lock
 
 from pydantic import TypeAdapter
 
-from ashboard.cache_utils import atomic_write
+from ashboard.cache_utils import LruCache, atomic_write
 from ashboard.calendar import MAINLAND_MINUTES, MAINLAND_PRICE_POINTS
 from ashboard.constants import HISTORY_OPEN_DAYS
 from ashboard.models import (
@@ -77,16 +77,14 @@ def _append_delta(path: Path, old: Series | None, merged: Series) -> None:
 class DaySeriesLog:
     def __init__(self, directory: Path | None) -> None:
         self.directory = directory
-        self._days: dict[date, dict[str, Series]] = {}
+        self._days = LruCache[date, dict[str, Series]](HISTORY_OPEN_DAYS)
         self._lock = Lock()
 
     def _day(self, day: date) -> dict[str, Series]:
-        if day in self._days:
-            return self._days[day]
-        if len(self._days) >= HISTORY_OPEN_DAYS:
-            self._days.pop(next(iter(self._days)))
+        if (cached := self._days.get(day)) is not None:
+            return cached
         rows: dict[str, Series] = {}
-        self._days[day] = rows
+        self._days.put(day, rows)
         if self.directory:
             path = self.directory / f"series-{day}.jsonl"
             try:

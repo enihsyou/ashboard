@@ -3,6 +3,7 @@
 import gzip
 import logging
 import zlib
+from collections import OrderedDict
 from collections.abc import Callable, Iterable
 from concurrent.futures import Future
 from math import inf
@@ -28,6 +29,53 @@ def atomic_write(path: Path, data: bytes) -> None:
         temp.write(data)
         temp.close()
         Path(temp.name).replace(path)
+
+
+class LruCache[K, V]:
+    """按最近使用顺序保存有限数量的条目。"""
+
+    def __init__(self, capacity: int):
+        if capacity <= 0:
+            raise ValueError("LruCache capacity must be positive")
+        self._capacity = capacity
+        self._entries: OrderedDict[K, V] = OrderedDict()
+
+    def __len__(self) -> int:
+        return len(self._entries)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._entries
+
+    def peek(self, key: K) -> V | None:
+        """读取条目但保留原顺序，供检查有效期时使用。"""
+        return self._entries.get(key)
+
+    def get(self, key: K) -> V | None:
+        """命中时标记为最近使用，未命中返回 None。"""
+        if key not in self._entries:
+            return None
+        self.touch(key)
+        return self._entries[key]
+
+    def touch(self, key: K) -> None:
+        """确认 peek 读到的条目有效后，将它标记为最近使用。"""
+        self._entries.move_to_end(key)
+
+    def put(self, key: K, value: V) -> None:
+        """写入或更新条目，超出容量时淘汰最久未使用的条目。"""
+        self._entries[key] = value
+        self.touch(key)
+        if len(self) > self._capacity:
+            self._entries.popitem(last=False)
+
+    def remove_if(self, matches: Callable[[V], bool]) -> None:
+        """删除满足条件的值，保留其余条目的使用顺序。"""
+        for key in [key for key, value in self._entries.items() if matches(value)]:
+            del self._entries[key]
+
+    def clear(self) -> None:
+        """清空所有条目。"""
+        self._entries.clear()
 
 
 class HistoryFiles[K, V]:
@@ -86,9 +134,8 @@ class SingleFlightCache[K, V]:
         self, name: Cache, capacity: int, files: HistoryFiles[K, V] | None = None
     ):
         self._name: Cache = name
-        self._capacity = capacity
         self._files = files
-        self._values: dict[K, tuple[float, V]] = {}
+        self._values = LruCache[K, tuple[float, V]](capacity)
         self._pending: dict[K, Future[V | None]] = {}
         self._lock = Lock()
         _caches.add(self)
@@ -96,9 +143,7 @@ class SingleFlightCache[K, V]:
     def expire(self, now: float) -> None:
         """以单调时钟秒数为界丢弃已过期的内存条目。"""
         with self._lock:
-            for key, (deadline, _) in list(self._values.items()):
-                if deadline <= now:
-                    del self._values[key]
+            self._values.remove_if(lambda entry: entry[0] <= now)
 
     def get(
         self,
@@ -127,8 +172,9 @@ class SingleFlightCache[K, V]:
         with self._lock:
             now = monotonic()
             for key in dict.fromkeys(keys):
-                cached = self._values.get(key)
+                cached = self._values.peek(key)
                 if cached and now < cached[0]:
+                    self._values.touch(key)
                     result[key] = cached[1]
                 elif key in self._pending:
                     waiting[key] = self._pending[key]
@@ -152,9 +198,8 @@ class SingleFlightCache[K, V]:
                         self._pending.pop(key).set_exception(error)
                 raise
             with self._lock:
-                self._values.update(entries)
-                while len(self._values) > self._capacity:
-                    self._values.pop(next(iter(self._values)))
+                for key, entry in entries.items():
+                    self._values.put(key, entry)
                 for key in missing:
                     self._pending.pop(key).set_result(loaded.get(key))
             result.update(loaded)
