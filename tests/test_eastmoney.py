@@ -81,7 +81,6 @@ class EastmoneyTests(TestCase):
             (quote.symbol, quote.price, quote.change_pct), ("HZ5017", 102, 2)
         )
         self.assertEqual(quote.points[0].amount, 18234)
-        self.assertEqual(quote.feed.scope, "东方财富")
 
     def test_hong_kong_keeps_its_own_afternoon_open_and_close(self):
         data = payload(102, 100)
@@ -250,7 +249,6 @@ class MarketFlowTests(TestCase):
         self.assertEqual(fetch.call_args.kwargs["timeout"], 10)
         assert flow and flow.current
         self.assertEqual(flow.source, "东方财富")
-        self.assertEqual(flow.feed.scope, "沪深")
         self.assertEqual(flow.feed.as_of, self.now.replace(hour=9, minute=55))
         self.assertEqual(flow.feed.state, "delayed")
         self.assertEqual([p.time for p in flow.points], ["09:31", "09:55"])

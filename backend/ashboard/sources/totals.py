@@ -15,7 +15,6 @@ from ashboard.calendar import mainland_label, quote_status
 from ashboard.constants import DISTRIBUTION_EDGE, MINUTE
 from ashboard.instruments import MAINLAND_MARKETS, price_change
 from ashboard.models import (
-    MARKET_SCOPE,
     BreadthBin,
     BreadthCounts,
     BreadthDistribution,
@@ -251,6 +250,5 @@ def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
     # The opening auction is collected but does not count as live continuous trading.
     return Feed(
         state=quote_status(now, observed),
-        scope=MARKET_SCOPE,
         as_of=observed,
     )

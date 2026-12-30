@@ -39,8 +39,6 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
           </strong>
         </>
       }
-      feed={data?.feed}
-      meta=''
       className='funding-panel'
       headerEnd={
         orders.length > 0 && (

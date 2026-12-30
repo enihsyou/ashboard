@@ -73,7 +73,6 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         original, cached = first.charts[0], second.charts[0]
         self.assertEqual(original.feed.state, "live")
         self.assertEqual(cached.feed.state, "delayed")
-        self.assertEqual(cached.feed.scope, "东方财富")
         self.assertEqual(cached.points, original.points)
         self.assertEqual(cached.price, 101)
         self.assertEqual(cached.feed.as_of, original.feed.as_of)

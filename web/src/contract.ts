@@ -111,7 +111,6 @@ export interface AnomalyPage {
 }
 export interface Feed {
   state: Availability;
-  scope: string | null;
   as_of: string | null;
 }
 export interface Anomaly {

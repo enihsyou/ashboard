@@ -166,7 +166,6 @@ export const BreadthPanel = memo(function BreadthPanel({
     <Panel
       className='breadth-panel'
       title={title}
-      feed={currentFeed}
       meta={open && cached && status === 'failed' ? copy.loadFailed : undefined}
       headerEnd={limits}
     >

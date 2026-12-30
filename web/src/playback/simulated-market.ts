@@ -14,7 +14,7 @@ const baseline: Record<string, number> = {
 export type SimulatedMarket = MarketView & { comparisonPoints: TurnoverPoint[] }
 
 export function createSimulation(date: string, source?: MarketView): SimulatedMarket {
-  const feed: Feed = { state: 'live', scope: null, as_of: null }
+  const feed: Feed = { state: 'live', as_of: null }
   return {
     previous_trade_date: null,
     comparisonPoints: [],
@@ -94,7 +94,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
   const { time, minute } = turnover
   const generated_at = current.trade_date + 'T' + time + ':00+08:00'
   const phase = time === mainlandSession.close ? 'closed' : index === mainlandSession.morningMinutes ? 'break' : 'open'
-  const feed: Feed = { state: phase === 'closed' ? 'closed' : 'live', scope: null, as_of: generated_at }
+  const feed: Feed = { state: phase === 'closed' ? 'closed' : 'live', as_of: generated_at }
 
   const shanghai = Math.round(minute * random(0.32, 0.48))
   const amounts: Record<string, number> = {

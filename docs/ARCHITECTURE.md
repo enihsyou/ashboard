@@ -195,6 +195,7 @@ uv run uvicorn ashboard.app:app --port 8000
 
 | 指标 | 口径 |
 | --- | --- |
+| `ashboard_log_records_total` | 按 `level` 统计 `ashboard` 和 `uvicorn.error` 的日志条数。异动单边读取失败仍返回 `partial`，具体市场见警告日志。 |
 | `ashboard_http_requests_total`、`ashboard_http_request_duration_seconds`、`ashboard_http_response_bytes_total` | 按 `/api/` 路由统计次数、耗时分布和响应体字节数。耗时覆盖服务端处理和发送，响应体按实际编码计量，gzip 响应取压缩后的大小。 |
 | `ashboard_cache_lookups_total` | 每批按去重后的键统计内存命中、磁盘命中、需要加载和等待并发请求。分价按交易日计数，一次请求可同时包含几种结果。 |
 | `ashboard_upstream_requests_total`、`ashboard_upstream_request_duration_seconds` | 按行情源统计读取结果和耗时，含客户端内部重试。抛出异常记为失败，成功返回后发现数据不完整由业务层处理。`tdx_trades` 单列分价补查。 |

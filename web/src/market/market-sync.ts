@@ -51,7 +51,7 @@ export function applyMarketPatch(state: MarketState, patch: MarketPatch): Market
   }
 }
 
-const loading: Feed = { state: 'loading', as_of: null, scope: null }
+const loading: Feed = { state: 'loading', as_of: null }
 const indicators = ['breadth', 'turnover', 'funding']
 const symbols = [...marketMeta.indexes.map(index => index.symbol), ...indicators]
 

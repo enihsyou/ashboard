@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { feedLabel } from '../src/market/data-status.ts'
 import {
   formatAmount,
   formatChartAmount,
@@ -49,13 +48,6 @@ test('累计成交额标题只对亿取整，万亿保留两位，明细仍用�
   assert.equal(formatAmount(1.523e12, 'compact'), '1.52万亿')
   assert.equal(formatChartAmount(9204.37e8), '9204.37 亿')
   assert.equal(formatAmount(9204.37e8), '9204.37亿')
-})
-
-test('默认行情口径省略，单市场和海外数据源按接口原样展示', () => {
-  assert.equal(feedLabel(), '')
-  assert.equal(feedLabel({ scope: null }), '')
-  assert.equal(feedLabel({ scope: '沪深' }), '')
-  for (const scope of ['沪', '深', '东方财富']) assert.equal(feedLabel({ scope }), scope)
 })
 
 test('图表固定用亿，提醒保留两位，净流入与指数提示保留所需的元字', () => {

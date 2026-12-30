@@ -128,7 +128,6 @@ class UnusualTests(unittest.TestCase):
             [item.symbol for item in page.items],
             ["sh600004", "sh600003", "sh600002", "sh600001"],
         )
-        self.assertEqual(page.feed.scope, "沪深")
         self.assertEqual(page.feed.state, "live")
         self.assertEqual(page.feed.as_of, now.replace(hour=9, minute=31))
 

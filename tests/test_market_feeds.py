@@ -450,7 +450,6 @@ class MarketFeedTests(unittest.TestCase):
         counts = result.breadth
         self.assertEqual((counts.up, counts.down, counts.flat), (140, 90, 16))
         self.assertEqual((counts.limit_up, counts.limit_down), (47, 22))
-        self.assertEqual(counts.feed.scope, "沪深")
         rows.pop(0)
         self.assertIsNone(source._breadth_counts())
 

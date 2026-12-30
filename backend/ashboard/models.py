@@ -4,8 +4,6 @@ from typing import Literal, Self, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-MARKET_SCOPE = "沪深"
-
 type Availability = Literal[
     "loading", "live", "partial", "unavailable", "delayed", "closed"
 ]
@@ -53,7 +51,6 @@ class EtfMinute(VolumeMetrics):
 
 class Feed(ResponseModel):
     state: Availability = "loading"
-    scope: str | None = None
     as_of: datetime | None = None
 
 

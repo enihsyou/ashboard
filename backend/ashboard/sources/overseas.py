@@ -56,9 +56,7 @@ def read_apac_quote(symbol: str) -> IndexRead:
         instrument,
         last=prices[as_of],
         previous=trends.previous,
-        feed=Feed(
-            scope="东方财富", state=quote_status(now, as_of, market), as_of=as_of
-        ),
+        feed=Feed(state=quote_status(now, as_of, market), as_of=as_of),
         points=[
             PricePoint(
                 time=stamp.strftime("%H:%M"),

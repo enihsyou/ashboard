@@ -21,7 +21,6 @@ class HongKongRetryTests(unittest.TestCase):
         assert first and second
         self.assertTrue(second.failed)
         quote = second.charts[0]
-        self.assertEqual(quote.feed.scope, "东方财富")
         self.assertEqual(quote.feed.as_of, stamp)
         self.assertEqual(quote.price, 102)
         self.assertEqual(quote.points, first.charts[0].points)

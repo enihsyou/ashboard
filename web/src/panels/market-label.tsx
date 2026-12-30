@@ -8,13 +8,11 @@ export function MarketLabel({
   asOf,
   preview,
   sessionKey = 'CN',
-  title,
 }: {
   name: string
   asOf?: string | null
   preview?: boolean
   sessionKey?: string
-  title?: string
 }) {
   const { snapshotQuotes, showQuoteDelay } = use(DashboardCapabilities)
   const timestamp = asOf && showQuoteDelay ? Date.parse(asOf) : undefined
@@ -32,7 +30,7 @@ export function MarketLabel({
 
   return (
     <>
-      <span title={title}>{name}</span>
+      <span>{name}</span>
       {status && sessionKey !== 'CN' && <MarketHoliday status={status} />}
     </>
   )

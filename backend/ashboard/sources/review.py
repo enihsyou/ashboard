@@ -28,7 +28,6 @@ from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, SHANGHAI_INDEX, make
 from ashboard.intraday import SeriesStore
 from ashboard.metrics import upstream
 from ashboard.models import (
-    MARKET_SCOPE,
     BreadthCounts,
     BreadthSeries,
     Feed,
@@ -238,7 +237,7 @@ class _ReviewBars:
         saved = archive.read(day)
         charts = self.indexes(saved)
         unavailable = Feed(state="unavailable")
-        feed = Feed(state="closed", scope=MARKET_SCOPE)
+        feed = Feed(state="closed")
         points = breadth_points(market_bars)
         if len(points) != MAINLAND_MINUTES:
             points = []
@@ -281,7 +280,6 @@ def _funding(day: date, now: datetime, archived: Series | None) -> Funding | Non
     return Funding(
         feed=Feed(
             state="closed" if current else "partial",
-            scope=MARKET_SCOPE,
             as_of=datetime.combine(day, close, SHANGHAI),
         ),
         source="东方财富",

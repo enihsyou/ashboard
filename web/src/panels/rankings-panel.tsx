@@ -4,7 +4,6 @@ import { memo, useId, useState } from 'react'
 import { useSecurityView } from '../securities/use-security-view'
 import { StockSparkline } from './stock-sparkline'
 import type { SecurityRef, LoadState, Rank, Rankings } from '../contract'
-import { feedLabel } from '../market/data-status'
 import { formatDelta, tone } from '../presentation'
 import { QuoteDetails } from './quote-details'
 import { MarketLabel } from './market-label'
@@ -163,11 +162,7 @@ export const RankingsPanel = memo(function RankingsPanel({
   )
   return (
     <Panel
-      title={
-        <MarketLabel name={panels.rankings} asOf={hasRows ? data?.feed.as_of : undefined} title={feedLabel(data?.feed) || undefined} />
-      }
-      feed={data?.feed}
-      meta={hasRows ? '' : undefined}
+      title={<MarketLabel name={panels.rankings} asOf={hasRows ? data?.feed.as_of : undefined} />}
       headerEnd={
         hasRows && (
           <>

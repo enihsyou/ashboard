@@ -101,7 +101,7 @@ export function AnomaliesPanel({
   )
 
   return (
-    <Panel title={panels.anomalies} feed={data?.feed} className='anomalies-panel' headerEnd={tools}>
+    <Panel title={panels.anomalies} className='anomalies-panel' headerEnd={tools}>
       {sample && (
         <ol className='anomaly-list sample-list' aria-label='模拟异动'>
           <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
