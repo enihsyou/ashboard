@@ -17,6 +17,7 @@ LIMIT = 128
 
 
 def errors(message: str) -> list[str]:
+    """收集提交消息的格式问题，跳过 Git 自动生成的合并、回退和变基标题。"""
     title, *body = message.splitlines() or [""]
     if title.startswith(("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")):
         return []

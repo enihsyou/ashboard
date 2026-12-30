@@ -22,6 +22,7 @@ def security_quotes(
     names: dict[str, str],
     feed: Feed,
 ) -> dict[str, SecurityQuote]:
+    """按代码分批读取股票和 ETF 快照，沿用调用方提供的名称和行情状态。"""
     quotes: dict[str, SecurityQuote] = {}
     for batch in batched(names, QUOTE_BATCH):
         for row in read_snapshots(client, batch, "security quotes"):

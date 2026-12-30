@@ -55,6 +55,7 @@ QUOTE_SYMBOL = rf"(?:{STOCK_SYMBOL}|{ETF_SYMBOL})"
 
 
 def security(symbol: str, name: str) -> Instrument:
+    """从带交易所前缀的沪深股票或 ETF 代码构造标的。指数请查 INDEXES。"""
     if fullmatch(STOCK_SYMBOL, symbol):
         kind = "stock"
     elif fullmatch(ETF_SYMBOL, symbol):
@@ -65,10 +66,12 @@ def security(symbol: str, name: str) -> Instrument:
 
 
 def price_decimals(kind: Kind) -> int:
+    """返回行情价格和涨跌幅的保留位数，ETF 三位，其余两位。"""
     return 3 if kind == "etf" else 2
 
 
 def price_change(price: float, previous: float, kind: Kind) -> tuple[float, float]:
+    """按标的精度先舍入涨跌额，再据此计算百分数。昨收须非零。"""
     decimals = price_decimals(kind)
     change = round(price - previous, decimals)
     return change, round(change * 100 / previous, decimals)
@@ -82,6 +85,8 @@ def make_quote[T: Quote](
     previous: float | None = None,
     **kwargs,
 ) -> T:
+    """组装报价并计算涨跌。非正或非有限价格按缺失处理，保留其他可用字段。"""
+
     def valid(field: str, value: float | None) -> float | None:
         if value is not None and (not isfinite(value) or value <= 0):
             log.warning("Invalid quote for %s: %s=%s", instrument.symbol, field, value)

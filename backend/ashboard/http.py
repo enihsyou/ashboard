@@ -27,6 +27,7 @@ PARSE_ERRORS = (
 
 
 def get_json(url: str, *, referer: str) -> dict[str, Any]:
+    """同步读取 JSON 并处理 gzip。需要镜像切换和冷却时用 MirrorJsonClient.read。"""
     request = Request(
         url,
         headers={
@@ -74,6 +75,7 @@ class MirrorJsonClient:
     def read[T](
         self, key: str, path: str, parse: Callable[[dict[str, Any]], T]
     ) -> T | None:
+        """串行尝试组内镜像，全部传输失败时整组冷却。冷却中或读取失败返回 None。"""
         with self._lock:
             if monotonic() < self.cooldown_until:
                 return None

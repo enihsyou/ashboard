@@ -25,6 +25,7 @@ async def live_quotes(
     *,
     stop: asyncio.Event | None = None,
 ) -> AsyncGenerator[list[QuoteRefreshRecord]]:
+    """先发送首批报价再转发变更。截止时间用事件循环的绝对秒数，提前退出须关闭生成器。"""
     loop = asyncio.get_running_loop()
     codes = tuple(dict.fromkeys(symbols))
     client = tdx_client(pool_size=ceil(len(codes) / SUBSCRIPTION_BATCH))
@@ -72,6 +73,7 @@ async def live_quotes(
 def quote_from_refresh[T: Quote](
     quote_type: type[T], row: QuoteRefreshRecord, instrument: Instrument, feed: Feed
 ) -> T:
+    """将订阅推送转换为报价，普通快照用 quote_from_snapshot。"""
     return make_quote(
         quote_type,
         instrument,

@@ -53,4 +53,5 @@ def prefer_present[T: TimedPoint | EtfMinute](old: T, new: T) -> T:
 def merge_minutes[T: (PricePoint, FlowPoint, BreadthPoint, TurnoverPoint)](
     saved: Iterable[T], current: Iterable[T]
 ) -> list[T]:
+    """合并同一交易日的分钟点，按时间排序，同分钟按 prefer_present 处理修订。"""
     return coalesce_series(saved, current, key=lambda p: p.time, merge=prefer_present)

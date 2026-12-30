@@ -87,6 +87,7 @@ def _prepare_http(path: str) -> None:
 
 
 def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
+    """为开启监控的应用安装指标采集，按路由模板预建空闲序列。"""
     # Seed idle series so even the first request after a scrape contributes to rate().
     _prepare_http("unmatched")
     for router in routers:
@@ -153,12 +154,14 @@ class _ObserveAPI:
 
 
 def cache_lookup(cache: Cache, result: Lookup, count: int) -> None:
+    """按键数记录缓存访问，批量请求传入对应结果的键数。"""
     if enabled and count:
         _cache_lookups.labels(cache, result).inc(count)
 
 
 @contextmanager
 def upstream(source: Source) -> Generator[None]:
+    """记录一次上游调用的耗时与成败，异常继续向外传播。路由错误转换用 api.shared.upstream。"""
     if not enabled:
         yield
         return

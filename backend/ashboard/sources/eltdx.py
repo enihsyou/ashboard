@@ -77,6 +77,7 @@ class EltdxSource:
         }
 
     def preconnect(self, name: str) -> None:
+        """为指定采集器提前建立所需连接，停采时用 release_client 释放。"""
         started = monotonic()
         if name != "index funding":
             with self.pools.tdx.borrow(name) as client:
@@ -95,6 +96,7 @@ class EltdxSource:
         self.pools.release(name)
 
     def close(self) -> None:
+        """取消所有采集器的连接保活。仅停用一个采集器时用 release_client。"""
         self.pools.release()
 
     def _index_quotes(self) -> Observation | None:

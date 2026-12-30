@@ -66,6 +66,7 @@ class SnapshotCache:
         return sorted(files, reverse=True)
 
     def read_day(self, source: str, day: date) -> MarketState | None:
+        """按来源和交易日读取原始快照。启动时恢复行情用 load。"""
         path = self.directory / f"state-{day}.json"
         try:
             snapshot = MarketState.model_validate_json(path.read_bytes())
@@ -79,6 +80,7 @@ class SnapshotCache:
         return None
 
     def load(self, source: str) -> MarketState | None:
+        """启动时清理日期越界的文件，恢复同来源最近的有效快照并调整行情状态。"""
         if not self.directory.is_dir():
             return None
         try:
@@ -92,6 +94,7 @@ class SnapshotCache:
         return None
 
     def store(self, snapshot: MarketState) -> None:
+        """保存保留期内的快照，写入后清理超龄和超出数量限制的文件。"""
         if snapshot.trade_date is None:
             return
         trade_date = snapshot.trade_date

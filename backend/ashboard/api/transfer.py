@@ -40,6 +40,7 @@ class CodeDelivery(BaseModel):
 
 
 def check_limit() -> None:
+    """按实例检查接收码和配对码的累计失败次数，超限时返回 HTTP 429。"""
     # A guess targets every open code, so limit misses across the whole instance.
     now = monotonic()
     while failures and now - failures[0] >= FAILURE_WINDOW:
@@ -126,6 +127,7 @@ async def _read_registration(socket: WebSocket) -> Temporary | Trusted | None:
 def _register_receiver(
     request: Temporary | Trusted,
 ) -> Generator[tuple[Receiver, dict[str, str]]]:
+    """在连接存续期间注册接收端，退出时清理本次注册。"""
     screen = Receiver()
     if isinstance(request, Temporary):
         registry = receivers

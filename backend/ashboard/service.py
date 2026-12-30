@@ -47,6 +47,7 @@ class MarketStream:
     def drain(
         self,
     ) -> tuple[MarketState | MarketPatch | None, list[Anomaly], list[LimitWave]]:
+        """取走待发变更和事件，首次或换日返回完整快照，之后配合 wait 读取增量。"""
         change: MarketState | MarketPatch | None
         snapshot = self._service.snapshot
         if snapshot.trade_date != self._day:
@@ -60,6 +61,7 @@ class MarketStream:
         return change, alerts, waves
 
     async def wait(self) -> None:
+        """等待新版本并暂存补丁，下次等待前用 drain 取走。"""
         self._revision, self._patch = await self._service.after(self._revision)
 
 
@@ -122,6 +124,7 @@ class MarketService:
         await self.flush_cache()
 
     async def flush_cache(self) -> None:
+        """交易日确认后串行保存有变化的快照，已写入的版本直接跳过。"""
         if self._cache is None or not self._session_confirmed:
             return
         # Publishing replaces the snapshot. A disk write can safely finish on the
@@ -197,6 +200,7 @@ class MarketService:
 
     @contextmanager
     def subscribe(self) -> Generator[MarketStream]:
+        """为单个订阅者暂存事件。采集器的启停由 scheduler.subscribe 单独管理。"""
         stream = MarketStream(self, self.revision)
         self._streams.add(stream)
         try:
@@ -205,6 +209,7 @@ class MarketService:
             self._streams.remove(stream)
 
     async def after(self, revision: int) -> tuple[int, MarketPatch]:
+        """等待版本前进，返回最新版本号和自指定版本以来的合并补丁。"""
         async with self.updated:
             await self.updated.wait_for(lambda: self.revision > revision)
             return self.revision, self.engine.since(revision)

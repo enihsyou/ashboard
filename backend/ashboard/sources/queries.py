@@ -82,6 +82,7 @@ class MarketQueries:
         return result
 
     def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
+        """优先读取归档，未命中时只接受并保存完整交易日的成交额序列。"""
         cached = self.archive.turnover(trade_date)
         if cached is not None:
             return cached
@@ -98,6 +99,7 @@ class MarketQueries:
         return points
 
     def read_distribution(self) -> BreadthDistribution:
+        """分页汇总沪深 A 股涨跌幅，缺少任一市场或达到读取上限时标为部分数据。"""
         quotes: list[CategoryQuoteRecord] = []
         with (
             self.pools.tdx.borrow() as client,
@@ -136,6 +138,7 @@ class MarketQueries:
         return percent_distribution(quotes, feed)
 
     def read_security_quotes(self, symbols: list[str]) -> list[SecurityQuote]:
+        """一次性读取去重后的股票和 ETF 快照，持续更新用 stream_security_quotes。"""
         with self.pools.tdx.borrow() as client:
             now = datetime.now(SHANGHAI)
             quotes = security_quotes(
@@ -146,11 +149,13 @@ class MarketQueries:
     def stream_security_quotes(
         self, symbols: list[str], deadline: float
     ) -> AsyncGenerator[list[SecurityQuote]]:
+        """共享实时推送，截止时间传入事件循环时钟的绝对秒数。"""
         return self.quotes.subscribe(symbols, deadline)
 
     def read_anomaly_history(
         self, trade_date: date, offsets: tuple[int, ...]
     ) -> AnomalyPage | None:
+        """按市场游标读取历史异动，附带的股票报价取自当前快照。"""
         with self.pools.mac.borrow() as mac:
             page = request(
                 "anomaly history",

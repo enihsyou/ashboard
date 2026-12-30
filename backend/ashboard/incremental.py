@@ -131,6 +131,7 @@ class IncrementalEngine:
         return day is not None and current is not None and day < current
 
     def apply(self, read: Observation, now: datetime) -> list[Series]:
+        """合并一次采集并更新版本，返回待归档的序列。忽略早于当前交易日的数据。"""
         if self.is_stale(read.trade_date):
             return []
         if read.trade_date and read.trade_date != self.state.trade_date:
@@ -252,6 +253,7 @@ class IncrementalEngine:
             self.revision = revision
 
     def since(self, revision: int) -> MarketPatch:
+        """汇总指定版本之后的字段变更，删除的条目用 None 表示。跨日应发送快照。"""
         fields = {
             key: getattr(self.state, key)
             for key, rev in self._fields.items()

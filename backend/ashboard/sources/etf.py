@@ -56,6 +56,8 @@ _cache = SingleFlightCache[EtfKey, EtfSeries]("etf_series", ETF_CACHE_SIZE)
 
 
 def catalog() -> dict[str, str]:
+    """按北京时间自然日缓存 ETF 代码与名称。筛选宽基产品用 broad_etfs。"""
+
     def read() -> dict[str, str]:
         with market_pools.mac.borrow() as client:
             rows = client.get_stock_quotes_list(
@@ -82,6 +84,8 @@ def catalog() -> dict[str, str]:
 
 
 def broad_etfs(day: date) -> dict[str, EtfProduct]:
+    """按日筛选跟踪指定宽基指数且规模达标的场内 ETF，排除名称含增强的产品。"""
+
     def read() -> dict[str, EtfProduct]:
         names = catalog()
         symbols: dict[str, EtfProduct] = {}
@@ -118,6 +122,7 @@ def summarize(
     *,
     symbol: str,
 ) -> EtfSeries:
+    """只统计已结束的分钟。增量刷新时传入同日同标的的旧序列，复用历史均值和门槛。"""
     history: dict[date, dict[int, float]] = defaultdict(dict)
     current = []
     completed = MAINLAND.completed_count(day, now)
@@ -190,6 +195,7 @@ def summarize(
 
 
 def volume_hits(line: EtfSeries) -> list[EtfHit]:
+    """按连续交易分钟检测放量，缺分钟时重置窗口，窗口内每分钟成交额都须严格超过门槛。"""
     if line.floor is None:
         return []
     hits = []
@@ -219,6 +225,7 @@ def volume_hits(line: EtfSeries) -> list[EtfHit]:
 def synchronous_volume(
     rows: list[EtfActivity], roster: dict[str, EtfProduct]
 ) -> list[EtfSurge]:
+    """按每段连续放量的起点统计同步放量，同一窗口内按标的去重，午休后重新计数。"""
     starts: dict[int, list[str]] = defaultdict(list)
     for row in rows:
         previous = -2
@@ -285,6 +292,7 @@ def _expires_at(data: EtfSeries, completed: int, now: datetime) -> datetime:
 
 
 def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSeries]:
+    """批量读取 ETF 分时。复盘即使选中今天也要开启 historical，单独加载历史窗口。"""
     names = catalog()
     now = datetime.now(SHANGHAI)
     completed = MAINLAND.completed_count(day, now)

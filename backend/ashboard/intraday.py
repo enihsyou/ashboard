@@ -19,6 +19,7 @@ class SeriesStore:
         self.rows: dict[str, Series] = {}
 
     def put(self, chart: Series) -> bool:
+        """按标的整条替换分时序列，返回内容是否变化。"""
         if chart == self.rows.get(chart.symbol):
             return False
         self.rows[chart.symbol] = chart
@@ -30,6 +31,7 @@ class SeriesStore:
         return series.points if isinstance(series, BreadthSeries) else []
 
     def delta(self, symbol: str, day: date, cursor: str | None = None) -> Series | None:
+        """仅对指定交易日的缓存生成增量，日期不符或未缓存时返回 None。"""
         chart = self.rows.get(symbol)
         if chart is None or chart.trade_date != day:
             return None
@@ -37,6 +39,7 @@ class SeriesStore:
 
 
 def series_delta[T: Series](chart: T, cursor: str | None) -> T:
+    """校验客户端保留的前缀并重发可变的末点。游标缺失或失效时返回全量。"""
     if not chart.points and not isinstance(chart, EtfSeries):
         return chart
     identity = (

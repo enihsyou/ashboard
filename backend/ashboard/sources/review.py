@@ -67,6 +67,7 @@ log = logging.getLogger(__name__)
 
 
 def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
+    """从日线中选取已收盘的日期，当天须等到内地收盘才可复盘。"""
     return [
         bar.time.date() for bar in bars if MAINLAND.is_closed_day(bar.time.date(), now)
     ][-REVIEW_DAYS:]
@@ -75,6 +76,7 @@ def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
 def trade_leading(
     client: TdxClient, symbol: str, day: date, points: list[PricePoint]
 ) -> None:
+    """用历史成交就地补齐领先值，要求分时非空且末价与成交记录吻合。"""
     page = cast(TradePage, client.trades.all_history(symbol, day))
     if (
         page.trading_date != day
@@ -100,6 +102,7 @@ def trade_leading(
 def enrich_indexes(
     day: date, quotes: list[IndexRead], saved: dict[str, Series]
 ) -> None:
+    """按归档和逐笔数据就地补齐指数指标，只更新日内已有的分钟点。"""
     # Connect lazily so a cached session needs no extra network requests.
     with market_pools.mac.borrow() as mac, market_pools.tdx.borrow() as client:
         for quote in quotes:
@@ -325,6 +328,7 @@ def _read_bars(day: date) -> _ReviewBars | None:
 
 
 def review(day: date, archive: DaySeriesLog) -> tuple[MarketState, SeriesStore] | None:
+    """为已收盘日期重建独立快照和分时缓存，不改动实时行情。"""
     if (bars := _read_bars(day)) is None:
         return None
     engine = IncrementalEngine(

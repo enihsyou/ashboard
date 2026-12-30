@@ -31,12 +31,14 @@ class MarketHistory:
         self.loaded = Event()
 
     def session_dates(self) -> tuple[date | None, date | None]:
+        """阻塞等待首次行情初始化，返回当前及前一交易日，未知日期为 None。"""
         self.loaded.wait()
         return self.dates
 
     def read(
         self, client: TdxClient, minute_bars: MinuteBars, now: datetime
     ) -> Observation:
+        """用带日期的分钟线更新交易日和全市场行情，刷新失败时保留已确认的交易日。"""
         day = now.date()
         session, prior = self.dates
         # Once initialized, the opening amount cannot change before the match.

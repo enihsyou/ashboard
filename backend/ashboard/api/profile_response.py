@@ -10,6 +10,7 @@ from ashboard.models import PriceDay
 
 
 def accepts_gzip(header: str) -> bool:
+    """检查请求是否明确接受 gzip，忽略通配符并排除权重为零的声明。"""
     for item in header.lower().split(","):
         coding, _, options = item.strip().partition(";")
         if coding.strip() == "gzip":
@@ -25,6 +26,7 @@ def version(days: list[bytes]) -> str:
 
 
 def profile_response(rows: list[PriceDay], base: str, encoding: str) -> Response:
+    """按从旧到新的顺序传入分价数据，仅当客户端版本匹配整个近期后缀时省略这些天。"""
     days = [row.model_dump_json().encode() for row in rows]
     headers = {
         "Cache-Control": "no-store",

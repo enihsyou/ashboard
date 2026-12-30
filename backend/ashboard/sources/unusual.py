@@ -214,6 +214,7 @@ def stock_page(
 def merge_pages(
     session: date, pages: dict[int, list[tuple[int, Anomaly]]]
 ) -> Anomalies:
+    """按时间倒序合并两市异动，各市场游标只越过本页实际返回的事件。"""
     # Only advance a market's cursor past events actually sent in this page.
     merged = sorted(
         (
@@ -241,6 +242,7 @@ def merge_pages(
 def read_stock_history(
     client: MacClient, session: date, offsets: tuple[int, ...]
 ) -> Anomalies:
+    """按 MAINLAND_MARKETS 的顺序传入两市偏移量，向前翻取股票异动。"""
     return merge_pages(
         session,
         {
@@ -268,6 +270,7 @@ class LimitWaves:
     def detect(
         self, fresh: list[Anomaly], session: date, now: datetime
     ) -> list[LimitWave]:
+        """按方向滚动统计打开涨跌停的不同股票，首次跨过阈值时触发。"""
         relevant = [item for item in fresh if item.label in ("打开涨停", "打开跌停")]
         relevant.sort(key=lambda item: item.time)
         result = []
@@ -360,6 +363,7 @@ class EventWindow:
     def read(
         self, client: MacClient, session: date, now: datetime, *, closed: bool
     ) -> tuple[Anomalies, list[Anomaly], list[LimitWave]]:
+        """更新两市异动窗口，分别返回展示页、未落入该页的新异动和集中开板事件。"""
         if session != self.session:
             self.session = session
             self.markets.clear()

@@ -84,6 +84,7 @@ def analyst_for(db: AnalysisStore, analyst_id: str) -> Destination:
 
 
 def lookup(db: AnalysisStore, task_id: str) -> AnalysisTask:
+    """查找任务并处理到期状态，任务不存在时返回 HTTP 404。"""
     task = db.tasks.get(task_id)
     if not task:
         raise HTTPException(404, "找不到分析任务")
@@ -159,6 +160,7 @@ async def remove(analyst_id: str, db: Store, authorization: Authorization) -> No
 
 
 async def prepare(db: AnalysisStore, task: AnalysisTask):
+    """确认任务截止日为最近收盘日，收集并归档分析所需的完整行情。"""
     series = source.queries.series
     candles, index = await asyncio.gather(
         series.get(task.symbol).candles(), series.get(SHANGHAI_INDEX).candles()
@@ -179,6 +181,7 @@ async def prepare(db: AnalysisStore, task: AnalysisTask):
 
 
 async def deliver(db: AnalysisStore, task: AnalysisTask, analyst: Destination):
+    """先归档再通知分析师，回执到达时保留已经领取或完成的状态。"""
     try:
         await prepare(db, task)
         if lookup(db, task.id).state != "preparing":
@@ -294,6 +297,7 @@ async def snapshot(task_id: str, db: Store) -> AnalysisInput:
 
 
 def report_key(analyst: Destination, task: AnalysisTask) -> str:
+    """生成绑定分析师和任务的报告提交凭据，领取任务时使用分析师原凭据。"""
     return hmac.digest(analyst.secret.encode(), task.id.encode(), "sha256").hex()
 
 

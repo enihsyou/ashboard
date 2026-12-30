@@ -39,6 +39,7 @@ class InstrumentSeries:
         self._daily_read: asyncio.Task[list[VolumeCandle] | None] | None = None
 
     async def minutes(self, day: date) -> list[PricePoint] | None:
+        """共享近期分时读取并刷新末尾分钟。回看更早交易日用 historical_minutes。"""
         if self._day == day and (
             (day < datetime.now(SHANGHAI).date() and self._points)
             or monotonic() - self._updated < STOCK_MINUTE_TTL
@@ -74,6 +75,7 @@ class InstrumentSeries:
             self._minute_reads.pop(day)
 
     def historical_minutes(self, day: date) -> list[PricePoint]:
+        """在工作线程按交易日偏移回读分时，超出日线回溯范围时返回空列表。"""
         with self.pools.tdx.borrow() as client:
             offset = historical_offset(client, day)
             if offset is None:
@@ -94,6 +96,7 @@ class InstrumentSeries:
         ]
 
     async def candles(self) -> list[VolumeCandle] | None:
+        """共享日线读取，同日只刷新末尾，跨日重载整个窗口。"""
         now = datetime.now(SHANGHAI)
         if (
             self._daily_at
@@ -159,6 +162,7 @@ class InstrumentSeriesPool:
         self._date: date | None = None
 
     def get(self, symbol: str) -> InstrumentSeries:
+        """按标的共享分时和日线缓存，北京时间跨日后首次访问清空旧条目。"""
         today = datetime.now(SHANGHAI).date()
         if self._date != today:
             self._entries.clear()

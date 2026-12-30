@@ -49,6 +49,7 @@ def index_code(symbol: str) -> tuple[int, str]:
 
 
 def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart | None:
+    """读取指定日的指数逐笔图，市场或代码不符时关闭连接并抛出协议错误。"""
     market, code = index_code(symbol)
     chart = mac.get_tick_chart(market, code, date=int(session.strftime("%Y%m%d")))
     if chart is not None and (chart.market, chart.code) != (market, code):
@@ -60,6 +61,7 @@ def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart
 
 
 def price_points(data: MinuteSeries | None, symbol: str) -> list[PricePoint]:
+    """从内地分时数据提取有效价格，同一结束分钟保留最后一条。"""
     if data is None:
         return []
     result = []
@@ -77,6 +79,7 @@ def price_points(data: MinuteSeries | None, symbol: str) -> list[PricePoint]:
 def read_snapshots(
     client: TdxClient, symbols: Sequence[str], label: str
 ) -> Sequence[QuoteSnapshot]:
+    """批量读取快照，缺失的标的会跳过，调用方按代码匹配结果。"""
     rows = request(
         label,
         lambda: cast(
@@ -100,6 +103,7 @@ def quote_from_snapshot[T: Quote](
     last: float | None = None,
     **kwargs,
 ) -> T:
+    """从快照生成报价，可覆盖最新价。订阅推送的昨收字段不同，请用 quote_from_refresh。"""
     return make_quote(
         quote_type,
         instrument,
@@ -111,6 +115,7 @@ def quote_from_snapshot[T: Quote](
 
 
 def index_funding(client: MacClient) -> dict[str, IndexFunding]:
+    """按市场和代码匹配指数资金，允许缺项。混入未请求的标的时关闭连接并丢弃整批。"""
     fields = [FieldBit.MAIN_NET_AMOUNT, FieldBit.MAIN_BUY_NET_AMOUNT]
     codes = [index_code(symbol) for symbol in DOMESTIC_INDEXES]
     quotes = request(
@@ -164,6 +169,7 @@ def domestic_quotes(client: TdxClient, feed: Feed) -> list[Quote]:
 def intraday_feed(
     now: datetime, session: date | None, points: list[PricePoint], *, loaded: bool
 ) -> Feed:
+    """按分时末点判断图表时效，读取失败与成功但暂无数据分开处理。"""
     if not loaded:
         return Feed(state="unavailable")
     observed = (
@@ -175,6 +181,7 @@ def intraday_feed(
 
 
 def apply_index_ticks(points: list[PricePoint], chart: MacTickChart) -> None:
+    """按分钟结束时间对齐逐笔图，就地补齐已有点缺失的领先值和动量。"""
     # MAC timestamps denote minute starts. Mainland K bars use minute ends.
     ticks = {
         label: tick

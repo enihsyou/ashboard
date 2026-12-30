@@ -60,6 +60,7 @@ class _CollectionSchedule:
         self.closed_retries = 0
 
     def window(self, now: datetime, streaming: bool) -> _Window:
+        """决定本轮采集方式和持续秒数，预热的流式订阅可跨过开盘时刻。"""
         active, boundary = market_schedule(self.name, now, prewarm=True)
         opening = continuous_open(now)
         mainland = self.name in MAINLAND_FEEDS and now.weekday() < SATURDAY
@@ -90,6 +91,7 @@ class _CollectionSchedule:
         )
 
     def delay(self, elapsed: float, until_boundary: float, failed: bool) -> float:
+        """计算下次采集前等待的秒数，同时更新休市重试次数。"""
         if elapsed >= until_boundary:
             return 0
         now = datetime.now(SHANGHAI)
@@ -132,6 +134,7 @@ class CollectorScheduler:
 
     @contextmanager
     def subscribe(self) -> Generator[None]:
+        """首个订阅者启动采集，最后一个退出时通知采集器停止。"""
         if self._subscribers == 0:
             self._stop = asyncio.Event()
             if self._worker is None or self._worker.done():
@@ -145,6 +148,7 @@ class CollectorScheduler:
                 self._stop.set()
 
     async def warmup(self) -> None:
+        """临时订阅并等待各采集器完成首轮预热。"""
         self._pending_warmup = set(self.source.collectors())
         if not self._pending_warmup:
             return

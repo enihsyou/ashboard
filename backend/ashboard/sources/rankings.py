@@ -63,6 +63,7 @@ def rank_quotes(
     *,
     rising: bool,
 ) -> tuple[list[Rank], dict[str, SecurityQuote]]:
+    """按涨速正负筛选并重新排序，返回榜单及入榜股票的报价。"""
     candidates: list[tuple[MacQuoteField, float, str]] = []
     for row in rows:
         if row.market not in MAINLAND_MARKETS:

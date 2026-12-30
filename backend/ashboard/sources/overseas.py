@@ -21,6 +21,7 @@ def _unavailable(instrument: Instrument) -> IndexRead:
 
 
 def read_apac_quote(symbol: str) -> IndexRead:
+    """按当地交易时段筛选境外指数，记录当天上报的时段，只返回最近有效日期的分时。"""
     instrument = INDEXES[symbol]
     secid = secid_for(instrument)
     trends = eastmoney.read_trends(secid)

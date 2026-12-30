@@ -107,6 +107,8 @@ _reviews = SingleFlightCache[date, tuple[MarketState, SeriesStore]](
 
 
 async def review_day(day: date) -> tuple[MarketState, SeriesStore]:
+    """按交易日共享复盘快照和分时，当天或数据不完整时缩短缓存时间。"""
+
     def load() -> tuple[MarketState, SeriesStore]:
         result = read_review(day, archive)
         if not result:
@@ -138,6 +140,7 @@ async def state(trade_date: date, response: Response) -> MarketState:
 
 
 async def market_line(key: str, day: date, review: bool) -> Series | None:
+    """读取市场或指数分时，复盘时跳过实时缓存，即使选择当天也一样。"""
     current = market.series.rows.get(key)
     if not review:
         if current and current.trade_date == day:
@@ -155,6 +158,7 @@ async def market_line(key: str, day: date, review: bool) -> Series | None:
 
 
 async def security_lines(day: date, codes: list[str], live: bool) -> dict[str, Series]:
+    """批量读取股票和 ETF 分时。复盘时优先使用归档，再补取缺失或不完整的序列。"""
     saved = {} if live else await asyncio.to_thread(archive.read, day)
     result = {key: saved[key] for key in codes if key in saved}
     allow_partial = bool(result)
@@ -355,6 +359,7 @@ class _ActivityStream:
         return ServerSentEvent(event="final" if final else "message", data=rows)
 
     def next_delay(self, now: datetime) -> float:
+        """计算下一次读取前的等待秒数，正常轮询跳过竞价和午休，收到最终事件后停止调用。"""
         if self.retry:
             return ETF_RETRY.total_seconds()
         # Wait through pre-open and lunch without querying the upstream.

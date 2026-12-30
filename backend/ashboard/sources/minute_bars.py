@@ -29,6 +29,7 @@ log = logging.getLogger(__name__)
 
 @upstream("tdx")
 def historical_offset(client: TdxClient, day: date) -> int | None:
+    """估算回读目标日的分钟线偏移，预留最近一个可能未收盘的交易日，结果仍需按日筛选。"""
     daily = cast(
         KlineSeries,
         client.bars.get(
@@ -45,6 +46,7 @@ def historical_offset(client: TdxClient, day: date) -> int | None:
 def session_price_bars(
     bars: Iterable[KlineBar], day: date, symbol: str
 ) -> Iterator[KlineBar]:
+    """只保留指定日期且收盘价有效的分钟线。时间归一化用 normalized_bars。"""
     for bar in bars:
         if bar.time.date() != day:
             continue
@@ -55,6 +57,8 @@ def session_price_bars(
 
 
 def normalized_bars(bars: Iterable[KlineBar]) -> list[KlineBar]:
+    """归一化内地分钟线结束时间并排序去重，同一时刻保留最后一次修订。"""
+
     def valid() -> Iterator[KlineBar]:
         for bar in bars:
             stamp = mainland_bar_time(bar.time)
@@ -67,6 +71,7 @@ def normalized_bars(bars: Iterable[KlineBar]) -> list[KlineBar]:
 def minute_price_point(
     bar: KlineBar, symbol: str, *, amount: float | None = None
 ) -> PricePoint:
+    """将有效分钟线转成价格点，仅首分钟提取开盘价，成交额由调用方按来源换算。"""
     if amount is not None and (not isfinite(amount) or amount < 0):
         log.warning("eltdx %s %s invalid amount=%s", symbol, bar.time, amount)
         amount = None
@@ -85,6 +90,7 @@ def minute_price_point(
 def read_market_bars(
     client: TdxClient, count: int, *, target: date | None = None
 ) -> list[KlineBar]:
+    """汇总内地市场分钟线。指定目标日期时仅返回完整交易日，否则允许盘中数据。"""
     series = cast(
         dict[str, KlineSeries],
         client.bars.get(
@@ -115,6 +121,7 @@ class MinuteBars:
     def read(
         self, client: TdxClient, symbol: str | None = None, *, count: int
     ) -> list[KlineBar]:
+        """增量刷新指数分钟线，省略代码时读取全市场汇总。上游返回空数据时沿用缓存。"""
         previous = self._bars.get(symbol, [])
         requested = count
         if previous:

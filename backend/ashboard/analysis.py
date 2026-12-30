@@ -48,6 +48,7 @@ _destinations = TypeAdapter(list[Destination])
 
 
 def origin(url: str) -> str:
+    """校验 Webhook 地址并提取协议、主机和端口，供允许列表比对。"""
     parts = urlsplit(url)
     if (
         parts.scheme not in {"http", "https"}
@@ -64,6 +65,7 @@ def origin(url: str) -> str:
 def freeze(
     task: AnalysisTask, candles: list[VolumeCandle], profiles: list[PriceDay]
 ) -> AnalysisInput:
+    """核对日线与分价数据后生成分析输入，价格以分计，成交量以手计。数据不齐时拒绝派发。"""
     bars = {bar.date: bar for bar in candles}
     dates = [row.date for row in profiles]
     if (
@@ -151,6 +153,7 @@ class AnalysisStore:
         self.analysts = analysts
 
     def save(self, task: AnalysisTask) -> AnalysisTask:
+        """持久化任务，新增任务或活跃状态改变时唤醒订阅者。"""
         path = self.directory / "tasks" / f"{task.id}.json"
         atomic_write(path, task.model_dump_json().encode())
         previous = self.tasks.get(task.id)
@@ -161,6 +164,7 @@ class AnalysisStore:
         return task
 
     async def active_symbols(self) -> AsyncIterator[list[str]]:
+        """首次及活跃股票集合变化时推送代码列表，到期时自动重新检查。"""
         previous = None
         while True:
             tasks = [t for t in self.tasks.values() if self.current(t).state in ACTIVE]
@@ -193,6 +197,7 @@ class AnalysisStore:
         )
 
     def current(self, task: AnalysisTask) -> AnalysisTask:
+        """检查传入的任务是否超时，过期时将新状态写回磁盘。"""
         if task.state in ACTIVE and datetime.now(SHANGHAI) >= task.expires:
             return self.update(task, "expired")
         return task
@@ -228,6 +233,7 @@ class AnalysisStore:
     def archive(
         self, task: AnalysisTask, candles: list[VolumeCandle], profiles: list[PriceDay]
     ) -> None:
+        """校验并压缩保存任务行情，供领取任务和事后查看时读取同一份数据。"""
         data = freeze(task, candles, profiles)
         atomic_write(
             self.snapshot_path(task), gzip.compress(data.model_dump_json().encode())

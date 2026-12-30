@@ -120,6 +120,7 @@ class MacClient(BaseMacClient):
 
 
 def finite_metric(symbol: str, field: str, value: float | None) -> float | None:
+    """清洗可选行情指标，非有限值记为缺失，保留零和负数。"""
     if value is not None and not isfinite(value):
         log.warning("eltdx %s invalid %s=%s", symbol, field, value)
         return None
@@ -129,6 +130,7 @@ def finite_metric(symbol: str, field: str, value: float | None) -> float | None:
 def request[T](
     label: str, callback: Callable[[], T], *, source: Source | None = None
 ) -> T | None:
+    """同步调用行情源，连接或 eltdx 异常记入日志并返回 None。指定来源时计入监控。"""
     try:
         if source is None:
             return callback()
@@ -159,6 +161,7 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
 
     @contextmanager
     def borrow(self, name: str | None = None) -> Generator[T]:
+        """借用连接。传入采集器名称可在归还后保持连接，停采时须调用 release。"""
         with self._condition:
             if self._limit is None:
                 # The 7709 transport schedules concurrent requests internally.

@@ -94,6 +94,8 @@ def _data(payload: dict[str, Any]) -> dict[str, Any]:
 
 
 def read_trends(secid: str) -> Trends | None:
+    """读取东方财富原始分时，时间已是北京时间。按境外交易时段过滤用 read_apac_quote。"""
+
     def parse(payload: dict[str, Any]) -> Trends:
         data = _data(payload)
         previous = float(data["preClose"])
@@ -185,6 +187,7 @@ def _flow_values(fields: list[str]) -> FlowValues:
 def read_market_flow(
     trade_date: date, now: datetime, *, hs300: bool = False
 ) -> Funding | None:
+    """读取市场或沪深 300 的单条分时资金流，合并看板数据用 read_dashboard_flow。"""
     client, secid = (_hs300, "1.000300") if hs300 else (_flow, MARKET_IDS)
 
     def parse(payload: dict[str, Any]) -> Funding:
@@ -255,6 +258,7 @@ class PendingOrders:
     samples: dict[str, dict[str, IndexOrders]] = field(default_factory=dict)
 
     def collect(self, day: date, rows: dict[str, dict[str, IndexOrders]]) -> None:
+        """按分钟和指数保留最新大单样本，换日时清空旧样本。"""
         if self.day != day:
             self.day = day
             self.samples.clear()
@@ -271,6 +275,7 @@ class PendingOrders:
 def read_dashboard_flow(
     day: date, now: datetime, pending: PendingOrders | None = None
 ) -> Funding | None:
+    """以市场资金流为准对齐指数数据。连续采集时复用 pending 暂存尚未匹配的大单。"""
     with ThreadPoolExecutor(max_workers=2) as pool:
         index = pool.submit(read_market_flow, day, now, hs300=True)
         orders = pool.submit(_read_orders, day, now)
@@ -288,6 +293,8 @@ def read_dashboard_flow(
 
 
 def read_daily_market_flow(trade_date: date, now: datetime) -> FlowValues | None:
+    """读取并缓存已收盘的全市场资金流总额，供复盘缺少收盘点时使用。"""
+
     def parse(payload: dict[str, Any]) -> dict[date, FlowValues]:
         days = {}
         for row in _flow_rows(payload):

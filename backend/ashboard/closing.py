@@ -24,6 +24,7 @@ MARKETS = ("funding", "index charts", *APAC_SYMBOLS)
 
 
 def deadlines(now: datetime) -> dict[datetime, list[str]]:
+    """按北京时间列出各市场接下来各场结束并等待结算后的任务。"""
     times: dict[datetime, list[str]] = {}
     for name in MARKETS:
         day = next_weekday(now.date())
@@ -44,6 +45,7 @@ def deadlines(now: datetime) -> dict[datetime, list[str]]:
 
 
 def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
+    """收盘后补采当日不完整的归档。会同步访问上游，应在工作线程调用。"""
     market = hours(feed_key(name), now.date())
     if market is None or now.time() < market.close:
         return

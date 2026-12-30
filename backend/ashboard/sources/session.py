@@ -23,6 +23,7 @@ class SessionState:
     def dated(
         self, name: str, read: Callable[[], Observation | None]
     ) -> Observation | None:
+        """给无日期的采集结果补交易日。采集时段内尚未确认今天的交易日时丢弃结果。"""
         now = datetime.now(SHANGHAI)
         update = read()
         if update is None:

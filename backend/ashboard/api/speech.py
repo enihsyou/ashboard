@@ -45,6 +45,7 @@ def configured_voice() -> Voice | None:
 
 
 async def minimax_audio(text: str, voice: Voice) -> AsyncIterator[bytes]:
+    """逐块读取合成音频，跳过结束帧中的重复音频，流未正常结束时抛错。"""
     async with aiohttp.ClientSession(
         raise_for_status=True, read_bufsize=STREAM_BUFFER_BYTES
     ) as client:
@@ -126,6 +127,7 @@ class Synthesis:
             self.changed.set()
 
     async def listen(self) -> AsyncIterator[bytes]:
+        """从首块开始跟随共享合成任务，合成失败时中断传输以免缓存残缺音频。"""
         index = 0
         while True:
             while index < len(self.chunks):

@@ -25,6 +25,7 @@ class _Clock:
     changes: dict[str, SessionChange] = field(default_factory=dict)
 
     def tick(self) -> Iterator[ServerSentEvent]:
+        """到期时发出毫秒时间戳，仅在当日例外时段变化时追加日历事件。"""
         now = self.loop.time()
         if now < self.deadline:
             return
@@ -57,6 +58,7 @@ def _market_events(stream: MarketStream) -> Iterator[ServerSentEvent]:
 
 
 async def market_subscription() -> AsyncIterator[None]:
+    """让采集器的订阅覆盖整个 SSE 请求，断开连接时自动释放。"""
     with market.scheduler.subscribe():
         yield
 

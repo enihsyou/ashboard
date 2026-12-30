@@ -44,6 +44,7 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
 
 
 def create_app() -> FastAPI:
+    """组装看板应用，多个应用实例共用进程内的行情服务和数据源。"""
     app = FastAPI(title="A 股行情看板", version=version("ashboard"), lifespan=lifespan)
     api_routers = (
         analysis.router,

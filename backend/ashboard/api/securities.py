@@ -39,6 +39,7 @@ stock_list_date: date | None = None
 
 
 async def stock_catalog() -> list[SecurityRef]:
+    """按北京时间自然日共享股票目录，空结果不缓存，后续请求可重试。"""
     global stock_list, stock_list_date
     async with stock_list_lock:
         today = datetime.now(SHANGHAI).date()
@@ -76,6 +77,7 @@ async def catalog(
 
 
 def require_symbol(symbol: str) -> None:
+    """仅校验沪深股票和 ETF 代码格式，指数由调用方另行处理。"""
     if not fullmatch(QUOTE_SYMBOL, symbol):
         raise HTTPException(status_code=404)
 

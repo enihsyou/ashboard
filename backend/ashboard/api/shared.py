@@ -27,11 +27,13 @@ market = MarketService(
 
 
 def require_session(trade_date: date) -> None:
+    """限制仅支持当前行情交易日的请求，日期不符时返回 HTTP 404。"""
     if market.snapshot.trade_date != trade_date:
         raise HTTPException(status_code=404)
 
 
 def available[T](value: T | None) -> T:
+    """仅将 None 转为 HTTP 503，保留成功读取的空结果。"""
     if value is None:
         raise HTTPException(status_code=503)
     return value
@@ -39,6 +41,7 @@ def available[T](value: T | None) -> T:
 
 @contextmanager
 def upstream(*, allow_partial: bool = False) -> Generator[None]:
+    """将上游读取异常转为 HTTP 503。已有部分数据可返回时可只记录异常。"""
     try:
         yield
     except (EltdxError, OSError, ValueError) as error:

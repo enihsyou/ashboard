@@ -61,6 +61,7 @@ async def respond(task_id: str, key: str):
 
 
 def trial_app() -> FastAPI:
+    """创建本地回环试跑应用，分析任务写入独立目录，使用内置分析师回传报告。"""
     app = create_app()
     db = AnalysisStore(Path(".cache/analysis-trial"), token_urlsafe(), {BASE})
     analyst = Destination(

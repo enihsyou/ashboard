@@ -356,6 +356,7 @@ class IndexRead(Quote):
     chart_feed: Feed | None = None
 
     def series(self, day: date) -> PriceSeries:
+        """按图表所属交易日提取分时，境外指数的日期可能与内地不同。"""
         return PriceSeries(
             symbol=self.symbol,
             trade_date=day,
@@ -364,6 +365,7 @@ class IndexRead(Quote):
         )
 
     def quote(self) -> Quote:
+        """提取可进入行情快照的报价字段，分时点另用 series 读取。"""
         return Quote(**self.model_dump(include=set(Quote.model_fields)))
 
 

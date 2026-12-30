@@ -20,6 +20,7 @@ class LimitHistory:
     def apply(
         self, update: Observation, points: list[BreadthPoint], now: datetime
     ) -> bool:
+        """就地补齐本次采集的涨跌停家数，返回是否仍需回填当前分钟以外的缺口。"""
         counts = update.breadth
         minute = None
         if self.day == now.date() and MAINLAND.is_open(now):

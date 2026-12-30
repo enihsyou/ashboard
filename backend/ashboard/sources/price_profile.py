@@ -31,6 +31,7 @@ slot_for = cache(profile_slot)
 
 
 def aggregate(key: DayKey, page: TradePage | None) -> PriceDay:
+    """按分价时段保留每笔成交手数，价格键以分计。标的、日期或总量校验失败时整日作废。"""
     symbol, day, close, expected = key
     if page is None or not page.ticks:
         return PriceDay(date=day, close=close, state="missing")
@@ -92,6 +93,7 @@ class PriceProfiles:
         now: datetime,
         days: int,
     ) -> list[PriceDay]:
+        """按已收盘的指数交易日对齐分价数据，保留缺失日期。股票日线须非空且按日期升序。"""
         # Keep missing/suspended dates in their market columns, including the
         # last five sessions. Never extend a short listing into earlier dates.
         dates = [

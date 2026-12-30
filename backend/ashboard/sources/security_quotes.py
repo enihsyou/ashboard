@@ -53,6 +53,7 @@ class SecurityQuotePool:
     async def subscribe(
         self, symbols: list[str], deadline: float
     ) -> AsyncGenerator[list[SecurityQuote]]:
+        """合并订阅并为每个标的只保留最新报价。共享读取的截止时间按事件循环时钟计秒。"""
         listener = _Listener(frozenset(symbols))
         self._listeners.add(listener)
         self._sync()

@@ -12,6 +12,7 @@ TIMEOUT_SECONDS = 15 * 60
 
 
 def fetch_states(repo: str, sha: str) -> dict[str, str]:
+    """汇总指定提交的必需检查，同名检查有一次成功即视为通过。"""
     raw = subprocess.check_output(
         [
             "gh",

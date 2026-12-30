@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 
 
 def atomic_write(path: Path, data: bytes) -> None:
+    """创建所需目录并原子替换目标文件，写入失败时保留原文件。"""
     path.parent.mkdir(parents=True, exist_ok=True)
     # A unique file in the destination directory keeps the rename atomic.
     with NamedTemporaryFile(dir=path.parent, delete_on_close=False) as temp:
@@ -41,6 +42,7 @@ class HistoryFiles[K, V]:
         self.valid = valid
 
     def read(self, key: K) -> V | None:
+        """读取已收盘数据，文件损坏、版本键不符或校验失败均视为未命中。"""
         path = self.path(key)
         try:
             saved, value = self.codec.validate_json(gzip.decompress(path.read_bytes()))
@@ -54,6 +56,7 @@ class HistoryFiles[K, V]:
         return value
 
     def store(self, key: K, value: V) -> None:
+        """仅将通过校验的数据压缩落盘，写入失败时记录警告。"""
         if not self.valid(key, value):
             return
         path = self.path(key)
@@ -84,6 +87,7 @@ class SingleFlightCache[K, V]:
         *,
         ttl: Callable[[V], float] = lambda _: inf,
     ) -> V:
+        """在工作线程共享同键加载结果。ttl 返回有效秒数，默认不按时间过期。"""
         return self.get_many([key], lambda _: {key: load()}, ttl=ttl)[key]
 
     def get_many(
@@ -93,6 +97,7 @@ class SingleFlightCache[K, V]:
         *,
         ttl: Callable[[V], float],
     ) -> dict[K, V]:
+        """批量去重并等待并发读取。load 只收到待加载键及其过期值，ttl 以秒计。"""
         result: dict[K, V] = {}
         waiting: dict[K, Future[V | None]] = {}
         missing: dict[K, V | None] = {}

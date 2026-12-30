@@ -21,10 +21,12 @@ DAY = timedelta(days=1)
 
 
 def minute_of_day(clock: time) -> int:
+    """将北京时间换成从零点起算的分钟数，忽略秒和微秒。"""
     return clock.hour * 60 + clock.minute
 
 
 def minute_label(minute: int) -> str:
+    """将从零点起算的分钟数格式化为 HH:MM。"""
     return f"{minute // 60:02}:{minute % 60:02}"
 
 
@@ -53,6 +55,7 @@ class MarketClock:
 
     @property
     def duration(self) -> int:
+        """计算全天连续交易分钟数，扣除竞价和午休。"""
         return sum(end - start for start, end in self.sessions_minutes())
 
     def sessions_minutes(
@@ -63,6 +66,7 @@ class MarketClock:
         ]
 
     def is_open(self, now: datetime) -> bool:
+        """按北京时间判断工作日是否正在连续交易，结束时刻除外。节假日先查 hours。"""
         return now.weekday() < SATURDAY and any(
             s.start <= now.time() < s.end for s in self.continuous
         )
@@ -71,10 +75,12 @@ class MarketClock:
         return day < now.date() or (day == now.date() and now.time() >= self.close)
 
     def contains_minute(self, stamp: datetime) -> bool:
+        """筛选图表时间点，保留各段连续交易的首尾时刻，不检查日期。"""
         # The final print belongs to the chart even when new trades have stopped.
         return any(s.start <= stamp.time() <= s.end for s in self.continuous)
 
     def completed_count(self, day: date, now: datetime) -> int:
+        """统计指定日已走完的连续交易分钟数，过去日期按全天计。"""
         if day != now.date():
             return self.duration if day < now.date() else 0
         minute = minute_of_day(now.time())
@@ -107,6 +113,7 @@ observed: dict[SessionKey, tuple[date, MarketClock]] = {}
 
 
 def hours(key: SessionKey, day: date) -> MarketClock | None:
+    """按日期合并市场模板、节假日和上游时段。整日休市返回 None，周末另判。"""
     base = CALENDARS[key]
     holiday = scheduled_holiday(key, day)
     if holiday and not holiday[1]:
@@ -124,6 +131,7 @@ def hours(key: SessionKey, day: date) -> MarketClock | None:
 def observe_periods(
     key: SessionKey, latest: datetime, periods: list[dict[str, int]]
 ) -> None:
+    """校验上游北京时间段并按市场记住当日安排。空列表保留原记录。"""
     day = latest.date()
     sessions = []
     for period in periods:
@@ -146,6 +154,7 @@ def observe_periods(
 
 
 def session_changes(day: date) -> dict[str, SessionChange]:
+    """只返回当天偏离常规时段的市场，空时段表示全天休市。"""
     changes = {}
     for key, base in CALENDARS.items():
         clock = hours(key, day)
@@ -160,6 +169,7 @@ def session_changes(day: date) -> dict[str, SessionChange]:
 
 
 def feed_key(name: str) -> SessionKey:
+    """按指数代码选择交易日历，其他采集任务使用内地日历。"""
     index = INDEXES.get(name)
     return index.session_key if index else "CN"
 
@@ -195,6 +205,7 @@ def order_sample_time(stamp: datetime) -> time | None:
 
 
 def mainland_bar_time(stamp: datetime) -> datetime | None:
+    """归一化内地分钟线结束时间，13:00 归到 11:30，非交易时段返回 None。"""
     clock = _bar_end(stamp.time())
     if clock is None:
         return None
@@ -206,11 +217,13 @@ def mainland_bar_time(stamp: datetime) -> datetime | None:
 
 
 def mainland_label(label: str) -> str | None:
+    """按内地分钟线结束时间整理标签。逐笔成交归档用 trade_minute。"""
     clock = _bar_end(time.fromisoformat(label))
     return clock.strftime("%H:%M") if clock else None
 
 
 def bar_index(stamp: datetime) -> int | None:
+    """将内地分钟线结束时间映射到从零开始的连续序号，跳过午休。"""
     normalized = mainland_bar_time(stamp)
     return (
         MAINLAND.completed_count(stamp.date(), normalized) - 1 if normalized else None
@@ -218,6 +231,7 @@ def bar_index(stamp: datetime) -> int | None:
 
 
 def profile_slot(minute: int) -> int | None:
+    """按零点起算的分钟数分配分价图时段，开盘竞价结果和收盘各占一格。"""
     if minute == minute_of_day(AUCTION.end):
         return 0
     if minute == minute_of_day(MAINLAND.close):
@@ -232,6 +246,7 @@ def profile_slot(minute: int) -> int | None:
 
 
 def trade_minute(minute: int) -> str | None:
+    """将逐笔成交所在分钟换成分钟线结束标签，保留每段最后一笔的结束时刻。"""
     # Ticks use minute starts, except for the final print at each session end.
     for start, end in MAINLAND.sessions_minutes():
         if start <= minute <= end:
@@ -240,6 +255,7 @@ def trade_minute(minute: int) -> str | None:
 
 
 def minute_bar_count(last: datetime, now: datetime, limit: int) -> int:
+    """计算增量回读根数，含末尾修订窗口，跨日直接取上限。"""
     if last.date() != now.date():
         return limit
     elapsed = MAINLAND.completed_count(last.date(), now) - MAINLAND.completed_count(
@@ -249,11 +265,13 @@ def minute_bar_count(last: datetime, now: datetime, limit: int) -> int:
 
 
 def continuous_open(now: datetime) -> datetime:
+    """返回当天上午或下午的连续交易开始时间，上午收盘起取下午场。"""
     start = MORNING.start if now.time() < MORNING.end else AFTERNOON.start
     return datetime.combine(now.date(), start, SHANGHAI)
 
 
 def next_weekday(day: date) -> date:
+    """从给定日期当天起找首个周一至周五，不排除节假日。"""
     while day.weekday() >= SATURDAY:
         day += DAY
     return day
@@ -262,6 +280,7 @@ def next_weekday(day: date) -> date:
 def market_schedule(
     name: str, now: datetime, *, prewarm: bool = False
 ) -> tuple[bool, float]:
+    """返回采集任务是否活跃及距下一边界的秒数。预热只提前唤醒采集器。"""
     local = now.astimezone(SHANGHAI)
     key = feed_key(name)
     day = next_weekday(local.date())
@@ -298,6 +317,7 @@ def market_schedule(
 
 
 def dated_clock(market: MarketClock, day: date) -> MarketClock | None:
+    """为内置日历查找当日时段，自定义时段原样使用。"""
     for key, base in CALENDARS.items():
         if base is market:
             return hours(key, day)
@@ -307,6 +327,7 @@ def dated_clock(market: MarketClock, day: date) -> MarketClock | None:
 def trading_phase(
     now: datetime, last_minute: datetime | None, market: MarketClock = MAINLAND
 ) -> MarketPhase:
+    """判断看板交易阶段，连续交易开始后缺少当日分钟数据时标为未知。"""
     now = now.astimezone(SHANGHAI)
     current = dated_clock(market, now.date())
     if (
@@ -327,6 +348,7 @@ def quote_status(
     observed: datetime | None,
     market: MarketClock = MAINLAND,
 ) -> Availability:
+    """按连续交易时段和观测时间判断报价可用性，休市时不检查延迟。"""
     local = now.astimezone(SHANGHAI)
     current = dated_clock(market, local.date())
     if current is None or not current.is_open(local):

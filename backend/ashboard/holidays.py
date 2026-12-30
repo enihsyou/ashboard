@@ -39,4 +39,5 @@ def _year_holidays(key: SessionKey, year: int) -> dict[date, tuple[str, bool]]:
 
 
 def scheduled_holiday(key: SessionKey, day: date) -> tuple[str, bool] | None:
+    """查询交易所节假日名称及是否只交易半天，周末由调用方判断。"""
     return _year_holidays(key, day.year).get(day)

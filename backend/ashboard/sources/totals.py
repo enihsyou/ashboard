@@ -73,6 +73,7 @@ def breadth_counts(client: TdxClient, now: datetime) -> BreadthCounts | None:
 def sh_sz_bars(
     main: Sequence[KlineBar], growth: Sequence[KlineBar], star: Sequence[KlineBar]
 ) -> list[KlineBar]:
+    """从三个板块最晚的起点开始汇总，遇到板块缺失或成交额无效就停止。"""
     # Boards can roll to the next minute separately. Never sum a partial minute.
     by_time = [{bar.time: bar for bar in rows} for rows in (main, growth, star)]
     if not all(by_time):
@@ -106,6 +107,7 @@ def sh_sz_bars(
 
 
 def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
+    """按分钟汇总三个板块的涨跌停家数，只采用对齐的数据。"""
     # TDX encodes sealed stocks in the price and average fields, with 0.01 for zero.
     boards = [series[symbol].points for symbol in LIMIT_INDEXES if symbol in series]
     if len(boards) != len(LIMIT_INDEXES):
@@ -147,6 +149,7 @@ def breadth_points(bars: Sequence[KlineBar]) -> list[BreadthPoint]:
 
 
 def turnover_points(today: Sequence[KlineBar]) -> list[TurnoverPoint]:
+    """按时间顺序累加单日成交额，只有相邻自然分钟才计算分钟成交额之差。"""
     points: list[TurnoverPoint] = []
     cumulative = 0.0
     for index, bar in enumerate(today):
@@ -233,6 +236,7 @@ def _distribution_bins(counts: Counter[int]) -> list[BreadthBin]:
 
 
 def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[KlineBar]]:
+    """按日期拆出最近两场交易，最新交易日在前，缺失的场次返回空列表。"""
     sessions: defaultdict[date, list[KlineBar]] = defaultdict(list)
     for bar in bars:
         sessions[bar.time.date()].append(bar)
@@ -243,6 +247,7 @@ def latest_session(bars: Sequence[KlineBar]) -> tuple[list[KlineBar], list[Kline
 
 
 def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
+    """用实际观测时间标记内地行情状态，竞价阶段按非连续交易处理。"""
     # The opening auction is collected but does not count as live continuous trading.
     return Feed(
         state=quote_status(now, observed),
