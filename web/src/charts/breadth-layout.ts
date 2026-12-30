@@ -51,7 +51,7 @@ const up: Series<BreadthPoint> = { label: breadthLabels.up, color: 'up', value: 
 const down: Series<BreadthPoint> = { label: breadthLabels.down, color: 'down', value: point => point.down }
 const limitStyle = { overlayScale: true, width: 1 }
 const limits: Series<BreadthPoint>[] = [
-  { ...limitStyle, label: breadthLabels.limitUp, color: 'limit-up', value: point => point.limit_up ?? null },
+  { ...limitStyle, label: breadthLabels.limitUp, color: 'limit-up', value: point => point.limit_up ?? null, tipGap: true },
   { ...limitStyle, label: breadthLabels.limitDown, color: 'limit-down', value: point => point.limit_down ?? null },
 ]
 

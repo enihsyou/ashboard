@@ -22,9 +22,9 @@ export function turnoverChangeAmount({ today, previous }: TurnoverComparison) {
 function minuteDetail(point: TurnoverComparison) {
   if (point.today === null) return []
   return [
-    { name: '单分钟', value: formatChartAmount(point.minute) },
-    { name: '较前一分钟', value: formatChartAmount(point.minute_change, true) },
     { name: '较上日同刻差额', value: formatChartAmount(turnoverChangeAmount(point), true) },
+    { name: '单分钟', value: formatChartAmount(point.minute), gap: true },
+    { name: '较前一分钟', value: formatChartAmount(point.minute_change, true) },
   ]
 }
 

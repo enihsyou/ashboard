@@ -101,3 +101,16 @@ export function orderDetails(activity: IndexActivity, time: string) {
     ...(minute.multiple == null ? [] : [{ name: '较前 5 分钟中位数', value: formatPrice(minute.multiple) + ' 倍' }]),
   ]
 }
+
+export function orderSummary(activity: IndexActivity, time: string, prefix = '') {
+  const minute = activity.minutes.get(time)
+  if (minute) {
+    return [
+      { name: prefix + '大单占比', value: formatPercent(minute.share) },
+      { name: prefix + '大单均额', value: formatYuan(minute.rate) },
+    ]
+  }
+  const latest = activity.latest
+  if (!latest || latest.time !== time) return []
+  return [{ name: prefix + '累计大单占比', value: formatPercent(latest.share) }]
+}

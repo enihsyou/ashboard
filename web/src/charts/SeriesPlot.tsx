@@ -25,6 +25,7 @@ interface SeriesPlotProps<T> extends SeriesInput<T> {
   underlay?: (frame: PlotFrame) => ReactNode
   tipContent?: (point: T) => ReactNode
   detail?: (point: T) => readonly TipRow[]
+  tipRows?: (point: T) => readonly TipRow[]
 }
 
 interface BarProps {
@@ -236,7 +237,18 @@ function renderSeries<T extends TimedPoint>(
 
 /** 绘制可读图的分时曲线。自定义底图通过 underlay 复用同一图框，提示框需要不同序列时传 tipSeries。 */
 export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
-  const { label, points, chartState = 'ready', tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props
+  const {
+    label,
+    points,
+    chartState = 'ready',
+    tipSeries = props.series,
+    onToggle,
+    format,
+    tipContent,
+    detail,
+    tipRows: customTipRows,
+    bands,
+  } = props
   const { ref, width, height, text } = usePlotSize(props.formatChange ? sideAxisSamples : undefined)
   const streamFailed = use(DashboardCapabilities).streamFailed
   const hint = points.length ? '按回车查看分钟明细' : loadMessage(chartState, copy.noIntraday, streamFailed)
@@ -258,10 +270,11 @@ export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   })
 
   function tipRows(point: T): TipRow[] {
+    if (customTipRows) return [...customTipRows(point)]
     const rows = tipSeries.map(item => {
       const value = item.value(point)
       const color = tipSeries.length > 1 ? item.color : undefined
-      return { name: item.label, color, value: value === null ? '—' : format(value) }
+      return { name: item.label, color, value: value === null ? '—' : format(value), gap: item.tipGap }
     })
     return [...rows, ...(detail?.(point) ?? [])]
   }

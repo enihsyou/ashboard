@@ -143,12 +143,13 @@ const IndexChart = memo(function IndexChart({
       }
       detail={point => {
         const traded = point.amount
-        return [
+        const market = [
           ...(change ? [{ name: copy.changePct, value: change(point.price) }] : []),
           ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
-          ...orderDetails(activity, point.time),
           ...(traded != null ? [{ name: copy.turnover, value: formatYuan(traded) }] : []),
         ]
+        const orders = orderDetails(activity, point.time)
+        return orders.length ? [...market, { ...orders[0]!, gap: true }, ...orders.slice(1)] : market
       }}
     />
   )

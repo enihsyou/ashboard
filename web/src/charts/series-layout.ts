@@ -16,6 +16,7 @@ export interface Series<T> {
   behind?: boolean
   width?: number
   showExtrema?: boolean
+  tipGap?: boolean
 }
 
 export interface SeriesInput<T> {

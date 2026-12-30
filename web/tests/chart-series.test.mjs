@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breadthSegments, breadthSeries, distributionAxis } from '../src/charts/breadth-layout.ts'
-import { indexActivity, orderBubbles, orderDetails } from '../src/charts/index-orders.ts'
+import { indexActivity, orderBubbles, orderDetails, orderSummary } from '../src/charts/index-orders.ts'
 import {
   fundingSeries,
   remainingNet,
@@ -75,8 +75,14 @@ test('成交额只在可比较时切换视图，缺当日行情的分钟仍可�
     { name: '上一交易日', value: '125 亿' },
   ])
   assert.deepEqual(
-    percent.detail(current).map(row => row.value),
-    ['120 亿', '100 亿', '5 亿', '-2 亿', '+20 亿'],
+    percent.detail(current).map(row => [row.value, Boolean(row.gap)]),
+    [
+      ['120 亿', false],
+      ['100 亿', false],
+      ['+20 亿', false],
+      ['5 亿', true],
+      ['-2 亿', false],
+    ],
   )
   assert.equal(turnoverChangeAmount(previous), null)
   assert.deepEqual(turnoverView([current], true).detail(current), percent.detail(current).slice(2))
@@ -168,6 +174,10 @@ test('指数大单以两侧均额计算参与占比，当前分钟达到前五�
   assert.equal(activity.latest.share, (200 / 700) * 100)
   assert.equal(indexActivity(rows, 'sz399001').minutes.size, 0)
   assert.equal(orderDetails(activity, '09:37').at(-1).value, '2.00 倍')
+  assert.deepEqual(
+    orderSummary(activity, '09:37', '沪深 300 ').map(row => row.name),
+    ['沪深 300 大单占比', '沪深 300 大单均额'],
+  )
 })
 
 test('放量气泡按指数点位逐分钟重叠，面积随均额变化，净额为零仍保留', () => {

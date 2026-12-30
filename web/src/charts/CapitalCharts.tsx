@@ -7,7 +7,7 @@ import { useMemo, useState } from 'react'
 import { etfTime, formatEtfLots, ratioLabel, type EtfHit, type EtfOverlay } from '../etf/etf'
 import type { TurnoverComparison } from '../market/turnover'
 import type { EtfSeries, FlowPoint } from '../contract'
-import { indexActivity, orderDetails } from './index-orders'
+import { indexActivity, orderSummary } from './index-orders'
 import {
   fundingPoints,
   remainingNet,
@@ -16,7 +16,18 @@ import {
   visibleFundingSeries,
   type TurnoverProjection,
 } from './capital-series'
+import type { TipRow } from './ChartTip'
 import { SeriesPlot } from './SeriesPlot'
+
+function tipGroups(...groups: readonly (readonly TipRow[])[]): TipRow[] {
+  const rows: TipRow[] = []
+  for (const group of groups) {
+    if (!group.length) continue
+    const [first, ...rest] = group
+    rows.push(rows.length ? { ...first!, gap: true } : first!, ...rest)
+  }
+  return rows
+}
 
 function EtfDetail({ hits }: { hits: EtfHit[] }) {
   const [symbol, select] = useState('')
@@ -141,19 +152,33 @@ export function FundingChart({
       format={formatNetFlow}
       series={visibleFundingSeries(showOrders)}
       baselineBars={point => point.minuteChange}
-      detail={point =>
+      detail={
         showOrders
-          ? [
-              { name: panels.funding, value: formatNetFlow(point.main_net) },
-              { name: '主力较前一分钟', value: formatNetFlow(point.minuteChange) },
+          ? point => [
+              { name: panels.funding, value: formatNetFlow(point.main_net), gap: true },
+              { name: '主力分钟净额', value: formatNetFlow(point.minuteChange) },
             ]
-          : [
-              { name: flowLabels.rest, value: formatNetFlow(remainingNet(point)) },
-              { name: '主力较前一分钟', value: formatNetFlow(point.minuteChange) },
-              { name: '沪深 300 分钟净额', value: formatNetFlow(point.hs300Change) },
-              { name: '其余分钟净额', value: formatNetFlow(point.restChange) },
-              ...orderDetails(activity, point.time).map(row => ({ ...row, name: '沪深 300 ' + row.name })),
-            ]
+          : undefined
+      }
+      tipRows={
+        showOrders
+          ? undefined
+          : point =>
+              tipGroups(
+                [
+                  { name: panels.funding, color: 'accent', value: formatNetFlow(point.main_net) },
+                  { name: '主力分钟净额', value: formatNetFlow(point.minuteChange) },
+                ],
+                [
+                  { name: flowLabels.hs300, color: 'amber', value: point.hs300_net == null ? '—' : formatNetFlow(point.hs300_net) },
+                  { name: '沪深 300 分钟净额', value: formatNetFlow(point.hs300Change) },
+                  ...orderSummary(activity, point.time, '沪深 300 '),
+                ],
+                [
+                  { name: flowLabels.rest, value: formatNetFlow(remainingNet(point)) },
+                  { name: '其余分钟净额', value: formatNetFlow(point.restChange) },
+                ],
+              )
       }
     />
   )

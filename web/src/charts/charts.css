@@ -245,6 +245,10 @@
   gap: var(--space-md);
 }
 
+.charts-tip dl > div[data-gap] {
+  margin-top: var(--space-sm);
+}
+
 .charts-tip dt {
   color: var(--muted);
 }
