@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from eltdx.models.kline import KlineBar
-from metric_samples import expect_upstream
+from tests.metric_samples import expect_upstream
 
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import REVIEW_DAYS

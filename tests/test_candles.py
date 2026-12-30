@@ -6,7 +6,7 @@ from unittest.mock import call, patch
 
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
-from metric_samples import expect_lookups, expect_upstream
+from tests.metric_samples import expect_lookups, expect_upstream
 
 from ashboard.api.securities import candles
 from ashboard.calendar import SHANGHAI

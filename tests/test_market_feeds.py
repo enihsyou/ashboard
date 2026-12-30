@@ -14,7 +14,7 @@ from eltdx.mac.commands import KlineOffsetCmd
 from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
-from metric_samples import expect_lookups, expect_upstream
+from tests.metric_samples import expect_lookups, expect_upstream
 
 from ashboard.api import charts
 from ashboard.metrics import upstream_op
@@ -591,6 +591,7 @@ class MarketFeedTests(unittest.TestCase):
 
 class DistributionTests(unittest.IsolatedAsyncioTestCase):
     def test_distribution_stops_at_repeated_placeholder_page(self):
+        expect_upstream(self, "tdx", "distribution", success=2)
         rows = [
             SimpleNamespace(
                 full_code=str(i),
@@ -604,6 +605,7 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
         ]
         with (
             patch.object(TdxClient, "from_hosts"),
+            patch("ashboard.sources.queries.DISTRIBUTION_LIMIT", 160),
             patch("ashboard.sources.queries.QuoteApi") as api,
         ):
             api.return_value.list_by_category.side_effect = (

@@ -5,7 +5,7 @@ from unittest import TestCase
 from unittest.mock import patch
 
 from eltdx.models.kline import KlineBar
-from metric_samples import expect_lookups
+from tests.metric_samples import expect_lookups
 
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI

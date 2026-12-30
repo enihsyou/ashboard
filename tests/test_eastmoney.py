@@ -11,7 +11,7 @@ from unittest.mock import patch
 from urllib.error import URLError
 from urllib.request import Request
 
-from metric_samples import expect_lookups
+from tests.metric_samples import expect_lookups
 
 from ashboard import http
 from ashboard.calendar import SHANGHAI

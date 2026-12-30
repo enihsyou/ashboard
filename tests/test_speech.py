@@ -7,10 +7,10 @@ from unittest.mock import patch
 
 from fastapi import HTTPException, Response
 from fastapi.responses import StreamingResponse
-from metric_samples import expect_lookups, expect_upstream
 from pydantic import ValidationError
 
 from ashboard.api.speech import SpeechRequest, cache, configured_voice, speech
+from tests.metric_samples import expect_lookups, expect_upstream
 
 
 async def read_stream(response: Response) -> bytes:

@@ -10,7 +10,7 @@ from zoneinfo import ZoneInfo
 
 from eltdx import TdxClient
 from eltdx.models.kline import KlineBar
-from metric_samples import expect_lookups, expect_upstream
+from tests.metric_samples import expect_lookups, expect_upstream
 
 from ashboard.calendar import minute_bar_count
 from ashboard.history import DaySeriesLog

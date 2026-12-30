@@ -4,10 +4,12 @@ from unittest.mock import patch
 
 from ashboard import http
 from ashboard.calendar import SHANGHAI
+from ashboard.metrics import upstream_op
 from ashboard.models import FlowPoint, Funding, FundingSeries, IndexOrders
 from ashboard.series import merge_minutes
 from ashboard.sources import eastmoney
 from ashboard.sources.eltdx import EltdxSource
+from tests.metric_samples import expect_upstream
 
 NOW = datetime(2026, 12, 29, 15, 5, tzinfo=SHANGHAI)
 
@@ -61,7 +63,11 @@ class IndexOrderTests(TestCase):
             self.assertIn("secid=1.000300&", url)
             return flow("000300", [("09:31", 0), ("15:00", 70)])
 
-        with patch.object(http, "get_json", side_effect=get) as fetch:
+        expect_upstream(self, "eastmoney", "funding", success=3)
+        with (
+            upstream_op("funding"),
+            patch.object(http, "get_json", side_effect=get) as fetch,
+        ):
             result = eastmoney.read_dashboard_flow(NOW.date(), NOW)
         self.assertEqual(fetch.call_count, 3)
         assert result and result.current
