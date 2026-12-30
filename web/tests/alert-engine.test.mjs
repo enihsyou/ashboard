@@ -191,7 +191,7 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
         funding: {
           feed: { state: status, as_of: iso(at) },
           current: { main_net: amount * 1e8 },
-          points: [{ time: time(at - 120).slice(0, 5), main_net: 1e8 }],
+          points: [{ time: time(at - 120).slice(0, 5), market: { main_net: 1e8 } }],
         },
       },
       [],
@@ -471,7 +471,7 @@ test('flow uses elapsed minutes from zero at the open and a full trading window 
   const history = []
   const evaluate = ({ time, value }) => {
     const snap = atTime(time)
-    history.push({ time, main_net: value })
+    history.push({ time, market: { main_net: value } })
     return engine
       .evaluate(
         [flow],
@@ -493,7 +493,8 @@ test('flow uses elapsed minutes from zero at the open and a full trading window 
 
 test('the first one-minute candle supplies the opening trade for preview and live prices', () => {
   const points = [
-    { time: '09:31', opening_price: 100, value: 101 },
+    { time: '09:30', value: 100 },
+    { time: '09:31', value: 101 },
     { time: '09:32', value: 102 },
   ]
   assert.deepEqual(previewRule(rise, points, 95), [
@@ -508,7 +509,16 @@ test('the first one-minute candle supplies the opening trade for preview and liv
       [],
       {
         ...atTime(time),
-        quotes: { [index.symbol]: { ...index, price, points: [{ time: '09:31', price: 100.8, opening_price: 100 }] } },
+        quotes: {
+          [index.symbol]: {
+            ...index,
+            price,
+            points: [
+              { time: '09:30', price: 100, high: 100, low: 100 },
+              { time: '09:31', price: 100.8, high: 100.8, low: 100 },
+            ],
+          },
+        },
       },
       [],
     )
@@ -744,7 +754,7 @@ test('continuous funding highs update the record without postponing the next ale
         funding: {
           feed: { state: 'live', as_of: iso(at) },
           current: { main_net: value * 1e8 },
-          points: [{ time: '09:59', main_net: -5e8 }],
+          points: [{ time: '09:59', market: { main_net: -5e8 } }],
         },
       },
       [],
@@ -955,12 +965,11 @@ test('breadth tracks intraday highs and lows on advancing counts without replayi
       {
         ...snapshot(at),
         breadth: {
-          up,
-          down,
+          movers: { up, down },
           feed: { state: 'live', as_of: iso(at) },
           points: [
-            { time: '09:45', up: 3000, down: 2000 },
-            { time: '09:50', up: 2800, down: 2200 },
+            { time: '09:45', movers: { up: 3000, down: 2000 } },
+            { time: '09:50', movers: { up: 2800, down: 2200 } },
           ],
         },
       },
@@ -1027,7 +1036,7 @@ test('a live funding point already on the chart still announces once, and the ne
         funding: {
           feed: { state: 'live', as_of: stamp },
           current: { main_net: value },
-          points: [{ time: time(at).slice(0, 5), main_net: value }],
+          points: [{ time: time(at).slice(0, 5), market: { main_net: value } }],
         },
       },
       [],
@@ -1111,8 +1120,8 @@ test('only the index uses daily records while funding and breadth stay intraday'
       {
         ...snapshot(at),
         quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: 4000 + at, points: [{ time, price: 4000 }], feed } },
-        funding: { current: { main_net: (-2 + at) * 1e8 }, points: [{ time, main_net: -2e8 }], feed },
-        breadth: { up: 3200 + at, down: 2200 - at, points: [{ time, up: 3200, down: 2200 }], feed },
+        funding: { current: { main_net: (-2 + at) * 1e8 }, points: [{ time, market: { main_net: -2e8 } }], feed },
+        breadth: { movers: { up: 3200 + at, down: 2200 - at }, points: [{ time, movers: { up: 3200, down: 2200 } }], feed },
       },
       [],
       undefined,
@@ -1447,7 +1456,11 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
       (at, v) => [
         {
           ...snapshot(at),
-          funding: { feed: { state: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] },
+          funding: {
+            feed: { state: 'live', as_of: iso(at) },
+            current: { main_net: v },
+            points: [{ time: '10:00', market: { main_net: -4e8 } }],
+          },
         },
         [],
       ],
@@ -1464,11 +1477,10 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
         {
           ...snapshot(at),
           breadth: {
-            up: v,
-            down: 5000 - v,
+            movers: { up: v, down: 5000 - v },
             flat: 200,
             feed: { state: 'live', as_of: iso(at) },
-            points: [{ time: '10:00', up: 3000, down: 2000 }],
+            points: [{ time: '10:00', movers: { up: 3000, down: 2000 } }],
           },
         },
         [],
@@ -1646,7 +1658,7 @@ test('opening flow and market flips stay silent until 09:40 without replaying ea
         {
           ...snap,
           funding: { current: { main_net }, points: [], feed },
-          breadth: { up, down: 5000 - up, flat: 0, points: [], feed },
+          breadth: { movers: { up, down: 5000 - up }, flat: 0, points: [], feed },
         },
         [],
       )
@@ -1696,7 +1708,7 @@ test('market funding and breadth flip alerts announce net inflow sign changes an
       {
         ...snapshot(seconds),
         funding: { current: { main_net: mainNet }, points: [], feed: { state: 'live', as_of: iso(seconds) } },
-        breadth: { up, down, flat: 100, points: [], feed: { state: 'live', as_of: iso(seconds) } },
+        breadth: { movers: { up, down }, flat: 100, points: [], feed: { state: 'live', as_of: iso(seconds) } },
       },
       [],
     )

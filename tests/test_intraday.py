@@ -2,6 +2,7 @@ import asyncio
 import json
 import unittest
 from contextlib import aclosing
+from copy import deepcopy
 from datetime import date, datetime
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -17,7 +18,7 @@ from ashboard.api.events import events
 from ashboard.app import app
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, SHANGHAI, minute_label
-from ashboard.history import DaySeriesLog
+from ashboard.history import DaySeriesLog, complete_session
 from ashboard.models import (
     BreadthPoint,
     EtfFrame,
@@ -27,14 +28,20 @@ from ashboard.models import (
     Feed,
     FlowPoint,
     Funding,
+    IndexPricePoint,
+    IndexPriceSeries,
     IndexRead,
+    MinutePricePoint,
     Observation,
     PricePoint,
     PriceSeries,
+    Quote,
     Turnover,
     TurnoverPoint,
+    UpDownCount,
 )
 from ashboard.service import MarketService
+from tests.market_fixtures import market_flow
 
 
 def etf_session(day: date) -> EtfSeries:
@@ -42,7 +49,7 @@ def etf_session(day: date) -> EtfSeries:
         symbol="sh510300",
         trade_date=day,
         points=[
-            EtfMinute(index=i, price=3, amount=i, volume_lots=1)
+            EtfMinute(index=i, price=3, high=3, low=3, amount=i, volume_lots=1)
             for i in range(MAINLAND_MINUTES)
         ],
         means=[2.0] * MAINLAND_MINUTES,
@@ -62,24 +69,33 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.day = now.date()
         self.journal = self.root / f"series-{self.day}.jsonl"
         self.chart = IndexRead(
-            symbol="sh000001",
-            name="上证指数",
-            market="沪",
-            currency="CNY",
-            previous_close=3000,
+            quote=Quote(symbol="sh000001", name="上证指数", previous_close=3000),
             chart_feed=Feed(as_of=now),
             chart_state="ready",
             points=[
-                PricePoint(time="10:00", price=3010, leading_value=3009),
-                PricePoint(time="10:01", price=3012),
+                IndexPricePoint(
+                    time="10:00", price=3010, high=3010, low=3010, leading_value=3009
+                ),
+                IndexPricePoint(time="10:01", price=3012, high=3012, low=3012),
             ],
         )
         await self.service._publish(
             Observation(
                 trade_date=self.day,
-                charts=[self.chart, self.chart.model_copy(update={"symbol": "HZ5017"})],
-                breadth_points=[BreadthPoint(time="10:00", up=10, down=12)],
-                funding=Funding(points=[FlowPoint(time="10:00", main_net=42)]),
+                charts=[
+                    self.chart,
+                    IndexRead(
+                        quote=Quote(symbol="HZ5017", name="恒生科技"),
+                        points=[PricePoint(time="10:00", price=4100)],
+                        chart_state="ready",
+                    ),
+                ],
+                breadth_points=[
+                    BreadthPoint(time="10:00", movers=UpDownCount(up=10, down=12))
+                ],
+                funding=Funding(
+                    points=[FlowPoint(time="10:00", market=market_flow(42))]
+                ),
                 turnover=Turnover(
                     points=[TurnoverPoint(time="10:00", minute=5, total=100)]
                 ),
@@ -100,31 +116,33 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         keys = "sh000001,HZ5017,breadth,turnover,funding"
         lines = await api.series(keys, self.day, Response())
         self.assertEqual(list(lines), keys.split(","))
-        self.assertEqual(lines["HZ5017"].points, self.chart.points)
+        self.assertEqual(
+            lines["HZ5017"].points[0].model_dump(), {"time": "10:00", "price": 4100}
+        )
         self.assertEqual(
             [line.kind for line in lines.values()],
-            ["price", "price", "breadth", "turnover", "funding"],
+            ["index", "overseas", "breadth", "turnover", "funding"],
         )
         self.assertNotIn("sessions", raw)
 
     async def test_revised_prefix_rejects_cursor_and_increments_only_changed_line(self):
-        key = self.chart.symbol
+        key = self.chart.quote.symbol
         store = self.service.series
         first = store.delta(key, self.day)
         assert first and first.cursor
-        await self.service._publish(
-            Observation(charts=[self.chart.model_copy(deep=True)])
-        )
+        await self.service._publish(Observation(charts=[deepcopy(self.chart)]))
         self.assertEqual(self.service.revision, 1)
-        changed = self.chart.model_copy(deep=True)
+        changed = deepcopy(self.chart)
         changed.points[-1].price = 3013
-        changed.points.append(PricePoint(time="10:02", price=3015))
+        changed.points.append(
+            IndexPricePoint(time="10:02", price=3015, high=3015, low=3015)
+        )
         await self.service._publish(Observation(charts=[changed]))
         delta = store.delta(key, self.day, first.cursor)
         assert delta
         self.assertEqual(delta.replace_from, 1)
         self.assertEqual(delta.points, changed.points[1:])
-        corrected = changed.model_copy(deep=True)
+        corrected = deepcopy(changed)
         corrected.points[0].leading_value = 3011
         await self.service._publish(Observation(charts=[corrected]))
         full = store.delta(key, self.day, delta.cursor)
@@ -152,10 +170,10 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
     async def test_review_reuses_one_batch_even_when_selected_day_is_live(self):
         saved = intraday.SeriesStore()
         saved.put(
-            PriceSeries(
+            IndexPriceSeries(
                 symbol="sh000001",
                 trade_date=self.day,
-                points=[PricePoint(time="10:00", price=3020)],
+                points=[IndexPricePoint(time="10:00", price=3020, high=3020, low=3020)],
             )
         )
         with (
@@ -235,13 +253,13 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             {symbol: row["kind"] for symbol, row in rows.items()},
             {
-                "sh000001": "price",
+                "sh000001": "index",
                 "breadth": "breadth",
                 "funding": "funding",
                 "turnover": "turnover",
             },
         )
-        self.assertEqual(rows["funding"]["points"][0]["main_net"], 42)
+        self.assertEqual(rows["funding"]["points"][0]["market"]["main_net"], 42)
         self.assertEqual(rows["sh000001"]["points"][0]["leading_value"], 3009)
         delta = await self.get(
             "/api/series", query + "&cursors=" + rows["sh000001"]["cursor"]
@@ -400,8 +418,8 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(restored[full.symbol], full)
 
     async def test_review_completes_old_stock_and_etf_but_only_saves_etf(self):
-        prices = [
-            PricePoint(time=minute_label(i), price=10)
+        prices = [MinutePricePoint(time="09:30", price=10, high=10, low=10)] + [
+            MinutePricePoint(time=minute_label(i), price=10, high=10, low=10)
             for start, end in MAINLAND.sessions_minutes()
             for i in range(start + 1, end + 1)
         ]
@@ -428,6 +446,11 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         assert isinstance(price, PriceSeries)
         self.assertEqual(price.previous_close, 9)
         self.assertEqual(price.points, prices)
+        self.assertTrue(complete_session(price))
+        self.assertFalse(
+            complete_session(price.model_copy(update={"points": prices[1:]}))
+        )
+        self.assertTrue(complete_session(full))
         self.assertEqual(rows[full.symbol].points, full.points)
         restored = DaySeriesLog(self.root).read(self.day)
         self.assertEqual(restored[stock.symbol], stock)
@@ -435,7 +458,11 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_partial_history_survives_errors_missing_and_shorter_upstream(self):
         day = self.day.replace(day=10)
-        stock = PriceSeries(symbol="sh600000", trade_date=day, points=self.chart.points)
+        stock = PriceSeries(
+            symbol="sh600000",
+            trade_date=day,
+            points=[MinutePricePoint(time="10:00", price=10, high=10, low=10)],
+        )
         full = etf_session(day)
         fund = full.model_copy(update={"points": full.points[:2]})
         api.archive.append([stock, fund])
@@ -484,14 +511,24 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
                     ]
                 ),
                 SimpleNamespace(
-                    bars=[SimpleNamespace(time=stamp, open=8, high=12, low=8, close=10)]
+                    bars=[
+                        SimpleNamespace(
+                            time=stamp, open=8, high=12, low=8, close=10, amount=126
+                        )
+                    ]
                 ),
             ]
             rows = await self.get(
                 "/api/series", "date=2026-12-09&symbols=sh600001&review=true"
             )
             self.assertEqual(get.call_args.kwargs["start"], 240)
-        self.assertEqual(rows["sh600001"]["points"][0]["price"], 10)
+        self.assertEqual(
+            rows["sh600001"]["points"],
+            [
+                {"time": "09:30", "price": 8, "high": 8, "low": 8},
+                {"time": "09:31", "price": 10, "high": 12, "low": 8, "amount": 126},
+            ],
+        )
         self.assertNotIn("sh600001", self.service.snapshot.charts)
 
     async def test_overseas_daily_bars_do_not_invent_volume(self):

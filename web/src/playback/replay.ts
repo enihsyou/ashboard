@@ -43,14 +43,14 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
   const breadth = source.breadth.points.filter(visible)
   // Daily breadth includes only stocks participating in this session.
   const last = breadth.at(-1)
-  const { up, down, flat } = source.breadth
-  const unchanged = last && up != null && down != null && flat != null ? up + down + flat - last.up - last.down : null
+  const { movers, flat } = source.breadth
+  const unchanged = last && movers && flat != null ? movers.up + movers.down + flat - last.movers.up - last.movers.down : null
   const closed = time === beijingTime(afternoonClose)
   const points = source.funding.points.filter(visible)
   const lastFlow = points.at(-1)
   const funding = { ...source.funding, points }
   if (!closed) {
-    funding.current = lastFlow ?? null
+    funding.current = lastFlow?.market ?? null
     funding.feed = { ...funding.feed, as_of: lastFlow ? source.trade_date + 'T' + lastFlow.time + ':00+08:00' : null }
   }
   const anomalies = source.anomalies
@@ -62,11 +62,9 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
     index_funding: {},
     breadth: {
       ...source.breadth,
-      limit_up: null,
-      limit_down: null,
       points: breadth,
-      up: last?.up ?? null,
-      down: last?.down ?? null,
+      movers: last?.movers ?? null,
+      limits: last?.limits ?? null,
       flat: unchanged != null && unchanged >= 0 ? unchanged : null,
     },
     funding,

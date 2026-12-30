@@ -15,15 +15,16 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
   const [showOrders, setShowOrders] = useState(false)
   const current = data?.current
   const net = current?.main_net
-  const orders = [
-    ...(showOrders
-      ? []
-      : [{ label: flowLabels.hs300, key: 'hs300', value: data && tradeDate ? matchingHs300(data, tradeDate) : undefined }]),
-    { label: '超大单', value: current?.super_large_net },
-    { label: '大单', value: current?.large_net },
-    { label: '中单', value: current?.medium_net },
-    { label: '小单', value: current?.small_net },
-  ].filter(({ value }) => value != null)
+  const hs300 = !showOrders && data && tradeDate ? matchingHs300(data, tradeDate) : undefined
+  const orders = current
+    ? [
+        ...(hs300 == null ? [] : [{ label: flowLabels.hs300, key: 'hs300', value: hs300 }]),
+        { label: '超大单', value: current.super_large_net },
+        { label: '大单', value: current.large_net },
+        { label: '中单', value: current.medium_net },
+        { label: '小单', value: current.small_net },
+      ]
+    : []
 
   return (
     <Panel
@@ -39,8 +40,6 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
           </strong>
         </>
       }
-      feed={data?.feed}
-      meta=''
       className='funding-panel'
       headerEnd={
         orders.length > 0 && (

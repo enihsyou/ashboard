@@ -31,7 +31,7 @@ test.beforeEach(t => {
   t.mock.method(Date, 'now', () => Date.parse('2026-12-14T09:30:00+08:00'))
 })
 
-const feed = { state: 'live', as_of: null, scope: null }
+const feed = { state: 'live', as_of: null }
 const friday = {
   source: 'test',
   generated_at: '2026-12-11T15:00:00+08:00',
@@ -42,7 +42,7 @@ const friday = {
   charts: {},
   stocks: {},
   index_funding: {},
-  breadth: { feed, up: 1800 },
+  breadth: { feed, movers: { up: 1800, down: 0 } },
   funding: { feed },
   anomalies: { feed, items: [] },
   rankings: { feed, rising: [], falling: [] },

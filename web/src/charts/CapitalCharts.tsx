@@ -155,7 +155,7 @@ export function FundingChart({
       detail={
         showOrders
           ? point => [
-              { name: panels.funding, value: formatNetFlow(point.main_net), gap: true },
+              { name: panels.funding, value: formatNetFlow(point.market.main_net), gap: true },
               { name: '主力分钟净额', value: formatNetFlow(point.minuteChange) },
             ]
           : undefined
@@ -166,7 +166,7 @@ export function FundingChart({
           : point =>
               tipGroups(
                 [
-                  { name: panels.funding, color: 'accent', value: formatNetFlow(point.main_net) },
+                  { name: panels.funding, color: 'accent', value: formatNetFlow(point.market.main_net) },
                   { name: '主力分钟净额', value: formatNetFlow(point.minuteChange) },
                 ],
                 [

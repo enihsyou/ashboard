@@ -1,4 +1,5 @@
 import logging
+from dataclasses import replace
 from datetime import date, datetime
 from functools import partial
 from time import monotonic
@@ -19,6 +20,7 @@ from ashboard.models import (
     FlowPoint,
     Funding,
     FundingSeries,
+    FundingState,
     Observation,
 )
 from ashboard.scheduler import Collector
@@ -183,7 +185,7 @@ class EltdxSource:
 
     def _previous_flow(self, day: date) -> list[FlowPoint]:
         cached = self.session.last_funding
-        if cached.feed.as_of and cached.feed.as_of.date() == day:
+        if cached.state.feed.as_of and cached.state.feed.as_of.date() == day:
             return cached.points
         saved = self.queries.archive.read(day).get("funding")
         return saved.points if isinstance(saved, FundingSeries) else []
@@ -194,7 +196,11 @@ class EltdxSource:
             if self.session.history.empty_status is None:
                 return None
             return Observation(
-                funding=Funding(feed=Feed(state=self.session.history.empty_status))
+                funding=Funding(
+                    state=FundingState(
+                        feed=Feed(state=self.session.history.empty_status)
+                    )
+                )
             )
         now = datetime.now(SHANGHAI)
         funding = read_dashboard_flow(trade_date, now, self.session.pending_orders)
@@ -207,22 +213,29 @@ class EltdxSource:
             self.session.last_funding = funding
             return Observation(funding=funding)
         cached = self.session.last_funding
-        if cached.feed.as_of is not None and cached.feed.as_of.date() == trade_date:
-            stale_feed = market_feed(now, cached.feed.as_of)
+        as_of = cached.state.feed.as_of
+        if as_of and as_of.date() == trade_date:
+            stale_feed = market_feed(now, as_of)
             if stale_feed.state == "live":
                 stale_feed.state = "partial"
-            return Observation(funding=cached.model_copy(update={"feed": stale_feed}))
-        return Observation(funding=funding or Funding(feed=Feed(state="unavailable")))
+            state = cached.state.model_copy(update={"feed": stale_feed})
+            return Observation(funding=Funding(state=state, points=cached.points))
+        return Observation(
+            funding=funding
+            or Funding(state=FundingState(feed=Feed(state="unavailable")))
+        )
 
     def _apac(self, symbol: str) -> Observation:
-        quote = read_apac_quote(symbol)
-        if quote.chart_state != "failed":
-            self.session.apac_quotes[symbol] = quote
-            return Observation(charts=[quote])
+        chart = read_apac_quote(symbol)
+        if chart.chart_state != "failed":
+            self.session.apac_quotes[symbol] = chart
+            return Observation(charts=[chart])
 
         if previous := self.session.apac_quotes.get(symbol):
-            quote = previous
-            if previous.feed.state != "closed":
-                feed = previous.feed.model_copy(update={"state": "delayed"})
-                quote = previous.model_copy(update={"feed": feed})
-        return Observation(charts=[quote], failed=True)
+            chart = previous
+            if previous.quote.feed.state != "closed":
+                feed = previous.quote.feed.model_copy(update={"state": "delayed"})
+                chart = replace(
+                    previous, quote=previous.quote.model_copy(update={"feed": feed})
+                )
+        return Observation(charts=[chart], failed=True)

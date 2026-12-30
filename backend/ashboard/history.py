@@ -9,12 +9,14 @@ from threading import Lock
 from pydantic import TypeAdapter
 
 from ashboard.cache_utils import atomic_write
-from ashboard.calendar import MAINLAND_MINUTES
+from ashboard.calendar import MAINLAND_MINUTES, MAINLAND_PRICE_POINTS
 from ashboard.constants import HISTORY_OPEN_DAYS
 from ashboard.models import (
     EtfMinute,
     EtfProduct,
     EtfSeries,
+    IndexPriceSeries,
+    PriceSeries,
     Series,
     TimedPoint,
     TurnoverPoint,
@@ -37,6 +39,8 @@ def _key(point: TimedPoint | EtfMinute) -> str:
 
 def complete_session(chart: Series) -> bool:
     """按内地全天分钟数判断归档长度是否齐全，ETF 还要求各分钟成交额均值齐全。"""
+    if isinstance(chart, (PriceSeries, IndexPriceSeries)):
+        return len(chart.points) == MAINLAND_PRICE_POINTS
     return len(chart.points) == MAINLAND_MINUTES and (
         not isinstance(chart, EtfSeries) or len(chart.means) == MAINLAND_MINUTES
     )
@@ -51,6 +55,7 @@ def merge_series(old: Series | None, new: Series) -> Series:
     points = coalesce_series(old.points, new.points, key=_key, merge=prefer_present)
     merged = new.model_copy(update={"points": points})
     if isinstance(old, EtfSeries) and isinstance(merged, EtfSeries):
+        merged.opening = merged.opening or old.opening
         if len(merged.means) < len(old.means):
             merged.means = old.means
     return merged

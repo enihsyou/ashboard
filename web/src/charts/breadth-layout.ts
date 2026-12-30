@@ -47,16 +47,16 @@ export function distributionAxis(count: number, width: number, text: TextSizes<k
   }
 }
 
-const up: Series<BreadthPoint> = { label: breadthLabels.up, color: 'up', value: point => point.up }
-const down: Series<BreadthPoint> = { label: breadthLabels.down, color: 'down', value: point => point.down }
+const up: Series<BreadthPoint> = { label: breadthLabels.up, color: 'up', value: point => point.movers.up }
+const down: Series<BreadthPoint> = { label: breadthLabels.down, color: 'down', value: point => point.movers.down }
 const limitStyle = { overlayScale: true, width: 1 }
 const limits: Series<BreadthPoint>[] = [
-  { ...limitStyle, label: breadthLabels.limitUp, color: 'limit-up', value: point => point.limit_up ?? null, tipGap: true },
-  { ...limitStyle, label: breadthLabels.limitDown, color: 'limit-down', value: point => point.limit_down ?? null },
+  { ...limitStyle, label: breadthLabels.limitUp, color: 'limit-up', value: point => point.limits?.up ?? null, tipGap: true },
+  { ...limitStyle, label: breadthLabels.limitDown, color: 'limit-down', value: point => point.limits?.down ?? null },
 ]
 
 export function breadthSeries(points: readonly BreadthPoint[], total: number, area: boolean, showLimits: boolean) {
-  const bounded = total > 0 && points.every(point => point.up + point.down <= total)
+  const bounded = total > 0 && points.every(point => point.movers.up + point.movers.down <= total)
   const domain = bounded ? ([0, total] as const) : undefined
   const extra = showLimits ? limits : []
   if (!area || !bounded)
@@ -66,7 +66,11 @@ export function breadthSeries(points: readonly BreadthPoint[], total: number, ar
       label: showLimits ? '涨跌及涨跌停家数分时' : breadthLabels.intraday,
       series: [up, down, ...extra],
     }
-  const flat: Series<BreadthPoint> = { label: breadthLabels.flat, color: 'muted', value: point => total - point.up - point.down }
+  const flat: Series<BreadthPoint> = {
+    label: breadthLabels.flat,
+    color: 'muted',
+    value: point => total - point.movers.up - point.movers.down,
+  }
   return {
     domain,
     stacked: true,
@@ -84,11 +88,11 @@ export function breadthSegments(points: readonly BreadthPoint[], frame: PlotFram
     let end = start
     while (end + 1 < points.length && adjacentMinutes(positions, end + 1)) end++
     const left = xPosition(Math.max(0, positions[start]! - 1))
-    const rising = [left, y(high - points[start]!.up)]
-    const falling = [left, y(points[start]!.down)]
+    const rising = [left, y(high - points[start]!.movers.up)]
+    const falling = [left, y(points[start]!.movers.down)]
     for (let i = start; i <= end; i++) {
-      rising.push(x(i), y(high - points[i]!.up))
-      falling.push(x(i), y(points[i]!.down))
+      rising.push(x(i), y(high - points[i]!.movers.up))
+      falling.push(x(i), y(points[i]!.movers.down))
     }
     segments.push({ start, left, right: x(end), up: rising.join(' '), down: falling.join(' ') })
     start = end + 1

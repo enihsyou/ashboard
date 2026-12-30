@@ -1,10 +1,9 @@
 from dataclasses import dataclass, field
 from datetime import date, datetime
+from operator import is_none
 from typing import Literal, Self, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
-
-MARKET_SCOPE = "沪深"
 
 type Availability = Literal[
     "loading", "live", "partial", "unavailable", "delayed", "closed"
@@ -16,6 +15,10 @@ MarketPhase = Literal["preopen", "open", "break", "closed", "unknown"]
 
 class ResponseModel(BaseModel):
     model_config = ConfigDict(json_schema_serialization_defaults_required=True)
+
+
+# 省略缺值，并让序列化 Schema 将这些属性标为可选。
+OMIT_NONE = Field(default=None, exclude_if=is_none)
 
 
 class Ohlc(ResponseModel):
@@ -49,11 +52,12 @@ class PriceDay(ResponseModel):
 class EtfMinute(VolumeMetrics):
     index: int
     price: float
+    high: float
+    low: float
 
 
 class Feed(ResponseModel):
     state: Availability = "loading"
-    scope: str | None = None
     as_of: datetime | None = None
 
 
@@ -69,25 +73,22 @@ class TimedPoint(ResponseModel):
 
 class PricePoint(TimedPoint):
     price: float
-    high: float | None = Field(
-        default_factory=lambda: None, exclude_if=lambda value: value is None
-    )
-    low: float | None = Field(
-        default_factory=lambda: None, exclude_if=lambda value: value is None
-    )
-    opening_price: float | None = Field(
-        default_factory=lambda: None, exclude_if=lambda value: value is None
-    )
-    leading_value: float | None = None
-    momentum: float | None = None
-    amount: float | None = None
+    amount: float | None = OMIT_NONE
+
+
+class MinutePricePoint(PricePoint):
+    high: float
+    low: float
+
+
+class IndexPricePoint(MinutePricePoint):
+    leading_value: float | None = OMIT_NONE
+    momentum: float | None = OMIT_NONE
 
 
 class Quote(ResponseModel):
     symbol: str
     name: str
-    market: str
-    currency: str
     price: float | None = None
     previous_close: float | None = None
     change: float | None = None
@@ -104,8 +105,6 @@ class SecurityRef(ResponseModel):
 class IndexMeta(ResponseModel):
     symbol: str
     name: str
-    market: str
-    currency: str
     session_key: Literal["CN", "HK", "JP", "KR", "TW"]
 
 
@@ -131,11 +130,14 @@ class ChartMeta(ResponseModel):
     trade_date: date | None
 
 
-class BreadthPoint(TimedPoint):
+class UpDownCount(ResponseModel):
     up: int
     down: int
-    limit_up: int | None = None
-    limit_down: int | None = None
+
+
+class BreadthPoint(TimedPoint):
+    movers: UpDownCount
+    limits: UpDownCount | None = OMIT_NONE
 
 
 class BreadthBin(ResponseModel):
@@ -147,11 +149,9 @@ class BreadthBin(ResponseModel):
 
 class BreadthCounts(ResponseModel):
     feed: Feed = Feed()
-    up: int | None = None
-    down: int | None = None
-    flat: int | None = None
-    limit_up: int | None = None
-    limit_down: int | None = None
+    movers: UpDownCount | None = OMIT_NONE
+    flat: int | None = OMIT_NONE
+    limits: UpDownCount | None = OMIT_NONE
 
 
 class BreadthDistributionStats(ResponseModel):
@@ -183,10 +183,10 @@ class IndexFunding(ResponseModel):
 
 class FlowValues(ResponseModel):
     main_net: float
-    super_large_net: float | None = None
-    large_net: float | None = None
-    medium_net: float | None = None
-    small_net: float | None = None
+    super_large_net: float
+    large_net: float
+    medium_net: float
+    small_net: float
 
 
 class IndexOrders(ResponseModel):
@@ -196,24 +196,27 @@ class IndexOrders(ResponseModel):
     sampled_at: int  # Seconds since midnight in Shanghai.
 
 
-class FlowPoint(FlowValues, TimedPoint):
-    hs300_net: float | None = None
-    index_orders: dict[str, IndexOrders] | None = None
+class FlowPoint(TimedPoint):
+    market: FlowValues
+    hs300_net: float | None = OMIT_NONE
+    index_orders: dict[str, IndexOrders] | None = OMIT_NONE
 
 
 class FundingState(ResponseModel):
     feed: Feed = Feed()
-    source: str | None = None
     current: FlowValues | None = None
 
 
-class Funding(FundingState):
-    points: list[FlowPoint] = []
+@dataclass(kw_only=True)
+class Funding:
+    state: FundingState = field(default_factory=FundingState)
+    points: list[FlowPoint] = field(default_factory=list)
 
 
-class SecurityQuote(Quote, SecurityRef):
-    amount: float | None = None
-    turnover_pct: float | None = None
+class SecurityQuote(Quote):
+    kind: Literal["stock", "etf"]
+    amount: float | None = OMIT_NONE
+    turnover_pct: float | None = OMIT_NONE
 
 
 class Rank(ResponseModel):
@@ -257,7 +260,8 @@ class Anomalies(ResponseModel):
     history_cursor: str | None = None
 
 
-class AnomalyPage(Anomalies):
+class AnomalyPage(ResponseModel):
+    anomalies: Anomalies
     stock_quotes: dict[str, SecurityQuote] = {}
 
 
@@ -299,7 +303,17 @@ class SeriesDelta[T](ResponseModel):
     points: list[T]
 
 
-class PriceSeries(SeriesDelta[PricePoint]):
+class OverseasPriceSeries(SeriesDelta[PricePoint]):
+    kind: Literal["overseas"] = "overseas"
+    previous_close: float | None = None
+
+
+class IndexPriceSeries(SeriesDelta[IndexPricePoint]):
+    kind: Literal["index"] = "index"
+    previous_close: float | None = None
+
+
+class PriceSeries(SeriesDelta[MinutePricePoint]):
     kind: Literal["price"] = "price"
     previous_close: float | None = None
 
@@ -321,6 +335,7 @@ class FundingSeries(SeriesDelta[FlowPoint]):
 
 class EtfSeries(SeriesDelta[EtfMinute]):
     kind: Literal["etf"] = "etf"
+    opening: MinutePricePoint | None = OMIT_NONE
     means: list[float]
     floor: float | None = None
 
@@ -356,26 +371,23 @@ class EtfFrame(ResponseModel):
     surges: list[EtfSurge]
 
 
-type Series = PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries
+type Series = (
+    OverseasPriceSeries
+    | IndexPriceSeries
+    | PriceSeries
+    | BreadthSeries
+    | TurnoverSeries
+    | FundingSeries
+    | EtfSeries
+)
 
 
-class IndexRead(Quote):
-    points: list[PricePoint] = []
+@dataclass(kw_only=True)
+class IndexRead[T: PricePoint]:
+    quote: Quote
     chart_state: LoadState
+    points: list[T] = field(default_factory=list)
     chart_feed: Feed | None = None
-
-    def series(self, day: date) -> PriceSeries:
-        """按图表所属交易日提取分时，境外指数的日期可能与内地不同。"""
-        return PriceSeries(
-            symbol=self.symbol,
-            trade_date=day,
-            points=self.points,
-            previous_close=self.previous_close,
-        )
-
-    def quote(self) -> Quote:
-        """提取可进入行情快照的报价字段，分时点另用 series 读取。"""
-        return Quote(**self.model_dump(include=set(Quote.model_fields)))
 
 
 @dataclass(kw_only=True)
@@ -467,17 +479,19 @@ type AnalysisState = Literal[
 ]
 
 
-class AnalysisTask(AnalysisRequest):
+class AnalysisTask(ResponseModel):
+    request: AnalysisRequest
     id: str
     analyst: str
     created: datetime
     expires: datetime
     state: AnalysisState
-    error: str | None = None
-    report: AnalysisReport | None = None
+    error: str | None = OMIT_NONE
+    report: AnalysisReport | None = OMIT_NONE
 
 
-class AnalysisReportEntry(AnalysisRequest):
+class AnalysisReportEntry(ResponseModel):
+    request: AnalysisRequest
     id: str
     analyst: str
     created: datetime
@@ -490,7 +504,8 @@ class PriceEvidence(ResponseModel):
     concentration: float
 
 
-class AnalysisInput(AnalysisRequest):
+class AnalysisInput(ResponseModel):
+    request: AnalysisRequest
     version: Literal[1] = 1
     task_id: str
     adjustment: Literal["none"] = "none"

@@ -6,13 +6,19 @@ const day = '2026-12-11'
 const index = { symbol: 'sh000001' }
 
 test('a partial response requires a matching day, symbol, kind, cursor and prefix length', () => {
-  const base = { kind: 'funding', symbol: 'funding', trade_date: day, cursor: '1.old', points: [{ main_net: 1 }, { main_net: 2 }] }
-  const delta = { ...base, cursor: '2.new', replace_from: 1, points: [{ main_net: 3 }, { main_net: 4 }] }
+  const base = {
+    kind: 'funding',
+    symbol: 'funding',
+    trade_date: day,
+    cursor: '1.old',
+    points: [{ market: { main_net: 1 } }, { market: { main_net: 2 } }],
+  }
+  const delta = { ...base, cursor: '2.new', replace_from: 1, points: [{ market: { main_net: 3 } }, { market: { main_net: 4 } }] }
   for (const change of [{ cursor: null }, { kind: 'price' }, { symbol: 'turnover' }, { trade_date: '2026-12-10' }, { points: [] }]) {
     assert.throws(() => applySeriesDelta({ ...base, ...change }, delta), /baseline/)
   }
   assert.deepEqual(
-    applySeriesDelta(base, delta).points.map(row => row.main_net),
+    applySeriesDelta(base, delta).points.map(row => row.market.main_net),
     [1, 3, 4],
   )
   assert.equal(applySeriesDelta(base, { ...delta, replace_from: null }).points, delta.points)
@@ -58,13 +64,19 @@ test('refresh replaces the open minute repeatedly, appends and resets on a full 
 })
 
 test('breadth refresh uses the requesting baseline and ignores cancelled responses', async t => {
-  const previous = { symbol: 'breadth', trade_date: day, kind: 'breadth', cursor: 'base', points: [{ up: 1 }, { up: 2 }] }
+  const previous = {
+    symbol: 'breadth',
+    trade_date: day,
+    kind: 'breadth',
+    cursor: 'base',
+    points: [{ movers: { up: 1, down: 0 } }, { movers: { up: 2, down: 0 } }],
+  }
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({
       breadth: {
         ...previous,
         replace_from: 1,
-        points: [{ up: 3 }],
+        points: [{ movers: { up: 3, down: 0 } }],
         cursor: 'next',
       },
     }),
@@ -75,8 +87,8 @@ test('breadth refresh uses the requesting baseline and ignores cancelled respons
   await assert.rejects(pending, { name: 'AbortError' })
   await assert.rejects(fetchLine('breadth', day), /baseline/)
   const result = await fetchLine('breadth', day, { previous })
-  assert.deepEqual(result.points, [{ up: 1 }, { up: 3 }])
-  assert.equal(previous.points[1].up, 2)
+  assert.deepEqual(result.points, [{ movers: { up: 1, down: 0 } }, { movers: { up: 3, down: 0 } }])
+  assert.equal(previous.points[1].movers.up, 2)
 })
 
 test('turnover uses the same cursor protocol and rejects a response from another date', async t => {

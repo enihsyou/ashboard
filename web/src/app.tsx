@@ -14,7 +14,7 @@ import { ReplayControls } from './playback/ReplayControls'
 import { replayNotices } from './playback/replay'
 import { Review } from './playback/Review'
 import { Panel } from './panels/shared'
-import type { MarketView } from './market/market-sync'
+import { mainlandQuote, type MarketView } from './market/market-sync.ts'
 import { AlertDialog } from './alerts/AlertDialog'
 import { RuleBatch } from './alerts/alert-batch'
 import { configLabels } from './config/config-labels'
@@ -259,7 +259,7 @@ function Dashboard({
         key={mainIndex.symbol}
         name={mainIndex.name}
         leadingLabel={mainIndex.leadingLabel}
-        quote={snapshot?.quotes[mainIndex.symbol]}
+        quote={mainlandQuote(snapshot, mainIndex.symbol)}
         funding={snapshot?.index_funding?.[mainIndex.symbol]}
         flows={snapshot?.funding.points}
       />

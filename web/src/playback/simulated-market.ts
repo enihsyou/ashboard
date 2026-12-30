@@ -1,6 +1,6 @@
 import { barTime, mainlandSession } from '../market/trading-time.ts'
 import { clockSeconds } from '../market/market-time.ts'
-import type { MarketView } from '../market/market-sync'
+import type { MarketView, MainlandQuote } from '../market/market-sync'
 import type { Feed, IndexFunding, IndexOrders, TurnoverPoint } from '../contract'
 import { mainlandIndexes } from '../market/index-catalog.ts'
 
@@ -11,10 +11,10 @@ const baseline: Record<string, number> = {
   sh000688: 1400,
 }
 
-export type SimulatedMarket = MarketView & { comparisonPoints: TurnoverPoint[] }
+export type SimulatedMarket = Omit<MarketView, 'quotes'> & { quotes: Record<string, MainlandQuote>; comparisonPoints: TurnoverPoint[] }
 
 export function createSimulation(date: string, source?: MarketView): SimulatedMarket {
-  const feed: Feed = { state: 'live', scope: null, as_of: null }
+  const feed: Feed = { state: 'live', as_of: null }
   return {
     previous_trade_date: null,
     comparisonPoints: [],
@@ -29,9 +29,8 @@ export function createSimulation(date: string, source?: MarketView): SimulatedMa
           symbol,
           {
             symbol,
+            kind: 'index' as const,
             name,
-            market: symbol.startsWith('sh') ? '沪' : '深',
-            currency: 'CNY',
             previous_close: close,
             price: close,
             change: 0,
@@ -48,16 +47,11 @@ export function createSimulation(date: string, source?: MarketView): SimulatedMa
     index_funding: {},
     breadth: {
       feed,
-      up: null,
-      down: null,
-      flat: null,
-      limit_up: null,
-      limit_down: null,
       points: [],
       points_state: 'ready',
     },
     turnover: { feed, points: [] },
-    funding: { feed, current: null, points: [], source: null },
+    funding: { feed, current: null, points: [] },
     stocks: {},
     rankings: { feed, rising: [], falling: [], rising_state: 'ready', falling_state: 'ready' },
     anomalies: { feed, trade_date: date, items: [], history_cursor: null },
@@ -94,7 +88,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
   const { time, minute } = turnover
   const generated_at = current.trade_date + 'T' + time + ':00+08:00'
   const phase = time === mainlandSession.close ? 'closed' : index === mainlandSession.morningMinutes ? 'break' : 'open'
-  const feed: Feed = { state: phase === 'closed' ? 'closed' : 'live', scope: null, as_of: generated_at }
+  const feed: Feed = { state: phase === 'closed' ? 'closed' : 'live', as_of: generated_at }
 
   const shanghai = Math.round(minute * random(0.32, 0.48))
   const amounts: Record<string, number> = {
@@ -128,9 +122,13 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
       const point = {
         time,
         price,
-        leading_value: roundPrice(leading),
-        amount: amounts[quote.symbol]!,
-        momentum: roundPrice((lastPoint?.momentum ?? 0) * 0.7 + step),
+        high: Math.max(price, lastPoint?.price ?? price),
+        low: Math.min(price, lastPoint?.price ?? price),
+        ...(index > 0 && {
+          leading_value: roundPrice(leading),
+          amount: amounts[quote.symbol]!,
+          momentum: roundPrice((lastPoint?.momentum ?? 0) * 0.7 + step),
+        }),
       }
       const prior = current.index_funding?.[quote.symbol]
       indexFunding[quote.symbol] = { main_net: flow(prior?.main_net), main_buy_net: flow(prior?.main_buy_net) }
@@ -141,9 +139,10 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
     }),
   )
 
-  const up = Math.min(4900, Math.max(100, (current.breadth.up ?? 2500) + Math.round(random(-200, 200))))
+  const up = Math.min(4900, Math.max(100, (current.breadth.movers?.up ?? 2500) + Math.round(random(-200, 200))))
   const flat = Math.round(random(50, 180))
   const down = 5200 - up - flat
+  const movers = { up, down }
   const previous = current.funding.current
   const super_large_net = flow(previous?.super_large_net)
   const large_net = flow(previous?.large_net)
@@ -163,16 +162,15 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
     breadth: {
       ...current.breadth,
       feed,
-      up,
-      down,
+      movers,
       flat,
-      points: [...current.breadth.points, { time, up, down, limit_up: null, limit_down: null }],
+      points: [...current.breadth.points, { time, movers }],
     },
     funding: {
       ...current.funding,
       feed,
       current: funding,
-      points: [...current.funding.points, { time, ...funding, hs300_net, index_orders }],
+      points: [...current.funding.points, { time, market: funding, hs300_net, index_orders }],
     },
   }
 }

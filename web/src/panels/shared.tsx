@@ -2,30 +2,27 @@ import { copy } from '../copy'
 import { use, type ReactNode } from 'react'
 import type { Feed, LoadState } from '../contract'
 import { DashboardCapabilities, useMarketFlag } from '../dashboard-view'
-import { feedLabel, feedLoadState, loadMessage } from '../market/data-status'
+import { feedLoadState, loadMessage } from '../market/data-status'
 import { marketSession, sessionLabels } from '../market/market-session'
 
 export function Panel({
   title,
-  feed,
   meta,
   headerEnd,
   className = '',
   children,
 }: {
   title: ReactNode
-  feed?: Feed
   meta?: string
   headerEnd?: ReactNode
   className?: string
   children: ReactNode
 }) {
-  const metadata = meta ?? feedLabel(feed)
   return (
     <section className={`dashboard-panel ${className}`}>
       <header className='panel-title'>
         <h2>{title}</h2>
-        {metadata && <span className='panel-meta'>{metadata}</span>}
+        {meta && <span className='panel-meta'>{meta}</span>}
         {headerEnd}
       </header>
       {children}

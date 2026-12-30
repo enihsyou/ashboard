@@ -19,7 +19,14 @@ from ashboard.constants import DAILY_COUNT, DAILY_FLOW_DAYS, MINUTE
 from ashboard.http import MirrorJsonClient
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, upstream_op
-from ashboard.models import Candle, FlowPoint, FlowValues, Funding, IndexOrders
+from ashboard.models import (
+    Candle,
+    FlowPoint,
+    FlowValues,
+    Funding,
+    FundingState,
+    IndexOrders,
+)
 from ashboard.sources.totals import market_feed
 
 log = logging.getLogger(__name__)
@@ -210,11 +217,11 @@ def read_market_flow(
                 amounts[stamp] = _flow_values(fields)
         last = max(amounts, default=None)
         return Funding(
-            feed=market_feed(now, last),
-            source="东方财富",
-            current=amounts[last] if last else None,
+            state=FundingState(
+                feed=market_feed(now, last), current=amounts[last] if last else None
+            ),
             points=[
-                FlowPoint(time=stamp.strftime("%H:%M"), **amounts[stamp].model_dump())
+                FlowPoint(time=stamp.strftime("%H:%M"), market=amounts[stamp])
                 for stamp in sorted(amounts)
             ],
         )
@@ -288,7 +295,7 @@ def read_dashboard_flow(
     hs300 = index.result()
     if not market or not market.points:
         return market
-    amounts = {p.time: p.main_net for p in hs300.points} if hs300 else {}
+    amounts = {p.time: p.market.main_net for p in hs300.points} if hs300 else {}
     for point in market.points:
         point.hs300_net = amounts.get(point.time)
         point.index_orders = pending.samples.pop(point.time, None)

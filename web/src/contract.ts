@@ -22,7 +22,8 @@ export type AnalysisState =
 export type Availability = "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
 export type Direction = "up" | "down" | "neutral";
 export type LoadState = "loading" | "failed" | "ready";
-export type Series = PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries;
+export type Series =
+  OverseasPriceSeries | IndexPriceSeries | PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries;
 
 export interface AnalystList {
   enabled: boolean;
@@ -33,10 +34,7 @@ export interface Analyst {
   name: string;
 }
 export interface AnalysisInput {
-  symbol: string;
-  analyst_id: string;
-  as_of: string;
-  horizon: 1 | 5 | 10;
+  request: AnalysisRequest;
   version: 1;
   task_id: string;
   adjustment: "none";
@@ -47,6 +45,12 @@ export interface AnalysisInput {
   evidence: {
     [k: string]: PriceEvidence;
   };
+}
+export interface AnalysisRequest {
+  symbol: string;
+  analyst_id: string;
+  as_of: string;
+  horizon: 1 | 5 | 10;
 }
 export interface AnalysisDay {
   open: number;
@@ -65,27 +69,21 @@ export interface PriceEvidence {
   concentration: number;
 }
 export interface AnalysisReportEntry {
-  symbol: string;
-  analyst_id: string;
-  as_of: string;
-  horizon: 1 | 5 | 10;
+  request: AnalysisRequest;
   id: string;
   analyst: string;
   created: string;
   title: string;
 }
 export interface AnalysisTask {
-  symbol: string;
-  analyst_id: string;
-  as_of: string;
-  horizon: 1 | 5 | 10;
+  request: AnalysisRequest;
   id: string;
   analyst: string;
   created: string;
   expires: string;
   state: AnalysisState;
-  error: string | null;
-  report: AnalysisReport | null;
+  error?: string | null;
+  report?: AnalysisReport | null;
 }
 export interface AnalysisReport {
   title: string;
@@ -101,17 +99,19 @@ export interface AnalysisLevel {
   why: string;
 }
 export interface AnomalyPage {
-  feed: Feed;
-  trade_date: string | null;
-  items: Anomaly[];
-  history_cursor: string | null;
+  anomalies: Anomalies;
   stock_quotes: {
     [k: string]: SecurityQuote;
   };
 }
+export interface Anomalies {
+  feed: Feed;
+  trade_date: string | null;
+  items: Anomaly[];
+  history_cursor: string | null;
+}
 export interface Feed {
   state: Availability;
-  scope: string | null;
   as_of: string | null;
 }
 export interface Anomaly {
@@ -130,16 +130,14 @@ export interface Anomaly {
 export interface SecurityQuote {
   symbol: string;
   name: string;
-  kind: "stock" | "etf";
-  market: string;
-  currency: string;
   price: number | null;
   previous_close: number | null;
   change: number | null;
   change_pct: number | null;
   feed: Feed;
-  amount: number | null;
-  turnover_pct: number | null;
+  kind: "stock" | "etf";
+  amount?: number | null;
+  turnover_pct?: number | null;
 }
 export interface LimitWave {
   label: "炸板潮" | "翘板潮";
@@ -170,8 +168,6 @@ export interface SessionChange {
 export interface IndexMeta {
   symbol: string;
   name: string;
-  market: string;
-  currency: string;
   session_key: "CN" | "HK" | "JP" | "KR" | "TW";
 }
 export interface MarketState {
@@ -200,8 +196,6 @@ export interface MarketState {
 export interface Quote {
   symbol: string;
   name: string;
-  market: string;
-  currency: string;
   price: number | null;
   previous_close: number | null;
   change: number | null;
@@ -220,23 +214,24 @@ export interface IndexFunding {
 }
 export interface BreadthCounts {
   feed: Feed;
-  up: number | null;
-  down: number | null;
-  flat: number | null;
-  limit_up: number | null;
-  limit_down: number | null;
+  movers?: UpDownCount | null;
+  flat?: number | null;
+  limits?: UpDownCount | null;
+}
+export interface UpDownCount {
+  up: number;
+  down: number;
 }
 export interface FundingState {
   feed: Feed;
-  source: string | null;
   current: FlowValues | null;
 }
 export interface FlowValues {
   main_net: number;
-  super_large_net: number | null;
-  large_net: number | null;
-  medium_net: number | null;
-  small_net: number | null;
+  super_large_net: number;
+  large_net: number;
+  medium_net: number;
+  small_net: number;
 }
 export interface Rankings {
   feed: Feed;
@@ -249,12 +244,6 @@ export interface Rank {
   symbol: string;
   name: string;
   speed_pct: number;
-}
-export interface Anomalies {
-  feed: Feed;
-  trade_date: string | null;
-  items: Anomaly[];
-  history_cursor: string | null;
 }
 export interface MarketPatch {
   generated_at?: string;
@@ -292,13 +281,13 @@ export interface SecurityRef {
   name: string;
   kind: "stock" | "etf";
 }
-export interface PriceSeries {
+export interface OverseasPriceSeries {
   symbol: string;
   trade_date: string;
   cursor: string | null;
   replace_from: number | null;
   points: PricePoint[];
-  kind: "price";
+  kind: "overseas";
   previous_close: number | null;
 }
 export interface PricePoint {
@@ -307,12 +296,47 @@ export interface PricePoint {
    */
   time: string;
   price: number;
-  high?: number | null;
-  low?: number | null;
-  opening_price?: number | null;
-  leading_value: number | null;
-  momentum: number | null;
-  amount: number | null;
+  amount?: number | null;
+}
+export interface IndexPriceSeries {
+  symbol: string;
+  trade_date: string;
+  cursor: string | null;
+  replace_from: number | null;
+  points: IndexPricePoint[];
+  kind: "index";
+  previous_close: number | null;
+}
+export interface IndexPricePoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
+  time: string;
+  price: number;
+  amount?: number | null;
+  high: number;
+  low: number;
+  leading_value?: number | null;
+  momentum?: number | null;
+}
+export interface PriceSeries {
+  symbol: string;
+  trade_date: string;
+  cursor: string | null;
+  replace_from: number | null;
+  points: MinutePricePoint[];
+  kind: "price";
+  previous_close: number | null;
+}
+export interface MinutePricePoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
+  time: string;
+  price: number;
+  amount?: number | null;
+  high: number;
+  low: number;
 }
 export interface BreadthSeries {
   symbol: string;
@@ -327,10 +351,8 @@ export interface BreadthPoint {
    * 北京时间 HH:mm，分时点的分钟合并键。
    */
   time: string;
-  up: number;
-  down: number;
-  limit_up: number | null;
-  limit_down: number | null;
+  movers: UpDownCount;
+  limits?: UpDownCount | null;
 }
 export interface TurnoverSeries {
   symbol: string;
@@ -362,13 +384,9 @@ export interface FlowPoint {
    * 北京时间 HH:mm，分时点的分钟合并键。
    */
   time: string;
-  main_net: number;
-  super_large_net: number | null;
-  large_net: number | null;
-  medium_net: number | null;
-  small_net: number | null;
-  hs300_net: number | null;
-  index_orders: {
+  market: FlowValues;
+  hs300_net?: number | null;
+  index_orders?: {
     [k: string]: IndexOrders;
   } | null;
 }
@@ -385,6 +403,7 @@ export interface EtfSeries {
   replace_from: number | null;
   points: EtfMinute[];
   kind: "etf";
+  opening?: MinutePricePoint | null;
   means: number[];
   floor: number | null;
 }
@@ -393,6 +412,8 @@ export interface EtfMinute {
   amount: number;
   index: number;
   price: number;
+  high: number;
+  low: number;
 }
 export interface Candle {
   open: number;

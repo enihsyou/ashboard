@@ -3,8 +3,8 @@ import { flipEvent, isRuleEventKey, ruleEvents, type StockAnomaly, type RuleEven
 import { BreakoutMonitor } from './breakout-monitor.ts'
 import { anomalySpec, availableTypes, followsAnomaly, intradayAnomalyPrefix, type AlertPriority } from './anomaly-types.ts'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
-import type { MarketView } from '../market/market-sync'
-import type { Anomaly, Direction, LimitWave, PricePoint, Quote, SecurityRef } from '../contract'
+import { mainlandQuote, type MarketView } from '../market/market-sync.ts'
+import type { Anomaly, Direction, LimitWave, UpDownCount, MinutePricePoint, Quote, SecurityRef } from '../contract'
 import { barTime, tradingMs, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from '../market/trading-time.ts'
 import { clockMinute } from '../market/market-time.ts'
 import { hundredMillion } from '../market/amount.ts'
@@ -57,7 +57,7 @@ export type Detection = {
 type Inputs = {
   now: number
   quotes?: Quote[]
-  history?: ReadonlyMap<string, PricePoint[]>
+  history?: ReadonlyMap<string, MinutePricePoint[]>
   hidden?: readonly string[]
   daily?: ReadonlyMap<string, DailyRanges | undefined>
   alerts?: Anomaly[]
@@ -108,7 +108,7 @@ function rolling(rule: Rule) {
 }
 
 type BreadthPoint = MarketView['breadth']['points'][number]
-type History = PricePoint[] | MarketView['funding']['points'] | BreadthPoint[]
+type History = MinutePricePoint[] | MarketView['funding']['points'] | BreadthPoint[]
 
 function measure(rule: Rule, state: State, elapsed: number, value: number, pct?: number | null, history?: History, bar?: RangePrices) {
   if (ruleSpecs[rule.kind].editor === 'price') return value
@@ -146,7 +146,6 @@ function priceChange(kind: Rule['kind'], value: number, elapsed: number, start: 
     const at = tradingMs(clock)
     if (at < start) break
     if (at <= elapsed) include(at, point.price, point)
-    if (!start && point.opening_price != null) include(0, point.opening_price, point)
   }
   return kind === 'rise' ? ((value - low) / low) * 100 : ((value - high) / high) * 100
 }
@@ -158,7 +157,7 @@ function historicalValue(history: History | undefined, start: number) {
     return !onBreak(clock) && tradingMinute(clock) === target
   })
   if (point && 'price' in point) return point.price
-  if (point && 'main_net' in point) return point.main_net
+  if (point && 'market' in point) return point.market.main_net
 }
 
 function thresholdDirection({ kind, threshold }: Rule, value: number): Direction | undefined {
@@ -186,18 +185,13 @@ function trigger(rule: Rule, state: State, at: number, value: number | null | un
 }
 
 /** 按时间顺序回放单条规则，生成预览曲线与命中点，不改变实时报警状态。 */
-export function previewRule(
-  rule: Rule,
-  points: (RangePrices & { time: string; value: number; opening_price?: number | null })[],
-  previousClose?: number | null,
-) {
+export function previewRule(rule: Rule, points: (RangePrices & { time: string; value: number })[], previousClose?: number | null) {
   if (rule.kind === 'anomaly') return []
   const result: { time: string; value: number; hit: boolean }[] = []
   let state: State = { samples: [], last: {} }
   const first = points[0]
-  const opening = rule.kind === 'flow' ? 0 : first?.opening_price
-  if (rolling(rule) && first && first.time > barTime(0) && opening != null) {
-    state.samples.push({ at: 0, value: opening })
+  if (rule.kind === 'flow' && first && first.time > barTime(0)) {
+    state.samples.push({ at: 0, value: 0 })
     state.at = open * minute
     result.push({ time: barTime(0), value: 0, hit: false })
   }
@@ -224,16 +218,16 @@ type Observation = {
   name: string
   security?: SecurityRef
   total?: number
-  breadth?: { up: number; down: number }
+  breadth?: UpDownCount
   ranges?: DailyRanges
 }
 
 function fundingObservation({ current, feed, points }: MarketView['funding']): Observation | undefined {
-  if (current?.main_net == null) return
+  if (!current) return
   return { feed, current: current.main_net, points, name: marketTargets[0].name }
 }
 
-function priceObservation(rule: Rule, quote?: Quote, security?: SecurityRef, history?: PricePoint[]): Observation | undefined {
+function priceObservation(rule: Rule, quote?: Quote, security?: SecurityRef, history?: MinutePricePoint[]): Observation | undefined {
   if (quote?.price == null || (security && !quote.feed.as_of)) return
   if (ruleSpecs[rule.kind].editor === 'daily' && quote.change_pct == null) return
   if (rule.kind === 'flip' && quote.previous_close == null && quote.change_pct == null) return
@@ -248,15 +242,14 @@ function priceObservation(rule: Rule, quote?: Quote, security?: SecurityRef, his
 }
 
 function breadthObservation(breadth: MarketView['breadth']): Observation | undefined {
-  const { feed, points, up, down } = breadth
-  if (up == null) return
-  const total = up + (down ?? 0) + (breadth.flat ?? 0)
+  const { feed, points, movers, flat } = breadth
+  if (!movers) return
   return {
     feed,
     points,
-    current: up,
-    total,
-    ...(down != null && { breadth: { up, down } }),
+    current: movers.up,
+    total: movers.up + movers.down + (flat ?? 0),
+    breadth: movers,
     name: marketTargets[1].name,
   }
 }
@@ -365,7 +358,7 @@ function observations(book: AlertBook, snapshot: MarketView, { quotes = [], hist
       case 'etf':
         return priceObservation(rule, prices.get(symbol), book.catalog.securities.get(symbol), history?.get(symbol))
       case 'index': {
-        const quote = snapshot.quotes[symbol]
+        const quote = mainlandQuote(snapshot, symbol)
         return priceObservation(rule, quote, undefined, quote?.points)
       }
       case 'funding':

@@ -271,7 +271,7 @@ test('a visible ranking without chart metadata shares a dated request and keeps 
 
 test('public and paged quotes share display data without creating alert ticks or changing the session', async t => {
   const snapshot = { trade_date: day, stocks: { [symbol]: quote('10:00:01', 10) } }
-  const page = { trade_date: day, stock_quotes: { [symbol]: quote('10:00:02', 11) } }
+  const page = { anomalies: { trade_date: day }, stock_quotes: { [symbol]: quote('10:00:02', 11) } }
   const { series } = setup(t, [page, chart, page])
   receiveSecurityQuotes(day, snapshot.stocks)
   assert.equal(series.view.quote.price, 10)
@@ -407,6 +407,19 @@ test('public quote changes refresh active charts only when the quote minute adva
   receiveSecurityQuotes(day, { [symbol]: quote('10:02:00', 11) })
   t.mock.timers.tick(0)
   assert.equal(urls.length, 2)
+})
+
+test('ETF 首分钟修订保留唯一开盘点，增量下标仍从 09:31 开始', async t => {
+  const opening = { time: '09:30', price: 10, high: 10, low: 10 }
+  const minute = { index: 0, price: 11, high: 12, low: 9, amount: 20, volume_lots: 2 }
+  const line = { symbol: 'sh510300', kind: 'etf', trade_date: day, cursor: 'first', opening, means: [], points: [minute] }
+  const revised = { ...line, replace_from: 0, cursor: 'next', points: [{ ...minute, amount: 30 }] }
+  const { series, urls } = setup(t, [line, revised], line.symbol)
+  const first = { time: '09:31', price: 11, high: 12, low: 9, amount: 20 }
+  assert.deepEqual(await series.read(), [opening, first])
+  t.mock.timers.tick(30_000)
+  assert.deepEqual(await series.read(), [opening, { ...first, amount: 30 }])
+  assert.match(urls[1], /cursors=first$/)
 })
 
 for (const kind of ['price', 'etf']) {

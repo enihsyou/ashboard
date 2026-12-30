@@ -4,12 +4,9 @@ from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
 from ashboard.models import (
-    BreadthPoint,
     EtfMinute,
     FlowPoint,
-    PricePoint,
     TimedPoint,
-    TurnoverPoint,
 )
 
 
@@ -36,7 +33,7 @@ def prefer_present[T: TimedPoint | EtfMinute](old: T, new: T) -> T:
     }
     if isinstance(old, FlowPoint) and isinstance(new, FlowPoint):
         # A revised market total must never be paired with an earlier CSI 300 snapshot.
-        if new.main_net != old.main_net:
+        if new.market.main_net != old.market.main_net:
             missing.pop("hs300_net", None)
         if old.index_orders and new.index_orders:
             samples = old.index_orders.copy()
@@ -50,8 +47,6 @@ def prefer_present[T: TimedPoint | EtfMinute](old: T, new: T) -> T:
     return new.model_copy(update=missing) if missing else new
 
 
-def merge_minutes[T: (PricePoint, FlowPoint, BreadthPoint, TurnoverPoint)](
-    saved: Iterable[T], current: Iterable[T]
-) -> list[T]:
+def merge_minutes[T: TimedPoint](saved: Iterable[T], current: Iterable[T]) -> list[T]:
     """合并同一交易日的分钟点，按时间排序，同分钟按 prefer_present 处理修订。"""
     return coalesce_series(saved, current, key=lambda p: p.time, merge=prefer_present)

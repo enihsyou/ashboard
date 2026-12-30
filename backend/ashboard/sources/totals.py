@@ -15,7 +15,6 @@ from ashboard.calendar import mainland_label, quote_status
 from ashboard.constants import DISTRIBUTION_EDGE, MINUTE
 from ashboard.instruments import MAINLAND_MARKETS, price_change
 from ashboard.models import (
-    MARKET_SCOPE,
     BreadthBin,
     BreadthCounts,
     BreadthDistribution,
@@ -23,6 +22,7 @@ from ashboard.models import (
     BreadthPoint,
     Feed,
     TurnoverPoint,
+    UpDownCount,
 )
 from ashboard.sources.clients import request
 
@@ -53,20 +53,20 @@ def breadth_counts(client: TdxClient, now: datetime) -> BreadthCounts | None:
     up = round(sum(row.last_price for row in boards))
     down = round(sum(row.open_price for row in boards))
     flat = round(sum(row.low_price for row in boards))
-    limit_up = limit_down = None
-    if all(key in quotes for key in LIMIT_INDEXES):
-        limit_up = sum(round(quotes[key].last_price) for key in LIMIT_INDEXES)
-        limit_down = sum(round(quotes[key].open_price) for key in LIMIT_INDEXES)
+    if missing := set(LIMIT_INDEXES) - quotes.keys():
+        log.warning("eltdx incomplete limit counts, missing %s", sorted(missing))
+        return None
     if min(up, down, flat) < 0 or not (up or down or flat):
         log.warning("eltdx invalid breadth up=%d down=%d flat=%d", up, down, flat)
         return None
     return BreadthCounts(
         feed=market_feed(now),
-        up=up,
-        down=down,
+        movers=UpDownCount(up=up, down=down),
         flat=flat,
-        limit_up=limit_up,
-        limit_down=limit_down,
+        limits=UpDownCount(
+            up=sum(round(quotes[key].last_price) for key in LIMIT_INDEXES),
+            down=sum(round(quotes[key].open_price) for key in LIMIT_INDEXES),
+        ),
     )
 
 
@@ -106,7 +106,7 @@ def sh_sz_bars(
     return result
 
 
-def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
+def limit_points(series: dict[str, MinuteSeries]) -> dict[str, UpDownCount]:
     """按分钟汇总三个板块的涨跌停家数，只采用对齐的数据。"""
     # TDX encodes sealed stocks in the price and average fields, with 0.01 for zero.
     boards = [series[symbol].points for symbol in LIMIT_INDEXES if symbol in series]
@@ -114,8 +114,8 @@ def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
         log.warning(
             "eltdx limit counts missing %s", sorted(set(LIMIT_INDEXES) - series.keys())
         )
-        return []
-    result = []
+        return {}
+    result = {}
     for rows in zip(*boards):
         labels = {mainland_label(row.time_label) for row in rows}
         if len(labels) != 1:
@@ -128,12 +128,9 @@ def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
             continue
         declines = [row.avg_price for row in rows if row.avg_price is not None]
         if len(declines) == len(rows):
-            result.append(
-                BreadthPoint(
-                    time=label,
-                    up=sum(round(row.price) for row in rows),
-                    down=sum(round(value) for value in declines),
-                )
+            result[label] = UpDownCount(
+                up=sum(round(row.price) for row in rows),
+                down=sum(round(value) for value in declines),
             )
     return result
 
@@ -141,7 +138,8 @@ def limit_points(series: dict[str, MinuteSeries]) -> list[BreadthPoint]:
 def breadth_points(bars: Sequence[KlineBar]) -> list[BreadthPoint]:
     return [
         BreadthPoint(
-            time=bar.time.strftime("%H:%M"), up=bar.up_count, down=bar.down_count
+            time=bar.time.strftime("%H:%M"),
+            movers=UpDownCount(up=bar.up_count, down=bar.down_count),
         )
         for bar in bars
         if bar.up_count is not None and bar.down_count is not None
@@ -251,6 +249,5 @@ def market_feed(now: datetime, observed: datetime | None = None) -> Feed:
     # The opening auction is collected but does not count as live continuous trading.
     return Feed(
         state=quote_status(now, observed),
-        scope=MARKET_SCOPE,
         as_of=observed,
     )

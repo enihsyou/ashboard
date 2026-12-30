@@ -26,7 +26,7 @@ test('an odd breadth total previews the same one-stock crossover the live engine
         trade_date: date,
         phase: 'open',
         anomalies: { trade_date: date, items: [], feed },
-        breadth: { points: [], up, down: active - up, flat: 40, feed },
+        breadth: { points: [], movers: { up, down: active - up }, flat: 40, feed },
       }
     }
     const initial = snapshot(up, 0)
@@ -59,7 +59,10 @@ test('forming candles merge quote and minute extremes without mutating history, 
     date,
     target,
     price: 3.99,
-    points: [{ time: '09:31', opening_price: 3.98, price: 4.01, high: 4.03, low: 3.97 }],
+    points: [
+      { time: '09:30', price: 3.98, high: 3.98, low: 3.98 },
+      { time: '09:31', price: 4.01, high: 4.03, low: 3.97 },
+    ],
   }
   const view = breakoutView(source, rules, Object.freeze(closed))
   assert.equal(view.candles.length, 20)

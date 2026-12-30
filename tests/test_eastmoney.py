@@ -11,14 +11,13 @@ from unittest.mock import patch
 from urllib.error import URLError
 from urllib.request import Request
 
-from tests.metric_samples import expect_lookups
-
 from ashboard import http
 from ashboard.calendar import SHANGHAI
 from ashboard.http import USER_AGENT
 from ashboard.instruments import APAC_SYMBOLS
 from ashboard.sources import eastmoney
 from ashboard.sources.overseas import read_apac_quote
+from tests.metric_samples import expect_lookups
 
 
 class Response(BytesIO):
@@ -50,7 +49,7 @@ class EastmoneyTests(TestCase):
 
     def test_current_close_and_request(self):
         with patch("ashboard.http.urlopen", return_value=Response(payload())) as fetch:
-            quote = read_apac_quote("N225")
+            chart = read_apac_quote("N225")
         fetch.assert_called_once()
         request = fetch.call_args.args[0]
         self.assertTrue(
@@ -63,12 +62,12 @@ class EastmoneyTests(TestCase):
         self.assertEqual(request.get_header("Referer"), "https://quote.eastmoney.com/")
         self.assertEqual(request.get_header("User-agent"), USER_AGENT)
         self.assertEqual(fetch.call_args.kwargs["timeout"], 10)
-        self.assertEqual(quote.price, 58744.18)
-        self.assertEqual(quote.change, 1179.57)
-        self.assertEqual(quote.change_pct, 2.05)
-        self.assertEqual([point.time for point in quote.points], ["08:00", "08:35"])
+        self.assertEqual(chart.quote.price, 58744.18)
+        self.assertEqual(chart.quote.change, 1179.57)
+        self.assertEqual(chart.quote.change_pct, 2.05)
+        self.assertEqual([point.time for point in chart.points], ["08:00", "08:35"])
         self.assertEqual(
-            quote.feed.as_of, datetime(2026, 12, 14, 8, 35, tzinfo=SHANGHAI)
+            chart.quote.feed.as_of, datetime(2026, 12, 14, 8, 35, tzinfo=SHANGHAI)
         )
 
     def test_hang_seng_tech_secid_and_amount(self):
@@ -77,13 +76,13 @@ class EastmoneyTests(TestCase):
             code="HSTECH", trends=["2026-12-14 09:31,101,102,103,100,5,18234.00,0"]
         )
         with patch.object(http, "get_json", return_value=data) as fetch:
-            quote = read_apac_quote("HZ5017")
+            chart = read_apac_quote("HZ5017")
         self.assertIn("secid=124.HSTECH", fetch.call_args.args[0])
         self.assertEqual(
-            (quote.symbol, quote.price, quote.change_pct), ("HZ5017", 102, 2)
+            (chart.quote.symbol, chart.quote.price, chart.quote.change_pct),
+            ("HZ5017", 102, 2),
         )
-        self.assertEqual(quote.points[0].amount, 18234)
-        self.assertEqual(quote.feed.scope, "东方财富")
+        self.assertEqual(chart.points[0].amount, 18234)
 
     def test_hong_kong_keeps_its_own_afternoon_open_and_close(self):
         data = payload(102, 100)
@@ -102,10 +101,10 @@ class EastmoneyTests(TestCase):
             ],
         )
         with patch.object(http, "get_json", return_value=data):
-            quote = read_apac_quote("HZ5017")
-        self.assertEqual([p.time for p in quote.points], ["12:00", "13:00", "16:00"])
-        self.assertEqual(quote.price, 102)
-        self.assertEqual(quote.change_pct, 2)
+            chart = read_apac_quote("HZ5017")
+        self.assertEqual([p.time for p in chart.points], ["12:00", "13:00", "16:00"])
+        self.assertEqual(chart.quote.price, 102)
+        self.assertEqual(chart.quote.change_pct, 2)
 
     def test_second_route_succeeds_after_connection_error(self):
         with patch.object(
@@ -135,9 +134,9 @@ class EastmoneyTests(TestCase):
                 clock.now.return_value = datetime(
                     2026, 12, 14, hour, 27, tzinfo=SHANGHAI
                 )
-                quote = read_apac_quote("TWII")
-                self.assertEqual(quote.feed.state, expected)
-                self.assertEqual(quote.change_pct, 0.01)
+                chart = read_apac_quote("TWII")
+                self.assertEqual(chart.quote.feed.state, expected)
+                self.assertEqual(chart.quote.change_pct, 0.01)
 
     def test_bad_responses_do_not_trigger_cooldown(self):
         bad = [
@@ -216,8 +215,8 @@ class EastmoneyTests(TestCase):
             patch("ashboard.http.urlopen", side_effect=fetch) as http,
             ThreadPoolExecutor(len(APAC_SYMBOLS)) as pool,
         ):
-            for quote in pool.map(collect, APAC_SYMBOLS):
-                self.assertEqual(quote.chart_state, "failed")
+            for chart in pool.map(collect, APAC_SYMBOLS):
+                self.assertEqual(chart.chart_state, "failed")
             calls_per_symbol = len(eastmoney.TRENDS_ROUTES)
             self.assertEqual(http.call_count, calls_per_symbol * len(APAC_SYMBOLS))
             self.assertEqual(peak, 1)
@@ -250,14 +249,12 @@ class MarketFlowTests(TestCase):
         self.assertEqual(request.get_header("Referer"), eastmoney.REFERER)
         self.assertEqual(request.get_header("User-agent"), USER_AGENT)
         self.assertEqual(fetch.call_args.kwargs["timeout"], 10)
-        assert flow and flow.current
-        self.assertEqual(flow.source, "东方财富")
-        self.assertEqual(flow.feed.scope, "沪深")
-        self.assertEqual(flow.feed.as_of, self.now.replace(hour=9, minute=55))
-        self.assertEqual(flow.feed.state, "delayed")
+        assert flow and flow.state.current
+        self.assertEqual(flow.state.feed.as_of, self.now.replace(hour=9, minute=55))
+        self.assertEqual(flow.state.feed.state, "delayed")
         self.assertEqual([p.time for p in flow.points], ["09:31", "09:55"])
         self.assertEqual(
-            flow.current.model_dump(),
+            flow.state.current.model_dump(),
             {
                 "main_net": 120,
                 "super_large_net": 100,
@@ -267,9 +264,9 @@ class MarketFlowTests(TestCase):
             },
         )
         for point in flow.points:
-            assert point.large_net is not None and point.super_large_net is not None
             self.assertAlmostEqual(
-                point.main_net, point.large_net + point.super_large_net
+                point.market.main_net,
+                point.market.large_net + point.market.super_large_net,
             )
 
     def test_flow_coalesces_the_lunch_alias_and_ignores_recess(self):
@@ -284,7 +281,8 @@ class MarketFlowTests(TestCase):
             flow = eastmoney.read_market_flow(now.date(), now)
         assert flow
         self.assertEqual(
-            [(p.time, p.main_net) for p in flow.points], [("11:30", 3), ("13:01", 4)]
+            [(p.time, p.market.main_net) for p in flow.points],
+            [("11:30", 3), ("13:01", 4)],
         )
 
     def test_future_flow_does_not_supersede_the_current_minute(self):
@@ -312,8 +310,7 @@ class MarketFlowTests(TestCase):
             flow = self.read()
         assert flow is not None
         self.assertEqual(flow.points, [])
-        self.assertIsNone(flow.current)
-        self.assertEqual(flow.source, "东方财富")
+        self.assertIsNone(flow.state.current)
         first, second = (call.args[0] for call in fetch.call_args_list)
         self.assertIn("push2.eastmoney.com", first)
         self.assertEqual(second, first.replace("push2.", "pushguest."))

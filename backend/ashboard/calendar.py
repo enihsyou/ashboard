@@ -175,6 +175,8 @@ def feed_key(name: str) -> SessionKey:
 
 
 MAINLAND_MINUTES = MAINLAND.duration
+MAINLAND_PRICE_POINTS = MAINLAND_MINUTES + 1
+OPENING_TIME = minute_label(minute_of_day(MORNING.start))
 FIRST_BAR = minute_label(minute_of_day(MORNING.start) + 1)
 CLOSING_AUCTION_GAP = minute_label(minute_of_day(MAINLAND.close) - 1)
 LAST_CONTINUOUS_PRINT = minute_label(minute_of_day(MAINLAND.close) - 2)

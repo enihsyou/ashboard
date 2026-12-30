@@ -1,5 +1,6 @@
 """Opt-in Prometheus metrics for the single serving process."""
 
+import logging
 from collections.abc import Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -21,6 +22,33 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 enabled = environ.get("ASHBOARD_METRICS") == "1"
 registry = CollectorRegistry()
+_log_records = Counter(
+    "ashboard_log_records_total",
+    "Application log records by severity.",
+    ("level",),
+    registry=registry,
+)
+
+
+class _CountLogs(logging.Handler):
+    def emit(self, record: logging.LogRecord) -> None:
+        _log_records.labels(record.levelname).inc()
+
+
+_log_handler = _CountLogs()
+
+
+def _observe_logs() -> None:
+    for level in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
+        _log_records.labels(level)
+    for name in ("ashboard", "uvicorn.error"):
+        logger = logging.getLogger(name)
+        # A metrics-only handler would suppress Python's stderr fallback.
+        if not logger.hasHandlers() and logging.lastResort:
+            logger.addHandler(logging.lastResort)
+        logger.addHandler(_log_handler)
+
+
 _http_requests = Counter(
     "ashboard_http_requests_total",
     "API responses by status class.",
@@ -131,6 +159,7 @@ def _prepare_http(path: str) -> None:
 def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
     """为开启监控的应用安装指标采集，按路由模板预建空闲序列。"""
     # Seed idle series so even the first request after a scrape contributes to rate().
+    _observe_logs()
     _prepare_http("unmatched")
     for router in routers:
         for route in router.routes:

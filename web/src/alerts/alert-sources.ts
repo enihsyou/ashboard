@@ -1,7 +1,7 @@
 import { ruleSpecs, type Rule } from './alert-book.ts'
 import { dailyRetryDelay } from './alert-constants.ts'
 import { dailyRanges, type DailyRanges } from './breakout.ts'
-import type { PricePoint, Quote } from '../contract'
+import type { MinutePricePoint, Quote } from '../contract'
 import { securitySeries, subscribeAlertPlan } from '../securities/security-series.ts'
 import { needsDaily, type SubscriptionPlan } from '../market/subscription-plan.ts'
 
@@ -54,7 +54,7 @@ export class AlertSources {
       return !needsDaily(rule) || this.daily.has(symbol)
     })
     const quotes: Quote[] = []
-    const history = new Map<string, PricePoint[]>()
+    const history = new Map<string, MinutePricePoint[]>()
     if (day)
       for (const symbol of plan.symbols) {
         const entry = securitySeries(day, symbol)

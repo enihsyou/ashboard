@@ -14,12 +14,12 @@ from ashboard.constants import (
 )
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, upstream, upstream_op
-from ashboard.models import PricePoint, VolumeCandle
+from ashboard.models import MinutePricePoint, VolumeCandle
 from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
 from ashboard.sources.minute_bars import (
     historical_offset,
-    minute_price_point,
+    minute_price_points,
     normalized_bars,
     session_price_bars,
 )
@@ -30,14 +30,14 @@ class InstrumentSeries:
         self.symbol = symbol
         self.pools = pools
         self._day: date | None = None
-        self._points: list[PricePoint] = []
+        self._points: list[MinutePricePoint] = []
         self._updated = 0.0
-        self._minute_reads: dict[date, asyncio.Task[list[PricePoint] | None]] = {}
+        self._minute_reads: dict[date, asyncio.Task[list[MinutePricePoint] | None]] = {}
         self._candles: list[VolumeCandle] = []
         self._daily_at: datetime | None = None
         self._daily_read: asyncio.Task[list[VolumeCandle] | None] | None = None
 
-    async def minutes(self, day: date) -> list[PricePoint] | None:
+    async def minutes(self, day: date) -> list[MinutePricePoint] | None:
         """共享近期分时读取并刷新末尾分钟。回看更早交易日用 historical_minutes。"""
         if self._day == day and (
             (day < datetime.now(SHANGHAI).date() and self._points)
@@ -52,7 +52,7 @@ class InstrumentSeries:
         # One HTTP request can end while others still need this read.
         return await asyncio.shield(self._minute_reads[day])
 
-    async def _load_minutes(self, day: date) -> list[PricePoint] | None:
+    async def _load_minutes(self, day: date) -> list[MinutePricePoint] | None:
         try:
             previous = self._points if self._day == day else []
             cache_lookup("stock_minutes", "refresh" if previous else "load")
@@ -66,12 +66,8 @@ class InstrumentSeries:
                 series = await asyncio.to_thread(self._read_bars, "1min", count)
             if series is None:
                 return None
-            fresh = (
-                minute_price_point(bar, self.symbol)
-                for bar in session_price_bars(
-                    normalized_bars(series.bars), day, self.symbol
-                )
-            )
+            bars = session_price_bars(normalized_bars(series.bars), day, self.symbol)
+            fresh = minute_price_points(bars, self.symbol, MinutePricePoint)
             self._points = merge_minutes(previous, fresh)
             self._day, self._updated = day, monotonic()
             return self._points
@@ -79,7 +75,7 @@ class InstrumentSeries:
             self._minute_reads.pop(day)
 
     @upstream_op("stock_minutes")
-    def historical_minutes(self, day: date) -> list[PricePoint]:
+    def historical_minutes(self, day: date) -> list[MinutePricePoint]:
         """在工作线程按交易日偏移回读分时，超出日线回溯范围时返回空列表。"""
         with self.pools.tdx.borrow() as client:
             offset = historical_offset(client, day)
@@ -95,10 +91,8 @@ class InstrumentSeries:
                         count=2 * MAINLAND_MINUTES,
                     ),
                 ).bars
-        return [
-            minute_price_point(bar, self.symbol)
-            for bar in session_price_bars(normalized_bars(bars), day, self.symbol)
-        ]
+        session = session_price_bars(normalized_bars(bars), day, self.symbol)
+        return minute_price_points(session, self.symbol, MinutePricePoint)
 
     async def candles(self) -> list[VolumeCandle] | None:
         """共享日线读取，同日只刷新末尾，跨日重载整个窗口。"""

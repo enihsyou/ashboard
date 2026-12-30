@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breadthSegments, breadthSeries, distributionAxis } from '../src/charts/breadth-layout.ts'
-import { indexActivity, orderBubbles, orderDetails, orderSummary } from '../src/charts/index-orders.ts'
+import { indexActivity, indexDetails, orderBubbles, orderDetails, orderSummary } from '../src/charts/index-orders.ts'
 import {
   fundingSeries,
   remainingNet,
@@ -12,6 +12,38 @@ import {
 } from '../src/charts/capital-series.ts'
 import { formatEtfPrice } from '../src/charts/chart-labels.ts'
 import { prepareSeries } from '../src/charts/series-layout.ts'
+
+test('开盘和首分钟可分别悬停，成交额只归首分钟，动量为零时仍展示', () => {
+  const points = [
+    { time: '09:30', price: 100, high: 100, low: 100 },
+    { time: '09:31', price: 101, high: 102, low: 99, amount: 1e8, momentum: 0 },
+  ]
+  const { frame, volume } = prepareSeries(
+    {
+      points,
+      preset: 'full',
+      session: 'CN',
+      format: String,
+      series: [{ label: '指数', color: 'accent', value: point => point.price }],
+      bottomBars: { label: '成交额', value: point => point.amount ?? null, color: () => 'up' },
+    },
+    720,
+    300,
+    [],
+  )
+  assert.deepEqual(frame.positions, [0, 1])
+  assert.deepEqual(volume.values, [null, 1e8])
+  const activity = indexActivity([], '')
+  const hover = i => indexDetails(points[frame.indexAt(frame.x(i))], activity, price => price - 100 + '%')
+  assert.deepEqual(
+    hover(0).map(row => row.value),
+    ['0%'],
+  )
+  assert.deepEqual(
+    hover(1).map(row => row.value),
+    ['1%', '0.00', '1.00亿元'],
+  )
+})
 
 test('涨跌幅分布按档位定位零轴、刻度与统计线，两端溢出档可查看但不画刻度', () => {
   for (const width of [120, 300]) {
@@ -27,12 +59,12 @@ test('涨跌幅分布按档位定位零轴、刻度与统计线，两端溢出�
 })
 
 test('涨跌平面积图保留午休衔接与缺分钟，家数超出总数时退回折线', () => {
-  const points = ['11:30', '13:01', '13:03'].map(time => ({ time, up: 35, down: 55, limit_up: 8 }))
+  const points = ['11:30', '13:01', '13:03'].map(time => ({ time, movers: { up: 35, down: 55 }, limits: { up: 8, down: 0 } }))
   const stacked = breadthSeries(points, 100, true, true)
   assert.equal(stacked.stacked, true)
   assert.deepEqual(
     stacked.tipSeries.map(item => item.value(points[0])),
-    [35, 10, 55, 8, null],
+    [35, 10, 55, 8, 0],
   )
   const { frame } = prepareSeries({ ...stacked, points, preset: 'full', session: 'CN', format: String }, 245, 120, [])
   const segments = breadthSegments(points, frame)
@@ -51,7 +83,7 @@ test('涨跌平面积图保留午休衔接与缺分钟，家数超出总数时�
   assert.equal(fallback.domain, undefined)
   assert.deepEqual(
     fallback.series.map(item => item.value(points[0])),
-    [35, 55, 8, null],
+    [35, 55, 8, 0],
   )
   assert.deepEqual(breadthSeries(points, 100, false, false).domain, [0, 100])
 })
@@ -89,7 +121,7 @@ test('成交额只在可比较时切换视图，缺当日行情的分钟仍可�
 })
 
 test('资金流只与前一交易分钟比较，ETF 明细与日 K 使用相同精度', () => {
-  const points = ['11:30', '13:01', '13:03', '13:04'].map((time, i) => ({ time, main_net: 100 - i }))
+  const points = ['11:30', '13:01', '13:03', '13:04'].map((time, i) => ({ time, market: { main_net: 100 - i } }))
   assert.deepEqual(
     fundingPoints(points).map(p => p.minuteChange),
     [null, -1, null, -1],
@@ -108,11 +140,11 @@ test('资金图叠加沪深 300 黄线，缺失不按零计算，午休两侧连
   )
   assert.equal(fundingSeries.filter(s => s.color === 'amber').length, 1)
   const rows = fundingPoints([
-    { time: '11:30', main_net: 60, hs300_net: 20 },
-    { time: '13:01', main_net: 30, hs300_net: 40 },
-    { time: '13:02', main_net: 40 },
-    { time: '13:03', main_net: 5, hs300_net: 0 },
-    { time: '13:05', main_net: 6, hs300_net: 3 },
+    { time: '11:30', market: { main_net: 60 }, hs300_net: 20 },
+    { time: '13:01', market: { main_net: 30 }, hs300_net: 40 },
+    { time: '13:02', market: { main_net: 40 } },
+    { time: '13:03', market: { main_net: 5 }, hs300_net: 0 },
+    { time: '13:05', market: { main_net: 6 }, hs300_net: 3 },
   ])
   const { paths } = prepareSeries(
     { points: rows, series: visibleFundingSeries(false), preset: 'full', session: 'CN', format: String },

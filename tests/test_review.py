@@ -5,7 +5,6 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from eltdx.models.kline import KlineBar
-from tests.metric_samples import expect_upstream
 
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import REVIEW_DAYS
@@ -14,13 +13,15 @@ from ashboard.models import (
     FlowPoint,
     FlowValues,
     FundingSeries,
+    IndexPricePoint,
+    IndexPriceSeries,
     MarketState,
-    PricePoint,
-    PriceSeries,
     TurnoverSeries,
 )
 from ashboard.sources.review import closed_days, review
 from ashboard.sources.totals import MARKET_INDEXES
+from tests.market_fixtures import market_flow
+from tests.metric_samples import expect_upstream
 
 
 def bar(day: date, close: int) -> KlineBar:
@@ -78,6 +79,7 @@ class ReviewTests(unittest.TestCase):
                 # The 120th bar carries TDX's 13:00 stamp instead of 11:30.
                 time=row.time - timedelta(minutes=i + (90 if i > 120 else 0)),
                 close=row.close,
+                open=row.close - 1,
                 up_count=15,
                 down_count=20,
                 amount=row.close,
@@ -119,7 +121,7 @@ class ReviewTests(unittest.TestCase):
         assert snapshot is not None
         state, series = snapshot
         self.prices = [
-            row for row in series.rows.values() if isinstance(row, PriceSeries)
+            row for row in series.rows.values() if isinstance(row, IndexPriceSeries)
         ]
         self.breadth = series.breadth
         turn = series.rows["turnover"]
@@ -153,7 +155,14 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(snapshot.quotes), 4)
         self.assertEqual(snapshot.quotes["sh000001"].change_pct, 5)
         self.assertEqual(self.prices[0].points[-1].price, 105)
-        self.assertEqual(snapshot.breadth.up, 21)
+        self.assertEqual(
+            self.prices[0].points[0].model_dump(),
+            {"time": "09:30", "price": 104, "high": 104, "low": 104},
+        )
+        self.assertEqual(self.prices[0].points[1].amount, 105)
+        self.assertNotIn("limits", snapshot.breadth.model_dump())
+        assert snapshot.breadth.movers is not None
+        self.assertEqual(snapshot.breadth.movers.up, 21)
         for series in (self.breadth, self.turnover):
             self.assertEqual(
                 [p.time for p in series[118:121]], ["11:29", "11:30", "13:01"]
@@ -175,7 +184,9 @@ class ReviewTests(unittest.TestCase):
         )
         self.monday_review()
         points = {p.time: p for p in self.prices[0].points}
-        self.assertEqual(list(points)[118:121], ["11:29", "11:30", "13:01"])
+        labels = list(points)
+        lunch = labels.index("11:30")
+        self.assertEqual(labels[lunch - 1 : lunch + 2], ["11:29", "11:30", "13:01"])
         self.assertEqual(points["11:30"].leading_value, 106)
         self.assertEqual(points["11:30"].momentum, 0.1)
         self.assertEqual(points["13:01"].leading_value, 104)
@@ -197,12 +208,10 @@ class ReviewTests(unittest.TestCase):
         with patch.object(self.archive, "read", wraps=self.archive.read) as read:
             self.monday_review()
         read.assert_called_once_with(self.monday)
-        quotes = self.prices
-        for quote in quotes:
-            point = quote.points[119]
-            self.assertEqual(point.time, "11:30")
-            self.assertEqual(point.leading_value, int(quote.symbol[2:]))
-            self.assertEqual(point.momentum, -int(quote.symbol[2:]))
+        for chart in self.prices:
+            point = next(p for p in chart.points if p.time == "11:30")
+            self.assertEqual(point.leading_value, int(chart.symbol[2:]))
+            self.assertEqual(point.momentum, -int(chart.symbol[2:]))
 
     def test_archive_zeros_do_not_erase_saved_momentum(self):
         self.ticks.return_value = SimpleNamespace(
@@ -214,10 +223,14 @@ class ReviewTests(unittest.TestCase):
         )
         self.archive.append(
             [
-                PriceSeries(
+                IndexPriceSeries(
                     symbol="sz399006",
                     trade_date=self.monday,
-                    points=[PricePoint(time="14:59", price=105, momentum=0.15)],
+                    points=[
+                        IndexPricePoint(
+                            time="14:59", price=105, high=105, low=105, momentum=0.15
+                        )
+                    ],
                 )
             ]
         )
@@ -248,8 +261,9 @@ class ReviewTests(unittest.TestCase):
         quotes = {quote.symbol: quote for quote in self.prices}
         self.assertEqual(quotes["sz399001"].points, [])
         self.assertEqual(snapshot.quotes["sz399001"].price, 105)
-        self.assertEqual(len(quotes["sh000001"].points), 240)
-        self.assertEqual(snapshot.breadth.up, 21)
+        self.assertEqual(len(quotes["sh000001"].points), 241)
+        assert snapshot.breadth.movers is not None
+        self.assertEqual(snapshot.breadth.movers.up, 21)
         for series in (self.breadth, self.turnover):
             self.assertEqual(
                 [p.time for p in series[118:121]], ["11:29", "11:30", "13:01"]
@@ -261,7 +275,7 @@ class ReviewTests(unittest.TestCase):
         self.monday_review()
         self.assertEqual(self.breadth, [])
         self.assertEqual(self.turnover, [])
-        self.assertEqual(len(self.prices[0].points), 240)
+        self.assertEqual(len(self.prices[0].points), 241)
 
     def test_incomplete_previous_session_only_removes_comparison(self):
         self.overrides[MARKET_INDEXES[0]] = self.minutes[1:]
@@ -294,7 +308,6 @@ class ReviewTests(unittest.TestCase):
         self.daily_flow.assert_called_once()
         self.assertEqual(snapshot.funding.current, flow)
         self.assertEqual(self.flow, [])
-        self.assertEqual(snapshot.funding.source, "东方财富")
         self.assertEqual(snapshot.funding.feed.state, "closed")
         self.assertEqual(
             snapshot.funding.feed.as_of,
@@ -302,9 +315,9 @@ class ReviewTests(unittest.TestCase):
         )
 
     def test_only_missing_close_uses_daily_flow_without_rewriting_minutes(self):
-        morning = FlowPoint(time="11:30", main_net=50)
+        morning = FlowPoint(time="11:30", market=market_flow(50))
         self.archive.append([FundingSeries(trade_date=self.monday, points=[morning])])
-        self.daily_flow.return_value = FlowValues(main_net=-120)
+        self.daily_flow.return_value = market_flow(-120)
         snapshot = self.monday_review()
         self.assertEqual(snapshot.funding.current, self.daily_flow.return_value)
         self.assertEqual(
@@ -315,14 +328,14 @@ class ReviewTests(unittest.TestCase):
 
         self.daily_flow.assert_called_once()
         self.daily_flow.reset_mock()
-        archived = FlowPoint(time="15:00", main_net=25, hs300_net=10)
+        archived = FlowPoint(time="15:00", market=market_flow(25), hs300_net=10)
         self.archive.append([FundingSeries(trade_date=self.monday, points=[archived])])
-        self.assertEqual(self.monday_review().funding.current, FlowValues(main_net=25))
+        self.assertEqual(self.monday_review().funding.current, market_flow(25))
         self.daily_flow.assert_not_called()
         self.assertEqual(self.flow, [morning, archived])
 
     def test_partial_archive_cannot_supply_a_missing_close(self):
-        morning = FlowPoint(time="11:30", main_net=50)
+        morning = FlowPoint(time="11:30", market=market_flow(50))
         self.archive.append([FundingSeries(trade_date=self.monday, points=[morning])])
         self.assertIsNone(self.monday_review().funding.current)
         self.assertEqual(self.flow, [morning])
@@ -330,14 +343,16 @@ class ReviewTests(unittest.TestCase):
     def test_archived_close_skips_daily_flow(self):
         archived = FlowPoint(
             time="15:00",
-            main_net=50,
-            super_large_net=30,
-            large_net=20,
-            medium_net=-10,
-            small_net=-40,
+            market=FlowValues(
+                main_net=50,
+                super_large_net=30,
+                large_net=20,
+                medium_net=-10,
+                small_net=-40,
+            ),
         )
         self.archive.append([FundingSeries(trade_date=self.monday, points=[archived])])
         snapshot = self.monday_review()
         self.daily_flow.assert_not_called()
         self.assertEqual(self.flow, [archived])
-        self.assertEqual(snapshot.funding.current, FlowValues(**archived.model_dump()))
+        self.assertEqual(snapshot.funding.current, archived.market)

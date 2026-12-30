@@ -5,7 +5,7 @@ import { BreakoutEditor } from './BreakoutEditor'
 import type { BreakoutSource } from './breakout-view'
 import { ruleKey, ruleSpecs, usesWindow, type Rule } from './alert-book'
 import { windowMinutes } from './alert-constants'
-import type { PlottedQuote as Quote } from '../market/market-sync'
+import type { Quote, MinutePricePoint } from '../contract'
 import { useRef, useState } from 'react'
 import type { previewRule } from './alert-engine'
 import { AlertPlot, AlertSparkline } from './AlertPlot'
@@ -39,14 +39,14 @@ export function QuoteRules({
   quote,
   ...props
 }: Omit<PanelProps, 'points'> & {
-  quote?: Pick<Quote, 'price' | 'points' | 'previous_close'> | null
+  quote?: (Pick<Quote, 'price' | 'previous_close'> & { points: MinutePricePoint[] }) | null
 }) {
   return (
     <RulePanel
       {...props}
       price={quote?.price ?? quote?.points.at(-1)?.price}
       previousClose={quote?.previous_close}
-      points={quote?.points.map(({ time, price, high, low, opening_price }) => ({ time, value: price, high, low, opening_price })) ?? []}
+      points={quote?.points.map(({ time, price, high, low }) => ({ time, value: price, high, low })) ?? []}
     />
   )
 }

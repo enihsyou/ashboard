@@ -17,7 +17,7 @@ import { flow, quoteGroups } from './alert-rules'
 import { SecurityPicker } from '../securities/SecurityPicker'
 import { useSecuritySearch } from '../securities/use-security-search'
 import type { AlertBook, Rule } from './alert-book'
-import type { MarketView } from '../market/market-sync'
+import { mainlandQuote, type MarketView } from '../market/market-sync.ts'
 import { SettingsDialog } from '../ui/SettingsDialog'
 import { targetScope, targetScopes, type Target, type TargetScope } from './target-catalog'
 
@@ -180,7 +180,7 @@ export function AlertDialog({
       groups: fundingGroups,
       fundingTime: funding?.feed.as_of,
       price: funding?.current?.main_net,
-      points: funding?.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? [],
+      points: funding?.points.map(({ time, market }) => ({ time, value: market.main_net })) ?? [],
     }
   }
 
@@ -199,7 +199,7 @@ export function AlertDialog({
         return (
           <>
             {targetSelect(catalog.index, index.symbol)}
-            <QuoteRules {...common} target={index} groups={indexes} quote={snapshot?.quotes[index.symbol]} />
+            <QuoteRules {...common} target={index} groups={indexes} quote={mainlandQuote(snapshot, index.symbol)} />
           </>
         )
       case 'stock':

@@ -42,10 +42,11 @@ from ashboard.models import (
     EtfProduct,
     EtfSeries,
     EtfSurge,
+    MinutePricePoint,
 )
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import market_pools
-from ashboard.sources.minute_bars import historical_offset
+from ashboard.sources.minute_bars import extremes, historical_offset, opening_point
 
 log = logging.getLogger(__name__)
 _catalog = SingleFlightCache[date, dict[str, str]]("etf_catalog", 1)
@@ -127,6 +128,7 @@ def summarize(
     """只统计已结束的分钟。增量刷新时传入同日同标的的旧序列，复用历史均值和门槛。"""
     history: dict[date, dict[int, float]] = defaultdict(dict)
     current = []
+    opening = previous.opening if previous else None
     completed = MAINLAND.completed_count(day, now)
     for bar in rows:
         stamp = bar.time.date()
@@ -159,8 +161,13 @@ def summarize(
                 bar.volume_lots,
             )
             continue
+        if minute == 0:
+            opening = opening_point(bar, MinutePricePoint) or opening
+        prices = extremes(bar)
         current.append(
             EtfMinute(
+                high=prices.high,
+                low=prices.low,
                 index=minute,
                 amount=bar.amount,
                 price=bar.close,
@@ -191,6 +198,7 @@ def summarize(
         points=coalesce_series(
             previous.points if previous else [], current, key=lambda p: p.index
         ),
+        opening=opening,
         means=means,
         floor=floor,
     )

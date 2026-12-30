@@ -60,7 +60,7 @@ function Analysis({ target, onClose, initial, reportId }: Props & { initial: Ana
   const cutoff = live.data?.at(-1)?.date
   const days = report
     ? snapshot.data?.days
-    : live.data?.filter(bar => !task || bar.date <= task.as_of).map(bar => ({ ...bar, vol: bar.volume_lots }))
+    : live.data?.filter(bar => !task || bar.date <= task.request.as_of).map(bar => ({ ...bar, vol: bar.volume_lots }))
   const levels = overlay && report ? report.levels : []
   const panel = report ? 'report' : task ? 'progress' : 'request'
 
@@ -230,7 +230,7 @@ function Analysis({ target, onClose, initial, reportId }: Props & { initial: Ana
             tasks.map(item => (
               <button key={item.id} className='ad-record' aria-pressed={item.id === selected} onClick={() => read(item)}>
                 <small>
-                  {item.as_of} · {item.analyst} · {item.horizon} 日
+                  {item.request.as_of} · {item.analyst} · {item.request.horizon} 日
                 </small>
                 <strong>{item.report?.title ?? stages[item.state]}</strong>
               </button>
@@ -239,7 +239,7 @@ function Analysis({ target, onClose, initial, reportId }: Props & { initial: Ana
           {!history && task && (
             <div aria-live='polite'>
               <small>
-                {task.as_of} · {task.analyst} · 未来 {task.horizon} 个交易日
+                {task.request.as_of} · {task.analyst} · 未来 {task.request.horizon} 个交易日
               </small>
               {report ? (
                 <ReportBody

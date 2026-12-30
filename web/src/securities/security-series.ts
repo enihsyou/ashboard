@@ -5,7 +5,7 @@ import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from '../mar
 import { beijingTime, clockMinute, clockSample, marketNow } from '../market/market-time.ts'
 import { barTime, mainlandHours, morningOpen } from '../market/trading-time.ts'
 import type { MarketView } from '../market/market-sync'
-import type { AnomalyPage, PriceSeries, EtfSeries, PricePoint, VolumeCandle, SecurityQuote } from '../contract'
+import type { AnomalyPage, PriceSeries, EtfSeries, MinutePricePoint, VolumeCandle, SecurityQuote } from '../contract'
 import { openApiStream, recordCacheLookup } from '../telemetry.ts'
 import { fetchJson } from '../fetch-json.ts'
 import { marketMeta } from '../market/market-meta.ts'
@@ -74,7 +74,7 @@ export function finishSecuritySession(day: string) {
 /** 向前翻页并将随页报价写入共享行情池。返回时交易日已切换会抛错。 */
 export async function fetchAnomalyPage(day: string, cursor: string) {
   const page = await fetchJson<AnomalyPage>(`/api/anomalies/${day}/history?before=${encodeURIComponent(cursor)}`)
-  if (page.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
+  if (page.anomalies.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
   receiveSecurityQuotes(day, page.stock_quotes)
   return page
 }
@@ -168,7 +168,7 @@ export function subscribeView(day: string, view: ViewDemand) {
 
 export interface SecurityView {
   symbol: string
-  points: PricePoint[]
+  points: MinutePricePoint[]
   quote?: SecurityQuote
   previousClose?: number | null
   state: 'loading' | 'ready' | 'failed'
@@ -266,12 +266,12 @@ class SecuritySeries {
   private closedRequest?: Promise<VolumeCandle[]>
   private dailyRequest?: Promise<VolumeCandle[]>
   private chart?: PriceSeries | EtfSeries
-  private points: PricePoint[] = []
+  private points: MinutePricePoint[] = []
   private metricsAt?: string | null
   private tick?: { version: number; quote: SecurityQuote }
   view: SecurityView
   loadingQuote = false
-  private tail: PricePoint[] = []
+  private tail: MinutePricePoint[] = []
   private listeners = new Map<Listener, boolean>()
   private pending?: Promise<void>
   private lastAttempt = -Infinity
@@ -409,13 +409,14 @@ class SecuritySeries {
     const points =
       chart.kind === 'price'
         ? chart.points
-        : chart.points.map(bar => ({
-            time: barTime(bar.index + 1),
-            price: bar.price,
-            amount: bar.amount,
-            leading_value: null,
-            momentum: null,
+        : chart.points.map(({ index, price, high, low, amount }) => ({
+            time: barTime(index + 1),
+            price,
+            high,
+            low,
+            amount,
           }))
+    if (chart.kind === 'etf' && chart.opening) points.unshift(chart.opening)
     const last = points.at(-1)?.time ?? ''
     // A lagging mirror must not roll back the displayed session or its cursor.
     if (last < (this.points.at(-1)?.time ?? '')) return
@@ -469,10 +470,6 @@ class SecuritySeries {
     this.tail.push({
       time,
       price,
-      leading_value: null,
-      momentum: null,
-      amount: null,
-      opening_price: bar?.opening_price,
       high: Math.max(price, bar?.high ?? bar?.price ?? price),
       low: Math.min(price, bar?.low ?? bar?.price ?? price),
     })

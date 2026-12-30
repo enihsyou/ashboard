@@ -12,8 +12,8 @@ const points = [
 const source = {
   trade_date: '2026-12-14',
   quotes: { sh000001: { symbol: 'sh000001', previous_close: 100, price: 104, points } },
-  breadth: { points: [{ time: '11:30', up: 25, down: 50 }], up: 100 },
-  funding: { points: [{ time: '09:32', main_net: 20 }], current: { main_net: 99 } },
+  breadth: { points: [{ time: '11:30', movers: { up: 25, down: 50 } }], movers: { up: 100, down: 0 } },
+  funding: { points: [{ time: '09:32', market: { main_net: 20 } }], current: { main_net: 99 } },
   turnover: { points: [{ time: '11:30', total: 30 }] },
   stocks: { stock: { previous_close: 100, price: 104, points, amount: 2e8, turnover_pct: 4 } },
   anomalies: { items: [{ time: '11:30:00', symbol: 'stock' }, { time: '13:00:10' }], history_cursor: 'next' },
@@ -24,7 +24,7 @@ test('replay joins available minutes, skips lunch and clips the daily turnover s
   const noon = replaySnapshot(source, '11:30')
   assert.equal(noon.quotes.sh000001.price, 99)
   assert.equal(noon.quotes.sh000001.change_pct, -1)
-  assert.equal(noon.breadth.up, 25)
+  assert.equal(noon.breadth.movers.up, 25)
   assert.equal(noon.funding.current.main_net, 20)
   assert.equal(noon.turnover.points.length, 1)
   assert.equal(noon.anomalies.items.length, 1)
@@ -35,14 +35,14 @@ test('replay joins available minutes, skips lunch and clips the daily turnover s
   assert.equal(replaySnapshot(source, '13:01').anomalies.items.length, 2)
   const opening = replaySnapshot(source, '09:31')
   assert.equal(opening.quotes.sh000001.change, 2)
-  assert.equal(opening.breadth.up, null)
+  assert.equal(opening.breadth.movers, null)
   assert.equal(opening.funding.current, null)
   assert.deepEqual(opening.turnover.points, [])
   assert.equal(source.quotes.sh000001.points.length, 3)
 })
 
 test('资金回放只在收盘时采用复盘汇总，缺口不补点，也不混用沪深 300 净额', () => {
-  const morning = { time: '11:30', main_net: 20, hs300_net: 8 }
+  const morning = { time: '11:30', market: { main_net: 20 }, hs300_net: 8 }
   const funding = { ...source.funding, points: [morning], feed: { as_of: '2026-12-14T15:00:00+08:00' } }
   const day = { ...source, funding }
   const noon = replaySnapshot(day, '11:30').funding
@@ -113,7 +113,7 @@ test('replay availability requires distinct trading minutes and stops after the 
 test('replay derives unchanged counts from the same session and clips archived overseas quotes', () => {
   const day = {
     ...source,
-    breadth: { ...source.breadth, up: 40, down: 40, flat: 3 },
+    breadth: { ...source.breadth, movers: { up: 40, down: 40 }, flat: 3 },
     quotes: { ...source.quotes, N225: { symbol: 'N225', previous_close: 100, points } },
   }
   const mid = replaySnapshot(day, '11:30')
@@ -124,7 +124,7 @@ test('replay derives unchanged counts from the same session and clips archived o
 })
 
 test('breadth at the morning close includes its last normalized bar', () => {
-  const day = { ...source, breadth: { up: 45, down: 50, flat: 5, points: [{ time: '11:30', up: 40, down: 45 }] } }
+  const day = { ...source, breadth: { movers: { up: 45, down: 50 }, flat: 5, points: [{ time: '11:30', movers: { up: 40, down: 45 } }] } }
   assert.equal(replaySnapshot(day, '11:30').breadth.flat, 15)
   assert.equal(replaySnapshot(day, '11:29').breadth.flat, null)
 })

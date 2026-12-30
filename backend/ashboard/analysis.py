@@ -71,10 +71,10 @@ def freeze(
     if (
         len(dates) != ANALYSIS_DAYS
         or dates != sorted(set(dates))
-        or dates[-1] != task.as_of
+        or dates[-1] != task.request.as_of
     ):
         raise AnalysisError(
-            f"截至 {task.as_of} 的行情不足 {ANALYSIS_DAYS} 个完整交易日"
+            f"截至 {task.request.as_of} 的行情不足 {ANALYSIS_DAYS} 个完整交易日"
         )
     days = []
     for row in profiles:
@@ -105,10 +105,7 @@ def freeze(
     share = recent.total() / total.total()
     return AnalysisInput(
         task_id=task.id,
-        symbol=task.symbol,
-        analyst_id=task.analyst_id,
-        as_of=task.as_of,
-        horizon=task.horizon,
+        request=task.request,
         days=days,
         recent_days=ANALYSIS_RECENT,
         recent_share=share,
@@ -168,7 +165,7 @@ class AnalysisStore:
         previous = None
         while True:
             tasks = [t for t in self.tasks.values() if self.current(t).state in ACTIVE]
-            symbols = sorted({t.symbol for t in tasks})
+            symbols = sorted({t.request.symbol for t in tasks})
             deadline = min((t.expires for t in tasks), default=None)
             changed = self._activity
             if symbols != previous:
@@ -204,7 +201,11 @@ class AnalysisStore:
 
     def history(self, symbol: str) -> list[AnalysisTask]:
         return sorted(
-            (self.current(t) for t in self.tasks.values() if t.symbol == symbol),
+            (
+                self.current(t)
+                for t in self.tasks.values()
+                if t.request.symbol == symbol
+            ),
             key=lambda t: t.created,
             reverse=True,
         )
@@ -213,7 +214,7 @@ class AnalysisStore:
         now = datetime.now(SHANGHAI)
         return self.save(
             AnalysisTask(
-                **request.model_dump(),
+                request=request,
                 id=token_hex(16),
                 analyst=analyst.name,
                 created=now,

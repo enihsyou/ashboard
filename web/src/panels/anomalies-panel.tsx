@@ -101,7 +101,7 @@ export function AnomaliesPanel({
   )
 
   return (
-    <Panel title={panels.anomalies} feed={data?.feed} className='anomalies-panel' headerEnd={tools}>
+    <Panel title={panels.anomalies} className='anomalies-panel' headerEnd={tools}>
       {sample && (
         <ol className='anomaly-list sample-list' aria-label='模拟异动'>
           <li key={sample.id} className={`${eventClasses[sample.direction]} watched-anomaly`}>
@@ -207,11 +207,11 @@ const AnomalyList = memo(function AnomalyList({
     loadingPage.current = true
     setPageStatus('loading')
     try {
-      const page = await fetchAnomalyPage(data.trade_date, cursor)
+      const { anomalies, stock_quotes } = await fetchAnomalyPage(data.trade_date, cursor)
       setHistory(previous => ({
-        items: [...(previous?.items ?? data.items), ...page.items],
-        history_cursor: page.history_cursor,
-        quotes: { ...previous?.quotes, ...page.stock_quotes },
+        items: [...(previous?.items ?? data.items), ...anomalies.items],
+        history_cursor: anomalies.history_cursor,
+        quotes: { ...previous?.quotes, ...stock_quotes },
         liveItems: previous?.liveItems ?? data.items,
       }))
       setPageStatus(undefined)

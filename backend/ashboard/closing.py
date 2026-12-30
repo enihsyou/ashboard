@@ -7,16 +7,17 @@ from datetime import datetime
 
 from ashboard.calendar import (
     DAY,
+    OPENING_TIME,
     SHANGHAI,
     feed_key,
     hours,
     next_weekday,
 )
 from ashboard.constants import CLOCK_INTERVAL, SETTLEMENT_DELAY
-from ashboard.history import DaySeriesLog
-from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
+from ashboard.history import DaySeriesLog, complete_session
+from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES, index_series
 from ashboard.metrics import upstream_op
-from ashboard.models import FundingSeries, PriceSeries
+from ashboard.models import FundingSeries, IndexPriceSeries, OverseasPriceSeries
 from ashboard.scheduler import collector_op
 from ashboard.service import MarketService
 from ashboard.sources.eastmoney import read_dashboard_flow
@@ -66,14 +67,14 @@ def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
 
     def complete(key: str) -> bool:
         rows = saved.get(key)
+        if isinstance(rows, IndexPriceSeries):
+            return complete_session(rows) and all(
+                p.momentum is not None for p in rows.points if p.time != OPENING_TIME
+            )
         return (
-            isinstance(rows, PriceSeries)
+            isinstance(rows, OverseasPriceSeries)
             and len(rows.points) >= market.duration
             and rows.points[-1].time >= market.close.strftime("%H:%M")
-            and (
-                key not in DOMESTIC_INDEXES
-                or all(p.momentum is not None for p in rows.points)
-            )
         )
 
     if all(complete(key) for key in keys):
@@ -83,9 +84,10 @@ def finish(archive: DaySeriesLog, name: str, now: datetime) -> None:
     if read:
         archive.append(
             [
-                q.series(day)
+                index_series(q, day)
                 for q in read.charts
-                if (stamp := (q.chart_feed or q.feed).as_of) and stamp.date() == day
+                if (stamp := (q.chart_feed or q.quote.feed).as_of)
+                and stamp.date() == day
             ]
         )
 

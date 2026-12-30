@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from datetime import date
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
@@ -41,6 +42,13 @@ class MetricsTests(IsolatedAsyncioTestCase):
         )
         self.assertNotIn("process_cpu_seconds", scrape.text)
         self.assertEqual(self.client.get("/metrics").text, scrape.text)
+
+    def test_log_levels_count_once_across_app_instances(self):
+        create_app()
+        before = sample("log_records_total", level="WARNING")
+        logging.getLogger("ashboard.sources.unusual").warning("private-message")
+        self.assertEqual(sample("log_records_total", level="WARNING"), before + 1)
+        self.assertNotIn("private-message", self.client.get("/metrics").text)
 
     async def test_operations_follow_workers_and_restore_the_outer_context(self):
         def read():

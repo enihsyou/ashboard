@@ -6,13 +6,13 @@ from unittest.mock import call, patch
 
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
-from tests.metric_samples import expect_lookups, expect_upstream
 
 from ashboard.api.securities import candles
 from ashboard.calendar import SHANGHAI
 from ashboard.models import VolumeCandle
 from ashboard.sources.clients import MarketPools
 from ashboard.sources.instrument_series import InstrumentSeriesPool
+from tests.metric_samples import expect_lookups, expect_upstream
 
 
 class VolumeCandleTests(unittest.IsolatedAsyncioTestCase):

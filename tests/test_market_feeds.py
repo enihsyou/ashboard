@@ -1,6 +1,7 @@
 import asyncio
 import struct
 import unittest
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from threading import Event
 from types import SimpleNamespace
@@ -14,7 +15,6 @@ from eltdx.mac.commands import KlineOffsetCmd
 from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
-from tests.metric_samples import expect_lookups, expect_upstream
 
 from ashboard.api import charts
 from ashboard.metrics import upstream_op
@@ -22,12 +22,13 @@ from ashboard.models import (
     Anomalies,
     Feed,
     IndexFunding,
+    IndexPricePoint,
+    IndexPriceSeries,
     IndexRead,
     Observation,
-    PricePoint,
-    PriceSeries,
     Quote,
     TurnoverSeries,
+    UpDownCount,
 )
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
@@ -47,6 +48,7 @@ from ashboard.sources.totals import (
     market_feed,
     percent_distribution,
 )
+from tests.metric_samples import expect_lookups, expect_upstream
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
@@ -315,7 +317,7 @@ class MarketFeedTests(unittest.TestCase):
                 assert anomalies is not None and anomalies.anomalies is not None
                 assert funding is not None and funding.funding is not None
                 self.assertEqual(anomalies.anomalies.feed.state, status)
-                self.assertEqual(funding.funding.feed.state, status)
+                self.assertEqual(funding.funding.state.feed.state, status)
 
     def test_failed_history_refresh_preserves_session_for_dependent_feeds(self):
         source = EltdxSource()
@@ -337,7 +339,7 @@ class MarketFeedTests(unittest.TestCase):
             result = source._market_history()
             assert result.breadth_points is not None
             (point,) = result.breadth_points
-            self.assertEqual((point.up, point.down), (1, 2))
+            self.assertEqual(point.movers, UpDownCount(up=1, down=2))
             client.minutes.today.assert_not_called()
             source._market_history()
             source._anomalies()
@@ -422,10 +424,9 @@ class MarketFeedTests(unittest.TestCase):
                 LIMIT_INDEXES, [7, 1, 0.01], [9, 0.01, 1], ["09:32", "09:32", "09:33"]
             )
         }
-        (point,) = limit_points(series)
-        self.assertEqual((point.time, point.up, point.down), ("09:31", 8, 10))
+        self.assertEqual(limit_points(series), {"09:31": UpDownCount(up=8, down=10)})
         series.pop(LIMIT_INDEXES[0])
-        self.assertEqual(limit_points(series), [])
+        self.assertEqual(limit_points(series), {})
 
     def test_breadth_sums_all_three_boards_and_requires_each(self):
         source = EltdxSource()
@@ -453,9 +454,14 @@ class MarketFeedTests(unittest.TestCase):
         result = source._breadth_counts()
         assert result is not None and result.breadth is not None
         counts = result.breadth
-        self.assertEqual((counts.up, counts.down, counts.flat), (140, 90, 16))
-        self.assertEqual((counts.limit_up, counts.limit_down), (47, 22))
-        self.assertEqual(counts.feed.scope, "沪深")
+        self.assertEqual(
+            (counts.movers, counts.flat), (UpDownCount(up=140, down=90), 16)
+        )
+        self.assertEqual(counts.limits, UpDownCount(up=47, down=22))
+        last = rows.pop()
+        with self.assertLogs("ashboard.sources.totals", "WARNING"):
+            self.assertIsNone(source._breadth_counts())
+        rows.append(last)
         rows.pop(0)
         self.assertIsNone(source._breadth_counts())
 
@@ -578,8 +584,12 @@ class MarketFeedTests(unittest.TestCase):
         engine.apply(quotes, NOW)
         quote = engine.state.quotes["sh000001"]
         line = engine.series.rows[quote.symbol]
-        assert isinstance(line, PriceSeries)
-        self.assertEqual(line.points[0].opening_price, 2990.0)
+        assert isinstance(line, IndexPriceSeries)
+        self.assertEqual(
+            line.points[0].model_dump(),
+            {"time": "09:30", "price": 2990, "high": 2990, "low": 2990},
+        )
+        self.assertEqual(line.points[1].amount, 10)
         self.assertNotIn("opening_price", line.points[1].model_dump())
         self.assertEqual(quote.price, 3100)
         self.assertEqual(quote.feed.state, "partial")
@@ -681,14 +691,16 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(
                     market.series.rows["sh000001"].points,
                     [
-                        PricePoint(
+                        IndexPricePoint(
+                            time="09:30", price=price, high=price, low=price
+                        ),
+                        IndexPricePoint(
                             time="09:31",
                             price=price,
-                            opening_price=price,
                             high=price,
                             low=price,
                             amount=amount,
-                        )
+                        ),
                     ],
                 )
                 self.assertNotIn("turnover", market.series.rows)
@@ -706,21 +718,19 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         client.minutes.today.return_value = {}
         source.pools.tdx = ClientPool(lambda: client)
         chart = IndexRead(
-            symbol="sh000001",
-            name="上证",
-            market="沪",
-            currency="CNY",
-            price=3000,
-            previous_close=2980,
-            change=20,
-            change_pct=0.67,
-            points=[PricePoint(time="10:15", price=3000)],
+            quote=Quote(
+                symbol="sh000001",
+                name="上证",
+                price=3000,
+                previous_close=2980,
+                change=20,
+                change_pct=0.67,
+            ),
+            points=[IndexPricePoint(time="10:15", price=3000, high=3000, low=3000)],
             chart_state="ready",
             chart_feed=Feed(as_of=NOW),
         )
-        hk = Quote(
-            symbol="HZ5017", name="恒科", market="港", currency="HKD", price=5000
-        )
+        hk = Quote(symbol="HZ5017", name="恒科", price=5000)
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
             patch.object(source.session.minute_bars, "read", return_value=bars),
@@ -749,7 +759,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(market.series.breadth, [])
             self.assertFalse(market.snapshot.index_funding)
             self.assertEqual(market.snapshot.quotes, {hk.symbol: hk})
-            self.assertNotIn(chart.symbol, market.snapshot.charts)
+            self.assertNotIn(chart.quote.symbol, market.snapshot.charts)
             clock.now.return_value = monday
             await market._publish(source._market_history())
             self.assertEqual(market.snapshot.phase, "preopen")
@@ -766,7 +776,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(market.snapshot.trade_date, date(2026, 12, 14))
             revision = market.revision
             await market._publish(Observation(charts=[chart]))
-            self.assertNotIn(chart.symbol, market.series.rows)
+            self.assertNotIn(chart.quote.symbol, market.series.rows)
             self.assertEqual(market.revision, revision)
             first = monday.replace(minute=31)
             clock.now.return_value = monday.replace(minute=26)
@@ -783,7 +793,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 ],
                 [5],
             )
-            self.assertEqual([p.up for p in market.series.breadth], [2])
+            self.assertEqual([p.movers.up for p in market.series.breadth], [2])
             bars[-1] = SimpleNamespace(time=first, amount=7, up_count=3, down_count=4)
             clock.now.return_value = first
             await market._publish(source._market_history())
@@ -795,12 +805,11 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 ],
                 [7],
             )
-            self.assertEqual([p.up for p in market.series.breadth], [3])
-            current = chart.model_copy(
-                update={
-                    "chart_feed": Feed(as_of=first),
-                    "points": [PricePoint(time="09:31", price=3010)],
-                }
+            self.assertEqual([p.movers.up for p in market.series.breadth], [3])
+            current = replace(
+                chart,
+                chart_feed=Feed(as_of=first),
+                points=[IndexPricePoint(time="09:31", price=3010, high=3010, low=3010)],
             )
             await market._publish(Observation(charts=[current]))
             self.assertEqual(market.series.rows["sh000001"].points, current.points)
@@ -912,19 +921,13 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         service = MarketService(source, "test")
 
         chart = IndexRead(
-            symbol="sh000001",
-            name="上证",
-            market="沪",
-            currency="CNY",
-            points=[PricePoint(time="10:15", price=3000)],
+            quote=Quote(symbol="sh000001", name="上证"),
+            points=[IndexPricePoint(time="10:15", price=3000, high=3000, low=3000)],
             chart_state="ready",
             chart_feed=Feed(state="live", as_of=NOW),
         )
         failed = IndexRead(
-            symbol=chart.symbol,
-            name=chart.name,
-            market=chart.market,
-            currency=chart.currency,
+            quote=Quote(symbol=chart.quote.symbol, name=chart.quote.name),
             chart_state="failed",
         )
         await service._publish(Observation(charts=[chart]))
@@ -937,7 +940,9 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(
             [
                 (p.time, p.price)
-                for p in cast(PriceSeries, service.series.rows[chart.symbol]).points
+                for p in cast(
+                    IndexPriceSeries, service.series.rows[chart.quote.symbol]
+                ).points
             ],
             [("10:15", 3000)],
         )

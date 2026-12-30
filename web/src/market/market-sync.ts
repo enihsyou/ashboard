@@ -7,7 +7,9 @@ import type {
   LoadState,
   MarketPatch,
   MarketState,
-  PricePoint,
+  IndexPriceSeries,
+  OverseasPriceSeries,
+  MinutePricePoint,
   Quote,
   Series,
   SecurityQuote,
@@ -16,14 +18,23 @@ import type {
 import { fetchSeries } from './intraday.ts'
 import { marketMeta } from './market-meta.ts'
 
-export type PlottedQuote = Quote & { points: PricePoint[]; chart_state: LoadState; chart_feed?: Feed }
+type IndexChart = Pick<IndexPriceSeries, 'kind' | 'points'> | Pick<OverseasPriceSeries, 'kind' | 'points'>
+export type PlottedQuote = Quote & { chart_state: LoadState; chart_feed?: Feed } & IndexChart
+export type MainlandQuote = Extract<PlottedQuote, { kind: 'index' }>
+
+/** 仅内地指数有分钟极值、领先值和动量，供主图与报警读取。 */
+export function mainlandQuote(snapshot: MarketView | undefined, symbol: string) {
+  const quote = snapshot?.quotes[symbol]
+  return quote?.kind === 'overseas' ? undefined : quote
+}
+
 export type Breadth = BreadthCounts & { points: BreadthPoint[]; points_state: LoadState }
 export type Funding = FundingState & { points: FlowPoint[] }
 export type Turnover = { feed: Feed; points: TurnoverPoint[] }
 
 export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding' | 'stocks'> & {
   quotes: Record<string, PlottedQuote>
-  stocks: Record<string, SecurityQuote & { points?: PricePoint[] }>
+  stocks: Record<string, SecurityQuote & { points?: MinutePricePoint[] }>
   breadth: Breadth
   funding: Funding
   turnover: Turnover
@@ -51,7 +62,7 @@ export function applyMarketPatch(state: MarketState, patch: MarketPatch): Market
   }
 }
 
-const loading: Feed = { state: 'loading', as_of: null, scope: null }
+const loading: Feed = { state: 'loading', as_of: null }
 const indicators = ['breadth', 'turnover', 'funding']
 const symbols = [...marketMeta.indexes.map(index => index.symbol), ...indicators]
 
@@ -68,7 +79,11 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
     const chart = charts[key]
     if (!quote && !chart) continue
     const line = current(key)
-    const price = line?.kind === 'price' ? line : undefined
+    const price = line?.kind === 'index' || line?.kind === 'overseas' ? line : undefined
+    const series: IndexChart =
+      price?.kind === 'overseas' || (!price && index.session_key !== 'CN')
+        ? { kind: 'overseas', points: price?.points ?? [] }
+        : { kind: 'index', points: price?.points ?? [] }
     quotes[key] = {
       ...index,
       price: null,
@@ -77,7 +92,7 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
       feed: loading,
       ...quote,
       previous_close: quote?.previous_close ?? price?.previous_close ?? null,
-      points: price?.points ?? [],
+      ...series,
       chart_state: chart?.state ?? 'loading',
       chart_feed: chart?.feed,
     }

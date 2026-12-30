@@ -79,8 +79,6 @@ export const TurnoverPanel = memo(function TurnoverPanel({
           )}
         </>
       }
-      feed={turnover?.feed}
-      meta={difference != null ? '' : undefined}
       headerEnd={
         forecast != null ? (
           <span className='turnover-forecast' title='按上一交易日同刻的成交进度估算全天成交额'>

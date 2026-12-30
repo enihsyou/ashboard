@@ -20,10 +20,10 @@ from ashboard.metrics import upstream, upstream_op
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
-    BreadthPoint,
     SecurityQuote,
     SecurityRef,
     TurnoverPoint,
+    UpDownCount,
 )
 from ashboard.sources.anomaly_quotes import anomaly_stock_names, security_quotes
 from ashboard.sources.clients import MarketPools, request
@@ -54,14 +54,14 @@ class MarketQueries:
         self.quotes = SecurityQuotePool()
 
     @upstream_op("limits")
-    def read_limits(self) -> list[BreadthPoint]:
+    def read_limits(self) -> dict[str, UpDownCount]:
         with self.pools.tdx.borrow() as client:
             series = request(
                 "limit counts",
                 lambda: client.minutes.today(list(LIMIT_INDEXES)),
                 source="tdx",
             )
-        return limit_points(series) if series else []
+        return limit_points(series) if series else {}
 
     @upstream_op("stock_catalog")
     def read_stock_list(self) -> list[SecurityRef] | None:
@@ -170,10 +170,10 @@ class MarketQueries:
         if page is None:
             return None
         if not page.items:
-            return AnomalyPage(**dict(page))
+            return AnomalyPage(anomalies=page)
         now = datetime.now(SHANGHAI)
         page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
         feed = market_feed(now, now)
         with self.pools.tdx.borrow() as client:
             quotes = security_quotes(client, anomaly_stock_names(page), feed)
-        return AnomalyPage(**dict(page), stock_quotes=quotes)
+        return AnomalyPage(anomalies=page, stock_quotes=quotes)

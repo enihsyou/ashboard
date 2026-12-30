@@ -6,11 +6,11 @@ from unittest.mock import patch
 
 from eltdx import TdxClient
 from fastapi import HTTPException
-from tests.metric_samples import expect_lookups
 
 from ashboard.api import securities as dashboard
 from ashboard.models import SecurityRef
 from ashboard.sources.eltdx import EltdxSource
+from tests.metric_samples import expect_lookups
 
 
 class StockClient:

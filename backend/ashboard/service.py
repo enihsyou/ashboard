@@ -16,11 +16,11 @@ from ashboard.intraday import SeriesStore
 from ashboard.limits import LimitHistory
 from ashboard.models import (
     Anomaly,
-    BreadthPoint,
     LimitWave,
     MarketPatch,
     MarketState,
     Observation,
+    UpDownCount,
 )
 from ashboard.scheduler import CollectorScheduler, MarketSource
 
@@ -74,7 +74,7 @@ class MarketService:
         *,
         archive: DaySeriesLog | None = None,
         preconnect: Callable[[str], None] | None = None,
-        read_limits: Callable[[], list[BreadthPoint]] | None = None,
+        read_limits: Callable[[], dict[str, UpDownCount]] | None = None,
         on_idle: Callable[[], None] | None = None,
     ) -> None:
         self.archive = archive or DaySeriesLog(None)
@@ -165,8 +165,8 @@ class MarketService:
         if history is not self._limits or not rows:
             return
         # Live samples may have arrived while the upstream request was in flight.
-        for row in rows:
-            history.values.setdefault(row.time, (row.up, row.down))
+        for minute, limits in rows.items():
+            history.values.setdefault(minute, limits)
         points = [p.model_copy() for p in self.series.breadth]
         await self._publish(Observation(breadth_points=points))
 

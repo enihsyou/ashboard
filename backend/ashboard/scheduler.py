@@ -20,7 +20,7 @@ from ashboard.constants import (
     MIN_POLL_DELAY,
     PREWARM,
 )
-from ashboard.instruments import APAC_SYMBOLS, HK_INDEX, NIKKEI
+from ashboard.instruments import APAC_SYMBOLS, HSTECH, NIKKEI
 from ashboard.metrics import upstream_op
 from ashboard.models import Observation
 
@@ -114,7 +114,7 @@ class _CollectionSchedule:
                 return boundary
         elif self.closed_retries < CLOSED_RETRIES and self.name in {
             NIKKEI.symbol,
-            HK_INDEX.symbol,
+            HSTECH.symbol,
         }:
             self.closed_retries += 1
         else:

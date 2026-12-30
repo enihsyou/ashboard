@@ -12,7 +12,7 @@ from ashboard.app import app
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI
 from ashboard.constants import IDLE_GRACE
-from ashboard.models import BreadthCounts, Observation, Quote
+from ashboard.models import BreadthCounts, Observation, Quote, UpDownCount
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
 
@@ -107,15 +107,17 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         await self.market._publish(Observation(phase="open"))
         await anext(first)
         await anext(second)
-        await self.market._publish(Observation(breadth=BreadthCounts(up=12)))
+        await self.market._publish(
+            Observation(breadth=BreadthCounts(movers=UpDownCount(up=12, down=0)))
+        )
         fast = await anext(first)
         self.assertEqual(fast.raw_data, (await anext(second)).raw_data)
         patch_data = json.loads(fast.raw_data or "")
         self.assertNotIn("phase", patch_data)
-        self.assertEqual(patch_data["breadth"]["up"], 12)
+        self.assertEqual(patch_data["breadth"]["movers"]["up"], 12)
         catch_up = json.loads((await anext(slow)).raw_data or "")
         self.assertEqual(catch_up["phase"], "open")
-        self.assertEqual(catch_up["breadth"]["up"], 12)
+        self.assertEqual(catch_up["breadth"]["movers"]["up"], 12)
 
     async def test_stream_replaces_snapshot_when_trading_date_changes(self):
         self.enterContext(patch("ashboard.api.events.session_changes", return_value={}))
@@ -292,9 +294,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
     async def test_market_open_stream_publishes_index_quote_and_stops_on_disconnect(
         self,
     ):
-        quote = Quote(
-            symbol="sh000001", name="上证指数", market="沪", currency="CNY", price=3100
-        )
+        quote = Quote(symbol="sh000001", name="上证指数", price=3100)
         closed = asyncio.Event()
 
         async def updates(stop, _deadline):

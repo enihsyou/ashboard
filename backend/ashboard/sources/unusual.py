@@ -377,17 +377,12 @@ class EventWindow:
             except EltdxError as error:
                 log.warning(
                     "eltdx anomalies market=%s date=%s failed: %s",
-                    market,
+                    MAINLAND_MARKETS[market],
                     session,
                     error,
                 )
                 continue
             pages[market] = list(reversed(state.stocks))
-        scopes = "".join(
-            MAINLAND_MARKETS[market]
-            for market in reversed(MAINLAND_MARKETS)
-            if market in pages
-        )
         status = (
             "unavailable"
             if not pages
@@ -407,7 +402,6 @@ class EventWindow:
         )
         page.feed = Feed(
             state=status,
-            scope=scopes or None,
             as_of=latest_event_time(page, session, now.tzinfo),
         )
         waves = [] if closed else self.waves.detect(fresh, session, now)

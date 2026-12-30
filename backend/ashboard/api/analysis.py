@@ -153,7 +153,7 @@ async def remove(analyst_id: str, db: Store, authorization: Authorization) -> No
     if any(
         db.current(t).state in ACTIVE
         for t in db.tasks.values()
-        if t.analyst_id == analyst_id
+        if t.request.analyst_id == analyst_id
     ):
         raise HTTPException(409, "请先结束该分析师的任务")
     db.configure([a for a in db.analysts if a.id != analyst_id])
@@ -163,19 +163,19 @@ async def prepare(db: AnalysisStore, task: AnalysisTask):
     """确认任务截止日为最近收盘日，收集并归档分析所需的完整行情。"""
     series = source.queries.series
     candles, index = await asyncio.gather(
-        series.get(task.symbol).candles(), series.get(SHANGHAI_INDEX).candles()
+        series.get(task.request.symbol).candles(), series.get(SHANGHAI_INDEX).candles()
     )
     if not candles or not index:
         raise AnalysisError("日 K 暂不可用")
     now = datetime.now(SHANGHAI)
     closed = [bar for bar in index if MAINLAND.is_closed_day(bar.date, now)]
-    if not closed or closed[-1].date != task.as_of:
+    if not closed or closed[-1].date != task.request.as_of:
         raise AnalysisError("行情截止日与最近收盘日不一致，请刷新后重试")
-    history = [bar for bar in candles if bar.date <= task.as_of]
+    history = [bar for bar in candles if bar.date <= task.request.as_of]
     if not history:
         raise AnalysisError("缺少已收盘行情")
     profiles = await source.queries.profiles.read(
-        task.symbol, history, closed, now, ANALYSIS_DAYS
+        task.request.symbol, history, closed, now, ANALYSIS_DAYS
     )
     await asyncio.to_thread(db.archive, task, history, profiles)
 
@@ -190,9 +190,9 @@ async def deliver(db: AnalysisStore, task: AnalysisTask, analyst: Destination):
         payload = {
             "version": 1,
             "taskId": task.id,
-            "symbol": task.symbol,
-            "asOf": task.as_of.isoformat(),
-            "horizon": task.horizon,
+            "symbol": task.request.symbol,
+            "asOf": task.request.as_of.isoformat(),
+            "horizon": task.request.horizon,
         }
         async with aiohttp.ClientSession(
             timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT)
@@ -234,11 +234,7 @@ async def start(
         raise HTTPException(400, "请选择已收盘的沪深股票行情")
     analyst = analyst_for(db, body.analyst_id)
     for task in db.history(body.symbol):
-        if task.state in ACTIVE and (task.analyst_id, task.as_of, task.horizon) == (
-            analyst.id,
-            body.as_of,
-            body.horizon,
-        ):
+        if task.state in ACTIVE and task.request == body:
             return task
     task = db.create(body, analyst)
     background.add_task(deliver, db, task, analyst)
@@ -261,11 +257,8 @@ async def reports(db: Store) -> list[AnalysisReportEntry]:
     entries = [
         AnalysisReportEntry(
             id=t.id,
-            symbol=t.symbol,
-            analyst_id=t.analyst_id,
+            request=t.request,
             analyst=t.analyst,
-            as_of=t.as_of,
-            horizon=t.horizon,
             created=t.created,
             title=t.report.title,
         )
@@ -306,7 +299,7 @@ async def claim(
     task_id: str, db: Store, authorization: Authorization, response: Response
 ) -> AnalysisInput:
     task = lookup(db, task_id)
-    analyst = analyst_for(db, task.analyst_id)
+    analyst = analyst_for(db, task.request.analyst_id)
     authorize(authorization, analyst.secret)
     if task.state not in {"sending", "waiting", "claimed"}:
         raise HTTPException(409, "任务不可领取")
@@ -325,7 +318,7 @@ async def submit(
     task_id: str, report: AnalysisReport, db: Store, authorization: Authorization
 ) -> AnalysisTask:
     task = lookup(db, task_id)
-    authorize(authorization, report_key(analyst_for(db, task.analyst_id), task))
+    authorize(authorization, report_key(analyst_for(db, task.request.analyst_id), task))
     if task.state == "completed" and task.report == report:
         return task
     if task.state != "claimed":
