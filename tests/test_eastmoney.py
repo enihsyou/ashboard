@@ -247,13 +247,12 @@ class MarketFlowTests(TestCase):
         self.assertEqual(request.get_header("Referer"), eastmoney.REFERER)
         self.assertEqual(request.get_header("User-agent"), USER_AGENT)
         self.assertEqual(fetch.call_args.kwargs["timeout"], 10)
-        assert flow and flow.current
-        self.assertEqual(flow.source, "东方财富")
-        self.assertEqual(flow.feed.as_of, self.now.replace(hour=9, minute=55))
-        self.assertEqual(flow.feed.state, "delayed")
+        assert flow and flow.state.current
+        self.assertEqual(flow.state.feed.as_of, self.now.replace(hour=9, minute=55))
+        self.assertEqual(flow.state.feed.state, "delayed")
         self.assertEqual([p.time for p in flow.points], ["09:31", "09:55"])
         self.assertEqual(
-            flow.current.model_dump(),
+            flow.state.current.model_dump(),
             {
                 "main_net": 120,
                 "super_large_net": 100,
@@ -263,9 +262,9 @@ class MarketFlowTests(TestCase):
             },
         )
         for point in flow.points:
-            assert point.large_net is not None and point.super_large_net is not None
             self.assertAlmostEqual(
-                point.main_net, point.large_net + point.super_large_net
+                point.market.main_net,
+                point.market.large_net + point.market.super_large_net,
             )
 
     def test_flow_coalesces_the_lunch_alias_and_ignores_recess(self):
@@ -280,7 +279,8 @@ class MarketFlowTests(TestCase):
             flow = eastmoney.read_market_flow(now.date(), now)
         assert flow
         self.assertEqual(
-            [(p.time, p.main_net) for p in flow.points], [("11:30", 3), ("13:01", 4)]
+            [(p.time, p.market.main_net) for p in flow.points],
+            [("11:30", 3), ("13:01", 4)],
         )
 
     def test_future_flow_does_not_supersede_the_current_minute(self):
@@ -308,8 +308,7 @@ class MarketFlowTests(TestCase):
             flow = self.read()
         assert flow is not None
         self.assertEqual(flow.points, [])
-        self.assertIsNone(flow.current)
-        self.assertEqual(flow.source, "东方财富")
+        self.assertIsNone(flow.state.current)
         first, second = (call.args[0] for call in fetch.call_args_list)
         self.assertIn("push2.eastmoney.com", first)
         self.assertEqual(second, first.replace("push2.", "pushguest."))

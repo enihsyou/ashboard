@@ -175,10 +175,10 @@ class IndexFunding(ResponseModel):
 
 class FlowValues(ResponseModel):
     main_net: float
-    super_large_net: float | None = None
-    large_net: float | None = None
-    medium_net: float | None = None
-    small_net: float | None = None
+    super_large_net: float
+    large_net: float
+    medium_net: float
+    small_net: float
 
 
 class IndexOrders(ResponseModel):
@@ -188,19 +188,21 @@ class IndexOrders(ResponseModel):
     sampled_at: int  # Seconds since midnight in Shanghai.
 
 
-class FlowPoint(FlowValues, TimedPoint):
-    hs300_net: float | None = None
-    index_orders: dict[str, IndexOrders] | None = None
+class FlowPoint(TimedPoint):
+    market: FlowValues
+    hs300_net: float | None = OMIT_NONE
+    index_orders: dict[str, IndexOrders] | None = OMIT_NONE
 
 
 class FundingState(ResponseModel):
     feed: Feed = Feed()
-    source: str | None = None
     current: FlowValues | None = None
 
 
-class Funding(FundingState):
-    points: list[FlowPoint] = []
+@dataclass(kw_only=True)
+class Funding:
+    state: FundingState = field(default_factory=FundingState)
+    points: list[FlowPoint] = field(default_factory=list)
 
 
 class SecurityQuote(Quote):

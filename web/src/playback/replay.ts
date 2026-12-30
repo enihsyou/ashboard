@@ -50,7 +50,7 @@ export function replaySnapshot(source: MarketView, time: string): MarketView {
   const lastFlow = points.at(-1)
   const funding = { ...source.funding, points }
   if (!closed) {
-    funding.current = lastFlow ?? null
+    funding.current = lastFlow?.market ?? null
     funding.feed = { ...funding.feed, as_of: lastFlow ? source.trade_date + 'T' + lastFlow.time + ':00+08:00' : null }
   }
   const anomalies = source.anomalies

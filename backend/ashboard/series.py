@@ -36,7 +36,7 @@ def prefer_present[T: TimedPoint | EtfMinute](old: T, new: T) -> T:
     }
     if isinstance(old, FlowPoint) and isinstance(new, FlowPoint):
         # A revised market total must never be paired with an earlier CSI 300 snapshot.
-        if new.main_net != old.main_net:
+        if new.market.main_net != old.market.main_net:
             missing.pop("hs300_net", None)
         if old.index_orders and new.index_orders:
             samples = old.index_orders.copy()

@@ -6,13 +6,19 @@ const day = '2026-12-11'
 const index = { symbol: 'sh000001' }
 
 test('a partial response requires a matching day, symbol, kind, cursor and prefix length', () => {
-  const base = { kind: 'funding', symbol: 'funding', trade_date: day, cursor: '1.old', points: [{ main_net: 1 }, { main_net: 2 }] }
-  const delta = { ...base, cursor: '2.new', replace_from: 1, points: [{ main_net: 3 }, { main_net: 4 }] }
+  const base = {
+    kind: 'funding',
+    symbol: 'funding',
+    trade_date: day,
+    cursor: '1.old',
+    points: [{ market: { main_net: 1 } }, { market: { main_net: 2 } }],
+  }
+  const delta = { ...base, cursor: '2.new', replace_from: 1, points: [{ market: { main_net: 3 } }, { market: { main_net: 4 } }] }
   for (const change of [{ cursor: null }, { kind: 'price' }, { symbol: 'turnover' }, { trade_date: '2026-12-10' }, { points: [] }]) {
     assert.throws(() => applySeriesDelta({ ...base, ...change }, delta), /baseline/)
   }
   assert.deepEqual(
-    applySeriesDelta(base, delta).points.map(row => row.main_net),
+    applySeriesDelta(base, delta).points.map(row => row.market.main_net),
     [1, 3, 4],
   )
   assert.equal(applySeriesDelta(base, { ...delta, replace_from: null }).points, delta.points)

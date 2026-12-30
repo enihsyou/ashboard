@@ -76,16 +76,16 @@ type FundingPoint = FlowPoint & {
 }
 
 export function remainingNet(point: FlowPoint) {
-  return point.hs300_net == null ? null : point.main_net - point.hs300_net
+  return point.hs300_net == null ? null : point.market.main_net - point.hs300_net
 }
 
 export const fundingSeries: Series<FundingPoint>[] = [
-  { label: panels.funding, color: 'accent', showExtrema: true, value: point => point.main_net },
+  { label: panels.funding, color: 'accent', showExtrema: true, value: point => point.market.main_net },
   { label: flowLabels.hs300, color: 'amber', behind: true, value: point => point.hs300_net ?? null },
-  { label: '超大单净流入', color: 'up', value: point => point.super_large_net },
-  { label: '大单净流入', color: 'muted', value: point => point.large_net },
-  { label: '中单净流入', color: 'violet', value: point => point.medium_net },
-  { label: '小单净流入', color: 'down', value: point => point.small_net },
+  { label: '超大单净流入', color: 'up', value: point => point.market.super_large_net },
+  { label: '大单净流入', color: 'muted', value: point => point.market.large_net },
+  { label: '中单净流入', color: 'violet', value: point => point.market.medium_net },
+  { label: '小单净流入', color: 'down', value: point => point.market.small_net },
 ]
 
 export function visibleFundingSeries(showOrders: boolean): Series<FundingPoint>[] {
@@ -98,7 +98,7 @@ export function fundingPoints(points: readonly FlowPoint[]): FundingPoint[] {
   return points.map((point, i) => {
     const previous = points[i - 1]
     const consecutive = previous && positions[i]! - positions[i - 1]! === 1
-    const minuteChange = consecutive ? point.main_net - previous.main_net : null
+    const minuteChange = consecutive ? point.market.main_net - previous.market.main_net : null
     const hs300Change = consecutive && point.hs300_net != null && previous.hs300_net != null ? point.hs300_net - previous.hs300_net : null
     const restChange = minuteChange != null && hs300Change != null ? minuteChange - hs300Change : null
     return { ...point, minuteChange, hs300Change, restChange }

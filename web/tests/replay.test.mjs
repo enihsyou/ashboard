@@ -13,7 +13,7 @@ const source = {
   trade_date: '2026-12-14',
   quotes: { sh000001: { symbol: 'sh000001', previous_close: 100, price: 104, points } },
   breadth: { points: [{ time: '11:30', up: 25, down: 50 }], up: 100 },
-  funding: { points: [{ time: '09:32', main_net: 20 }], current: { main_net: 99 } },
+  funding: { points: [{ time: '09:32', market: { main_net: 20 } }], current: { main_net: 99 } },
   turnover: { points: [{ time: '11:30', total: 30 }] },
   stocks: { stock: { previous_close: 100, price: 104, points, amount: 2e8, turnover_pct: 4 } },
   anomalies: { items: [{ time: '11:30:00', symbol: 'stock' }, { time: '13:00:10' }], history_cursor: 'next' },
@@ -42,7 +42,7 @@ test('replay joins available minutes, skips lunch and clips the daily turnover s
 })
 
 test('资金回放只在收盘时采用复盘汇总，缺口不补点，也不混用沪深 300 净额', () => {
-  const morning = { time: '11:30', main_net: 20, hs300_net: 8 }
+  const morning = { time: '11:30', market: { main_net: 20 }, hs300_net: 8 }
   const funding = { ...source.funding, points: [morning], feed: { as_of: '2026-12-14T15:00:00+08:00' } }
   const day = { ...source, funding }
   const noon = replaySnapshot(day, '11:30').funding

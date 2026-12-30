@@ -4,6 +4,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
+from tests.market_fixtures import market_flow
+
 from ashboard.calendar import SHANGHAI
 from ashboard.closing import deadlines, finish
 from ashboard.history import DaySeriesLog
@@ -63,7 +65,8 @@ class HistoryTests(unittest.TestCase):
                 points=[TurnoverPoint(time="10:00", minute=1, total=2)],
             ),
             FundingSeries(
-                trade_date=self.day, points=[FlowPoint(time="10:00", main_net=1)]
+                trade_date=self.day,
+                points=[FlowPoint(time="10:00", market=market_flow(1))],
             ),
             BreadthSeries(
                 trade_date=self.day, points=[BreadthPoint(time="10:00", up=8, down=9)]
@@ -113,7 +116,8 @@ class HistoryTests(unittest.TestCase):
                 points=[PricePoint(time="08:01", price=12)],
             ),
             FundingSeries(
-                trade_date=self.day, points=[FlowPoint(time="09:31", main_net=0)]
+                trade_date=self.day,
+                points=[FlowPoint(time="09:31", market=market_flow(0))],
             ),
         ]
         with self.assertLogs("ashboard.history", "WARNING"):
@@ -128,7 +132,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual(times[friday.replace(minute=1)], ["funding", "index charts"])
         self.assertIn("HZ5017", times[friday.replace(hour=16, minute=1)])
         self.assertEqual(min(deadlines(friday.replace(hour=17))).weekday(), 0)
-        flow = Funding(points=[FlowPoint(time="15:00", main_net=11)])
+        flow = Funding(points=[FlowPoint(time="15:00", market=market_flow(11))])
         with patch("ashboard.closing.read_dashboard_flow", return_value=flow) as fetch:
             finish(self.archive, "funding", friday.replace(hour=11, minute=31))
             fetch.assert_not_called()

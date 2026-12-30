@@ -191,7 +191,7 @@ test('flow rate uses actual yuan amounts, elapsed minutes and the feed timestamp
         funding: {
           feed: { state: status, as_of: iso(at) },
           current: { main_net: amount * 1e8 },
-          points: [{ time: time(at - 120).slice(0, 5), main_net: 1e8 }],
+          points: [{ time: time(at - 120).slice(0, 5), market: { main_net: 1e8 } }],
         },
       },
       [],
@@ -471,7 +471,7 @@ test('flow uses elapsed minutes from zero at the open and a full trading window 
   const history = []
   const evaluate = ({ time, value }) => {
     const snap = atTime(time)
-    history.push({ time, main_net: value })
+    history.push({ time, market: { main_net: value } })
     return engine
       .evaluate(
         [flow],
@@ -744,7 +744,7 @@ test('continuous funding highs update the record without postponing the next ale
         funding: {
           feed: { state: 'live', as_of: iso(at) },
           current: { main_net: value * 1e8 },
-          points: [{ time: '09:59', main_net: -5e8 }],
+          points: [{ time: '09:59', market: { main_net: -5e8 } }],
         },
       },
       [],
@@ -1027,7 +1027,7 @@ test('a live funding point already on the chart still announces once, and the ne
         funding: {
           feed: { state: 'live', as_of: stamp },
           current: { main_net: value },
-          points: [{ time: time(at).slice(0, 5), main_net: value }],
+          points: [{ time: time(at).slice(0, 5), market: { main_net: value } }],
         },
       },
       [],
@@ -1111,7 +1111,7 @@ test('only the index uses daily records while funding and breadth stay intraday'
       {
         ...snapshot(at),
         quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: 4000 + at, points: [{ time, price: 4000 }], feed } },
-        funding: { current: { main_net: (-2 + at) * 1e8 }, points: [{ time, main_net: -2e8 }], feed },
+        funding: { current: { main_net: (-2 + at) * 1e8 }, points: [{ time, market: { main_net: -2e8 } }], feed },
         breadth: { up: 3200 + at, down: 2200 - at, points: [{ time, up: 3200, down: 2200 }], feed },
       },
       [],
@@ -1447,7 +1447,11 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
       (at, v) => [
         {
           ...snapshot(at),
-          funding: { feed: { state: 'live', as_of: iso(at) }, current: { main_net: v }, points: [{ time: '10:00', main_net: -4e8 }] },
+          funding: {
+            feed: { state: 'live', as_of: iso(at) },
+            current: { main_net: v },
+            points: [{ time: '10:00', market: { main_net: -4e8 } }],
+          },
         },
         [],
       ],

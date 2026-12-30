@@ -31,9 +31,9 @@ from ashboard.models import (
     BreadthCounts,
     BreadthSeries,
     Feed,
-    FlowValues,
     Funding,
     FundingSeries,
+    FundingState,
     IndexRead,
     MarketState,
     Observation,
@@ -270,7 +270,7 @@ def _funding(day: date, now: datetime, archived: Series | None) -> Funding | Non
     # The final minute is cumulative, even if earlier samples are missing.
     close = MAINLAND.close
     if points and time.fromisoformat(points[-1].time) == close:
-        current = FlowValues(**points[-1].model_dump())
+        current = points[-1].market
     else:
         current = read_daily_market_flow(day, now)
     if current is None:
@@ -278,12 +278,13 @@ def _funding(day: date, now: datetime, archived: Series | None) -> Funding | Non
             return None
         close = time.fromisoformat(points[-1].time)
     return Funding(
-        feed=Feed(
-            state="closed" if current else "partial",
-            as_of=datetime.combine(day, close, SHANGHAI),
+        state=FundingState(
+            feed=Feed(
+                state="closed" if current else "partial",
+                as_of=datetime.combine(day, close, SHANGHAI),
+            ),
+            current=current,
         ),
-        source="东方财富",
-        current=current,
         points=points,
     )
 

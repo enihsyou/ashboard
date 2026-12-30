@@ -12,7 +12,6 @@ from ashboard.models import (
     ChartMeta,
     Feed,
     FundingSeries,
-    FundingState,
     IndexRead,
     LoadState,
     MarketPatch,
@@ -89,9 +88,7 @@ def _merge_summary(state: MarketState, read: Observation) -> None:
     if read.index_funding is not None:
         state.index_funding = read.index_funding
     if flow := read.funding:
-        state.funding = FundingState(
-            feed=flow.feed, source=flow.source, current=flow.current
-        )
+        state.funding = flow.state
 
 
 class IncrementalEngine:
@@ -212,7 +209,7 @@ class IncrementalEngine:
         if flow := read.funding:
             chart(
                 "funding",
-                flow.feed,
+                flow.state.feed,
                 FundingSeries(trade_date=day, points=flow.points) if day else None,
             )
         if charts:

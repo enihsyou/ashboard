@@ -64,7 +64,7 @@ export class BreakoutMonitor {
         if (time === 0 && point.opening_price != null) record(point.opening_price)
         record((this.high ? point.high : point.low) ?? point.price)
         record(point.price)
-      } else if ('main_net' in point) record(point.main_net)
+      } else if ('market' in point) record(point.market.main_net)
       else record(point.up)
     }
   }

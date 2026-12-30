@@ -221,15 +221,14 @@ export interface BreadthCounts {
 }
 export interface FundingState {
   feed: Feed;
-  source: string | null;
   current: FlowValues | null;
 }
 export interface FlowValues {
   main_net: number;
-  super_large_net: number | null;
-  large_net: number | null;
-  medium_net: number | null;
-  small_net: number | null;
+  super_large_net: number;
+  large_net: number;
+  medium_net: number;
+  small_net: number;
 }
 export interface Rankings {
   feed: Feed;
@@ -349,13 +348,9 @@ export interface FlowPoint {
    * 北京时间 HH:mm，分时点的分钟合并键。
    */
   time: string;
-  main_net: number;
-  super_large_net: number | null;
-  large_net: number | null;
-  medium_net: number | null;
-  small_net: number | null;
-  hs300_net: number | null;
-  index_orders: {
+  market: FlowValues;
+  hs300_net?: number | null;
+  index_orders?: {
     [k: string]: IndexOrders;
   } | null;
 }

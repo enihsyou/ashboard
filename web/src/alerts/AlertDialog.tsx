@@ -180,7 +180,7 @@ export function AlertDialog({
       groups: fundingGroups,
       fundingTime: funding?.feed.as_of,
       price: funding?.current?.main_net,
-      points: funding?.points.map(({ time, main_net }) => ({ time, value: main_net })) ?? [],
+      points: funding?.points.map(({ time, market }) => ({ time, value: market.main_net })) ?? [],
     }
   }
 

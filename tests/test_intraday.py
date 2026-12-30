@@ -10,6 +10,7 @@ from unittest.mock import patch
 
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
+from tests.market_fixtures import market_flow
 
 from ashboard import intraday
 from ashboard.api import charts as api
@@ -77,7 +78,9 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
                 trade_date=self.day,
                 charts=[self.chart, self.chart.model_copy(update={"symbol": "HZ5017"})],
                 breadth_points=[BreadthPoint(time="10:00", up=10, down=12)],
-                funding=Funding(points=[FlowPoint(time="10:00", main_net=42)]),
+                funding=Funding(
+                    points=[FlowPoint(time="10:00", market=market_flow(42))]
+                ),
                 turnover=Turnover(
                     points=[TurnoverPoint(time="10:00", minute=5, total=100)]
                 ),
@@ -239,7 +242,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
                 "turnover": "turnover",
             },
         )
-        self.assertEqual(rows["funding"]["points"][0]["main_net"], 42)
+        self.assertEqual(rows["funding"]["points"][0]["market"]["main_net"], 42)
         self.assertEqual(rows["sh000001"]["points"][0]["leading_value"], 3009)
         delta = await self.get(
             "/api/series", query + "&cursors=" + rows["sh000001"]["cursor"]

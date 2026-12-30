@@ -55,7 +55,7 @@ export function createSimulation(date: string, source?: MarketView): SimulatedMa
       points_state: 'ready',
     },
     turnover: { feed, points: [] },
-    funding: { feed, current: null, points: [], source: null },
+    funding: { feed, current: null, points: [] },
     stocks: {},
     rankings: { feed, rising: [], falling: [], rising_state: 'ready', falling_state: 'ready' },
     anomalies: { feed, trade_date: date, items: [], history_cursor: null },
@@ -170,7 +170,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
       ...current.funding,
       feed,
       current: funding,
-      points: [...current.funding.points, { time, ...funding, hs300_net, index_orders }],
+      points: [...current.funding.points, { time, market: funding, hs300_net, index_orders }],
     },
   }
 }

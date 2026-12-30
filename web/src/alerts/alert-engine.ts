@@ -158,7 +158,7 @@ function historicalValue(history: History | undefined, start: number) {
     return !onBreak(clock) && tradingMinute(clock) === target
   })
   if (point && 'price' in point) return point.price
-  if (point && 'main_net' in point) return point.main_net
+  if (point && 'market' in point) return point.market.main_net
 }
 
 function thresholdDirection({ kind, threshold }: Rule, value: number): Direction | undefined {
@@ -229,7 +229,7 @@ type Observation = {
 }
 
 function fundingObservation({ current, feed, points }: MarketView['funding']): Observation | undefined {
-  if (current?.main_net == null) return
+  if (!current) return
   return { feed, current: current.main_net, points, name: marketTargets[0].name }
 }
 

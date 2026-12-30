@@ -38,6 +38,8 @@
 - `GET /api/state/{trade_date}`：按交易日读取复盘标量快照 `MarketState`（响应头 `Cache-Control: no-store`）。
 - `GET /api/catalog?q=...&kind=...&limit=...`：统一返回带 `kind`（`stock` / `etf`）的 `SecurityRef` 名录，服务端按上海交易日缓存，支持按代码或名称过滤。
 
+资金分时点的 `market` 与快照的 `funding.current` 共用五项净额，主力、超大单、大单、中单和小单同时到齐才采纳。沪深 300 净额与指数大单样本按分钟另行对齐，缺失时省略。
+
 累计成交额和上日对比都通过 `GET /api/series` 读取（`symbols=turnover`），首帧提供 `trade_date` 和 `previous_trade_date`，后者为空时只展示当日。单点结构为 `total`（截至该分钟累计金额）、`minute`（单分钟金额）和 `minute_change`（较前一分钟变化）。后端在入库阶段通过 [calendar.py](../backend/ashboard/calendar.py) 将内地上午末点 `13:00` 统一归整为 `11:30`，实盘与复盘共用同一条时间轴。
 
 盘中刷新时，浏览器可把同一交易日、同一标的的上次响应 `cursor` 按 `symbols` 顺序拼成逗号分隔的 `cursors` 传回（新标的留空）。响应中的 `replace_from` 为从 0 开始的替换位置，浏览器保留此前的点，后面全部换成返回的 `points`。服务端用带进程随机密钥的 BLAKE2s 校验保留前缀、标的、日期和曲线类型，始终重发上一条曲线的最后一分钟。首次请求、复盘、前段修正、点列缩短或游标失效时，`replace_from` 为 `null`，返回整条曲线，服务端无需保存各浏览器的历史版本。

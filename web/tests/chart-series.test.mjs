@@ -89,7 +89,7 @@ test('成交额只在可比较时切换视图，缺当日行情的分钟仍可�
 })
 
 test('资金流只与前一交易分钟比较，ETF 明细与日 K 使用相同精度', () => {
-  const points = ['11:30', '13:01', '13:03', '13:04'].map((time, i) => ({ time, main_net: 100 - i }))
+  const points = ['11:30', '13:01', '13:03', '13:04'].map((time, i) => ({ time, market: { main_net: 100 - i } }))
   assert.deepEqual(
     fundingPoints(points).map(p => p.minuteChange),
     [null, -1, null, -1],
@@ -108,11 +108,11 @@ test('资金图叠加沪深 300 黄线，缺失不按零计算，午休两侧连
   )
   assert.equal(fundingSeries.filter(s => s.color === 'amber').length, 1)
   const rows = fundingPoints([
-    { time: '11:30', main_net: 60, hs300_net: 20 },
-    { time: '13:01', main_net: 30, hs300_net: 40 },
-    { time: '13:02', main_net: 40 },
-    { time: '13:03', main_net: 5, hs300_net: 0 },
-    { time: '13:05', main_net: 6, hs300_net: 3 },
+    { time: '11:30', market: { main_net: 60 }, hs300_net: 20 },
+    { time: '13:01', market: { main_net: 30 }, hs300_net: 40 },
+    { time: '13:02', market: { main_net: 40 } },
+    { time: '13:03', market: { main_net: 5 }, hs300_net: 0 },
+    { time: '13:05', market: { main_net: 6 }, hs300_net: 3 },
   ])
   const { paths } = prepareSeries(
     { points: rows, series: visibleFundingSeries(false), preset: 'full', session: 'CN', format: String },

@@ -310,7 +310,7 @@ class MarketFeedTests(unittest.TestCase):
                 assert anomalies is not None and anomalies.anomalies is not None
                 assert funding is not None and funding.funding is not None
                 self.assertEqual(anomalies.anomalies.feed.state, status)
-                self.assertEqual(funding.funding.feed.state, status)
+                self.assertEqual(funding.funding.state.feed.state, status)
 
     def test_failed_history_refresh_preserves_session_for_dependent_feeds(self):
         source = EltdxSource()

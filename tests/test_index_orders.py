@@ -2,6 +2,8 @@ from datetime import datetime
 from unittest import TestCase
 from unittest.mock import patch
 
+from tests.market_fixtures import market_flow
+
 from ashboard import http
 from ashboard.calendar import SHANGHAI
 from ashboard.models import FlowPoint, Funding, FundingSeries, IndexOrders
@@ -64,8 +66,8 @@ class IndexOrderTests(TestCase):
         with patch.object(http, "get_json", side_effect=get) as fetch:
             result = eastmoney.read_dashboard_flow(NOW.date(), NOW)
         self.assertEqual(fetch.call_count, 3)
-        assert result and result.current
-        self.assertEqual(result.current.main_net, 100)
+        assert result and result.state.current
+        self.assertEqual(result.state.current.main_net, 100)
         self.assertEqual([p.hs300_net for p in result.points], [0, None, 70])
         self.assertEqual(
             result.points[0].index_orders,
@@ -97,7 +99,7 @@ class IndexOrderTests(TestCase):
         ):
             result = eastmoney.read_dashboard_flow(NOW.date(), NOW)
         assert result
-        self.assertEqual(result.points[0].main_net, 11)
+        self.assertEqual(result.points[0].market.main_net, 11)
         self.assertIsNone(result.points[0].index_orders)
         self.assertIsNone(result.points[0].hs300_net)
 
@@ -106,14 +108,16 @@ class IndexOrderTests(TestCase):
         late = first.model_copy(update={"sampled_at": 34232})
         old = FlowPoint(
             time="09:31",
-            main_net=10,
+            market=market_flow(10),
             hs300_net=2,
             index_orders={"sh000001": first, "sh000300": first},
         )
-        new = FlowPoint(time="09:31", main_net=15, index_orders={"sh000001": late})
+        new = FlowPoint(
+            time="09:31", market=market_flow(15), index_orders={"sh000001": late}
+        )
         (merged,) = merge_minutes([old], [new])
         self.assertIsNone(merged.hs300_net)
-        self.assertEqual(merged.main_net, 15)
+        self.assertEqual(merged.market.main_net, 15)
         self.assertEqual(merged.index_orders, old.index_orders)
 
     def test_early_sample_waits_for_matching_minute_then_expires_on_rollover(self):
