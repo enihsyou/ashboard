@@ -1,5 +1,5 @@
 import { marketMeta } from './market-meta.ts'
-import { morningOpen, morningClose, afternoonOpen, afternoonClose } from '../charts/geometry.ts'
+import { morningOpen, morningClose, afternoonOpen, afternoonClose } from './trading-time.ts'
 
 const [auction, match] = marketMeta.auction
 const closeAuction = marketMeta.closing_auction

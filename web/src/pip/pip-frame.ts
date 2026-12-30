@@ -3,7 +3,8 @@ import { linearScale } from '../charts/kernel.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 import { formatDelta, formatPrice } from '../presentation.ts'
 import type { pipPages } from './pip-pages'
-import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSessions } from '../charts/geometry.ts'
+import { chartDomain, intradayPriceRange } from '../charts/geometry.ts'
+import { tradingMinute, mainlandSession } from '../market/trading-time.ts'
 
 export const width = 390
 const listRow = {
@@ -67,11 +68,11 @@ export function pipFormats(kind: SecurityRef['kind']) {
 /** 为非空分时序列建立画中画坐标，纵坐标以行中线为零点。 */
 export function sparkScale(points: PricePoint[], spark: typeof listRow.spark) {
   const [low, high] = chartDomain(intradayPriceRange(points)!, undefined, 0)
-  const { duration } = tradingSessions.mainland
+  const { duration } = mainlandSession
   const priceY = linearScale(low, high, spark.halfHeight, -spark.halfHeight)
   const timeX = linearScale(0, duration, spark.left, spark.right)
   function position({ time, price }: PricePoint) {
-    const minute = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
+    const minute = tradingMinute(time)
     return [timeX(minute), priceY(price)] as const
   }
   return { low, high, priceY, position }

@@ -34,7 +34,7 @@ test('涨跌平面积图保留午休衔接与缺分钟，家数超出总数时�
     stacked.tipSeries.map(item => item.value(points[0])),
     [35, 10, 55, 8, null],
   )
-  const { frame } = prepareSeries({ ...stacked, points, preset: 'full', session: 'mainland', format: String }, 245, 120, [])
+  const { frame } = prepareSeries({ ...stacked, points, preset: 'full', session: 'CN', format: String }, 245, 120, [])
   const segments = breadthSegments(points, frame)
   assert.equal(segments.length, 2)
   assert.deepEqual(
@@ -109,7 +109,7 @@ test('资金图叠加沪深 300 黄线，缺失不按零计算，午休两侧连
     { time: '13:05', main_net: 6, hs300_net: 3 },
   ])
   const { paths } = prepareSeries(
-    { points: rows, series: visibleFundingSeries(false), preset: 'full', session: 'mainland', format: String },
+    { points: rows, series: visibleFundingSeries(false), preset: 'full', session: 'CN', format: String },
     245,
     120,
     [],
@@ -181,7 +181,7 @@ test('放量气泡按指数点位逐分钟重叠，面积随均额变化，净�
     {
       points,
       preset: 'full',
-      session: 'mainland',
+      session: 'CN',
       format: String,
       series: [{ label: '指数', color: 'accent', value: point => point.price }],
       bottomBars: { label: '成交额', value: point => point.amount, color: () => 'up' },
@@ -211,11 +211,22 @@ test('放量气泡按指数点位逐分钟重叠，面积随均额变化，净�
   assert.deepEqual(orderBubbles(activity, points.slice(-1), frame), [])
 })
 
-test('指数大单按采样时长折算，断采、午休、零成交、快照回退和过短区间不标记', () => {
+test('指数大单按交易时间跨午休连续计算，延续前五分钟中位数基线', () => {
+  const morningStart = (11 * 60 + 25) * 60
+  const rows = Array.from({ length: 6 }, (_, i) =>
+    order('11:' + (25 + i), morningStart + i * 60, (i + 1) * 100, (i + 1) * 20, (i + 1) * 30),
+  )
+  rows.push(order('13:01', (13 * 60 + 1) * 60, 700, 180, 220))
+  const activity = indexActivity(rows, 'sh000001')
+  assert.deepEqual(activity.minutes.get('13:01'), { rate: 50, net: 20, share: 50, multiple: 2 })
+  assert.equal(orderDetails(activity, '13:01').at(-1).value, '2.00 倍')
+})
+
+test('指数大单按采样时长折算，断采、零成交、快照回退和过短区间不标记', () => {
   const rows = [
     order('11:29', 41330, 100, 20, 30),
     order('11:30', 41380, 200, 50, 40),
-    order('13:01', 46833, 400, 70, 80),
+    order('13:01', 46840, 400, 70, 80),
     { time: '13:02', index_orders: null },
     order('13:03', 46955, 500, 110, 100),
     order('13:04', 47015, 500, 110, 100),
@@ -223,8 +234,9 @@ test('指数大单按采样时长折算，断采、午休、零成交、快照�
     order('13:06', 47110, 600, 100, 150),
   ]
   const { minutes } = indexActivity(rows, 'sh000001')
-  assert.deepEqual([...minutes.keys()], ['11:30'])
+  assert.deepEqual([...minutes.keys()], ['11:30', '13:01'])
   assert.equal(minutes.get('11:30').rate, 24)
+  assert.equal(minutes.get('13:01').rate, 30)
 })
 
 test('分布图峰值和涨跌幅分别预留半个标签宽度，不改变柱子与指针位置', () => {

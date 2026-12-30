@@ -2,8 +2,8 @@ import { AlertBook } from '../alerts/alert-book.ts'
 import { periods } from '../alerts/breakout.ts'
 import { maxClockLead } from '../alerts/alert-constants.ts'
 import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from '../market/subscription-plan.ts'
-import { clockSample, marketNow } from '../market/market-time.ts'
-import { barTime, beijingTime, minuteOfDay, mainlandHours } from '../charts/geometry.ts'
+import { beijingTime, clockMinute, clockSample, marketNow } from '../market/market-time.ts'
+import { barTime, mainlandHours } from '../market/trading-time.ts'
 import type { MarketView } from '../market/market-sync'
 import type { AnomalyPage, PriceSeries, EtfSeries, PricePoint, VolumeCandle, SecurityQuote } from '../contract'
 import { openApiStream, recordCacheLookup } from '../telemetry.ts'
@@ -196,7 +196,7 @@ export function subscribeChart(
 function tradingMinuteEnd(stamp: string, day: string) {
   if (!stamp.startsWith(day)) return
   const clock = stamp.slice(11, 16)
-  const minute = minuteOfDay(clock)
+  const minute = clockMinute(clock)
   if (mainlandHours.some(([start, end]) => start <= minute && minute < end)) {
     return { clock, time: beijingTime(minute + 1) }
   }

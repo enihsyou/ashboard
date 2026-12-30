@@ -1,4 +1,4 @@
-import { minuteOfDay, tradingMinute } from '../charts/geometry.ts'
+import { tradingMs } from '../market/trading-time.ts'
 import type { SecurityRef } from '../contract'
 import { ruleSpecs, type Rule } from './alert-book.ts'
 import { breakoutMinutes, intradayInterval, minute, waiveMinimumAfter } from './alert-constants.ts'
@@ -14,8 +14,6 @@ type Extreme = {
   anchor: number
   pending?: { base: number; value: number; elapsed: number }
 }
-
-const barElapsed = (point: { time: string }) => tradingMinute(minuteOfDay(point.time)) * minute
 
 /** 跟踪单条规则的一个突破方向。每次突破都更新极值，结算时才更新比较基准。 */
 export class BreakoutMonitor {
@@ -55,10 +53,10 @@ export class BreakoutMonitor {
   private readBars({ points, elapsed, ranges }: Tick, initial: boolean) {
     // A forming bar can already contain this tick. Let the live value trigger first.
     const boundary = Math.floor(elapsed / minute) * minute
-    const start = initial ? 0 : points.findLastIndex(point => barElapsed(point) <= this.lastBar) + 1
+    const start = initial ? 0 : points.findLastIndex(point => tradingMs(point.time) <= this.lastBar) + 1
     for (let i = start; i < points.length; i++) {
       const point = points[i]!
-      const time = barElapsed(point)
+      const time = tradingMs(point.time)
       if (time < 0 || time > elapsed || (!initial && time >= boundary)) continue
       this.lastBar = time
       const record = (value: number) => this.recordValue(value, time, ranges, initial ? 'seed' : 'bar')

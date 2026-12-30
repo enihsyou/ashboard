@@ -11,7 +11,7 @@ test('a stable minute only projects its endpoint, including after a peak retreat
   const axis = plotTimeAxis(
     ['09:30', '09:31', '09:32', '09:33'].map(time => ({ time })),
     300,
-    'mainland',
+    'CN',
   )
   function draw(values, width = 300) {
     const { samples, path } = prepare(values)
@@ -64,7 +64,7 @@ test('minute highs and lows scale the price line while the endpoint follows the 
     { time: '09:32', price: 10.3 },
   ]
   function draw(points) {
-    const axis = plotTimeAxis(points, 300, 'mainland')
+    const axis = plotTimeAxis(points, 300, 'CN')
     const { samples, path } = prepare(points.map(point => point.price))
     const frame = plotFrame({
       axis,
@@ -104,7 +104,7 @@ test('叠加曲线独立缩放，主轴和极值位置不变，成交柱与末�
   ]
   const props = {
     preset: 'full',
-    session: 'mainland',
+    session: 'CN',
     format: String,
     formatChange: String,
     reference: 10,

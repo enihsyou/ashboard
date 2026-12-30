@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { marketMeta } from '../src/market/market-meta.ts'
+import { timePositions } from '../src/charts/geometry.ts'
 import { plotPresets, sideAxisInsets, sideAxisSamples, sideLabelGap } from '../src/charts/plot-presets.ts'
 import { sampleSize } from '../src/charts/svg-text.ts'
 import { plotFrame, plotTimeAxis, volumeLayout } from '../src/charts/plot-layout.ts'
 
 test('an explicit overseas axis takes priority and aligns overnight quotes after midnight', () => {
-  const axis = plotTimeAxis([], 200, 'mainland', {
+  const axis = plotTimeAxis([], 200, 'CN', {
     sessions: [
       [1380, 1440],
       [1470, 1530],
@@ -26,9 +28,25 @@ test('an explicit overseas axis takes priority and aligns overnight quotes after
   ])
 })
 
+test('平安夜港股半日市保留全天横轴，午后的区域留白', async () => {
+  const original = marketMeta.changes
+  try {
+    marketMeta.changes = { HK: { day: '2026-12-24', sessions: [[570, 720]], holiday: '平安夜' } }
+    const { overseasIndexes } = await import('../src/market/index-catalog.ts?half-day')
+    const { sessions } = overseasIndexes.find(index => index.session_key === 'HK')
+    const points = [{ time: '09:30' }, { time: '11:59' }, { time: '12:00' }]
+    const axis = plotTimeAxis(points, 200, undefined, { sessions, minutes: timePositions(points) })
+    assert.deepEqual(axis.positions, [0, 149, 150])
+    assert.equal(axis.to, 330)
+    assert.equal(axis.ticks.at(-1).time, '16:00')
+  } finally {
+    marketMeta.changes = original
+  }
+})
+
 test('narrow Hong Kong charts keep the lunch gap collapsed even without a lunch label', () => {
   const points = [{ time: '12:00' }, { time: '13:00' }]
-  const axis = plotTimeAxis(points, 100, 'hongKong')
+  const axis = plotTimeAxis(points, 100, 'HK')
   assert.deepEqual(axis.positions, [150, 150])
   assert.deepEqual(axis.dividers, [150])
   assert.deepEqual(
@@ -44,7 +62,7 @@ test('free time axes use the first and last observation across midnight', () => 
 })
 
 function frame(preset, overrides = {}) {
-  const axis = plotTimeAxis([], 200, 'mainland')
+  const axis = plotTimeAxis([], 200, 'CN')
   return plotFrame({
     axis,
     style: plotPresets[preset],
@@ -264,7 +282,7 @@ test('自由时间轴只有一个分钟时只画一次刻度，空数据不生�
 
 test('指针与曲线共用分钟坐标，区间外吸附端点，缺失分钟不显示明细', () => {
   const points = ['11:29', '11:30', '13:00', '13:03'].map(time => ({ time }))
-  const axis = plotTimeAxis(points, 360, 'mainland')
+  const axis = plotTimeAxis(points, 360, 'CN')
   const { indexAt, x, xPosition } = frame('full', { axis, width: 360, formatChange: String })
   assert.equal(indexAt(x(0)), 0)
   assert.equal(indexAt(x(1)), 2)

@@ -73,7 +73,7 @@ test('mainland lunch shares one x coordinate and connects the two sessions', () 
   const times = ['11:29', '11:30', '13:00', '13:01']
   const minutes = timePositions(
     times.map(time => ({ time })),
-    'mainland',
+    'CN',
   )
   assert.deepEqual(minutes, [119, 120, 120, 121])
   const { path } = seriesPath(
@@ -186,7 +186,7 @@ test('nearby extrema can share a row on opposite edges without a bend', () => {
 
 test('partial trading series leave holes but join the two sessions across lunch', () => {
   const points = ['10:01', '10:02', '11:30', '13:01'].map(time => ({ time }))
-  const positions = timePositions(points, 'mainland')
+  const positions = timePositions(points, 'CN')
   assert.deepEqual(positions, [31, 32, 120, 121])
   const line = seriesPath(
     [1, 2, 3, 4],
@@ -204,7 +204,7 @@ test('高低点标签只避让实际画出的线段，缺失分钟留白，午�
     const times = ['11:28', '11:29', '11:30', last]
     const positions = timePositions(
       times.map(time => ({ time })),
-      'mainland',
+      'CN',
     )
     return placeExtrema([high], lines, { ...labelFrame(i => i * 100), positions })[0]
   }

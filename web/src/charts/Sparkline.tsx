@@ -2,7 +2,8 @@ import { memo } from 'react'
 import type { PlottedQuote as Quote } from '../market/market-sync'
 import type { LoadState, PricePoint } from '../contract'
 import { decimalNumber } from '../presentation'
-import { intradayPriceRange, type MarketTimeAxis, type TradingSession } from './geometry'
+import { intradayPriceRange, type MarketTimeAxis } from './geometry'
+import { type TradingSession } from '../market/trading-time'
 import { SeriesPlot } from './SeriesPlot'
 
 interface SparklineProps {

@@ -3,16 +3,9 @@ import { ruleSpecs } from './alert-book'
 import { useState, type PointerEvent } from 'react'
 import { previewRule } from './alert-engine'
 import { limits, type Group, type Kind, type ThresholdRule } from './alert-rules'
-import {
-  afternoonOpen,
-  beijingTime,
-  morningClose,
-  chartDomain,
-  nearestIndex,
-  seriesPath,
-  timePositions,
-  tradingSessions,
-} from '../charts/geometry'
+import { afternoonOpen, morningClose, mainlandSession } from '../market/trading-time'
+import { beijingTime } from '../market/market-time'
+import { chartDomain, nearestIndex, seriesPath, timePositions } from '../charts/geometry'
 import { usePlotSize } from '../charts/usePlotSize'
 import '../styles/alert-plot.css'
 
@@ -44,7 +37,7 @@ function layout(
   const { baseline } = group.axis
   const domain = fixed ?? chartDomain([...values, ...(second ?? []), ...thresholds.map(line => line.value)], baseline)
   const [min, max] = domain
-  const minutes = timePositions(series, 'mainland')
+  const minutes = timePositions(series, 'CN')
   const start = minutes[0] ?? 0
   const duration = Math.max(1, (minutes.at(-1) ?? 0) - start)
   const position = linearScale(start, start + duration, 2, right - 2)
@@ -206,7 +199,7 @@ export function AlertPlot({
   )
   const decimals = group.decimals ?? 2
   const { suffix } = group.axis
-  const lunch = plot.position(tradingSessions.mainland.morningMinutes)
+  const lunch = plot.position(mainlandSession.morningMinutes)
   const title = group.previewTitle(rules[0]!.minutes)
 
   function begin(event: PointerEvent<SVGSVGElement>) {

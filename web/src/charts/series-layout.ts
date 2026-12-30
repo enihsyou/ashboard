@@ -1,4 +1,5 @@
-import { chartDomain, placeExtrema, type MarketTimeAxis, type TimedPoint, type TradingSession } from './geometry.ts'
+import { chartDomain, placeExtrema, type MarketTimeAxis, type TimedPoint } from './geometry.ts'
+import { type TradingSession } from '../market/trading-time.ts'
 import { linearScale } from './kernel.ts'
 import { plotFrame, plotTimeAxis, type PlotFrame } from './plot-layout.ts'
 import { plotPresets, type PlotPreset, type SideAxisInsets } from './plot-presets.ts'

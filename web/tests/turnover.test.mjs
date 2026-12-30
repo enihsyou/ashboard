@@ -54,7 +54,7 @@ test('aligns the two turnover series at the morning close before plotting', () =
     ['11:29', '11:30', '13:01'],
   )
   assert.deepEqual(points[1], { time: '11:30', today: 115, previous: 104, minute: 7, minute_change: 2 })
-  const positions = timePositions(points, 'mainland')
+  const positions = timePositions(points, 'CN')
   for (const values of [points.map(p => p.today), points.map(p => p.previous), points.map(turnoverChangePercent)]) {
     assert.match(
       seriesPath(
@@ -136,7 +136,7 @@ test('金额图从最新实点按上日进度外推，保留缺口，明细和�
 
 function layout(view, points, width = 280, height = 130) {
   return prepareSeries(
-    { ...view, points, reference: 0, baselineBars: turnoverChangeAmount, session: 'mainland', preset: 'full' },
+    { ...view, points, reference: 0, baselineBars: turnoverChangeAmount, session: 'CN', preset: 'full' },
     width,
     height,
     [],

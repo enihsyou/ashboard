@@ -1,6 +1,6 @@
-import { intradayInterval, minute } from '../alerts/alert-constants.ts'
+import { intradayInterval } from '../alerts/alert-constants.ts'
 import { intradayAnomalyPrefix } from '../alerts/anomaly-types.ts'
-import { minuteOfDay, tradingMinute } from '../charts/geometry.ts'
+import { tradingMs } from './trading-time.ts'
 import { isRuleEventKey, ruleEvents, type StockAnomaly } from '../alerts/rule-events.ts'
 import { DatedLog, historyDays, isObject } from '../storage.ts'
 
@@ -25,11 +25,6 @@ export const intradayHistory = DatedLog<StoredAnomaly[]>({
   maxDays: historyDays,
   validate: (items): items is StoredAnomaly[] => Array.isArray(items) && items.every(validAnomaly),
 })
-
-function tradingMs(time: string) {
-  const seconds = Number(time.slice(6, 8)) || 0
-  return Math.round(tradingMinute(minuteOfDay(time) + seconds / 60) * minute)
-}
 
 /** 合并同日异动并按时间倒序返回。同股同向的日内新高或新低按交易时间限频。 */
 export function compactIntradayAnomalies<T extends StoredAnomaly>(items: readonly T[]): T[] {

@@ -1,35 +1,14 @@
+import { clockMinute, minutesPerDay } from '../market/market-time.ts'
 import { marketMeta } from '../market/market-meta.ts'
-import { beijingTime, minutesPerDay } from '../market/market-time.ts'
-
-export { beijingTime }
+import { mainlandHours, tradingAxis, tradingMinute, type TradingHours, type TradingSession } from '../market/trading-time.ts'
 
 export interface TimedPoint {
   time: string
 }
 
 export interface MarketTimeAxis {
-  sessions: readonly (readonly [start: number, end: number])[]
+  sessions: TradingHours
   minutes: readonly number[]
-}
-
-export const mainlandHours = marketMeta.sessions.CN!
-export const [morningOpen, morningClose] = mainlandHours[0]!
-export const [afternoonOpen, afternoonClose] = mainlandHours[1]!
-
-function sessionHours(key: string) {
-  const [[start, end], [resume, close]] = [marketMeta.sessions[key]![0]!, marketMeta.sessions[key]![1]!] as const
-  return { start, resume, morningMinutes: end - start, duration: end - start + close - resume, close: beijingTime(close) }
-}
-export const tradingSessions = { mainland: sessionHours('CN'), hongKong: sessionHours('HK') }
-
-export function barTime(index: number) {
-  const morning = tradingSessions.mainland.morningMinutes
-  return beijingTime(index <= morning ? morningOpen + index : afternoonOpen + index - morning)
-}
-export type TradingSession = keyof typeof tradingSessions
-
-export function minuteOfDay(time: string): number {
-  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5))
 }
 
 function outsideMainlandHours(from: number, to: number): [number, number][] {
@@ -50,42 +29,30 @@ function outsideMainlandHours(from: number, to: number): [number, number][] {
 
 /** 按市场时段把自然分钟投影到交易分钟轴，跨夜报价和非 A 股时段的底色共用同一坐标。 */
 export function marketTimeLayout({ sessions, minutes }: MarketTimeAxis) {
-  const start = sessions[0]?.[0]
-  const end = sessions.at(-1)?.[1]
-  if (start === undefined || end === undefined) return undefined
-
-  // Project both prices and background ranges onto the same trading-minute axis.
-  const project = (minute: number) => sessions.reduce((total, [open, close]) => total + Math.max(0, Math.min(minute, close) - open), 0)
-  const overnight = (minutes.at(-1) ?? Infinity) <= end - minutesPerDay
+  if (!sessions.length) return undefined
+  const axis = tradingAxis(sessions)
+  const project = (minute: number) => tradingMinute(minute, sessions)
+  const overnight = (minutes.at(-1) ?? Infinity) <= axis.end - minutesPerDay
   return {
-    start,
-    end,
-    duration: project(end),
+    ...axis,
     positions: minutes.map(minute => project(overnight ? minute + minutesPerDay : minute)),
-    dividers: sessions.slice(1).map(([open]) => project(open)),
-    dimmed: outsideMainlandHours(start, end)
+    dimmed: outsideMainlandHours(axis.start, axis.end)
       .map(([from, to]) => [project(from), project(to)] as const)
       .filter(([from, to]) => from < to),
   }
 }
 
-export function tradingMinute(minutes: number, session: TradingSession = 'mainland') {
-  const { start, resume, morningMinutes, duration } = tradingSessions[session]
-  const morningClose = start + morningMinutes
-  const recess = Math.max(0, Math.min(minutes, resume) - morningClose)
-  const position = minutes - start - recess
-  // Place any closing-auction points at the continuous session boundary.
-  return session === 'hongKong' ? Math.min(position, duration) : position
-}
-
 /** 按采样顺序生成横坐标。指定市场时扣除午休，省略时按自然整分钟排列，时刻回退视为跨日。 */
 export function timePositions(points: readonly TimedPoint[], session?: TradingSession): number[] {
-  if (session) return points.map(({ time }) => tradingMinute(minuteOfDay(time), session))
+  if (session) {
+    const hours = marketMeta.sessions[session]!
+    return points.map(({ time }) => tradingMinute(time, hours))
+  }
 
   let previousMinute = -1
   let dayOffset = 0
   return points.map(({ time }) => {
-    const minute = minuteOfDay(time)
+    const minute = clockMinute(time)
     if (minute < previousMinute) dayOffset += minutesPerDay
     previousMinute = minute
     return dayOffset + minute

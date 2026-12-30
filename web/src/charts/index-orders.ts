@@ -2,12 +2,12 @@ import type { FlowPoint, IndexOrders, PricePoint } from '../contract'
 import type { PlotFrame } from './plot-layout'
 import { formatPercent, formatPrice } from '../presentation.ts'
 import { formatNetFlow, formatYuan } from '../market/amount.ts'
-import { minuteOfDay } from './geometry.ts'
+import { tradingMinute, tradingSeconds } from '../market/trading-time.ts'
 
 const baselineMinutes = 5
 const surgeMultiple = 2
 const secondsPerMinute = 60
-// One poll of slack on either side of a minute. Never bridge an outage or lunch.
+// One poll of slack on either side of a minute. Never bridge an outage.
 const samplingTolerance = 20
 
 function participation({ inflow, outflow, amount }: Pick<IndexOrders, 'amount' | 'inflow' | 'outflow'>) {
@@ -15,7 +15,7 @@ function participation({ inflow, outflow, amount }: Pick<IndexOrders, 'amount' |
 }
 
 function interval(previous: IndexOrders, current: IndexOrders) {
-  const seconds = current.sampled_at - previous.sampled_at
+  const seconds = tradingSeconds(current.sampled_at) - tradingSeconds(previous.sampled_at)
   if (Math.abs(seconds - secondsPerMinute) > samplingTolerance) return
   const inflow = current.inflow - previous.inflow
   const outflow = current.outflow - previous.outflow
@@ -37,7 +37,7 @@ export function indexActivity(points: readonly FlowPoint[], symbol: string) {
   let latest
   for (const point of points) {
     const sample = point.index_orders?.[symbol]
-    const position = minuteOfDay(point.time)
+    const position = tradingMinute(point.time)
     const change = sample && previous && lastMinute === position - 1 && interval(previous, sample)
     lastMinute = position
     previous = sample

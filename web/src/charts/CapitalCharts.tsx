@@ -71,7 +71,7 @@ function EtfMinutes({ selected }: { selected: EtfHit }) {
           preset='spark'
           label={selected.target.name + '分时'}
           points={minutes}
-          session='mainland'
+          session='CN'
           format={formatEtfPrice}
           bands={[{ start: point.index + 0.5, end: point.index + 1.5, count: 5 }]}
           series={[{ label: '价格', color: 'accent', value: item => item.price }]}
@@ -101,7 +101,7 @@ export function TurnoverChart({
     <SeriesPlot
       {...view}
       preset='full'
-      session='mainland'
+      session='CN'
       reference={0}
       points={points}
       baselineBars={turnoverChangeAmount}
@@ -136,7 +136,7 @@ export function FundingChart({
       }
       onToggle={onToggle}
       points={series}
-      session='mainland'
+      session='CN'
       reference={0}
       format={formatNetFlow}
       series={visibleFundingSeries(showOrders)}

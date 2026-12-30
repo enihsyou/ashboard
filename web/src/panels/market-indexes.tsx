@@ -58,7 +58,7 @@ export function MarketIndexes({
               {historicalEmptyState && !quote?.points.length ? (
                 <div className='empty-state'>{copy.historyUnavailable}</div>
               ) : (
-                <QuoteSparkline key={symbol} preset='spark' quote={quote} label={`${name}分时`} session='mainland' />
+                <QuoteSparkline key={symbol} preset='spark' quote={quote} label={`${name}分时`} session='CN' />
               )}
             </div>
           </article>

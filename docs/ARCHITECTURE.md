@@ -98,7 +98,9 @@
 
 1. **数学核** [charts/kernel.ts](../web/src/charts/kernel.ts)：只提供 `linearScale`（线性映射）、`relaxPositions`（重叠标签避让，保持原索引顺序）和 `diffSeriesPoints`（路径前缀比较），不碰 DOM、Canvas 或业务状态；
 2. **通用分时图** [SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx) 按 [预设样式](../web/src/charts/plot-presets.ts) 绘制图形。[series-layout.ts](../web/src/charts/series-layout.ts) 先采样，再用 [plot-layout.ts](../web/src/charts/plot-layout.ts) 计算坐标轴和柱高，最后生成路径与极值标签。[useInspection.ts](../web/src/charts/useInspection.ts) 管理选点和固定状态。
-3. **独立绘制器** 各自管理交互，包括 [报警阈值拖动](../web/src/alerts/AlertPlot.tsx)、[突破预览](../web/src/alerts/BreakoutEditor.tsx)、[日 K 缩放](../web/src/charts/ReviewCandles.tsx) 和 [画中画](../web/src/pip/pip-canvas.ts)。分时图与报警预览共用 [geometry.ts](../web/src/charts/geometry.ts) 的交易分钟坐标和连线规则。午休前后的相邻交易分钟可以相连，缺分钟时断线。日 K 的均线按交易日排列，无需传入分钟坐标。
+3. **独立绘制器** 各自管理交互，包括 [报警阈值拖动](../web/src/alerts/AlertPlot.tsx)、[突破预览](../web/src/alerts/BreakoutEditor.tsx)、[日 K 缩放](../web/src/charts/ReviewCandles.tsx) 和 [画中画](../web/src/pip/pip-canvas.ts)。分时图与报警预览共用 [geometry.ts](../web/src/charts/geometry.ts) 的连线规则。午休前后的相邻交易分钟可以相连，缺分钟时断线。日 K 的均线按交易日排列，无需传入分钟坐标。
+
+日内交易坐标和间隔统一用 [trading-time.ts](../web/src/market/trading-time.ts) 的 `tradingMinute`、`tradingSeconds` 或 `tradingMs` 按有序时段累计，开盘前为零，休市期间停在上一段收盘位置。判断时段和排列跨夜时间轴时用 [market-time.ts](../web/src/market/market-time.ts) 的自然整分钟 `clockMinute`。[models.py](../backend/ashboard/models.py) 校验分时键 `TimedPoint.time`（`HH:mm`）和异动时刻 `Anomaly.time`（`HH:mm:ss`，可带小数秒），格式说明随契约生成到前端。`market-time.ts` 用原生 `Temporal.PlainTime` 解析两种时刻，`beijingTime` 将整分钟写回分时键。海外分时图按 `marketMeta.sessions` 的常规时段铺满横轴，半日市收盘后保留空白。休市和延迟提示按 `marketMeta.changes` 中当日生效的时段判断。
 
 | 样式 | 使用位置 | 显示内容 |
 | --- | --- | --- |
@@ -278,7 +280,7 @@ Instrument（行情标的）
 
 | 领域 | 后端入口 | 前端入口 |
 | --- | --- | --- |
-| 常量、时钟与标的 | [constants.py](../backend/ashboard/constants.py)、[calendar.py](../backend/ashboard/calendar.py)、[instruments.py](../backend/ashboard/instruments.py) | [market-meta.ts](../web/src/market/market-meta.ts)、[market-time.ts](../web/src/market/market-time.ts)、[index-catalog.ts](../web/src/market/index-catalog.ts) |
+| 常量、时钟与标的 | [constants.py](../backend/ashboard/constants.py)、[calendar.py](../backend/ashboard/calendar.py)、[instruments.py](../backend/ashboard/instruments.py) | [market-meta.ts](../web/src/market/market-meta.ts)、[market-time.ts](../web/src/market/market-time.ts)、[trading-time.ts](../web/src/market/trading-time.ts)、[index-catalog.ts](../web/src/market/index-catalog.ts) |
 | 契约模型与增量 | [models.py](../backend/ashboard/models.py)、[schema.py](../backend/ashboard/schema.py)、[incremental.py](../backend/ashboard/incremental.py)、[intraday.py](../backend/ashboard/intraday.py) | [contract.ts](../web/src/contract.ts)（生成物）、[market-sync.ts](../web/src/market/market-sync.ts)、[intraday.ts](../web/src/market/intraday.ts) |
 | 采集、连接池与镜像 | [scheduler.py](../backend/ashboard/scheduler.py)、[http.py](../backend/ashboard/http.py)、[cache_utils.py](../backend/ashboard/cache_utils.py)、[sources/](../backend/ashboard/sources) | [market-stream.ts](../web/src/market/market-stream.ts)、[security-series.ts](../web/src/securities/security-series.ts)、[fetch-json.ts](../web/src/fetch-json.ts) |
 | 缓存与历史归档 | [cache.py](../backend/ashboard/cache.py)、[history.py](../backend/ashboard/history.py)、[closing.py](../backend/ashboard/closing.py) | [storage.ts](../web/src/storage.ts)、[market-cache.ts](../web/src/market/market-cache.ts) |

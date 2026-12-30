@@ -5,7 +5,8 @@ import { anomalySpec, availableTypes, followsAnomaly, intradayAnomalyPrefix, typ
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
 import type { MarketView } from '../market/market-sync'
 import type { Anomaly, Direction, LimitWave, PricePoint, Quote, SecurityRef } from '../contract'
-import { barTime, minuteOfDay, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from '../charts/geometry.ts'
+import { barTime, tradingMs, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from '../market/trading-time.ts'
+import { clockMinute } from '../market/market-time.ts'
 import { hundredMillion } from '../market/amount.ts'
 import { formatMarketTime } from '../presentation.ts'
 import { anomalyNotice, flipNotice, thresholdNotice, waveNotice, type Notice } from './alert-notice.ts'
@@ -27,7 +28,6 @@ import { etfNotice, etfTime, surgeNotice, type EtfOverlay } from '../etf/etf.ts'
 import { marketMeta } from '../market/market-meta.ts'
 
 const clockAt = (at: number) => ((at + shanghaiOffset) % dayMs) / minute
-const elapsedAt = (clock: number) => Math.round(tradingMinute(clock) * minute)
 const isFresh = (at: number, now: number, lifetime: number) => Number.isFinite(at) && at - now <= maxClockLead && now - at <= lifetime
 const liveFeed = ({ state }: Quote['feed']) => state === 'live' || state === 'partial'
 const onBreak = (clock: number) => clock > morningClose && clock < reopen
@@ -141,9 +141,9 @@ function priceChange(kind: Rule['kind'], value: number, elapsed: number, start: 
   for (const sample of samples) include(sample.at, sample.value, sample)
   for (let i = (history?.length ?? 0) - 1; i >= 0; i--) {
     const point = history![i]!
-    const clock = minuteOfDay(point.time)
+    const clock = clockMinute(point.time)
     if (!('price' in point) || onBreak(clock)) continue
-    const at = tradingMinute(clock) * minute
+    const at = tradingMs(clock)
     if (at < start) break
     if (at <= elapsed) include(at, point.price, point)
     if (!start && point.opening_price != null) include(0, point.opening_price, point)
@@ -154,7 +154,7 @@ function priceChange(kind: Rule['kind'], value: number, elapsed: number, start: 
 function historicalValue(history: History | undefined, start: number) {
   const target = Math.floor(start / minute)
   const point = history?.findLast(p => {
-    const clock = minuteOfDay(p.time)
+    const clock = clockMinute(p.time)
     return !onBreak(clock) && tradingMinute(clock) === target
   })
   if (point && 'price' in point) return point.price
@@ -202,14 +202,14 @@ export function previewRule(
     result.push({ time: barTime(0), value: 0, hit: false })
   }
   for (const point of points) {
-    const clock = minuteOfDay(point.time)
+    const clock = clockMinute(point.time)
     if (clock < open || onBreak(clock)) continue
     const at = clock * minute
     if (!rolling(rule) && clock >= reopen && state.at != null && state.at < reopen * minute) {
       state = { samples: [], last: {} }
     }
     const pct = previousClose ? ((point.value - previousClose) / previousClose) * 100 : undefined
-    const value = measure(rule, state, tradingMinute(clock) * minute, point.value, pct, undefined, point)
+    const value = measure(rule, state, tradingMs(clock), point.value, pct, undefined, point)
     const hit = trigger(rule, state, at, value) != null
     if (value != null) result.push({ time: point.time, value, hit })
   }
@@ -338,8 +338,8 @@ function evaluateObservation(
   const at = feed.as_of ? Date.parse(feed.as_of) : now
   if (!isFresh(at, now, marketMeta.quote_delay_ms) || (state.at != null && at <= state.at)) return
   const clock = clockAt(at)
-  const elapsed = elapsedAt(clock)
-  if (elapsed < 0 || onBreak(clock)) return
+  if (clock < open || onBreak(clock)) return
+  const elapsed = tradingMs(clock)
 
   const tick = { ...observation, at, elapsed }
   const spec = ruleSpecs[rule.kind]
@@ -526,7 +526,7 @@ export class AlertEngine {
       const at = Date.parse(`${date}T${item.time}+08:00`)
       if (!isFresh(at, now, anomalyLifetime)) continue
       const { symbol, label } = item
-      const elapsed = elapsedAt(clockAt(at))
+      const elapsed = tradingMs(clockAt(at))
       const { silence, priority } = anomalySpec(label)
       const quiet = silenceReason(silence, elapsed)
       const named = match.target ? { ...item, name: match.target.name } : item

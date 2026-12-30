@@ -295,7 +295,7 @@ const AnomalyList = memo(function AnomalyList({
                     points={quote.points}
                     previousClose={quote.previous_close}
                     label={name + '分时'}
-                    session='mainland'
+                    session='CN'
                   />
                 )}
               </div>

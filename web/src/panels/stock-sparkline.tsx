@@ -47,13 +47,7 @@ export const StockSparkline = memo(function StockSparkline({
     <div ref={container} className={className}>
       {!narrow &&
         (history?.points.length ? (
-          <Sparkline
-            preset='compact'
-            points={history.points}
-            previousClose={history.previousClose}
-            label={`${name}分时`}
-            session='mainland'
-          />
+          <Sparkline preset='compact' points={history.points} previousClose={history.previousClose} label={`${name}分时`} session='CN' />
         ) : (
           <span data-loading={state === 'loading'}>{loadMessage(state, copy.noIntraday)}</span>
         ))}

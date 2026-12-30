@@ -2,7 +2,8 @@ import { flowLabels, panels } from '../copy.ts'
 import type { FlowPoint } from '../contract'
 import { formatTurnoverChange, turnoverChangePercent, type TurnoverComparison } from '../market/turnover.ts'
 import { formatChartAmount } from '../market/amount.ts'
-import { barTime, timePositions } from './geometry.ts'
+import { barTime } from '../market/trading-time.ts'
+import { timePositions } from './geometry.ts'
 import type { Series } from './series-layout'
 
 const turnoverSeries: Series<TurnoverComparison>[] = [
@@ -93,7 +94,7 @@ export function visibleFundingSeries(showOrders: boolean): Series<FundingPoint>[
 
 /** 从累计资金计算分钟净额变化。只对相邻交易分钟求差，首点和缺口后的首点留空。 */
 export function fundingPoints(points: readonly FlowPoint[]): FundingPoint[] {
-  const positions = timePositions(points, 'mainland')
+  const positions = timePositions(points, 'CN')
   return points.map((point, i) => {
     const previous = points[i - 1]
     const consecutive = previous && positions[i]! - positions[i - 1]! === 1

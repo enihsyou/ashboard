@@ -1,17 +1,17 @@
 import { linearScale } from './kernel.ts'
 import type { PlotStyle, SideAxisInsets } from './plot-presets.ts'
+import { beijingTime } from '../market/market-time.ts'
 import {
-  beijingTime,
   chartDomain,
   labelEdgeInset,
   marketTimeLayout,
   nearestIndex,
   timePositions,
-  tradingSessions,
   type MarketTimeAxis,
   type TimedPoint,
-  type TradingSession,
 } from './geometry.ts'
+import { marketMeta } from '../market/market-meta.ts'
+import { tradingAxis, type TradingSession } from '../market/trading-time.ts'
 
 const lunchLabelMinWidth = 105
 const axisPaddingRatio = 0.08
@@ -44,17 +44,17 @@ export function plotTimeAxis(points: readonly TimedPoint[], width: number, sessi
 
   const positions = timePositions(points, session)
   if (session) {
-    const { start, morningMinutes, duration, close } = tradingSessions[session]
+    const { start, end, dividers, duration } = tradingAxis(marketMeta.sessions[session]!)
     const ticks = [{ minute: 0, time: beijingTime(start) }]
-    if (width >= lunchLabelMinWidth) ticks.push({ minute: morningMinutes, time: '午休' })
-    ticks.push({ minute: duration, time: close })
+    if (width >= lunchLabelMinWidth && dividers.length === 1) ticks.push({ minute: dividers[0]!, time: '午休' })
+    ticks.push({ minute: duration, time: beijingTime(end) })
     return {
       timed: false,
       from: 0,
       to: duration,
       positions,
       ticks,
-      dividers: [morningMinutes],
+      dividers,
       dimmed: [],
     }
   }
@@ -62,8 +62,8 @@ export function plotTimeAxis(points: readonly TimedPoint[], width: number, sessi
   const from = positions[0] ?? 0
   const to = positions.at(-1) ?? from
   const ticks = []
-  if (points.length) ticks.push({ minute: from, time: points[0]!.time.slice(0, 5) })
-  if (to !== from) ticks.push({ minute: to, time: points.at(-1)!.time.slice(0, 5) })
+  if (points.length) ticks.push({ minute: from, time: beijingTime(from) })
+  if (to !== from) ticks.push({ minute: to, time: beijingTime(to) })
   return { timed: false, from, to, positions, dividers: [], dimmed: [], ticks }
 }
 

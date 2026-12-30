@@ -1,4 +1,5 @@
-import { barTime, minuteOfDay, tradingSessions } from '../charts/geometry.ts'
+import { barTime, mainlandSession } from '../market/trading-time.ts'
+import { clockSeconds } from '../market/market-time.ts'
 import type { MarketView } from '../market/market-sync'
 import type { Feed, IndexFunding, IndexOrders, TurnoverPoint } from '../contract'
 import { mainlandIndexes } from '../market/index-catalog.ts'
@@ -74,13 +75,13 @@ function nextTurnover(points: TurnoverPoint[]): TurnoverPoint {
     time: barTime(points.length),
     minute,
     total: (last?.total ?? 0) + minute,
-    minute_change: !last || points.length === tradingSessions.mainland.morningMinutes + 1 ? null : minute - last.minute,
+    minute_change: !last || points.length === mainlandSession.morningMinutes + 1 ? null : minute - last.minute,
   }
 }
 
 function previousSessionTurnover() {
   const points: TurnoverPoint[] = []
-  while (points.length <= tradingSessions.mainland.duration) points.push(nextTurnover(points))
+  while (points.length <= mainlandSession.duration) points.push(nextTurnover(points))
   return points
 }
 
@@ -92,7 +93,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
   const turnover = nextTurnover(current.turnover.points)
   const { time, minute } = turnover
   const generated_at = current.trade_date + 'T' + time + ':00+08:00'
-  const phase = time === tradingSessions.mainland.close ? 'closed' : index === tradingSessions.mainland.morningMinutes ? 'break' : 'open'
+  const phase = time === mainlandSession.close ? 'closed' : index === mainlandSession.morningMinutes ? 'break' : 'open'
   const feed: Feed = { state: phase === 'closed' ? 'closed' : 'live', scope: null, as_of: generated_at }
 
   const shanghai = Math.round(minute * random(0.32, 0.48))
@@ -105,7 +106,7 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
   const indexFunding: Record<string, IndexFunding> = {}
   const index_orders: Record<string, IndexOrders> = {}
   const lastFlow = current.funding.points.at(-1)
-  const sampled_at = minuteOfDay(time) * 60
+  const sampled_at = clockSeconds(time)
   for (const [symbol, amount] of Object.entries({ ...amounts, sh000300: minute * 0.35 })) {
     const prior = lastFlow?.index_orders?.[symbol]
     index_orders[symbol] = {

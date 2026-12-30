@@ -1,5 +1,5 @@
 import { formatDelta, formatMarketTime } from '../presentation.ts'
-import { barTime, tradingSessions } from '../charts/geometry.ts'
+import { barTime, mainlandSession } from './trading-time.ts'
 import type { MarketView } from './market-sync'
 import type { TurnoverPoint } from '../contract'
 
@@ -49,7 +49,7 @@ export function forecastTurnover(
   points: ReadonlyMap<string, TurnoverComparison>,
 ) {
   if (phase !== 'open' && phase !== 'break') return
-  const close = tradingSessions.mainland.close
+  const close = mainlandSession.close
   if (latest?.today == null || latest.time >= close || latest.previous == null || latest.previous <= 0) return
   const total = points.get(close)?.previous
   if (total == null || total < latest.previous) return

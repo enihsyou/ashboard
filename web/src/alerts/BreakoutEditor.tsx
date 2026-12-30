@@ -1,6 +1,7 @@
 import { chartTitles, copy } from '../copy'
 import { useState, type PointerEvent, type ReactNode } from 'react'
-import { barTime, seriesPath, timePositions, tradingSessions } from '../charts/geometry'
+import { barTime, mainlandSession } from '../market/trading-time'
+import { seriesPath, timePositions } from '../charts/geometry'
 import { linearScale, relaxPositions } from '../charts/kernel'
 import { usePlotSize } from '../charts/usePlotSize'
 import { formatDelta } from '../presentation'
@@ -178,8 +179,8 @@ function chartLayout(view: BreakoutView, axes: ReturnType<typeof breakoutAxes>) 
   const low = Math.min(...values)
   const high = Math.max(...values)
   const { left, right, labelInset, labelSpacing, cursorHeight } = axes
-  const positions = minutes && timePositions(minutes, 'mainland')
-  const { duration } = tradingSessions.mainland
+  const positions = minutes && timePositions(minutes, 'CN')
+  const { duration } = mainlandSession
   const columns = positions ? duration : candles.length
   const dx = (right - left) / columns
   const position = linearScale(0, columns, left, right)
@@ -219,7 +220,7 @@ function BreakoutChart({
     view,
     breakoutAxes(width, text),
   )
-  const { morningMinutes, close } = tradingSessions.mainland
+  const { morningMinutes, close } = mainlandSession
   const cursor = selection && y(selection.price)
   const mirror = selection?.down == null ? undefined : y(selection.down)
 

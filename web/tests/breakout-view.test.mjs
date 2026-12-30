@@ -105,7 +105,7 @@ test('alert previews use the chart minute axis across lunch and leave missing sa
   const stock = { kind: 'stock', name: '浦发银行', symbol: 'sh600000' }
   const threshold = previewRule({ ...toggle(stock, 'above'), threshold: 2 }, points)
   function path(samples) {
-    const minutes = timePositions(samples, 'mainland')
+    const minutes = timePositions(samples, 'CN')
     return seriesPath(
       samples.map(point => point.value),
       i => minutes[i],

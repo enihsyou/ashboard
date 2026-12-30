@@ -114,6 +114,22 @@ test('adding a stock, disabling alerts, and loading an initial page do not repla
   )
 })
 
+test('集合竞价不触发阈值报警，开盘后迟到的竞价报价也不建立基线', () => {
+  const engine = createEngine()
+  const rules = [{ ...rule, kind: 'above', threshold: 10 }]
+  const evaluate = (now, quoteAt, price, phase = 'open') =>
+    engine.evaluate(rules, [stock], { ...snapshot(now), phase }, [
+      { symbol: stock.symbol, price, feed: { state: 'live', as_of: iso(quoteAt) } },
+    ])
+  const open = -30 * 60 // 测试时钟以 10:00 为原点
+  assert.deepEqual(evaluate(open - 2, open - 2, 9, 'preopen'), [])
+  assert.deepEqual(evaluate(open - 1, open - 1, 11, 'preopen'), [])
+  assert.deepEqual(evaluate(open, open - 1, 9), [])
+  assert.deepEqual(evaluate(open, open, 11), [])
+  assert.deepEqual(evaluate(open + 1, open + 1, 9), [])
+  assert.equal(evaluate(open + 2, open + 2, 11).length, 1)
+})
+
 test('price and day thresholds trigger on entry, rearm after cooldown and reset across a break', () => {
   const engine = createEngine()
   const rules = ['above', 'below', 'gain', 'loss'].map(kind => ({

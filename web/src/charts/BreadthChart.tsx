@@ -175,7 +175,7 @@ export const BreadthChart = memo(function BreadthChart({
       {...series}
       preset='full'
       points={points}
-      session='mainland'
+      session='CN'
       onToggle={onToggle}
       format={value => `${formatInteger(value)} 家`}
       underlay={stacked ? frame => <StackedBreadth points={points} frame={frame} /> : undefined}

@@ -1,5 +1,5 @@
 import { breadthLabels, chartTitles } from '../copy.ts'
-import { barTime } from '../charts/geometry.ts'
+import { barTime } from '../market/trading-time.ts'
 import type { TextSizes } from '../charts/svg-text'
 import type { PricePoint, VolumeCandle } from '../contract'
 import type { Breadth } from '../market/market-sync'

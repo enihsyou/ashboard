@@ -1,6 +1,7 @@
 import type { MarketView } from '../market/market-sync'
 import type { Quote, PricePoint } from '../contract'
-import { mainlandHours, minuteOfDay, beijingTime, morningClose, afternoonClose } from '../charts/geometry.ts'
+import { mainlandHours, morningClose, afternoonClose } from '../market/trading-time.ts'
+import { clockMinute, beijingTime } from '../market/market-time.ts'
 import { etfNotice, etfTime, surgeNotice, type EtfOverlay } from '../etf/etf.ts'
 import { mainlandIndexes } from '../market/index-catalog.ts'
 
@@ -8,7 +9,7 @@ function* replayMinutes(source: MarketView) {
   const mainland = Object.values(source.quotes).filter(q => mainlandIndexes.some(index => index.symbol === q.symbol))
   for (const series of [...mainland, source.breadth, source.funding, source.turnover]) {
     for (const point of series.points) {
-      const minute = minuteOfDay(point.time)
+      const minute = clockMinute(point.time)
       if (mainlandHours.some(([start, end]) => minute >= start && minute <= end)) yield point.time
     }
   }

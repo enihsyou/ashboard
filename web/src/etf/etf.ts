@@ -2,7 +2,7 @@ import { formatNoticeAmount, hundredMillion, tenThousand } from '../market/amoun
 import { speechLimit } from '../alerts/alert-constants.ts'
 import type { Notice } from '../alerts/alert-notice'
 import type { SecurityRef, EtfActivity, EtfSurge, EtfHit as Hit } from '../contract'
-import { barTime, tradingSessions } from '../charts/geometry.ts'
+import { barTime, mainlandSession } from '../market/trading-time.ts'
 
 type Window = Hit & { time: string }
 type Episode = { start: Window; end: Window }
@@ -23,7 +23,7 @@ export function ratioLabel(point: Window) {
 }
 
 function appendBand(bands: EtfBand[], index: number, count: number) {
-  const { morningMinutes, duration } = tradingSessions.mainland
+  const { morningMinutes, duration } = mainlandSession
   const last = bands.at(-1)
   // Minute-end labels are centred in their inspection cells.
   const start = index + 0.5
@@ -49,7 +49,7 @@ export function etfOverlay(date: string, rows: EtfActivity[], review = false, un
     }
   }
   const bands: EtfBand[] = []
-  for (let i = 0; i < tradingSessions.mainland.duration && hits.size; i++) {
+  for (let i = 0; i < mainlandSession.duration && hits.size; i++) {
     const count = hits.get(etfTime(i))?.length
     if (count) appendBand(bands, i, count)
   }
