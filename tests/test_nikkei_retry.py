@@ -16,16 +16,12 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         japan = IndexRead(
             symbol="N225",
             name="日经",
-            market="JP",
-            currency="JPY",
             price=100,
             chart_state="ready",
         )
         korea = IndexRead(
             symbol="KS11",
             name="韩国",
-            market="KR",
-            currency="KRW",
             price=200,
             chart_state="ready",
         )
@@ -83,8 +79,6 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         original = IndexRead(
             symbol="N225",
             name="日经",
-            market="JP",
-            currency="JPY",
             price=41000,
             points=[PricePoint(time="14:30", price=41000)],
             feed=Feed(state="closed"),
@@ -93,8 +87,6 @@ class NikkeiRetryTests(unittest.IsolatedAsyncioTestCase):
         failed = IndexRead(
             symbol="N225",
             name="日经",
-            market="JP",
-            currency="JPY",
             chart_state="failed",
         )
         final = original.model_copy(update={"price": 42000})

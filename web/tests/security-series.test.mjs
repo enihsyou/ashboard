@@ -271,7 +271,7 @@ test('a visible ranking without chart metadata shares a dated request and keeps 
 
 test('public and paged quotes share display data without creating alert ticks or changing the session', async t => {
   const snapshot = { trade_date: day, stocks: { [symbol]: quote('10:00:01', 10) } }
-  const page = { trade_date: day, stock_quotes: { [symbol]: quote('10:00:02', 11) } }
+  const page = { anomalies: { trade_date: day }, stock_quotes: { [symbol]: quote('10:00:02', 11) } }
   const { series } = setup(t, [page, chart, page])
   receiveSecurityQuotes(day, snapshot.stocks)
   assert.equal(series.view.quote.price, 10)

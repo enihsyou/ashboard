@@ -30,8 +30,6 @@ export function createSimulation(date: string, source?: MarketView): SimulatedMa
           {
             symbol,
             name,
-            market: symbol.startsWith('sh') ? '沪' : '深',
-            currency: 'CNY',
             previous_close: close,
             price: close,
             change: 0,

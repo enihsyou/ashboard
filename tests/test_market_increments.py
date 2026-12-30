@@ -22,9 +22,7 @@ from ashboard.sources.eltdx import EltdxSource
 class IncrementTests(unittest.IsolatedAsyncioTestCase):
     async def test_symbol_only_patch_and_slow_subscriber(self):
         service = MarketService(EltdxSource(), "test")
-        a = Quote(
-            symbol="sh000001", name="上证指数", market="沪", currency="CNY", price=3000
-        )
+        a = Quote(symbol="sh000001", name="上证指数", price=3000)
         b = a.model_copy(update={"symbol": "sz399001"})
         await service._publish(
             Observation(quotes=[a, b], trade_date=date(2026, 12, 14))

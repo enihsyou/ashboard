@@ -3,7 +3,7 @@ from datetime import datetime
 
 from ashboard.calendar import CALENDARS, SHANGHAI, hours, observe_periods, quote_status
 from ashboard.http import PARSE_ERRORS
-from ashboard.instruments import HK_INDEX, INDEXES, Instrument, make_quote
+from ashboard.instruments import HSTECH, INDEXES, Instrument, make_quote
 from ashboard.models import Feed, IndexRead, PricePoint
 from ashboard.sources import eastmoney
 
@@ -11,7 +11,7 @@ log = logging.getLogger(__name__)
 
 
 def secid_for(instrument: Instrument) -> str:
-    return "124.HSTECH" if instrument == HK_INDEX else f"100.{instrument.symbol}"
+    return "124.HSTECH" if instrument == HSTECH else f"100.{instrument.symbol}"
 
 
 def _unavailable(instrument: Instrument) -> IndexRead:

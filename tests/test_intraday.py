@@ -64,8 +64,6 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.chart = IndexRead(
             symbol="sh000001",
             name="上证指数",
-            market="沪",
-            currency="CNY",
             previous_close=3000,
             chart_feed=Feed(as_of=now),
             chart_state="ready",

@@ -98,13 +98,16 @@ export interface AnalysisLevel {
   why: string;
 }
 export interface AnomalyPage {
+  anomalies: Anomalies;
+  stock_quotes: {
+    [k: string]: SecurityQuote;
+  };
+}
+export interface Anomalies {
   feed: Feed;
   trade_date: string | null;
   items: Anomaly[];
   history_cursor: string | null;
-  stock_quotes: {
-    [k: string]: SecurityQuote;
-  };
 }
 export interface Feed {
   state: Availability;
@@ -126,16 +129,14 @@ export interface Anomaly {
 export interface SecurityQuote {
   symbol: string;
   name: string;
-  kind: "stock" | "etf";
-  market: string;
-  currency: string;
   price: number | null;
   previous_close: number | null;
   change: number | null;
   change_pct: number | null;
   feed: Feed;
-  amount: number | null;
-  turnover_pct: number | null;
+  kind: "stock" | "etf";
+  amount?: number | null;
+  turnover_pct?: number | null;
 }
 export interface LimitWave {
   label: "炸板潮" | "翘板潮";
@@ -166,8 +167,6 @@ export interface SessionChange {
 export interface IndexMeta {
   symbol: string;
   name: string;
-  market: string;
-  currency: string;
   session_key: "CN" | "HK" | "JP" | "KR" | "TW";
 }
 export interface MarketState {
@@ -196,8 +195,6 @@ export interface MarketState {
 export interface Quote {
   symbol: string;
   name: string;
-  market: string;
-  currency: string;
   price: number | null;
   previous_close: number | null;
   change: number | null;
@@ -245,12 +242,6 @@ export interface Rank {
   symbol: string;
   name: string;
   speed_pct: number;
-}
-export interface Anomalies {
-  feed: Feed;
-  trade_date: string | null;
-  items: Anomaly[];
-  history_cursor: string | null;
 }
 export interface MarketPatch {
   generated_at?: string;

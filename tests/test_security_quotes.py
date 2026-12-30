@@ -43,7 +43,11 @@ class SecurityQuoteTests(unittest.IsolatedAsyncioTestCase):
             quote = make_quote(SecurityQuote, item, last=10.123, previous=10)
             self.assertEqual(quote.kind, item.kind)
             self.assertEqual((quote.change, quote.change_pct), expected)
-            self.assertEqual((quote.market, quote.currency), (item.market, "CNY"))
+            self.assertTrue(
+                {"amount", "turnover_pct", "market", "currency"}.isdisjoint(
+                    quote.model_dump()
+                )
+            )
         with self.assertLogs("ashboard.instruments", "WARNING"):
             invalid = make_quote(Quote, stock, last=float("inf"), previous=0)
         self.assertIsNone(invalid.price)
@@ -115,9 +119,7 @@ class SecurityQuoteTests(unittest.IsolatedAsyncioTestCase):
         current = MarketState(
             source="test", generated_at=now, phase="open", trade_date=date(2026, 12, 11)
         )
-        quote = Quote(
-            symbol="sz000001", name="平安银行", market="深", currency="CNY", price=12
-        )
+        quote = Quote(symbol="sz000001", name="平安银行", price=12)
         closed = False
 
         async def updates(symbols, _deadline):
@@ -157,9 +159,7 @@ class SecurityQuoteTests(unittest.IsolatedAsyncioTestCase):
             sleep.assert_awaited_once_with(3600)
 
     def test_security_snapshots_batch_unique_symbols_without_minute_data(self):
-        quote = Quote(
-            symbol="sz000001", name="平安银行", market="深", currency="CNY", price=12
-        )
+        quote = Quote(symbol="sz000001", name="平安银行", price=12)
         with patch.object(
             dashboard.source.queries, "read_security_quotes", return_value=[quote]
         ) as read:
@@ -208,6 +208,6 @@ class SecurityQuoteTests(unittest.IsolatedAsyncioTestCase):
             [len(call.args[0]) for call in snapshots.call_args_list], [80, 1]
         )
         self.assertEqual(
-            [(q.symbol, q.market, q.change_pct) for q in quotes],
-            [("sh600080", "沪", 10)],
+            [(q.symbol, q.change_pct) for q in quotes],
+            [("sh600080", 10)],
         )

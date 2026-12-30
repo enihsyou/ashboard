@@ -164,10 +164,10 @@ class MarketQueries:
         if page is None:
             return None
         if not page.items:
-            return AnomalyPage(**dict(page))
+            return AnomalyPage(anomalies=page)
         now = datetime.now(SHANGHAI)
         page.feed = market_feed(now, latest_event_time(page, trade_date, SHANGHAI))
         feed = market_feed(now, now)
         with self.pools.tdx.borrow() as client:
             quotes = security_quotes(client, anomaly_stock_names(page), feed)
-        return AnomalyPage(**dict(page), stock_quotes=quotes)
+        return AnomalyPage(anomalies=page, stock_quotes=quotes)

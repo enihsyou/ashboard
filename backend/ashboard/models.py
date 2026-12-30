@@ -82,8 +82,6 @@ class PricePoint(TimedPoint):
 class Quote(ResponseModel):
     symbol: str
     name: str
-    market: str
-    currency: str
     price: float | None = None
     previous_close: float | None = None
     change: float | None = None
@@ -100,8 +98,6 @@ class SecurityRef(ResponseModel):
 class IndexMeta(ResponseModel):
     symbol: str
     name: str
-    market: str
-    currency: str
     session_key: Literal["CN", "HK", "JP", "KR", "TW"]
 
 
@@ -207,9 +203,10 @@ class Funding(FundingState):
     points: list[FlowPoint] = []
 
 
-class SecurityQuote(Quote, SecurityRef):
-    amount: float | None = None
-    turnover_pct: float | None = None
+class SecurityQuote(Quote):
+    kind: Literal["stock", "etf"]
+    amount: float | None = OMIT_NONE
+    turnover_pct: float | None = OMIT_NONE
 
 
 class Rank(ResponseModel):
@@ -253,7 +250,8 @@ class Anomalies(ResponseModel):
     history_cursor: str | None = None
 
 
-class AnomalyPage(Anomalies):
+class AnomalyPage(ResponseModel):
+    anomalies: Anomalies
     stock_quotes: dict[str, SecurityQuote] = {}
 
 

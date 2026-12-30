@@ -72,7 +72,7 @@ export function finishSecuritySession(day: string) {
 /** 向前翻页并将随页报价写入共享行情池。返回时交易日已切换会抛错。 */
 export async function fetchAnomalyPage(day: string, cursor: string) {
   const page = await fetchJson<AnomalyPage>(`/api/anomalies/${day}/history?before=${encodeURIComponent(cursor)}`)
-  if (page.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
+  if (page.anomalies.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
   receiveSecurityQuotes(day, page.stock_quotes)
   return page
 }

@@ -695,8 +695,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         chart = IndexRead(
             symbol="sh000001",
             name="上证",
-            market="沪",
-            currency="CNY",
             price=3000,
             previous_close=2980,
             change=20,
@@ -705,9 +703,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             chart_state="ready",
             chart_feed=Feed(as_of=NOW),
         )
-        hk = Quote(
-            symbol="HZ5017", name="恒科", market="港", currency="HKD", price=5000
-        )
+        hk = Quote(symbol="HZ5017", name="恒科", price=5000)
         with (
             patch("ashboard.sources.eltdx.datetime", wraps=datetime) as clock,
             patch.object(source.session.minute_bars, "read", return_value=bars),
@@ -901,8 +897,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         chart = IndexRead(
             symbol="sh000001",
             name="上证",
-            market="沪",
-            currency="CNY",
             points=[PricePoint(time="10:15", price=3000)],
             chart_state="ready",
             chart_feed=Feed(state="live", as_of=NOW),
@@ -910,8 +904,6 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
         failed = IndexRead(
             symbol=chart.symbol,
             name=chart.name,
-            market=chart.market,
-            currency=chart.currency,
             chart_state="failed",
         )
         await service._publish(Observation(charts=[chart]))

@@ -58,8 +58,6 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             kind="stock",
             symbol=symbol,
             name="测试",
-            market="沪",
-            currency="CNY",
             feed=Feed(as_of=now),
             price=12,
         )
@@ -220,8 +218,6 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                         IndexRead(
                             symbol="sh000001",
                             name="上证",
-                            market="沪",
-                            currency="CNY",
                             points=[PricePoint(time="10:15", price=3000)],
                             chart_state="ready",
                             chart_feed=Feed(state="live", as_of=observed),
@@ -348,8 +344,6 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
         quote = IndexRead(
             symbol="HZ5017",
             name="恒生科技",
-            market="港",
-            currency="HKD",
             price=6000,
             chart_state="ready",
             points=[PricePoint(time="10:15", price=6000)],
@@ -361,8 +355,6 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                     IndexRead(
                         symbol="HZ5017",
                         name="恒生科技",
-                        market="港",
-                        currency="HKD",
                         feed=Feed(state="unavailable"),
                         chart_state="failed",
                     )
