@@ -6,9 +6,12 @@ from datetime import date, datetime
 from threading import Event
 from unittest.mock import patch
 
+from ashboard.api import shared, speech
 from ashboard.api.events import events
 from ashboard.app import app
+from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import SHANGHAI
+from ashboard.constants import IDLE_GRACE
 from ashboard.models import BreadthCounts, Observation, Quote
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
@@ -145,7 +148,71 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(event.data["HK"].sessions, [])
             self.assertEqual((await anext(stream)).event, "snapshot")
 
+    async def test_reconnect_cancels_idle_deadline_and_close_skips_grace(self):
+        scheduler = self.market.scheduler
+        _, disconnect = await self.connect()
+        await asyncio.wait_for(self.source.started.get(), 1)
+        worker = scheduler._worker
+        stop = scheduler._stop
+        await disconnect()
+        idle = scheduler._idle
+        assert idle is not None
+        self.assertEqual(IDLE_GRACE, 300)
+        self.assertAlmostEqual(
+            idle.when() - asyncio.get_running_loop().time(), 300, delta=1
+        )
+        _, leave = await self.connect()
+        self.assertTrue(idle.cancelled())
+        self.assertIs(scheduler._worker, worker)
+        self.assertIs(scheduler._stop, stop)
+        self.assertFalse(stop.is_set())
+        self.assertTrue(self.source.released.empty())
+        await leave()
+        second = scheduler._idle
+        assert second is not None
+        self.assertIsNot(second, idle)
+        await asyncio.wait_for(scheduler.close(), 1)
+        self.assertTrue(second.cancelled())
+        self.assertTrue(stop.is_set())
+        self.assertEqual(self.source.released.get_nowait(), "index quotes")
+
+    async def test_idle_expiry_clears_rebuildable_data_and_keeps_fresh_values(self):
+        pool = shared.source.queries.series
+        entry = pool.get("sh600000")
+        self.addCleanup(pool.clear)
+        self.enterContext(patch.dict(speech.cache, clear=True))
+        with patch.dict("os.environ", {"MINIMAX_API_KEY": "test"}):
+            voice = speech.configured_voice()
+        assert voice
+        speech.remember((voice, "异动"), b"audio")
+        cache = SingleFlightCache[str, int]("review", 2)
+        cache.get("fresh", lambda: 1)
+        cache.get("expired", lambda: 2, ttl=lambda _: 0)
+        scheduler = MarketService(
+            self.source, "test", on_idle=shared.clear_idle_caches
+        ).scheduler
+        self.addAsyncCleanup(scheduler.close)
+        with patch("ashboard.scheduler.IDLE_GRACE", 0), scheduler.subscribe():
+            await asyncio.wait_for(self.source.started.get(), 1)
+            self.assertIs(pool.get("sh600000"), entry)
+            self.assertTrue(speech.cache)
+        self.assertEqual(
+            await asyncio.wait_for(self.source.released.get(), 1), "index quotes"
+        )
+        self.assertIsNot(pool.get("sh600000"), entry)
+        self.assertFalse(speech.cache)
+        self.assertEqual(cache.get("fresh", lambda: 3), 1)
+        self.assertEqual(
+            cache.get_many(
+                ["expired"],
+                lambda missing: {"expired": missing["expired"] or 4},
+                ttl=lambda _: 1,
+            ),
+            {"expired": 4},
+        )
+
     async def test_startup_warms_snapshot_and_pauses_without_sse(self):
+        self.enterContext(patch("ashboard.scheduler.IDLE_GRACE", 0))
         messages = []
 
         async def receive():
@@ -180,7 +247,8 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIs(self.market.scheduler._worker, worker)
         self.assertTrue(self.source.started.empty())
 
-        await disconnect_second()
+        with patch("ashboard.scheduler.IDLE_GRACE", 0):
+            await disconnect_second()
         await asyncio.wait_for(asyncio.shield(worker), 1)
         self.assertTrue(self.source.started.empty())
 
@@ -248,7 +316,8 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             _, update = await asyncio.wait_for(market.after(0), 1)
             self.assertEqual(update.get("quotes"), {quote.symbol: quote})
             self.assertTrue(self.source.started.empty())
-            await disconnect()
+            with patch("ashboard.scheduler.IDLE_GRACE", 0):
+                await disconnect()
             await asyncio.wait_for(closed.wait(), 1)
 
     async def test_client_connecting_during_warmup_shares_collector(self):
@@ -271,7 +340,9 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         _, disconnect = await self.connect()
         await asyncio.wait_for(self.source.started.get(), 1)
         worker = self.market.scheduler._worker
-        await disconnect()
+        with patch("ashboard.scheduler.IDLE_GRACE", 0):
+            await disconnect()
+            await asyncio.wait_for(self.market.scheduler._stop.wait(), 1)
 
         _, disconnect_again = await self.connect()
         self.assertIs(self.market.scheduler._worker, worker)

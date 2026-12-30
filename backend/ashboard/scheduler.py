@@ -16,6 +16,7 @@ from ashboard.calendar import (
 )
 from ashboard.constants import (
     CLOSED_RETRIES,
+    IDLE_GRACE,
     MIN_POLL_DELAY,
     PREWARM,
 )
@@ -127,10 +128,13 @@ class CollectorScheduler:
         source: MarketSource,
         publish: Callable[[Observation], Awaitable[None]],
         preconnect: Callable[[str], None] | None,
+        on_idle: Callable[[], None] | None = None,
     ) -> None:
         self.source = source
         self._publish = publish
         self._preconnect = preconnect
+        self._on_idle = on_idle
+        self._idle: asyncio.TimerHandle | None = None
         self._subscribers = 0
         self._stop = asyncio.Event()
         self._worker: asyncio.Task[None] | None = None
@@ -140,9 +144,11 @@ class CollectorScheduler:
 
     @contextmanager
     def subscribe(self) -> Generator[None]:
-        """首个订阅者启动采集，最后一个退出时通知采集器停止。"""
+        """首个订阅者启动采集，短暂断连后复用仍在运行的采集器。"""
         if self._subscribers == 0:
-            self._stop = asyncio.Event()
+            self._cancel_idle()
+            if self._stop.is_set():
+                self._stop = asyncio.Event()
             if self._worker is None or self._worker.done():
                 self._worker = asyncio.create_task(self._run())
         self._subscribers += 1
@@ -150,8 +156,21 @@ class CollectorScheduler:
             yield
         finally:
             self._subscribers -= 1
-            if self._subscribers == 0:
-                self._stop.set()
+            if self._subscribers == 0 and not self._stop.is_set():
+                self._idle = asyncio.get_running_loop().call_later(
+                    IDLE_GRACE, self._stop_idle
+                )
+
+    def _cancel_idle(self) -> None:
+        if self._idle is not None:
+            self._idle.cancel()
+            self._idle = None
+
+    def _stop_idle(self) -> None:
+        self._idle = None
+        self._stop.set()
+        if self._on_idle:
+            self._on_idle()
 
     async def warmup(self) -> None:
         """临时订阅并等待各采集器完成首轮预热。"""
@@ -163,6 +182,8 @@ class CollectorScheduler:
             await self._warmed.wait()
 
     async def close(self) -> None:
+        """跳过空闲宽限期，等待已派发的读取结束并释放连接。"""
+        self._cancel_idle()
         self._stop.set()
         if self._worker is not None:
             await self._worker

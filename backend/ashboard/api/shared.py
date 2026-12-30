@@ -8,7 +8,9 @@ from datetime import date
 from eltdx.exceptions import EltdxError
 from fastapi import HTTPException
 
+from ashboard.api import speech
 from ashboard.cache import CACHE_DIR
+from ashboard.cache_utils import expire_caches
 from ashboard.history import HISTORY_DIR, DaySeriesLog
 from ashboard.service import MarketService
 from ashboard.sources.clients import market_pools
@@ -16,6 +18,15 @@ from ashboard.sources.eltdx import EltdxSource
 
 archive = DaySeriesLog(HISTORY_DIR)
 source = EltdxSource(archive=archive, pools=market_pools)
+
+
+def clear_idle_caches() -> None:
+    """在事件循环内释放可重建的查询数据，保留行情快照和磁盘缓存。"""
+    source.queries.series.clear()
+    speech.cache.clear()
+    expire_caches()
+
+
 market = MarketService(
     source,
     "eltdx",
@@ -23,6 +34,7 @@ market = MarketService(
     archive=archive,
     preconnect=source.preconnect,
     read_limits=source.queries.read_limits,
+    on_idle=clear_idle_caches,
 )
 
 

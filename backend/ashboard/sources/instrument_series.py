@@ -9,7 +9,6 @@ from ashboard.calendar import MAINLAND_MINUTES, SHANGHAI, minute_bar_count
 from ashboard.constants import (
     DAILY_COUNT,
     REVISION_BARS,
-    STOCK_CACHE_SIZE,
     STOCK_DAILY_INTERVAL,
     STOCK_MINUTE_TTL,
 )
@@ -172,14 +171,16 @@ class InstrumentSeriesPool:
         self._entries: dict[str, InstrumentSeries] = {}
         self._date: date | None = None
 
+    def clear(self) -> None:
+        """释放所有标的的分时和日 K，已开始的请求仍可使用原条目。"""
+        self._entries.clear()
+
     def get(self, symbol: str) -> InstrumentSeries:
         """按标的共享分时和日线缓存，北京时间跨日后首次访问清空旧条目。"""
         today = datetime.now(SHANGHAI).date()
         if self._date != today:
-            self._entries.clear()
+            self.clear()
             self._date = today
         if symbol not in self._entries:
-            if len(self._entries) >= STOCK_CACHE_SIZE:
-                self._entries.pop(next(iter(self._entries)))
             self._entries[symbol] = InstrumentSeries(symbol, self._pools)
         return self._entries[symbol]

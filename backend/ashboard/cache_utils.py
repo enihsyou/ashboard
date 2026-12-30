@@ -10,6 +10,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 from time import monotonic
+from typing import Any
+from weakref import WeakSet
 
 from pydantic import TypeAdapter
 
@@ -67,6 +69,16 @@ class HistoryFiles[K, V]:
             log.warning("Cannot write history cache %s: %s", path, error)
 
 
+_caches: WeakSet[SingleFlightCache[Any, Any]] = WeakSet()
+
+
+def expire_caches() -> None:
+    """空闲时只回收过期值，不取消在途读取或持有临时数据源的缓存。"""
+    now = monotonic()
+    for cache in list(_caches):
+        cache.expire(now)
+
+
 class SingleFlightCache[K, V]:
     """Batch only the keys this caller owns. Other readers share their futures."""
 
@@ -79,6 +91,14 @@ class SingleFlightCache[K, V]:
         self._values: dict[K, tuple[float, V]] = {}
         self._pending: dict[K, Future[V | None]] = {}
         self._lock = Lock()
+        _caches.add(self)
+
+    def expire(self, now: float) -> None:
+        """以单调时钟秒数为界丢弃已过期的内存条目。"""
+        with self._lock:
+            for key, (deadline, _) in list(self._values.items()):
+                if deadline <= now:
+                    del self._values[key]
 
     def get(
         self,

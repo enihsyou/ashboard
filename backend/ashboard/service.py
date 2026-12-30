@@ -75,6 +75,7 @@ class MarketService:
         archive: DaySeriesLog | None = None,
         preconnect: Callable[[str], None] | None = None,
         read_limits: Callable[[], list[BreadthPoint]] | None = None,
+        on_idle: Callable[[], None] | None = None,
     ) -> None:
         self.archive = archive or DaySeriesLog(None)
         self._cache = SnapshotCache(cache_dir) if cache_dir else None
@@ -97,7 +98,7 @@ class MarketService:
         self._limit_task: asyncio.Task[None] | None = None
         self.updated = asyncio.Condition()
 
-        self.scheduler = CollectorScheduler(source, self._publish, preconnect)
+        self.scheduler = CollectorScheduler(source, self._publish, preconnect, on_idle)
 
         self._cache_lock = asyncio.Lock()
         self._stored_revision = 0
