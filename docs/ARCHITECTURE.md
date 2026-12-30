@@ -206,10 +206,16 @@ uv run uvicorn ashboard.app:app --port 8000
 
 上游业务名由采集器或按需查询入口指定。四个境外指数合并为 `overseas`，收盘补采用相同业务名。实时推送仅统计订阅激活，等待推送时的本地超时检查不计数。只为实际使用的来源和入口组合预建序列。
 
-例如在 Grafana 中用下面的 PromQL 查看各接口近 5 分钟的 P95 耗时（秒）。样本较少时，结合同期请求次数判断。
+Grafana 中的免上游命中率、增量刷新占比和冷加载占比使用同一分母，即该缓存最近 5 分钟查过的键数。没有查询时不展示比例。旧版将 ETF 分时补尾计入 `load`，跨版本回看时要注意这处差异。
+
+下面两条 PromQL 分别查看各接口和各业务入口近 5 分钟的 P95 耗时（秒）。第二条只统计带 `op` 的样本，回看旧数据时可去掉 `op` 筛选和分组，按来源汇总。样本较少时，结合同期请求次数判断。
 
 ```promql
 histogram_quantile(0.95, sum by (le, route) (rate(ashboard_http_request_duration_seconds_bucket[5m])))
+```
+
+```promql
+histogram_quantile(0.95, sum by (le, source, op) (rate(ashboard_upstream_request_duration_seconds_bucket{op!=""}[5m])))
 ```
 
 ### 分时归档
