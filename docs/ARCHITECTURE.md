@@ -83,7 +83,7 @@
 
 运行统计与诊断报告集中在 [telemetry.ts](../web/src/telemetry.ts) 与懒挂载的 [developer-diagnostics.tsx](../web/src/panels/developer-diagnostics.tsx) 中。热路径只累加内存计数，至多每 2000 毫秒（以及 `visibilitychange`、`pagehide` 时）合并落盘一次，避免在高频推送时同步写盘；只有用户展开「开发模式 → 运行统计与诊断」后才按 1 秒周期刷新展示，支持「复制诊断」和「清空统计」。统计涵盖各接口请求次数、失败数与平均耗时（标签定义在 [diagnostic-labels.js](../web/src/diagnostic-labels.js)）、SSE 推送计数、缓存命中与字节占用、报警与播报次数、画中画单帧平均/最长耗时以及设备时钟偏差。
 
-浏览器同时支持 Document Picture-in-Picture 和视频画中画时，默认使用网页小窗，用户可切换到视频小窗。偏好随画中画布局保存在本机，旧设置缺少模式时沿用默认值。只支持一种模式时直接使用该模式。切换模式先关闭当前小窗并释放会话，再由用户点击开关打开新窗口。两种窗口共用 [pip-pages.ts](../web/src/pip/pip-pages.ts) 的置顶和分页设置、[pip-session.ts](../web/src/pip/pip-session.ts) 的行情订阅、缺失报价补拉、变价记录和 8 秒轮播。会话把帧交给当前窗口的绘制器，计时器归显示行情的窗口管理。关闭开关或收到小窗的 `pagehide` 后释放会话。两种模式都参与主页面节能判断。
+浏览器同时支持 Document Picture-in-Picture 和视频画中画时，默认使用网页小窗，用户可切换到视频小窗。偏好随画中画布局保存在本机，旧设置缺少模式时沿用默认值。只支持一种模式时直接使用该模式。开启期间切换模式会在当前点击手势中直接打开新窗口并关闭旧窗口，保持画中画开启状态。两种窗口共用 [pip-pages.ts](../web/src/pip/pip-pages.ts) 的置顶和分页设置、[pip-session.ts](../web/src/pip/pip-session.ts) 的行情订阅、缺失报价补拉、变价记录和 8 秒轮播。会话把帧交给当前窗口的绘制器，计时器归显示行情的窗口管理。关闭开关或收到小窗的 `pagehide` 后释放会话。两种模式都参与主页面节能判断。
 
 [pip-frame.ts](../web/src/pip/pip-frame.ts) 统一计算报价精度、分时坐标和逐行翻页进度。置顶行加最长分页决定窗口的初始尺寸，翻页时末页保留空位。单行用上方报价、下方分时图的卡片，变价渐变只覆盖报价行。双行加高行距和分时图，避免系统最小窗口高度把小窗撑得过宽。
 

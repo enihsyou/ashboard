@@ -211,11 +211,11 @@
     visibility var(--motion-menu);
 }
 
-.clock-options .segmented-field {
+:is(.clock-options, .clock-media-panel) .segmented-field {
   display: flex;
   margin-bottom: var(--space-control);
 }
-.clock-options .segmented-control > label {
+:is(.clock-options, .clock-media-panel) .segmented-control > label {
   flex: 1 0 auto;
   height: 28px;
   font-size: var(--font-row);

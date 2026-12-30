@@ -77,24 +77,29 @@ export function WatchPip({
   const prepare = ready && mode === 'video' && (open || !!active)
   if (active && !ready) setActive(false)
 
-  const startCapture = useEffectEvent(() => {
+  function ensureVideoStream() {
+    const player = video.current!
+    if (player.srcObject instanceof MediaStream) return player.srcObject
     // Give Safari the final aspect ratio before it sees the first video track.
     sizePipCanvas(canvas.current!, layout)
-    return canvas.current!.captureStream()
-  })
+    const stream = canvas.current!.captureStream()
+    player.srcObject = stream
+    return stream
+  }
+
+  const startCapture = useEffectEvent(ensureVideoStream)
 
   useEffect(() => {
     if (!prepare) return
     const player = video.current!
     const stream = startCapture()
-    player.srcObject = stream
     // The first frame must be drawn after capture starts. Warm up muted playback
     // while the submenu opens so Safari already has video metadata on the first tap.
     void player.play().catch(() => {
       // Autoplay may require a gesture. The switch calls play again on tap.
     })
     function leave() {
-      setActive(false)
+      setActive(current => (current === 'video' ? false : current))
     }
     player.addEventListener('leavepictureinpicture', leave)
     return () => {
@@ -140,6 +145,36 @@ export function WatchPip({
     openDialog({ kind: 'pipLayout' })
   }
 
+  async function openMode(target: PipMode) {
+    if (target === 'document') {
+      return openPipWindow(layout, pipScheme(theme), documentRenderer, host =>
+        setActive(current => (typeof current === 'object' && current.host === host ? false : current)),
+      )
+    }
+    const player = video.current!
+    const created = !(player.srcObject instanceof MediaStream)
+    const stream = ensureVideoStream()
+    try {
+      const metadata =
+        player.readyState >= HTMLMediaElement.HAVE_METADATA
+          ? undefined
+          : new Promise<void>(resolve => player.addEventListener('loadedmetadata', () => resolve(), { once: true }))
+      // Both calls must share the tap's user activation on iOS.
+      const playing = player.play()
+      drawPip(canvas.current!, layout, new Map(), 0, pipScheme(theme))
+      if (metadata) await Promise.all([playing, metadata])
+      await Promise.all([playing, player.requestPictureInPicture()])
+      return 'video' as const
+    } catch (reason) {
+      if (created && !prepare) {
+        player.pause()
+        player.srcObject = null
+        stream.getTracks().forEach(track => track.stop())
+      }
+      throw reason
+    }
+  }
+
   async function toggle() {
     if (!securities.length) {
       setMissingSelectionAttempt(attempt => attempt + 1)
@@ -152,19 +187,8 @@ export function WatchPip({
     try {
       if (popup) return popup.close()
       if (active) return await document.exitPictureInPicture()
-      if (mode === 'document') {
-        setActive(
-          await openPipWindow(layout, pipScheme(theme), documentRenderer, host =>
-            setActive(current => (typeof current === 'object' && current.host === host ? false : current)),
-          ),
-        )
-      } else {
-        // Both calls must share the tap's user activation on iOS.
-        const playing = player.play()
-        drawPip(canvas.current!, layout, new Map(), 0, pipScheme(theme))
-        await Promise.all([playing, player.requestPictureInPicture()])
-        setActive('video')
-      }
+      if (!mode) return
+      setActive(await openMode(mode))
       onDismissMenu()
     } catch (reason) {
       if (active) setError('未能关闭画中画，请轻点小窗上的关闭按钮。')
@@ -180,12 +204,28 @@ export function WatchPip({
     }
   }
 
-  function changeMode(mode: PipMode) {
-    // Release the session and window through effect cleanup. Reopening needs a fresh gesture.
-    setActive(false)
+  async function changeMode(nextMode: PipMode) {
+    if (nextMode === mode) return
     setError('')
     setHelp(false)
-    save({ ...settings, mode })
+    if (!active) {
+      save({ ...settings, mode: nextMode })
+      return
+    }
+    const previousPopup = popup
+    const player = video.current
+    setBusy(true)
+    try {
+      const nextActive = await openMode(nextMode)
+      setActive(nextActive)
+      save({ ...settings, mode: nextMode })
+      if (previousPopup) previousPopup.close()
+      else if (player && document.pictureInPictureElement === player) void document.exitPictureInPicture()
+    } catch {
+      setError('未能切换画中画模式，请重试。')
+    } finally {
+      setBusy(false)
+    }
   }
 
   function save(next: PipSettings) {
@@ -205,7 +245,7 @@ export function WatchPip({
 
   return (
     <>
-      {mode === 'video' &&
+      {modes.video &&
         createPortal(
           <>
             <canvas ref={canvas} hidden />
@@ -230,7 +270,7 @@ export function WatchPip({
         {supported && (
           <button
             type='button'
-            className='pip-icon'
+            className='pip-icon pip-edit'
             aria-haspopup='dialog'
             aria-label={dialogs.pipLayout}
             title={dialogs.pipLayout}
@@ -254,10 +294,10 @@ export function WatchPip({
         {modes.document && modes.video && (
           <SegmentedControl
             name='pip-mode'
-            aria-label='小窗模式'
+            label='小窗'
             options={[
-              { key: 'document', title: '网页小窗' },
-              { key: 'video', title: '视频小窗' },
+              { key: 'document', title: '网页' },
+              { key: 'video', title: '视频' },
             ]}
             value={mode}
             disabled={busy}
