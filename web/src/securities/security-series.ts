@@ -3,15 +3,17 @@ import { periods } from '../alerts/breakout.ts'
 import { maxClockLead } from '../alerts/alert-constants.ts'
 import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from '../market/subscription-plan.ts'
 import { beijingTime, clockMinute, clockSample, marketNow } from '../market/market-time.ts'
-import { barTime, mainlandHours } from '../market/trading-time.ts'
+import { barTime, mainlandHours, morningOpen } from '../market/trading-time.ts'
 import type { MarketView } from '../market/market-sync'
 import type { AnomalyPage, PriceSeries, EtfSeries, PricePoint, VolumeCandle, SecurityQuote } from '../contract'
 import { openApiStream, recordCacheLookup } from '../telemetry.ts'
 import { fetchJson } from '../fetch-json.ts'
-import { fetchLine } from '../market/intraday.ts'
+import { marketMeta } from '../market/market-meta.ts'
+import { fetchSeries } from '../market/intraday.ts'
 
 const interval = 30_000
 const minimum = 5_000
+const batchSize = 10
 const pool = new Map<string, SecuritySeries>()
 let session = ''
 
@@ -202,6 +204,61 @@ function tradingMinuteEnd(stamp: string, day: string) {
   }
 }
 
+// One timer drains all due charts. Browsers run microtasks between individual timer callbacks.
+const scheduled = new Map<SecuritySeries, number>()
+let wakeup: number | undefined
+
+function scheduleReads() {
+  clearTimeout(wakeup)
+  if (!scheduled.size) return
+  const due = Math.min(...scheduled.values())
+  wakeup = window.setTimeout(readDueCharts, Math.max(0, Math.ceil(due - performance.now())))
+}
+
+function readDueCharts() {
+  const now = performance.now()
+  for (const [entry, due] of scheduled) {
+    if (due > now) continue
+    scheduled.delete(entry)
+    void entry.read()
+  }
+  scheduleReads()
+}
+
+type Chart = PriceSeries | EtfSeries
+type Batch = {
+  symbols: string[]
+  previous: Record<string, Chart>
+  rows: ReturnType<typeof fetchSeries>
+}
+const batches = new Map<string, Batch>()
+
+function requestChart(day: string, symbol: string, review: boolean, previous?: Chart) {
+  const key = review ? day + '-review' : day
+  let batch = batches.get(key)
+  if (!batch) {
+    const symbols: string[] = []
+    const baselines: Record<string, Chart> = {}
+    const rows = Promise.resolve().then(() => {
+      if (batches.get(key)?.symbols === symbols) batches.delete(key)
+      return fetchSeries(day, symbols, { previous: baselines, review })
+    })
+    batch = { symbols, previous: baselines, rows }
+    batches.set(key, batch)
+  }
+  batch.symbols.push(symbol)
+  if (previous) batch.previous[symbol] = previous
+  if (batch.symbols.length === batchSize) batches.delete(key)
+  return batch.rows.then(rows => rows[symbol])
+}
+
+function auctionDelay(day: string) {
+  const now = marketNow()
+  const start = Date.parse(day + 'T' + beijingTime(marketMeta.auction[0]) + '+08:00')
+  if (now < start) return 0
+  return Math.max(0, Date.parse(day + 'T' + beijingTime(morningOpen) + '+08:00') - now)
+}
+
 class SecuritySeries {
   readonly day: string
   readonly symbol: string
@@ -216,7 +273,6 @@ class SecuritySeries {
   loadingQuote = false
   private tail: PricePoint[] = []
   private listeners = new Map<Listener, boolean>()
-  private timer?: number
   private pending?: Promise<void>
   private lastAttempt = -Infinity
   private next = -Infinity
@@ -282,7 +338,7 @@ class SecuritySeries {
 
   stop() {
     this.listeners.clear()
-    clearTimeout(this.timer)
+    if (scheduled.delete(this)) scheduleReads()
   }
 
   private get active() {
@@ -302,14 +358,23 @@ class SecuritySeries {
   }
 
   private schedule() {
-    clearTimeout(this.timer)
-    if (this.pending || !this.queued || (this.queued !== 'finish' && !this.active)) return
-    const due = Math.max(this.next, this.lastAttempt + minimum)
-    this.timer = window.setTimeout(() => void this.read(), Math.max(0, due - performance.now()))
+    if (this.pending || !this.queued || (this.queued !== 'finish' && !this.active)) {
+      if (scheduled.delete(this)) scheduleReads()
+      return
+    }
+    scheduled.set(this, Math.max(this.next, this.lastAttempt + minimum))
+    scheduleReads()
   }
 
   async read(review = false) {
     const now = performance.now()
+    const delay = review ? 0 : auctionDelay(this.day)
+    if (delay > 0) {
+      this.next = now + delay
+      this.queued = 'retry'
+      this.schedule()
+      return this.officialPoints
+    }
     const reuse = !!this.pending || now < this.next || now < this.lastAttempt + minimum
     recordCacheLookup('pendingCharts', reuse)
     if (!reuse) {
@@ -324,8 +389,8 @@ class SecuritySeries {
 
   private async loadChart(review: boolean) {
     try {
-      const chart = await fetchLine(this.symbol, this.day, { previous: this.chart, review })
-      if (chart.kind === 'price' || chart.kind === 'etf') this.setChart(chart)
+      const chart = await requestChart(this.day, this.symbol, review, this.chart)
+      if (chart?.kind === 'price' || chart?.kind === 'etf') this.setChart(chart)
     } catch {
       // Keep the last successful chart until the next refresh.
     } finally {

@@ -448,7 +448,9 @@ test('changing rows after close keeps loaded prices on the very next frame', asy
         ['A', 'B'].map(symbol => ({ symbol, price: 9.12, previous_close: 9, feed: { as_of: new Date().toISOString() }, points: [] })),
       )
     }
-    return Response.json({ kind: 'price', symbol: url.split('/')[3].split('?')[0], trade_date: '2026-12-16', points: [] })
+    return Response.json(
+      Object.fromEntries(['A', 'B'].map(symbol => [symbol, { kind: 'price', symbol, trade_date: '2026-12-16', points: [] }])),
+    )
   })
   const { canvas, labels } = recordingCanvas()
   const session = createPipSession(drawPip.bind(null, canvas), '2026-12-16', false)
@@ -463,7 +465,10 @@ test('changing rows after close keeps loaded prices on the very next frame', asy
     labels.filter((_, i) => i % 4 === 1).map(([price]) => price),
     ['9.12', '9.12', '9.12'],
   )
-  assert.equal(fetch.mock.callCount(), 3)
+  assert.deepEqual(fetch.mock.calls.map(call => call.arguments[0]).sort(), [
+    '/api/series?date=2026-12-16&symbols=A,B',
+    '/api/stock-quotes?symbols=A,B',
+  ])
 })
 
 test('a tick repaints one row, then just its digits until the background fades', () => {

@@ -500,3 +500,66 @@ test('复盘查看另一日分时不切走实盘报警和画中画的共享行�
   assert.deepEqual(urls, ['/api/series?date=' + historyDay + '&symbols=' + symbol + '&review=true'])
   stop()
 })
+
+test('同轮首读与分钟校正每批最多十只，缺失项保留游标空位', async t => {
+  setup(t, [])
+  const batches = []
+  t.mock.method(globalThis, 'fetch', async url => {
+    const params = new URL(url, 'http://localhost').searchParams
+    const symbols = params.get('symbols').split(',')
+    batches.push([symbols, params.get('cursors')])
+    const rows = symbols.map(symbol => [symbol, { ...chart, symbol, cursor: symbol }])
+    if (batches.length === 1) rows.splice(1, 1)
+    return Response.json(Object.fromEntries(rows))
+  })
+  const entries = Array.from({ length: 21 }, (_, i) => securitySeries(day, 'sh' + (600000 + i)))
+  const stops = entries.map(entry => entry.subscribe('live', () => {}))
+  await flush()
+  assert.deepEqual(
+    batches.map(([symbols]) => symbols.length),
+    [10, 10, 1],
+  )
+  assert.equal(entries[1].view.state, 'failed')
+  assert.equal(entries[2].view.state, 'ready')
+  t.mock.timers.tick(6000)
+  for (const entry of entries) {
+    for (const time of ['10:00:01', '10:01:00']) entry.receive({ ...quote(time, 11), symbol: entry.symbol })
+  }
+  t.mock.timers.tick(0)
+  await flush()
+  assert.deepEqual(
+    batches.slice(3).map(([symbols]) => symbols.length),
+    [10, 10, 1],
+  )
+  for (const [symbols, cursors] of batches.slice(3)) {
+    assert.deepEqual(
+      cursors.split(','),
+      symbols.map(code => (code === 'sh600001' ? '' : code)),
+    )
+  }
+  assert.equal(entries[1].view.state, 'ready')
+  for (const stop of stops) stop()
+})
+
+test('竞价期间实盘不刷分时，复盘照常读取，开盘只恢复仍在订阅的标的', async t => {
+  const { series, urls } = setup(t, [chart, chart])
+  t.mock.timers.setTime(Date.parse(day + 'T09:15:00+08:00'))
+  const stop = series.subscribe('live', () => {})
+  const leave = securitySeries(day, 'sz000001').subscribe('live', () => {})
+  await flush()
+  assert.deepEqual(urls, [])
+  const review = subscribeChart(day, 'history', symbol, false, () => {})
+  await flush()
+  assert.equal(urls.length, 1)
+  assert.match(urls[0], /review=true$/)
+  leave()
+  t.mock.timers.tick(899_999)
+  await series.read()
+  assert.equal(urls.length, 1)
+  t.mock.timers.tick(1)
+  await flush()
+  assert.deepEqual(urls.slice(1), ['/api/series?date=' + day + '&symbols=' + symbol])
+  assert.equal(series.view.state, 'ready')
+  review()
+  stop()
+})
