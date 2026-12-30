@@ -6,6 +6,7 @@ from unittest.mock import patch
 
 from eltdx import TdxClient
 from fastapi import HTTPException
+from metric_samples import expect_lookups
 
 from ashboard.api import securities as dashboard
 from ashboard.models import SecurityRef
@@ -74,6 +75,7 @@ class StockListTests(unittest.TestCase):
         self.assertTrue(client.closed)
 
     def test_endpoint_loads_once_and_retries_failure(self):
+        expect_lookups(self, "stock_catalog", memory=1, load=4)
         saved = dashboard.stock_list
         saved_date = dashboard.stock_list_date
         dashboard.stock_list = None

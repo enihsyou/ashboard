@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 from fastapi import HTTPException, Response
 from fastapi.responses import StreamingResponse
+from metric_samples import expect_lookups
 from pydantic import ValidationError
 
 from ashboard.api.speech import SpeechRequest, cache, configured_voice, speech
@@ -34,6 +35,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
         self, synthesize
     ):
         os.environ["MINIMAX_API_KEY"] = "test-key"
+        expect_lookups(self, "speech", memory=1, load=1, wait=1)
         complete = asyncio.Event()
 
         async def stream(text, voice):
@@ -89,6 +91,7 @@ class SpeechTests(unittest.IsolatedAsyncioTestCase):
             b'data:{"data":{"status":1,"audio":"f364"}}\n',
             b'data: {"data":{"status":2,"audio":"fff364"}}\n',
         ]
+        expect_lookups(self, "speech", memory=1, disk=1, load=1)
         request = SpeechRequest(text="上证指数快速拉升！")
         response = await speech(request)
         self.assertEqual(await read_stream(response), b"\xff\xf3d")

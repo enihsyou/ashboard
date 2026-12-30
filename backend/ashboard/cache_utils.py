@@ -88,7 +88,9 @@ class SingleFlightCache[K, V]:
         ttl: Callable[[V], float] = lambda _: inf,
     ) -> V:
         """在工作线程共享同键加载结果。ttl 返回有效秒数，默认不按时间过期。"""
-        return self.get_many([key], lambda _: {key: load()}, ttl=ttl)[key]
+        return self.get_many(
+            [key], lambda _: {key: load()}, ttl=ttl, reuse_previous=False
+        )[key]
 
     def get_many(
         self,
@@ -96,8 +98,9 @@ class SingleFlightCache[K, V]:
         load: Callable[[dict[K, V | None]], dict[K, V]],
         *,
         ttl: Callable[[V], float],
+        reuse_previous: bool = True,
     ) -> dict[K, V]:
-        """批量去重并等待并发读取。load 只收到待加载键及其过期值，ttl 以秒计。"""
+        """批量共享读取，ttl 以秒计。全量重载时关闭 reuse_previous，不向 load 传过期值。"""
         result: dict[K, V] = {}
         waiting: dict[K, Future[V | None]] = {}
         missing: dict[K, V | None] = {}
@@ -111,7 +114,7 @@ class SingleFlightCache[K, V]:
                     waiting[key] = self._pending[key]
                 else:
                     self._pending[key] = Future()
-                    missing[key] = cached[1] if cached else None
+                    missing[key] = cached[1] if cached and reuse_previous else None
 
         cache_lookup(self._name, "memory", len(result))
         cache_lookup(self._name, "wait", len(waiting))
@@ -145,22 +148,25 @@ class SingleFlightCache[K, V]:
         missing: dict[K, V | None],
         load: Callable[[dict[K, V | None]], dict[K, V]],
     ) -> dict[K, V]:
-        if self._files is None:
-            cache_lookup(self._name, "load", len(missing))
-            return load(missing)
         # Keep disk I/O outside the lock, but inside the shared flight.
         hits: dict[K, V] = {}
-        pending: dict[K, V | None] = {}
-        for key, previous in missing.items():
-            if (value := self._files.read(key)) is not None:
-                hits[key] = value
-            else:
-                pending[key] = previous
-        cache_lookup(self._name, "disk", len(hits))
+        pending = missing
+        if self._files:
+            pending = {}
+            for key, previous in missing.items():
+                if (value := self._files.read(key)) is not None:
+                    hits[key] = value
+                else:
+                    pending[key] = previous
+            cache_lookup(self._name, "disk", len(hits))
         if not pending:
             return hits
-        cache_lookup(self._name, "load", len(pending))
+        refresh = sum(previous is not None for previous in pending.values())
+        cache_lookup(self._name, "refresh", refresh)
+        cache_lookup(self._name, "load", len(pending) - refresh)
         fresh = load(pending)
+        if not self._files:
+            return fresh
         for key, value in fresh.items():
             self._files.store(key, value)
         return hits | fresh

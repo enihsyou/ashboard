@@ -135,7 +135,10 @@ class PriceProfiles:
 
     def _batch(self, keys: list[DayKey]) -> dict[DayKey, PriceDay]:
         return self._days.get_many(
-            keys, self._load, ttl=lambda row: inf if row.state == "ready" else 0
+            keys,
+            self._load,
+            ttl=lambda row: inf if row.state == "ready" else 0,
+            reuse_previous=False,
         )
 
     def _load(self, missing: dict[DayKey, PriceDay | None]) -> dict[DayKey, PriceDay]:

@@ -43,6 +43,7 @@ from ashboard.constants import (
 from ashboard.history import complete_session, merge_series
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
 from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
+from ashboard.metrics import cache_lookup
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -73,13 +74,16 @@ distribution_cache: tuple[str, float, BreadthDistribution] | None = None
 @router.get("/breadth/distribution")
 async def breadth_distribution() -> BreadthDistribution:
     global distribution_cache
+    waiting = distribution_lock.locked()
     async with distribution_lock:
         now = monotonic()
         phase = market.snapshot.phase
         if distribution_cache is not None:
             cached_phase, until, result = distribution_cache
             if phase == cached_phase and now < until:
+                cache_lookup("breadth_distribution", "wait" if waiting else "memory")
                 return result
+        cache_lookup("breadth_distribution", "load")
         with upstream():
             result = await asyncio.to_thread(source.queries.read_distribution)
         distribution_cache = phase, now + DISTRIBUTION_TTL, result

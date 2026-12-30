@@ -303,7 +303,7 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSe
         cold = []
         warm = {}
         for (_, symbol, _), data in missing.items():
-            if data is None or historical:
+            if data is None:
                 cold.append(symbol)
             else:
                 warm[symbol] = data
@@ -337,6 +337,7 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSe
     data = _cache.get_many(
         ((day, symbol, historical) for symbol in symbols if symbol in names),
         load,
+        reuse_previous=not historical,
         ttl=lambda value: (
             _expires_at(value, completed, now) - datetime.now(SHANGHAI)
         ).total_seconds(),

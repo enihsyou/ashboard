@@ -2,6 +2,7 @@ import asyncio
 import struct
 import unittest
 from datetime import date, datetime, timedelta
+from threading import Event
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, patch
@@ -13,6 +14,7 @@ from eltdx.mac.commands import KlineOffsetCmd
 from eltdx.mac.models import MacQuoteField, MacTickChart
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
+from metric_samples import expect_lookups
 
 from ashboard.api import charts
 from ashboard.models import (
@@ -612,6 +614,7 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.bins[10].count, 80)
 
     async def test_distribution_is_on_demand_and_shared_until_expiry(self):
+        expect_lookups(self, "breadth_distribution", memory=1, wait=1, load=3)
         self.assertNotIn("distribution", charts.source.collectors())
         with (
             patch.object(charts, "distribution_cache", None),
@@ -621,9 +624,13 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
             patch.object(charts.source.queries, "read_distribution") as read,
         ):
             market.snapshot.phase = "open"
-            first, second = await asyncio.gather(
+            release = Event()
+            read.side_effect = lambda: release.wait(2) and read.return_value
+            requests = asyncio.gather(
                 charts.breadth_distribution(), charts.breadth_distribution()
             )
+            asyncio.get_running_loop().call_soon(release.set)
+            first, second = await requests
             self.assertIs(first, second)
             read.assert_called_once()
             clock.return_value = 180

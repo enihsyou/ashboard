@@ -14,7 +14,7 @@ from ashboard.constants import (
     STOCK_MINUTE_TTL,
 )
 from ashboard.instruments import DOMESTIC_INDEXES
-from ashboard.metrics import upstream
+from ashboard.metrics import cache_lookup, upstream
 from ashboard.models import PricePoint, VolumeCandle
 from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
@@ -44,15 +44,19 @@ class InstrumentSeries:
             (day < datetime.now(SHANGHAI).date() and self._points)
             or monotonic() - self._updated < STOCK_MINUTE_TTL
         ):
+            cache_lookup("stock_minutes", "memory")
             return self._points
         if day not in self._minute_reads:
             self._minute_reads[day] = asyncio.create_task(self._load_minutes(day))
+        else:
+            cache_lookup("stock_minutes", "wait")
         # One HTTP request can end while others still need this read.
         return await asyncio.shield(self._minute_reads[day])
 
     async def _load_minutes(self, day: date) -> list[PricePoint] | None:
         try:
             previous = self._points if self._day == day else []
+            cache_lookup("stock_minutes", "refresh" if previous else "load")
             count = MAINLAND_MINUTES
             if previous:
                 last = datetime.combine(
@@ -103,15 +107,19 @@ class InstrumentSeries:
             and int(self._daily_at.timestamp()) // STOCK_DAILY_INTERVAL
             == int(now.timestamp()) // STOCK_DAILY_INTERVAL
         ):
+            cache_lookup("stock_candles", "memory")
             return self._candles
         if self._daily_read is None:
             self._daily_read = asyncio.create_task(self._load_daily(now))
+        else:
+            cache_lookup("stock_candles", "wait")
         return await asyncio.shield(self._daily_read)
 
     async def _load_daily(self, now: datetime) -> list[VolumeCandle] | None:
         try:
             # Reload the full window across dates. During a session only the tail changes.
             same_day = self._daily_at and self._daily_at.date() == now.date()
+            cache_lookup("stock_candles", "refresh" if same_day else "load")
             count = REVISION_BARS if same_day else DAILY_COUNT
             series = await asyncio.to_thread(self._read_bars, "day", count)
             if series is None:

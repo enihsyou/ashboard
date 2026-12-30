@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from eltdx import TdxClient
 from eltdx.models.kline import KlineBar
+from metric_samples import expect_lookups
 
 from ashboard.calendar import minute_bar_count
 from ashboard.history import DaySeriesLog
@@ -149,6 +150,7 @@ class TurnoverHistoryTests(unittest.TestCase):
 
 class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
     async def test_anomaly_chart_filters_sessions_and_overwrites_cached_tail(self):
+        expect_lookups(self, "stock_minutes", load=2, memory=1, refresh=1)
         stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
         clock = self.enterContext(
             patch("ashboard.sources.instrument_series.datetime", wraps=datetime)

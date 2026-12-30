@@ -27,6 +27,7 @@ from ashboard.instruments import (
     SHANGHAI_INDEX,
     STOCK_SYMBOL,
 )
+from ashboard.metrics import cache_lookup
 from ashboard.models import Candle, PriceDay, SecurityQuote, SecurityRef, VolumeCandle
 from ashboard.sources.eastmoney import read_index_candles
 from ashboard.sources.etf import catalog as etf_catalog
@@ -41,14 +42,18 @@ stock_list_date: date | None = None
 async def stock_catalog() -> list[SecurityRef]:
     """按北京时间自然日共享股票目录，空结果不缓存，后续请求可重试。"""
     global stock_list, stock_list_date
+    waiting = stock_list_lock.locked()
     async with stock_list_lock:
         today = datetime.now(SHANGHAI).date()
-        if stock_list is None or stock_list_date != today:
-            rows = await asyncio.to_thread(source.queries.read_stock_list)
-            if not rows:
-                raise HTTPException(status_code=503)
-            stock_list, stock_list_date = rows, today
-        return stock_list
+        if stock_list is not None and stock_list_date == today:
+            cache_lookup("stock_catalog", "wait" if waiting else "memory")
+            return stock_list
+        cache_lookup("stock_catalog", "load")
+        rows = await asyncio.to_thread(source.queries.read_stock_list)
+        if not rows:
+            raise HTTPException(status_code=503)
+        stock_list, stock_list_date = rows, today
+        return rows
 
 
 @router.get("/catalog")

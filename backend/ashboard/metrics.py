@@ -75,8 +75,14 @@ type Cache = Literal[
     "etf_catalog",
     "etf_broad",
     "etf_series",
+    "stock_minutes",
+    "stock_candles",
+    "speech",
+    "stock_catalog",
+    "breadth_distribution",
+    "daily_flow",
 ]
-type Lookup = Literal["memory", "disk", "load", "wait"]
+type Lookup = Literal["memory", "disk", "wait", "refresh", "load"]
 
 
 def _prepare_http(path: str) -> None:
@@ -153,7 +159,7 @@ class _ObserveAPI:
                 _http_bytes.labels(route).inc(size)
 
 
-def cache_lookup(cache: Cache, result: Lookup, count: int) -> None:
+def cache_lookup(cache: Cache, result: Lookup, count: int = 1) -> None:
     """按键数记录缓存访问，批量请求传入对应结果的键数。"""
     if enabled and count:
         _cache_lookups.labels(cache, result).inc(count)

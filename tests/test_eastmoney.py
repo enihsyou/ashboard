@@ -11,6 +11,8 @@ from unittest.mock import patch
 from urllib.error import URLError
 from urllib.request import Request
 
+from metric_samples import expect_lookups
+
 from ashboard import http
 from ashboard.calendar import SHANGHAI
 from ashboard.http import USER_AGENT
@@ -401,6 +403,7 @@ class DailyMarketFlowTests(TestCase):
         self.enterContext(patch.dict(eastmoney._daily_flow_cache, {}, clear=True))
 
     def test_daily_flow_caches_settled_days_and_skips_intraday_today(self):
+        expect_lookups(self, "daily_flow", memory=1, load=2)
         morning = datetime(2026, 12, 14, 10, 30, tzinfo=SHANGHAI)
         closed = datetime(2026, 12, 14, 15, 5, tzinfo=SHANGHAI)
         with patch.object(

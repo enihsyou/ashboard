@@ -17,6 +17,7 @@ from ashboard.calendar import (
 from ashboard.constants import DAILY_COUNT, DAILY_FLOW_DAYS, MINUTE
 from ashboard.http import MirrorJsonClient
 from ashboard.instruments import DOMESTIC_INDEXES
+from ashboard.metrics import cache_lookup
 from ashboard.models import Candle, FlowPoint, FlowValues, Funding, IndexOrders
 from ashboard.sources.totals import market_feed
 
@@ -304,9 +305,12 @@ def read_daily_market_flow(trade_date: date, now: datetime) -> FlowValues | None
                 days[day] = _flow_values(fields)
         return days
 
+    waiting = _daily_flow_lock.locked()
     with _daily_flow_lock:
         if (cached := _daily_flow_cache.get(trade_date)) is not None:
+            cache_lookup("daily_flow", "wait" if waiting else "memory")
             return cached
+        cache_lookup("daily_flow", "load")
         days = _daily_flow.read(str(trade_date), f"/{DAILY_FLOW_QUERY}", parse)
         if days is None:
             return None

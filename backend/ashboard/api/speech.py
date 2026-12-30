@@ -14,6 +14,7 @@ from starlette.config import Config
 
 from ashboard.cache import CACHE_DIR
 from ashboard.cache_utils import atomic_write
+from ashboard.metrics import cache_lookup
 
 log = logging.getLogger(__name__)
 router = APIRouter(prefix="/api")
@@ -99,9 +100,11 @@ class Synthesis:
                 log.warning("Cannot read speech cache %s: %s", path, error)
                 audio = None
             if audio:
+                cache_lookup("speech", "disk")
                 self.chunks.append(audio)
                 remember(key, audio)
                 return
+            cache_lookup("speech", "load")
             async with asyncio.timeout(SPEECH_TIMEOUT):
                 async for chunk in minimax_audio(text, voice):
                     if chunk:
@@ -161,10 +164,13 @@ async def speech(request: SpeechRequest) -> Response:
         raise HTTPException(status_code=502, detail="语音合成服务不可用")
     key = (voice, request.text)
     if key in cache:
+        cache_lookup("speech", "memory")
         cache.move_to_end(key)
         return Response(content=cache[key], media_type="audio/mpeg")
     if key not in pending:
         pending[key] = Synthesis(key)
+    else:
+        cache_lookup("speech", "wait")
     synthesis = pending[key]
     # Keep HTTP 502 available until the first playable data arrives.
     if not synthesis.chunks:
