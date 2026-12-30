@@ -6,6 +6,7 @@ from unittest.mock import Mock, patch
 
 from eltdx import MacClient
 from eltdx.mac.models import UnusualItem
+from pydantic import ValidationError
 
 from ashboard.calendar import SHANGHAI
 from ashboard.models import Anomalies, Anomaly, Feed
@@ -20,6 +21,19 @@ from ashboard.sources.unusual import (
 
 
 class UnusualTests(unittest.TestCase):
+    def test_event_time_preserves_microseconds_and_requires_seconds(self):
+        event = to_event(
+            UnusualItem(
+                1, 1, "600001", "测试", time(9, 30, 15, 123456), "拉升", "", 0x1D
+            ),
+            date(2026, 12, 11),
+        )
+        assert event is not None
+        self.assertEqual(event.time, "09:30:15.123456")
+        for invalid in ("09:30", "9:30:15", "24:00:00", "09:30:60", "09:30:15+08:00"):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                Anomaly.model_validate({**event.model_dump(), "time": invalid})
+
     def test_stock_anomaly_quotes_include_amount_without_turnover(self):
         event = to_event(
             UnusualItem(1, 1, "600001", "测试", time(9, 30), "拉升", "", 0x1D),

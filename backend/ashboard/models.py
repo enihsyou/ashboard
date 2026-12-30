@@ -57,8 +57,14 @@ class Feed(ResponseModel):
     as_of: datetime | None = None
 
 
+_CLOCK_MINUTE = r"(?:[01][0-9]|2[0-3]):[0-5][0-9]"
+
+
 class TimedPoint(ResponseModel):
-    time: str = Field(pattern=r"^(?:[01]\d|2[0-3]):[0-5]\d$")
+    time: str = Field(
+        pattern=rf"^{_CLOCK_MINUTE}$",
+        description="北京时间 HH:mm，分时点的分钟合并键。",
+    )
 
 
 class PricePoint(TimedPoint):
@@ -228,7 +234,10 @@ class Anomaly(ResponseModel):
     id: str
     symbol: str
     name: str
-    time: str
+    time: str = Field(
+        pattern=rf"^{_CLOCK_MINUTE}:[0-5][0-9](?:\.[0-9]{{1,6}})?$",
+        description="北京时间 HH:mm:ss，可带 1 至 6 位小数秒。",
+    )
     kind: Literal["stock", "board"]
     direction: Direction
     label: str

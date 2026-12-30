@@ -118,6 +118,9 @@ export interface Anomaly {
   id: string;
   symbol: string;
   name: string;
+  /**
+   * 北京时间 HH:mm:ss，可带 1 至 6 位小数秒。
+   */
   time: string;
   kind: "stock" | "board";
   direction: Direction;
@@ -299,6 +302,9 @@ export interface PriceSeries {
   previous_close: number | null;
 }
 export interface PricePoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
   time: string;
   price: number;
   high?: number | null;
@@ -317,6 +323,9 @@ export interface BreadthSeries {
   kind: "breadth";
 }
 export interface BreadthPoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
   time: string;
   up: number;
   down: number;
@@ -332,6 +341,9 @@ export interface TurnoverSeries {
   kind: "turnover";
 }
 export interface TurnoverPoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
   time: string;
   total: number;
   minute: number;
@@ -346,6 +358,9 @@ export interface FundingSeries {
   kind: "funding";
 }
 export interface FlowPoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
   time: string;
   main_net: number;
   super_large_net: number | null;
