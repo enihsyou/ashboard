@@ -1,18 +1,16 @@
 FROM node:26-bookworm-slim AS frontend
 WORKDIR /build/web
-ARG COREPACK_NPM_REGISTRY
 ARG pnpm_config_registry
 COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
-RUN --mount=type=cache,target=/pnpm/store \
-    --mount=type=cache,target=/root/.cache/node/corepack \
-    corepack pnpm install --frozen-lockfile --store-dir=/pnpm/store
+RUN --mount=from=ghcr.io/pnpm/pnpm:12,source=/opt/pnpm,target=/opt/pnpm \
+    --mount=type=cache,target=/pnpm/store \
+    /opt/pnpm/pnpm install --frozen-lockfile --store-dir=/pnpm/store
 COPY LICENSE /build/LICENSE
 COPY web/index.html web/tsconfig.json web/vite.config.ts ./
 COPY web/src ./src
 COPY web/scripts/build-version.mjs web/scripts/write-licenses.mjs ./scripts/
 ARG ASHBOARD_GIT_COMMIT
-RUN --mount=type=cache,target=/root/.cache/node/corepack \
-    corepack pnpm build
+RUN node --run build
 
 FROM python:3.15-slim-bookworm AS python-base
 
