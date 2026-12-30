@@ -83,7 +83,12 @@
 
 运行统计与诊断报告集中在 [telemetry.ts](../web/src/telemetry.ts) 与懒挂载的 [developer-diagnostics.tsx](../web/src/panels/developer-diagnostics.tsx) 中。热路径只累加内存计数，至多每 2000 毫秒（以及 `visibilitychange`、`pagehide` 时）合并落盘一次，避免在高频推送时同步写盘；只有用户展开「开发模式 → 运行统计与诊断」后才按 1 秒周期刷新展示，支持「复制诊断」和「清空统计」。统计涵盖各接口请求次数、失败数与平均耗时（标签定义在 [diagnostic-labels.js](../web/src/diagnostic-labels.js)）、SSE 推送计数、缓存命中与字节占用、报警与播报次数、画中画单帧平均/最长耗时以及设备时钟偏差。
 
-视频画中画统一按 3× 绘制，宽 1170 像素。按置顶行加最长分页的行数确定布局，翻页时窗口比例不变。单行用上方报价、下方分时图的卡片，双行加高行距和分时图，避免系统最小窗口高度把小窗撑得过宽。编辑器预览始终横排，按屏幕像素比绘制（最高 3×）。画中画与主屏共用 [number-roll.ts](../web/src/ui/number-roll.ts) 的弹簧滚动动效（`stiffness: 320, damping: 28`，18 毫秒逐位错峰与淡入淡出）。翻页和布局变化时重绘整帧，单只股票变价时重绘所在行，底色保持期间只重绘滚动的数字区。分时线通过 [charts/kernel.ts](../web/src/charts/kernel.ts) 的 `diffSeriesPoints` 比较前缀，同一分钟只改末点且比例不变时复用历史路径接上末段，跨分钟、历史修订、昨收或比例变化时重建路径。
+画中画优先使用浏览器的 Document Picture-in-Picture，缺少该接口时使用视频画中画。两种窗口共用 [pip-pages.ts](../web/src/pip/pip-pages.ts) 的置顶和分页设置、[pip-session.ts](../web/src/pip/pip-session.ts) 的行情订阅、缺失报价补拉、变价记录和 8 秒轮播。会话把帧交给当前窗口的绘制器，计时器归显示行情的窗口管理。关闭开关或收到小窗的 `pagehide` 后释放会话。两种模式都参与主页面节能判断。
+
+[pip-frame.ts](../web/src/pip/pip-frame.ts) 统一计算报价精度、分时坐标和逐行翻页进度。置顶行加最长分页决定窗口的初始尺寸，翻页时末页保留空位。单行用上方报价、下方分时图的卡片，变价渐变只覆盖报价行。双行加高行距和分时图，避免系统最小窗口高度把小窗撑得过宽。
+
+- [网页小窗](../web/src/pip/DocumentPip.tsx) 在独立的 React 根节点中排版，复用主屏的滚动数字组件，用 SVG 绘制分时线和昨收虚线。窗口复制看板样式表和字体链接，主题跟随看板，字号和网格随窗口宽高调整。
+- [视频小窗](../web/src/pip/pip-canvas.ts) 统一按 3× 绘制，宽 1170 像素。编辑器预览始终横排，按屏幕像素比绘制（最高 3×）。视频与主屏共用 [number-roll.ts](../web/src/ui/number-roll.ts) 的弹簧滚动动效。单只股票变价时重绘所在行，底色保持期间只重绘滚动的数字区。分时线通过 [charts/kernel.ts](../web/src/charts/kernel.ts) 的 `diffSeriesPoints` 比较前缀，同一分钟只改末点且比例不变时复用历史路径接上末段，跨分钟、历史修订或比例变化时重建路径。
 
 页面活动状态由 [page-activity.ts](../web/src/page-activity.ts) 监测。页面隐藏，或画中画开启但主页面动画帧探测超过 1.5 秒无响应（收到一帧后每 2 秒探测一次），或 iPhone 开启画中画且连续失焦 1.5 秒时进入节能状态；恢复出帧或重新聚焦后退出节能。节能时保留主行情 SSE 和宽基 ETF 放量订阅，主看板分时请求收缩为只保留已开启涨速或跌速报警的指数，画中画与个股报警继续共用个股报价订阅；恢复时按当前交易日和已有游标补拉暂停的分时，不重连主行情。
 

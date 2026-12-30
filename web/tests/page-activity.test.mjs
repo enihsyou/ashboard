@@ -2,13 +2,13 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { observePageActivity } from '../src/page-activity.ts'
 
-function setup(t) {
+function setup(t, documentPictureInPicture) {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   let frame
   const page = Object.assign(new EventTarget(), { hidden: false, hasFocus: () => false })
   const globals = {
     document: page,
-    window: Object.assign(new EventTarget(), { setTimeout }),
+    window: Object.assign(new EventTarget(), { setTimeout, documentPictureInPicture }),
     requestAnimationFrame: callback => {
       frame = callback
     },
@@ -73,4 +73,20 @@ test('iPhone PiP suspends on prolonged blur while visible and resumes immediatel
   focused = true
   globalThis.window.dispatchEvent(new Event('focus'))
   assert.deepEqual(states.at(-1), { pip: true, hidden: false, focused: true, suspended: false })
+})
+
+test('Document PiP probes the opener and stops on pagehide even while the API still exposes the window', t => {
+  const api = new EventTarget()
+  const { states } = setup(t, api)
+  api.window = new EventTarget()
+  api.dispatchEvent(new Event('enter'))
+  assert.equal(states.at(-1).pip, true)
+  t.mock.timers.tick(1500)
+  assert.equal(states.at(-1).suspended, true)
+  api.window.dispatchEvent(new Event('pagehide'))
+  assert.equal(states.at(-1).pip, false)
+  assert.equal(states.at(-1).suspended, false)
+  api.window = null
+  t.mock.timers.tick(5000)
+  assert.equal(states.at(-1).suspended, false)
 })

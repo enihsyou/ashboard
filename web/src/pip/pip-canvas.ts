@@ -1,46 +1,27 @@
-import { diffSeriesPoints, linearScale } from '../charts/kernel.ts'
+import { diffSeriesPoints } from '../charts/kernel.ts'
 import { marketDigitChanges, marketRollDuration, sampleDigitRoll } from '../ui/number-roll.ts'
-import type { SecurityRef, Quote, PricePoint } from '../contract'
-import { priceDecimals } from '../securities/security-catalog.ts'
-import { formatDelta, formatPrice } from '../presentation.ts'
-import type { pipPages } from './pip-pages'
-import { chartDomain, intradayPriceRange, minuteOfDay, tradingMinute, tradingSessions } from '../charts/geometry.ts'
+import type { SecurityRef, PricePoint } from '../contract'
+import { formatDelta } from '../presentation.ts'
+import {
+  width,
+  pipSize,
+  slideRow,
+  slideDuration,
+  stagger,
+  exitDuration,
+  rowDuration,
+  sparkScale,
+  pipFormats,
+  type PipLayout,
+  type PipRoll,
+  type PipQuote,
+  type PipScheme,
+  type Reading,
+} from './pip-frame.ts'
 
-const width = 390
 const videoScale = 3
-const listRow = {
-  rowHeight: 36,
-  textHeight: 36,
-  fontSize: 15,
-  spark: { left: 94, right: 180, center: 18, halfHeight: 15 },
-  nameWidth: 78,
-  numberLeft: 184,
-  priceRight: 248,
-  priceWidth: 60,
-  pctRight: 318,
-  pctWidth: 62,
-  deltaWidth: 54,
-}
-const pairRow = {
-  ...listRow,
-  rowHeight: 54,
-  textHeight: 54,
-  spark: { ...listRow.spark, center: 27, halfHeight: 21 },
-}
-const card = {
-  rowHeight: 128,
-  textHeight: 36,
-  fontSize: 18,
-  spark: { left: 10, right: 380, center: 80, halfHeight: 42 },
-  nameWidth: 134,
-  numberLeft: 148,
-  priceRight: 230,
-  priceWidth: 78,
-  pctRight: 312,
-  pctWidth: 74,
-  deltaWidth: 60,
-}
-type Spark = typeof listRow.spark
+type Geometry = ReturnType<typeof pipSize>['row']
+type Spark = Geometry['spark']
 
 const digitClipHalf = 13
 const digitTravel = digitClipHalf * 2
@@ -48,7 +29,6 @@ const flashHold = 1000
 const flashFadeOut = 272
 const flashDuration = flashHold + flashFadeOut
 
-export type PipScheme = 'light' | 'dark'
 const palettes = {
   light: { surface: '#fff', ink: '#1c2027', rule: '#e5e7eb', baseline: '#a2a9b4', up: '#c3323c', down: '#08794e' },
   dark: { surface: '#191b1f', ink: '#edeff2', rule: '#30343b', baseline: '#626975', up: '#ff777e', down: '#56cd98' },
@@ -74,15 +54,9 @@ function pricePath(points: PipQuote['points'], old: Line | undefined, spark: Spa
 
   // A minute refresh can correct earlier closes. Animation frames never scan the points.
   const last = points.length - 1
-  const [low, high] = chartDomain(intradayPriceRange(points)!, undefined, 0)
-  const { duration } = tradingSessions.mainland
-  const priceY = linearScale(low, high, spark.halfHeight, -spark.halfHeight)
-  const timeX = linearScale(0, duration, spark.left, spark.right)
+  const { low, high, priceY, position } = sparkScale(points, spark)
   function append(path: Path2D, i: number) {
-    const { time, price } = points[i]!
-    const position = Math.max(0, Math.min(duration, tradingMinute(minuteOfDay(time))))
-    const x = timeX(position)
-    const y = priceY(price)
+    const [x, y] = position(points[i]!)
     if (!last) path.arc(x, y, 1, 0, 2 * Math.PI)
     else if (!i) path.moveTo(x, y)
     else path.lineTo(x, y)
@@ -131,11 +105,6 @@ function sparkline(
   else ctx.stroke(line.path)
   ctx.restore()
 }
-
-export type PipQuote = Pick<Quote, 'price' | 'previous_close' | 'change' | 'change_pct'> & { points: PricePoint[] }
-export type PipRoll = { before: PipQuote; start: number }
-
-type Reading = number | null | undefined
 
 function drawNumber(
   ctx: CanvasRenderingContext2D,
@@ -204,33 +173,8 @@ function drawNumber(
   return moving
 }
 
-const exitDuration = 115
-const rowDuration = 300
-const stagger = 46
-
-export function slideDuration(layout: ReturnType<typeof pipPages>, index: number) {
-  const { pages } = layout
-  const count = Math.max(pages[index]!.length, pages[(index + 1) % pages.length]!.length)
-  return rowDuration + (count - 1) * stagger
-}
-
-function videoRow(rows: number) {
-  // Video PiP windows preserve the aspect ratio even at their minimum height.
-  if (rows === 1) return card
-  if (rows === 2) return pairRow
-  return listRow
-}
-
-export function sizePipCanvas(
-  canvas: HTMLCanvasElement,
-  { pinned, pages }: ReturnType<typeof pipPages>,
-  target: 'video' | 'preview' = 'video',
-) {
-  // Safari resizes the system window when the source aspect ratio changes.
-  // Keep a single height across all pages, including a partial final page.
-  const rows = pinned.length + Math.max(0, ...pages.map(items => items.length))
-  const row = target === 'preview' ? listRow : videoRow(rows)
-  const height = rows * row.rowHeight + 4
+export function sizePipCanvas(canvas: HTMLCanvasElement, layout: PipLayout, target: 'video' | 'preview' = 'video') {
+  const { height, row } = pipSize(layout, target)
   const scale = target === 'video' ? videoScale : Math.min(videoScale, globalThis.devicePixelRatio ?? 1)
   const w = Math.round(width * scale)
   const h = Math.round(height * scale)
@@ -240,11 +184,11 @@ export function sizePipCanvas(
 }
 
 type Frame = {
-  layout: ReturnType<typeof pipPages>
+  layout: PipLayout
   scheme: PipScheme
   index: number
   width: number
-  row: typeof listRow
+  row: Geometry
   slideMs?: number
   lines: Map<string, Line>
   rows: Map<string, { quote?: PipQuote; roll?: PipRoll; moving: boolean }>
@@ -253,7 +197,7 @@ const frames = new WeakMap<HTMLCanvasElement, Frame>()
 
 export function drawPip(
   canvas: HTMLCanvasElement,
-  layout: ReturnType<typeof pipPages>,
+  layout: PipLayout,
   quotes: Map<string, PipQuote>,
   pageIndex: number | 'preview',
   scheme: PipScheme,
@@ -345,10 +289,7 @@ export function drawPip(
 
       ctx.textAlign = 'right'
       ctx.fillStyle = color
-      const fund = kind === 'etf'
-      const priceText = (value?: number | null) => (fund && value != null ? value.toFixed(priceDecimals(kind)) : formatPrice(value))
-      const changeText = (value?: number | null) =>
-        fund && value != null ? (value > 0 ? '+' : '') + value.toFixed(priceDecimals(kind)) : formatDelta(value)
+      const { price: priceText, change: changeText } = pipFormats(kind)
       const priceMoving = drawNumber(ctx, q?.price, before?.price, priceText, priceRight, y, priceWidth, direction, elapsed)
       if (q && paintChart) sparkline(ctx, q, rowTop + spark.center, spark, palette.baseline, frame.lines, symbol)
 
@@ -395,7 +336,7 @@ export function drawPip(
       if (entering) drawRows([entering], row)
       continue
     }
-    const arriving = local >= exitDuration
+    const { arriving, alpha, offset } = slideRow(local)
     if (!outgoing && !arriving) continue
     if (!entering && (frame.slideMs ?? 0) >= delay + exitDuration && !full) continue
     const top = 2 + row * rowHeight
@@ -404,9 +345,6 @@ export function drawPip(
     if (outgoing) frame.rows.delete(outgoing.symbol)
     const security = arriving ? entering : outgoing
     if (!security) continue
-    const t = arriving ? Math.min(1, (local - exitDuration) / (rowDuration - exitDuration)) : Math.max(0, local / exitDuration)
-    const ease = t * t * (3 - 2 * t)
-    const alpha = arriving ? ease : 1 - ease
     ctx.save()
     ctx.globalAlpha = alpha
     if (row) {
@@ -416,7 +354,7 @@ export function drawPip(
     ctx.beginPath()
     ctx.rect(0, top + 1, width, rowHeight - 1)
     ctx.clip()
-    ctx.translate(0, arriving ? 8 * (1 - ease) : -7 * ease)
+    ctx.translate(0, offset)
     drawRows([security], row, true)
     ctx.restore()
   }

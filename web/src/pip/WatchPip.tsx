@@ -8,11 +8,25 @@ import { createStore, isObject } from '../storage'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { Theme } from '../config/config-labels'
+import { createRoot } from 'react-dom/client'
+import { DocumentPip } from './DocumentPip'
+import type { PipRenderer } from './pip-frame'
+import { openPipWindow, pipMode } from './pip-window'
 import { PipEditor } from './PipEditor'
 import { drawPip, sizePipCanvas } from './pip-canvas'
 import { pipLimit, pipPages, pipSecurities, type PipSettings } from './pip-pages'
 import { createPipSession } from './pip-session'
 import '../styles/watch-pip.css'
+import '../styles/document-pip.css'
+
+function documentRenderer(popup: Window) {
+  const root = createRoot(popup.document.body)
+  const render: PipRenderer = (layout, quotes, index, _scheme, progress, rolls) => {
+    root.render(<DocumentPip layout={layout} quotes={quotes} index={index} progress={progress} rolls={rolls} />)
+    return undefined
+  }
+  return { render, dispose: () => root.unmount() }
+}
 
 const systemDark = matchMedia('(prefers-color-scheme: dark)')
 
@@ -52,16 +66,18 @@ export function WatchPip({
   live,
   theme,
   onDismissMenu,
-  supported,
+  mode,
 }: PipSource & {
-  supported: boolean
+  mode: ReturnType<typeof pipMode>
   open: boolean
   theme: Theme
   onDismissMenu: () => void
 }) {
   const { dialog, openDialog, closeCurrent } = useDashboardDialogs()
   const [settings, setSettings] = useState(pipSettings.read)
-  const [active, setActive] = useState(false)
+  const supported = !!mode
+  const [active, setActive] = useState<false | 'video' | Awaited<ReturnType<typeof openPipWindow>>>(false)
+  const popup = typeof active === 'object' ? active : undefined
   const [error, setError] = useState('')
   const [help, setHelp] = useState(false)
   const [missingSelectionAttempt, setMissingSelectionAttempt] = useState(0)
@@ -74,7 +90,7 @@ export function WatchPip({
   const session = useRef<ReturnType<typeof createPipSession> | null>(null)
   const layout = useMemo(() => pipPages(securities, settings), [securities, settings])
   const ready = supported && !!day && !!layout.pages.length
-  const prepare = ready && (open || active)
+  const prepare = ready && mode === 'video' && (open || !!active)
   if (active && !ready) setActive(false)
 
   const startCapture = useEffectEvent(() => {
@@ -107,17 +123,23 @@ export function WatchPip({
   }, [prepare])
 
   useEffect(() => {
-    if (!prepare || !active || !day) return
-    const current = createPipSession(canvas.current!, day, live)
+    if (!popup) return
+    return popup.close
+  }, [popup])
+
+  useEffect(() => {
+    if (!active || !day) return
+    const render = popup?.render ?? drawPip.bind(null, canvas.current!)
+    const current = createPipSession(render, day, live, popup?.host)
     session.current = current
     return () => {
       current.stop()
       session.current = null
     }
-  }, [prepare, active, day, live])
+  }, [popup, active, day, live])
 
   useEffect(() => {
-    if (!prepare) return
+    if (!prepare && !active) return
     function paint() {
       const scheme = pipScheme(theme)
       if (session.current) session.current.update(layout, scheme)
@@ -143,18 +165,21 @@ export function WatchPip({
     setError('')
     setHelp(false)
     try {
-      if (active) {
-        await document.exitPictureInPicture()
+      if (popup) return popup.close()
+      if (active) return await document.exitPictureInPicture()
+      if (mode === 'document') {
+        setActive(await openPipWindow(layout, pipScheme(theme), documentRenderer, () => setActive(false)))
       } else {
         // Both calls must share the tap's user activation on iOS.
         const playing = player.play()
         drawPip(canvas.current!, layout, new Map(), 0, pipScheme(theme))
         await Promise.all([playing, player.requestPictureInPicture()])
-        setActive(true)
-        onDismissMenu()
+        setActive('video')
       }
+      onDismissMenu()
     } catch (reason) {
       if (active) setError('未能关闭画中画，请轻点小窗上的关闭按钮。')
+      else if (mode === 'document') setError('未能开启画中画，请重试。')
       else if (reason instanceof DOMException && reason.name === 'NotAllowedError') {
         setError('浏览器阻止了播放，请再轻点一次开关。')
         setHelp(true)
@@ -181,25 +206,28 @@ export function WatchPip({
 
   return (
     <>
-      {createPortal(
-        <>
-          <canvas ref={canvas} hidden />
-          <video ref={video} className='pip-video' muted playsInline aria-hidden='true' />
-        </>,
-        document.body,
-      )}
+      {mode === 'video' &&
+        createPortal(
+          <>
+            <canvas ref={canvas} hidden />
+            <video ref={video} className='pip-video' muted playsInline aria-hidden='true' />
+          </>,
+          document.body,
+        )}
       <div className='clock-voice'>
         <strong id='pip-title'>画中画</strong>
-        <button
-          type='button'
-          className='pip-icon pip-help'
-          aria-label='Safari 视频播放说明'
-          title='Safari 视频播放说明'
-          aria-expanded={help}
-          onClick={() => setHelp(!help)}
-        >
-          <HelpIcon />
-        </button>
+        {mode === 'video' && (
+          <button
+            type='button'
+            className='pip-icon pip-help'
+            aria-label='Safari 视频播放说明'
+            title='Safari 视频播放说明'
+            aria-expanded={help}
+            onClick={() => setHelp(!help)}
+          >
+            <HelpIcon />
+          </button>
+        )}
         {supported && (
           <button
             type='button'
@@ -216,7 +244,7 @@ export function WatchPip({
         )}
         <Switch
           aria-labelledby='pip-title'
-          checked={active}
+          checked={!!active}
           aria-describedby={supported && !securities.length ? 'pip-missing-securities' : undefined}
           aria-disabled={!ready}
           disabled={!ready && (!supported || securities.length > 0)}
@@ -242,7 +270,7 @@ export function WatchPip({
         </label>
       </div>
       {!supported ? (
-        <p>当前浏览器不支持视频画中画。</p>
+        <p>当前浏览器不支持画中画。</p>
       ) : !securities.length ? (
         <p key={missingSelectionAttempt} id='pip-missing-securities' className='pip-notice' data-flash={missingSelectionAttempt > 0}>
           请在{dialogs.pipLayout}中添加股票或 ETF。

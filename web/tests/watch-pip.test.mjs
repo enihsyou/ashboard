@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { openPipWindow, pipMode } from '../src/pip/pip-window.ts'
 import { pipPages, pipSecurities, movePip, restorePip } from '../src/pip/pip-pages.ts'
 import { createPipSession } from '../src/pip/pip-session.ts'
-import { drawPip, slideDuration } from '../src/pip/pip-canvas.ts'
+import { slideDuration } from '../src/pip/pip-frame.ts'
+import { drawPip } from '../src/pip/pip-canvas.ts'
 import { marketRollDuration, marketStagger, sampleDigitRoll } from '../src/ui/number-roll.ts'
 
 globalThis.Path2D = class {
@@ -294,7 +298,7 @@ test('a late intraday response preserves the live price and closing cancels queu
   )
   const { canvas, labels, backgrounds, frames } = recordingCanvas()
   const layout = pipPages(stocks.slice(0, 1), { limit: 4, slots: {} })
-  const session = createPipSession(canvas, '2026-12-15', true)
+  const session = createPipSession(drawPip.bind(null, canvas), '2026-12-15', true)
   session.update(layout, 'dark')
   await Promise.resolve()
   stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price: 11 }]) })
@@ -446,7 +450,7 @@ test('changing rows after close keeps loaded prices on the very next frame', asy
     return Response.json({ kind: 'price', symbol: url.split('/')[3].split('?')[0], trade_date: '2026-12-16', points: [] })
   })
   const { canvas, labels } = recordingCanvas()
-  const session = createPipSession(canvas, '2026-12-16', false)
+  const session = createPipSession(drawPip.bind(null, canvas), '2026-12-16', false)
   t.after(session.stop)
   const pair = stocks.slice(0, 2)
   session.update(pipPages(pair, { limit: 2, slots: {} }), 'dark')
@@ -632,7 +636,7 @@ test('a slide keeps its 16 ms cadence and excludes the idle interval between pag
   t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
   t.mock.method(performance, 'now', () => Date.now())
   const motion = { matches: false }
-  globalThis.window = { setTimeout, setInterval, matchMedia: () => motion }
+  globalThis.window = { setTimeout, setInterval, clearTimeout, clearInterval, matchMedia: () => motion }
   t.after(() => {
     delete globalThis.window
   })
@@ -642,7 +646,7 @@ test('a slide keeps its 16 ms cadence and excludes the idle interval between pag
       : Response.json({ kind: 'price', symbol: url.split('/')[3].split('?')[0], trade_date: '2026-12-18', points: [] }),
   )
   const { canvas, frames, fills, labels } = recordingCanvas()
-  const session = createPipSession(canvas, '2026-12-18', false)
+  const session = createPipSession(drawPip.bind(null, canvas), '2026-12-18', false)
   t.after(session.stop)
   const layout = pipPages([...stocks, { symbol: 'H', name: 'H' }], { limit: 7, slots: {} })
   assert.equal(slideDuration(layout, 0), 576)
@@ -671,4 +675,188 @@ test('a slide keeps its 16 ms cadence and excludes the idle interval between pag
     labels.filter((_, i) => i % 4 === 0).map(([name]) => name),
     stocks.map(stock => stock.name),
   )
+})
+
+test('Document PiP takes priority without requiring video support and leaves video as the fallback', t => {
+  globalThis.document = { pictureInPictureEnabled: false }
+  globalThis.window = {}
+  globalThis.HTMLCanvasElement = class {
+    captureStream() {}
+  }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.document
+    delete globalThis.HTMLCanvasElement
+  })
+  assert.equal(pipMode(), undefined)
+  globalThis.document.pictureInPictureEnabled = true
+  assert.equal(pipMode(), 'video')
+  globalThis.window.documentPictureInPicture = {}
+  assert.equal(pipMode(), 'document')
+  globalThis.document.pictureInPictureEnabled = false
+  assert.equal(pipMode(), 'document')
+})
+
+test('Document PiP clones styles, updates theme and releases the view once for either close path', async t => {
+  const sizes = []
+  const copies = []
+  const sheets = ['theme', 'MiSans'].map(name => ({ cloneNode: deep => ({ name, deep }) }))
+  globalThis.document = { documentElement: { lang: 'zh-CN' }, title: '看板', querySelectorAll: () => sheets }
+  globalThis.window = {
+    documentPictureInPicture: {
+      requestWindow: async size => {
+        sizes.push(size)
+        return Object.assign(new EventTarget(), {
+          document: { documentElement: { dataset: {} }, head: { append: node => copies.push(node) } },
+          close() {
+            this.closed = true
+            this.dispatchEvent(new Event('pagehide'))
+          },
+        })
+      },
+    },
+  }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.document
+  })
+  for (const limit of [1, 2, 4]) {
+    const layout = pipPages(stocks, { limit, slots: {} })
+    const leave = t.mock.fn()
+    const dispose = t.mock.fn()
+    const render = t.mock.fn()
+    const view = await openPipWindow(layout, 'light', () => ({ render, dispose }), leave)
+    const doc = view.host.document
+    assert.equal(doc.documentElement.lang, 'zh-CN')
+    assert.equal(doc.title, '看板')
+    assert.equal(doc.documentElement.dataset.theme, 'light')
+    assert.deepEqual(copies.splice(0), [
+      { name: 'theme', deep: true },
+      { name: 'MiSans', deep: true },
+    ])
+    view.render(layout, new Map(), 0, 'dark', 0, new Map(), 0)
+    assert.equal(doc.documentElement.dataset.theme, 'dark')
+    assert.equal(render.mock.callCount(), 1)
+    if (limit === 1) view.close()
+    else view.host.dispatchEvent(new Event('pagehide'))
+    view.host.dispatchEvent(new Event('pagehide'))
+    assert.equal(leave.mock.callCount(), 1)
+    assert.equal(dispose.mock.callCount(), 1)
+  }
+  assert.deepEqual(sizes, [
+    { width: 390, height: 132 },
+    { width: 390, height: 112 },
+    { width: 390, height: 148 },
+  ])
+})
+
+test('Document PiP renders native prices and SVG charts, keeps pins and reserves a short last page', async () => {
+  const { runnerImport } = await import('vite')
+  const {
+    module: { DocumentPip, DashboardCapabilities },
+  } = await runnerImport('./tests/pip-view.mjs', { configFile: false })
+  const quotes = new Map([
+    [
+      'A',
+      {
+        price: 10.125,
+        change: 0.125,
+        change_pct: 1.25,
+        previous_close: 10,
+        points: [
+          { time: '09:30', price: 10 },
+          { time: '15:00', price: 10.125 },
+        ],
+      },
+    ],
+  ])
+  const rolls = new Map([['A', { before: { price: 10 }, start: 5 }]])
+  function draw(layout, progress = 0) {
+    const view = createElement(DocumentPip, { layout, quotes, index: 0, progress, rolls })
+    return renderToStaticMarkup(createElement(DashboardCapabilities, { value: { animateNumbers: false } }, view))
+  }
+  const securities = [{ ...stocks[0], kind: 'etf' }, ...stocks.slice(1, 4)]
+  const card = draw(pipPages(securities, { limit: 1, slots: {} }))
+  assert.match(card, /data-card="true"/)
+  assert.match(card, /10\.125<.*\+1\.25%<.*\+0\.125</)
+  assert.match(card, /stroke-dasharray="2 2"/)
+  assert.match(card, /points="10,42 380,-42"/)
+  assert.match(card, /<i style="color:var\(--up\)"/)
+  const layout = pipPages(securities, { limit: 3, slots: { A: 'pin' } })
+  const list = draw(layout)
+  assert.match(list, /data-card="false"/)
+  assert.match(list, /points="94,15 180,-15"/)
+  assert.match(list, /title="A".*title="B".*title="C"/)
+  const last = draw(layout, 1)
+  assert.match(last, /--rows:3/)
+  assert.match(last, /title="A".*title="D"/)
+  assert.doesNotMatch(last, /title="[BC]"/)
+})
+
+test('a document window drives shared live quotes, reduced-motion rotation and cleanup on pagehide', async t => {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout', 'setInterval'] })
+  t.mock.method(performance, 'now', () => Date.now())
+  const streams = []
+  const original = globalThis.EventSource
+  globalThis.EventSource = class extends EventTarget {
+    constructor() {
+      super()
+      streams.push(this)
+    }
+    close() {
+      this.closed = true
+    }
+  }
+  const host = Object.assign(new EventTarget(), {
+    document: { documentElement: { dataset: {} } },
+    setTimeout,
+    clearTimeout,
+    setInterval,
+    clearInterval,
+    matchMedia: () => ({ matches: true }),
+  })
+  globalThis.window = Object.assign(globalThis, { documentPictureInPicture: { requestWindow: async () => host } })
+  globalThis.document = { documentElement: { lang: 'zh-CN' }, querySelectorAll: () => [] }
+  t.after(() => {
+    delete globalThis.window
+    delete globalThis.document
+    delete globalThis.documentPictureInPicture
+    globalThis.EventSource = original
+  })
+  t.mock.method(globalThis, 'fetch', async url =>
+    url.startsWith('/api/stock-quotes')
+      ? Response.json([])
+      : Response.json({ kind: 'price', symbol: url.split('/')[3], trade_date: '2026-12-21', points: [] }),
+  )
+  const frames = []
+  const render = (_layout, quotes, index, scheme, progress, rolls) => {
+    frames.push([quotes.get('A')?.price, index, scheme, progress, rolls.size])
+  }
+  const layout = pipPages(stocks.slice(0, 2), { limit: 1, slots: {} })
+  const view = await openPipWindow(
+    layout,
+    'light',
+    () => ({ render, dispose: () => {} }),
+    () => session.stop(),
+  )
+  const session = createPipSession(view.render, '2026-12-21', true, view.host)
+  session.update(layout, 'light')
+  await new Promise(resolve => setImmediate(resolve))
+  const stream = streams.at(-1)
+  for (const price of [11, 12]) {
+    stream.onmessage({ data: JSON.stringify([{ symbol: 'A', price }]) })
+    t.mock.timers.tick(40)
+    assert.deepEqual(frames.at(-1), [price, 0, 'light', 0, 0])
+  }
+  session.update(layout, 'dark')
+  assert.equal(host.document.documentElement.dataset.theme, 'dark')
+  t.mock.timers.tick(8000 - Date.now())
+  t.mock.timers.tick(16)
+  assert.deepEqual(frames.at(-1), [12, 0, 'dark', 1, 0])
+  host.dispatchEvent(new Event('pagehide'))
+  const count = frames.length
+  await new Promise(resolve => setImmediate(resolve))
+  t.mock.timers.tick(16000)
+  assert.equal(frames.length, count)
+  assert.ok(streams.every(s => s.closed))
 })

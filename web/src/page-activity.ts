@@ -2,7 +2,7 @@ export function pageActivity() {
   return {
     hidden: document.hidden,
     focused: document.hasFocus(),
-    pip: !!document.pictureInPictureElement,
+    pip: Boolean(document.pictureInPictureElement || window.documentPictureInPicture?.window),
     suspended: document.hidden,
   }
 }
@@ -16,6 +16,8 @@ export function observePageActivity(change: (state: ReturnType<typeof pageActivi
     clearTimeout(timer)
     cancelAnimationFrame(frame)
     const state = pageActivity()
+    // During pagehide Chromium may still expose the closing window.
+    if (event?.type === 'pagehide') state.pip = !!document.pictureInPictureElement
     if (!state.pip || state.hidden || event?.type === 'focus') stalled = false
     state.suspended ||= stalled
     change(state)
@@ -53,9 +55,14 @@ export function observePageActivity(change: (state: ReturnType<typeof pageActivi
   document.addEventListener('visibilitychange', update, options)
   document.addEventListener('enterpictureinpicture', update, options)
   document.addEventListener('leavepictureinpicture', update, options)
+  function watchWindow() {
+    window.documentPictureInPicture?.window?.addEventListener('pagehide', update, { ...options, once: true })
+    update()
+  }
+  window.documentPictureInPicture?.addEventListener('enter', watchWindow, options)
   window.addEventListener('focus', update, { signal: controller.signal })
   window.addEventListener('blur', update, { signal: controller.signal })
-  update()
+  watchWindow()
   return () => {
     controller.abort()
     clearTimeout(timer)

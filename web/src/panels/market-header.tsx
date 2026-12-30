@@ -9,6 +9,7 @@ import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { Connection } from '../market/market-stream'
+import { pipMode } from '../pip/pip-window'
 import { WatchPip, type PipSource } from '../pip/WatchPip'
 import { alertSettings, useDashboardDialogs, type DashboardDialog } from '../dashboard-dialog'
 import { HelpDialog } from '../HelpDialog'
@@ -64,7 +65,7 @@ export function MarketHeader({
   developerMenu: ReactNode
 }) {
   const [open, setOpen] = useState(false)
-  const supported = document.pictureInPictureEnabled && !!HTMLCanvasElement.prototype.captureStream
+  const mode = pipMode()
   const { dialog, openDialog, closeCurrent } = useDashboardDialogs()
   const [media, setMedia] = useState(false)
   const [choosing, setChoosing] = useState(false)
@@ -312,7 +313,7 @@ export function MarketHeader({
             <span>{speed.toFixed(2)}×</span>
           </label>
         </div>
-        <WatchPip {...pip} supported={supported} theme={theme} open={open && media} onDismissMenu={dismissMenu} />
+        <WatchPip {...pip} mode={mode} theme={theme} open={open && media} onDismissMenu={dismissMenu} />
         <OverlayScrollbar />
       </div>
       {dialog?.kind === 'help' &&
@@ -322,7 +323,7 @@ export function MarketHeader({
             onClose={closeCurrent}
             unavailable={unavailable}
             tv={layout === 'tv'}
-            pipSupported={supported}
+            pipSupported={!!mode}
             onMedia={() => {
               buttonRef.current!.focus()
               setMedia(true)
