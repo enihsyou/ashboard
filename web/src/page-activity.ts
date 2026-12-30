@@ -7,6 +7,7 @@ export function pageActivity() {
   }
 }
 
+/** 立即报告并持续观察页面状态。画中画期间还会探测主页面是否停帧，调用返回的函数停止观察。 */
 export function observePageActivity(change: (state: ReturnType<typeof pageActivity>) => void) {
   let timer: number
   let frame: number

@@ -9,6 +9,7 @@ export type ViewDemand =
   | { source: 'rankings' | 'anomalies' | 'watchlist'; symbol: string }
   | { source: 'pip'; symbols: string[]; visible: Iterable<string> }
 
+/** 合并启用的报警规则和视图需求。画中画订阅所有页的报价，只为可见标的追加分时。 */
 export function subscriptionPlan(book: AlertBook, views: Iterable<ViewDemand> = []) {
   const symbols = new Set<string>()
   const series = new Set<string>()

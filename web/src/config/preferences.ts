@@ -56,6 +56,7 @@ export function writeConfig(config: Config) {
   return configStore.write(JSON.stringify({ version: configVersion, ...config }))
 }
 
+/** 读取本机偏好，缺少当前版本时尝试从旧记录恢复并写入当前版本。 */
 export function readConfig(): Config {
   const raw = configStore.read()
   if (raw === undefined) return { ...defaultConfig }
@@ -84,6 +85,7 @@ export function readConfig(): Config {
   return { ...defaultConfig }
 }
 
+/** 重新读取本机配置后按模块浅合并并保存。修改嵌套字段时需传入整个模块。 */
 export function updateConfig(patch: Partial<Config>): Config {
   const next: Config = { ...readConfig(), ...patch }
   writeConfig(next)

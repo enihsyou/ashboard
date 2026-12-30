@@ -37,6 +37,7 @@ function selectDay(day: string) {
   session = day
 }
 
+/** 取实时行情池里的共享序列。切换日期会清空整个池并断开订阅，复盘请用 subscribeChart 的 history 来源。 */
 export function securitySeries(day: string, symbol: string) {
   selectDay(day)
   return currentSecuritySeries(symbol)
@@ -52,19 +53,23 @@ function currentSecuritySeries(symbol: string) {
   return entry
 }
 
+/** 读取完整日线图，复用当前行情池，不因查看复盘而切换实盘日期。 */
 export function readCandles(symbol: string) {
   return currentSecuritySeries(symbol).readCandles()
 }
 
+/** 把公共报价写入指定交易日的共享视图，不触发实时报警。传入不同日期会切换行情池。 */
 export function receiveSecurityQuotes(day: string, quotes: Record<string, SecurityQuote | null>) {
   selectDay(day)
   for (const quote of Object.values(quotes)) if (quote) currentSecuritySeries(quote.symbol).receive(quote)
 }
 
+/** 时段结束时为当前活跃分时安排最后一次校正，需在解除实时订阅前调用。 */
 export function finishSecuritySession(day: string) {
   if (day === session) for (const entry of pool.values()) entry.finish()
 }
 
+/** 向前翻页并将随页报价写入共享行情池。返回时交易日已切换会抛错。 */
 export async function fetchAnomalyPage(day: string, cursor: string) {
   const page = await fetchJson<AnomalyPage>(`/api/anomalies/${day}/history?before=${encodeURIComponent(cursor)}`)
   if (page.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
@@ -72,6 +77,7 @@ export async function fetchAnomalyPage(day: string, cursor: string) {
   return page
 }
 
+/** 给快照补入同日正式分时，排除实时报价生成的临时点。 */
 export function replayStockQuotes(snapshot: MarketView) {
   return Object.fromEntries(
     Object.entries(snapshot.stocks).map(([symbol, quote]) => [
@@ -135,6 +141,7 @@ function receiveTicks(quotes: SecurityQuote[]) {
   if (request && changed.some(symbol => request.symbols.has(symbol))) request.notify()
 }
 
+/** 替换当前报警订阅计划。同批报价涉及订阅标的时只通知一次，调用返回的函数解除订阅。 */
 export function subscribeAlertPlan(day: string, plan: SubscriptionPlan, notify: () => void) {
   selectDay(day)
   const request = { plan, symbols: new Set(plan.symbols), notify }
@@ -146,6 +153,7 @@ export function subscribeAlertPlan(day: string, plan: SubscriptionPlan, notify: 
   }
 }
 
+/** 登记视图需求，在微任务中统一调整共享订阅。视图退出时调用返回的函数撤销需求。 */
 export function subscribeView(day: string, view: ViewDemand) {
   selectDay(day)
   views.add(view)
@@ -166,6 +174,7 @@ export interface SecurityView {
 
 type Listener = (view: SecurityView) => void
 
+/** 订阅单个图表并立即回传当前视图。history 使用独立序列，其他来源共用行情池，卸载时需退订。 */
 export function subscribeChart(
   day: string,
   source: 'rankings' | 'anomalies' | 'watchlist' | 'history',
@@ -234,6 +243,7 @@ class SecuritySeries {
       }))
   }
 
+  /** 只取突破计算用的已收盘日线，可能只覆盖最长报警周期。完整日线图用 readCandles。 */
   async closedCandles() {
     // One session covers every selectable period, even after editing a rule.
     // A short response must never satisfy a full chart request.
@@ -257,6 +267,7 @@ class SecuritySeries {
     return this.tick?.version === streamVersion ? this.tick.quote : undefined
   }
 
+  /** 先同步通知当前视图。passive 只监听，once 触发首读后仍保留监听，live 还会调度刷新。 */
   subscribe(mode: 'live' | 'once' | 'passive' | 'review', listener: Listener) {
     const active = this.active
     this.listeners.set(listener, mode === 'live')
@@ -418,6 +429,7 @@ class SecuritySeries {
   }
 }
 
+/** 批量补齐缺失或过期的报价，结果写回共享视图。持续更新用订阅接口。 */
 export async function loadQuotes(day: string, symbols: string[]) {
   const missing = symbols
     .map(symbol => securitySeries(day, symbol))

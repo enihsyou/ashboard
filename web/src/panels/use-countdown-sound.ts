@@ -1,6 +1,7 @@
 import { clockSample, marketNow } from '../market/market-time.ts'
 import { useEffect, useRef } from 'react'
 
+/** 按音频上下文的秒数安排三声提示，让最后一声恰好在截止时刻结束。 */
 export function countdownTones(deadlineTime: number, color: 'open' | 'close') {
   const lastDuration = color === 'open' ? 0.3 : 0.45
   const lastStart = deadlineTime - lastDuration
@@ -18,6 +19,7 @@ export function countdownTones(deadlineTime: number, color: 'open' | 'close') {
   })
 }
 
+/** 按市场时钟的毫秒时间戳安排倒计时提示，需先完成校时并由用户点击解锁音频。 */
 export function useCountdownSound(deadline: number | undefined, color: 'open' | 'close' | undefined) {
   const synced = clockSample() !== undefined
   const audio = useRef<AudioContext | null>(null)

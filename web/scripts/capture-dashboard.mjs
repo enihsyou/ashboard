@@ -2,7 +2,7 @@ import { scenes } from './dashboard-scenes.mjs'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
-// Keep example stocks, preferences and cache writes local to this document.
+/** 为单次截图创建独立的内存存储，示例自选、偏好和缓存写入只对当前文档生效。 */
 export function screenshotStorage({ layout, theme, watchlist }) {
   const version = 5
   const config = {
@@ -29,6 +29,7 @@ export function screenshotStorage({ layout, theme, watchlist }) {
   }
 }
 
+/** 逐场景打开看板并验证两倍尺寸的无损 WebP，全部截图成功后再写入输出目录。 */
 export async function capture(page, { url, output, node, names }) {
   const images = new Map()
   await page.cdp('Emulation.setEmulatedMedia', {

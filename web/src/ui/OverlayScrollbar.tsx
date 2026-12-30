@@ -69,7 +69,7 @@ function attach(track: HTMLElement | null) {
   }
 }
 
-// 放在最后，零高度的 sticky 轨道不占用列表空间。
+/** 放在滚动容器的最后，零高度的 sticky 轨道不占用列表空间。 */
 export function OverlayScrollbar({ list = false }: { list?: boolean }) {
   const Track = list ? 'li' : 'span'
   return (

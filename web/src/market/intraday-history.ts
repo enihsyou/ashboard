@@ -31,6 +31,7 @@ function tradingMs(time: string) {
   return Math.round(tradingMinute(minuteOfDay(time) + seconds / 60) * minute)
 }
 
+/** 合并同日异动并按时间倒序返回。同股同向的日内新高或新低按交易时间限频。 */
 export function compactIntradayAnomalies<T extends StoredAnomaly>(items: readonly T[]): T[] {
   const byId = new Map<string, T>()
   for (const item of items) if (!byId.has(item.id)) byId.set(item.id, item)

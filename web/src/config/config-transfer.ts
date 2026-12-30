@@ -59,6 +59,7 @@ export const validModule: { [K in Module]: (value: unknown) => value is Config[K
     isObject(value) && Object.keys(value).length === 2 && typeof value.ma === 'boolean' && typeof value.bbi === 'boolean',
 }
 
+/** 单独检查一个配置模块，把校验异常转为 false。需要完整导入错误时用 parseConfig。 */
 export function isModuleValid<K extends Module>(key: K, value: unknown): value is Config[K] {
   try {
     return validModule[key](value)
@@ -90,7 +91,7 @@ export function serializeConfig(config: Partial<Config>): string {
   return JSON.stringify({ version: configVersion, ...config }, null, 2)
 }
 
-// Earlier v5 clients stored individual volume alerts alongside ordinary ETF price rules.
+/** 校验前原地迁移旧版 v5 字段，包括从普通报警规则中移除旧 ETF 放量规则。 */
 export function normalizeConfig(config: Record<string, unknown>) {
   const market = config.marketAnomalies
   if (isObject(market)) {
@@ -115,6 +116,7 @@ export function normalizeConfig(config: Record<string, unknown>) {
   config.rules = rules
 }
 
+/** 校验导入文件的版本及全部模块，任一模块无效都会抛错。返回值只含文件提供的模块。 */
 export function parseConfig(text: string): Partial<Config> {
   let data: unknown
   try {
@@ -130,6 +132,7 @@ export function parseConfig(text: string): Partial<Config> {
   return config
 }
 
+/** 先校验整份接收配置，再只留下接收端允许的模块。 */
 export function receivedConfig(text: string, allowed: Module[]): Partial<Config> {
   const config = parseConfig(text)
   return Object.fromEntries(Object.entries(config).filter(([key]) => allowed.includes(key as Module)))

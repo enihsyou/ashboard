@@ -185,6 +185,7 @@ function trigger(rule: Rule, state: State, at: number, value: number | null | un
   }
 }
 
+/** 按时间顺序回放单条规则，生成预览曲线与命中点，不改变实时报警状态。 */
 export function previewRule(
   rule: Rule,
   points: (RangePrices & { time: string; value: number; opening_price?: number | null })[],
@@ -408,6 +409,7 @@ function acceptsType(label: string, hidden: readonly string[], excluded?: string
   return followsAnomaly(label, excluded) && availableTypes(hidden, excluded).count > 0
 }
 
+/** 跨快照保留报警基准和去重状态。同一行情流复用实例，编辑或重新启用规则后重新建立基准。 */
 export class AlertEngine {
   private date?: string
   private states = new Map<string, State>()

@@ -6,6 +6,7 @@ import type { MarketView } from './market/market-sync'
 type Mode = 'live' | 'paused' | 'review' | 'replay' | 'simulation'
 export type DelayPreview = 'off' | 'single' | 'multiple'
 
+/** 根据看板模式、页面活动和连接状态决定各功能是否启用。后台报警独立于当前显示模式。 */
 export function dashboardCapabilities(
   mode: Mode,
   historical: boolean,
@@ -46,6 +47,7 @@ export function dashboardCapabilities(
 export const DashboardCapabilities = createContext(dashboardCapabilities('live', false, false, 'connecting'))
 export const DashboardPausedAt = createContext<number | undefined>(undefined)
 
+/** 读取按秒刷新的看板时间，单位为毫秒。暂停时冻结，实时任务用 marketNow。 */
 export function useDashboardTime() {
   const pausedAt = use(DashboardPausedAt)
   const [now, setNow] = useState(marketNow)
@@ -90,6 +92,7 @@ export function subscribeMarketCheck(notify: () => void) {
 
 const pausedSubscription = () => () => {}
 
+/** 每 3 秒共用一次时钟检查，暂停时按冻结时间求值。逐秒显示用 useDashboardTime。 */
 export function useMarketFlag<T extends boolean | string>(check: (now: number) => T) {
   const pausedAt = use(DashboardPausedAt)
   const snapshot = () => check(pausedAt ?? marketNow())

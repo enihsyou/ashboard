@@ -16,6 +16,7 @@ type ConfigEvent =
   | { event: 'code' | 'registered' | 'pairing' | 'paired' | 'config'; data: string }
   | { event: 'expired' | 'disconnected' | 'rejected' }
 
+/** 接收跨设备配置，断线后自动重连。临时连接在收件或过期时关闭，调用返回的函数可停止重连。 */
 export function configEvents(request: Connection, receive: (message: ConfigEvent) => void) {
   const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:'
   let socket: WebSocket

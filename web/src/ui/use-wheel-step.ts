@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, type RefObject } from 'react'
 const threshold = 48
 const gestureGap = 180
 
+/** 拦截纵向滚动并累计触控板的小幅位移，达到阈值后触发一次换档。传 null 停用。 */
 export function useWheelStep(ref: RefObject<HTMLElement | null> | null, turn: (event: WheelEvent, up: boolean) => void) {
   const handle = useEffectEvent(turn)
   useEffect(() => {

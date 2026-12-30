@@ -118,6 +118,7 @@ export class AnnouncementScheduler {
     this.marketWaiting = []
   }
 
+  /** 接收一轮检测结果。盘中候选必须传完整集合，后续修订和撤销会替换上一轮待播项。 */
   accept({ immediate, marketAnomalies = [], candidates }: Detection) {
     // The engine supplies all current candidates, including revisions and removals.
     this.waiting = candidates.toSorted((a, b) => a.dueAt - b.dueAt)
@@ -161,6 +162,7 @@ export class AnnouncementScheduler {
     }
   }
 
+  /** 直接发布已确定的通知。是否记入历史和是否播报可以分别控制。 */
   publish(notices: Notice[], { record = true, audible = this.voice } = {}) {
     if (!notices.length) return
     const incoming = notices.map(notice => ({ ...notice, id: ++this.sequence }))

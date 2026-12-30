@@ -25,6 +25,7 @@ export function toggleDay(list: readonly Period[], day: Period) {
 
 export type BreakoutChange = { kind: 'flip' } | { kind: BreakoutKind; period: Period }
 
+/** 切换单个方向的突破周期，取消最后一个周期会删除该规则。暂停的规则按未选处理。 */
 export function toggleBreakout(rules: Rule[], target: Target, change: BreakoutChange) {
   const { kind } = change
   const index = rules.findIndex(rule => rule.target.symbol === target.symbol && rule.kind === kind)
@@ -104,6 +105,7 @@ export function isBatchRecipe(value: unknown): value is BatchRecipe {
   )
 }
 
+/** 判断批量模板是否包含操作。显式关闭异动也算一项，空周期列表不算。 */
 export function hasBatchRecipe(recipe: BatchRecipe) {
   return Object.values(recipe).some(value => (Array.isArray(value) ? value.length > 0 : value !== undefined))
 }
@@ -245,6 +247,7 @@ function filterPeriodsForTarget(target: Target, days: readonly Period[]): Period
 type AnomalySettings = { enabled: boolean; excludedTypes?: string[] }
 type AnomalyAction = 'enable' | 'resume' | 'pause' | 'remove' | AnomalySettings
 
+/** 批量编辑选中标的，返回完整规则列表。追加时去重，替换时保留价格穿越规则。 */
 export class RuleBatch {
   private readonly rules: Rule[]
   private readonly targets: Map<string, Target>

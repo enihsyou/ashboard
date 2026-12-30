@@ -21,6 +21,7 @@ type RollDirection = 'up' | 'down'
 
 type DigitChange = { index: number; before: string; delay: number }
 
+/** 按经过的毫秒数计算弹簧进度，欠阻尼时可能超过 1。 */
 export function evaluateSpring(elapsedMs: number, params: SpringParams = marketSpring): number {
   if (elapsedMs <= 0) return 0
   const stiffness = params.stiffness ?? 100
@@ -43,6 +44,7 @@ export function evaluateSpring(elapsedMs: number, params: SpringParams = marketS
   return 1 - (1 - c2) * Math.exp(r1 * t) - c2 * Math.exp(r2 * t)
 }
 
+/** 估算弹簧进入稳定区间的时间，返回毫秒数，最多计算 10 秒。 */
 export function springDuration(params: SpringParams = marketSpring): number {
   const precision = params.precision ?? springPrecision
   let settled = 0
@@ -72,8 +74,7 @@ export function sampleDigitRoll(elapsedMs: number, delayMs: number, duration = m
   }
 }
 
-// Align from the right so a new leading digit doesn't shift the other wheels.
-// Used by the 2D canvas picture-in-picture renderer.
+/** 为画中画画布找出变化的数字及滚动延迟。按末位对齐，新增高位不会错移原有数位。 */
 export function marketDigitChanges(previous: string, displayed: string, staggerMs = marketStagger): DigitChange[] {
   const old = previous.replace(/\D/g, '')
   const digits = displayed.replace(/\D/g, '')
@@ -211,6 +212,7 @@ function defaultMorphFactory(element: HTMLElement, plugin: TorphPlugin<RollDirec
   })
 }
 
+/** 为单个数字元素维护滚动动画。按原始值决定方向，显示文本未变时跳过滚动，卸载时调用 destroy。 */
 export function createNumberRoll(factory: MorphFactory = defaultMorphFactory) {
   let host: HTMLElement | null = null
   let morph: MorphDriver | null = null

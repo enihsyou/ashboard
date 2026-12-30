@@ -10,6 +10,7 @@ export function priceDecimals(kind: SecurityRef['kind'] | 'index' | 'funding' | 
 
 export type WatchCategory = SecurityRef['kind'] | 'all'
 
+/** 根据输入前缀缩小搜索范围。选中后的证券类型以目录中的 kind 为准。 */
 export function watchCategory(query: string) {
   const code = query.trim().toLowerCase()
   if (/^(?:(?:sh)?5|(?:sz)?15)\d*$/.test(code)) return 'etf'
@@ -33,6 +34,7 @@ export type WatchImportPlan = {
 
 const watchCodePattern = /(?<![a-z0-9.])(?:(sh|sz|bj|hk)[._-]?)?(\d{6})(?:\.(sh|sz|bj|hk))?(?![a-z0-9]|\.\d)/gi
 
+/** 从文本提取代码并按出现顺序去重，预览追加或替换后的自选列表，不写入配置。 */
 export function planWatchImport(
   text: string,
   catalog: readonly SecurityRef[],
@@ -90,6 +92,7 @@ type Catalog = { request: Promise<SecurityRef[]>; bytes: number }
 const catalogs = new Map<Kind, Catalog>()
 let cachedDay: number
 
+/** 按证券类型共享目录请求，以北京时间零点为换日边界。now 是毫秒时间戳。 */
 export function loadCatalog(kind: Kind, now = marketNow()) {
   const day = Math.floor((now + shanghaiOffset) / dayMs)
   if (day !== cachedDay) {
@@ -135,6 +138,7 @@ export function targetChoices(targets: SecurityRef[], term: string, catalog?: Se
   return catalog && term ? [...matches, ...securitySuggestions(catalog, targets, term)] : matches
 }
 
+/** 分开返回已有自选和可新增候选。精确命中已有自选时避免回车误加其他标的。 */
 export function watchResults(watchlist: SecurityRef[], shares: SecurityRef[], funds: SecurityRef[], category: WatchCategory, term: string) {
   const selected = watchlist.filter(security => (category === 'all' || security.kind === category) && matchesSecurity(security, term))
   // Enter must not add a different security when the exact match is already watched.

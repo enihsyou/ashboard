@@ -15,6 +15,7 @@ interface InspectionOptions<T> {
   onToggle?: () => void
 }
 
+/** 统一处理指针和键盘读图。x 与 indexAt 使用图内坐标，提示框位置会换算为视口坐标。 */
 export function useInspection<T>({ width, x, anchorYRatio, indexAt, items, initial, onToggle }: InspectionOptions<T>) {
   const count = items.length
   const [point, inspect] = useState<Inspection>()

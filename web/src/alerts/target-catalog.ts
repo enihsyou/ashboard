@@ -33,6 +33,7 @@ export function capabilities(target: Target | TargetScope) {
 }
 export type TargetCapabilities = ReturnType<typeof capabilities>
 
+/** 从已知标的中筛出股票和 ETF。校验外部传入的数据用 isSecurity。 */
 export function isSecurityTarget(target: Target): target is SecurityRef {
   return target.kind === 'stock' || target.kind === 'etf'
 }
@@ -41,6 +42,7 @@ export function isSecurityTarget(target: Target): target is SecurityRef {
 const stockCode = /^(?:sh(?:60|68)\d{4}|sz(?:00|30)\d{4})$/
 const etfCode = /^(?:sh5[123568]\d{4}|sz15[89]\d{3})$/
 
+/** 校验导入的证券引用，要求仅有名称、代码和类型，且代码与声明的类型一致。 */
 export function isSecurity(value: unknown): value is SecurityRef {
   if (
     !isObject(value) ||
@@ -53,7 +55,7 @@ export function isSecurity(value: unknown): value is SecurityRef {
   return value.kind === 'stock' ? stockCode.test(value.symbol) : value.kind === 'etf' && etfCode.test(value.symbol)
 }
 
-// 配置保留保存时的名称，固定标的用类型和代码识别，读取时采用当前目录的名称。
+/** 按类型和代码查找配置中的固定标的，使用当前目录的名称。 */
 export function fixedTarget(value: unknown) {
   if (!isObject(value) || Object.keys(value).length !== 3 || typeof value.name !== 'string' || !value.name.trim()) return
   return fixedTargets.find(t => t.symbol === value.symbol && t.kind === value.kind)
@@ -63,6 +65,7 @@ export function isTarget(value: unknown): value is Target {
   return isSecurity(value) || fixedTarget(value) !== undefined
 }
 
+/** 合并自选与规则引用的证券，同代码优先用自选信息。只操作自选时遍历 watched。 */
 export class TargetCatalog {
   readonly watched = new Map<string, SecurityRef>()
   readonly securities = new Map<string, SecurityRef>()

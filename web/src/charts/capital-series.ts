@@ -91,6 +91,7 @@ export function visibleFundingSeries(showOrders: boolean): Series<FundingPoint>[
   return showOrders ? fundingSeries.slice(2) : fundingSeries.slice(0, 2)
 }
 
+/** 从累计资金计算分钟净额变化。只对相邻交易分钟求差，首点和缺口后的首点留空。 */
 export function fundingPoints(points: readonly FlowPoint[]): FundingPoint[] {
   const positions = timePositions(points, 'mainland')
   return points.map((point, i) => {

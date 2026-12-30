@@ -27,6 +27,7 @@ export function formatInteger(value: number | null | undefined) {
   return value == null ? '—' : integer.format(value)
 }
 
+/** 固定显示两位小数，ETF 三位小数报价用 formatEtfPrice。 */
 export function formatPrice(value: number | null | undefined) {
   return value == null ? '—' : price.format(value)
 }
@@ -35,6 +36,7 @@ export function formatDelta(value: number | null | undefined, suffix = '') {
   return value == null ? '—' : delta.format(value) + suffix
 }
 
+/** 输入已按百分数计，1 表示 1%。需要显式正号时用 formatDelta 并传入百分号。 */
 export function formatPercent(value: number | null | undefined) {
   return value == null ? '—' : price.format(value) + '%'
 }
@@ -52,6 +54,7 @@ const minute = 60_000
 const day = 24 * 60 * minute
 const beijingOffset = 8 * 60 * minute
 
+/** 用毫秒时间戳判断行情延迟，只累计工作日交易时段内的间隔。休市时不报延迟。 */
 export function isMarketDelayed(
   now: number,
   asOf: number,
@@ -82,6 +85,7 @@ export function isMarketDelayed(
   return false
 }
 
+/** 按市场日历生成休市提示或延迟标记，正常时返回空串。两个时间戳均为毫秒。 */
 export function marketIndicator(now: number, asOf: number | undefined, key: string) {
   const regular = marketMeta.sessions[key]!
   const change = marketMeta.changes[key]
@@ -101,6 +105,7 @@ export function marketIndicator(now: number, asOf: number | undefined, key: stri
   return asOf !== undefined && isMarketDelayed(now, asOf, sessions, regular) ? 'delayed' : ''
 }
 
+/** 取报价与图表中较早的更新时间，用于检查整张卡片是否延迟。 */
 export function oldestQuoteTimestamp(quote: Quote | undefined) {
   const quoteTime = quote?.feed.as_of
   const chartTime = quote?.chart_feed?.as_of

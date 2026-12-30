@@ -3,7 +3,7 @@ import { joinsPrevious, seriesPath } from './geometry.ts'
 
 type Values = readonly (number | null)[]
 
-// Keep one completed prefix per line. Snapshots can replace every point object.
+/** 为单条曲线缓存已完成部分的路径。跨帧复用同一实例，虚线每次整段绘制以保持相位。 */
 export function createSeriesHistory() {
   let previous: Values = []
   let prefix: Values = []

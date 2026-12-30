@@ -48,6 +48,7 @@ function outsideMainlandHours(from: number, to: number): [number, number][] {
   return dimmed
 }
 
+/** 按市场时段把自然分钟投影到交易分钟轴，跨夜报价和非 A 股时段的底色共用同一坐标。 */
 export function marketTimeLayout({ sessions, minutes }: MarketTimeAxis) {
   const start = sessions[0]?.[0]
   const end = sessions.at(-1)?.[1]
@@ -77,6 +78,7 @@ export function tradingMinute(minutes: number, session: TradingSession = 'mainla
   return session === 'hongKong' ? Math.min(position, duration) : position
 }
 
+/** 按采样顺序生成横坐标。指定市场时扣除午休，省略时按自然整分钟排列，时刻回退视为跨日。 */
 export function timePositions(points: readonly TimedPoint[], session?: TradingSession): number[] {
   if (session) return points.map(({ time }) => tradingMinute(minuteOfDay(time), session))
 
@@ -90,6 +92,7 @@ export function timePositions(points: readonly TimedPoint[], session?: TradingSe
   })
 }
 
+/** 在非空坐标中找离目标最近的点，等距时取靠后的下标。 */
 export function nearestIndex(values: readonly number[], target: number): number {
   let nearest = 0
   let closest = Infinity
@@ -112,6 +115,7 @@ export function joinsPrevious(values: readonly (number | null)[], index: number,
   return !positions || adjacentMinutes(positions, index)
 }
 
+/** 生成折线路径和最后一个有效点的标记。传入分钟坐标后，缺失的分钟会断线。 */
 export function seriesPath(
   values: readonly (number | null)[],
   x: (index: number) => number,
@@ -219,6 +223,7 @@ function choosePair(high: LabelOption[], low: LabelOption[], width: number) {
   return best
 }
 
+/** 按最高点、最低点的顺序传入极值，结合图内各条曲线选择标签位置。 */
 export function placeExtrema(extrema: Extremum[], lines: Curve[], frame: LabelFrame) {
   const [high, low] = extrema.map((point, index) => labelOptions(point, index === 0 ? -labelRowHeight : labelRowHeight, lines, frame))
   if (!high?.length) return []
@@ -230,6 +235,7 @@ const defaultDomainPadding = 0.08
 const flatSeriesSpanRatio = 0.005
 const minFlatSeriesSpan = 0.001
 
+/** 取包含分钟内高低价和最新价的分时范围，空序列返回 undefined。 */
 export function intradayPriceRange(
   points: readonly {
     price: number
@@ -247,6 +253,7 @@ export function intradayPriceRange(
   return [low, high]
 }
 
+/** 将参考值纳入纵轴后按跨度比例留白。全程同值时即使指定零留白也会展开范围。 */
 export function chartDomain(values: readonly number[], reference?: number, paddingRatio = defaultDomainPadding): [number, number] {
   const extent = reference === undefined ? values : [...values, reference]
   if (extent.length === 0) return [0, 1]
@@ -258,12 +265,13 @@ export function chartDomain(values: readonly number[], reference?: number, paddi
   return [min - padding, max + padding]
 }
 
-// Preserve the date under the pointer as the candle spacing changes.
+/** 缩放日线并重算横向滚动距离，使指针下的日期保持不动。滚动距离和指针偏移均以像素计。 */
 export function zoomCandles(scale: number, left: number, pointer: number, delta: number, minimum = 1) {
   const next = Math.max(minimum, Math.min(5, scale * Math.exp(-delta / 400)))
   return { scale: next, left: ((left + pointer) * next) / scale - pointer }
 }
 
+/** 用完整日线计算均线和 BBI，只返回最近 120 根及对应指标。窗口不足的指标为 null。 */
 export function candlesWithIndicators<T extends { close: number }>(history: readonly T[]) {
   const candles = history.slice(-120)
   const offset = history.length - candles.length

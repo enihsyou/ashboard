@@ -10,7 +10,7 @@ export const distributionSamples = {
   percent: { texts: ['-10%', '+10%'], className: 'charts-tick' },
 }
 
-// Bins are symmetric around zero in one-percent steps, with overflow bins at both ends.
+/** 为涨跌分布生成横轴，每档 1 个百分点，以零为中心，两端容纳超出范围的涨跌幅。 */
 export function distributionAxis(count: number, width: number, text: TextSizes<keyof typeof distributionSamples> = {}) {
   const left = 2
   const right = width - left
@@ -76,7 +76,7 @@ export function breadthSeries(points: readonly BreadthPoint[], total: number, ar
   }
 }
 
-// Minute labels mark the end of a bar. Leave gaps and future minutes empty.
+/** 按分钟结束时刻绘制涨跌家数区段，缺失和未到的分钟留空。 */
 export function breadthSegments(points: readonly BreadthPoint[], frame: PlotFrame) {
   const { positions, x, xPosition, y, high } = frame
   const segments = []

@@ -63,7 +63,7 @@ export function anomalyNotice(item: Anomaly, pct?: number | null): Notice {
 
 type Spec = (typeof ruleSpecs)[Rule['kind']]
 
-// 由引擎传入 spec。这里直接导入 ruleSpecs 会在加载时读取指数目录，独立渲染报警卡片时还没有行情元数据。
+/** 用引擎传入的规则规格生成阈值通知，避免独立渲染卡片时提前加载依赖市场元数据的指数目录。 */
 export function thresholdNotice(
   rule: Rule,
   spec: Spec,

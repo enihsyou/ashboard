@@ -1,6 +1,7 @@
 type Bounds = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>
 type Direction = 'ArrowUp' | 'ArrowDown' | 'ArrowLeft' | 'ArrowRight'
 
+/** 选取指定方向的焦点目标，优先考虑同行或同列的候选区域。 */
 export function nearest<T extends Bounds>(from: Bounds, candidates: T[], direction: Direction) {
   const horizontal = direction === 'ArrowLeft' || direction === 'ArrowRight'
   const start = horizontal ? 'top' : 'left'
@@ -90,6 +91,7 @@ export function dashboardKey(event: KeyboardEvent, showHelp: () => void) {
   event.preventDefault()
 }
 
+/** 将读图按键换成数据下标，左右移动到边界即停。无数据或不处理该键时返回 undefined。 */
 export function inspectionIndex(key: string, count: number, current: number) {
   if (!count) return
   if (key === 'Home') return 0

@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, type RefObject } from 'react'
 
 type ElementRef = RefObject<HTMLElement | null>
 
-// Controls with their own keyboard navigation handle Escape locally and omit the trigger.
+/** 点击外部时收起浮层。传入触发按钮后还会处理 Escape 和焦点恢复，自行处理键盘的控件可省略按钮。 */
 export function usePopoverDismiss(open: boolean, root: ElementRef, onDismiss: () => void, trigger?: ElementRef) {
   const dismiss = useEffectEvent(onDismiss)
 

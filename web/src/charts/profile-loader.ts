@@ -17,6 +17,7 @@ async function prepare(buffer: ArrayBuffer, signal: AbortSignal) {
   return promise.finally(() => worker.terminate())
 }
 
+/** 为单个标的创建加载器，切换天数时复用上次快照。将 onDraw 交给图表记录首次绘制耗时。 */
 export function profileLoader(symbol: string) {
   let snapshot: Snapshot | undefined
   return async (key: string, signal: AbortSignal) => {

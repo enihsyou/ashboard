@@ -15,6 +15,7 @@ function slotSchedule() {
   return { morningOpen, morningSlots, afternoonOpen, afternoonClose, closeSlot }
 }
 
+/** 将分价时段编号转成北京时间标签。首尾为开盘和收盘撮合，中间按 5 分钟分段。 */
 export function slotLabel(slot: number) {
   const { morningOpen, morningSlots, afternoonOpen, afternoonClose, closeSlot } = slotSchedule()
   if (!slot) return beijingTime(marketMeta.auction[1]) + ' 开盘撮合'
@@ -23,6 +24,7 @@ export function slotLabel(slot: number) {
   return beijingTime(start) + (slot === closeSlot - 1 ? ' 至收盘撮合前' : '–' + beijingTime(start + interval))
 }
 
+/** 按时段汇总指定价档的成交。low 和 step 以分计，包含下界，不含上界。 */
 export function intraday(day: ProfileDay, low: number, step: number, metric: Metric = 'volume') {
   const { closeSlot } = slotSchedule()
   const slots = Array<number>(closeSlot + 1).fill(0)
@@ -36,7 +38,7 @@ export function intraday(day: ProfileDay, low: number, step: number, metric: Met
   return slots
 }
 
-// Each day's prices are sorted, so a slot only needs the last band it counted.
+/** 按价档统计有成交的连续交易时段。每个交易日的同一时段只计一次，排除开收盘撮合。 */
 export function activeSlots(days: ProfileDay[], step: number) {
   const { closeSlot } = slotSchedule()
   const bands = new Map<number, { count: number; lots: number; recent: number }>()
@@ -70,6 +72,7 @@ function printAmount(trades: Float64Array, i: number, closeSlot: number) {
 
 const largePercentile = 0.95
 
+/** 按连续交易的单笔金额生成大额筛选档位，单位为元。推荐值取第 95 百分位后向下取整。 */
 export function largeThresholds(days: ProfileDay[]) {
   const { closeSlot } = slotSchedule()
   const amounts = new Float64Array(days.reduce((sum, day) => sum + day.trades.length / 3, 0))
@@ -98,6 +101,7 @@ export function largeThresholds(days: ProfileDay[]) {
   return { recommended, steps: [...steps].sort((a, b) => a - b) }
 }
 
+/** 按单笔金额下限（元）筛选成交，保留空价位及全天均价和峰值，便于切换门槛时对照。 */
 export function filterDay(day: ProfileDay, minimum: number) {
   const { closeSlot } = slotSchedule()
   const { trades } = day
@@ -123,6 +127,7 @@ export function filterDay(day: ProfileDay, minimum: number) {
 export type LargeThresholds = NonNullable<ReturnType<typeof largeThresholds>>
 export type LargeFilter = { kind: 'off' } | { kind: 'recommended' } | { kind: 'manual'; minimum: number }
 
+/** 将筛选设置映射到当前档位，0 档表示关闭。手选金额在新周期中不存在时改用推荐档。 */
 export function resolveLargeFilter(filter: LargeFilter, thresholds?: LargeThresholds) {
   if (!thresholds) return { max: 1, index: 0, recommendedIndex: undefined, minimum: undefined, isRecommended: false }
   const max = thresholds.steps.length
@@ -152,6 +157,7 @@ export function resetLargeFilter(filter: LargeFilter): LargeFilter {
 const snapRadiusPx = 12
 const snapStepRatio = 0.85
 
+/** 拖动时把推荐刻度附近的指针吸附到该档，位置和尺寸以像素计。键盘逐档调整时跳过吸附。 */
 export function snapLargeIndex(
   rawIndex: number,
   pointerOffset: number,

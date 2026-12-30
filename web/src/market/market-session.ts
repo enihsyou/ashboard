@@ -25,6 +25,7 @@ const sessions = [
 ] as const
 const closed = { phase: 'closed', warning: undefined } as const
 
+/** 按北京时间判断 A 股当前时段，最后 60 秒附带倒计时。相同状态可能对应不同的结束时刻。 */
 export function marketSession(now: Date) {
   const local = new Date(now.getTime() + 8 * 3600_000)
   const day = local.getUTCDay()

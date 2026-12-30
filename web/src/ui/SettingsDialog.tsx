@@ -21,6 +21,7 @@ export function DialogHeader({ title, children, onClose }: Pick<Props, 'title' |
   )
 }
 
+/** 挂载时打开模态弹窗。子组件用 useDialogClose 关闭，确保先释放焦点再执行 onClose。 */
 export function SettingsDialog({ title, controls, children, onClose, onCancel, ...events }: Props) {
   const dialog = useRef<HTMLDialogElement>(null)
   const titleId = useId()

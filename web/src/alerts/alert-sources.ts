@@ -5,7 +5,7 @@ import type { PricePoint, Quote } from '../contract'
 import { securitySeries, subscribeAlertPlan } from '../securities/security-series.ts'
 import { needsDaily, type SubscriptionPlan } from '../market/subscription-plan.ts'
 
-// One connected trading day. A lunch break detaches listeners without losing completed reads.
+/** 为同一交易日的报警准备分时和日线。午休时解除监听并保留已读数据，换日时重建实例。 */
 export class AlertSources {
   private daily = new Map<string, DailyRanges | undefined>()
   private loaded = new Set<Rule>()
@@ -46,6 +46,7 @@ export class AlertSources {
     }
   }
 
+  /** 只提供已满足加载条件的规则。日线首读失败后仍放行日内判断，多日判断等重试成功。 */
   inputs(day: string | null | undefined, plan: SubscriptionPlan) {
     const rules = plan.book.active.filter(rule => {
       const { symbol } = rule.target

@@ -1,6 +1,6 @@
 import type { Funding } from './market-sync'
 
-// The scalar can arrive before the chart, even for a revision within the same minute.
+/** 仅当分时末点与实时资金的时间和主力净额都一致时取沪深 300 净额，避免混用同一分钟的不同版本。 */
 export function matchingHs300({ points, current, feed }: Funding, date: string) {
   const point = points?.at(-1)
   if (point?.hs300_net == null || point.main_net !== current?.main_net || !feed.as_of) return

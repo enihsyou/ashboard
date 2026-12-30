@@ -24,6 +24,7 @@ const volumeStripGap = 4
 const maxBarWidth = 9
 const barWidthRatio = 0.92
 
+/** 生成分时坐标和刻度。优先使用显式市场轴，其次用指定市场的全天时段，都省略时按首末采样定范围。 */
 export function plotTimeAxis(points: readonly TimedPoint[], width: number, session?: TradingSession, timeAxis?: MarketTimeAxis) {
   const market = timeAxis && marketTimeLayout(timeAxis)
   if (market) {
@@ -187,6 +188,7 @@ function verticalDomain(
   return range
 }
 
+/** 为曲线、柱形和指针计算共用坐标。显式 domain 固定纵轴两端，适合需要和背景区域对齐的图。 */
 export function plotFrame(input: FrameInput) {
   const { axis, style, reference, barValues } = input
   const bounds = plotBounds(input)

@@ -22,6 +22,7 @@ const categories = [
   { value: 'etf', label: 'ETF' },
 ] as const
 
+/** 作为名称容器的 ref 使用，按容器与首个子元素的实测宽度压缩文字，卸载时停止观察。 */
 function fitWatchName(box: HTMLSpanElement | null) {
   if (!box) return
   const text = box.firstElementChild as HTMLElement

@@ -9,6 +9,7 @@ const loadFunds = () => loadCatalog('etf')
 
 type Source = { targets: SecurityRef[]; category?: 'etf' } | { exclude: SecurityRef[]; category?: WatchCategory; enabled?: boolean }
 
+/** 为证券选择器提供搜索状态。传 targets 优先匹配已有标的，传 exclude 则把已选项与新增候选分开。 */
 export function useSecuritySearch(source: Source) {
   const [query, setQuery] = useState('')
   const term = query.trim().toLowerCase()

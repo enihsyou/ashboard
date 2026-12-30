@@ -122,6 +122,7 @@ export function AnomaliesPanel({
   )
 }
 
+/** 记录列表顶部第一条可见异动及其像素偏移，供插入新行后恢复阅读位置。首行部分滚出时偏移为负。 */
 function visibleAnomaly(list: HTMLOListElement) {
   const top = list.getBoundingClientRect().top
   for (let row = list.firstElementChild; row instanceof HTMLLIElement; row = row.nextElementSibling) {

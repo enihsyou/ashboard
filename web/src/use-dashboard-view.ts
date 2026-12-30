@@ -23,6 +23,7 @@ type Display =
 
 export type DashboardView = ReturnType<typeof useDashboardView>
 
+/** 按显示模式选择看板快照，报警始终接收实盘行情。切换复盘数据会退出当前暂停、回放或模拟。 */
 export function useDashboardView(
   review: MarketView | undefined,
   watchlist: SecurityRef[],

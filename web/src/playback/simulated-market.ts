@@ -84,6 +84,7 @@ function previousSessionTurnover() {
   return points
 }
 
+/** 将模拟行情推进一个交易分钟，跳过午休。到收盘后继续调用会返回原快照。 */
 export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'down' | 'random'): SimulatedMarket {
   if (current.phase === 'closed') return current
 

@@ -55,6 +55,7 @@ function envelopeStore<T>(storageKey: string, version: number, fallback: T, vali
   }
 }
 
+/** 创建带版本和读取校验的本地存储。读取失败时 read 返回默认值，需要区分存储访问异常时用 load。 */
 export function createStore<T>({
   key,
   version,
@@ -75,6 +76,7 @@ export type VersionedRawEntry = {
   raw: string
 }
 
+/** 按版本保存原始字符串，迁移时可按版本从新到旧列出旧记录。带数据校验的存储用 createStore。 */
 export function createVersionedRawStore({ prefix, version }: { prefix: string; version: number }) {
   const namespace = prefix + ':v'
   const storageKey = namespace + version
@@ -151,6 +153,7 @@ export function createVersionedRawStore({ prefix, version }: { prefix: string; v
 // Match the 50-session review window. Days with no records consume no buckets.
 export const historyDays = 50
 
+/** 按 YYYY-MM-DD 分日存储，写入新日期时清理旧记录。maxDays 只计算有记录的日期。 */
 export function DatedLog<T>({
   prefix,
   maxDays,

@@ -11,6 +11,7 @@ export type TurnoverComparison = {
   minute_change: number | null
 }
 
+/** 按时刻对齐两日成交额。传入当日行情时间 asOf，首分钟结束前的竞价成交额不与上日比较。 */
 export function turnoverByTime(current: readonly TurnoverPoint[], previous: readonly TurnoverPoint[], asOf?: string | null) {
   const points = new Map<string, TurnoverComparison>()
   for (const point of previous) {
@@ -41,6 +42,7 @@ export function formatTurnoverChange(value: number) {
   return value === 0 ? '0%' : formatDelta(value, '%')
 }
 
+/** 交易中或午休时按两日同期累计额之比推算后续成交额。缺少可比基准或已到收盘时不预测。 */
 export function forecastTurnover(
   phase: MarketView['phase'] | undefined,
   latest: TurnoverComparison | undefined,

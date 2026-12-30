@@ -25,6 +25,7 @@ export function useOpenDialog(): OpenDialog {
   return use(DialogDispatch)!
 }
 
+/** 操作当前看板弹窗。异步操作完成后用 closeIfActive 指定目标，避免误关其他弹窗。 */
 export function useDashboardDialogs() {
   const dialog = use(ActiveDialog)
   const dispatch = use(DialogDispatch)!

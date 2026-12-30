@@ -4,6 +4,7 @@ import { slideDuration, type PipQuote, type PipRoll, type PipScheme, type PipRen
 
 const priceInterval = 1000 / 30
 
+/** 创建画中画行情和轮播会话。用 update 传入首个布局，关闭时调用 stop 释放订阅和定时器。 */
 export function createPipSession(render: PipRenderer, day: string, live: boolean, host: Window = window) {
   const reducedMotion = host.matchMedia?.('(prefers-reduced-motion: reduce)')
   let layout: PipLayout

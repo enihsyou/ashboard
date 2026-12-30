@@ -12,7 +12,7 @@ export function heatMetric(mode: Mode): Metric {
   return mode === 'comparison' || mode === 'activity' ? 'volume' : mode
 }
 
-// Normalize to the cells actually drawn, including when several bands share a pixel.
+/** 按实际绘出的行计算热度范围。多档共用一个像素时传入 displayRows 筛出的行。 */
 export function heatScale(rows: readonly PriceRow[]) {
   const max = Math.max(1, ...rows.map(row => row.max))
   const minOpacity = 0.14
@@ -69,7 +69,7 @@ export function volumeZones({ populated, step }: PriceBands) {
   return zones
 }
 
-// Both daily traces use the original prices, even when the view crops or merges bands.
+/** 从原始日数据提取参考线，不受价档合并和纵向裁剪影响。 */
 export function dailyTrace(history: PriceHistory, trace: Trace) {
   return history.days.map(day => day[trace] || undefined)
 }
@@ -126,7 +126,7 @@ function activityBars(bands: PriceBands) {
   }
 }
 
-// The bars, legend and readout must all use the same statistic, including at one-day zoom.
+/** 为横条、图例和读数统一选择统计口径，缩放到单日后也应共用这份结果。 */
 export function profileBars(bands: PriceBands, mode: Mode, windows?: Windows) {
   const days = bands.history.days.length
   if (mode === 'activity') return activityBars(bands)

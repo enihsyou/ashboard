@@ -5,6 +5,7 @@ import { MarketSyncEngine, projectMarket, type MarketView } from './market-sync'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { finishSecuritySession, receiveSecurityQuotes } from '../securities/security-series'
 
+/** 先用本地快照显示行情，再接入实时流。定期保存最新快照，触发 pagehide 或组件卸载时补写。 */
 export function useMarketStream() {
   const [initial] = useState(readSnapshot)
   const [snapshot, setSnapshot] = useState(() => initial && projectMarket(initial))

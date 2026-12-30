@@ -4,7 +4,7 @@ import { priceHistory } from '../charts/price-profile.ts'
 
 export type Day = Omit<AnalysisDay, 'prices'> & { prices: Partial<AnalysisDay['prices']> }
 
-// 快照只有各价位的日合计，不提供分时明细。
+/** 将分析快照中的每日价位合计转成分价成交历史，不能用于分时明细。 */
 export function profileHistory(days: Day[]) {
   return priceHistory(
     days.map(({ date, close, prices }) =>

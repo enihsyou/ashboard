@@ -8,6 +8,7 @@ type Window = Hit & { time: string }
 type Episode = { start: Window; end: Window }
 export type EtfHit = { episode: Episode; point: Window; target: SecurityRef; date: string; review: boolean; latest: number; until?: string }
 type EtfBand = { start: number; end: number; count: number }
+/** 将从 0 开始的 ETF 分钟下标转为该分钟结束时刻，首个点为 09:31。 */
 export const etfTime = (index: number) => barTime(index + 1)
 
 export function formatEtfLots(lots: number) {
@@ -31,6 +32,7 @@ function appendBand(bands: EtfBand[], index: number, count: number) {
   else bands.push({ start, end, count })
 }
 
+/** 按分钟索引合并连续命中。回放截止时刻 until 包含该分钟，只裁剪命中点及色带，保留原始行和放量潮。 */
 export function etfOverlay(date: string, rows: EtfActivity[], review = false, until?: string, surges: EtfSurge[] = []) {
   const hits = new Map<string, EtfHit[]>()
   for (const { target, latest, hits: minutes } of rows) {

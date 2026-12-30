@@ -39,6 +39,7 @@ function mergeEntries<T>(base: Record<string, T>, changes?: Record<string, T | n
   return next
 }
 
+/** 合入行情补丁。报价、图表、证券和指数资金按键更新，值为 null 的条目会被删除。 */
 export function applyMarketPatch(state: MarketState, patch: MarketPatch): MarketState {
   return {
     ...state,
@@ -54,6 +55,7 @@ const loading: Feed = { state: 'loading', as_of: null, scope: null }
 const indicators = ['breadth', 'turnover', 'funding']
 const symbols = [...marketMeta.indexes.map(index => index.symbol), ...indicators]
 
+/** 将快照与交易日匹配的分时组装成视图。复用旧视图时，changed 要包含报价和图表两边的变化。 */
 export function projectMarket(state: MarketState, lines: Record<string, Series> = {}, old?: MarketView, changed?: Set<string>): MarketView {
   const { charts } = state
   const current = (key: string) => (lines[key]?.trade_date === charts[key]?.trade_date ? lines[key] : undefined)
@@ -111,6 +113,7 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
   }
 }
 
+/** 接收实时快照和补丁，先发布行情，再按需补齐分时。复盘用 reviewCharts。 */
 export class MarketSyncEngine {
   state?: MarketState
   private view?: MarketView
@@ -157,6 +160,7 @@ export class MarketSyncEngine {
     this.display(this.view)
   }
 
+  /** 限制分时拉取范围，空集合暂停全部，省略则恢复全部。新增的图表会立即尝试补拉。 */
   select(allowed?: Set<string>) {
     const old = this.allowed
     this.allowed = allowed
@@ -170,6 +174,7 @@ export class MarketSyncEngine {
     if (old) this.refresh(symbols.filter(key => !old.has(key)))
   }
 
+  /** 取消在途分时请求，保留快照和已有曲线，不关闭行情流。 */
   stop() {
     for (const request of this.requests.values()) request.abort()
     this.requests.clear()

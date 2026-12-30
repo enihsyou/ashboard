@@ -28,6 +28,7 @@ function interval(previous: IndexOrders, current: IndexOrders) {
   }
 }
 
+/** 按实际采样间隔折算每分钟大单金额，与此前连续 5 分钟的中位数比较。采样中断后重建基准。 */
 export function indexActivity(points: readonly FlowPoint[], symbol: string) {
   const minutes = new Map<string, { rate: number; net: number; share: number; multiple?: number }>()
   const recent: number[] = []

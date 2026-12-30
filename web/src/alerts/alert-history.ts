@@ -38,6 +38,7 @@ export function readAlertHistory(): AlertEntry[] {
     .sort((a, b) => b.at - a.at)
 }
 
+/** 将新报警按最新在前合入历史，按 at 的北京时间日期分日保存。at 为毫秒时间戳。 */
 export function recordAlerts(
   previous: AlertEntry[],
   notices: (Notice & { id: number })[],
@@ -60,6 +61,7 @@ export function recordAlerts(
   return saveHistory([...entries.reverse(), ...previous], at)
 }
 
+/** 用报警创建时的毫秒时间戳和通知 ID 回写播报结果，避免更新到后来到达的报警。 */
 export function setSpeechStatus(previous: AlertEntry[], at: number, id: number, status: SpeechStatus): AlertEntry[] {
   const entryId = `${at}-${id}`
   const index = previous.findIndex(row => row.id === entryId)

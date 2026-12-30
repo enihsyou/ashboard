@@ -120,6 +120,7 @@ export function anomalyPriority(label: string): AlertPriority {
   return anomalySpec(label).priority
 }
 
+/** 判断是否关注该异动。遇到尚未收录的类型，只有全部已知类型都隐藏时才忽略。 */
 export function followsAnomaly(label: string, hidden: readonly string[]) {
   return anomalySpecs.has(label) ? !hidden.includes(label) : hidden.length < anomalyLabels.length
 }

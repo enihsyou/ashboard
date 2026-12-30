@@ -197,6 +197,7 @@ function breakoutLines({ minutes, candles }: Series, tracks: ReturnType<typeof b
 
 export type BreakoutView = ReturnType<typeof breakoutView>
 
+/** 预览指针所在数值会触发的提醒。资金传元，涨跌家数传上涨家数，均使用换算前的数值。 */
 export function previewAt(view: BreakoutView, cursor: number) {
   const { target, tracks, ranges, flip, current, reference, activeTotal } = view
   const price = activeTotal == null ? cursor : Math.min(cursor, activeTotal)

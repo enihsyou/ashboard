@@ -5,6 +5,7 @@ export type Bar = Omit<AnalysisDay, 'prices'>
 export type ReportMark = { kind: 'price'; low: number; high: number } | { kind: 'day'; date: string }
 type Link = { start: number; text: string; mark: ReportMark }
 
+/** 取日线价格范围，结果以分计，上下各放宽 2 分供报告文本匹配。 */
 export function candleBounds(days: Bar[]) {
   const high = Math.round(Math.max(...days.map(d => d.high)) * 100) + 2
   const low = Math.round(Math.min(...days.map(d => d.low)) * 100) - 2
@@ -40,6 +41,7 @@ function sessionLinks(text: string, days: Bar[]) {
   return links
 }
 
+/** 从报告提取可与日线联动的日期、成交量和价格，按原文位置排序。价格标记以分计。 */
 export function reportLinks(text: string, days: Bar[]) {
   const bounds = candleBounds(days)
   const links = sessionLinks(text, days)

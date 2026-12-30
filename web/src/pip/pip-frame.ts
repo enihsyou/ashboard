@@ -64,6 +64,7 @@ export function pipFormats(kind: SecurityRef['kind']) {
   }
 }
 
+/** 为非空分时序列建立画中画坐标，纵坐标以行中线为零点。 */
 export function sparkScale(points: PricePoint[], spark: typeof listRow.spark) {
   const [low, high] = chartDomain(intradayPriceRange(points)!, undefined, 0)
   const { duration } = tradingSessions.mainland
@@ -93,6 +94,7 @@ function pipRow(rows: number) {
   return listRow
 }
 
+/** 按固定行和最长轮播页计算统一尺寸，末页不足时保持窗口高度。 */
 export function pipSize({ pinned, pages }: PipLayout, target: 'video' | 'preview' = 'video') {
   // Keep a single height across all pages, including a partial final page.
   const rows = pinned.length + Math.max(0, ...pages.map(items => items.length))

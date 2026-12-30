@@ -84,6 +84,7 @@ export class AudioPlayer {
     if (this.canPrefetch) this.onSlot?.()
   }
 
+  /** 在用户手势回调内解锁播放，供后续异步合成的语音复用同一音频元素。 */
   unlock() {
     const wasBlocked = this.blocked
     this.blocked = false
@@ -115,6 +116,7 @@ export class AudioPlayer {
     if (this.audio) this.audio.playbackRate = this.audio.defaultPlaybackRate = value
   }
 
+  /** 停止当前语音并取消所有排队请求，保留语音缓存。销毁播放器用 dispose。 */
   stop(reason: 'stopped' | 'disposed' = 'stopped') {
     this.blocked = false
     this.pause()
@@ -132,6 +134,7 @@ export class AudioPlayer {
     audio.pause()
   }
 
+  /** 撤下已并入合并播报的排队项，保留已经开始播放的语音。 */
   mergePending(keys: string[]) {
     for (const item of this.queue.toReversed()) {
       if (!item.started && item.key && keys.includes(item.key)) this.dismiss(item.id, 'merged')
@@ -173,6 +176,7 @@ export class AudioPlayer {
     this.cacheBytes -= entry.size
   }
 
+  /** 入队时开始合成，按队列顺序播放。队中已有相同 key 时会跳过，实际播报结果看 onStatus。 */
   play(
     id: number,
     text: string,

@@ -30,7 +30,7 @@ export function peakRow(rows: PriceRow[]) {
   return rows.reduce((best, item) => (item.total > best.total ? item : best))
 }
 
-// Use integer cents throughout. A suspended day still occupies one column.
+/** 按交易日顺序汇总分价成交，停牌日保留空列。价格用分，成交量用手，成交额用元。无价位时返回 undefined。 */
 export function priceHistory(days: ProfileDay[], metric: Metric = 'volume') {
   const byPrice = new Map<number, number[]>()
   days.forEach((day, i) => {
@@ -67,8 +67,7 @@ export function priceHistory(days: ProfileDay[], metric: Metric = 'volume') {
   }
 }
 
-// Automatic zoom stops at the largest standard step within one basis
-// point of the last close. Manual inspection can still reach one cent.
+/** 根据价格范围和参考价生成可选档宽，输入和结果都以分计。最细一档始终为 1 分。 */
 export function bandWidths(low: number, high: number, reference = (low + high) / 2) {
   const steps = [1]
   for (let scale = 1; ; scale *= 10) {
@@ -82,6 +81,7 @@ export function bandWidths(low: number, high: number, reference = (low + high) /
 
 export type PriceHistory = NonNullable<ReturnType<typeof priceHistory>>
 
+/** 按指定档宽合并价位，价格和档宽均以分计。区间两端向下对齐到所在档的下界。 */
 export function priceBands(history: PriceHistory, step: number, domain: { low: number; high: number } = history) {
   const floor = (price: number) => Math.floor(price / step) * step
   const high = floor(domain.high)

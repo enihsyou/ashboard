@@ -7,6 +7,7 @@ import type { MarketView } from '../market/market-sync'
 
 const empty = etfOverlay('', [])
 
+/** 实盘时订阅放量异动并交给报警检测，复盘只读取指定日期的快照，离线时停止请求。 */
 export function useEtfs(snapshot: MarketView | undefined, mode: 'live' | 'offline' | 'review', detect?: (analysis?: EtfOverlay) => void) {
   const [result, setResult] = useState(empty)
   const date = snapshot?.trade_date

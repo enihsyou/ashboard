@@ -6,6 +6,7 @@ import { openApiStream } from '../telemetry.ts'
 export type MarketAlert = Anomaly[] | LimitWave
 export type Connection = 'connecting' | 'connected' | 'reconnecting'
 
+/** 打开行情流，同时校时并更新交易日历。收到快照后才报告已连接，调用返回的函数断开。 */
 export function subscribeMarket(
   snapshot: (data: MarketState) => void,
   update: (data: MarketPatch) => void,

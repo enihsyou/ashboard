@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { observeSvgText, type TextSamples, type TextSizes } from './svg-text'
 
-// Keep sample sets at module scope. The first resize delivers plot and text sizes together.
+/** 同时观察绘图区和文字尺寸。将样本文本放在模块作用域，避免每次渲染都重建观察器。 */
 export function usePlotSize<K extends string = never>(samples?: TextSamples<K>) {
   const ref = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ width: 0, height: 0, text: {} as TextSizes<K> })

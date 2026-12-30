@@ -31,6 +31,7 @@ export function draftFromRecipe(recipe: BatchRecipe, defaultAnomaly = false) {
 export type Draft = ReturnType<typeof draftFromRecipe>
 export type Action = BatchMode | 'template'
 
+/** 按标的能力和批量操作生成模板。新自选默认开启异动，只有明确关闭时才写入该项。 */
 export function buildRecipe(draft: Draft, action: Action, scope: TargetCapabilities): { recipe?: BatchRecipe; error?: string } {
   const recipe: BatchRecipe = {}
   const { supportsDailyBreakout, supportsAnomaly } = scope

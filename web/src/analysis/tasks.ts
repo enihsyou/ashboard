@@ -31,6 +31,7 @@ export function filterReports(entries: AnalysisReportEntry[], names: Map<string,
   )
 }
 
+/** 在页面可见时订阅分析中的标的。隐藏、断流或取消订阅时用无参数回调清除显示。 */
 export function watchAnalyses(display: (symbols?: Set<string>) => void) {
   let stream: EventSource | undefined
   function connect() {

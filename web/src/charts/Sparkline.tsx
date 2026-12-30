@@ -15,6 +15,7 @@ interface SparklineProps {
   timeAxis?: MarketTimeAxis
 }
 
+/** 从指数报价提取分时、昨收和加载状态。已有独立分时点时直接用 Sparkline。 */
 export function QuoteSparkline({
   quote,
   ...props

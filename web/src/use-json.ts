@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { fetchJson } from './fetch-json'
 
-// A missing URL pauses the request. Undefined means loading, null means failure.
+/** 按 URL 加载 JSON，省略 URL 时暂停。加载中或暂停时数据为 undefined，请求失败为 null。 */
 export function useJson<T>(url?: string) {
   return useResource<T>(url, fetchJson)
 }
 
+/** 按键加载资源，换键或卸载时取消旧请求。保持 load 引用稳定，避免每次渲染都重新请求。 */
 export function useResource<T>(key: string | undefined, load: (key: string, signal: AbortSignal) => Promise<T>) {
   const [result, setResult] = useState<{ key: string; data: T | null }>()
   const [attempt, setAttempt] = useState(0)

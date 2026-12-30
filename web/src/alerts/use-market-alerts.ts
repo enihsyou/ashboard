@@ -11,6 +11,7 @@ import { marketNow } from '../market/market-time'
 import { useEtfs } from '../etf/use-etfs'
 import type { SubscriptionPlan } from '../market/subscription-plan'
 
+/** 将实时行情和异动交给报警引擎。午休暂停证券订阅并保留会话，断线重连或换日后重新建立基准。 */
 export function useMarketAlerts(
   snapshot: MarketView | undefined,
   connected: boolean,

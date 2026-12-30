@@ -11,7 +11,7 @@ export type BreakoutKind = 'newHigh' | 'newLow'
 type Range = Pick<VolumeCandle, 'high' | 'low'>
 export type DailyRanges = Partial<Record<(typeof multiDayPeriods)[number], Range>>
 
-// A twenty-cent move from ten yuan can arrive as 1.99999999999999%.
+/** 判断是否达到报警阈值，容忍浮点换算误差。新高新低要求严格越过极值，用 winningPeriod。 */
 export const reached = (value: number, threshold: number) => value >= threshold - epsilon
 
 export function minAlertStep(kind: Target['kind'], base: number, total?: number) {
@@ -71,7 +71,7 @@ export function breakoutMovement(period: Period, high: boolean, retraced: number
   return { eventKey, label, direction, reversed: !!reversal }
 }
 
-// Today contributes the live record. Only completed sessions go into the fixed part.
+/** 按时间从早到晚传入已收盘日线。N 日突破只取最近 N−1 日，今日极值由实时行情补齐。 */
 export function dailyRanges(closed: Range[]): DailyRanges {
   const result: DailyRanges = {}
   for (const days of multiDayPeriods) {
@@ -88,6 +88,7 @@ export function breakoutLevel(high: boolean, period: Period, today: number, rang
   if (range) return high ? Math.max(today, range.high) : Math.min(today, range.low)
 }
 
+/** 在已选周期中取严格突破的最长周期。触及极值或历史不足都不算突破。 */
 export function winningPeriod(selected: readonly Period[], high: boolean, price: number, today: number, ranges?: DailyRanges) {
   return periods.findLast(period => {
     if (!selected.includes(period)) return false
@@ -96,11 +97,13 @@ export function winningPeriod(selected: readonly Period[], high: boolean, price:
   })
 }
 
+/** 在含今日的周期内查找首次达到极值的日线，返回原数组下标，未找到时返回 -1。 */
 export function breakoutOrigin(rows: Range[], period: Period, high: boolean, level: number) {
   const first = rows.length - period
   return rows.findIndex((row, i) => i >= first && (high ? row.high : row.low) === level)
 }
 
+/** 建立突破图的价格与纵坐标映射。反查时限制在图内并按标的精度返回价格文本。 */
 export function priceScale(low: number, high: number, decimals: number, height: number, floor = 10 ** -decimals) {
   const tick = 10 ** -decimals
   const padding = Math.max((high - low) * 0.08, tick * 3)

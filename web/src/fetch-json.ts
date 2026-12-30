@@ -2,10 +2,12 @@ import { fetchApi, recordResponseBody } from './telemetry.ts'
 
 const decoder = new TextDecoder()
 
+/** 请求并解析 JSON，非成功状态会抛错。类型参数不做运行时校验。 */
 export function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
   return fetchParsed<T>(url, signal, buffer => JSON.parse(decoder.decode(buffer)))
 }
 
+/** 自定义响应体解析并统计读取和解析耗时。解析器可以把缓冲区转交给 Worker。 */
 export async function fetchParsed<T>(
   url: string,
   signal: AbortSignal | undefined,

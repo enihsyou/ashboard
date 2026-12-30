@@ -15,6 +15,7 @@ export function pipMode(modes: ReturnType<typeof pipModes>, preferred: PipMode =
   return undefined
 }
 
+/** 在用户手势内打开文档画中画，复制主页面样式。窗口退出时先释放渲染器，再通知调用方。 */
 export async function openPipWindow(
   layout: PipLayout,
   scheme: PipScheme,

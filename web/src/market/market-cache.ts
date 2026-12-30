@@ -69,6 +69,7 @@ const turnover = marketCache(
     ),
 )
 
+/** 清除行情快照和上日成交额，同时删除本地报警及盘中异动历史。 */
 export function clearMarketCache() {
   snapshots.clear()
   turnover.clear()
@@ -88,6 +89,7 @@ export function saveSnapshot(snapshot: MarketState) {
   if (snapshot.trade_date) snapshots.write(snapshot.trade_date, snapshot)
 }
 
+/** 按对照日读取成交额，传上一个交易日的日期。省略日期不会命中缓存。 */
 export function readTurnover(tradeDate?: string | null) {
   const cached = turnover.read()
   const valid = !!cached && cached.date === tradeDate

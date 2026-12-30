@@ -1,9 +1,10 @@
+/** 将数值线性映射到目标区间，允许外推。源区间两端相同时始终返回目标中点。 */
 export function linearScale(from: number, to: number, start: number, end: number) {
   if (from === to) return () => (start + end) / 2
   return (value: number) => start + ((value - from) / (to - from)) * (end - start)
 }
 
-// Merge overlapping groups around their mean. Keep indices so dragged handles retain their identity.
+/** 在上下界内错开标签，空间不足时缩小间距。结果沿用输入顺序，拖动时可按原下标取回位置。 */
 export function relaxPositions(positions: readonly number[], top: number, bottom: number, spacing: number) {
   const order = positions.map((_, i) => i).sort((a, b) => positions[a]! - positions[b]!)
   const gap = Math.min(spacing, Math.max(0, bottom - top) / Math.max(1, order.length - 1))
@@ -27,7 +28,7 @@ export function relaxPositions(positions: readonly number[], top: number, bottom
   return result
 }
 
-// Only a same-length series with an unchanged completed prefix can reuse the cached path.
+/** 比较两次不可变采样，只有长度相同且仅末点变化时才返回 tail。同一数组引用视为未变。 */
 export function diffSeriesPoints<T>(previous: readonly T[], next: readonly T[], equal: (a: T, b: T) => boolean = Object.is) {
   if (previous === next) return 'same'
   if (previous.length !== next.length) return 'rebuild'

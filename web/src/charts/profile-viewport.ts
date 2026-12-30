@@ -53,6 +53,7 @@ export function zoomView(view: ProfileView, history: PriceHistory, target: Profi
   return { area: next, windows, previous: view }
 }
 
+/** 按含首尾的日期下标截取历史并重新统计，价格裁剪交给 priceBands。 */
 export function visibleHistory(history: PriceHistory, area?: ProfileArea) {
   if (!area || (area.first === 0 && area.last === history.days.length - 1)) return history
   return priceHistory(history.days.slice(area.first, area.last + 1), history.metric)!
@@ -77,6 +78,7 @@ export function moveCell(key: string, bands: PriceBands, { index, day }: Cell): 
   if (next !== undefined) return { index, day: next }
 }
 
+/** 将两个选中单元格转为日期和价格范围。局部缩放时用 dayOffset 补回首列在完整历史中的下标。 */
 export function selectedArea(bands: PriceBands, from: Cell, to: Cell, dayOffset = 0): ProfileArea {
   return {
     low: bands.at(Math.max(from.index, to.index)).low,
@@ -86,8 +88,7 @@ export function selectedArea(bands: PriceBands, from: Cell, to: Cell, dayOffset 
   }
 }
 
-// When several price bands share a pixel, show the busiest one. Keep the
-// original bands for inspection and zoom instead of adding their volumes.
+/** 按可用像素挑选显示行。多档挤在一行时只显示成交最多的一档，读图和缩放仍使用原始价档。 */
 export function displayRows(bands: PriceBands, height: number) {
   const { count } = bands
   const lines = Math.max(1, Math.min(count, Math.floor(height)))
@@ -153,7 +154,7 @@ function sameArea(a: ProfileArea, b: ProfileArea) {
 
 export type SlotColumns = { gap: number; widths: number[]; starts: number[] }
 
-// Place every intraday slot and gap on integer CSS pixels so rounded bars stay equidistant across widths and DPRs.
+/** 按整数 CSS 像素分配分时柱宽和间距，空间不足时返回 undefined。 */
 export function slotColumns(width: number, count: number): SlotColumns | undefined {
   const total = Math.floor(width)
   if (!Number.isFinite(total) || total < 1 || count < 1) return

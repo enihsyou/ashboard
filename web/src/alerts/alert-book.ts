@@ -157,12 +157,14 @@ export function usesWindow(editor: RuleKindSpec['editor']) {
   return editor === 'speed' || editor === 'flow'
 }
 
+/** 生成规则去重键，忽略 ID 和启停状态。允许多条的规则再按阈值和适用的窗口区分。 */
 export function ruleKey(rule: Rule) {
   const spec = ruleSpecs[rule.kind]
   const key = rule.kind + ':' + rule.target.symbol
   return spec.unique ? key : key + ':' + rule.threshold + (usesWindow(spec.editor) ? ':' + rule.minutes : '')
 }
 
+/** 导入时校验整组规则。非数组返回 false，单条无效、规则重复或 ID 重复会抛错。 */
 export function validRules(value: unknown): value is Rule[] {
   if (!Array.isArray(value)) return false
   const ids = new Set<string>()
@@ -178,6 +180,7 @@ export function validRules(value: unknown): value is Rule[] {
   return true
 }
 
+/** 按标的索引全部规则。异动规则单独收在 anomalies，active 只包含已启用的其他规则。 */
 export class AlertBook {
   readonly rules: Rule[]
   readonly catalog: TargetCatalog

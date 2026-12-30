@@ -44,6 +44,7 @@ function totals(base: Counters) {
   return result
 }
 
+/** 将本页增量与存储中的最新统计合并，写入失败时保留增量供下次重试。 */
 export function flushTelemetry() {
   clearTimeout(timer)
   timer = undefined
@@ -124,6 +125,7 @@ function routeOf(method: string, url: string) {
   return method + ' ' + path
 }
 
+/** 记录接口请求并返回原始响应，调用方检查 HTTP 状态。常规 JSON 请求用 fetchJson。 */
 export async function fetchApi(url: string, options?: RequestInit) {
   const route = routeOf(options?.method ?? 'GET', url)
   const start = performance.now()
@@ -155,6 +157,7 @@ export function recordProfileDraw(period: number, drawMs: number, totalMs: numbe
   add(name + '.totalMs', totalMs)
 }
 
+/** 创建带重连统计的事件流，按传入的事件名计数。调用方负责关闭连接。 */
 export function openApiStream(url: string, ...eventTypes: string[]) {
   const route = routeOf('GET', url)
   add(route)

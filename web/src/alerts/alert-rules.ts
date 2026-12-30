@@ -111,6 +111,7 @@ export function toggleDirection(fields: Extract<Fields, { mode: 'pair' }>, kind:
   return { ...fields, inputs }
 }
 
+/** 联动两个方向的阈值，开启时复制首个已启用方向的输入，解除时保留两边的值。 */
 export function toggleLink(fields: Extract<Fields, { mode: 'pair' }>): Fields {
   if (fields.linked) return { ...fields, linked: false }
   const source = fields.inputs.find(input => input.active) ?? fields.inputs[0]!

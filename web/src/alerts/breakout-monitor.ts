@@ -17,7 +17,7 @@ type Extreme = {
 
 const barElapsed = (point: { time: string }) => tradingMinute(minuteOfDay(point.time)) * minute
 
-// One direction of one rule. The record changes on every break, the baseline only on settlement.
+/** 跟踪单条规则的一个突破方向。每次突破都更新极值，结算时才更新比较基准。 */
 export class BreakoutMonitor {
   private readonly rule: Rule
   private readonly high: boolean
@@ -139,7 +139,7 @@ export class BreakoutMonitor {
   }
 }
 
-// The drawing starts at 10:00, after the opening silence.
+/** 用等间隔价格模拟突破，从开盘静默期后的 10 点开始，采样间隔以秒计。 */
 export function previewBreakouts(prices: number[], kind: BreakoutKind, stepSeconds: number) {
   const target: SecurityRef = { symbol: 'sz000001', name: '示例', kind: 'stock' }
   const monitor = new BreakoutMonitor({ id: 'preview', target, kind, enabled: true, minutes: breakoutMinutes, threshold: 0 })

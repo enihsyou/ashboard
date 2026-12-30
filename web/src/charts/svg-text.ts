@@ -8,8 +8,7 @@ export function sampleSize(samples: readonly TextSize[]) {
   if (width > 0 && height > 0) return { width: Math.ceil(width), height: Math.ceil(height) }
 }
 
-// The real plot supplies the font, including ancestor selectors and OpenType features.
-// Observe the text itself so switches between already-loaded fonts also update the layout.
+/** 在图内插入隐藏的 SVG 样本，跟随实际字体测量。清理时需断开观察器并调用 remove 移除样本。 */
 export function observeSvgText<K extends string>(host: HTMLElement, observer: ResizeObserver, samples: TextSamples<K>) {
   const ns = 'http://www.w3.org/2000/svg'
   const svg = document.createElementNS(ns, 'svg')

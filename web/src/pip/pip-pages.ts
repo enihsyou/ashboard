@@ -13,12 +13,14 @@ export type PipSettings = {
   slots: Record<string, 'pin' | 'hide' | number>
 }
 
+/** 合并自选和画中画额外标的，按设置排序。同代码优先保留自选信息。 */
 export function pipSecurities(watchlist: SecurityRef[], { extras = [], order = [] }: PipSettings) {
   const items = new Map([...extras, ...watchlist].map(security => [security.symbol, security]))
   const symbols = new Set([...order, ...watchlist.map(s => s.symbol), ...items.keys()])
   return [...symbols].flatMap(symbol => items.get(symbol) ?? [])
 }
 
+/** 把固定行与轮播页分开，固定行占用每页容量，隐藏标的不参与分页。 */
 export function pipPages(securities: SecurityRef[], { limit, slots }: PipSettings) {
   const pinned = securities.filter(security => slots[security.symbol] === 'pin').slice(0, limit)
   const capacity = limit - pinned.length
@@ -42,6 +44,7 @@ export function pipPages(securities: SecurityRef[], { limit, slots }: PipSetting
 
 export type PipZone = 'pin' | 'hide' | number
 
+/** 为布局编辑器分区。轮播页从 1 开始，固定行占满时用 0 存放暂时无法显示的标的。 */
 export function pipZones(securities: SecurityRef[], settings: PipSettings) {
   const { pinned, pages } = pipPages(securities, settings)
   const zones = new Map<PipZone, SecurityRef[]>([['pin', pinned]])
@@ -61,6 +64,7 @@ export function pipZones(securities: SecurityRef[], settings: PipSettings) {
   return zones
 }
 
+/** 将标的移到指定区域并重建排列顺序。跨页移入已满的页面时与目标行交换。 */
 export function movePip(securities: SecurityRef[], settings: PipSettings, symbol: string, to: PipZone, before?: string) {
   const zones = pipZones(securities, settings)
   const source = [...zones.values()].find(items => items.some(s => s.symbol === symbol))

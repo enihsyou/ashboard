@@ -14,6 +14,7 @@ function* replayMinutes(source: MarketView) {
   }
 }
 
+/** 至少有两个不同的可回放时刻才可播放。需要完整时间轴时用 replayTimes。 */
 export function canReplay(source: MarketView) {
   let first: string | undefined
   for (const minute of replayMinutes(source)) {
@@ -23,10 +24,12 @@ export function canReplay(source: MarketView) {
   return false
 }
 
+/** 合并境内指数、涨跌家数、资金和成交额的实际采样时刻，去重排序，不补缺失分钟。 */
 export function replayTimes(source: MarketView) {
   return [...new Set(replayMinutes(source))].sort()
 }
 
+/** 生成截至指定分钟的回放视图，包含该分钟。传入完整快照，便于向前拖动时恢复历史。 */
 export function replaySnapshot(source: MarketView, time: string): MarketView {
   const visible = (point: { time: string }) => point.time <= time
   function quoteAt<T extends Quote & { points?: PricePoint[] }>(quote: T) {

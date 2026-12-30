@@ -234,6 +234,7 @@ function renderSeries<T extends TimedPoint>(
   return { frame, visible, content, labels }
 }
 
+/** 绘制可读图的分时曲线。自定义底图通过 underlay 复用同一图框，提示框需要不同序列时传 tipSeries。 */
 export function SeriesPlot<T extends TimedPoint>(props: SeriesPlotProps<T>) {
   const { label, points, chartState = 'ready', tipSeries = props.series, onToggle, format, tipContent, detail, bands } = props
   const { ref, width, height, text } = usePlotSize(props.formatChange ? sideAxisSamples : undefined)

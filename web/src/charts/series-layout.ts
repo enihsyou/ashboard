@@ -119,6 +119,7 @@ function projectBars<T>({ points, bottomBars }: SeriesInput<T>, frame: PlotFrame
   return { baseline, volume }
 }
 
+/** 一次准备图框、线条、柱形和极值标签。会按曲线下标写入 histories，同一张图跨帧复用该数组。 */
 export function prepareSeries<T extends TimedPoint>(
   input: SeriesInput<T>,
   width: number,

@@ -10,6 +10,7 @@ export type QuietReason = 'opening' | 'small' | 'merged'
  */
 export type Silence = 'none' | 'atOpen' | 'atOpenExceptMultiDay'
 
+/** 按开盘后经过的交易毫秒数判断静默，周期传本次实际命中的突破周期。 */
 export function silenceReason(policy: Silence, elapsed: number, period?: Period): QuietReason | undefined {
   if (policy === 'none' || (policy === 'atOpenExceptMultiDay' && period !== 1)) return
   if (elapsed >= 0 && elapsed < quietAfterOpen) return 'opening'
