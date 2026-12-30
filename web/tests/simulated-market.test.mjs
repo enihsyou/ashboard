@@ -30,6 +30,9 @@ test('direction moves all four quotes from the last tick and leaves the previous
   assert.equal(up.turnover.points.length, 1)
   assert.equal(down.turnover.points.length, 2)
   for (const [i, quote] of Object.entries(down.quotes)) {
+    const opening = up.quotes[i].points[0]
+    assert.deepEqual(opening, { time: '09:30', price: opening.price, high: opening.price, low: opening.price })
+    assert.ok(quote.points[1].amount > 0)
     assert.ok(up.quotes[i].price > start.quotes[i].price)
     assert.ok(quote.price < up.quotes[i].price)
     assert.equal(quote.points.at(-1).price, quote.price)

@@ -25,12 +25,12 @@ from ashboard.instruments import (
     Instrument,
     make_quote,
 )
-from ashboard.models import Feed, IndexFunding, IndexRead, PricePoint, Quote
+from ashboard.models import Feed, IndexFunding, IndexPricePoint, IndexRead, Quote
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import finite_metric, request
 from ashboard.sources.minute_bars import (
     MinuteBars,
-    minute_price_point,
+    minute_price_points,
     session_price_bars,
 )
 from ashboard.sources.totals import market_feed
@@ -60,7 +60,7 @@ def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart
     return chart
 
 
-def price_points(data: MinuteSeries | None, symbol: str) -> list[PricePoint]:
+def price_points(data: MinuteSeries | None, symbol: str) -> list[IndexPricePoint]:
     """从内地分时数据提取有效价格，同一结束分钟保留最后一条。"""
     if data is None:
         return []
@@ -72,7 +72,11 @@ def price_points(data: MinuteSeries | None, symbol: str) -> list[PricePoint]:
             )
             continue
         if label := mainland_label(point.time_label):
-            result.append(PricePoint(time=label, price=point.price))
+            result.append(
+                IndexPricePoint(
+                    time=label, price=point.price, high=point.price, low=point.price
+                )
+            )
     return coalesce_series(result, key=lambda p: p.time)
 
 
@@ -167,7 +171,7 @@ def domestic_quotes(client: TdxClient, feed: Feed) -> list[Quote]:
 
 
 def intraday_feed(
-    now: datetime, session: date | None, points: list[PricePoint], *, loaded: bool
+    now: datetime, session: date | None, points: list[IndexPricePoint], *, loaded: bool
 ) -> Feed:
     """按分时末点判断图表时效，读取失败与成功但暂无数据分开处理。"""
     if not loaded:
@@ -180,7 +184,7 @@ def intraday_feed(
     return market_feed(now, observed)
 
 
-def apply_index_ticks(points: list[PricePoint], chart: MacTickChart) -> None:
+def apply_index_ticks(points: list[IndexPricePoint], chart: MacTickChart) -> None:
     """按分钟结束时间对齐逐笔图，就地补齐已有点缺失的领先值和动量。"""
     # MAC timestamps denote minute starts. Mainland K bars use minute ends.
     ticks = {
@@ -202,8 +206,8 @@ def apply_index_ticks(points: list[PricePoint], chart: MacTickChart) -> None:
 
 def domestic_charts(
     client: TdxClient, mac: MacClient, now: datetime, minute_bars: MinuteBars
-) -> list[IndexRead]:
-    indexes: list[IndexRead] = []
+) -> list[IndexRead[IndexPricePoint]]:
+    indexes: list[IndexRead[IndexPricePoint]] = []
     for symbol in DOMESTIC_INDEXES:
         bars = request(
             symbol,
@@ -212,16 +216,14 @@ def domestic_charts(
             ),
             source="tdx",
         )
-        points: list[PricePoint] = []
+        points: list[IndexPricePoint] = []
         session = None
         loaded = bars is not None
         if bars:
             session = bars[-1].time.date()
-            # For these indices TDX's minute volume is a scaled turnover field.
-            points = [
-                minute_price_point(bar, symbol, amount=bar.amount)
-                for bar in session_price_bars(bars, session, symbol)
-            ]
+            points = minute_price_points(
+                session_price_bars(bars, session, symbol), symbol, IndexPricePoint
+            )
         if symbol == SHANGHAI_INDEX or not points:
             minutes = read_minutes(client, symbol)
             loaded = loaded or minutes is not None
@@ -250,9 +252,8 @@ def domestic_charts(
             if chart is not None:
                 apply_index_ticks(points, chart)
         indexes.append(
-            make_quote(
-                IndexRead,
-                INDEXES[symbol],
+            IndexRead(
+                quote=make_quote(Quote, INDEXES[symbol]),
                 points=points,
                 chart_state="ready" if loaded else "failed",
                 chart_feed=intraday_feed(now, session, points, loaded=loaded),

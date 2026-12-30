@@ -11,7 +11,7 @@ from fastapi import Response
 from ashboard.api import charts as dashboard
 from ashboard.api.charts import series
 from ashboard.calendar import SHANGHAI
-from ashboard.models import MarketState, PricePoint
+from ashboard.models import MarketState, MinutePricePoint
 from ashboard.service import MarketService
 from ashboard.sources.eltdx import EltdxSource
 
@@ -25,7 +25,9 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         loop = asyncio.get_running_loop()
         started = self.started
         release = self.release
-        bar = SimpleNamespace(time=self.stamp, open=11, high=13, low=10, close=12)
+        bar = SimpleNamespace(
+            time=self.stamp, open=11, high=13, low=10, close=12, amount=345
+        )
 
         class Client:
             closed = False
@@ -72,7 +74,10 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(response.headers["Cache-Control"], "no-store")
         self.assertEqual(
             points,
-            [PricePoint(time="09:31", price=12, high=13, low=10, opening_price=11)],
+            [
+                MinutePricePoint(time="09:30", price=11, high=11, low=11),
+                MinutePricePoint(time="09:31", price=12, high=13, low=10, amount=345),
+            ],
         )
         return points
 
@@ -82,8 +87,8 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         delta = (await series("sh600000", day, Response(), cursors=full.cursor or ""))[
             "sh600000"
         ]
-        self.assertEqual(delta.replace_from, 0)
-        self.assertEqual(delta.points, full.points)
+        self.assertEqual(delta.replace_from, 1)
+        self.assertEqual(delta.points, full.points[1:])
         self.assertEqual(self.started.qsize(), 1)
 
     async def test_distinct_fetches_run_concurrently_while_cached_chart_returns(self):
@@ -126,5 +131,8 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(self.clients[0].closed)
         self.assertEqual(
             remaining.result(),
-            [PricePoint(time="09:31", price=12, high=13, low=10, opening_price=11)],
+            [
+                MinutePricePoint(time="09:30", price=11, high=11, low=11),
+                MinutePricePoint(time="09:31", price=12, high=13, low=10, amount=345),
+            ],
         )

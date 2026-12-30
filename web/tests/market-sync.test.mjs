@@ -15,7 +15,7 @@ const state = {
   breadth: { movers: { up: 2010, down: 0 } },
   funding: {},
 }
-const line = { symbol: index.symbol, trade_date: day, kind: 'price', cursor: '0.abc', points: [{ price: 3001 }] }
+const line = { symbol: index.symbol, trade_date: day, kind: 'index', cursor: '0.abc', points: [{ price: 3001 }] }
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
 test('one price update preserves other markets, unrelated references and the original state', () => {

@@ -31,10 +31,10 @@ class OverseasTests(TestCase):
             100, [(today, 102)], periods=[{"b": 202612100800, "e": 202612101000}]
         )
         with self.assertLogs("ashboard.sources.overseas", "WARNING"):
-            self.assertEqual(read_apac_quote("KS11").price, 102)
+            self.assertEqual(read_apac_quote("KS11").quote.price, 102)
         self.assertTrue(market_schedule("KS11", today)[0])
         self.primary.return_value = Trends(100, [(today, 102)], periods=early)
-        self.assertEqual(read_apac_quote("KS11").feed.state, "closed")
+        self.assertEqual(read_apac_quote("KS11").quote.feed.state, "closed")
         self.assertFalse(market_schedule("KS11", today)[0])
         self.assertEqual(session_changes(today.date())["KR"].sessions, [(480, 600)])
         self.assertTrue(market_schedule("KS11", today.replace(day=14))[0])
@@ -51,12 +51,12 @@ class OverseasTests(TestCase):
                 (day.replace(hour=11, minute=30), 105),
             ],
         )
-        quote = read_apac_quote("N225")
+        chart = read_apac_quote("N225")
         self.assertEqual(meta().sessions["JP"], [(480, 630), (690, 870)])
         self.assertEqual(
-            [(p.time, p.price) for p in quote.points], [("10:30", 101), ("11:30", 105)]
+            [(p.time, p.price) for p in chart.points], [("10:30", 101), ("11:30", 105)]
         )
-        self.assertEqual(quote.change, 5)
+        self.assertEqual(chart.quote.change, 5)
 
     def test_filters_out_of_session_rows_before_pricing(self):
         day = datetime(2026, 12, 11, tzinfo=SHANGHAI)
@@ -65,18 +65,18 @@ class OverseasTests(TestCase):
             self.primary.return_value = Trends(
                 100, [(day, 999), (close, 102), (day.replace(hour=16), 888)]
             )
-            quote = read_apac_quote(symbol)
-            self.assertEqual([p.price for p in quote.points], [102])
-            self.assertEqual(quote.feed.as_of, close)
-            self.assertEqual(quote.change_pct, 2)
+            chart = read_apac_quote(symbol)
+            self.assertEqual([p.price for p in chart.points], [102])
+            self.assertEqual(chart.quote.feed.as_of, close)
+            self.assertEqual(chart.quote.change_pct, 2)
 
     def test_missing_or_out_of_session_trends_are_unavailable(self):
         midnight = datetime(2026, 12, 11, tzinfo=SHANGHAI)
         for trends in (None, Trends(100, [(midnight, 102)])):
             self.primary.return_value = trends
             for symbol in ("HZ5017", "N225", "KS11", "TWII"):
-                quote = read_apac_quote(symbol)
-                self.assertEqual(quote.chart_state, "failed")
-                self.assertEqual(quote.feed.state, "unavailable")
-                self.assertIsNone(quote.feed.as_of)
-                self.assertIsNone(quote.price)
+                chart = read_apac_quote(symbol)
+                self.assertEqual(chart.chart_state, "failed")
+                self.assertEqual(chart.quote.feed.state, "unavailable")
+                self.assertIsNone(chart.quote.feed.as_of)
+                self.assertIsNone(chart.quote.price)

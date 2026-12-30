@@ -157,11 +157,22 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         client = BarsClient(
             [
                 SimpleNamespace(
-                    time=stamp - timedelta(days=1), open=89, high=90, low=89, close=90
+                    time=stamp - timedelta(days=1),
+                    open=89,
+                    high=90,
+                    low=89,
+                    close=90,
+                    amount=500,
                 ),
-                SimpleNamespace(time=stamp, open=0.9, high=1, low=0.9, close=1),
                 SimpleNamespace(
-                    time=stamp + timedelta(minutes=1), high=3, low=2, close=2
+                    time=stamp, open=0.9, high=1, low=0.9, close=1, amount=500
+                ),
+                SimpleNamespace(
+                    time=stamp + timedelta(minutes=1),
+                    high=3,
+                    low=2,
+                    close=2,
+                    amount=500,
                 ),
             ]
         )
@@ -172,10 +183,10 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         ) as elapsed:
             first = await source.queries.series.get("sh600519").minutes(stamp.date())
             assert first is not None
-            self.assertEqual([point.price for point in first], [1, 2])
+            self.assertEqual([point.price for point in first], [0.9, 1, 2])
             self.assertEqual(client.calls, [("sh600519", 240)])
             client.rows[-1] = SimpleNamespace(
-                time=stamp + timedelta(minutes=1), high=3, low=2, close=3
+                time=stamp + timedelta(minutes=1), high=3, low=2, close=3, amount=500
             )
             elapsed.return_value = 2.999
             self.assertEqual(
@@ -187,16 +198,16 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
                 stamp.date()
             )
             assert refreshed is not None
-            self.assertEqual([point.price for point in refreshed], [1, 3])
-            self.assertEqual(refreshed[0].opening_price, 0.9)
-            self.assertEqual([point.price for point in first], [1, 2])
+            self.assertEqual([point.price for point in refreshed], [0.9, 1, 3])
+            self.assertEqual(refreshed[0].time, "09:30")
+            self.assertEqual([point.price for point in first], [0.9, 1, 2])
             self.assertEqual(len(client.calls), 2)
 
         prior = await source.queries.series.get("sh600519").minutes(
             stamp.date() - timedelta(days=1)
         )
         assert prior is not None
-        self.assertEqual([point.price for point in prior], [90])
+        self.assertEqual([point.price for point in prior], [89, 90])
 
 
 if __name__ == "__main__":

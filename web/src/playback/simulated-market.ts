@@ -1,6 +1,6 @@
 import { barTime, mainlandSession } from '../market/trading-time.ts'
 import { clockSeconds } from '../market/market-time.ts'
-import type { MarketView } from '../market/market-sync'
+import type { MarketView, MainlandQuote } from '../market/market-sync'
 import type { Feed, IndexFunding, IndexOrders, TurnoverPoint } from '../contract'
 import { mainlandIndexes } from '../market/index-catalog.ts'
 
@@ -11,7 +11,7 @@ const baseline: Record<string, number> = {
   sh000688: 1400,
 }
 
-export type SimulatedMarket = MarketView & { comparisonPoints: TurnoverPoint[] }
+export type SimulatedMarket = Omit<MarketView, 'quotes'> & { quotes: Record<string, MainlandQuote>; comparisonPoints: TurnoverPoint[] }
 
 export function createSimulation(date: string, source?: MarketView): SimulatedMarket {
   const feed: Feed = { state: 'live', as_of: null }
@@ -29,6 +29,7 @@ export function createSimulation(date: string, source?: MarketView): SimulatedMa
           symbol,
           {
             symbol,
+            kind: 'index' as const,
             name,
             previous_close: close,
             price: close,
@@ -121,9 +122,13 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
       const point = {
         time,
         price,
-        leading_value: roundPrice(leading),
-        amount: amounts[quote.symbol]!,
-        momentum: roundPrice((lastPoint?.momentum ?? 0) * 0.7 + step),
+        high: Math.max(price, lastPoint?.price ?? price),
+        low: Math.min(price, lastPoint?.price ?? price),
+        ...(index > 0 && {
+          leading_value: roundPrice(leading),
+          amount: amounts[quote.symbol]!,
+          momentum: roundPrice((lastPoint?.momentum ?? 0) * 0.7 + step),
+        }),
       }
       const prior = current.index_funding?.[quote.symbol]
       indexFunding[quote.symbol] = { main_net: flow(prior?.main_net), main_buy_net: flow(prior?.main_buy_net) }

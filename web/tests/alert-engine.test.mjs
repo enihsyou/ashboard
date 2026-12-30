@@ -493,7 +493,8 @@ test('flow uses elapsed minutes from zero at the open and a full trading window 
 
 test('the first one-minute candle supplies the opening trade for preview and live prices', () => {
   const points = [
-    { time: '09:31', opening_price: 100, value: 101 },
+    { time: '09:30', value: 100 },
+    { time: '09:31', value: 101 },
     { time: '09:32', value: 102 },
   ]
   assert.deepEqual(previewRule(rise, points, 95), [
@@ -508,7 +509,16 @@ test('the first one-minute candle supplies the opening trade for preview and liv
       [],
       {
         ...atTime(time),
-        quotes: { [index.symbol]: { ...index, price, points: [{ time: '09:31', price: 100.8, opening_price: 100 }] } },
+        quotes: {
+          [index.symbol]: {
+            ...index,
+            price,
+            points: [
+              { time: '09:30', price: 100, high: 100, low: 100 },
+              { time: '09:31', price: 100.8, high: 100.8, low: 100 },
+            ],
+          },
+        },
       },
       [],
     )

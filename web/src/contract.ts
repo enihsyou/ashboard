@@ -22,7 +22,8 @@ export type AnalysisState =
 export type Availability = "loading" | "live" | "partial" | "unavailable" | "delayed" | "closed";
 export type Direction = "up" | "down" | "neutral";
 export type LoadState = "loading" | "failed" | "ready";
-export type Series = PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries;
+export type Series =
+  OverseasPriceSeries | IndexPriceSeries | PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries;
 
 export interface AnalystList {
   enabled: boolean;
@@ -280,13 +281,13 @@ export interface SecurityRef {
   name: string;
   kind: "stock" | "etf";
 }
-export interface PriceSeries {
+export interface OverseasPriceSeries {
   symbol: string;
   trade_date: string;
   cursor: string | null;
   replace_from: number | null;
   points: PricePoint[];
-  kind: "price";
+  kind: "overseas";
   previous_close: number | null;
 }
 export interface PricePoint {
@@ -295,12 +296,47 @@ export interface PricePoint {
    */
   time: string;
   price: number;
-  high?: number | null;
-  low?: number | null;
-  opening_price?: number | null;
-  leading_value: number | null;
-  momentum: number | null;
-  amount: number | null;
+  amount?: number | null;
+}
+export interface IndexPriceSeries {
+  symbol: string;
+  trade_date: string;
+  cursor: string | null;
+  replace_from: number | null;
+  points: IndexPricePoint[];
+  kind: "index";
+  previous_close: number | null;
+}
+export interface IndexPricePoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
+  time: string;
+  price: number;
+  amount?: number | null;
+  high: number;
+  low: number;
+  leading_value?: number | null;
+  momentum?: number | null;
+}
+export interface PriceSeries {
+  symbol: string;
+  trade_date: string;
+  cursor: string | null;
+  replace_from: number | null;
+  points: MinutePricePoint[];
+  kind: "price";
+  previous_close: number | null;
+}
+export interface MinutePricePoint {
+  /**
+   * 北京时间 HH:mm，分时点的分钟合并键。
+   */
+  time: string;
+  price: number;
+  amount?: number | null;
+  high: number;
+  low: number;
 }
 export interface BreadthSeries {
   symbol: string;
@@ -367,6 +403,7 @@ export interface EtfSeries {
   replace_from: number | null;
   points: EtfMinute[];
   kind: "etf";
+  opening?: MinutePricePoint | null;
   means: number[];
   floor: number | null;
 }
@@ -375,6 +412,8 @@ export interface EtfMinute {
   amount: number;
   index: number;
   price: number;
+  high: number;
+  low: number;
 }
 export interface Candle {
   open: number;

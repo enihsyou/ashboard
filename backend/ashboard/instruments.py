@@ -2,11 +2,18 @@
 
 import logging
 from dataclasses import dataclass
+from datetime import date
 from math import isfinite
 from re import fullmatch
 from typing import Literal
 
-from ashboard.models import Quote, SecurityQuote
+from ashboard.models import (
+    IndexPriceSeries,
+    IndexRead,
+    OverseasPriceSeries,
+    Quote,
+    SecurityQuote,
+)
 
 log = logging.getLogger(__name__)
 Kind = Literal["index", "stock", "etf"]
@@ -47,6 +54,20 @@ MARKET_PREFIXES = {0: "sz", 1: "sh"}
 STOCK_SYMBOL = r"(?:sh(?:60|68)[0-9]{4}|sz(?:00|30)[0-9]{4})"
 ETF_SYMBOL = r"sh5[123568][0-9]{4}|sz15[89][0-9]{3}"
 QUOTE_SYMBOL = rf"(?:{STOCK_SYMBOL}|{ETF_SYMBOL})"
+
+
+def index_series(read: IndexRead, day: date) -> IndexPriceSeries | OverseasPriceSeries:
+    """按指数所属市场生成分时。境外交易日可能与内地不同。"""
+    quote = read.quote
+    series = (
+        IndexPriceSeries if quote.symbol in DOMESTIC_INDEXES else OverseasPriceSeries
+    )
+    return series(
+        symbol=quote.symbol,
+        trade_date=day,
+        points=read.points,
+        previous_close=quote.previous_close,
+    )
 
 
 def security(symbol: str, name: str) -> Instrument:

@@ -20,10 +20,10 @@ class HongKongRetryTests(unittest.TestCase):
             second = read()
         assert first and second
         self.assertTrue(second.failed)
-        quote = second.charts[0]
-        self.assertEqual(quote.feed.as_of, stamp)
-        self.assertEqual(quote.price, 102)
-        self.assertEqual(quote.points, first.charts[0].points)
+        chart = second.charts[0]
+        self.assertEqual(chart.quote.feed.as_of, stamp)
+        self.assertEqual(chart.quote.price, 102)
+        self.assertEqual(chart.points, first.charts[0].points)
 
     def test_missing_trends_retry_during_break(self):
         collector = EltdxSource().collectors()["HZ5017"]
@@ -31,8 +31,8 @@ class HongKongRetryTests(unittest.TestCase):
             update = collector.read()
         assert update is not None
         self.assertTrue(update.failed)
-        self.assertEqual(update.charts[0].symbol, "HZ5017")
-        self.assertEqual(update.charts[0].feed.state, "unavailable")
+        self.assertEqual(update.charts[0].quote.symbol, "HZ5017")
+        self.assertEqual(update.charts[0].quote.feed.state, "unavailable")
         schedule = _CollectionSchedule("HZ5017", collector.interval)
         with patch("ashboard.scheduler.market_schedule", return_value=(False, 3600)):
             self.assertEqual(

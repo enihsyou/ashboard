@@ -13,6 +13,7 @@ from ashboard.calendar import (
     LAST_CONTINUOUS_PRINT,
     MAINLAND,
     MAINLAND_MINUTES,
+    OPENING_TIME,
     SHANGHAI,
     trade_minute,
 )
@@ -34,11 +35,13 @@ from ashboard.models import (
     Funding,
     FundingSeries,
     FundingState,
+    IndexPricePoint,
+    IndexPriceSeries,
     IndexRead,
     MarketState,
     Observation,
-    PricePoint,
-    PriceSeries,
+    OverseasPriceSeries,
+    Quote,
     Series,
     Turnover,
 )
@@ -46,7 +49,7 @@ from ashboard.series import merge_minutes
 from ashboard.sources.clients import market_pools, request
 from ashboard.sources.eastmoney import read_daily_market_flow
 from ashboard.sources.minute_bars import (
-    minute_price_point,
+    minute_price_points,
     normalized_bars,
     session_price_bars,
 )
@@ -73,7 +76,7 @@ def closed_days(bars: Sequence[KlineBar], now: datetime) -> list[date]:
 
 
 def trade_leading(
-    client: TdxClient, symbol: str, day: date, points: list[PricePoint]
+    client: TdxClient, symbol: str, day: date, points: list[IndexPricePoint]
 ) -> None:
     """用历史成交就地补齐领先值，要求分时非空且末价与成交记录吻合。"""
     page = cast(TradePage, client.trades.all_history(symbol, day))
@@ -99,21 +102,22 @@ def trade_leading(
 
 
 def enrich_indexes(
-    day: date, quotes: list[IndexRead], saved: dict[str, Series]
+    day: date, quotes: list[IndexRead[IndexPricePoint]], saved: dict[str, Series]
 ) -> None:
     """按归档和逐笔数据就地补齐指数指标，只更新日内已有的分钟点。"""
     # Connect lazily so a cached session needs no extra network requests.
     with market_pools.mac.borrow() as mac, market_pools.tdx.borrow() as client:
-        for quote in quotes:
-            symbol, points = quote.symbol, quote.points
+        for read in quotes:
+            symbol, points = read.quote.symbol, read.points
             line = saved.get(symbol)
-            previous = line.points if isinstance(line, PriceSeries) else []
+            previous = line.points if isinstance(line, IndexPriceSeries) else []
             if previous:
                 # Keep the dated K bars authoritative; only enrich existing minutes.
                 labels = {p.time for p in points}
-                points = quote.points = merge_minutes(
+                points = read.points = merge_minutes(
                     (p for p in previous if p.time in labels), points
                 )
+            points = [p for p in points if p.time != OPENING_TIME]
             if all(
                 p.leading_value is not None and p.momentum is not None for p in points
             ):
@@ -178,16 +182,16 @@ class _ReviewBars:
             )
             last = closes.get(self.day, rows[-1].close if rows else None)
             charts.append(
-                make_quote(
-                    IndexRead,
-                    INDEXES[symbol],
-                    last=last,
-                    previous=closes.get(self.previous) if self.previous else None,
-                    feed=feed if last else unavailable,
+                IndexRead(
+                    quote=make_quote(
+                        Quote,
+                        INDEXES[symbol],
+                        last=last,
+                        previous=closes.get(self.previous) if self.previous else None,
+                        feed=feed if last else unavailable,
+                    ),
                     chart_state="ready" if rows else "failed",
-                    points=[
-                        minute_price_point(b, symbol, amount=b.amount) for b in rows
-                    ],
+                    points=minute_price_points(rows, symbol, IndexPricePoint),
                 )
             )
 
@@ -196,19 +200,21 @@ class _ReviewBars:
             if (
                 key in INDEXES
                 and key not in DOMESTIC_INDEXES
-                and isinstance(line, PriceSeries)
+                and isinstance(line, OverseasPriceSeries)
                 and line.points
             ):
                 stamp = datetime.combine(
                     self.day, time.fromisoformat(line.points[-1].time), SHANGHAI
                 )
                 charts.append(
-                    make_quote(
-                        IndexRead,
-                        INDEXES[key],
-                        last=line.points[-1].price,
-                        previous=line.previous_close,
-                        feed=Feed(state="closed", as_of=stamp),
+                    IndexRead(
+                        quote=make_quote(
+                            Quote,
+                            INDEXES[key],
+                            last=line.points[-1].price,
+                            previous=line.previous_close,
+                            feed=Feed(state="closed", as_of=stamp),
+                        ),
                         points=line.points,
                         chart_state="ready",
                     )
@@ -249,7 +255,7 @@ class _ReviewBars:
             previous_trade_date=self.previous,
             phase="closed",
             charts=charts,
-            quotes=[q.quote() for q in charts if q.symbol in DOMESTIC_INDEXES],
+            quotes=[q.quote for q in charts if q.quote.symbol in DOMESTIC_INDEXES],
             funding=_funding(day, self.now, saved.get("funding")),
             breadth=BreadthCounts(
                 feed=feed if points else unavailable,

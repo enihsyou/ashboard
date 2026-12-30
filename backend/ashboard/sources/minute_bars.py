@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Iterable, Iterator
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, datetime
 from math import isfinite
 from typing import cast
@@ -11,13 +11,14 @@ from eltdx.models.kline import KlineBar, KlineSeries
 from ashboard.calendar import (
     FIRST_BAR,
     MAINLAND_MINUTES,
+    OPENING_TIME,
     mainland_bar_time,
     minute_bar_count,
 )
 from ashboard.constants import REVIEW_LOOKBACK
 from ashboard.instruments import SHANGHAI_INDEX
 from ashboard.metrics import upstream
-from ashboard.models import PricePoint
+from ashboard.models import MinutePricePoint
 from ashboard.series import coalesce_series
 from ashboard.sources.totals import (
     MARKET_INDEXES,
@@ -68,23 +69,50 @@ def normalized_bars(bars: Iterable[KlineBar]) -> list[KlineBar]:
     return coalesce_series(valid(), key=lambda bar: bar.time)
 
 
-def minute_price_point(
-    bar: KlineBar, symbol: str, *, amount: float | None = None
-) -> PricePoint:
-    """将有效分钟线转成价格点，仅首分钟提取开盘价，成交额由调用方按来源换算。"""
-    if amount is not None and (not isfinite(amount) or amount < 0):
-        log.warning("eltdx %s %s invalid amount=%s", symbol, bar.time, amount)
-        amount = None
-    label = bar.time.strftime("%H:%M")
-    point = PricePoint(time=label, price=bar.close, amount=amount)
-    if isfinite(bar.high) and bar.high >= bar.close:
-        point.high = bar.high
-    if isfinite(bar.low) and 0 < bar.low <= bar.close:
-        point.low = bar.low
-    # TDX labels each minute by its end. Only the 09:31 bar contains the day's open.
-    if label == FIRST_BAR and isfinite(bar.open) and bar.open > 0:
-        point.opening_price = bar.open
-    return point
+def opening_point[T: MinutePricePoint](bar: KlineBar, point: type[T]) -> T | None:
+    """仅从首分钟提取开盘价，含竞价的成交额留在原分钟。"""
+    if not isfinite(bar.open) or bar.open <= 0:
+        return None
+    return point(time=OPENING_TIME, price=bar.open, high=bar.open, low=bar.open)
+
+
+@dataclass(frozen=True, slots=True)
+class MinuteRange:
+    high: float
+    low: float
+
+
+def extremes(bar: KlineBar) -> MinuteRange:
+    """从已校验收盘价的分钟线提取高低价，异常时只采用已知成交价。"""
+    high = bar.high if isfinite(bar.high) and bar.high >= bar.close else bar.close
+    low = bar.low if isfinite(bar.low) and 0 < bar.low <= bar.close else bar.close
+    return MinuteRange(high, low)
+
+
+def minute_price_points[T: MinutePricePoint](
+    bars: Iterable[KlineBar], symbol: str, point: type[T]
+) -> list[T]:
+    """将单日有序分钟线转为价格曲线。有首根开盘价时补入开盘点。"""
+    points: list[T] = []
+    for bar in bars:
+        label = bar.time.strftime("%H:%M")
+        if label == FIRST_BAR and (opening := opening_point(bar, point)):
+            points.append(opening)
+        amount = bar.amount
+        if not isfinite(amount) or amount < 0:
+            log.warning("eltdx %s %s invalid amount=%s", symbol, bar.time, amount)
+            amount = None
+        prices = extremes(bar)
+        points.append(
+            point(
+                time=label,
+                price=bar.close,
+                high=prices.high,
+                low=prices.low,
+                amount=amount,
+            )
+        )
+    return points
 
 
 def read_market_bars(

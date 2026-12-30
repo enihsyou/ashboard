@@ -3,23 +3,23 @@ import { DashboardCapabilities } from '../dashboard-view'
 import { memo, use, useMemo } from 'react'
 import type { SeriesColor } from '../charts/series-layout'
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
-import type { PlottedQuote as Quote } from '../market/market-sync'
-import { indexActivity, orderBubbles, orderDetails, type IndexActivity } from '../charts/index-orders'
-import type { FlowPoint, IndexFunding, PricePoint } from '../contract'
+import type { MainlandQuote as Quote } from '../market/market-sync'
+import { indexActivity, indexDetails, orderBubbles, type IndexActivity } from '../charts/index-orders'
+import type { FlowPoint, IndexFunding, IndexPricePoint } from '../contract'
 import { formatAmount, formatYuan } from '../market/amount'
 import { formatDelta, formatPercent, formatPrice, oldestQuoteTimestamp, tone } from '../presentation'
 import { IndexQuote } from './index-quote'
 import { MarketLabel } from './market-label'
 import { Panel } from './shared'
 
-const priceSeries: Series<PricePoint> = {
+const priceSeries: Series<IndexPricePoint> = {
   label: '指数',
   showExtrema: true,
   color: 'accent',
   value: point => point.price,
 }
 
-const momentum = (point: PricePoint) => point.momentum
+const momentum = (point: IndexPricePoint) => point.momentum ?? null
 
 function directionColor(value: number): SeriesColor {
   if (!value) return 'muted'
@@ -102,15 +102,15 @@ const IndexChart = memo(function IndexChart({
   name: string
   leadingLabel: string
   activity: IndexActivity
-  points?: PricePoint[]
+  points?: IndexPricePoint[]
   close?: Quote['previous_close']
   chartState?: Quote['chart_state']
 }) {
-  const leadingSeries: Series<PricePoint> = {
+  const leadingSeries: Series<IndexPricePoint> = {
     label: leadingLabel,
     color: 'amber',
     behind: true,
-    value: point => point.leading_value,
+    value: point => point.leading_value ?? null,
   }
   const change = close ? (price: number) => formatDelta(((price - close) / close) * 100, '%') : undefined
   const hasLeading = points.some(point => point.leading_value != null)
@@ -130,7 +130,7 @@ const IndexChart = memo(function IndexChart({
       baselineBars={momentum}
       bottomBars={{
         label: copy.turnover,
-        value: point => point.amount,
+        value: point => point.amount ?? null,
         color: (point, index) => {
           const previous = points[index - 1]?.price ?? close ?? point.price
           return directionColor(point.price - previous)
@@ -141,16 +141,7 @@ const IndexChart = memo(function IndexChart({
           <circle key={time} {...circle} className={`charts-order-bubble charts-${directionColor(strength)}`} />
         ))
       }
-      detail={point => {
-        const traded = point.amount
-        const market = [
-          ...(change ? [{ name: copy.changePct, value: change(point.price) }] : []),
-          ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
-          ...(traded != null ? [{ name: copy.turnover, value: formatYuan(traded) }] : []),
-        ]
-        const orders = orderDetails(activity, point.time)
-        return orders.length ? [...market, { ...orders[0]!, gap: true }, ...orders.slice(1)] : market
-      }}
+      detail={point => indexDetails(point, activity, change)}
     />
   )
 })

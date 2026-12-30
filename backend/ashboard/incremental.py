@@ -5,7 +5,7 @@ from datetime import date, datetime
 
 from pydantic import TypeAdapter
 
-from ashboard.instruments import DOMESTIC_INDEXES, INDEXES
+from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, index_series
 from ashboard.intraday import SeriesStore
 from ashboard.models import (
     BreadthSeries,
@@ -143,25 +143,25 @@ class IncrementalEngine:
     def _index_charts(
         self, state: MarketState, charts: list[IndexRead]
     ) -> Iterator[tuple[IndexRead, Feed, date | None]]:
-        for q in charts:
-            key = q.symbol
-            feed = q.chart_feed or q.feed
+        for index in charts:
+            key = index.quote.symbol
+            feed = index.chart_feed or index.quote.feed
             day = feed.as_of.date() if feed.as_of else state.trade_date
             previous = self.series.rows.get(key)
             if key in DOMESTIC_INDEXES:
-                if state.trade_date and q.points and day != state.trade_date:
+                if state.trade_date and index.points and day != state.trade_date:
                     continue
-                if q.chart_state == "failed" and previous and previous.points:
+                if index.chart_state == "failed" and previous and previous.points:
                     continue
             elif (
-                q.feed.state == "unavailable"
+                index.quote.feed.state == "unavailable"
                 and key in state.quotes
                 and (
                     state.quotes[key].price is not None or previous and previous.points
                 )
             ):
                 continue
-            yield q, feed, day
+            yield index, feed, day
 
     def _apply_quotes_and_charts(
         self, state: MarketState, read: Observation
@@ -185,11 +185,13 @@ class IncrementalEngine:
                 trade_date=rows.trade_date if rows else state.trade_date,
             )
 
-        for q, feed, day in self._index_charts(state, read.charts):
-            key = q.symbol
+        for index, feed, day in self._index_charts(state, read.charts):
+            key = index.quote.symbol
             if key not in DOMESTIC_INDEXES:
-                quotes[key] = q.quote()
-            chart(key, feed, q.series(day) if day else None, q.chart_state)
+                quotes[key] = index.quote
+            chart(
+                key, feed, index_series(index, day) if day else None, index.chart_state
+            )
         if quotes:
             state.quotes = state.quotes | quotes
         day = state.trade_date

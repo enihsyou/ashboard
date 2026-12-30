@@ -1,4 +1,5 @@
 import logging
+from dataclasses import replace
 from datetime import date, datetime
 from functools import partial
 from time import monotonic
@@ -225,14 +226,16 @@ class EltdxSource:
         )
 
     def _apac(self, symbol: str) -> Observation:
-        quote = read_apac_quote(symbol)
-        if quote.chart_state != "failed":
-            self.session.apac_quotes[symbol] = quote
-            return Observation(charts=[quote])
+        chart = read_apac_quote(symbol)
+        if chart.chart_state != "failed":
+            self.session.apac_quotes[symbol] = chart
+            return Observation(charts=[chart])
 
         if previous := self.session.apac_quotes.get(symbol):
-            quote = previous
-            if previous.feed.state != "closed":
-                feed = previous.feed.model_copy(update={"state": "delayed"})
-                quote = previous.model_copy(update={"feed": feed})
-        return Observation(charts=[quote], failed=True)
+            chart = previous
+            if previous.quote.feed.state != "closed":
+                feed = previous.quote.feed.model_copy(update={"state": "delayed"})
+                chart = replace(
+                    previous, quote=previous.quote.model_copy(update={"feed": feed})
+                )
+        return Observation(charts=[chart], failed=True)

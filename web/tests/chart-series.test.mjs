@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { breadthSegments, breadthSeries, distributionAxis } from '../src/charts/breadth-layout.ts'
-import { indexActivity, orderBubbles, orderDetails, orderSummary } from '../src/charts/index-orders.ts'
+import { indexActivity, indexDetails, orderBubbles, orderDetails, orderSummary } from '../src/charts/index-orders.ts'
 import {
   fundingSeries,
   remainingNet,
@@ -12,6 +12,38 @@ import {
 } from '../src/charts/capital-series.ts'
 import { formatEtfPrice } from '../src/charts/chart-labels.ts'
 import { prepareSeries } from '../src/charts/series-layout.ts'
+
+test('开盘和首分钟可分别悬停，成交额只归首分钟，动量为零时仍展示', () => {
+  const points = [
+    { time: '09:30', price: 100, high: 100, low: 100 },
+    { time: '09:31', price: 101, high: 102, low: 99, amount: 1e8, momentum: 0 },
+  ]
+  const { frame, volume } = prepareSeries(
+    {
+      points,
+      preset: 'full',
+      session: 'CN',
+      format: String,
+      series: [{ label: '指数', color: 'accent', value: point => point.price }],
+      bottomBars: { label: '成交额', value: point => point.amount ?? null, color: () => 'up' },
+    },
+    720,
+    300,
+    [],
+  )
+  assert.deepEqual(frame.positions, [0, 1])
+  assert.deepEqual(volume.values, [null, 1e8])
+  const activity = indexActivity([], '')
+  const hover = i => indexDetails(points[frame.indexAt(frame.x(i))], activity, price => price - 100 + '%')
+  assert.deepEqual(
+    hover(0).map(row => row.value),
+    ['0%'],
+  )
+  assert.deepEqual(
+    hover(1).map(row => row.value),
+    ['1%', '0.00', '1.00亿元'],
+  )
+})
 
 test('涨跌幅分布按档位定位零轴、刻度与统计线，两端溢出档可查看但不画刻度', () => {
   for (const width of [120, 300]) {

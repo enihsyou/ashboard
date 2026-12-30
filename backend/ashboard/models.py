@@ -52,6 +52,8 @@ class PriceDay(ResponseModel):
 class EtfMinute(VolumeMetrics):
     index: int
     price: float
+    high: float
+    low: float
 
 
 class Feed(ResponseModel):
@@ -71,12 +73,17 @@ class TimedPoint(ResponseModel):
 
 class PricePoint(TimedPoint):
     price: float
-    high: float | None = OMIT_NONE
-    low: float | None = OMIT_NONE
-    opening_price: float | None = OMIT_NONE
-    leading_value: float | None = None
-    momentum: float | None = None
-    amount: float | None = None
+    amount: float | None = OMIT_NONE
+
+
+class MinutePricePoint(PricePoint):
+    high: float
+    low: float
+
+
+class IndexPricePoint(MinutePricePoint):
+    leading_value: float | None = OMIT_NONE
+    momentum: float | None = OMIT_NONE
 
 
 class Quote(ResponseModel):
@@ -296,7 +303,17 @@ class SeriesDelta[T](ResponseModel):
     points: list[T]
 
 
-class PriceSeries(SeriesDelta[PricePoint]):
+class OverseasPriceSeries(SeriesDelta[PricePoint]):
+    kind: Literal["overseas"] = "overseas"
+    previous_close: float | None = None
+
+
+class IndexPriceSeries(SeriesDelta[IndexPricePoint]):
+    kind: Literal["index"] = "index"
+    previous_close: float | None = None
+
+
+class PriceSeries(SeriesDelta[MinutePricePoint]):
     kind: Literal["price"] = "price"
     previous_close: float | None = None
 
@@ -318,6 +335,7 @@ class FundingSeries(SeriesDelta[FlowPoint]):
 
 class EtfSeries(SeriesDelta[EtfMinute]):
     kind: Literal["etf"] = "etf"
+    opening: MinutePricePoint | None = OMIT_NONE
     means: list[float]
     floor: float | None = None
 
@@ -353,26 +371,23 @@ class EtfFrame(ResponseModel):
     surges: list[EtfSurge]
 
 
-type Series = PriceSeries | BreadthSeries | TurnoverSeries | FundingSeries | EtfSeries
+type Series = (
+    OverseasPriceSeries
+    | IndexPriceSeries
+    | PriceSeries
+    | BreadthSeries
+    | TurnoverSeries
+    | FundingSeries
+    | EtfSeries
+)
 
 
-class IndexRead(Quote):
-    points: list[PricePoint] = []
+@dataclass(kw_only=True)
+class IndexRead[T: PricePoint]:
+    quote: Quote
     chart_state: LoadState
+    points: list[T] = field(default_factory=list)
     chart_feed: Feed | None = None
-
-    def series(self, day: date) -> PriceSeries:
-        """按图表所属交易日提取分时，境外指数的日期可能与内地不同。"""
-        return PriceSeries(
-            symbol=self.symbol,
-            trade_date=day,
-            points=self.points,
-            previous_close=self.previous_close,
-        )
-
-    def quote(self) -> Quote:
-        """提取可进入行情快照的报价字段，分时点另用 series 读取。"""
-        return Quote(**self.model_dump(include=set(Quote.model_fields)))
 
 
 @dataclass(kw_only=True)

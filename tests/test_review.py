@@ -14,9 +14,9 @@ from ashboard.models import (
     FlowPoint,
     FlowValues,
     FundingSeries,
+    IndexPricePoint,
+    IndexPriceSeries,
     MarketState,
-    PricePoint,
-    PriceSeries,
     TurnoverSeries,
 )
 from ashboard.sources.review import closed_days, review
@@ -78,6 +78,7 @@ class ReviewTests(unittest.TestCase):
                 # The 120th bar carries TDX's 13:00 stamp instead of 11:30.
                 time=row.time - timedelta(minutes=i + (90 if i > 120 else 0)),
                 close=row.close,
+                open=row.close - 1,
                 up_count=15,
                 down_count=20,
                 amount=row.close,
@@ -119,7 +120,7 @@ class ReviewTests(unittest.TestCase):
         assert snapshot is not None
         state, series = snapshot
         self.prices = [
-            row for row in series.rows.values() if isinstance(row, PriceSeries)
+            row for row in series.rows.values() if isinstance(row, IndexPriceSeries)
         ]
         self.breadth = series.breadth
         turn = series.rows["turnover"]
@@ -152,6 +153,12 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(snapshot.quotes), 4)
         self.assertEqual(snapshot.quotes["sh000001"].change_pct, 5)
         self.assertEqual(self.prices[0].points[-1].price, 105)
+        self.assertEqual(
+            self.prices[0].points[0].model_dump(),
+            {"time": "09:30", "price": 104, "high": 104, "low": 104},
+        )
+        self.assertEqual(self.prices[0].points[1].amount, 105)
+        self.assertNotIn("limits", snapshot.breadth.model_dump())
         assert snapshot.breadth.movers is not None
         self.assertEqual(snapshot.breadth.movers.up, 21)
         for series in (self.breadth, self.turnover):
@@ -175,7 +182,9 @@ class ReviewTests(unittest.TestCase):
         )
         self.monday_review()
         points = {p.time: p for p in self.prices[0].points}
-        self.assertEqual(list(points)[118:121], ["11:29", "11:30", "13:01"])
+        labels = list(points)
+        lunch = labels.index("11:30")
+        self.assertEqual(labels[lunch - 1 : lunch + 2], ["11:29", "11:30", "13:01"])
         self.assertEqual(points["11:30"].leading_value, 106)
         self.assertEqual(points["11:30"].momentum, 0.1)
         self.assertEqual(points["13:01"].leading_value, 104)
@@ -197,12 +206,10 @@ class ReviewTests(unittest.TestCase):
         with patch.object(self.archive, "read", wraps=self.archive.read) as read:
             self.monday_review()
         read.assert_called_once_with(self.monday)
-        quotes = self.prices
-        for quote in quotes:
-            point = quote.points[119]
-            self.assertEqual(point.time, "11:30")
-            self.assertEqual(point.leading_value, int(quote.symbol[2:]))
-            self.assertEqual(point.momentum, -int(quote.symbol[2:]))
+        for chart in self.prices:
+            point = next(p for p in chart.points if p.time == "11:30")
+            self.assertEqual(point.leading_value, int(chart.symbol[2:]))
+            self.assertEqual(point.momentum, -int(chart.symbol[2:]))
 
     def test_archive_zeros_do_not_erase_saved_momentum(self):
         self.ticks.return_value = SimpleNamespace(
@@ -214,10 +221,14 @@ class ReviewTests(unittest.TestCase):
         )
         self.archive.append(
             [
-                PriceSeries(
+                IndexPriceSeries(
                     symbol="sz399006",
                     trade_date=self.monday,
-                    points=[PricePoint(time="14:59", price=105, momentum=0.15)],
+                    points=[
+                        IndexPricePoint(
+                            time="14:59", price=105, high=105, low=105, momentum=0.15
+                        )
+                    ],
                 )
             ]
         )
@@ -248,7 +259,7 @@ class ReviewTests(unittest.TestCase):
         quotes = {quote.symbol: quote for quote in self.prices}
         self.assertEqual(quotes["sz399001"].points, [])
         self.assertEqual(snapshot.quotes["sz399001"].price, 105)
-        self.assertEqual(len(quotes["sh000001"].points), 240)
+        self.assertEqual(len(quotes["sh000001"].points), 241)
         assert snapshot.breadth.movers is not None
         self.assertEqual(snapshot.breadth.movers.up, 21)
         for series in (self.breadth, self.turnover):
@@ -262,7 +273,7 @@ class ReviewTests(unittest.TestCase):
         self.monday_review()
         self.assertEqual(self.breadth, [])
         self.assertEqual(self.turnover, [])
-        self.assertEqual(len(self.prices[0].points), 240)
+        self.assertEqual(len(self.prices[0].points), 241)
 
     def test_incomplete_previous_session_only_removes_comparison(self):
         self.overrides[MARKET_INDEXES[0]] = self.minutes[1:]

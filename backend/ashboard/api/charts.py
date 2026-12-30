@@ -23,6 +23,7 @@ from ashboard.calendar import (
     CALENDARS,
     MAINLAND,
     MAINLAND_MINUTES,
+    OPENING_TIME,
     SHANGHAI,
     minute_of_day,
     session_changes,
@@ -51,6 +52,7 @@ from ashboard.models import (
     EtfProduct,
     EtfSeries,
     IndexMeta,
+    IndexPriceSeries,
     MarketMeta,
     MarketState,
     PriceSeries,
@@ -121,9 +123,13 @@ async def review_day(day: date) -> tuple[MarketState, SeriesStore]:
             day < datetime.now(SHANGHAI).date()
             and state.funding.current
             and all(
-                isinstance(line := series.rows.get(symbol), PriceSeries)
-                and line.points
-                and all(p.leading_value is not None for p in line.points)
+                isinstance(line := series.rows.get(symbol), IndexPriceSeries)
+                and complete_session(line)
+                and all(
+                    p.leading_value is not None
+                    for p in line.points
+                    if p.time != OPENING_TIME
+                )
                 for symbol in DOMESTIC_INDEXES
             )
         )

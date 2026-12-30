@@ -1,3 +1,4 @@
+import json
 import unittest
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -17,8 +18,10 @@ from ashboard.models import (
     FlowPoint,
     Funding,
     FundingSeries,
+    IndexPricePoint,
+    IndexPriceSeries,
+    OverseasPriceSeries,
     PricePoint,
-    PriceSeries,
     Series,
     TurnoverPoint,
     TurnoverSeries,
@@ -35,15 +38,29 @@ class HistoryTests(unittest.TestCase):
         self.path = self.root / f"series-{self.day}.jsonl"
 
     def test_revisions_have_explicit_null_policy_and_keep_prior_snapshot(self):
-        prior = PricePoint(time="09:31", price=100, momentum=2, leading_value=90)
-        changed = PricePoint(time="09:31", price=101, momentum=0)
-        tail = PricePoint(time="09:32", price=102)
+        prior = IndexPricePoint(
+            time="09:31", price=100, high=100, low=100, momentum=2, leading_value=90
+        )
+        changed = IndexPricePoint(
+            time="09:31", price=101, high=101, low=101, momentum=0
+        )
+        tail = IndexPricePoint(time="09:32", price=102, high=102, low=102)
         merged = coalesce_series(
             [prior, tail], [changed], key=lambda p: p.time, merge=prefer_present
         )
         self.assertEqual(
             merged,
-            [PricePoint(time="09:31", price=101, momentum=0, leading_value=90), tail],
+            [
+                IndexPricePoint(
+                    time="09:31",
+                    price=101,
+                    high=101,
+                    low=101,
+                    momentum=0,
+                    leading_value=90,
+                ),
+                tail,
+            ],
         )
         self.assertEqual(
             coalesce_series([prior], [changed], key=lambda p: p.time), [changed]
@@ -53,12 +70,14 @@ class HistoryTests(unittest.TestCase):
 
     def test_one_journal_restores_all_kinds_and_front_corrections(self):
         rows: list[Series] = [
-            PriceSeries(
+            IndexPriceSeries(
                 symbol="sh000001",
                 trade_date=self.day,
                 points=[
-                    PricePoint(time="10:00", price=10, momentum=1),
-                    PricePoint(time="10:02", price=11),
+                    IndexPricePoint(
+                        time="10:00", price=10, high=10, low=10, momentum=1
+                    ),
+                    IndexPricePoint(time="10:02", price=11, high=11, low=11),
                 ],
             ),
             TurnoverSeries(
@@ -76,7 +95,9 @@ class HistoryTests(unittest.TestCase):
             EtfSeries(
                 symbol="sh510300",
                 trade_date=self.day,
-                points=[EtfMinute(index=1, price=3, amount=4, volume_lots=5)],
+                points=[
+                    EtfMinute(index=1, price=3, high=3, low=3, amount=4, volume_lots=5)
+                ],
                 means=[1, 2],
             ),
         ]
@@ -84,12 +105,14 @@ class HistoryTests(unittest.TestCase):
         before = self.path.read_bytes()
         self.archive.append(
             [
-                PriceSeries(
+                IndexPriceSeries(
                     symbol="sh000001",
                     trade_date=self.day,
                     points=[
-                        PricePoint(time="10:00", price=20, momentum=0),
-                        PricePoint(time="10:01", price=15),
+                        IndexPricePoint(
+                            time="10:00", price=20, high=20, low=20, momentum=0
+                        ),
+                        IndexPricePoint(time="10:01", price=15, high=15, low=15),
                     ],
                 )
             ]
@@ -102,17 +125,35 @@ class HistoryTests(unittest.TestCase):
         for row in rows[1:]:
             self.assertEqual(restored[row.symbol], row)
         prices = restored["sh000001"]
-        assert isinstance(prices, PriceSeries)
+        assert isinstance(prices, IndexPriceSeries)
         self.assertEqual([p.price for p in prices.points], [20, 15, 11])
         self.assertEqual(prices.points[0].momentum, 0)
         restarted.append(list(restored.values()))
         self.assertEqual(self.path.read_bytes(), after)
 
+    def test_old_flat_flow_is_skipped_without_losing_the_next_record(self):
+        old = {
+            "kind": "funding",
+            "symbol": "funding",
+            "trade_date": self.day.isoformat(),
+            "points": [{"time": "09:31", "main_net": 42}],
+        }
+        fresh = FundingSeries(
+            trade_date=self.day, points=[FlowPoint(time="09:32", market=market_flow(2))]
+        )
+        self.path.write_text(
+            json.dumps(old) + "\n" + fresh.model_dump_json() + "\n", encoding="utf8"
+        )
+        with self.assertLogs("ashboard.history", "WARNING") as logs:
+            restored = DaySeriesLog(self.root).read(self.day)
+        self.assertIn("line 1", logs.output[0])
+        self.assertEqual(restored, {"funding": fresh})
+
     def test_torn_tail_and_separate_overseas_date(self):
         self.path.write_bytes(b'{"partial":')
         earlier = self.day - timedelta(days=1)
         rows: list[Series] = [
-            PriceSeries(
+            OverseasPriceSeries(
                 symbol="N225",
                 trade_date=earlier,
                 points=[PricePoint(time="08:01", price=12)],

@@ -1,6 +1,7 @@
-import type { FlowPoint, IndexOrders, PricePoint } from '../contract'
+import { copy } from '../copy.ts'
+import type { FlowPoint, IndexOrders, IndexPricePoint, PricePoint } from '../contract'
 import type { PlotFrame } from './plot-layout'
-import { formatPercent, formatPrice } from '../presentation.ts'
+import { formatDelta, formatPercent, formatPrice } from '../presentation.ts'
 import { formatNetFlow, formatYuan } from '../market/amount.ts'
 import { tradingMinute, tradingSeconds } from '../market/trading-time.ts'
 
@@ -100,6 +101,17 @@ export function orderDetails(activity: IndexActivity, time: string) {
     { name: '大单分钟净额', value: formatNetFlow(minute.net) },
     ...(minute.multiple == null ? [] : [{ name: '较前 5 分钟中位数', value: formatPrice(minute.multiple) + ' 倍' }]),
   ]
+}
+
+/** 只显示所选时刻有样本的指标，开盘点没有独立的成交额。 */
+export function indexDetails(point: IndexPricePoint, activity: IndexActivity, change?: (price: number) => string) {
+  const market = [
+    ...(change ? [{ name: copy.changePct, value: change(point.price) }] : []),
+    ...(point.momentum != null ? [{ name: '分时动量', value: formatDelta(point.momentum) }] : []),
+    ...(point.amount != null ? [{ name: copy.turnover, value: formatYuan(point.amount) }] : []),
+  ]
+  const [first, ...rest] = orderDetails(activity, point.time)
+  return first ? [...market, { ...first, gap: true }, ...rest] : market
 }
 
 export function orderSummary(activity: IndexActivity, time: string, prefix = '') {

@@ -1,7 +1,7 @@
 import { breadthLabels, chartTitles } from '../copy.ts'
 import { barTime } from '../market/trading-time.ts'
 import type { TextSizes } from '../charts/svg-text'
-import type { PricePoint, VolumeCandle } from '../contract'
+import type { MinutePricePoint, VolumeCandle } from '../contract'
 import type { Breadth } from '../market/market-sync'
 import { formatMarketTime } from '../presentation.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
@@ -22,7 +22,7 @@ import {
 import type { Target } from './target-catalog'
 
 type Point = { time: string; value: number }
-type Sample = Pick<PricePoint, 'high' | 'low' | 'opening_price'> & (Point | PricePoint)
+type Sample = MinutePricePoint | (Point & Partial<Pick<MinutePricePoint, 'high' | 'low'>>)
 export type BreakoutSource = {
   target: Target
   date?: string | null
@@ -72,7 +72,7 @@ function dailySeries({ date, price, points = [], previousClose }: BreakoutSource
   // Quotes and minute extremes can advance between reads of today's forming candle.
   if (date && (!last || date > last.date) && price != null) {
     const first = points[0]
-    const open = first ? (first.opening_price ?? priceOf(first)) : price
+    const open = first ? priceOf(first) : price
     candles.push({ date, open, high: open, low: open, close: price, volume_lots: 0, amount: 0 })
     if (candles.length > maxDays) candles.shift()
   }
@@ -88,9 +88,8 @@ function updateCandle(candle: VolumeCandle, close: number, points: Sample[]) {
   let low = Math.min(candle.low, close)
   for (const point of points) {
     const value = priceOf(point)
-    const open = point.opening_price ?? value
-    high = Math.max(high, open, value, point.high ?? value)
-    low = Math.min(low, open, value, point.low ?? value)
+    high = Math.max(high, value, point.high ?? value)
+    low = Math.min(low, value, point.low ?? value)
   }
   return { ...candle, high, low, close }
 }

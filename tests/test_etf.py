@@ -114,11 +114,27 @@ class EtfTests(TestCase):
             data = summarize(rows, day, now, symbol="sh510300")
         self.assertEqual([point.index for point in data.points], [1])
 
+    def test_invalid_open_does_not_invent_a_price_or_drop_first_minute(self):
+        now = datetime(2026, 12, 14, 10, tzinfo=SHANGHAI)
+        day = now.date()
+        for price in (0, float("nan"), float("inf")):
+            with self.subTest(price=price):
+                rows = [replace(bar(day, 0, 10), open=price)]
+                data = summarize(rows, day, now, symbol="sh510300")
+                self.assertNotIn("opening", data.model_dump())
+                self.assertEqual(data.points[0].amount, 10)
+
     def test_completed_only_alias_and_refresh(self):
         now = datetime(2026, 12, 14, 11, 30, 5, tzinfo=SHANGHAI)
         day = now.date()
         rows = [bar(day, i, i) for i in range(121)]
         morning = summarize(rows, day, now, symbol="sh510300")
+        assert morning.opening
+        self.assertEqual(
+            morning.opening.model_dump(),
+            {"time": "09:30", "price": 1, "high": 1, "low": 1},
+        )
+        self.assertEqual(morning.points[0].index, 0)
         self.assertEqual(len(morning.points), 120)
         self.assertEqual(morning.points[-1].index, 119)
         self.assertEqual(morning.means, [])
@@ -131,6 +147,7 @@ class EtfTests(TestCase):
             morning,
             symbol="sh510300",
         )
+        self.assertEqual(updated.opening, morning.opening)
         self.assertEqual(len(updated.points), 121)
         self.assertEqual(updated.points[119].amount, 999)
         self.assertEqual(updated.points[120].amount, 33)

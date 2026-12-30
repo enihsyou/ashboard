@@ -15,11 +15,15 @@ from ashboard.models import (
     BreadthCounts,
     BreadthPoint,
     Feed,
+    IndexPricePoint,
+    IndexPriceSeries,
     IndexRead,
     MarketState,
+    MinutePricePoint,
     Observation,
     PricePoint,
     PriceSeries,
+    Quote,
     Rank,
     Rankings,
     SecurityQuote,
@@ -217,9 +221,12 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                     trade_date=today,
                     charts=[
                         IndexRead(
-                            symbol="sh000001",
-                            name="上证",
-                            points=[PricePoint(time="10:15", price=3000)],
+                            quote=Quote(symbol="sh000001", name="上证"),
+                            points=[
+                                IndexPricePoint(
+                                    time="10:15", price=3000, high=3000, low=3000
+                                )
+                            ],
                             chart_state="ready",
                             chart_feed=Feed(state="live", as_of=observed),
                         )
@@ -245,7 +252,9 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                     PriceSeries(
                         symbol="sh600000",
                         trade_date=today,
-                        points=[PricePoint(time="10:15", price=12)],
+                        points=[
+                            MinutePricePoint(time="10:15", price=12, high=12, low=12)
+                        ],
                     )
                 ]
             )
@@ -260,7 +269,7 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(restored.series.rows.keys(), {"sh000001", "breadth"})
             self.assertIn("sh600000", restored.archive.read(today))
             line = restored.series.rows["sh000001"]
-            assert isinstance(line, PriceSeries)
+            assert isinstance(line, IndexPriceSeries)
             self.assertEqual(line.points[0].price, 3000)
             chart_feed = restored.snapshot.charts["sh000001"].feed
             assert chart_feed is not None
@@ -354,27 +363,29 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_hong_kong_failure_keeps_last_quote(self):
         service = MarketService(EmptySource(), "test")
-        quote = IndexRead(
-            symbol="HZ5017",
-            name="恒生科技",
-            price=6000,
+        chart = IndexRead(
+            quote=Quote(symbol="HZ5017", name="恒生科技", price=6000),
             chart_state="ready",
             points=[PricePoint(time="10:15", price=6000)],
         )
-        await service._publish(Observation(charts=[quote]))
+        await service._publish(Observation(charts=[chart]))
         await service._publish(
             Observation(
                 charts=[
                     IndexRead(
-                        symbol="HZ5017",
-                        name="恒生科技",
-                        feed=Feed(state="unavailable"),
+                        quote=Quote(
+                            symbol="HZ5017",
+                            name="恒生科技",
+                            feed=Feed(state="unavailable"),
+                        ),
                         chart_state="failed",
                     )
                 ]
             )
         )
-        self.assertEqual(service.snapshot.quotes[quote.symbol].price, quote.price)
+        self.assertEqual(
+            service.snapshot.quotes[chart.quote.symbol].price, chart.quote.price
+        )
         self.assertEqual(service.revision, 1)
 
     def test_cache_miss_is_quiet_but_invalid_files_name_the_source_and_day(self):
