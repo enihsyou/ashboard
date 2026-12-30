@@ -213,11 +213,13 @@ export interface IndexFunding {
 }
 export interface BreadthCounts {
   feed: Feed;
-  up: number | null;
-  down: number | null;
-  flat: number | null;
-  limit_up: number | null;
-  limit_down: number | null;
+  movers?: UpDownCount | null;
+  flat?: number | null;
+  limits?: UpDownCount | null;
+}
+export interface UpDownCount {
+  up: number;
+  down: number;
 }
 export interface FundingState {
   feed: Feed;
@@ -313,10 +315,8 @@ export interface BreadthPoint {
    * 北京时间 HH:mm，分时点的分钟合并键。
    */
   time: string;
-  up: number;
-  down: number;
-  limit_up: number | null;
-  limit_down: number | null;
+  movers: UpDownCount;
+  limits?: UpDownCount | null;
 }
 export interface TurnoverSeries {
   symbol: string;

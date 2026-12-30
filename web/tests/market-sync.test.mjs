@@ -12,7 +12,7 @@ const state = {
   charts: { sh000001: meta, breadth: meta },
   stocks: { a: { price: 10 }, b: { price: 20 } },
   index_funding: { sh000001: { main_net: 123 } },
-  breadth: { up: 2010 },
+  breadth: { movers: { up: 2010, down: 0 } },
   funding: {},
 }
 const line = { symbol: index.symbol, trade_date: day, kind: 'price', cursor: '0.abc', points: [{ price: 3001 }] }
@@ -48,7 +48,10 @@ test('load lines once per revision, independent of live prices, counts and feed 
   t.mock.method(globalThis, 'fetch', async url => {
     requests.push(url)
     if (requests.length === 1)
-      return Response.json({ sh000001: line, breadth: { symbol: 'breadth', kind: 'breadth', trade_date: day, points: [{ up: 1999 }] } })
+      return Response.json({
+        sh000001: line,
+        breadth: { symbol: 'breadth', kind: 'breadth', trade_date: day, points: [{ movers: { up: 1999, down: 0 } }] },
+      })
     return Response.json({ sh000001: { ...line, replace_from: 0, points: [{ price: 3003 }] } })
   })
   let view
@@ -56,12 +59,12 @@ test('load lines once per revision, independent of live prices, counts and feed 
     view = next
   })
   sync.snapshot(state)
-  sync.update({ quotes: { sh000001: { ...index, price: 3005 } }, breadth: { up: 2011 } })
+  sync.update({ quotes: { sh000001: { ...index, price: 3005 } }, breadth: { movers: { up: 2011, down: 0 } } })
   await flush()
   assert.equal(view.quotes.sh000001.price, 3005)
   assert.equal(view.quotes.sh000001.points[0].price, 3001)
-  assert.equal(view.breadth.up, 2011)
-  assert.equal(view.breadth.points[0].up, 1999)
+  assert.equal(view.breadth.movers.up, 2011)
+  assert.equal(view.breadth.points[0].movers.up, 1999)
   const breadth = view.breadth
   sync.update({ charts: { sh000001: { ...meta, feed: { state: 'delayed' } } } })
   sync.update({ charts: { sh000001: { ...meta, rev: 2 } } })

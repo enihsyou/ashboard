@@ -23,6 +23,7 @@ from ashboard.models import (
     Rank,
     Rankings,
     SecurityQuote,
+    UpDownCount,
 )
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
@@ -224,9 +225,14 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                         )
                     ],
                     breadth=BreadthCounts(
-                        up=3000, down=2000, feed=Feed(state="live", as_of=observed)
+                        movers=UpDownCount(up=3000, down=2000),
+                        feed=Feed(state="live", as_of=observed),
                     ),
-                    breadth_points=[BreadthPoint(time="10:15", up=3000, down=2000)],
+                    breadth_points=[
+                        BreadthPoint(
+                            time="10:15", movers=UpDownCount(up=3000, down=2000)
+                        )
+                    ],
                 )
             )
             # A pre-upgrade snapshot and journal included viewers' on-demand lines.
@@ -260,7 +266,8 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             assert chart_feed is not None
             self.assertEqual(chart_feed.state, "delayed")
             self.assertEqual(chart_feed.as_of, observed)
-            self.assertEqual(restored.snapshot.breadth.up, 3000)
+            assert restored.snapshot.breadth.movers is not None
+            self.assertEqual(restored.snapshot.breadth.movers.up, 3000)
             self.assertEqual(restored.snapshot.breadth.feed.state, "delayed")
             self.assertEqual(
                 restored.snapshot.generated_at, first.snapshot.generated_at
@@ -269,7 +276,7 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             await restored._publish(Observation(trade_date=(today + timedelta(days=1))))
             self.assertNotIn("sh000001", restored.series.rows)
             self.assertEqual(restored.series.breadth, [])
-            self.assertIsNone(restored.snapshot.breadth.up)
+            self.assertIsNone(restored.snapshot.breadth.movers)
             self.assertEqual(len(list(path.glob("state-????-??-??.json"))), 1)
 
     async def test_close_flushes_updates_inside_throttle_window(self):
@@ -283,7 +290,9 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 archive=DaySeriesLog(path / "series"),
             )
             await service._publish(Observation(trade_date=today))
-            await service._publish(Observation(breadth=BreadthCounts(up=10, down=5)))
+            await service._publish(
+                Observation(breadth=BreadthCounts(movers=UpDownCount(up=10, down=5)))
+            )
             await service.close()
             restored = MarketService(
                 EmptySource(),
@@ -291,7 +300,8 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 cache_dir=path,
                 archive=DaySeriesLog(path / "series"),
             )
-            self.assertEqual(restored.snapshot.breadth.up, 10)
+            assert restored.snapshot.breadth.movers is not None
+            self.assertEqual(restored.snapshot.breadth.movers.up, 10)
 
     async def test_close_flushes_before_slow_collector_finishes(self):
         today = datetime.now(SHANGHAI).date()
@@ -318,7 +328,9 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(await asyncio.to_thread(started.wait, 1))
                 await service._publish(Observation(trade_date=today))
                 await service._publish(
-                    Observation(breadth=BreadthCounts(up=20, down=10))
+                    Observation(
+                        breadth=BreadthCounts(movers=UpDownCount(up=20, down=10))
+                    )
                 )
             stored = Event()
             store = SnapshotCache.store
@@ -333,7 +345,8 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 self.assertTrue(await asyncio.to_thread(stored.wait, 1))
                 saved = SnapshotCache(path).read_day("test", today)
                 assert saved is not None
-                self.assertEqual(saved.breadth.up, 20)
+                assert saved.breadth.movers is not None
+                self.assertEqual(saved.breadth.movers.up, 20)
                 self.assertFalse(closing.done())
             finally:
                 release.set()
@@ -419,7 +432,9 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 archive=DaySeriesLog(path / "series"),
             )
             await service._publish(Observation(trade_date=previous))
-            await service._publish(Observation(breadth=BreadthCounts(up=123)))
+            await service._publish(
+                Observation(breadth=BreadthCounts(movers=UpDownCount(up=123, down=0)))
+            )
             await service.close()
             restored = MarketService(
                 EmptySource(),
@@ -427,12 +442,16 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
                 cache_dir=path,
                 archive=DaySeriesLog(path / "series"),
             )
-            self.assertEqual(restored.snapshot.breadth.up, 123)
-            await restored._publish(Observation(breadth=BreadthCounts(up=456)))
+            assert restored.snapshot.breadth.movers is not None
+            self.assertEqual(restored.snapshot.breadth.movers.up, 123)
+            await restored._publish(
+                Observation(breadth=BreadthCounts(movers=UpDownCount(up=456, down=0)))
+            )
             await restored.close()
             loaded = SnapshotCache(path).load("test")
             assert loaded is not None
-            self.assertEqual(loaded.breadth.up, 123)
+            assert loaded.breadth.movers is not None
+            self.assertEqual(loaded.breadth.movers.up, 123)
 
 
 if __name__ == "__main__":

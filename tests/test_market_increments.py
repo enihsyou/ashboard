@@ -13,6 +13,7 @@ from ashboard.models import (
     MarketState,
     Observation,
     Quote,
+    UpDownCount,
 )
 from ashboard.scheduler import _CollectionSchedule
 from ashboard.service import MarketService
@@ -29,9 +30,11 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         )
         await service._publish(
             Observation(
-                breadth=BreadthCounts(up=12),
+                breadth=BreadthCounts(movers=UpDownCount(up=12, down=0)),
                 phase="open",
-                breadth_points=[BreadthPoint(time="09:31", up=10, down=3)],
+                breadth_points=[
+                    BreadthPoint(time="09:31", movers=UpDownCount(up=10, down=3))
+                ],
             )
         )
         revised = a.model_copy(update={"price": 3001})
@@ -43,7 +46,8 @@ class IncrementTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(slow.get("quotes"), {a.symbol: revised, b.symbol: b})
         breadth = slow.get("breadth")
         assert breadth is not None
-        self.assertEqual(breadth.up, 12)
+        assert breadth.movers is not None
+        self.assertEqual(breadth.movers.up, 12)
         chart = slow.get("charts", {})["breadth"]
         assert chart is not None
         self.assertEqual((chart.state, chart.trade_date), ("ready", date(2026, 12, 14)))

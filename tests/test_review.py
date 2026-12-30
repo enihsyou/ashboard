@@ -152,7 +152,8 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(len(snapshot.quotes), 4)
         self.assertEqual(snapshot.quotes["sh000001"].change_pct, 5)
         self.assertEqual(self.prices[0].points[-1].price, 105)
-        self.assertEqual(snapshot.breadth.up, 21)
+        assert snapshot.breadth.movers is not None
+        self.assertEqual(snapshot.breadth.movers.up, 21)
         for series in (self.breadth, self.turnover):
             self.assertEqual(
                 [p.time for p in series[118:121]], ["11:29", "11:30", "13:01"]
@@ -248,7 +249,8 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(quotes["sz399001"].points, [])
         self.assertEqual(snapshot.quotes["sz399001"].price, 105)
         self.assertEqual(len(quotes["sh000001"].points), 240)
-        self.assertEqual(snapshot.breadth.up, 21)
+        assert snapshot.breadth.movers is not None
+        self.assertEqual(snapshot.breadth.movers.up, 21)
         for series in (self.breadth, self.turnover):
             self.assertEqual(
                 [p.time for p in series[118:121]], ["11:29", "11:30", "13:01"]

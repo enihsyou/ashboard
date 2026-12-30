@@ -123,11 +123,14 @@ class ChartMeta(ResponseModel):
     trade_date: date | None
 
 
-class BreadthPoint(TimedPoint):
+class UpDownCount(ResponseModel):
     up: int
     down: int
-    limit_up: int | None = None
-    limit_down: int | None = None
+
+
+class BreadthPoint(TimedPoint):
+    movers: UpDownCount
+    limits: UpDownCount | None = OMIT_NONE
 
 
 class BreadthBin(ResponseModel):
@@ -139,11 +142,9 @@ class BreadthBin(ResponseModel):
 
 class BreadthCounts(ResponseModel):
     feed: Feed = Feed()
-    up: int | None = None
-    down: int | None = None
-    flat: int | None = None
-    limit_up: int | None = None
-    limit_down: int | None = None
+    movers: UpDownCount | None = OMIT_NONE
+    flat: int | None = OMIT_NONE
+    limits: UpDownCount | None = OMIT_NONE
 
 
 class BreadthDistributionStats(ResponseModel):

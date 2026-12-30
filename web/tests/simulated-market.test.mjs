@@ -74,7 +74,7 @@ test('a random trading day advances in sync across lunch and stops at close', ()
     assert.ok(bar.total > before)
     assert.equal(snapshot.breadth.points.at(-1).time, bar.time)
     assert.equal(snapshot.funding.points.at(-1).time, bar.time)
-    assert.equal(snapshot.breadth.up + snapshot.breadth.down + snapshot.breadth.flat, 5200)
+    assert.equal(snapshot.breadth.movers.up + snapshot.breadth.movers.down + snapshot.breadth.flat, 5200)
     assert.ok(Object.values(snapshot.quotes).every(q => q.points.at(-1).time === bar.time))
     if (i === 120) assert.equal(snapshot.phase, 'break')
   }

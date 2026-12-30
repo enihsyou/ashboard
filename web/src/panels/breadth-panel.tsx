@@ -35,14 +35,16 @@ export const BreadthPanel = memo(function BreadthPanel({
   interactiveCharts: boolean
   polling: boolean
 }) {
-  const { points = [], up, down, flat, feed, points_state } = data ?? {}
+  const { points = [], movers, flat, feed, points_state } = data ?? {}
   const [area, setArea] = useState(false)
-  const total = up != null && down != null && flat != null ? up + down + flat : 0
+  const total = movers && flat != null ? movers.up + movers.down + flat : 0
   const lastPoint = points.at(-1)
+  const changes = movers ?? lastPoint?.movers
+  const sealed = data?.limits ?? lastPoint?.limits
   const counts = (
     <>
-      <BreadthCount value={up ?? lastPoint?.up} label={breadthLabels.up} tone='positive' />
-      <BreadthCount value={down ?? lastPoint?.down} label={breadthLabels.down} tone='negative' />
+      <BreadthCount value={changes?.up} label={breadthLabels.up} tone='positive' />
+      <BreadthCount value={changes?.down} label={breadthLabels.down} tone='negative' />
       {showFlat && <BreadthCount value={flat} label={breadthLabels.flat} tone='neutral' />}
     </>
   )
@@ -157,8 +159,8 @@ export const BreadthPanel = memo(function BreadthPanel({
       onPointerCancel={() => setHoverLimits(false)}
       onPointerLeave={() => setHoverLimits(false)}
     >
-      <BreadthCount value={data.limit_up ?? lastPoint?.limit_up} label={breadthLabels.limitUp} tone='positive' />
-      <BreadthCount value={data.limit_down ?? lastPoint?.limit_down} label={breadthLabels.limitDown} tone='negative' />
+      <BreadthCount value={sealed?.up} label={breadthLabels.limitUp} tone='positive' />
+      <BreadthCount value={sealed?.down} label={breadthLabels.limitDown} tone='negative' />
     </span>
   )
 

@@ -22,6 +22,7 @@ from ashboard.models import (
     Series,
     TurnoverPoint,
     TurnoverSeries,
+    UpDownCount,
 )
 from ashboard.series import coalesce_series, prefer_present
 
@@ -69,7 +70,8 @@ class HistoryTests(unittest.TestCase):
                 points=[FlowPoint(time="10:00", market=market_flow(1))],
             ),
             BreadthSeries(
-                trade_date=self.day, points=[BreadthPoint(time="10:00", up=8, down=9)]
+                trade_date=self.day,
+                points=[BreadthPoint(time="10:00", movers=UpDownCount(up=8, down=9))],
             ),
             EtfSeries(
                 symbol="sh510300",

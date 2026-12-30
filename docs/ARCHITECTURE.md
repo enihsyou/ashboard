@@ -38,6 +38,8 @@
 - `GET /api/state/{trade_date}`：按交易日读取复盘标量快照 `MarketState`（响应头 `Cache-Control: no-store`）。
 - `GET /api/catalog?q=...&kind=...&limit=...`：统一返回带 `kind`（`stock` / `etf`）的 `SecurityRef` 名录，服务端按上海交易日缓存，支持按代码或名称过滤。
 
+涨跌家数 `movers` 与涨跌停家数 `limits` 各自包含 `up`、`down`，平盘家数 `flat` 单列。实时快照等三个板块的两组计数齐备再更新。分时按分钟回填涨跌停家数，优先保留盘中采样，复盘没有记录时省略 `limits`。
+
 资金分时点的 `market` 与快照的 `funding.current` 共用五项净额，主力、超大单、大单、中单和小单同时到齐才采纳。沪深 300 净额与指数大单样本按分钟另行对齐，缺失时省略。
 
 累计成交额和上日对比都通过 `GET /api/series` 读取（`symbols=turnover`），首帧提供 `trade_date` 和 `previous_trade_date`，后者为空时只展示当日。单点结构为 `total`（截至该分钟累计金额）、`minute`（单分钟金额）和 `minute_change`（较前一分钟变化）。后端在入库阶段通过 [calendar.py](../backend/ashboard/calendar.py) 将内地上午末点 `13:00` 统一归整为 `11:30`，实盘与复盘共用同一条时间轴。

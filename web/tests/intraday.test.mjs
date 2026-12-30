@@ -64,13 +64,19 @@ test('refresh replaces the open minute repeatedly, appends and resets on a full 
 })
 
 test('breadth refresh uses the requesting baseline and ignores cancelled responses', async t => {
-  const previous = { symbol: 'breadth', trade_date: day, kind: 'breadth', cursor: 'base', points: [{ up: 1 }, { up: 2 }] }
+  const previous = {
+    symbol: 'breadth',
+    trade_date: day,
+    kind: 'breadth',
+    cursor: 'base',
+    points: [{ movers: { up: 1, down: 0 } }, { movers: { up: 2, down: 0 } }],
+  }
   t.mock.method(globalThis, 'fetch', async () =>
     Response.json({
       breadth: {
         ...previous,
         replace_from: 1,
-        points: [{ up: 3 }],
+        points: [{ movers: { up: 3, down: 0 } }],
         cursor: 'next',
       },
     }),
@@ -81,8 +87,8 @@ test('breadth refresh uses the requesting baseline and ignores cancelled respons
   await assert.rejects(pending, { name: 'AbortError' })
   await assert.rejects(fetchLine('breadth', day), /baseline/)
   const result = await fetchLine('breadth', day, { previous })
-  assert.deepEqual(result.points, [{ up: 1 }, { up: 3 }])
-  assert.equal(previous.points[1].up, 2)
+  assert.deepEqual(result.points, [{ movers: { up: 1, down: 0 } }, { movers: { up: 3, down: 0 } }])
+  assert.equal(previous.points[1].movers.up, 2)
 })
 
 test('turnover uses the same cursor protocol and rejects a response from another date', async t => {

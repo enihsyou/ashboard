@@ -107,12 +107,12 @@ function intradaySeries(date: BreakoutSource['date'], minutes: Point[], current:
 
 function breadthSeries({ date, breadth }: BreakoutSource): Series {
   const points = breadth?.points ?? []
-  const rising = points.map(({ time, up }) => ({ time, value: up }))
-  const series = intradaySeries(date, rising, breadth?.up ?? undefined, breadth?.feed.as_of)
-  const down = breadth?.down ?? points.at(-1)?.down
+  const rising = points.map(({ time, movers }) => ({ time, value: movers.up }))
+  const series = intradaySeries(date, rising, breadth?.movers?.up, breadth?.feed.as_of)
+  const down = breadth?.movers?.down ?? points.at(-1)?.movers.down
   const latest = series.minutes?.at(-1)
   if (!latest || down == null) return series
-  const falling = points.map(({ time, down }) => ({ time, value: down }))
+  const falling = points.map(({ time, movers }) => ({ time, value: movers.down }))
   falling.push({ time: latest.time, value: down })
   const activeTotal = latest.value + down
   // With an odd number of movers, the first one-stock lead is already a crossover.

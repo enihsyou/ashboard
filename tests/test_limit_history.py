@@ -5,14 +5,14 @@ from unittest.mock import Mock, patch
 
 from ashboard.calendar import SHANGHAI
 from ashboard.limits import LimitHistory
-from ashboard.models import BreadthCounts, BreadthPoint, Observation
+from ashboard.models import BreadthCounts, BreadthPoint, Observation, UpDownCount
 from ashboard.service import MarketService
 
 NOW = datetime(2026, 12, 17, 10, 15, 30, tzinfo=SHANGHAI)
 
 
 def point(time: str) -> BreadthPoint:
-    return BreadthPoint(time=time, up=100, down=200)
+    return BreadthPoint(time=time, movers=UpDownCount(up=100, down=200))
 
 
 class LimitTests(unittest.IsolatedAsyncioTestCase):
@@ -21,7 +21,9 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
 
         def read():
             ready.wait(2)
-            return [point("10:15"), point("10:16")]
+            return {
+                minute: UpDownCount(up=100, down=200) for minute in ["10:15", "10:16"]
+            }
 
         fetch = Mock(side_effect=read)
         service = MarketService(Mock(), "test", read_limits=fetch)
@@ -38,15 +40,17 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(service.series.breadth), 2)
             before = service.series.breadth
             await service._publish(
-                Observation(breadth=BreadthCounts(limit_up=47, limit_down=0))
+                Observation(breadth=BreadthCounts(limits=UpDownCount(up=47, down=0)))
             )
-            self.assertIsNone(before[-1].limit_up)
-            self.assertEqual(service.series.breadth[-1].limit_up, 47)
+            self.assertIsNone(before[-1].limits)
+            self.assertEqual(
+                service.series.breadth[-1].limits, UpDownCount(up=47, down=0)
+            )
             ready.set()
             await task
             clock.now.return_value = NOW + timedelta(minutes=1)
             await service._publish(
-                Observation(breadth=BreadthCounts(limit_up=48, limit_down=1))
+                Observation(breadth=BreadthCounts(limits=UpDownCount(up=48, down=1)))
             )
             service._limits.retry_at = 0
             await service._publish(
@@ -55,8 +59,12 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
                 )
             )
             self.assertEqual(
-                [(p.limit_up, p.limit_down) for p in service.series.breadth],
-                [(100, 200), (47, 0), (48, 1)],
+                [p.limits for p in service.series.breadth],
+                [
+                    UpDownCount(up=100, down=200),
+                    UpDownCount(up=47, down=0),
+                    UpDownCount(up=48, down=1),
+                ],
             )
             self.assertIs(service._limit_task, task)
             fetch.assert_called_once()
@@ -65,12 +73,12 @@ class LimitTests(unittest.IsolatedAsyncioTestCase):
 
     def test_lunch_and_missing_minutes(self):
         history = LimitHistory(date(2026, 12, 17), [])
-        counts = Observation(breadth=BreadthCounts(limit_up=9, limit_down=1))
+        counts = Observation(breadth=BreadthCounts(limits=UpDownCount(up=9, down=1)))
         history.apply(counts, [], NOW.replace(hour=11, minute=29))
         history.apply(counts, [], NOW.replace(hour=12))
-        self.assertEqual(history.values, {"11:30": (9, 1)})
+        self.assertEqual(history.values, {"11:30": UpDownCount(up=9, down=1)})
         update = Observation(breadth_points=[point("11:30"), point("13:01")])
         self.assertFalse(history.apply(update, [], NOW.replace(hour=13, minute=0)))
         assert isinstance(update.breadth_points, list)
-        self.assertEqual(update.breadth_points[0].limit_up, 9)
+        self.assertEqual(update.breadth_points[0].limits, UpDownCount(up=9, down=1))
         self.assertTrue(history.apply(update, [], NOW.replace(hour=13, minute=1)))

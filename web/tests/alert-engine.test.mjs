@@ -955,12 +955,11 @@ test('breadth tracks intraday highs and lows on advancing counts without replayi
       {
         ...snapshot(at),
         breadth: {
-          up,
-          down,
+          movers: { up, down },
           feed: { state: 'live', as_of: iso(at) },
           points: [
-            { time: '09:45', up: 3000, down: 2000 },
-            { time: '09:50', up: 2800, down: 2200 },
+            { time: '09:45', movers: { up: 3000, down: 2000 } },
+            { time: '09:50', movers: { up: 2800, down: 2200 } },
           ],
         },
       },
@@ -1112,7 +1111,7 @@ test('only the index uses daily records while funding and breadth stay intraday'
         ...snapshot(at),
         quotes: { sh000001: { symbol: 'sh000001', name: '上证指数', price: 4000 + at, points: [{ time, price: 4000 }], feed } },
         funding: { current: { main_net: (-2 + at) * 1e8 }, points: [{ time, market: { main_net: -2e8 } }], feed },
-        breadth: { up: 3200 + at, down: 2200 - at, points: [{ time, up: 3200, down: 2200 }], feed },
+        breadth: { movers: { up: 3200 + at, down: 2200 - at }, points: [{ time, movers: { up: 3200, down: 2200 } }], feed },
       },
       [],
       undefined,
@@ -1468,11 +1467,10 @@ test('minimum intraday steps scale by target type and leave multi-day breakouts 
         {
           ...snapshot(at),
           breadth: {
-            up: v,
-            down: 5000 - v,
+            movers: { up: v, down: 5000 - v },
             flat: 200,
             feed: { state: 'live', as_of: iso(at) },
-            points: [{ time: '10:00', up: 3000, down: 2000 }],
+            points: [{ time: '10:00', movers: { up: 3000, down: 2000 } }],
           },
         },
         [],
@@ -1650,7 +1648,7 @@ test('opening flow and market flips stay silent until 09:40 without replaying ea
         {
           ...snap,
           funding: { current: { main_net }, points: [], feed },
-          breadth: { up, down: 5000 - up, flat: 0, points: [], feed },
+          breadth: { movers: { up, down: 5000 - up }, flat: 0, points: [], feed },
         },
         [],
       )
@@ -1700,7 +1698,7 @@ test('market funding and breadth flip alerts announce net inflow sign changes an
       {
         ...snapshot(seconds),
         funding: { current: { main_net: mainNet }, points: [], feed: { state: 'live', as_of: iso(seconds) } },
-        breadth: { up, down, flat: 100, points: [], feed: { state: 'live', as_of: iso(seconds) } },
+        breadth: { movers: { up, down }, flat: 100, points: [], feed: { state: 'live', as_of: iso(seconds) } },
       },
       [],
     )

@@ -253,8 +253,8 @@ class _ReviewBars:
             funding=_funding(day, self.now, saved.get("funding")),
             breadth=BreadthCounts(
                 feed=feed if points else unavailable,
-                up=points[-1].up if points else None,
-                down=points[-1].down if points else None,
+                movers=points[-1].movers if points else None,
+                limits=points[-1].limits if points else None,
                 flat=self.unchanged_count() if points else None,
             ),
             breadth_points=points,

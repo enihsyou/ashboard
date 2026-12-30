@@ -4,7 +4,7 @@ import { BreakoutMonitor } from './breakout-monitor.ts'
 import { anomalySpec, availableTypes, followsAnomaly, intradayAnomalyPrefix, type AlertPriority } from './anomaly-types.ts'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
 import type { MarketView } from '../market/market-sync'
-import type { Anomaly, Direction, LimitWave, PricePoint, Quote, SecurityRef } from '../contract'
+import type { Anomaly, Direction, LimitWave, UpDownCount, PricePoint, Quote, SecurityRef } from '../contract'
 import { barTime, tradingMs, tradingMinute, morningOpen as open, morningClose, afternoonOpen as reopen } from '../market/trading-time.ts'
 import { clockMinute } from '../market/market-time.ts'
 import { hundredMillion } from '../market/amount.ts'
@@ -224,7 +224,7 @@ type Observation = {
   name: string
   security?: SecurityRef
   total?: number
-  breadth?: { up: number; down: number }
+  breadth?: UpDownCount
   ranges?: DailyRanges
 }
 
@@ -248,15 +248,14 @@ function priceObservation(rule: Rule, quote?: Quote, security?: SecurityRef, his
 }
 
 function breadthObservation(breadth: MarketView['breadth']): Observation | undefined {
-  const { feed, points, up, down } = breadth
-  if (up == null) return
-  const total = up + (down ?? 0) + (breadth.flat ?? 0)
+  const { feed, points, movers, flat } = breadth
+  if (!movers) return
   return {
     feed,
     points,
-    current: up,
-    total,
-    ...(down != null && { breadth: { up, down } }),
+    current: movers.up,
+    total: movers.up + movers.down + (flat ?? 0),
+    breadth: movers,
     name: marketTargets[1].name,
   }
 }

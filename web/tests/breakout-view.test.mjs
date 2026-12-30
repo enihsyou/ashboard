@@ -26,7 +26,7 @@ test('an odd breadth total previews the same one-stock crossover the live engine
         trade_date: date,
         phase: 'open',
         anomalies: { trade_date: date, items: [], feed },
-        breadth: { points: [], up, down: active - up, flat: 40, feed },
+        breadth: { points: [], movers: { up, down: active - up }, flat: 40, feed },
       }
     }
     const initial = snapshot(up, 0)

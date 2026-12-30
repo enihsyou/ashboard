@@ -27,12 +27,12 @@ test('涨跌幅分布按档位定位零轴、刻度与统计线，两端溢出�
 })
 
 test('涨跌平面积图保留午休衔接与缺分钟，家数超出总数时退回折线', () => {
-  const points = ['11:30', '13:01', '13:03'].map(time => ({ time, up: 35, down: 55, limit_up: 8 }))
+  const points = ['11:30', '13:01', '13:03'].map(time => ({ time, movers: { up: 35, down: 55 }, limits: { up: 8, down: 0 } }))
   const stacked = breadthSeries(points, 100, true, true)
   assert.equal(stacked.stacked, true)
   assert.deepEqual(
     stacked.tipSeries.map(item => item.value(points[0])),
-    [35, 10, 55, 8, null],
+    [35, 10, 55, 8, 0],
   )
   const { frame } = prepareSeries({ ...stacked, points, preset: 'full', session: 'CN', format: String }, 245, 120, [])
   const segments = breadthSegments(points, frame)
@@ -51,7 +51,7 @@ test('涨跌平面积图保留午休衔接与缺分钟，家数超出总数时�
   assert.equal(fallback.domain, undefined)
   assert.deepEqual(
     fallback.series.map(item => item.value(points[0])),
-    [35, 55, 8, null],
+    [35, 55, 8, 0],
   )
   assert.deepEqual(breadthSeries(points, 100, false, false).domain, [0, 100])
 })

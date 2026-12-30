@@ -25,6 +25,7 @@ from ashboard.models import (
     PriceSeries,
     Quote,
     TurnoverSeries,
+    UpDownCount,
 )
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
@@ -332,7 +333,7 @@ class MarketFeedTests(unittest.TestCase):
             result = source._market_history()
             assert result.breadth_points is not None
             (point,) = result.breadth_points
-            self.assertEqual((point.up, point.down), (1, 2))
+            self.assertEqual(point.movers, UpDownCount(up=1, down=2))
             client.minutes.today.assert_not_called()
             source._market_history()
             source._anomalies()
@@ -417,10 +418,9 @@ class MarketFeedTests(unittest.TestCase):
                 LIMIT_INDEXES, [7, 1, 0.01], [9, 0.01, 1], ["09:32", "09:32", "09:33"]
             )
         }
-        (point,) = limit_points(series)
-        self.assertEqual((point.time, point.up, point.down), ("09:31", 8, 10))
+        self.assertEqual(limit_points(series), {"09:31": UpDownCount(up=8, down=10)})
         series.pop(LIMIT_INDEXES[0])
-        self.assertEqual(limit_points(series), [])
+        self.assertEqual(limit_points(series), {})
 
     def test_breadth_sums_all_three_boards_and_requires_each(self):
         source = EltdxSource()
@@ -448,8 +448,14 @@ class MarketFeedTests(unittest.TestCase):
         result = source._breadth_counts()
         assert result is not None and result.breadth is not None
         counts = result.breadth
-        self.assertEqual((counts.up, counts.down, counts.flat), (140, 90, 16))
-        self.assertEqual((counts.limit_up, counts.limit_down), (47, 22))
+        self.assertEqual(
+            (counts.movers, counts.flat), (UpDownCount(up=140, down=90), 16)
+        )
+        self.assertEqual(counts.limits, UpDownCount(up=47, down=22))
+        last = rows.pop()
+        with self.assertLogs("ashboard.sources.totals", "WARNING"):
+            self.assertIsNone(source._breadth_counts())
+        rows.append(last)
         rows.pop(0)
         self.assertIsNone(source._breadth_counts())
 
@@ -766,7 +772,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 ],
                 [5],
             )
-            self.assertEqual([p.up for p in market.series.breadth], [2])
+            self.assertEqual([p.movers.up for p in market.series.breadth], [2])
             bars[-1] = SimpleNamespace(time=first, amount=7, up_count=3, down_count=4)
             clock.now.return_value = first
             await market._publish(source._market_history())
@@ -778,7 +784,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
                 ],
                 [7],
             )
-            self.assertEqual([p.up for p in market.series.breadth], [3])
+            self.assertEqual([p.movers.up for p in market.series.breadth], [3])
             current = chart.model_copy(
                 update={
                     "chart_feed": Feed(as_of=first),

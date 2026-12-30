@@ -42,7 +42,7 @@ const friday = {
   charts: {},
   stocks: {},
   index_funding: {},
-  breadth: { feed, up: 1800 },
+  breadth: { feed, movers: { up: 1800, down: 0 } },
   funding: { feed },
   anomalies: { feed, items: [] },
   rankings: { feed, rising: [], falling: [] },

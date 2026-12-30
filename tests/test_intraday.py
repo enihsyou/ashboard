@@ -34,6 +34,7 @@ from ashboard.models import (
     PriceSeries,
     Turnover,
     TurnoverPoint,
+    UpDownCount,
 )
 from ashboard.service import MarketService
 
@@ -77,7 +78,9 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             Observation(
                 trade_date=self.day,
                 charts=[self.chart, self.chart.model_copy(update={"symbol": "HZ5017"})],
-                breadth_points=[BreadthPoint(time="10:00", up=10, down=12)],
+                breadth_points=[
+                    BreadthPoint(time="10:00", movers=UpDownCount(up=10, down=12))
+                ],
                 funding=Funding(
                     points=[FlowPoint(time="10:00", market=market_flow(42))]
                 ),

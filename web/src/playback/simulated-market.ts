@@ -46,11 +46,6 @@ export function createSimulation(date: string, source?: MarketView): SimulatedMa
     index_funding: {},
     breadth: {
       feed,
-      up: null,
-      down: null,
-      flat: null,
-      limit_up: null,
-      limit_down: null,
       points: [],
       points_state: 'ready',
     },
@@ -139,9 +134,10 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
     }),
   )
 
-  const up = Math.min(4900, Math.max(100, (current.breadth.up ?? 2500) + Math.round(random(-200, 200))))
+  const up = Math.min(4900, Math.max(100, (current.breadth.movers?.up ?? 2500) + Math.round(random(-200, 200))))
   const flat = Math.round(random(50, 180))
   const down = 5200 - up - flat
+  const movers = { up, down }
   const previous = current.funding.current
   const super_large_net = flow(previous?.super_large_net)
   const large_net = flow(previous?.large_net)
@@ -161,10 +157,9 @@ export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'd
     breadth: {
       ...current.breadth,
       feed,
-      up,
-      down,
+      movers,
       flat,
-      points: [...current.breadth.points, { time, up, down, limit_up: null, limit_down: null }],
+      points: [...current.breadth.points, { time, movers }],
     },
     funding: {
       ...current.funding,
