@@ -1,6 +1,7 @@
 import asyncio
 import json
 import unittest
+from contextlib import aclosing
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -339,8 +340,7 @@ class AnalysisActivityTest(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_publish_only_changes_to_active_symbols(self):
-        stream = analysis.active(self.db)
-        self.addAsyncCleanup(stream.aclose)
+        stream = await self.enterAsyncContext(aclosing(analysis.active(self.db)))
         async with asyncio.timeout(2):
             self.assertEqual((await anext(stream)).data, [])
             first = self.db.create(self.request, self.analyst)
@@ -362,8 +362,7 @@ class AnalysisActivityTest(unittest.IsolatedAsyncioTestCase):
     async def test_expire_without_a_status_request(self):
         task = self.db.create(self.request, self.analyst)
         task.expires = task.created + timedelta(milliseconds=100)
-        stream = analysis.active(self.db)
-        self.addAsyncCleanup(stream.aclose)
+        stream = await self.enterAsyncContext(aclosing(analysis.active(self.db)))
         async with asyncio.timeout(2):
             self.assertEqual((await anext(stream)).data, ["sh600050"])
             self.assertEqual((await anext(stream)).data, [])
