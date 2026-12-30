@@ -14,4 +14,5 @@ web/dist/
 .cache/
 
 # Non-trackable
-docs/DISCUSSION.md
+docs/discussion/
+docs/plan/
