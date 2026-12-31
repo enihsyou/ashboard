@@ -17,7 +17,6 @@ from ashboard.calendar import (
     SHANGHAI,
     trade_minute,
 )
-from ashboard.constants import REVIEW_DAYS
 from ashboard.history import DaySeriesLog
 from ashboard.incremental import IncrementalEngine
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, SHANGHAI_INDEX, make_quote
@@ -44,6 +43,7 @@ from ashboard.series import merge_minutes
 from ashboard.sources.clients import market_pools, request
 from ashboard.sources.eastmoney import read_daily_market_flow
 from ashboard.sources.minute_bars import (
+    REVIEW_DAYS,
     minute_price_points,
     normalized_bars,
     session_price_bars,

@@ -10,9 +10,9 @@ from typing import Any
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
 
-from ashboard.constants import HTTP_TIMEOUT
 from ashboard.metrics import upstream
 
+HTTP_TIMEOUT = 10  # Seconds.
 SOURCE_COOLDOWN = 300  # Seconds.
 
 log = logging.getLogger(__name__)

@@ -27,7 +27,7 @@ from ashboard.analysis import (
 )
 from ashboard.api.shared import source
 from ashboard.calendar import MAINLAND, SHANGHAI
-from ashboard.constants import HTTP_TIMEOUT
+from ashboard.http import HTTP_TIMEOUT
 from ashboard.instruments import SHANGHAI_INDEX, STOCK_SYMBOL
 from ashboard.models import (
     AnalysisInput,
@@ -38,6 +38,8 @@ from ashboard.models import (
     Analyst,
     AnalystList,
 )
+
+WEBHOOK_TIMEOUT = HTTP_TIMEOUT
 
 log = logging.getLogger(__name__)
 
@@ -196,7 +198,7 @@ async def deliver(db: AnalysisStore, task: AnalysisTask, analyst: Destination):
             "horizon": task.request.horizon,
         }
         async with aiohttp.ClientSession(
-            timeout=aiohttp.ClientTimeout(total=HTTP_TIMEOUT)
+            timeout=aiohttp.ClientTimeout(total=WEBHOOK_TIMEOUT)
         ) as client:
             async with client.post(
                 analyst.webhook,

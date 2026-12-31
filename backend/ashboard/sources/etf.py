@@ -16,11 +16,11 @@ from ashboard.calendar import (
     MAINLAND,
     MAINLAND_MINUTES,
     MINUTE,
+    MINUTE_REVISION_BARS,
     MORNING,
     SHANGHAI,
     bar_index,
 )
-from ashboard.constants import REVISION_BARS
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
 from ashboard.metrics import upstream, upstream_op
@@ -373,7 +373,7 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSe
                 return {}
             start_count = min((len(data.points) for data in warm.values()), default=0)
             refresh = min(
-                MAINLAND_MINUTES, max(0, completed - start_count) + REVISION_BARS
+                MAINLAND_MINUTES, max(0, completed - start_count) + MINUTE_REVISION_BARS
             )
             for codes, count in (
                 (cold, (ETF_HISTORY_DAYS + ETF_SPARE_DAYS) * MAINLAND_MINUTES),

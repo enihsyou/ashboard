@@ -48,6 +48,13 @@ class EastmoneyTests(TestCase):
     def setUp(self) -> None:
         self.enterContext(patch.object(eastmoney._trends, "cooldown_until", 0))
 
+    def test_index_candles_request_uses_supplied_count(self):
+        data = {"rc": 0, "data": {"klines": ["2026-12-14,10,11,12,9"]}}
+        with patch("ashboard.http.urlopen", return_value=Response(data)) as fetch:
+            rows = eastmoney.read_index_candles("100.N225", 7)
+        self.assertIn("&lmt=7&", fetch.call_args.args[0].full_url)
+        self.assertEqual([row.close for row in rows or []], [11])
+
     def test_current_close_and_request(self):
         with patch("ashboard.http.urlopen", return_value=Response(payload())) as fetch:
             chart = read_apac_quote("N225")

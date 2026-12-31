@@ -16,7 +16,6 @@ from ashboard.calendar import (
     minute_of_day,
     order_sample_time,
 )
-from ashboard.constants import DAILY_COUNT
 from ashboard.http import MirrorJsonClient
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, upstream_op
@@ -145,7 +144,9 @@ def read_trends(secid: str) -> Trends | None:
 
 
 @upstream_op("stock_candles")
-def read_index_candles(secid: str) -> list[Candle] | None:
+def read_index_candles(secid: str, count: int) -> list[Candle] | None:
+    """读取指定指数最近 count 根日 K，包含上游已提供的盘中日线。"""
+
     def parse(payload: dict[str, Any]) -> list[Candle]:
         result = []
         for line in _data(payload)["klines"]:
@@ -165,7 +166,7 @@ def read_index_candles(secid: str) -> list[Candle] | None:
         return result
 
     path = (
-        f"/kline/get?secid={secid}&klt=101&fqt=0&end=20500101&lmt={DAILY_COUNT}"
+        f"/kline/get?secid={secid}&klt=101&fqt=0&end=20500101&lmt={count}"
         "&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55"
     )
     return _candles.read(secid, path, parse)

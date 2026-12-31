@@ -4,7 +4,6 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from ashboard.constants import REVISION_BARS
 from ashboard.holidays import scheduled_holiday
 from ashboard.instruments import INDEXES, SessionKey
 from ashboard.models import Availability, MarketPhase, SessionChange
@@ -15,6 +14,7 @@ DAY = timedelta(days=1)
 SETTLEMENT_DELAY = MINUTE
 PREWARM = timedelta(seconds=30)
 QUOTE_DELAY = timedelta(minutes=2)
+MINUTE_REVISION_BARS = 2  # Refresh the forming minute and the previous close.
 PROFILE_INTERVAL = 5  # Minutes per continuous trading bucket.
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
@@ -270,7 +270,7 @@ def minute_bar_count(last: datetime, now: datetime, limit: int) -> int:
     elapsed = MAINLAND.completed_count(last.date(), now) - MAINLAND.completed_count(
         last.date(), last
     )
-    return min(limit, max(0, elapsed) + REVISION_BARS)
+    return min(limit, max(0, elapsed) + MINUTE_REVISION_BARS)
 
 
 def continuous_open(now: datetime) -> datetime:

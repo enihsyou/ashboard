@@ -15,7 +15,6 @@ from ashboard.calendar import (
     mainland_bar_time,
     minute_bar_count,
 )
-from ashboard.constants import REVIEW_DAYS
 from ashboard.instruments import SHANGHAI_INDEX
 from ashboard.metrics import upstream
 from ashboard.models import MinutePricePoint
@@ -27,6 +26,7 @@ from ashboard.sources.totals import (
 
 log = logging.getLogger(__name__)
 
+REVIEW_DAYS = 50  # Closed sessions available for snapshot reconstruction.
 OFFSET_LOOKBACK = REVIEW_DAYS + 2  # Cover the previous session and a partial day.
 
 

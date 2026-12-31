@@ -7,7 +7,6 @@ from unittest.mock import patch
 from eltdx.models.kline import KlineBar
 
 from ashboard.calendar import SHANGHAI
-from ashboard.constants import REVIEW_DAYS
 from ashboard.history import DaySeriesLog
 from ashboard.models import (
     FlowPoint,
@@ -18,6 +17,7 @@ from ashboard.models import (
     MarketState,
     TurnoverSeries,
 )
+from ashboard.sources.minute_bars import REVIEW_DAYS
 from ashboard.sources.review import closed_days, review
 from ashboard.sources.totals import MARKET_INDEXES
 from tests.market_fixtures import market_flow

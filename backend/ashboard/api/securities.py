@@ -25,6 +25,7 @@ from ashboard.metrics import cache_lookup
 from ashboard.models import Candle, PriceDay, SecurityQuote, SecurityRef, VolumeCandle
 from ashboard.sources.eastmoney import read_index_candles
 from ashboard.sources.etf import catalog as etf_catalog
+from ashboard.sources.instrument_series import DAILY_COUNT
 from ashboard.sources.overseas import secid_for
 
 SECURITY_STREAM_RETRY = 15  # Seconds.
@@ -95,7 +96,9 @@ async def candles(
     if symbol in INDEXES and symbol not in DOMESTIC_INDEXES:
         instrument = INDEXES[symbol]
         rows = available(
-            await asyncio.to_thread(read_index_candles, secid_for(instrument))
+            await asyncio.to_thread(
+                read_index_candles, secid_for(instrument), DAILY_COUNT
+            )
         )
     else:
         if symbol not in DOMESTIC_INDEXES:

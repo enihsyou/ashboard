@@ -13,11 +13,11 @@ from ashboard.calendar import (
     MAINLAND,
     MAINLAND_MINUTES,
     MAINLAND_PRICE_POINTS,
+    MINUTE_REVISION_BARS,
     SETTLEMENT_DELAY,
     SHANGHAI,
     minute_bar_count,
 )
-from ashboard.constants import DAILY_COUNT, REVISION_BARS
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, series_work, upstream, upstream_op
 from ashboard.models import MinutePricePoint, VolumeCandle
@@ -29,6 +29,9 @@ from ashboard.sources.minute_bars import (
     normalized_bars,
     session_price_bars,
 )
+
+DAILY_COUNT = 120 + 23  # The first displayed session needs 23 earlier closes for BBI.
+DAILY_REVISION_BARS = 2
 
 STOCK_CACHE_SIZE = 1_000
 STOCK_MINUTE_TTL = 3  # Seconds.
@@ -134,7 +137,9 @@ class InstrumentSeries:
             )
             return minute_bar_count(last, now, MAINLAND_MINUTES)
         cache_lookup("stock_minutes", "load")
-        return min(MAINLAND_MINUTES, MAINLAND.completed_count(day, now) + REVISION_BARS)
+        return min(
+            MAINLAND_MINUTES, MAINLAND.completed_count(day, now) + MINUTE_REVISION_BARS
+        )
 
     def _remember(
         self, day: date, points: list[MinutePricePoint], settled: bool
@@ -188,7 +193,7 @@ class InstrumentSeries:
             # Reload the full window across dates. During a session only the tail changes.
             same_day = self._daily_at and self._daily_at.date() == now.date()
             cache_lookup("stock_candles", "refresh" if same_day else "load")
-            count = REVISION_BARS if same_day else DAILY_COUNT
+            count = DAILY_REVISION_BARS if same_day else DAILY_COUNT
             with upstream_op("stock_candles"):
                 series = await asyncio.to_thread(self._read_bars, "day", count)
             if series is None:
