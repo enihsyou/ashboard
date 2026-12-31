@@ -34,7 +34,7 @@ from ashboard.models import (
 )
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
-from ashboard.sources.clients import ClientPool
+from ashboard.sources.clients import ClientPool, _MacConnection
 from ashboard.sources.clients import MacClient as CheckedMacClient
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars
@@ -52,10 +52,104 @@ from ashboard.sources.totals import (
     market_feed,
     percent_distribution,
 )
+from ashboard.sources.unusual import EventWindow
 from tests.metric_samples import expect_lookups, expect_metric, expect_upstream
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
+
+
+class MacAffinityTests(unittest.TestCase):
+    def setUp(self):
+        self.pool = ClientPool(
+            lambda: CheckedMacClient(hosts=["primary", "mirror"]), limit=3
+        )
+        self.addCleanup(self.pool.release)
+        self.enterContext(patch.object(_MacConnection, "connect"))
+        self.execute = self.enterContext(patch.object(_MacConnection, "execute"))
+
+    def read_chart(self, client: MacClient):
+        self.execute.return_value = SimpleNamespace(market=1, code="000001")
+        read_index_ticks(client, "sh000001", NOW.date())
+
+    def test_collectors_prefer_their_own_connection_even_on_the_same_node(self):
+        with self.pool.borrow("anomalies") as events:
+            self.execute.return_value = []
+            EventWindow().read(events, NOW.date(), NOW, closed=False)
+            with self.pool.borrow("index charts") as charts:
+                self.read_chart(charts)
+        with self.pool.borrow("index charts") as next_chart:
+            self.assertIs(next_chart, charts)
+        with self.pool.borrow("anomalies") as next_events:
+            self.assertIs(next_events, events)
+        with self.pool.borrow("rankings") as shared:
+            self.assertIs(shared, events)
+        self.pool.release("index charts")
+        with self.pool.borrow("index charts") as restarted:
+            self.assertIs(restarted, events)
+
+    def test_busy_connection_uses_spare_capacity_then_accepts_full_pool_fallback(self):
+        expect_metric(self, "mac_node_connections_total", 2, node="2", result="success")
+        with self.pool.borrow("rankings") as primary:
+            primary.connect()
+            with self.pool.borrow("index charts") as charts:
+                assert isinstance(charts, CheckedMacClient)
+                charts._host_index = 1
+                self.read_chart(charts)
+        with self.pool.borrow("index charts") as busy:
+            self.assertIs(busy, charts)
+            with self.pool.borrow("index charts") as spare:
+                self.assertIsNot(spare, primary)
+                assert isinstance(spare, CheckedMacClient)
+                self.assertIsNone(spare._conn)
+                spare.connect()
+                self.assertEqual(spare.host, "mirror")
+                with self.pool.borrow("index charts") as fallback:
+                    self.assertIs(fallback, primary)
+                    self.assertEqual(self.pool.occupancy(), PoolUsage(3, 0))
+                    self.read_chart(fallback)
+        with self.pool.borrow("index charts") as selected:
+            self.assertIs(selected, primary)
+
+    def test_invalid_retry_reconnects_to_last_successful_node(self):
+        with self.pool.borrow("index charts") as charts:
+            self.read_chart(charts)
+        with self.pool.borrow("index charts") as retry:
+            self.execute.side_effect = [
+                TransportError("primary"),
+                SimpleNamespace(market=0, code="399001"),
+            ]
+            with self.assertRaises(ProtocolError):
+                self.read_chart(retry)
+            self.assertEqual(retry.host, "mirror")
+        self.execute.side_effect = None
+        with self.pool.borrow("index charts") as recovered:
+            self.assertIs(recovered, charts)
+            self.read_chart(recovered)
+            self.assertEqual(recovered.host, "primary")
+
+    def test_other_borrower_failover_does_not_move_chart_preference(self):
+        with self.pool.borrow("index charts") as charts:
+            self.read_chart(charts)
+        with self.pool.borrow() as history:
+            self.assertIs(history, charts)
+            self.execute.side_effect = [TransportError("primary"), []]
+            history._execute(KlineOffsetCmd(0, 1))
+            self.assertEqual(history.host, "mirror")
+        self.execute.side_effect = None
+        with self.pool.borrow("index charts") as restored:
+            self.read_chart(restored)
+            self.assertEqual(restored.host, "primary")
+            self.execute.side_effect = [
+                TransportError("primary"),
+                SimpleNamespace(market=1, code="000001"),
+            ]
+            self.read_chart(restored)
+            self.assertEqual(restored.host, "mirror")
+        with self.pool.borrow() as busy:
+            self.assertIs(busy, restored)
+            with self.pool.borrow("index charts") as next_chart:
+                self.assertIs(next_chart, history)
 
 
 class MarketFeedTests(unittest.TestCase):
@@ -76,7 +170,7 @@ class MarketFeedTests(unittest.TestCase):
     def test_mac_borrowers_are_exclusive_and_reuse_idle_clients(self):
         source = EltdxSource()
         first, second = Mock(), Mock()
-        with patch("ashboard.sources.clients.MacClient", side_effect=[first, second]):
+        with patch.object(source.pools.mac, "_factory", side_effect=[first, second]):
             with source.pools.mac.borrow("rankings") as ranking:
                 with source.pools.mac.borrow("index charts") as chart:
                     self.assertIsNot(ranking, chart)
@@ -938,7 +1032,7 @@ class ChartReplayTests(unittest.IsolatedAsyncioTestCase):
             stop = asyncio.Event()
             with (
                 patch("ashboard.scheduler.datetime", wraps=datetime) as clock,
-                patch("ashboard.sources.clients.MacClient") as mac,
+                patch.object(source.pools.mac, "_factory") as mac,
                 patch("eltdx.TdxClient.from_hosts") as factory,
             ):
                 clock.now.return_value = opening - timedelta(seconds=30)

@@ -19,6 +19,7 @@ from ashboard.calendar import AFTERNOON, MAINLAND
 from ashboard.constants import LIMIT_WAVE_COUNT, LIMIT_WAVE_WINDOW
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, STOCK_SYMBOL
 from ashboard.models import Anomalies, Anomaly, Direction, Feed, LimitWave
+from ashboard.sources.clients import record_mac_read
 
 log = logging.getLogger(__name__)
 
@@ -182,7 +183,7 @@ def _read(
     client: MacClient, market: int, start: int, count: int, purpose: metrics.AnomalyRead
 ) -> list[UnusualItem]:
     rows = read_rows(client, market, start, count)
-    metrics.mac_route(client, market)
+    record_mac_read(client, market)
     metrics.anomaly_read(market, purpose, len(rows))
     return rows
 

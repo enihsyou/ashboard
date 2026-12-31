@@ -4,7 +4,7 @@ from contextlib import contextmanager
 from math import isfinite
 from threading import Condition
 from time import monotonic
-from typing import Any
+from typing import Any, NamedTuple
 
 from eltdx import MacClient as BaseMacClient
 from eltdx import TdxClient
@@ -70,8 +70,15 @@ class _MacConnection(MacConnection):
         return cmd.parse_response(decompress_mac_body(header, raw_body))
 
 
+class _MacRoute(NamedTuple):
+    connection: MacConnection
+    node: int
+
+
 class MacClient(BaseMacClient):
     """Close MAC sockets on any execution failure so poisoned connections cannot stay in the pool."""
+
+    _last_read: _MacRoute | None = None
 
     # eltdx initializes these attributes in its native extension.
     _port: int
@@ -124,6 +131,13 @@ class MacClient(BaseMacClient):
                 raise
 
 
+def record_mac_read(client: BaseMacClient, key: str | int) -> None:
+    """读取指定指数或一页异动成功后记录实际连接，空借和预热不改变偏好。"""
+    if isinstance(client, MacClient) and client._conn is not None:
+        client._last_read = _MacRoute(client._conn, client._host_index)
+    metrics.mac_route(client, key)
+
+
 def finite_metric(symbol: str, field: str, value: float | None) -> float | None:
     """清洗可选行情指标，非有限值记为缺失，保留零和负数。"""
     if value is not None and not isfinite(value):
@@ -161,9 +175,47 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
         self._condition = Condition()
         self._owners: set[str] = set()
         self._idle: list[T] = []
+        self._preferred: dict[str, _MacRoute] = {}
         self._active = 0
         self._waiting = 0
         self._shared: T | None = None
+
+    def _take_mac(self, name: str | None, limit: int) -> T:
+        route = self._preferred.get(name) if name is not None else None
+        if route is None:
+            return self._idle.pop() if self._idle else self._factory()
+
+        # 客户端借给其他业务后可能已切换节点，须比较实际 TCP 连接。
+        same_node = disconnected = None
+        for index, client in enumerate(self._idle):
+            assert isinstance(client, MacClient)
+            if client._conn is route.connection:
+                return self._idle.pop(index)
+            if client._conn is None:
+                disconnected = index
+            elif client._host_index == route.node:
+                same_node = index
+        if same_node is not None:
+            return self._idle.pop(same_node)
+        if disconnected is not None:
+            client = self._idle.pop(disconnected)
+        elif self._active + len(self._idle) < limit:
+            client = self._factory()
+        else:
+            return self._idle.pop()
+
+        # 首条命令在锁外建连。保留候选顺序，确保节点指标和故障切换一致。
+        assert isinstance(client, MacClient)
+        client._host_index = route.node
+        return client
+
+    def _return_mac(self, client: T, name: str | None) -> None:
+        self._idle.append(client)
+        if not isinstance(client, MacClient) or client._last_read is None:
+            return
+        if name in {"index charts", "anomalies"} and name in self._owners:
+            self._preferred[name] = client._last_read
+        client._last_read = None
 
     @contextmanager
     def borrow(self, name: str | None = None) -> Generator[T]:
@@ -185,7 +237,7 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
                     finally:
                         self._waiting -= 1
                     wait = monotonic() - started
-                client = self._idle.pop() if self._idle else self._factory()
+                client = self._take_mac(name, limit)
             self._active += 1
             if name is not None:
                 self._owners.add(name)
@@ -201,7 +253,7 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
             with self._condition:
                 self._active -= 1
                 if self._limit is not None and not broken:
-                    self._idle.append(client)
+                    self._return_mac(client, name)
                 self._condition.notify()
                 expired = self._drain_unused()
             if broken:
@@ -243,8 +295,10 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
         with self._condition:
             if name is None:
                 self._owners.clear()
+                self._preferred.clear()
             else:
                 self._owners.discard(name)
+                self._preferred.pop(name, None)
             expired = self._drain_unused()
         for client in expired:
             request("close", client.close)

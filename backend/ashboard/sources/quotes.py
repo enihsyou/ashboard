@@ -26,7 +26,6 @@ from ashboard.instruments import (
     Instrument,
     make_quote,
 )
-from ashboard.metrics import mac_route
 from ashboard.models import (
     Feed,
     IndexFunding,
@@ -36,7 +35,7 @@ from ashboard.models import (
     SecurityQuote,
 )
 from ashboard.series import coalesce_series
-from ashboard.sources.clients import finite_metric, request
+from ashboard.sources.clients import finite_metric, record_mac_read, request
 from ashboard.sources.minute_bars import (
     MinuteBars,
     minute_price_points,
@@ -67,7 +66,7 @@ def read_index_ticks(mac: MacClient, symbol: str, session: date) -> MacTickChart
             f"MAC tick_chart symbol mismatch: expected={(market, code)}, actual={(chart.market, chart.code)}"
         )
     if chart is not None:
-        mac_route(mac, symbol)
+        record_mac_read(mac, symbol)
     return chart
 
 
