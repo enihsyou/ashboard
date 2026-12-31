@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { formatMarketTime } from '../presentation'
 import { useWheelStep } from '../ui/use-wheel-step'
 import { clockParts, stepTime, timeFromParts } from './control-values'
@@ -71,18 +71,17 @@ export function SimulationTime({ simulation, clock }: { simulation: SimulationCo
   }
 
   return (
-    <span
-      className='simulation-time'
-      ref={group}
-      onBlur={event => {
-        if (!event.currentTarget.contains(event.relatedTarget)) commit()
-      }}
-    >
-      {clockParts.map(({ label, max }, index) => (
-        <Fragment key={label}>
-          {index > 0 && ':'}
-          <label data-part={index} title={`${label}，向上滚动快进或输入更晚的时间后按回车`}>
-            <span aria-hidden='true'>{parts[index]!.padStart(2, '0')}</span>
+    <>
+      {draft ? parts.map(part => part.padStart(2, '0')).join(':') : clock}
+      <span
+        className='simulation-time'
+        ref={group}
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) commit()
+        }}
+      >
+        {clockParts.map(({ label, max }, index) => (
+          <label key={label} data-part={index} title={`${label}，向上滚动快进或输入更晚的时间后按回车`}>
             <input
               aria-label={label}
               role='spinbutton'
@@ -98,8 +97,8 @@ export function SimulationTime({ simulation, clock }: { simulation: SimulationCo
               onKeyDown={event => navigate(event, index)}
             />
           </label>
-        </Fragment>
-      ))}
-    </span>
+        ))}
+      </span>
+    </>
   )
 }

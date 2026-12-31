@@ -1,5 +1,15 @@
-/* 原时钟的行内文字也是滚轮热区。输入框只接收键盘操作，不参与倒计时渐变和排版。 */
+/* 让 MiSans 连续排出整串时间和冒号。热区只覆盖三组等宽数字。 */
+.clock-time time:has(.simulation-time) {
+  position: relative;
+}
+.simulation-time {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  justify-content: space-between;
+}
 .simulation-time label {
+  width: 2ch;
   border-radius: var(--radius-small);
   cursor: text;
 }
