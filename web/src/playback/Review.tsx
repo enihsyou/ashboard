@@ -5,6 +5,7 @@ import type { MarketView } from '../market/market-sync'
 import type { Candle, MarketState } from '../contract'
 import { fetchJson } from '../fetch-json'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from '../telemetry'
+import { marketMeta } from '../market/market-meta'
 import { reviewCharts } from '../market/market-sync'
 import '../styles/review.css'
 
@@ -62,7 +63,7 @@ export function Review({
         if (!signal.aborted) onSelect(snapshot)
         return
       }
-      const rows = await fetchJson<Candle[]>('/api/candles/sh000001?review=true', signal)
+      const rows = await fetchJson<Candle[]>(`/api/candles/sh000001?closed=true&limit=${marketMeta.review_days}`, signal)
       cachedDays = { rows, expires: performance.now() + 300_000 }
       setCacheBytes('reviewDays', payloadBytes(JSON.stringify(rows)))
       setCandles(rows)

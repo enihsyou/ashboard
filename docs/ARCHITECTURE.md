@@ -35,7 +35,7 @@
 - `GET /api/meta`：下发五个市场（`CN`/`HK`/`JP`/`KR`/`TW`）的交易时段、集合竞价窗口、收盘集合竞价起点、统一的报价延迟阈值 `quote_delay_ms`（120000 毫秒）和指数名录。前端启动后同步刷新本地市场元信息，不再在两边重复硬编码时段和延迟阈值。
 - `GET /api/etf-activity/events?trade_date=YYYY-MM-DD` 订阅宽基放量，首包和后续更新均以 `rows` 提供各标的最新分钟序号和当日达标分钟，以 `surges` 提供同步放量区间、起点成员和跟踪指数，收盘后以 `final` 结束。复盘通过 `GET /api/etf-activity?trade_date=YYYY-MM-DD` 一次读取。启用归档时，`etfs-YYYY-MM-DD.json` 保存首次查询的当日名单和跟踪指数。旧归档缺少跟踪关系时只汇总产品数量。缺少当日名单时只能按最新可得规模回推，无法还原历史规模。
 - `GET /api/series?symbols=...&date=YYYY-MM-DD&cursors=...&review=false`：统一批量分时入口，支持所有指数代码、`breadth`、`turnover`、`funding`、沪深个股与 ETF，返回按代码键控的 `Series` 字典。海内外指数、涨跌家数、资金流向和累计成交额的点列都留在服务端内存 [SeriesStore](../backend/ashboard/intraday.py) 中，SSE 快照和增量补丁只推标量状态与 `charts[key].rev`，浏览器看到 `rev`、日期或状态变化后按需补拉。
-- `GET /api/candles/{symbol}?review=false`：统一日 K 入口，覆盖个股、ETF 以及海内外指数。可选正整数 `limit` 从结果末尾取指定根数，按实际可用的日 K 计数。多日报警复用完整图表或用 `limit=20` 一次覆盖所有周期，短序列不替代图表缓存。传 `review=true` 时按对应市场时钟过滤已收盘交易日，返回最近 50 个交易日（整板复盘请求 `/api/candles/sh000001?review=true`）。
+- `GET /api/candles/{symbol}?closed=false`：统一日 K 入口，覆盖个股、ETF 以及海内外指数。可选正整数 `limit` 从结果末尾取指定根数，按实际可用的日 K 计数。多日报警复用完整图表或用 `limit=20` 一次覆盖所有周期，短序列不替代图表缓存。传 `closed=true` 时先按对应市场时钟筛出已收盘交易日，再应用 `limit`。省略 `limit` 时返回全部符合条件的可用日 K。
 - `GET /api/price-profile/{symbol}?days=20` 仅接受沪深个股和 5、10、20、30 日窗口。按上证指数已收盘日期对齐，最早到个股首根可用日 K。缺日 K、零成交、缺明细和校验失败分别保留日期和状态，近 5 日不会因此向前补位。
 - `GET /api/state/{trade_date}`：按交易日读取复盘标量快照 `MarketState`（响应头 `Cache-Control: no-store`）。
 - `GET /api/catalog?q=...&kind=...&limit=...`：统一返回带 `kind`（`stock` / `etf`）的 `SecurityRef` 名录，服务端按上海交易日缓存，支持按代码或名称过滤。
@@ -140,7 +140,7 @@
 
 ### 历史复盘与个股日 K
 
-复盘通过 `GET /api/candles/sh000001?review=true` 读取最近 50 个已收盘交易日的上证日 K（默认显示最近 25 日），通过 `GET /api/state/{trade_date}` 读取当日标量摘要，并经 `GET /api/series?symbols=...&date=YYYY-MM-DD&review=true` 补齐当日曲线，确保即使选中刚收盘的当日也使用复盘补齐的分时。摘要与分时共用一次按日批量读取，服务端通过 [SingleFlightCache](../backend/ashboard/cache_utils.py) 最多保留 8 个交易日，黄线与资金完整时缓存 1 小时，缺失或当日复盘仅缓存 30 秒。四个 A 股指数的动量优先从当日归档恢复，黄线和缺失的动量从同日快照、通达信 MAC 单日分时补齐；MAC 按分钟起点标记时间，合并前向后移一分钟与分钟 K 线终点对齐。历史动量全天为零时视为缺失，底部成交额柱仍使用分钟 K 线的成交额；黄线缺点时用同日对应指数的逐笔行情补齐。上证复盘日 K 在浏览器内存缓存 5 分钟，复盘状态响应带 `Cache-Control: no-store`。
+复盘从 `GET /api/meta` 的 `review_days` 获取选日范围，通过 `GET /api/candles/sh000001?closed=true&limit=50` 读取最近 50 个已收盘交易日的上证日 K（默认显示最近 25 日），通过 `GET /api/state/{trade_date}` 读取当日标量摘要，并经 `GET /api/series?symbols=...&date=YYYY-MM-DD&review=true` 补齐当日曲线，确保即使选中刚收盘的当日也使用复盘补齐的分时。摘要与分时共用一次按日批量读取，服务端通过 [SingleFlightCache](../backend/ashboard/cache_utils.py) 最多保留 8 个交易日，黄线与资金完整时缓存 1 小时，缺失或当日复盘仅缓存 30 秒。四个 A 股指数的动量优先从当日归档恢复，黄线和缺失的动量从同日快照、通达信 MAC 单日分时补齐；MAC 按分钟起点标记时间，合并前向后移一分钟与分钟 K 线终点对齐。历史动量全天为零时视为缺失，底部成交额柱仍使用分钟 K 线的成交额；黄线缺点时用同日对应指数的逐笔行情补齐。上证复盘日 K 在浏览器内存缓存 5 分钟，复盘状态响应带 `Cache-Control: no-store`。
 
 点击股票或 ETF 名称时，[SecurityChart.tsx](../web/src/securities/SecurityChart.tsx) 通过 `GET /api/candles/{symbol}` 按需加载日 K 线。后端从通达信读取最多 143 根日 K 线，前端最多展示 120 根，额外的 23 根为可见窗口起点的 BBI 计算提供收盘价。个股日 K 与整板复盘的上证日 K 共用 [ReviewCandles.tsx](../web/src/charts/ReviewCandles.tsx)。
 

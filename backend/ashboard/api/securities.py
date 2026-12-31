@@ -14,7 +14,6 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from ashboard.api.profile_response import profile_response
 from ashboard.api.shared import available, market, source, upstream
 from ashboard.calendar import CALENDARS, MAINLAND, SHANGHAI, market_schedule
-from ashboard.constants import REVIEW_DAYS
 from ashboard.instruments import (
     DOMESTIC_INDEXES,
     INDEXES,
@@ -90,7 +89,7 @@ def require_symbol(symbol: str) -> None:
 async def candles(
     symbol: str,
     response: Response,
-    review: bool = False,
+    closed: bool = False,
     limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[VolumeCandle | Candle]:
     clock = MAINLAND
@@ -104,11 +103,9 @@ async def candles(
         if symbol not in DOMESTIC_INDEXES:
             require_symbol(symbol)
         rows = available(await source.queries.series.get(symbol).candles())
-    if review:
+    if closed:
         now = datetime.now(SHANGHAI)
-        rows = [row for row in rows if clock.is_closed_day(row.date, now)][
-            -REVIEW_DAYS:
-        ]
+        rows = [row for row in rows if clock.is_closed_day(row.date, now)]
     if not rows:
         raise HTTPException(status_code=404)
     response.headers["Cache-Control"] = "no-store"

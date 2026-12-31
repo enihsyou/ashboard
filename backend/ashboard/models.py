@@ -119,6 +119,7 @@ class MarketMeta(ResponseModel):
     sessions: dict[str, list[tuple[int, int]]]
     auction: tuple[int, int]
     closing_auction: int
+    review_days: int
     quote_delay_ms: int
     indexes: list[IndexMeta]
 

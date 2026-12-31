@@ -48,7 +48,7 @@ function Analysis({ target, onClose, initial, reportId }: Props & { initial: Ana
   const services = useJson<AnalystList>(!task ? root + '/analysts' : undefined)
   const analysts = services.data?.analysts ?? []
   const analyst = analysts.find(a => a.id === choice.analyst_id) ?? analysts[0]
-  const live = useJson<VolumeCandle[]>(!report ? '/api/candles/' + target.symbol + '?review=true&limit=20' : undefined)
+  const live = useJson<VolumeCandle[]>(!report ? '/api/candles/' + target.symbol + '?closed=true&limit=20' : undefined)
   const snapshot = useJson<AnalysisInput>(report ? root + '/tasks/' + task.id + '/snapshot' : undefined)
   const [view, changeView] = useState<'candles' | 'profile'>('candles')
   const [manual, changeStep] = useState<number>()
