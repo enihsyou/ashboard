@@ -59,13 +59,19 @@ export function clockSample() {
 export const minutesPerDay = 24 * 60
 
 const midnight = new Temporal.PlainTime()
+const minuteSeconds = new Map<string, number>()
 
 /** 对应后端 TimedPoint.time 的分钟键和 Anomaly.time 的异动时刻，格式由 models.py 校验。 */
 export type MarketTime = PricePoint['time'] | Anomaly['time']
 
 /** 解析北京时间，返回从零点起的秒数，保留异动的小数秒。 */
 export function clockSeconds(time: MarketTime) {
-  return midnight.until(Temporal.PlainTime.from(time)).total('seconds')
+  // 分时重绘时所有标的重复使用同一批 HH:mm，最多 1440 个键。带秒的异动不缓存。
+  const cached = minuteSeconds.get(time)
+  if (cached !== undefined) return cached
+  const seconds = midnight.until(Temporal.PlainTime.from(time)).total('seconds')
+  if (time.length === 5) minuteSeconds.set(time, seconds)
+  return seconds
 }
 
 /** 时段判断和跨夜排列用的自然整分钟。计算盘中间隔请用 trading-time.ts。 */
