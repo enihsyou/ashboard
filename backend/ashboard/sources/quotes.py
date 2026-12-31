@@ -15,6 +15,7 @@ from ashboard.calendar import (
     MAINLAND_MINUTES,
     mainland_label,
     minute_of_day,
+    opening_auction,
     trade_minute,
 )
 from ashboard.instruments import (
@@ -25,7 +26,14 @@ from ashboard.instruments import (
     Instrument,
     make_quote,
 )
-from ashboard.models import Feed, IndexFunding, IndexPricePoint, IndexRead, Quote
+from ashboard.models import (
+    Feed,
+    IndexFunding,
+    IndexPricePoint,
+    IndexRead,
+    Quote,
+    SecurityQuote,
+)
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import finite_metric, request
 from ashboard.sources.minute_bars import (
@@ -108,10 +116,19 @@ def quote_from_snapshot[T: Quote](
     **kwargs,
 ) -> T:
     """从快照生成报价，可覆盖最新价。订阅推送的昨收字段不同，请用 quote_from_refresh。"""
+    price = row.last_price if last is None else last
+    # 撮合前证券快照以零表示尚无成交价，昨收仍然有效。
+    if (
+        price == 0
+        and quote_type is SecurityQuote
+        and feed.as_of
+        and opening_auction(feed.as_of)
+    ):
+        price = None
     return make_quote(
         quote_type,
         instrument,
-        last=row.last_price if last is None else last,
+        last=price,
         previous=row.pre_close_price,
         feed=feed,
         **kwargs,

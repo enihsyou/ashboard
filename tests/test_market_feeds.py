@@ -43,7 +43,9 @@ from ashboard.sources.quotes import (
 )
 from ashboard.sources.rankings import rank_quotes
 from ashboard.sources.totals import (
+    BREADTH_INDEXES,
     LIMIT_INDEXES,
+    breadth_counts,
     limit_points,
     market_feed,
     percent_distribution,
@@ -427,6 +429,19 @@ class MarketFeedTests(unittest.TestCase):
         self.assertEqual(limit_points(series), {"09:31": UpDownCount(up=8, down=10)})
         series.pop(LIMIT_INDEXES[0])
         self.assertEqual(limit_points(series), {})
+
+    def test_zero_breadth_is_missing_during_auction_only(self):
+        client = Mock()
+        client.quotes.legacy.return_value = [
+            SimpleNamespace(
+                code=key[2:], high_price=1, last_price=0, open_price=0, low_price=0
+            )
+            for key in (*BREADTH_INDEXES, *LIMIT_INDEXES)
+        ]
+        with self.assertNoLogs("ashboard.sources.totals", "WARNING"):
+            self.assertIsNone(breadth_counts(client, NOW.replace(hour=9, minute=15)))
+        with self.assertLogs("ashboard.sources.totals", "WARNING"):
+            self.assertIsNone(breadth_counts(client, NOW))
 
     def test_breadth_sums_all_three_boards_and_requires_each(self):
         source = EltdxSource()

@@ -11,7 +11,7 @@ from eltdx.models.kline import KlineBar
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
 
-from ashboard.calendar import mainland_label, quote_status
+from ashboard.calendar import mainland_label, opening_auction, quote_status
 from ashboard.constants import DISTRIBUTION_EDGE, MINUTE
 from ashboard.instruments import MAINLAND_MARKETS, price_change
 from ashboard.models import (
@@ -55,6 +55,8 @@ def breadth_counts(client: TdxClient, now: datetime) -> BreadthCounts | None:
     flat = round(sum(row.low_price for row in boards))
     if missing := set(LIMIT_INDEXES) - quotes.keys():
         log.warning("eltdx incomplete limit counts, missing %s", sorted(missing))
+        return None
+    if not (up or down or flat) and opening_auction(now):
         return None
     if min(up, down, flat) < 0 or not (up or down or flat):
         log.warning("eltdx invalid breadth up=%d down=%d flat=%d", up, down, flat)

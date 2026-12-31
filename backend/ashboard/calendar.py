@@ -256,6 +256,12 @@ def trade_minute(minute: int) -> str | None:
     return None
 
 
+def opening_auction(stamp: datetime) -> bool:
+    """判断是否处于开盘竞价，含 09:25:00 这一秒返回的撮合快照。"""
+    clock = stamp.astimezone(SHANGHAI).time().replace(microsecond=0)
+    return AUCTION.start <= clock <= AUCTION.end
+
+
 def minute_bar_count(last: datetime, now: datetime, limit: int) -> int:
     """计算增量回读根数，含末尾修订窗口，跨日直接取上限。"""
     if last.date() != now.date():

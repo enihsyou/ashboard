@@ -34,6 +34,25 @@ class UnusualTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
                 Anomaly.model_validate({**event.model_dump(), "time": invalid})
 
+    def test_zero_snapshot_is_missing_during_auction_only(self):
+        client = Mock()
+        row = SimpleNamespace(
+            full_code="sh600001", last_price=0.0, pre_close_price=10, amount=0
+        )
+        client.quotes.get_snapshots.return_value = [row]
+        names = {row.full_code: "测试"}
+        stamp = datetime(2026, 12, 11, 9, 25, 0, 119000, tzinfo=SHANGHAI)
+        feed = Feed(as_of=stamp)
+        with self.assertNoLogs("ashboard", "WARNING"):
+            quote = security_quotes(client, names, feed)[row.full_code]
+        self.assertIsNone(quote.price)
+        self.assertEqual(quote.previous_close, 10)
+        with self.assertLogs("ashboard.instruments", "WARNING"):
+            security_quotes(client, names, Feed(as_of=stamp.replace(minute=30)))
+        row.last_price = -1
+        with self.assertLogs("ashboard.instruments", "WARNING"):
+            security_quotes(client, names, feed)
+
     def test_stock_anomaly_quotes_include_amount_without_turnover(self):
         event = to_event(
             UnusualItem(1, 1, "600001", "测试", time(9, 30), "拉升", "", 0x1D),
