@@ -16,10 +16,13 @@ from eltdx.mac.models import UnusualItem
 
 from ashboard import metrics
 from ashboard.calendar import AFTERNOON, MAINLAND
-from ashboard.constants import LIMIT_WAVE_COUNT, LIMIT_WAVE_WINDOW
+from ashboard.constants import MINUTE
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, STOCK_SYMBOL
 from ashboard.models import Anomalies, Anomaly, Direction, Feed, LimitWave
 from ashboard.sources.clients import record_mac_read
+
+LIMIT_WAVE_WINDOW = MINUTE
+LIMIT_WAVE_COUNT = 10
 
 log = logging.getLogger(__name__)
 

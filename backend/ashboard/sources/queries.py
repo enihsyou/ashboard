@@ -8,12 +8,6 @@ from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.cache import CACHE_DIR
 from ashboard.calendar import SHANGHAI
-from ashboard.constants import (
-    DISTRIBUTION_LIMIT,
-    DISTRIBUTION_PAGE,
-    DISTRIBUTION_WORKERS,
-    TURNOVER_BARS,
-)
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import MAINLAND_MARKETS
 from ashboard.metrics import upstream, upstream_op
@@ -39,6 +33,11 @@ from ashboard.sources.totals import (
     turnover_points,
 )
 from ashboard.sources.unusual import latest_event_time, read_stock_history
+
+DISTRIBUTION_LIMIT = 6_400
+DISTRIBUTION_PAGE = 80
+DISTRIBUTION_WORKERS = 4
+TURNOVER_BARS = 500
 
 log = logging.getLogger(__name__)
 

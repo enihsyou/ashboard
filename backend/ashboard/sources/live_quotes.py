@@ -10,13 +10,15 @@ from time import monotonic
 from eltdx.models.quote import QuoteRefreshRecord
 
 from ashboard.calendar import SHANGHAI, continuous_open
-from ashboard.constants import STREAM_STOP_CHECK, SUBSCRIPTION_BATCH
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, Instrument, make_quote
 from ashboard.metrics import upstream
 from ashboard.models import Feed, Observation, Quote
 from ashboard.sources.clients import tdx_client
 from ashboard.sources.market_history import MarketHistory
 from ashboard.sources.totals import market_feed
+
+STREAM_STOP_CHECK = 0.5  # Seconds.
+SUBSCRIPTION_BATCH = 100
 
 log = logging.getLogger("uvicorn.error")
 

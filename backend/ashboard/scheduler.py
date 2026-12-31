@@ -14,15 +14,14 @@ from ashboard.calendar import (
     hours,
     market_schedule,
 )
-from ashboard.constants import (
-    CLOSED_RETRIES,
-    IDLE_GRACE,
-    MIN_POLL_DELAY,
-    PREWARM,
-)
+from ashboard.constants import PREWARM
 from ashboard.instruments import APAC_SYMBOLS, HSTECH, NIKKEI
 from ashboard.metrics import collector_delay, upstream_op
 from ashboard.models import Observation
+
+MIN_POLL_DELAY = 0.1  # Seconds.
+CLOSED_RETRIES = 3
+IDLE_GRACE = 5 * 60
 
 log = logging.getLogger(__name__)
 

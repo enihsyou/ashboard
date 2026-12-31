@@ -5,13 +5,7 @@ from functools import partial
 from time import monotonic
 
 from ashboard.calendar import SHANGHAI, market_schedule, trading_phase
-from ashboard.constants import (
-    ANOMALY_INTERVAL,
-    FUNDING_INTERVAL,
-    MAINLAND_INTERVAL,
-    MINUTE,
-    OVERSEAS_INTERVAL,
-)
+from ashboard.constants import MINUTE
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
 from ashboard.metrics import upstream_op
@@ -40,6 +34,11 @@ from ashboard.sources.quotes import (
 from ashboard.sources.rankings import ranking
 from ashboard.sources.session import SessionState
 from ashboard.sources.totals import breadth_counts, market_feed
+
+MAINLAND_INTERVAL = 5  # Seconds.
+OVERSEAS_INTERVAL = 30
+FUNDING_INTERVAL = 20
+ANOMALY_INTERVAL = 2.5
 
 log = logging.getLogger("uvicorn.error")
 source_log = logging.getLogger(__name__)

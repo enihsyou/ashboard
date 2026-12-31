@@ -12,7 +12,7 @@ from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.calendar import mainland_label, opening_auction, quote_status
-from ashboard.constants import DISTRIBUTION_EDGE, MINUTE
+from ashboard.constants import MINUTE
 from ashboard.instruments import MAINLAND_MARKETS, price_change
 from ashboard.models import (
     BreadthBin,
@@ -25,6 +25,8 @@ from ashboard.models import (
     UpDownCount,
 )
 from ashboard.sources.clients import request
+
+DISTRIBUTION_EDGE = 10
 
 log = logging.getLogger(__name__)
 

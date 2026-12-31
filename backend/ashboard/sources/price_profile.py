@@ -16,14 +16,13 @@ from pydantic import TypeAdapter
 
 from ashboard.cache_utils import HistoryFiles, SingleFlightCache
 from ashboard.calendar import MAINLAND, profile_slot
-from ashboard.constants import (
-    PROFILE_CACHE_DAYS,
-    PROFILE_WORKERS,
-)
 from ashboard.instruments import price_decimals
 from ashboard.metrics import upstream_op
 from ashboard.models import PriceDay, VolumeCandle
 from ashboard.sources.clients import ClientPool, request, tdx_client
+
+PROFILE_WORKERS = 2
+PROFILE_CACHE_DAYS = 120
 
 log = logging.getLogger(__name__)
 MILLI_PER_TICK = 1000 // 10 ** price_decimals("stock")

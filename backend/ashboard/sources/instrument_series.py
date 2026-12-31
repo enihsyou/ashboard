@@ -16,14 +16,7 @@ from ashboard.calendar import (
     SHANGHAI,
     minute_bar_count,
 )
-from ashboard.constants import (
-    DAILY_COUNT,
-    REVISION_BARS,
-    SETTLEMENT_DELAY,
-    STOCK_CACHE_SIZE,
-    STOCK_DAILY_INTERVAL,
-    STOCK_MINUTE_TTL,
-)
+from ashboard.constants import DAILY_COUNT, REVISION_BARS, SETTLEMENT_DELAY
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, series_work, upstream, upstream_op
 from ashboard.models import MinutePricePoint, VolumeCandle
@@ -35,6 +28,10 @@ from ashboard.sources.minute_bars import (
     normalized_bars,
     session_price_bars,
 )
+
+STOCK_CACHE_SIZE = 1_000
+STOCK_MINUTE_TTL = 3  # Seconds.
+STOCK_DAILY_INTERVAL = 30
 
 type MinuteKey = tuple[str, date]
 type MinuteFiles = HistoryFiles[MinuteKey, list[MinutePricePoint]]

@@ -6,7 +6,6 @@ from secrets import token_bytes
 
 from pydantic_core import to_json
 
-from ashboard.constants import CURSOR_DIGEST_BYTES, CURSOR_KEY_BYTES
 from ashboard.instruments import INDEXES
 from ashboard.metrics import index_revisions, series_work
 from ashboard.models import (
@@ -16,6 +15,9 @@ from ashboard.models import (
     IndexPriceSeries,
     Series,
 )
+
+CURSOR_KEY_BYTES = 16
+CURSOR_DIGEST_BYTES = 12
 
 MARKET_SERIES = INDEXES.keys() | {"breadth", "funding", "turnover"}
 _cursor_key = token_bytes(CURSOR_KEY_BYTES)

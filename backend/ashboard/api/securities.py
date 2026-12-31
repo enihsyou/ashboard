@@ -14,12 +14,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from ashboard.api.profile_response import profile_response
 from ashboard.api.shared import available, market, source, upstream
 from ashboard.calendar import CALENDARS, MAINLAND, SHANGHAI, market_schedule
-from ashboard.constants import (
-    REVIEW_DAYS,
-    SECURITY_SEARCH_LIMIT,
-    SECURITY_STREAM_RETRY,
-    SECURITY_SYMBOLS_MAX_LENGTH,
-)
+from ashboard.constants import REVIEW_DAYS
 from ashboard.instruments import (
     DOMESTIC_INDEXES,
     INDEXES,
@@ -32,6 +27,10 @@ from ashboard.models import Candle, PriceDay, SecurityQuote, SecurityRef, Volume
 from ashboard.sources.eastmoney import read_index_candles
 from ashboard.sources.etf import catalog as etf_catalog
 from ashboard.sources.overseas import secid_for
+
+SECURITY_STREAM_RETRY = 15  # Seconds.
+SECURITY_SEARCH_LIMIT = 8
+SECURITY_SYMBOLS_MAX_LENGTH = 7200
 
 router = APIRouter(prefix="/api")
 stock_list_lock = asyncio.Lock()

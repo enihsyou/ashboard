@@ -4,16 +4,12 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from ashboard.constants import (
-    MINUTE,
-    PREWARM,
-    PROFILE_INTERVAL,
-    QUOTE_DELAY,
-    REVISION_BARS,
-)
+from ashboard.constants import MINUTE, PREWARM, QUOTE_DELAY, REVISION_BARS
 from ashboard.holidays import scheduled_holiday
 from ashboard.instruments import INDEXES, SessionKey
 from ashboard.models import Availability, MarketPhase, SessionChange
+
+PROFILE_INTERVAL = 5  # Minutes per continuous trading bucket.
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 SATURDAY = 5

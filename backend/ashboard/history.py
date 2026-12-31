@@ -10,7 +10,6 @@ from pydantic import TypeAdapter
 
 from ashboard.cache_utils import LruCache, atomic_write
 from ashboard.calendar import MAINLAND_MINUTES, MAINLAND_PRICE_POINTS
-from ashboard.constants import HISTORY_OPEN_DAYS
 from ashboard.models import (
     EtfMinute,
     EtfProduct,
@@ -23,6 +22,8 @@ from ashboard.models import (
     TurnoverSeries,
 )
 from ashboard.series import coalesce_series, prefer_present
+
+HISTORY_OPEN_DAYS = 5
 
 _path = os.environ.get(
     "ASHBOARD_HISTORY_DIR", str(Path.home() / ".local/share/ashboard/history")

@@ -21,12 +21,10 @@ from eltdx.transport.actor import TcpState
 from eltdx.transport.pool import PooledSocketTransport
 
 from ashboard import metrics
-from ashboard.constants import (
-    MAC_POOL_LIMIT,
-    TDX_POOL_SIZE,
-    TDX_TIMEOUT,
-)
+from ashboard.constants import MAC_POOL_LIMIT, TDX_POOL_SIZE
 from ashboard.metrics import Source, upstream
+
+TDX_TIMEOUT = 3  # Seconds.
 
 log = logging.getLogger(__name__)
 

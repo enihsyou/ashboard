@@ -2,7 +2,7 @@
 
 import logging
 from collections import defaultdict, deque
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from math import isfinite
 from statistics import quantiles
 from typing import cast
@@ -13,25 +13,7 @@ from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, MORNING, SHANGHAI, bar_index
-from ashboard.constants import (
-    ETF_AMOUNT_PERCENTILE,
-    ETF_CACHE_SIZE,
-    ETF_CATALOG_LIMIT,
-    ETF_COMPLETE_TTL,
-    ETF_HISTORY_DAYS,
-    ETF_INDEXES,
-    ETF_MIN_AMOUNT,
-    ETF_MIN_SCALE,
-    ETF_MULTIPLIER,
-    ETF_PAGE,
-    ETF_RETRY,
-    ETF_SPARE_DAYS,
-    ETF_SYNC_COUNT,
-    ETF_SYNC_MINUTES,
-    ETF_WINDOW,
-    MINUTE,
-    REVISION_BARS,
-)
+from ashboard.constants import ETF_RETRY, MINUTE, REVISION_BARS
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
 from ashboard.metrics import upstream, upstream_op
@@ -47,6 +29,32 @@ from ashboard.models import (
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import market_pools
 from ashboard.sources.minute_bars import extremes, historical_offset, opening_point
+
+ETF_INDEXES = {
+    "000300": "沪深300",
+    "000905": "中证500",
+    "000852": "中证1000",
+    "000016": "上证50",
+    "000688": "科创50",
+    "399006": "创业板指",
+    "000510": "中证A500",
+    "399673": "创业板50",
+}
+ETF_CATALOG_LIMIT = 3000
+ETF_PAGE = 800
+ETF_MIN_SCALE = 5_000_000_000  # Fund assets in yuan.
+
+ETF_SYNC_MINUTES = 3
+ETF_SYNC_COUNT = 3
+ETF_HISTORY_DAYS = 10
+ETF_MIN_AMOUNT = 10_000_000  # Turnover per minute in yuan.
+ETF_AMOUNT_PERCENTILE = 95
+ETF_WINDOW = 3
+ETF_MULTIPLIER = 5
+ETF_SPARE_DAYS = 3  # Allow for incomplete sessions in the rolling sample.
+
+ETF_CACHE_SIZE = 256
+ETF_COMPLETE_TTL = timedelta(hours=12)
 
 log = logging.getLogger(__name__)
 _catalog = SingleFlightCache[date, dict[str, str]]("etf_catalog", 1)

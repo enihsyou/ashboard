@@ -9,7 +9,6 @@ from time import monotonic
 
 from ashboard.cache import SnapshotCache
 from ashboard.calendar import SHANGHAI
-from ashboard.constants import LIMIT_RETRY, SNAPSHOT_INTERVAL
 from ashboard.history import DaySeriesLog
 from ashboard.incremental import IncrementalEngine
 from ashboard.intraday import SeriesStore
@@ -23,6 +22,9 @@ from ashboard.models import (
     UpDownCount,
 )
 from ashboard.scheduler import CollectorScheduler, MarketSource
+
+LIMIT_RETRY = 30  # Seconds.
+SNAPSHOT_INTERVAL = 300
 
 log = logging.getLogger(__name__)
 _UNSET = sentinel("_UNSET")

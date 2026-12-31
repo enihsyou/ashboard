@@ -8,11 +8,13 @@ from eltdx.mac.bitmap import FieldBit, PresetField
 from eltdx.mac.enums import Category, SortOrder, SortType
 from eltdx.mac.models import MacQuoteField
 
-from ashboard.constants import RANKING_LIMIT, RANKING_PAGE
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, make_quote, security
 from ashboard.models import Observation, Rank, Rankings, SecurityQuote
 from ashboard.sources.clients import finite_metric, request
 from ashboard.sources.totals import market_feed
+
+RANKING_PAGE = 10
+RANKING_LIMIT = 5
 
 log = logging.getLogger(__name__)
 

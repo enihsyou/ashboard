@@ -8,7 +8,7 @@
 
 | 环节 | 代码入口 | 维护时要注意 |
 | --- | --- | --- |
-| 采集与调度 | [sources/eltdx.py](../backend/ashboard/sources/eltdx.py)、[scheduler.py](../backend/ashboard/scheduler.py) 与 [calendar.py](../backend/ashboard/calendar.py) | 数据源只声明采集任务、时段与连接释放；五个市场的时钟、标的精度与采集常量集中在 [calendar.py](../backend/ashboard/calendar.py)、[instruments.py](../backend/ashboard/instruments.py) 和 [constants.py](../backend/ashboard/constants.py)。 |
+| 采集与调度 | [sources/eltdx.py](../backend/ashboard/sources/eltdx.py)、[scheduler.py](../backend/ashboard/scheduler.py) 与 [calendar.py](../backend/ashboard/calendar.py) | 数据源只声明采集任务、时段与连接释放；五个市场的时钟、标的精度与共享采集常量集中在 [calendar.py](../backend/ashboard/calendar.py)、[instruments.py](../backend/ashboard/instruments.py) 和 [constants.py](../backend/ashboard/constants.py)。 |
 | 发布与增量 | [service.py](../backend/ashboard/service.py)、[incremental.py](../backend/ashboard/incremental.py) 与 [intraday.py](../backend/ashboard/intraday.py) | 采集结果以 [Observation](../backend/ashboard/models.py) 进入 [IncrementalEngine](../backend/ashboard/incremental.py)。标量状态 [MarketState](../backend/ashboard/models.py) 与内存点列 [SeriesStore](../backend/ashboard/intraday.py) 分离，所有映射按 `symbol` 键控，[MarketPatch](../backend/ashboard/models.py) 只推变化字段或单个标的。 |
 | 推送与接口 | [api/events.py](../backend/ashboard/api/events.py)、[api/charts.py](../backend/ashboard/api/charts.py) 与 [api/securities.py](../backend/ashboard/api/securities.py) | SSE `/api/events` 只推标量状态和 `charts[key].rev`，曲线统一走 `GET /api/series` 增量游标，慢客户端按自身版本一次追齐。 |
 | 同步与视图 | [market-stream.ts](../web/src/market/market-stream.ts)、[market-sync.ts](../web/src/market/market-sync.ts) 与 [use-dashboard-view.ts](../web/src/use-dashboard-view.ts) | [MarketSyncEngine](../web/src/market/market-sync.ts) 合并补丁并按 `rev` 补拉分时，未变化分区保持引用稳定；[dashboard-view.ts](../web/src/dashboard-view.ts) 用 `DashboardCapabilities` 统一驱动实时、暂停、复盘、回放与模拟。 |
@@ -362,7 +362,7 @@ Instrument（行情标的）
 
 ### 禁止的反模式红线
 
-- 不在业务代码中散落裸时间、重试间隔、批量大小或延迟阈值，统一收口到 [constants.py](../backend/ashboard/constants.py)、[alert-constants.ts](../web/src/alerts/alert-constants.ts) 和 [theme.css](../web/src/styles/theme.css)。
+- 不在业务代码中散落裸时间、重试间隔、批量大小或延迟阈值，后端在使用模块内定义常量，多个模块共用且没有明确业务归属时才放进 [constants.py](../backend/ashboard/constants.py)。前端沿用 [alert-constants.ts](../web/src/alerts/alert-constants.ts) 和 [theme.css](../web/src/styles/theme.css)。
 - 不引入 `Decimal` 混算行情，统一用 `float` 与 `price_decimals(kind)`，异常或非正数价格在入口过滤并记录日志。
 - 不在前端业务层或下游接口用代码前缀正则猜测标的是股票还是 ETF，只在输入边界校验后统一读写 `SecurityRef.kind`。
 - 不静默吞掉上游解析、网络或存储异常；失败必须带上下文记录日志，不得伪造零值或空成功状态掩盖错误。

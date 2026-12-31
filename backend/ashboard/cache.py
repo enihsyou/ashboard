@@ -2,14 +2,16 @@
 
 import logging
 import os
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 from ashboard.cache_utils import atomic_write
 from ashboard.calendar import SHANGHAI
-from ashboard.constants import SNAPSHOT_FILES, SNAPSHOT_MAX_AGE
 from ashboard.intraday import MARKET_SERIES
 from ashboard.models import Feed, MarketState
+
+SNAPSHOT_MAX_AGE = timedelta(days=7)
+SNAPSHOT_FILES = 2
 
 log = logging.getLogger(__name__)
 CACHE_DIR = Path(os.environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))

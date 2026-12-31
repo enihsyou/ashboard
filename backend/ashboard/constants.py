@@ -1,4 +1,4 @@
-"""Collection, publication and storage limits. Durations in seconds unless typed."""
+"""Shared backend constants. Numeric durations are in seconds unless noted."""
 
 from datetime import timedelta
 
@@ -7,90 +7,14 @@ PREWARM = timedelta(seconds=30)
 QUOTE_DELAY = timedelta(minutes=2)
 SETTLEMENT_DELAY = MINUTE
 REVISION_BARS = 2  # Refresh the forming minute and the previous close.
-MAINLAND_INTERVAL = 5
-OVERSEAS_INTERVAL = 30
-FUNDING_INTERVAL = 20
-ANOMALY_INTERVAL = 2.5
-LIMIT_WAVE_WINDOW = MINUTE
-LIMIT_WAVE_COUNT = 10
-MIN_POLL_DELAY = 0.1
-CLOSED_RETRIES = 3
-IDLE_GRACE = 5 * 60
-LIMIT_RETRY = 30
 CLOCK_INTERVAL = 60
-SECURITY_STREAM_RETRY = 15
-STREAM_STOP_CHECK = 0.5
 
 HTTP_TIMEOUT = 10
-SOURCE_COOLDOWN = 300
-TDX_TIMEOUT = 3
 TDX_POOL_SIZE = 6
 MAC_POOL_LIMIT = 4
-POOL_SAMPLE_INTERVAL = 0.1  # Sample local occupancy between Prometheus scrapes.
-SUBSCRIPTION_BATCH = 100
-QUOTE_BATCH = 80
-DISTRIBUTION_LIMIT = 6_400
-DISTRIBUTION_PAGE = 80
-DISTRIBUTION_WORKERS = 4
-RANKING_PAGE = 10
-RANKING_LIMIT = 5
-TURNOVER_BARS = 500
-DAILY_FLOW_DAYS = 60
+
 REVIEW_DAYS = 50  # 25 visible sessions plus one screen for panning.
-REVIEW_SESSIONS = 3  # Requested day, previous day and a possibly partial session.
-REVIEW_CLOSE_TOLERANCE = 0.02
-ETF_INDEXES = {
-    "000300": "沪深300",
-    "000905": "中证500",
-    "000852": "中证1000",
-    "000016": "上证50",
-    "000688": "科创50",
-    "399006": "创业板指",
-    "000510": "中证A500",
-    "399673": "创业板50",
-}
-ETF_SYNC_MINUTES = 3
-ETF_SYNC_COUNT = 3
-ETF_MIN_SCALE = 5_000_000_000  # Fund assets in yuan.
-ETF_HISTORY_DAYS = 10
-ETF_MIN_AMOUNT = 10_000_000  # Turnover per minute in yuan.
-ETF_AMOUNT_PERCENTILE = 95
-ETF_WINDOW = 3
-ETF_MULTIPLIER = 5
-ETF_SPARE_DAYS = 3  # Allow for incomplete sessions in the rolling sample.
 REVIEW_LOOKBACK = REVIEW_DAYS + 2  # Include the previous close and a partial day.
-ETF_CATALOG_LIMIT = 3000
-ETF_PAGE = 800
 DAILY_COUNT = 120 + 23  # The first displayed session needs 23 earlier closes for BBI.
-
-SNAPSHOT_INTERVAL = 300
-SNAPSHOT_MAX_AGE = timedelta(days=7)
-SNAPSHOT_FILES = 2
-HISTORY_OPEN_DAYS = 5
-CLOSING_AUCTION_MINUTES = 3
-REVIEW_CACHE_SIZE = 8
-REVIEW_TTL = 3600
-PARTIAL_REVIEW_TTL = 30
-DISTRIBUTION_TTL = 60
-ETF_CACHE_SIZE = 256
-ETF_PUBLISH_DELAY = 3  # Allow minute bars to settle.
 ETF_RETRY = timedelta(seconds=5)
-ETF_COMPLETE_TTL = timedelta(hours=12)
-PROFILE_WORKERS = 2
-PROFILE_CACHE_DAYS = 120
-PROFILE_INTERVAL = 5  # Minutes per continuous trading bucket.
-STOCK_CACHE_SIZE = 1_000
-STOCK_MINUTE_TTL = 3
-STOCK_DAILY_INTERVAL = 30
-
-SECURITY_SEARCH_LIMIT = 8
-SECURITY_SYMBOLS_MAX_LENGTH = 7200
-SERIES_SYMBOLS_MAX_LENGTH = 576
-SERIES_CURSORS_MAX_LENGTH = 1856
-CURSOR_KEY_BYTES = 16
-CURSOR_DIGEST_BYTES = 12
-DISTRIBUTION_EDGE = 10
-
 ANALYSIS_DAYS = 20
-ANALYSIS_RECENT = 5
-ANALYSIS_TIMEOUT = timedelta(minutes=30)

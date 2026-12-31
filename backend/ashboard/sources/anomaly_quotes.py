@@ -2,11 +2,12 @@ from itertools import batched
 
 from eltdx import TdxClient
 
-from ashboard.constants import QUOTE_BATCH
 from ashboard.instruments import security
 from ashboard.models import Anomalies, Feed, SecurityQuote
 from ashboard.sources.clients import finite_metric
 from ashboard.sources.quotes import quote_from_snapshot, read_snapshots
+
+QUOTE_BATCH = 80
 
 
 def anomaly_stock_names(anomalies: Anomalies) -> dict[str, str]:

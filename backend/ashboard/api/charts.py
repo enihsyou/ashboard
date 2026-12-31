@@ -28,19 +28,7 @@ from ashboard.calendar import (
     minute_of_day,
     session_changes,
 )
-from ashboard.constants import (
-    CLOSING_AUCTION_MINUTES,
-    DISTRIBUTION_TTL,
-    ETF_PUBLISH_DELAY,
-    ETF_RETRY,
-    MINUTE,
-    PARTIAL_REVIEW_TTL,
-    QUOTE_DELAY,
-    REVIEW_CACHE_SIZE,
-    REVIEW_TTL,
-    SERIES_CURSORS_MAX_LENGTH,
-    SERIES_SYMBOLS_MAX_LENGTH,
-)
+from ashboard.constants import ETF_RETRY, MINUTE, QUOTE_DELAY
 from ashboard.history import complete_session, merge_series
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
 from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
@@ -65,6 +53,15 @@ from ashboard.models import (
 from ashboard.sources.etf import broad_etfs, etf_days, synchronous_volume, volume_hits
 from ashboard.sources.review import review as read_review
 from ashboard.sources.unusual import MAX_OFFSET
+
+CLOSING_AUCTION_MINUTES = 3
+REVIEW_CACHE_SIZE = 8
+REVIEW_TTL = 3600  # Seconds.
+PARTIAL_REVIEW_TTL = 30
+DISTRIBUTION_TTL = 60
+ETF_PUBLISH_DELAY = 3  # Allow minute bars to settle.
+SERIES_SYMBOLS_MAX_LENGTH = 576
+SERIES_CURSORS_MAX_LENGTH = 1856
 
 router = APIRouter(prefix="/api")
 anomaly_history_lock = asyncio.Lock()

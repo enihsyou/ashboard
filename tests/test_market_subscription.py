@@ -12,9 +12,8 @@ from ashboard.api.events import events
 from ashboard.app import app
 from ashboard.cache_utils import LruCache, SingleFlightCache
 from ashboard.calendar import SHANGHAI
-from ashboard.constants import IDLE_GRACE
 from ashboard.models import BreadthCounts, Observation, Quote, UpDownCount
-from ashboard.scheduler import Collector
+from ashboard.scheduler import IDLE_GRACE, Collector
 from ashboard.service import MarketService
 from ashboard.sources.clients import MarketPools
 

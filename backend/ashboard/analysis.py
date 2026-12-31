@@ -6,7 +6,7 @@ import os
 from collections import Counter
 from collections.abc import AsyncIterator
 from contextlib import suppress
-from datetime import datetime
+from datetime import datetime, timedelta
 from pathlib import Path
 from secrets import token_hex
 from urllib.parse import urlsplit
@@ -15,7 +15,7 @@ from pydantic import TypeAdapter
 
 from ashboard.cache_utils import atomic_write
 from ashboard.calendar import SHANGHAI
-from ashboard.constants import ANALYSIS_DAYS, ANALYSIS_RECENT, ANALYSIS_TIMEOUT
+from ashboard.constants import ANALYSIS_DAYS
 from ashboard.models import (
     AnalysisDay,
     AnalysisInput,
@@ -28,6 +28,9 @@ from ashboard.models import (
     PriceEvidence,
     VolumeCandle,
 )
+
+ANALYSIS_RECENT = 5
+ANALYSIS_TIMEOUT = timedelta(minutes=30)
 
 ANALYSIS_DIR = Path(
     os.getenv("ASHBOARD_ANALYSIS_DIR", Path.home() / ".local/share/ashboard/analysis")

@@ -15,7 +15,7 @@ from ashboard.calendar import (
     minute_of_day,
     order_sample_time,
 )
-from ashboard.constants import DAILY_COUNT, DAILY_FLOW_DAYS, MINUTE
+from ashboard.constants import DAILY_COUNT, MINUTE
 from ashboard.http import MirrorJsonClient
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, upstream_op
@@ -28,6 +28,8 @@ from ashboard.models import (
     IndexOrders,
 )
 from ashboard.sources.totals import market_feed
+
+DAILY_FLOW_DAYS = 60
 
 log = logging.getLogger(__name__)
 FLOW_TOLERANCE = 0.0001  # Below one cent, allows binary rounding in large yuan sums.
