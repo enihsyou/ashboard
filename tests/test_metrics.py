@@ -1,19 +1,24 @@
 import asyncio
 import logging
-from datetime import date
+from datetime import date, datetime
+from pathlib import Path
+from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.testclient import TestClient
+from pydantic_core import to_json
 
 from ashboard import metrics
-from ashboard.api import shared
+from ashboard.api import shared, speech
 from ashboard.api.profile_response import profile_response
 from ashboard.app import create_app
+from ashboard.cache_utils import LruCache
+from ashboard.calendar import SHANGHAI
 from ashboard.instruments import APAC_SYMBOLS
-from ashboard.models import MinutePricePoint, PriceDay
+from ashboard.models import PriceDay
 from ashboard.scheduler import collector_op
 
 
@@ -42,7 +47,21 @@ class MetricsTests(IsolatedAsyncioTestCase):
             'ashboard_http_requests_total{route="/api/meta",status="5xx"}', scrape.text
         )
         self.assertNotIn("process_cpu_seconds", scrape.text)
-        self.assertEqual(self.client.get("/metrics").text, scrape.text)
+        self.assertGreater(sample("python_allocated_blocks"), 0)
+        if Path("/proc/self/statm").is_file():
+            self.assertGreater(sample("process_resident_memory_bytes"), 0)
+
+        def stable_metrics(body: str) -> list[str]:
+            live = (
+                "ashboard_python_allocated_blocks ",
+                "ashboard_process_resident_memory_bytes ",
+            )
+            return [line for line in body.splitlines() if not line.startswith(live)]
+
+        self.assertEqual(
+            stable_metrics(self.client.get("/metrics").text),
+            stable_metrics(scrape.text),
+        )
 
     def test_log_levels_count_once_across_app_instances(self):
         create_app()
@@ -60,13 +79,29 @@ class MetricsTests(IsolatedAsyncioTestCase):
         self.assertEqual(sample("log_reasons_total", **labels), before + 1)
         self.assertNotIn("private-symbol", self.client.get("/metrics").text)
 
-    def test_cache_gauges_follow_idle_cleanup_without_reloading(self):
+    async def test_cache_gauges_follow_idle_cleanup_without_reloading(self):
         pool = shared.source.queries.series
         pool.clear()
         self.addCleanup(pool.clear)
         entry = pool.get("sh600001")
-        entry._day = date(2026, 12, 11)
-        entry._points = [MinutePricePoint(time="09:30", price=3, high=3, low=3)]
+        stamp = datetime(2026, 12, 11, 9, 32, tzinfo=SHANGHAI)
+        bar = SimpleNamespace(time=stamp, high=3.2, low=2.9, close=3, amount=50)
+        with patch.object(
+            entry, "_read_bars", return_value=SimpleNamespace(bars=[bar])
+        ) as read:
+            points = await entry.minutes(stamp.date())
+            assert points
+            self.assertEqual(
+                sample("cache_payload_bytes", cache="stock_minutes"),
+                len(to_json(points)),
+            )
+            read.assert_called_once()
+        self.enterContext(patch.object(speech, "cache", LruCache(speech.CACHE_SIZE)))
+        with patch.dict("os.environ", {"MINIMAX_API_KEY": "test"}):
+            voice = speech.configured_voice()
+        assert voice
+        speech.cache.put((voice, "测试"), b"audio")
+        self.assertEqual(sample("cache_payload_bytes", cache="speech"), len(b"audio"))
         before = sample("idle_cleanup_total")
         for metric in ("cache_entries", "cache_points"):
             self.assertEqual(sample(metric, cache="stock_minutes"), 1)
@@ -75,6 +110,12 @@ class MetricsTests(IsolatedAsyncioTestCase):
         self.assertEqual(sample("idle_cleanup_total"), before + 1)
         self.assertEqual(sample("cache_points", cache="stock_minutes"), 0)
         self.assertEqual(sample("cache_entries", cache="stock_minutes"), 0)
+        for cache in ("stock_minutes", "speech"):
+            self.assertEqual(sample("cache_payload_bytes", cache=cache), 0)
+        for phase in ("before", "after"):
+            self.assertGreater(sample("idle_python_allocated_blocks", phase=phase), 0)
+            if Path("/proc/self/statm").is_file():
+                self.assertGreater(sample("idle_resident_memory_bytes", phase=phase), 0)
 
     async def test_operations_follow_workers_and_restore_the_outer_context(self):
         def read():

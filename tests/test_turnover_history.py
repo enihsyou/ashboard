@@ -149,6 +149,29 @@ class TurnoverHistoryTests(unittest.TestCase):
 
 
 class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cached_curve_preserves_values_without_retaining_point_models(self):
+        stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
+        bar = SimpleNamespace(
+            time=stamp,
+            open=10.01,
+            high=10.12,
+            low=9.99,
+            close=10.09,
+            amount=987654321.1234567,
+        )
+        entry = EltdxSource().queries.series.get("sh600519")
+        with patch.object(
+            entry, "_read_bars", return_value=SimpleNamespace(bars=[bar])
+        ) as read:
+            first = await entry.minutes(stamp.date())
+            cached = await entry.minutes(stamp.date())
+            read.assert_called_once()
+        assert first and cached
+        self.assertEqual(cached, first)
+        self.assertIsNone(cached[0].amount)
+        self.assertEqual(cached[1].amount, bar.amount)
+        self.assertIsNot(cached[1], first[1])
+
     async def test_anomaly_chart_filters_sessions_and_overwrites_cached_tail(self):
         expect_upstream(self, "tdx", "stock_minutes", success=3)
         expect_lookups(self, "stock_minutes", load=2, memory=1, refresh=1)

@@ -23,10 +23,10 @@ source = EltdxSource(archive=archive, pools=market_pools)
 
 def clear_idle_caches() -> None:
     """在事件循环内释放可重建的查询数据，保留行情快照和磁盘缓存。"""
-    source.queries.series.clear()
-    speech.cache.clear()
-    expire_caches()
-    idle_cleanup()
+    with idle_cleanup():
+        source.queries.series.clear()
+        speech.cache.clear()
+        expire_caches()
 
 
 market = MarketService(

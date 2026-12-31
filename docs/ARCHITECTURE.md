@@ -56,7 +56,7 @@
 
 股票和 ETF 的报价与分时由 [security-series.ts](../web/src/securities/security-series.ts) 按交易日和证券代码共享，并与 [subscription-plan.ts](../web/src/market/subscription-plan.ts) 配合决定实际订阅集合。公共行情的 `snapshot` 和 `update` 用 `stocks` 按代码传送报价。异动历史页将事件和翻页游标放在 `anomalies`，随页报价放在 `stock_quotes`，异动与榜单行只保留事件或排名信息，入口层把报价交给共享池。两个采集器命中同股时取较新的价格，并保留榜单提供的换手率。缓存和历史分页只用于显示，个人订阅的实时报价独立驱动价格报警。已到达的正式分时与游标会被保留，避免较慢的旧请求覆盖更新的曲线。可见的涨跌速榜和异动行按交易日订阅分时，休市只读一次，暂停或离开可见区域时停止订阅。仅查看报价不会拉取分时。报价按分钟结束时间更新临时点，跨分钟时增量校准一次，午休和收盘时各补一次。同股请求至少间隔 5 秒，换交易日清空。首读和到期校正按交易日与复盘模式合批，每批最多 10 只，游标按代码顺序留空补位。北京时间 09:15 至 09:30 暂停当日实盘分时请求，开盘后自动恢复仍活跃的订阅，报价和复盘照常读取。后端继续按标的共享在途读取，分时内存缓存有效期为 3 秒。临时点只用于展示，正式分时返回后覆盖对应分钟，报警引擎读取正式分钟点作为涨速基线。
 
-服务端首次从分钟 K 线提取当日完整曲线，后续按交易分钟缺口补齐并覆盖末尾仍在形成的两根分钟线。个股分时和日 K 池按北京时间自然日清空，当日不按数量逐出。3 秒内复用同股分时结果。浏览器不额外缓存分时响应，增量游标始终基于正式分时。
+服务端首次从分钟 K 线提取当日完整曲线，后续按交易分钟缺口补齐并覆盖末尾仍在形成的两根分钟线。个股分时和日 K 池按北京时间自然日清空，当日不按数量逐出。个股分时按标的保留完整曲线的 JSON 字节，读取或补尾时才还原分钟点，避免全天访问过的每个点都常驻一个 Pydantic 模型。3 秒内复用同股分时结果。浏览器不额外缓存分时响应，增量游标始终基于正式分时。
 
 ## 看板状态、布局与本地存储
 
@@ -206,6 +206,9 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_log_records_total` | 按 `level` 统计 `ashboard` 和 `uvicorn.error` 的日志条数。异动单边读取失败仍返回 `partial`，具体市场见警告日志。 |
 | `ashboard_log_reasons_total` | 对 WARNING 及以上日志按级别、组件和原因计数。按固定日志模板归类，未知模板归入 `other`，不导出原文和参数。 |
 | `ashboard_cache_entries`、`ashboard_cache_points` | 抓取时读取驻留键数，过期未淘汰的条目仍计入。分时、日 K、大盘和 ETF 另计持有的点数。目录整表算一个键，日线资金按交易日计。 |
+| `ashboard_cache_payload_bytes` | 个股分时（`stock_minutes`）的 JSON 和语音（`speech`）的 MP3 字节数，不含键与容器开销。抓取时不解码。 |
+| `ashboard_process_resident_memory_bytes`、`ashboard_python_allocated_blocks` | 进程 RSS 取自 Linux `/proc/self/statm`，包含共享页，与容器 RSS 口径不同。CPython 已分配的内存块只计个数，大小不一。 |
+| `ashboard_idle_resident_memory_bytes`、`ashboard_idle_python_allocated_blocks` | 最近一次空闲清理前（`phase="before"`）和清理后（`phase="after"`）的即时读数，首次清理前没有样本。对照缓存点数和块数，可观察释放对象后进程是否仍保留内存页。 |
 | `ashboard_idle_cleanup_total` | 主行情最后一个订阅者离开并经过 5 分钟宽限期后，实际完成的清理次数。收盘本身不触发，清理后 RSS 不一定立即下降。 |
 | `ashboard_collector_delay_seconds` | 每轮采集相对计划启动时间的延迟，单位为秒。首轮不计，连续订阅只统计重新启动，不统计每条推送。 |
 | `ashboard_series_responses_total`、`ashboard_series_points_total` | `/api/series` 按曲线类型和返回方式计序列与点数，一次批量请求可含多条。无游标为 `full`，通过前缀校验为 `delta`，校验失败为 `fallback`，无点为 `empty`。在构造响应时统计，传输字节另看 HTTP。 |

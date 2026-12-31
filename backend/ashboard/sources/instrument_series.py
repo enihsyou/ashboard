@@ -1,9 +1,11 @@
 import asyncio
+from dataclasses import dataclass
 from datetime import date, datetime, time
 from time import monotonic
 from typing import cast
 
 from eltdx.models.kline import KlineSeries
+from pydantic import TypeAdapter
 
 from ashboard.calendar import MAINLAND_MINUTES, SHANGHAI, minute_bar_count
 from ashboard.constants import (
@@ -24,14 +26,34 @@ from ashboard.sources.minute_bars import (
     session_price_bars,
 )
 
+_minute_codec = TypeAdapter(list[MinutePricePoint])
+
+
+@dataclass(frozen=True, slots=True)
+class _MinuteCache:
+    """按标的保留一份完整曲线，避免为全天访问过的每个点常驻一个模型。"""
+
+    day: date
+    updated: float
+    count: int
+    payload: bytes
+
+    def fresh(self, day: date) -> bool:
+        if self.day != day:
+            return False
+        if self.count and day < datetime.now(SHANGHAI).date():
+            return True
+        return monotonic() - self.updated < STOCK_MINUTE_TTL
+
+    def points(self) -> list[MinutePricePoint]:
+        return _minute_codec.validate_json(self.payload)
+
 
 class InstrumentSeries:
     def __init__(self, symbol: str, pools: MarketPools) -> None:
         self.symbol = symbol
         self.pools = pools
-        self._day: date | None = None
-        self._points: list[MinutePricePoint] = []
-        self._updated = 0.0
+        self._minutes: _MinuteCache | None = None
         self._minute_reads: dict[date, asyncio.Task[list[MinutePricePoint] | None]] = {}
         self._candles: list[VolumeCandle] = []
         self._daily_at: datetime | None = None
@@ -39,12 +61,10 @@ class InstrumentSeries:
 
     async def minutes(self, day: date) -> list[MinutePricePoint] | None:
         """共享近期分时读取并刷新末尾分钟。回看更早交易日用 historical_minutes。"""
-        if self._day == day and (
-            (day < datetime.now(SHANGHAI).date() and self._points)
-            or monotonic() - self._updated < STOCK_MINUTE_TTL
-        ):
+        cached = self._minutes
+        if cached and cached.fresh(day):
             cache_lookup("stock_minutes", "memory")
-            return self._points
+            return cached.points()
         if day not in self._minute_reads:
             self._minute_reads[day] = asyncio.create_task(self._load_minutes(day))
         else:
@@ -54,7 +74,8 @@ class InstrumentSeries:
 
     async def _load_minutes(self, day: date) -> list[MinutePricePoint] | None:
         try:
-            previous = self._points if self._day == day else []
+            cached = self._minutes
+            previous = cached.points() if cached and cached.day == day else []
             cache_lookup("stock_minutes", "refresh" if previous else "load")
             count = MAINLAND_MINUTES
             if previous:
@@ -68,9 +89,11 @@ class InstrumentSeries:
                 return None
             bars = session_price_bars(normalized_bars(series.bars), day, self.symbol)
             fresh = minute_price_points(bars, self.symbol, MinutePricePoint)
-            self._points = merge_minutes(previous, fresh)
-            self._day, self._updated = day, monotonic()
-            return self._points
+            points = merge_minutes(previous, fresh)
+            self._minutes = _MinuteCache(
+                day, monotonic(), len(points), _minute_codec.dump_json(points)
+            )
+            return points
         finally:
             self._minute_reads.pop(day)
 
@@ -167,11 +190,17 @@ class InstrumentSeriesPool:
 
     def minute_entries(self) -> int:
         """统计已加载分时的标的，包含成功读取的空序列。"""
-        return sum(row._day is not None for row in self._entries.values())
+        return sum(row._minutes is not None for row in self._entries.values())
 
     def minute_points(self) -> int:
         """统计当前池持有的分时点数，不遍历点本身。"""
-        return sum(len(row._points) for row in self._entries.values())
+        return sum(row._minutes.count for row in self._entries.values() if row._minutes)
+
+    def minute_bytes(self) -> int:
+        """只统计分时缓存的 JSON 字节数，不含键和容器开销。"""
+        return sum(
+            len(row._minutes.payload) for row in self._entries.values() if row._minutes
+        )
 
     def candle_entries(self) -> int:
         """统计已加载日 K 的标的。"""

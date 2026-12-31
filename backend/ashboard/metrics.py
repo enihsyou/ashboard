@@ -1,10 +1,14 @@
 """Opt-in Prometheus metrics for the single serving process."""
 
 import logging
+import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from math import nan
+from mmap import PAGESIZE
 from os import environ
+from pathlib import Path
 from time import monotonic
 from typing import Literal, get_args
 
@@ -179,6 +183,51 @@ _entries = Gauge(
 _points = Gauge(
     "ashboard_cache_points", "Resident chart points.", ("cache",), registry=registry
 )
+_payload = Gauge(
+    "ashboard_cache_payload_bytes",
+    "Cached payload excluding keys and containers.",
+    ("cache",),
+    registry=registry,
+)
+_statm = Path("/proc/self/statm")
+
+
+def _resident_bytes() -> float:
+    """Linux statm 的第二列是当前进程驻留页数，包含共享页。"""
+    try:
+        return int(_statm.read_bytes().split()[1]) * PAGESIZE
+    except OSError as error:
+        # 采样失败时仍须执行空闲清理。
+        logging.getLogger(__name__).warning("Cannot read process memory: %s", error)
+        return nan
+
+
+Gauge(
+    "ashboard_python_allocated_blocks",
+    "Blocks currently allocated by CPython.",
+    registry=registry,
+).set_function(sys.getallocatedblocks)
+_idle_blocks = Gauge(
+    "ashboard_idle_python_allocated_blocks",
+    "Allocated blocks at the last idle cleanup.",
+    ("phase",),
+    registry=registry,
+)
+if _statm.is_file():
+    Gauge(
+        "ashboard_process_resident_memory_bytes",
+        "Current process resident memory.",
+        registry=registry,
+    ).set_function(_resident_bytes)
+    _idle_rss = Gauge(
+        "ashboard_idle_resident_memory_bytes",
+        "Process resident memory at the last idle cleanup.",
+        ("phase",),
+        registry=registry,
+    )
+else:
+    _idle_rss = None
+
 _idle = Counter(
     "ashboard_idle_cleanup_total", "Completed idle cache cleanups.", registry=registry
 )
@@ -203,18 +252,36 @@ _sent = Counter(
 
 
 def observe_cache(
-    name: str, entries: Callable[[], int], points: Callable[[], int] | None = None
+    name: str,
+    entries: Callable[[], int],
+    points: Callable[[], int] | None = None,
+    *,
+    payload_bytes: Callable[[], int] | None = None,
 ) -> None:
     """绑定进程内常驻缓存，抓取时只读数量，不持有临时数据源。"""
     _entries.labels(name).set_function(entries)
     if points is not None:
         _points.labels(name).set_function(points)
+    if payload_bytes is not None:
+        _payload.labels(name).set_function(payload_bytes)
 
 
-def idle_cleanup() -> None:
-    """统计实际完成的空闲清理，短暂断开后取消的定时器不计入。"""
-    if enabled:
-        _idle.inc()
+def _idle_memory(phase: Literal["before", "after"]) -> None:
+    _idle_blocks.labels(phase).set(sys.getallocatedblocks())
+    if _idle_rss is not None:
+        _idle_rss.labels(phase).set(_resident_bytes())
+
+
+@contextmanager
+def idle_cleanup() -> Generator[None]:
+    """记录最近一次空闲清理前后的内存，只累计已完成的清理。"""
+    if not enabled:
+        yield
+        return
+    _idle_memory("before")
+    yield
+    _idle_memory("after")
+    _idle.inc()
 
 
 def collector_delay(op: str, seconds: float) -> None:

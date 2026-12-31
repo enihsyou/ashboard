@@ -69,9 +69,18 @@ def create_app() -> FastAPI:
 
 def _observe_caches() -> None:
     pool = source.queries.series
-    metrics.observe_cache("stock_minutes", pool.minute_entries, pool.minute_points)
+    metrics.observe_cache(
+        "stock_minutes",
+        pool.minute_entries,
+        pool.minute_points,
+        payload_bytes=pool.minute_bytes,
+    )
     metrics.observe_cache("stock_candles", pool.candle_entries, pool.candle_points)
-    metrics.observe_cache("speech", lambda: len(speech.cache))
+    metrics.observe_cache(
+        "speech",
+        lambda: len(speech.cache),
+        payload_bytes=lambda: sum(map(len, speech.cache.values())),
+    )
     metrics.observe_cache(
         "stock_catalog", lambda: int(securities.stock_list is not None)
     )
