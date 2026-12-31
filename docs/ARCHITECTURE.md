@@ -220,10 +220,14 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_anomaly_appended_rows_total` | 增量轮询和续页推进游标的行数，含板块等原始记录，排除重叠行、探测和重定位。跨重定位不保证事件唯一。 |
 | `ashboard_http_requests_total`、`ashboard_http_request_duration_seconds`、`ashboard_http_response_bytes_total` | 按 `/api/` 路由统计次数、耗时分布和响应体字节数。耗时覆盖服务端处理和发送，响应体按实际编码计量，gzip 响应取压缩后的大小。 |
 | `ashboard_cache_lookups_total` | 每批按去重后的键统计。免上游命中包括内存 `memory`、磁盘 `disk` 和共享在途请求 `wait`。复用过期序列补尾记为 `refresh`，首次加载或全量重读（含 ETF 复盘）记为 `load`。分价按交易日计数，一次请求可同时包含几种结果。 |
+| `ashboard_pool_capacity`、`ashboard_pool_in_use_sum`、`ashboard_pool_in_use_count` | 共享行情池配置容量、各次采样占用槽位数之和、采样次数。分别对后两者取同一时段的增量，相除得到平均占用数，再除以容量得到使用率。 |
+| `ashboard_pool_full_samples_total`、`ashboard_pool_queued_samples_total` | 分别统计占满全部槽位、有至少一个等待者的样本数。两者可以重叠，分别除以同一时段的采样次数增量得到占比。 |
 | `ashboard_upstream_requests_total`、`ashboard_upstream_request_duration_seconds` | 按来源 `source` 与业务入口 `op` 统计次数、成败和耗时。`mac` 按单次命令执行计数，断连后切节点重试成功会留下 1 次失败和 1 次成功，连接握手不计入。`eastmoney` 每次镜像尝试单列。`tdx` 和 `tdx_trades` 按客户端调用计数，含库内重试，后者包括分价成交和复盘逐笔补查。`minimax` 覆盖一次语音合成流，直到完成或失败。 |
 | `ashboard_sse_connections`、`ashboard_sse_events_total` | 记录当前连接数和累计发送的事件数，排除保活注释。已建立的事件流不计入普通请求耗时。 |
 
 缓存统计覆盖个股分时和日 K、股票目录、ETF 目录与宽基筛选、ETF 分时与放量、复盘、分价成交、涨跌幅分布、全市场日线资金和语音。语音按合成键计数，内存和磁盘 MP3 均可复用。行情归档与纯计算缓存不单列。
+
+启用指标后，每 100 毫秒采样一次共享行情池。TDX 从 eltdx 的本地诊断快照读取租用数及普通、固定连接两种等待数。MAC 统计正在独占借用的客户端和等待借用的请求。两者都按配置容量计算，空闲时计零，不创建连接，不含独立的推送和分价成交池。快照刷新和采样均有间隔，短暂排队可能漏采，排队占比不代表等待过的请求比例。
 
 上游业务名由采集器或按需查询入口指定。四个境外指数合并为 `overseas`，收盘补采用相同业务名。实时推送仅统计订阅激活，等待推送时的本地超时检查不计数。只为实际使用的来源和入口组合预建序列。
 

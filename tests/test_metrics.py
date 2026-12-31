@@ -1,11 +1,13 @@
 import asyncio
 import logging
+from dataclasses import replace
 from datetime import date, datetime
 from pathlib import Path
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import patch
 
+from eltdx.transport.pool import BrokerSnapshot, PooledSocketTransport
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.testclient import TestClient
@@ -20,6 +22,7 @@ from ashboard.calendar import SHANGHAI
 from ashboard.instruments import APAC_SYMBOLS
 from ashboard.models import PriceDay
 from ashboard.scheduler import collector_op
+from ashboard.sources.clients import MarketPools
 
 
 def sample(name: str, **labels: str) -> float:
@@ -85,6 +88,46 @@ class MetricsTests(IsolatedAsyncioTestCase):
         self.assertEqual(
             stable_metrics(self.client.get("/metrics").text),
             stable_metrics(scrape.text),
+        )
+
+    def test_tdx_sampler_observes_transport_instead_of_borrowers(self):
+        pools = MarketPools()
+        self.assertEqual(pools.tdx.occupancy(), (0, 0))
+        with pools.tdx.borrow() as client, pools.tdx.borrow() as other:
+            self.assertIs(client, other)
+            self.assertEqual(pools.tdx.occupancy(), (0, 0))
+            transport = client.transport
+            assert isinstance(transport, PooledSocketTransport)
+            snapshot = transport.diagnostics
+            broker = BrokerSnapshot(
+                pool_epoch=1,
+                idle_slots=0,
+                waiter_count=2,
+                pin_waiter_count=1,
+                active_leases=6,
+                closed=False,
+            )
+            with patch.object(
+                PooledSocketTransport, "diagnostics", replace(snapshot, broker=broker)
+            ):
+                self.assertEqual(pools.tdx.occupancy(), (6, 3))
+        self.assertEqual(pools.tdx.occupancy(), (0, 0))
+
+    def test_pool_samples_distinguish_full_from_queued(self):
+        metrics.sample_pool("tdx", 6, (0, 0))
+        expected = {
+            "in_use_count": 4,
+            "in_use_sum": 15,
+            "full_samples_total": 2,
+            "queued_samples_total": 1,
+        }
+        before = {key: sample("pool_" + key, pool="tdx") for key in expected}
+        for usage in [(0, 0), (3, 0), (6, 0), (6, 2)]:
+            metrics.sample_pool("tdx", 6, usage)
+        for key, delta in expected.items():
+            self.assertEqual(sample("pool_" + key, pool="tdx"), before[key] + delta)
+        self.assertIn(
+            'ashboard_pool_capacity{pool="tdx"} 6.0', self.client.get("/metrics").text
         )
 
     def test_log_levels_count_once_across_app_instances(self):

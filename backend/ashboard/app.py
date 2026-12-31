@@ -14,8 +14,17 @@ from ashboard.api.shared import market, source
 from ashboard.cache_utils import resident_entries
 from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.closing import run_closing
+from ashboard.constants import MAC_POOL_LIMIT, POOL_SAMPLE_INTERVAL, TDX_POOL_SIZE
 from ashboard.sources.eastmoney import cached_flow_days
 from ashboard.sources.etf import cached_points
+
+
+async def _sample_pools() -> None:
+    """只采样共享行情池的本地状态，不创建连接或触发行情读取。"""
+    while True:
+        metrics.sample_pool("tdx", TDX_POOL_SIZE, source.pools.tdx.occupancy())
+        metrics.sample_pool("mac", MAC_POOL_LIMIT, source.pools.mac.occupancy())
+        await asyncio.sleep(POOL_SAMPLE_INTERVAL)
 
 
 @asynccontextmanager
@@ -34,9 +43,14 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
     )
     warmup = asyncio.create_task(market.warmup())
     closing = asyncio.create_task(run_closing(market))
+    sampler = asyncio.create_task(_sample_pools()) if metrics.enabled else None
     try:
         yield
     finally:
+        if sampler is not None:
+            sampler.cancel()
+            with suppress(asyncio.CancelledError):
+                await sampler
         closing.cancel()
         with suppress(asyncio.CancelledError):
             await closing

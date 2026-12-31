@@ -20,6 +20,7 @@ from prometheus_client import (
     Counter,
     Gauge,
     Histogram,
+    Summary,
     make_asgi_app,
 )
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -115,6 +116,30 @@ _cache_lookups = Counter(
     "ashboard_cache_lookups_total",
     "Distinct keys per cache lookup by resolution path.",
     ("cache", "result"),
+    registry=registry,
+)
+_pool_capacity = Gauge(
+    "ashboard_pool_capacity",
+    "Configured connection slots.",
+    ("pool",),
+    registry=registry,
+)
+_pool_in_use = Summary(
+    "ashboard_pool_in_use",
+    "Sampled occupied connection slots.",
+    ("pool",),
+    registry=registry,
+)
+_pool_full = Counter(
+    "ashboard_pool_full_samples_total",
+    "Samples with every slot occupied.",
+    ("pool",),
+    registry=registry,
+)
+_pool_queued = Counter(
+    "ashboard_pool_queued_samples_total",
+    "Samples with at least one waiter.",
+    ("pool",),
     registry=registry,
 )
 _upstream_requests = Counter(
@@ -306,6 +331,17 @@ def idle_cleanup() -> Generator[None]:
     yield
     _idle_memory("after")
     _idle.inc()
+
+
+def sample_pool(
+    name: Literal["mac", "tdx"], capacity: int, usage: tuple[int, int]
+) -> None:
+    """记录一次连接池快照。满载和排队可能同时发生，分别按采样次数计算占比。"""
+    busy, waiting = usage
+    _pool_capacity.labels(name).set(capacity)
+    _pool_in_use.labels(name).observe(busy)
+    _pool_full.labels(name).inc(int(busy == capacity))
+    _pool_queued.labels(name).inc(int(waiting > 0))
 
 
 def collector_delay(op: str, seconds: float) -> None:

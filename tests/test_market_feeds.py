@@ -1,9 +1,11 @@
 import asyncio
 import struct
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date, datetime, timedelta
 from threading import Event
+from time import monotonic, sleep
 from types import SimpleNamespace
 from typing import cast
 from unittest.mock import Mock, patch
@@ -84,6 +86,24 @@ class MarketFeedTests(unittest.TestCase):
                 second.close.assert_called_once()
                 first.close.assert_not_called()
             first.close.assert_called_once()
+
+    def test_mac_pool_counts_queued_borrowers_until_release(self):
+        pool = ClientPool[MacClient](lambda: Mock(), limit=1)
+
+        def borrow():
+            with pool.borrow():
+                return pool.occupancy()
+
+        with ThreadPoolExecutor(max_workers=1) as worker:
+            with pool.borrow():
+                self.assertEqual(pool.occupancy(), (1, 0))
+                waiting = worker.submit(borrow)
+                deadline = monotonic() + 1
+                while pool.occupancy() == (1, 0) and monotonic() < deadline:
+                    sleep(0.001)
+                self.assertEqual(pool.occupancy(), (1, 1))
+            self.assertEqual(waiting.result(timeout=1), (1, 0))
+        self.assertEqual(pool.occupancy(), (0, 0))
 
     def test_mac_pool_discards_exclusive_client_after_exception(self):
         first, second = Mock(), Mock()

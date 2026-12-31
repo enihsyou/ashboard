@@ -16,6 +16,7 @@ from eltdx.exceptions import (
 from eltdx.mac.codec import HEADER_SIZE, decompress_mac_body, parse_mac_header
 from eltdx.mac.commands import BaseCommand
 from eltdx.mac.transport import MacConnection, SocketFactory
+from eltdx.transport.pool import PooledSocketTransport
 
 from ashboard.constants import (
     MAC_POOL_LIMIT,
@@ -157,6 +158,7 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
         self._owners: set[str] = set()
         self._idle: list[T] = []
         self._active = 0
+        self._waiting = 0
         self._shared: T | None = None
 
     @contextmanager
@@ -170,7 +172,11 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
                 client = self._shared
             else:
                 while self._active >= self._limit:
-                    self._condition.wait()
+                    self._waiting += 1
+                    try:
+                        self._condition.wait()
+                    finally:
+                        self._waiting -= 1
                 client = self._idle.pop() if self._idle else self._factory()
             self._active += 1
             if name is not None:
@@ -192,6 +198,21 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
                 request("close", client.close)
             for item in expired:
                 request("close", item.close)
+
+    def occupancy(self) -> tuple[int, int]:
+        """返回已占用槽位和排队数。共享 TDX 客户端的借用次数与底层连接数无关。"""
+        with self._condition:
+            if self._limit is not None:
+                return self._active, self._waiting
+            if not self._active or self._shared is None:
+                return 0, 0
+            assert isinstance(self._shared, TdxClient)
+            transport = self._shared.transport
+            assert isinstance(transport, PooledSocketTransport)
+            broker = transport.diagnostics.broker
+            if broker is None:
+                return 0, 0
+            return broker.active_leases, broker.waiter_count + broker.pin_waiter_count
 
     def _drain_unused(self) -> list[T]:
         if self._owners:
