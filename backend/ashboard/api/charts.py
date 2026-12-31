@@ -44,7 +44,7 @@ from ashboard.constants import (
 from ashboard.history import complete_session, merge_series
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
 from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
-from ashboard.metrics import cache_lookup
+from ashboard.metrics import cache_lookup, series_response
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -246,7 +246,10 @@ async def series(
             else await market_line(key, trade_date, review)
         )
         if line and line.trade_date == trade_date:
-            result[key] = series_delta(line, previous.get(key))
+            cursor = previous.get(key)
+            delta = series_delta(line, cursor)
+            series_response(delta.kind, cursor, delta.replace_from, len(delta.points))
+            result[key] = delta
     return result
 
 

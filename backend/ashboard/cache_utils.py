@@ -46,6 +46,10 @@ class LruCache[K, V]:
     def __contains__(self, key: object) -> bool:
         return key in self._entries
 
+    def values(self) -> Iterable[V]:
+        """只读遍历，不改变淘汰顺序。多线程调用方须持有缓存锁。"""
+        return self._entries.values()
+
     def peek(self, key: K) -> V | None:
         """读取条目但保留原顺序，供检查有效期时使用。"""
         return self._entries.get(key)
@@ -120,6 +124,11 @@ class HistoryFiles[K, V]:
 _caches: WeakSet[SingleFlightCache[Any, Any]] = WeakSet()
 
 
+def resident_entries(name: Cache) -> int:
+    """汇总同类共享缓存的驻留键数，不触发读取或续期。"""
+    return sum(len(cache._values) for cache in list(_caches) if cache._name == name)
+
+
 def expire_caches() -> None:
     """空闲时只回收过期值，不取消在途读取或持有临时数据源的缓存。"""
     now = monotonic()
@@ -139,6 +148,11 @@ class SingleFlightCache[K, V]:
         self._pending: dict[K, Future[V | None]] = {}
         self._lock = Lock()
         _caches.add(self)
+
+    def count_points(self, size: Callable[[V], int]) -> int:
+        """汇总驻留点数，size 只能读取已缓存值的长度。"""
+        with self._lock:
+            return sum(size(value) for _, value in self._values.values())
 
     def expire(self, now: float) -> None:
         """以单调时钟秒数为界丢弃已过期的内存条目。"""

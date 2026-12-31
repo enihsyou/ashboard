@@ -21,7 +21,7 @@ from ashboard.constants import (
     PREWARM,
 )
 from ashboard.instruments import APAC_SYMBOLS, HSTECH, NIKKEI
-from ashboard.metrics import upstream_op
+from ashboard.metrics import collector_delay, upstream_op
 from ashboard.models import Observation
 
 log = logging.getLogger(__name__)
@@ -213,8 +213,11 @@ class CollectorScheduler:
         if name not in self._pending_warmup:
             await _wait_for_stop(stop, self._resume_at.get(name, 0) - loop.time())
         schedule = _CollectionSchedule(name, collector.interval)
+        due = None
         while not stop.is_set():
             started = loop.time()
+            if due is not None:
+                collector_delay(collector_op(name), started - due)
             window = schedule.window(
                 datetime.now(SHANGHAI), collector.stream is not None
             )
@@ -243,7 +246,11 @@ class CollectorScheduler:
                 await self._accept(name, None)
             if stop.is_set():
                 break
-            delay = schedule.delay(loop.time() - started, window.duration, failed)
+            finished = loop.time()
+            delay = schedule.delay(finished - started, window.duration, failed)
+            due = finished + delay
+            if window.action == "snapshot" and delay <= collector.interval:
+                due = min(started + collector.interval, deadline)
             # A wait longer than the polling interval spans a market break.
             if delay > collector.interval and not window.warming:
                 await asyncio.to_thread(self.source.release_client, name)

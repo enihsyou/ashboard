@@ -165,6 +165,22 @@ class InstrumentSeriesPool:
         self._entries: dict[str, InstrumentSeries] = {}
         self._date: date | None = None
 
+    def minute_entries(self) -> int:
+        """统计已加载分时的标的，包含成功读取的空序列。"""
+        return sum(row._day is not None for row in self._entries.values())
+
+    def minute_points(self) -> int:
+        """统计当前池持有的分时点数，不遍历点本身。"""
+        return sum(len(row._points) for row in self._entries.values())
+
+    def candle_entries(self) -> int:
+        """统计已加载日 K 的标的。"""
+        return sum(bool(row._candles) for row in self._entries.values())
+
+    def candle_points(self) -> int:
+        """统计当前池持有的日 K 根数。"""
+        return sum(len(row._candles) for row in self._entries.values())
+
     def clear(self) -> None:
         """释放所有标的的分时和日 K，已开始的请求仍可使用原条目。"""
         self._entries.clear()

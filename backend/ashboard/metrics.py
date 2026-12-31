@@ -1,7 +1,7 @@
 """Opt-in Prometheus metrics for the single serving process."""
 
 import logging
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from os import environ
@@ -20,6 +20,8 @@ from prometheus_client import (
 )
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from ashboard.instruments import MAINLAND_MARKETS
+
 enabled = environ.get("ASHBOARD_METRICS") == "1"
 registry = CollectorRegistry()
 _log_records = Counter(
@@ -30,9 +32,28 @@ _log_records = Counter(
 )
 
 
+_log_reasons = Counter(
+    "ashboard_log_reasons_total",
+    "Warnings and errors by bounded category.",
+    ("level", "component", "reason"),
+    registry=registry,
+)
+# Only classify fixed log templates. Never export formatted messages or arguments.
+_log_categories = {
+    "Invalid quote for %s: %s=%s": ("quotes", "invalid_price"),
+    "eltdx invalid breadth up=%d down=%d flat=%d": ("breadth", "invalid_counts"),
+    "eltdx anomalies market=%s date=%s failed: %s": ("anomalies", "read_failed"),
+    "eltdx %s unavailable: %s": ("tdx", "unavailable"),
+    "Market collection failed: %s": ("collector", "exception"),
+}
+
+
 class _CountLogs(logging.Handler):
     def emit(self, record: logging.LogRecord) -> None:
         _log_records.labels(record.levelname).inc()
+        if record.levelno >= logging.WARNING:
+            category = _log_categories.get(str(record.msg), ("other", "other"))
+            _log_reasons.labels(record.levelname, *category).inc()
 
 
 _log_handler = _CountLogs()
@@ -96,6 +117,115 @@ _upstream_duration = Histogram(
 )
 
 type Source = Literal["tdx", "tdx_trades", "mac", "eastmoney", "minimax"]
+type AnomalyRead = Literal["probe", "tail", "poll", "page", "history"]
+_anomaly_reads = Counter(
+    "ashboard_anomaly_reads_total",
+    "Successful logical MAC reads excluding transport retries.",
+    ("market", "purpose"),
+    registry=registry,
+)
+_anomaly_rows = Counter(
+    "ashboard_anomaly_rows_total",
+    "Raw MAC rows including overlap and probes.",
+    ("market", "purpose"),
+    registry=registry,
+)
+_resets = Counter(
+    "ashboard_anomaly_cursor_resets_total",
+    "Lost overlap with the last row.",
+    ("market",),
+    registry=registry,
+)
+_cursor = Gauge(
+    "ashboard_anomaly_cursor", "Next MAC event offset.", ("market",), registry=registry
+)
+
+
+def anomaly_read(market: int, purpose: AnomalyRead, rows: int) -> None:
+    """记录成功读取的原始异动行，含探测、重叠行和历史翻页。"""
+    if enabled:
+        _anomaly_reads.labels(market, purpose).inc()
+        _anomaly_rows.labels(market, purpose).inc(rows)
+
+
+def anomaly_reset(market: int) -> None:
+    """只统计重叠行失配触发的重新定位，排除首次定位。"""
+    if enabled:
+        _resets.labels(market).inc()
+
+
+def anomaly_cursor(market: int, offset: int) -> None:
+    """更新该市场下次增量读取的位置。"""
+    if enabled:
+        _cursor.labels(market).set(offset)
+
+
+_entries = Gauge(
+    "ashboard_cache_entries", "Resident cache keys.", ("cache",), registry=registry
+)
+_points = Gauge(
+    "ashboard_cache_points", "Resident chart points.", ("cache",), registry=registry
+)
+_idle = Counter(
+    "ashboard_idle_cleanup_total", "Completed idle cache cleanups.", registry=registry
+)
+_delay = Histogram(
+    "ashboard_collector_delay_seconds",
+    "Late start relative to scheduled collection.",
+    ("op",),
+    registry=registry,
+)
+_series = Counter(
+    "ashboard_series_responses_total",
+    "Series returned per symbol and delivery mode.",
+    ("kind", "mode"),
+    registry=registry,
+)
+_sent = Counter(
+    "ashboard_series_points_total",
+    "Points returned per series kind and delivery mode.",
+    ("kind", "mode"),
+    registry=registry,
+)
+
+
+def observe_cache(
+    name: str, entries: Callable[[], int], points: Callable[[], int] | None = None
+) -> None:
+    """绑定进程内常驻缓存，抓取时只读数量，不持有临时数据源。"""
+    _entries.labels(name).set_function(entries)
+    if points is not None:
+        _points.labels(name).set_function(points)
+
+
+def idle_cleanup() -> None:
+    """统计实际完成的空闲清理，短暂断开后取消的定时器不计入。"""
+    if enabled:
+        _idle.inc()
+
+
+def collector_delay(op: str, seconds: float) -> None:
+    """记录采集实际开始比计划晚的秒数，提前唤醒按零计。"""
+    if enabled:
+        _delay.labels(op).observe(max(0, seconds))
+
+
+def series_response(
+    kind: str, cursor: str | None, offset: int | None, points: int
+) -> None:
+    """按单条序列统计增量、无游标全量、游标失效回退和空结果。"""
+    if not enabled:
+        return
+    if not points:
+        mode = "empty"
+    elif offset is not None:
+        mode = "delta"
+    else:
+        mode = "fallback" if cursor else "full"
+    _series.labels(kind, mode).inc()
+    _sent.labels(kind, mode).inc(points)
+
+
 _operation = ContextVar[str]("upstream_op", default="other")
 # Seed only routes that use each source. Never label by instrument or command.
 _operations: dict[Source, tuple[str, ...]] = {
@@ -160,6 +290,20 @@ def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
     """为开启监控的应用安装指标采集，按路由模板预建空闲序列。"""
     # Seed idle series so even the first request after a scrape contributes to rate().
     _observe_logs()
+
+    for market in MAINLAND_MARKETS:
+        _resets.labels(market)
+        _cursor.labels(market)
+        for purpose in get_args(AnomalyRead.__value__):
+            _anomaly_reads.labels(market, purpose)
+            _anomaly_rows.labels(market, purpose)
+    for component, reason in (*_log_categories.values(), ("other", "other")):
+        for level in ("WARNING", "ERROR", "CRITICAL"):
+            _log_reasons.labels(level, component, reason)
+    for kind in ("price", "index", "overseas", "breadth", "turnover", "funding", "etf"):
+        for mode in ("empty", "delta", "fallback", "full"):
+            _series.labels(kind, mode)
+            _sent.labels(kind, mode)
     _prepare_http("unmatched")
     for router in routers:
         for route in router.routes:

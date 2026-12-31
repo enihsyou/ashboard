@@ -14,6 +14,7 @@ from eltdx.exceptions import EltdxError
 from eltdx.mac.commands import UnusualCmd
 from eltdx.mac.models import UnusualItem
 
+from ashboard import metrics
 from ashboard.calendar import AFTERNOON, MAINLAND
 from ashboard.constants import LIMIT_WAVE_COUNT, LIMIT_WAVE_WINDOW
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, STOCK_SYMBOL
@@ -176,6 +177,14 @@ def read_rows(
     )
 
 
+def _read(
+    client: MacClient, market: int, start: int, count: int, purpose: metrics.AnomalyRead
+) -> list[UnusualItem]:
+    rows = read_rows(client, market, start, count)
+    metrics.anomaly_read(market, purpose, len(rows))
+    return rows
+
+
 def stock_events(
     rows: Sequence[UnusualItem],
     start: int,
@@ -204,7 +213,7 @@ def stock_page(
     )
     while end and len(stocks) < HISTORY_PAGE_SIZE:
         start = max(0, end - HISTORY_PAGE_SIZE * 2)
-        rows = read_rows(client, market, start, end - start)
+        rows = _read(client, market, start, end - start, "history")
         events = stock_events(rows, start, session, newest_first=True)
         stocks.extend(islice(events, HISTORY_PAGE_SIZE - len(stocks)))
         end = start
@@ -317,13 +326,13 @@ class EventWindow:
         # Offsets are oldest first. Seek the final block with one-record probes.
         blocks = range(0, MAX_OFFSET + 1, PAGE_SIZE)
         boundary = bisect_left(
-            blocks, True, key=lambda start: not read_rows(client, market, start, 1)
+            blocks, True, key=lambda start: not _read(client, market, start, 1, "probe")
         )
         state = MarketEvents()
         if boundary:
             start = blocks[boundary - 1]
-            rows = read_rows(
-                client, market, start, min(PAGE_SIZE, MAX_OFFSET + 1 - start)
+            rows = _read(
+                client, market, start, min(PAGE_SIZE, MAX_OFFSET + 1 - start), "tail"
             )
             if rows:
                 state.last = rows[-1]
@@ -343,10 +352,12 @@ class EventWindow:
         # Re-read the last row once to detect a server whose event stream has reset.
         start = max(0, state.cursor - 1)
         overlap = 1 if state.last is not None else 0
+        purpose: metrics.AnomalyRead = "poll"
         while start <= MAX_OFFSET:
             count = min(PAGE_SIZE, MAX_OFFSET + 1 - start)
-            rows = read_rows(client, market, start, count)
+            rows = _read(client, market, start, count, purpose)
             if overlap and (not rows or rows[0] != state.last):
+                metrics.anomaly_reset(market)
                 return self._latest_market(client, market, session)
             for offset, event in stock_events(rows[overlap:], start + overlap, session):
                 state.stocks.append((offset, event))
@@ -358,6 +369,7 @@ class EventWindow:
             if len(rows) < count:
                 break
             overlap = 0
+            purpose = "page"
         return state
 
     def read(
@@ -382,6 +394,7 @@ class EventWindow:
                     error,
                 )
                 continue
+            metrics.anomaly_cursor(market, state.cursor)
             pages[market] = list(reversed(state.stocks))
         status = (
             "unavailable"

@@ -302,6 +302,11 @@ def read_dashboard_flow(
     return market
 
 
+def cached_flow_days() -> int:
+    """统计内存中的资金流交易日数，抓取时不等待在途网络请求。"""
+    return len(_daily_flow_cache)
+
+
 def read_daily_market_flow(trade_date: date, now: datetime) -> FlowValues | None:
     """读取并缓存已收盘的全市场资金流总额，供复盘缺少收盘点时使用。"""
 

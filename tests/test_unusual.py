@@ -8,6 +8,7 @@ from eltdx import MacClient
 from eltdx.mac.models import UnusualItem
 from pydantic import ValidationError
 
+from ashboard import metrics
 from ashboard.calendar import SHANGHAI
 from ashboard.models import Anomalies, Anomaly, Feed
 from ashboard.sources.anomaly_quotes import anomaly_stock_names, security_quotes
@@ -149,6 +150,36 @@ class UnusualTests(unittest.TestCase):
         )
         self.assertEqual(page.feed.state, "live")
         self.assertEqual(page.feed.as_of, now.replace(hour=9, minute=31))
+
+    def test_only_lost_overlap_counts_as_cursor_reset(self):
+        now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+        rows = [UnusualItem(0, 1, "600001", "测试", time(9, 30), "拉升", "", 0x1D)]
+
+        def read(_client, market, start, count):
+            return rows[start : start + count] if market == 1 else []
+
+        def count(name, **labels):
+            return (
+                metrics.registry.get_sample_value(
+                    "ashboard_anomaly_" + name, {"market": "1", **labels}
+                )
+                or 0
+            )
+
+        self.enterContext(patch.object(metrics, "enabled", True))
+        self.enterContext(patch("ashboard.sources.unusual.read_rows", side_effect=read))
+        window, client = EventWindow(), Mock(spec=MacClient)
+        resets = count("cursor_resets_total")
+        polls = count("reads_total", purpose="poll")
+        window.read(client, now.date(), now, closed=False)
+        window.read(client, now.date(), now, closed=False)
+        self.assertEqual(count("cursor_resets_total"), resets)
+        self.assertEqual(count("cursor"), 1)
+        rows.clear()
+        window.read(client, now.date(), now, closed=False)
+        self.assertEqual(count("cursor_resets_total"), resets + 1)
+        self.assertEqual(count("cursor"), 0)
+        self.assertEqual(count("reads_total", purpose="poll"), polls + 2)
 
     def test_initial_window_reuses_last_block_and_only_fetches_older_rows(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)

@@ -12,7 +12,7 @@ from unittest.mock import patch
 from eltdx import TdxClient
 from fastapi import HTTPException, Response
 
-from ashboard import intraday
+from ashboard import intraday, metrics
 from ashboard.api import charts as api
 from ashboard.api.events import events
 from ashboard.app import app
@@ -124,6 +124,28 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             ["index", "overseas", "breadth", "turnover", "funding"],
         )
         self.assertNotIn("sessions", raw)
+
+    async def test_series_metrics_separate_full_delta_and_fallback(self):
+        self.enterContext(patch.object(metrics, "enabled", True))
+        key = self.chart.quote.symbol
+
+        def count(metric, mode):
+            return (
+                metrics.registry.get_sample_value(
+                    "ashboard_series_" + metric + "_total",
+                    {"kind": "index", "mode": mode},
+                )
+                or 0
+            )
+
+        cursor = ""
+        for mode, points in (("full", 2), ("delta", 1), ("fallback", 2)):
+            before = count("responses", mode), count("points", mode)
+            result = await api.series(key, self.day, Response(), cursor)
+            self.assertEqual(count("responses", mode), before[0] + 1)
+            self.assertEqual(count("points", mode), before[1] + points)
+            cursor = result[key].cursor if mode == "full" else "invalid"
+            assert cursor
 
     async def test_revised_prefix_rejects_cursor_and_increments_only_changed_line(self):
         key = self.chart.quote.symbol

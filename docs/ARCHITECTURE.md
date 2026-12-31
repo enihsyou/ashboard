@@ -204,6 +204,13 @@ uv run uvicorn ashboard.app:app --port 8000
 | 指标 | 口径 |
 | --- | --- |
 | `ashboard_log_records_total` | 按 `level` 统计 `ashboard` 和 `uvicorn.error` 的日志条数。异动单边读取失败仍返回 `partial`，具体市场见警告日志。 |
+| `ashboard_log_reasons_total` | 对 WARNING 及以上日志按级别、组件和原因计数。按固定日志模板归类，未知模板归入 `other`，不导出原文和参数。 |
+| `ashboard_cache_entries`、`ashboard_cache_points` | 抓取时读取驻留键数，过期未淘汰的条目仍计入。分时、日 K、大盘和 ETF 另计持有的点数。目录整表算一个键，日线资金按交易日计。 |
+| `ashboard_idle_cleanup_total` | 主行情最后一个订阅者离开并经过 5 分钟宽限期后，实际完成的清理次数。收盘本身不触发，清理后 RSS 不一定立即下降。 |
+| `ashboard_collector_delay_seconds` | 每轮采集相对计划启动时间的延迟，单位为秒。首轮不计，连续订阅只统计重新启动，不统计每条推送。 |
+| `ashboard_series_responses_total`、`ashboard_series_points_total` | `/api/series` 按曲线类型和返回方式计序列与点数，一次批量请求可含多条。无游标为 `full`，通过前缀校验为 `delta`，校验失败为 `fallback`，无点为 `empty`。在构造响应时统计，传输字节另看 HTTP。 |
+| `ashboard_anomaly_reads_total`、`ashboard_anomaly_rows_total` | 按深市（0）、沪市（1）和用途统计成功的逻辑读取与原始行数，包含探测、尾页、轮询、续页和历史回读。原始行可重叠，传输层重试看上游调用。 |
+| `ashboard_anomaly_cursor`、`ashboard_anomaly_cursor_resets_total` | 各市场最近成功读取后的游标位置，以及重叠行失配触发的重新定位次数。首次定位和正常跨日不计为失配。 |
 | `ashboard_http_requests_total`、`ashboard_http_request_duration_seconds`、`ashboard_http_response_bytes_total` | 按 `/api/` 路由统计次数、耗时分布和响应体字节数。耗时覆盖服务端处理和发送，响应体按实际编码计量，gzip 响应取压缩后的大小。 |
 | `ashboard_cache_lookups_total` | 每批按去重后的键统计。免上游命中包括内存 `memory`、磁盘 `disk` 和共享在途请求 `wait`。复用过期序列补尾记为 `refresh`，首次加载或全量重读（含 ETF 复盘）记为 `load`。分价按交易日计数，一次请求可同时包含几种结果。 |
 | `ashboard_upstream_requests_total`、`ashboard_upstream_request_duration_seconds` | 按来源 `source` 与业务入口 `op` 统计次数、成败和耗时。`mac` 按单次命令执行计数，断连后切节点重试成功会留下 1 次失败和 1 次成功，连接握手不计入。`eastmoney` 每次镜像尝试单列。`tdx` 和 `tdx_trades` 按客户端调用计数，含库内重试，后者包括分价成交和复盘逐笔补查。`minimax` 覆盖一次语音合成流，直到完成或失败。 |

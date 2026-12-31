@@ -12,6 +12,7 @@ from ashboard.api import speech
 from ashboard.cache import CACHE_DIR
 from ashboard.cache_utils import expire_caches
 from ashboard.history import HISTORY_DIR, DaySeriesLog
+from ashboard.metrics import idle_cleanup
 from ashboard.service import MarketService
 from ashboard.sources.clients import market_pools
 from ashboard.sources.eltdx import EltdxSource
@@ -25,6 +26,7 @@ def clear_idle_caches() -> None:
     source.queries.series.clear()
     speech.cache.clear()
     expire_caches()
+    idle_cleanup()
 
 
 market = MarketService(

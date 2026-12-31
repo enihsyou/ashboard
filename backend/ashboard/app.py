@@ -3,6 +3,7 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager, suppress
 from datetime import datetime
+from functools import partial
 from importlib.metadata import version
 
 from fastapi import FastAPI
@@ -10,8 +11,11 @@ from fastapi import FastAPI
 from ashboard import assets, metrics
 from ashboard.api import analysis, charts, events, securities, speech, transfer
 from ashboard.api.shared import market, source
+from ashboard.cache_utils import resident_entries
 from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.closing import run_closing
+from ashboard.sources.eastmoney import cached_flow_days
+from ashboard.sources.etf import cached_points
 
 
 @asynccontextmanager
@@ -57,9 +61,41 @@ def create_app() -> FastAPI:
     for router in api_routers:
         app.include_router(router)
     if metrics.enabled:
+        _observe_caches()
         metrics.install(app, api_routers)
     app.include_router(assets.router)
     return app
+
+
+def _observe_caches() -> None:
+    pool = source.queries.series
+    metrics.observe_cache("stock_minutes", pool.minute_entries, pool.minute_points)
+    metrics.observe_cache("stock_candles", pool.candle_entries, pool.candle_points)
+    metrics.observe_cache("speech", lambda: len(speech.cache))
+    metrics.observe_cache(
+        "stock_catalog", lambda: int(securities.stock_list is not None)
+    )
+    metrics.observe_cache(
+        "breadth_distribution", lambda: int(charts.distribution_cache is not None)
+    )
+    metrics.observe_cache("daily_flow", cached_flow_days)
+    metrics.observe_cache(
+        "market",
+        lambda: len(market.series.rows),
+        lambda: sum(len(line.points) for line in market.series.rows.values()),
+    )
+    metrics.observe_cache(
+        "etf_series", partial(resident_entries, "etf_series"), cached_points
+    )
+    for name in (
+        "price_profile",
+        "review",
+        "etf_activity",
+        "etf_roster",
+        "etf_catalog",
+        "etf_broad",
+    ):
+        metrics.observe_cache(name, partial(resident_entries, name))
 
 
 app = create_app()

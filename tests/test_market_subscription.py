@@ -6,6 +6,7 @@ from datetime import date, datetime
 from threading import Event
 from unittest.mock import patch
 
+from ashboard import metrics
 from ashboard.api import shared, speech
 from ashboard.api.events import events
 from ashboard.app import app
@@ -233,6 +234,25 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(messages[0]["status"], 404)
             self.assertEqual(self.market.snapshot.trade_date, date(2026, 12, 11))
             self.assertTrue(self.source.started.empty())
+
+    async def test_delay_starts_with_second_collection(self):
+        self.enterContext(patch.object(metrics, "enabled", True))
+        self.source.collector = Collector(0.1, self.source.read)
+
+        def samples():
+            return (
+                metrics.registry.get_sample_value(
+                    "ashboard_collector_delay_seconds_count", {"op": "index_quotes"}
+                )
+                or 0
+            )
+
+        before = samples()
+        with self.market.scheduler.subscribe():
+            await asyncio.wait_for(self.source.started.get(), 1)
+            self.assertEqual(samples(), before)
+            await asyncio.wait_for(self.source.started.get(), 1)
+            self.assertGreater(samples(), before)
 
     async def test_clients_share_collection_and_last_disconnect_pauses_it(self):
         first, disconnect_first = await self.connect()

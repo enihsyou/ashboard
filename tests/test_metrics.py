@@ -9,10 +9,11 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.testclient import TestClient
 
 from ashboard import metrics
+from ashboard.api import shared
 from ashboard.api.profile_response import profile_response
 from ashboard.app import create_app
 from ashboard.instruments import APAC_SYMBOLS
-from ashboard.models import PriceDay
+from ashboard.models import MinutePricePoint, PriceDay
 from ashboard.scheduler import collector_op
 
 
@@ -49,6 +50,31 @@ class MetricsTests(IsolatedAsyncioTestCase):
         logging.getLogger("ashboard.sources.unusual").warning("private-message")
         self.assertEqual(sample("log_records_total", level="WARNING"), before + 1)
         self.assertNotIn("private-message", self.client.get("/metrics").text)
+
+    def test_log_categories_do_not_export_arguments(self):
+        labels = dict(level="WARNING", component="quotes", reason="invalid_price")
+        before = sample("log_reasons_total", **labels)
+        logging.getLogger("ashboard.instruments").warning(
+            "Invalid quote for %s: %s=%s", "private-symbol", "price", 0
+        )
+        self.assertEqual(sample("log_reasons_total", **labels), before + 1)
+        self.assertNotIn("private-symbol", self.client.get("/metrics").text)
+
+    def test_cache_gauges_follow_idle_cleanup_without_reloading(self):
+        pool = shared.source.queries.series
+        pool.clear()
+        self.addCleanup(pool.clear)
+        entry = pool.get("sh600001")
+        entry._day = date(2026, 12, 11)
+        entry._points = [MinutePricePoint(time="09:30", price=3, high=3, low=3)]
+        before = sample("idle_cleanup_total")
+        for metric in ("cache_entries", "cache_points"):
+            self.assertEqual(sample(metric, cache="stock_minutes"), 1)
+            self.assertEqual(sample(metric, cache="stock_candles"), 0)
+        shared.clear_idle_caches()
+        self.assertEqual(sample("idle_cleanup_total"), before + 1)
+        self.assertEqual(sample("cache_points", cache="stock_minutes"), 0)
+        self.assertEqual(sample("cache_entries", cache="stock_minutes"), 0)
 
     async def test_operations_follow_workers_and_restore_the_outer_context(self):
         def read():

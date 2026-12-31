@@ -56,6 +56,11 @@ type EtfKey = tuple[date, str, bool]
 _cache = SingleFlightCache[EtfKey, EtfSeries]("etf_series", ETF_CACHE_SIZE)
 
 
+def cached_points() -> int:
+    """返回实盘及复盘 ETF 缓存的分钟点数。"""
+    return _cache.count_points(lambda line: len(line.points))
+
+
 @upstream_op("etf_catalog")
 def catalog() -> dict[str, str]:
     """按北京时间自然日缓存 ETF 代码与名称。筛选宽基产品用 broad_etfs。"""
