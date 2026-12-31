@@ -6,6 +6,7 @@ import { etfOverlay } from '../src/etf/etf.ts'
 import { projectMarket } from '../src/market/market-sync.ts'
 import { forecastTurnover, turnoverByTime } from '../src/market/turnover.ts'
 import { SimulatedMarket } from '../src/simulation/simulated-market.ts'
+import { previewIntraday } from '../src/simulation/intraday.ts'
 
 const day = '2026-12-14'
 const at = time => Date.parse(day + 'T' + time + '+08:00')
@@ -17,6 +18,122 @@ const catalog = [
   ...Array.from({ length: 64 }, (_, i) => ({ kind: 'stock', symbol: 'sz' + String(i + 1).padStart(6, '0'), name: '股票' + i })),
 ]
 const create = () => new SimulatedMarket(day, catalog)
+
+test('指数和涨跌家数随报价更新图尾，报警读到的分时不变，休市和竞价时不多画一点', () => {
+  const market = create()
+  const symbols = ['sh000001', 'HZ5017', 'breadth']
+  function preview(time) {
+    market.advanceTo(at(time), undefined, 'random')
+    market.sampleQuotes(undefined, 'random')
+    const lines = Object.fromEntries(symbols.map(key => [key, market.series(key, day)]))
+    const live = projectMarket(market.snapshot(), lines)
+    const display = previewIntraday(live)
+    return { live, display }
+  }
+  const { live, display } = preview('10:00:03')
+  for (const symbol of symbols.slice(0, 2)) {
+    const quote = display.quotes[symbol]
+    assert.equal(quote.points.at(-1).time, '10:01')
+    assert.equal(quote.points.at(-1).price, quote.price)
+    assert.equal(live.quotes[symbol].points.at(-1).time, '10:00')
+    assert.equal(quote.points.at(-1).amount, undefined)
+  }
+  assert.deepEqual(display.breadth.points.at(-1).movers, live.breadth.movers)
+  assert.equal(live.breadth.points.at(-1).time, '10:00')
+  const next = preview('10:00:06').display
+  assert.notEqual(next.quotes.sh000001.points.at(-1).price, display.quotes.sh000001.price)
+  assert.equal(preview('10:01').display.quotes.sh000001.points.length, next.quotes.sh000001.points.length)
+  for (const time of ['11:30:30', '14:59:30']) {
+    const { live, display } = preview(time)
+    assert.equal(display.quotes.sh000001, live.quotes.sh000001)
+    assert.equal(display.breadth, live.breadth)
+    assert.equal(display.quotes.HZ5017.points.length, live.quotes.HZ5017.points.length + 1)
+  }
+})
+
+test('全市场方向只改变倾向，持续半天仍有反向个股和家数回摆', () => {
+  for (const direction of ['up', 'down']) {
+    const market = create()
+    market.advanceTo(at('11:30'), undefined, direction)
+    const rows = market.series('breadth', day).points.map(p => p.movers[direction])
+    assert.ok(rows.at(-1) > (catalog.length - 1) / 2)
+    assert.ok(rows.at(-1) < catalog.length - 1)
+    assert.ok(rows.some((count, i) => i && count < rows[i - 1]))
+  }
+})
+
+test('收盘集合竞价期间内地停在最后一次连续成交，港股照常走，收盘一次补齐空分钟和撮合价', () => {
+  const market = create()
+  const points = symbol => market.series(symbol, day).points
+  const go = time => {
+    market.advanceTo(at(time), undefined, 'random')
+    market.sampleQuotes(undefined, 'random')
+  }
+  go('14:57')
+  const before = market.snapshot()
+  const symbols = ['sh000001', stock.symbol, etf.symbol]
+  const prices = symbols.map(symbol => market.quote(symbol).price)
+  const activity = market.etfs()
+  for (const time of ['14:57:20', '14:58', '14:59:59']) {
+    go(time)
+    assert.deepEqual(
+      symbols.map(symbol => market.quote(symbol).price),
+      prices,
+    )
+    assert.notEqual(market.quote('HZ5017').price, before.quotes.HZ5017.price)
+    assert.deepEqual(market.etfs(), activity)
+    assert.deepEqual(market.snapshot().anomalies.items, before.anomalies.items)
+    for (const key of ['sh000001', 'breadth', 'funding', 'turnover']) assert.equal(points(key).at(-1).time, '14:57')
+  }
+  go('15:00')
+  assert.equal(market.snapshot().phase, 'closed')
+  assert.notEqual(market.quote('sh000001').price, prices[0])
+  for (const [i, key] of symbols.entries()) {
+    const bars = points(key)
+    assert.deepEqual(
+      bars.slice(-3, -1).map(p => [p.price, p.amount]),
+      [
+        [prices[i], 0],
+        [prices[i], 0],
+      ],
+    )
+    assert.equal(bars.at(-1).price, market.quote(key).price)
+    assert.ok(bars.at(-1).amount > 0)
+    if (i)
+      assert.equal(
+        bars.reduce((sum, p) => sum + (p.amount ?? 0), 0),
+        market.quote(key).amount,
+      )
+  }
+  assert.deepEqual(
+    points('turnover')
+      .slice(-3, -1)
+      .map(p => p.minute),
+    [0, 0],
+  )
+  assert.deepEqual(points('funding').at(-2).market, before.funding.current)
+  assert.deepEqual(points('breadth').at(-2).movers, before.breadth.movers)
+})
+
+test('全市场随机走势下涨跌家数有明显起伏，涨跌分布与现价逐只相符', () => {
+  const stocks = Array.from({ length: 6000 }, (_, i) => ({ ...stock, symbol: 'sh' + (600000 + i) }))
+  const market = new SimulatedMarket(day, stocks)
+  market.advanceTo(at('14:57'), undefined, 'random')
+  const rising = market
+    .series('breadth', day)
+    .points.slice(30)
+    .map(p => p.movers.up)
+  assert.ok(Math.max(...rising) - Math.min(...rising) > stocks.length * 0.1)
+  const quotes = stocks.map(item => market.quote(item.symbol))
+  assert.equal(rising.at(-1), quotes.filter(q => q.price > q.previous_close).length)
+  assert.equal(
+    rising.at(-1),
+    market
+      .distribution()
+      .bins.filter(b => b.direction === 'up')
+      .reduce((n, b) => n + b.count, 0),
+  )
+})
 
 test('上证指数模拟新高只在本机规则开启时触发，停用或删除后不再触发', () => {
   const market = create()

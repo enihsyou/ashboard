@@ -5,6 +5,8 @@ import { mainlandSession } from '../market/trading-time.ts'
 
 const candleDays = 250 // 模拟日 K 约一个交易年。
 const profileMinutes = 5
+const rankingInterval = 5000 // 真实毫秒。换榜也会替换十张个股分时。
+type Update = 'quote' | 'minute' | 'seek' | 'destination' | 'manual'
 
 /** 按日 K 的价格区间和成交量生成分价图，每个时段一笔。 */
 function profile({ date, open, high, low, close, volume_lots }: VolumeCandle): PriceDay {
@@ -44,10 +46,21 @@ function request(url: string) {
   return { pathname, query, symbols }
 }
 
+function marketPatch(previous: MarketState, state: MarketState, update: Update, auction: boolean): MarketPatch {
+  const { source: _source, trade_date: _day, stocks: current, ...summary } = state
+  // 竞价时保持行情源在线，国内分时版本不变，不给榜单个股补出新成交。
+  if (auction) return summary
+  const stocks: Record<string, SecurityQuote | null> = { ...current }
+  for (const key of Object.keys(previous.stocks)) if (!stocks[key]) stocks[key] = null
+  if (update !== 'quote') return { ...summary, stocks }
+  const { generated_at, phase, quotes, rankings, breadth } = summary
+  return { generated_at, phase, quotes, rankings, breadth, stocks }
+}
+
 /** 模拟行情只对已订阅的标的发报价，图表仍由看板按版本请求。 */
 export class MarketTransport implements ApiTransport {
   private readonly market: SimulatedMarket
-  private readonly listeners = new Set<(quotesOnly?: boolean) => void>()
+  private readonly listeners = new Set<(update: Update) => void>()
 
   constructor(market: SimulatedMarket) {
     this.market = market
@@ -90,24 +103,37 @@ export class MarketTransport implements ApiTransport {
     const stream = new LocalStream()
     const market = this.market
     let previous: MarketState | undefined
-    const publish = (quotesOnly = false) => {
+    let nextRanking = 0
+    let previousWave: string | undefined
+
+    function refreshRanking(update: Update, now: number) {
+      if (update === 'manual' || previous?.phase !== market.phase || market.lastContinuousTick) return true
+      if (market.inClosingAuction || update === 'seek') return false
+      return update === 'destination' || (market.phase === 'open' && now >= nextRanking)
+    }
+
+    const publish = (update: Update) => {
+      const auction = market.inClosingAuction && update !== 'manual'
+      if (auction && pathname !== '/api/events') return
       if (pathname === '/api/stock-quotes/events') return stream.send('message', quotes(market, symbols))
       if (pathname === '/api/etf-activity/events') {
-        if (!quotesOnly) stream.send('message', market.etfs())
+        if (update !== 'quote') stream.send('message', market.etfs())
         return
       }
-      const state = market.snapshot()
       stream.send('clock', market.now)
+      const now = performance.now()
+      const refresh = refreshRanking(update, now)
+      if (update === 'quote' && !refresh) {
+        stream.send('update', market.quotePatch())
+        return
+      }
+      const state = market.snapshot(refresh ? undefined : previous?.rankings)
+      if (refresh) nextRanking = now + rankingInterval
       if (!previous) {
         stream.send('calendar', {})
         stream.send('snapshot', state)
       } else {
-        const stocks: Record<string, SecurityQuote | null> = { ...state.stocks }
-        for (const key of Object.keys(previous.stocks)) if (!stocks[key]) stocks[key] = null
-        const { source: _source, trade_date: _day, ...summary } = state
-        const { generated_at, phase, quotes, rankings, breadth } = summary
-        const patch: MarketPatch = quotesOnly ? { generated_at, phase, quotes, rankings, breadth, stocks } : { ...summary, stocks }
-        stream.send('update', patch)
+        stream.send('update', marketPatch(previous, state, update, auction))
         const wave = market.wave()
         if (wave && wave.at !== previousWave) {
           previousWave = wave.at
@@ -116,7 +142,6 @@ export class MarketTransport implements ApiTransport {
       }
       previous = state
     }
-    let previousWave: string | undefined
     if (!['/api/events', '/api/stock-quotes/events', '/api/etf-activity/events'].includes(pathname))
       throw new Error('未知模拟订阅 ' + pathname)
     this.listeners.add(publish)
@@ -126,12 +151,12 @@ export class MarketTransport implements ApiTransport {
     queueMicrotask(() => {
       if (!this.listeners.has(publish)) return
       stream.dispatchEvent(new Event('open'))
-      publish()
+      publish('manual')
     })
     return stream
   }
 
-  publish(quotesOnly = false) {
-    for (const notify of this.listeners) notify(quotesOnly)
+  publish(update: Update = 'manual') {
+    for (const notify of this.listeners) notify(update)
   }
 }

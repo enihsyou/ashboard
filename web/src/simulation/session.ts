@@ -9,9 +9,9 @@ import { MarketTransport } from './transport.ts'
 import type { Trend } from './prices'
 
 const countdown = 10_000
-const refreshInterval = 100 // 倍速下的时钟刷新间隔，单位为真实毫秒。
+const clockFrames = 30 // 每个真实秒最多绘制 30 次秒针。
 const quoteInterval = 3000 // 常速每 3 秒报价一次。
-const rollInterval = 500 // 给数字滚动留出半秒，整分钟行情始终推送。
+const quoteFrames = 3 // 高倍速每个真实秒约三次，整分钟行情始终推送。
 
 function nextBoundary(now: number, step: number) {
   return now + step - (now % step)
@@ -74,8 +74,8 @@ export class SimulationController {
     }
   }
 
-  private notify() {
-    this.version++
+  private notify(controlsChanged = true) {
+    if (controlsChanged) this.version++
     for (const listener of this.listeners) listener()
   }
 
@@ -131,8 +131,8 @@ export class SimulationController {
   }
 
   private schedule(marketStart: number, realStart: number) {
-    const clockStep = Math.max(1000, refreshInterval * this.speed)
-    const quoteStep = Math.max(quoteInterval, rollInterval * this.speed)
+    const clockStep = 1000 * Math.ceil(this.speed / clockFrames)
+    const quoteStep = Math.max(quoteInterval, 1000 * Math.floor(this.speed / quoteFrames))
     const refresh = marketStart + nextBoundary(this.now - marketStart, clockStep)
     const quote = nextBoundary(this.now, Math.min(minute, quoteStep))
     const next = Math.min(this.end, refresh, quote)
@@ -140,11 +140,15 @@ export class SimulationController {
     const due = realStart + (next - marketStart) / this.speed
     this.timer = setTimeout(
       () => {
-        this.advance(next)
-        if (next === quote) this.publish()
-        if (next === this.end) this.running = false
+        // 主线程忙过了几个刻度时，直接显示当前秒。整分钟仍逐个提交给报警。
+        const elapsed = (performance.now() - realStart) * this.speed
+        const current = marketStart + Math.floor(elapsed / clockStep) * clockStep
+        this.advance(Math.min(this.end, nextBoundary(this.now, minute), Math.max(next, current)))
+        const quoted = this.now >= quote
+        if (quoted) this.publish()
+        if (this.now === this.end) this.running = false
         else this.schedule(marketStart, realStart)
-        this.notify()
+        this.notify(!this.running || (quoted && !!this.symbol))
       },
       Math.ceil(due - performance.now()),
     )
@@ -152,7 +156,8 @@ export class SimulationController {
 
   private publish() {
     this.market.sampleQuotes(this.symbol, this.trend)
-    this.transport.publish(this.now % minute !== 0)
+    if (this.seeking) this.transport.publish(this.now === this.destination ? 'destination' : 'seek')
+    else this.transport.publish(this.now % minute ? 'quote' : 'minute')
   }
 
   /** 快进时只让时钟显示目标。行情和报警仍逐分钟提交，再次滚动可更新目标。 */

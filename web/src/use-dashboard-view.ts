@@ -8,6 +8,7 @@ import type { MarketView } from './market/market-sync'
 import { marketNow } from './market/market-time'
 import { useAlerts } from './alerts/use-alerts'
 import { useMarketStream } from './market/use-market-stream'
+import { previewIntraday } from './simulation/intraday'
 
 type Pause = { at: number; snapshot?: MarketView; etfs: EtfOverlay }
 
@@ -39,7 +40,11 @@ export function useDashboardView(
     selectCharts.current?.(capabilities.liveCharts ? undefined : plan.charts)
   }, [selectCharts, capabilities.liveCharts, plan])
 
-  const snapshot = pause ? pause.snapshot : live
+  const current = pause ? pause.snapshot : live
+  const snapshot = useMemo(
+    () => (current?.source === 'simulation' && !capabilities.freezeCards ? previewIntraday(current) : current),
+    [current, capabilities.freezeCards],
+  )
   // Keep incoming rows above the reader's scroll anchor while the rest of the board is paused.
   const anomalies = live?.anomalies
 

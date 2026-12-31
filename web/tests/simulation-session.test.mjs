@@ -162,7 +162,7 @@ test('小时快进期间时钟始终显示目标，追加滚动不会丢失', as
 test('快进中途上穿后回落，规则仍在上穿的那一分钟触发', async t => {
   const c = session(t)
   await c.seek(at('09:30'))
-  const book = new AlertBook([{ id: 'cross', kind: 'above', target: stock, minutes: 1, enabled: true, threshold: 86.1 }], [])
+  const book = new AlertBook([{ id: 'cross', kind: 'above', target: stock, minutes: 1, enabled: true, threshold: 86 }], [])
   const engine = new AlertEngine()
   const hits = []
   const stop = subscribeAlertPlan(day, subscriptionPlan(book), () => {
@@ -175,9 +175,9 @@ test('快进中途上穿后回落，规则仍在上穿的那一分钟触发', as
     if (result.immediate.length) hits.push(marketNow())
   })
   await settle()
-  assert.ok(c.quote(stock.symbol).price < 86.1)
+  assert.ok(c.quote(stock.symbol).price < 86)
   await c.seek(at('09:32'))
-  assert.ok(c.quote(stock.symbol).price < 86.1)
+  assert.ok(c.quote(stock.symbol).price < 86)
   assert.deepEqual(hits, [at('09:31')])
   stop()
 })
@@ -189,6 +189,95 @@ function mockClock(t) {
     for (let i = 0; i < ms; i++) t.mock.timers.tick(1)
   }
 }
+
+test('300 倍速保留每分钟行情，涨跌速榜至少停留五个真实秒，手动快进到位立即重排', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const tick = mockClock(t)
+  const updates = []
+  let initial
+  const stop = subscribeMarket(
+    state => {
+      initial = state.rankings
+    },
+    patch => updates.push(patch),
+    () => {},
+    () => {},
+  )
+  await settle()
+  c.setSpeed(300)
+  c.toggle()
+  tick(4999)
+  assert.equal(updates.length, 24)
+  const rows = r => [...r.rising, ...r.falling]
+  for (const patch of updates) assert.deepEqual(rows(patch.rankings), rows(initial))
+  tick(1)
+  assert.notDeepEqual(rows(updates.at(-1).rankings), rows(initial))
+  c.toggle()
+  const last = updates.at(-1)
+  await c.seek(at('10:30'))
+  assert.notDeepEqual(rows(updates.at(-1).rankings), rows(last.rankings))
+  stop()
+})
+
+test('快进和倍速都不在收盘集合竞价中推送证券、ETF 或榜单个股的新成交', async t => {
+  const c = session(t)
+  await c.seek(at('14:57'))
+  const patches = [],
+    quotes = [],
+    frames = []
+  const stop = subscribeMarket(
+    () => {},
+    patch => patches.push(patch),
+    () => {},
+    () => {},
+  )
+  const stopEtfs = watchEtfActivity(day, frame => frames.push(frame.rows[0].latest))
+  const stream = c.transport.stream('/api/stock-quotes/events?symbols=sh600601')
+  stream.onmessage = () => quotes.push(c.now)
+  await settle()
+  await c.seek(at('14:58:30'))
+  const tick = mockClock(t)
+  c.setSpeed(60)
+  c.toggle()
+  tick(1499)
+  assert.ok(patches.length > 1 && patches.every(p => !p.stocks))
+  assert.deepEqual(quotes, [at('14:57')])
+  assert.deepEqual(frames, [236])
+  tick(1)
+  assert.deepEqual(quotes, [at('14:57'), at('15:00')])
+  assert.deepEqual(frames, [236, 239])
+  c.toggle()
+  stream.close()
+  stopEtfs()
+  stop()
+})
+
+test('主线程忙时跳过过期的秒针帧，跨过的整分钟仍按顺序发出', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const ticks = []
+  const clocks = []
+  c.subscribe(() => clocks.push(c.now))
+  const stream = c.transport.stream('/api/stock-quotes/events?symbols=sh600601')
+  await settle()
+  stream.onmessage = () => ticks.push(c.now)
+  mockClock(t)
+  c.setSpeed(10)
+  c.toggle()
+  clocks.length = 0
+  t.mock.timers.tick(850)
+  assert.equal(c.displayTime, at('09:30:08'))
+  assert.deepEqual(clocks, [at('09:30:08')])
+  t.mock.timers.tick(12000)
+  t.mock.timers.tick(1)
+  assert.deepEqual(
+    ticks.filter(t => t % 60000 === 0),
+    [at('09:31'), at('09:32')],
+  )
+  c.toggle()
+  stream.close()
+})
 
 test('各档倍速运行中切换不叠加定时器，编辑时间时播放不会越过草稿', async t => {
   const c = session(t)
@@ -236,10 +325,10 @@ test('10 倍速下分钟内更新指数和证券报价，分时和 ETF 只在整
   c.setSpeed(10)
   c.toggle()
   tick(1000)
-  assert.equal(updates.length, 2)
+  assert.equal(updates.length, 3)
   assert.notEqual(updates[0].quotes.sh000001.price, opening)
   assert.notEqual(updates[1].quotes.sh000001.price, updates[0].quotes.sh000001.price)
-  assert.equal(new Set(ticks).size, 3)
+  assert.equal(new Set(ticks).size, 4)
   assert.ok(updates.every(patch => !patch.charts && patch.breadth.movers))
   assert.deepEqual(frames, [-1])
   c.setSpeed(60)
@@ -247,11 +336,10 @@ test('10 倍速下分钟内更新指数和证券报价，分时和 ETF 只在整
   c.toggle()
   assert.equal(updates.filter(patch => patch.charts).length, 1)
   assert.deepEqual(frames, [-1, 0])
-  assert.equal(ticks.at(-1), 86.16)
   const series = await fetchJson('/api/series?date=' + day + '&symbols=sh000001,sh600601')
   assert.equal(series.sh000001.points[0].price, opening)
   assert.equal(series.sh600601.points.length, 2)
-  assert.equal(series.sh600601.points[1].price, 86.16)
+  assert.equal(series.sh600601.points[1].price, 86.07)
   stop()
   stopEtf()
   stream.close()

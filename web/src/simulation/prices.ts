@@ -1,7 +1,8 @@
 import type { Feed, IndexMeta, IndexPricePoint, Quote, SecurityQuote, SecurityRef, Series, VolumeCandle } from '../contract'
 import { marketMeta } from '../market/market-meta.ts'
-import { barTime, mainlandSession, tradingAxis } from '../market/trading-time.ts'
+import { barTime, mainlandSession, tradingAxis, tradingMinute } from '../market/trading-time.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
+import { indexPoint } from './intraday.ts'
 
 export type Trend = 'up' | 'down' | 'random'
 
@@ -26,7 +27,8 @@ const labels = Object.fromEntries(
 
 const priceRange = { index: 12000, stock: 80, etf: 6 }
 const volatility = { index: 0.001, stock: 0.004, etf: 0.002 }
-const bias = { up: 0.35, down: -0.35, random: 0 }
+const auctionStart = tradingMinute(marketMeta.closing_auction)
+const emptyMinutes = mainlandSession.duration - auctionStart - 1
 export const etfMean = 10_000_000
 
 /** 全市场只保存逐分钟的价格。收到分时请求后才按标的类型组装契约。 */
@@ -70,13 +72,17 @@ export class Instrument {
   }
 
   /** 分钟内沿本分钟的随机涨跌更新现价。只在整分钟消耗随机数，换档不改变后续走势。 */
-  advance(trend: Trend, fraction: number) {
+  advance(fraction: number, bias: number) {
     const start = this.prices.at(-1) ?? this.price
-    const step = (this.movement + bias[trend]) * volatility[this.kind]
+    const step = (this.movement + bias) * volatility[this.kind]
     this.price = this.round(start * (1 + step * fraction))
     this.speed = (this.price / start - 1) * 100
     if (fraction < 1) return
     this.movement = this.random() * 2 - 1
+    // 收盘撮合才补齐竞价期间的空分钟，保持 ETF 和资金的分钟序号一致。
+    if (this.session === 'CN' && this.prices.length === auctionStart + 1) {
+      for (let i = 0; i < emptyMinutes; i++) this.prices.push(start)
+    }
     this.prices.push(this.price)
     this.rev++
   }
@@ -97,7 +103,7 @@ export class Instrument {
     return {
       ...quote,
       kind: this.kind,
-      amount: bars * this.minuteAmount + extraAmount,
+      amount: (bars > auctionStart ? bars - emptyMinutes : bars) * this.minuteAmount + extraAmount,
       turnover_pct: (bars / mainlandSession.duration) * 5,
     }
   }
@@ -107,11 +113,15 @@ export class Instrument {
     const times = labels[this.session]!
     const points = this.prices.map<IndexPricePoint>((price, i) => {
       const previous = this.prices[i - 1] ?? price
-      const bar = { time: times[i]!, price, high: Math.max(price, previous), low: Math.min(price, previous) }
+      const time = times[i]!
+      const bar =
+        i && this.kind === 'index' && this.session === 'CN'
+          ? indexPoint(time, price, previous, this.close)
+          : { time, price, high: Math.max(price, previous), low: Math.min(price, previous) }
       if (!i) return bar
-      const amount = amountAt(i - 1) ?? this.minuteAmount
-      if (this.kind !== 'index') return { ...bar, amount }
-      return { ...bar, amount, leading_value: (price + this.close) / 2, momentum: price - previous }
+      const empty = this.session === 'CN' && i > auctionStart && i < mainlandSession.duration
+      const amount = empty ? 0 : (amountAt(i - 1) ?? this.minuteAmount)
+      return { ...bar, amount }
     })
     if (this.kind === 'etf') {
       const minutes = points.slice(1).map(({ price, high, low, amount }, index) => ({
