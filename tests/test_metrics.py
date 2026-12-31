@@ -24,7 +24,7 @@ from ashboard.calendar import SHANGHAI
 from ashboard.instruments import APAC_SYMBOLS
 from ashboard.models import PriceDay
 from ashboard.scheduler import collector_op
-from ashboard.sources.clients import MacClient, MarketPools
+from ashboard.sources.clients import ClientPool, MacClient, MarketPools
 from ashboard.sources.quotes import read_index_ticks
 from ashboard.sources.unusual import EventWindow
 from tests.metric_samples import expect_metric
@@ -95,12 +95,23 @@ class MetricsTests(IsolatedAsyncioTestCase):
             stable_metrics(scrape.text),
         )
 
+    def test_sampler_reads_capacity_from_each_pool(self):
+        pools = MarketPools()
+        pools.tdx = ClientPool.tdx(9)
+        pools.mac = ClientPool(MacClient, limit=2)
+        pools.sample_metrics()
+        self.assertEqual(sample("pool_capacity", pool="tdx"), 9)
+        self.assertEqual(sample("pool_capacity", pool="mac"), 2)
+        with pools.tdx.borrow() as client:
+            self.assertEqual(pools.tdx.occupancy().capacity, client.pool_size)
+        self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(9))
+
     def test_tdx_sampler_observes_transport_instead_of_borrowers(self):
         pools = MarketPools()
-        self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage())
+        self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(6))
         with pools.tdx.borrow() as client, pools.tdx.borrow() as other:
             self.assertIs(client, other)
-            self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage())
+            self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(6))
             transport = client.transport
             assert isinstance(transport, PooledSocketTransport)
             snapshot = transport.diagnostics
@@ -115,8 +126,8 @@ class MetricsTests(IsolatedAsyncioTestCase):
             with patch.object(
                 PooledSocketTransport, "diagnostics", replace(snapshot, broker=broker)
             ):
-                self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(6, 3))
-        self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage())
+                self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(6, 6, 3))
+        self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(6))
 
     def test_idle_owner_keeps_ready_slots_without_an_active_borrower(self):
         pools = MarketPools()
@@ -132,11 +143,11 @@ class MetricsTests(IsolatedAsyncioTestCase):
         with patch.object(
             PooledSocketTransport, "diagnostics", replace(snapshot, actors=actors)
         ):
-            self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(ready=1))
+            self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(6, ready=1))
             expect_metric(self, "tdx_ready_slots_sum", 1)
             pools.sample_metrics()
             pools.release()
-            self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage())
+            self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(6))
 
     def test_only_explicit_pool_rejections_count_as_busy(self):
         labels = dict(source="tdx", op="stock_minutes")
@@ -194,7 +205,7 @@ class MetricsTests(IsolatedAsyncioTestCase):
         self.assertNotIn("private-", self.client.get("/metrics").text)
 
     def test_pool_samples_distinguish_full_from_queued(self):
-        metrics.sample_pool("tdx", 6, metrics.PoolUsage())
+        metrics.sample_pool("tdx", metrics.PoolUsage(6))
         expected = {
             "in_use_count": 4,
             "in_use_sum": 15,
@@ -204,7 +215,7 @@ class MetricsTests(IsolatedAsyncioTestCase):
         }
         before = {key: sample("pool_" + key, pool="tdx") for key in expected}
         for usage in [(0, 0), (3, 0), (6, 0), (6, 2)]:
-            metrics.sample_pool("tdx", 6, metrics.PoolUsage(*usage))
+            metrics.sample_pool("tdx", metrics.PoolUsage(6, *usage))
         for key, delta in expected.items():
             self.assertEqual(sample("pool_" + key, pool="tdx"), before[key] + delta)
         self.assertIn(

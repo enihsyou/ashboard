@@ -19,7 +19,7 @@ from ashboard.calendar import MAINLAND, profile_slot
 from ashboard.instruments import price_decimals
 from ashboard.metrics import upstream_op
 from ashboard.models import PriceDay, VolumeCandle
-from ashboard.sources.clients import ClientPool, request, tdx_client
+from ashboard.sources.clients import ClientPool, request
 
 PROFILE_WORKERS = 2
 PROFILE_CACHE_DAYS = 120
@@ -83,7 +83,7 @@ class PriceProfiles:
             "price_profile", PROFILE_CACHE_DAYS, files
         )
         self._workers = ThreadPoolExecutor(PROFILE_WORKERS, "price-profile")
-        self._clients = ClientPool(lambda: tdx_client(pool_size=PROFILE_WORKERS))
+        self._clients = ClientPool.tdx(PROFILE_WORKERS)
 
     async def read(
         self,

@@ -546,17 +546,18 @@ def idle_cleanup() -> Generator[None]:
 class PoolUsage:
     """共享池在同一时刻的槽位与排队数，只有 TDX 公开 TCP 就绪状态。"""
 
+    capacity: int
     busy: int = 0
     waiting: int = 0
     ready: int = 0
 
 
-def sample_pool(name: Literal["mac", "tdx"], capacity: int, usage: PoolUsage) -> None:
+def sample_pool(name: Literal["mac", "tdx"], usage: PoolUsage) -> None:
     """记录一次连接池快照。满载和排队可能同时发生，分别按采样次数计算占比。"""
-    _pool_capacity.labels(name).set(capacity)
+    _pool_capacity.labels(name).set(usage.capacity)
     _pool_in_use.labels(name).observe(usage.busy)
     _pool_waiters.labels(name).observe(usage.waiting)
-    _pool_full.labels(name).inc(int(usage.busy == capacity))
+    _pool_full.labels(name).inc(int(usage.busy == usage.capacity))
     _pool_queued.labels(name).inc(int(usage.waiting > 0))
     if name == "tdx":
         _tdx_ready.observe(usage.ready)

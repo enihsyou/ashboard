@@ -171,6 +171,7 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
     def __init__(self, factory: Callable[[], T], *, limit: int | None = None):
         self._factory = factory
         self._limit = limit
+        self._tdx_size: int | None = None
         self._condition = Condition()
         self._owners: set[str] = set()
         self._idle: list[T] = []
@@ -178,6 +179,13 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
         self._active = 0
         self._waiting = 0
         self._shared: T | None = None
+
+    @staticmethod
+    def tdx(size: int) -> ClientPool[TdxClient]:
+        """按底层连接槽位数创建共享池，首次借用时才创建客户端。"""
+        pool = ClientPool(lambda: tdx_client(pool_size=size))
+        pool._tdx_size = size
+        return pool
 
     def _take_mac(self, name: str | None, limit: int) -> T:
         route = self._preferred.get(name) if name is not None else None
@@ -264,16 +272,18 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
         """返回已占用槽位和排队数。共享 TDX 客户端的借用次数与底层连接数无关。"""
         with self._condition:
             if self._limit is not None:
-                return metrics.PoolUsage(self._active, self._waiting)
+                return metrics.PoolUsage(self._limit, self._active, self._waiting)
             # 具名采集器归还共享客户端后，TCP 仍可保持就绪。
             if self._shared is None:
-                return metrics.PoolUsage()
+                assert self._tdx_size is not None
+                return metrics.PoolUsage(self._tdx_size)
             assert isinstance(self._shared, TdxClient)
             transport = self._shared.transport
             assert isinstance(transport, PooledSocketTransport)
             snapshot = transport.diagnostics
             broker = snapshot.broker
             return metrics.PoolUsage(
+                capacity=transport.pool_size,
                 busy=broker.active_leases if broker else 0,
                 waiting=broker.waiter_count + broker.pin_waiter_count if broker else 0,
                 ready=sum(
@@ -305,15 +315,15 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
 
 class MarketPools:
     def __init__(self) -> None:
-        self.tdx = ClientPool(lambda: tdx_client(pool_size=TDX_POOL_SIZE))
+        self.tdx = ClientPool.tdx(TDX_POOL_SIZE)
         self.mac = ClientPool(
             lambda: MacClient(timeout=TDX_TIMEOUT), limit=MAC_POOL_LIMIT
         )
 
     def sample_metrics(self) -> None:
         """按各池的容量记录当前占用，不建立连接。"""
-        metrics.sample_pool("tdx", TDX_POOL_SIZE, self.tdx.occupancy())
-        metrics.sample_pool("mac", MAC_POOL_LIMIT, self.mac.occupancy())
+        metrics.sample_pool("tdx", self.tdx.occupancy())
+        metrics.sample_pool("mac", self.mac.occupancy())
 
     def release(self, name: str | None = None) -> None:
         for pool in (self.tdx, self.mac):

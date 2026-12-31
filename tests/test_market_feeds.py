@@ -106,7 +106,7 @@ class MacAffinityTests(unittest.TestCase):
                 self.assertEqual(spare.host, "mirror")
                 with self.pool.borrow("index charts") as fallback:
                     self.assertIs(fallback, primary)
-                    self.assertEqual(self.pool.occupancy(), PoolUsage(3, 0))
+                    self.assertEqual(self.pool.occupancy(), PoolUsage(3, 3, 0))
                     self.read_chart(fallback)
         with self.pool.borrow("index charts") as selected:
             self.assertIs(selected, primary)
@@ -199,14 +199,14 @@ class MarketFeedTests(unittest.TestCase):
 
         with ThreadPoolExecutor(max_workers=1) as worker:
             with upstream_op("rankings"), pool.borrow():
-                self.assertEqual(pool.occupancy(), PoolUsage(1, 0))
+                self.assertEqual(pool.occupancy(), PoolUsage(1, 1, 0))
                 waiting = worker.submit(borrow)
                 deadline = monotonic() + 1
-                while pool.occupancy() == PoolUsage(1, 0) and monotonic() < deadline:
+                while pool.occupancy() == PoolUsage(1, 1, 0) and monotonic() < deadline:
                     sleep(0.001)
-                self.assertEqual(pool.occupancy(), PoolUsage(1, 1))
-            self.assertEqual(waiting.result(timeout=1), PoolUsage(1, 0))
-        self.assertEqual(pool.occupancy(), PoolUsage())
+                self.assertEqual(pool.occupancy(), PoolUsage(1, 1, 1))
+            self.assertEqual(waiting.result(timeout=1), PoolUsage(1, 1, 0))
+        self.assertEqual(pool.occupancy(), PoolUsage(1))
 
     def test_mac_pool_discards_exclusive_client_after_exception(self):
         first, second = Mock(), Mock()
