@@ -18,6 +18,26 @@ const catalog = [
 ]
 const create = () => new SimulatedMarket(day, catalog)
 
+test('上证指数模拟新高只在本机规则开启时触发，停用或删除后不再触发', () => {
+  const market = create()
+  const engine = new AlertEngine()
+  const target = { kind: 'index', symbol: 'sh000001', name: '上证指数' }
+  const high = { id: 'high', kind: 'newHigh', target, enabled: true, threshold: 0, minutes: 1 }
+  function observe(time, price, rules) {
+    market.advanceTo(at(time), target.symbol, 'up')
+    market.setPrice(target.symbol, price)
+    const snapshot = projectMarket(market.snapshot(), { [target.symbol]: market.series(target.symbol, day) })
+    const result = engine.evaluate(new AlertBook(rules, []), snapshot, { now: market.now })
+    return [...result.immediate, ...result.candidates].map(item => item.notice.event)
+  }
+  assert.deepEqual(observe('09:40', 10000, []), [])
+  assert.deepEqual(observe('09:42', 10100, []), [])
+  assert.deepEqual(observe('09:44', 10200, [high]), [])
+  assert.match(observe('09:46', 10300, [high])[0], /^日内新高/)
+  assert.deepEqual(observe('09:48', 10400, [{ ...high, enabled: false }]), [])
+  assert.deepEqual(observe('09:50', 10500, []), [])
+})
+
 test('模拟器遵守各市场时段，内地开盘点没有成交额，240 个分钟和上日对照分别对齐', () => {
   const market = create()
   const points = (symbol, date = day) => market.series(symbol, date).points

@@ -1,5 +1,6 @@
 import { copy } from '../copy.ts'
-import { ruleKinds, ruleSpecs, usesWindow, validWindow, type Rule, type RuleKind } from './alert-book.ts'
+import { flipRuleLabel, ruleKinds, ruleSpecs, usesWindow, validWindow, type Rule, type RuleKind } from './alert-book.ts'
+import { breakoutLabel, targetBreakoutLabel } from './breakout.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 
 export type Kind = { [K in RuleKind]: (typeof ruleSpecs)[K]['batch'] extends 'custom' ? K : never }[RuleKind]
@@ -129,10 +130,24 @@ function belongsTo(rule: Rule, group: Group): rule is ThresholdRule {
   return group.kinds.some(kind => kind === rule.kind)
 }
 
+type RuleRow = { rule: ThresholdRule; group: Group } | { rule: Rule; group: 'breakout'; label: string }
+
+function breakoutTitle({ target, kind, periods = [1] }: Rule) {
+  if (kind === 'flip') return flipRuleLabel(target)
+  if (kind !== 'newHigh' && kind !== 'newLow') return
+  return periods.map(day => targetBreakoutLabel(target, breakoutLabel(day, kind === 'newHigh'))).join('、')
+}
+
+/** 标的下的已存规则按保存顺序展示。ETF 的列表按当前类型单独筛选。 */
 export function rulesForTarget(rules: Rule[], symbol: string, groups: Group[]) {
-  const rows: { rule: ThresholdRule; group: Group }[] = []
+  const rows: RuleRow[] = []
   for (const rule of rules) {
     if (rule.target.symbol !== symbol) continue
+    const label = breakoutTitle(rule)
+    if (label && rule.target.kind !== 'etf') {
+      rows.push({ rule, group: 'breakout', label })
+      continue
+    }
     for (const group of groups) {
       if (!belongsTo(rule, group)) continue
       rows.push({ rule, group })
