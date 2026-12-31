@@ -164,6 +164,7 @@ def to_event(item: UnusualItem, session: date) -> Anomaly | None:
 class MarketEvents:
     cursor: int = 0
     last: UnusualItem | None = None
+    last_host: str | None = None
     stocks: deque[tuple[int, Anomaly]] = field(
         default_factory=lambda: deque(maxlen=HISTORY_PAGE_SIZE)
     )
@@ -351,6 +352,7 @@ class EventWindow:
             )
             if rows:
                 state.last = rows[-1]
+                state.last_host = client.host
                 state.cursor = start + len(rows)
                 state.stocks.extend(
                     reversed(stock_page(client, market, start, session, tail=rows))
@@ -371,15 +373,24 @@ class EventWindow:
         while start <= MAX_OFFSET:
             count = min(PAGE_SIZE, MAX_OFFSET + 1 - start)
             rows = _read(client, market, start, count, purpose)
-            if last is not None and (not rows or rows[0] != last):
-                metrics.anomaly_reset(market, _reset_reason(last, rows))
-                return self._latest_market(client, market, session)
+            if last is not None:
+                # A transport retry can change the host during the read.
+                matched = bool(rows) and rows[0] == last
+                metrics.anomaly_overlap(
+                    market,
+                    changed=state.last_host != client.host,
+                    matched=matched,
+                )
+                if not matched:
+                    metrics.anomaly_reset(market, _reset_reason(last, rows))
+                    return self._latest_market(client, market, session)
             overlap = int(last is not None)
             for offset, event in stock_events(rows[overlap:], start + overlap, session):
                 state.stocks.append((offset, event))
                 fresh.append(event)
             if rows:
                 state.last = rows[-1]
+                state.last_host = client.host
             start += len(rows)
             state.cursor = start
             metrics.anomaly_appended(market, len(rows) - overlap)

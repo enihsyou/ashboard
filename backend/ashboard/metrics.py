@@ -135,6 +135,12 @@ _anomaly_rows = Counter(
     registry=registry,
 )
 type AnomalyReset = Literal["empty", "revised", "different"]
+_overlap_checks = Counter(
+    "ashboard_anomaly_overlap_checks_total",
+    "MAC overlap checks by endpoint continuity and result.",
+    ("market", "node", "result"),
+    registry=registry,
+)
 _appended = Counter(
     "ashboard_anomaly_appended_rows_total",
     "New raw rows consumed by incremental polls excluding the overlap.",
@@ -157,6 +163,14 @@ def anomaly_read(market: int, purpose: AnomalyRead, rows: int) -> None:
     if enabled:
         _anomaly_reads.labels(market, purpose).inc()
         _anomaly_rows.labels(market, purpose).inc(rows)
+
+
+def anomaly_overlap(market: int, *, changed: bool, matched: bool) -> None:
+    """对比重叠行的两次读取是否来自同一节点，不导出地址。"""
+    if enabled:
+        _overlap_checks.labels(
+            market, "changed" if changed else "same", "match" if matched else "mismatch"
+        ).inc()
 
 
 def anomaly_appended(market: int, rows: int) -> None:
@@ -373,6 +387,9 @@ def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
 
     for market in MAINLAND_MARKETS:
         _appended.labels(market)
+        for node in ("same", "changed"):
+            for result in ("match", "mismatch"):
+                _overlap_checks.labels(market, node, result)
         for reason in get_args(AnomalyReset.__value__):
             _resets.labels(market, reason)
         _cursor.labels(market)

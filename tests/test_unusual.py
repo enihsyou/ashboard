@@ -133,7 +133,7 @@ class UnusualTests(unittest.TestCase):
             return rows[start : start + count] if market == 1 else []
 
         window = EventWindow()
-        client = Mock(spec=MacClient)
+        client = MacClient(host="primary")
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
             page = read_stock_history(client, now.date(), (0, 3))
             self.assertEqual(
@@ -169,7 +169,7 @@ class UnusualTests(unittest.TestCase):
 
         self.enterContext(patch.object(metrics, "enabled", True))
         self.enterContext(patch("ashboard.sources.unusual.read_rows", side_effect=read))
-        window, client = EventWindow(), Mock(spec=MacClient)
+        window, client = EventWindow(), MacClient(host="primary")
         resets = count("cursor_resets_total", reason="empty")
         appended = count("appended_rows_total")
         polls = count("reads_total", purpose="poll")
@@ -214,7 +214,10 @@ class UnusualTests(unittest.TestCase):
                     rows = rows[:size]
                     requests.clear()
                     page, _, _ = EventWindow().read(
-                        Mock(spec=MacClient), now.date(), now, closed=False
+                        MacClient(host="primary"),
+                        now.date(),
+                        now,
+                        closed=False,
                     )
                     self.assertEqual(len(page.items), 24)
                     self.assertEqual(page.history_cursor, f"0,{size - 24}")
@@ -282,7 +285,7 @@ class UnusualTests(unittest.TestCase):
                 )
 
         window = EventWindow()
-        client = Mock(spec=MacClient)
+        client = MacClient(host="primary")
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
             append(1, 12, "打开跌停")
             self.assertEqual(window.read(client, now.date(), now, closed=False)[2], [])
@@ -305,7 +308,7 @@ class UnusualTests(unittest.TestCase):
             return rows[start : min(end, start + count)] if market == 1 else []
 
         window = EventWindow()
-        client = Mock(spec=MacClient)
+        client = MacClient(host="primary")
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
             _, baseline, _ = window.read(client, now.date(), now, closed=False)
             self.assertFalse(baseline)
@@ -366,12 +369,31 @@ class UnusualTests(unittest.TestCase):
         def read(_client, market, start, count):
             return current[start : start + count] if market == 1 else []
 
+        self.enterContext(patch.object(metrics, "enabled", True))
+
+        def checks(node, result):
+            return (
+                metrics.registry.get_sample_value(
+                    "ashboard_anomaly_overlap_checks_total",
+                    {"market": "1", "node": node, "result": result},
+                )
+                or 0
+            )
+
+        changes = checks("changed", "mismatch")
+        stable = checks("same", "match")
         window = EventWindow()
-        client = Mock(spec=MacClient)
         with patch("ashboard.sources.unusual.read_rows", side_effect=read):
-            before, _, _ = window.read(client, session, now, closed=False)
+            before, _, _ = window.read(
+                MacClient(host="primary"), session, now, closed=False
+            )
             current = mirror
-            after, alerts, _ = window.read(client, session, now, closed=False)
+            after, alerts, _ = window.read(
+                MacClient(host="mirror"), session, now, closed=False
+            )
+            window.read(MacClient(host="mirror"), session, now, closed=False)
+        self.assertEqual(checks("changed", "mismatch"), changes + 1)
+        self.assertEqual(checks("same", "match"), stable + 1)
         self.assertEqual(
             [item.id for item in after.items], [item.id for item in before.items]
         )

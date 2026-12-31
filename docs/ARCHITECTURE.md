@@ -214,6 +214,7 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_series_responses_total`、`ashboard_series_points_total` | `/api/series` 按曲线类型和返回方式计序列与点数，一次批量请求可含多条。无游标为 `full`，通过前缀校验为 `delta`，校验失败为 `fallback`，无点为 `empty`。在构造响应时统计，传输字节另看 HTTP。 |
 | `ashboard_anomaly_reads_total`、`ashboard_anomaly_rows_total` | 按深市（0）、沪市（1）和用途统计成功的逻辑读取与原始行数，包含探测、尾页、轮询、续页和历史回读。原始行可重叠，传输层重试看上游调用。 |
 | `ashboard_anomaly_cursor`、`ashboard_anomaly_cursor_resets_total` | 各市场最近成功读取后的游标位置，以及重叠行失配触发的重新定位次数。首次定位和正常跨日不计为失配。按原位置无数据（empty）、同标的同时同类异动的其他字段变化（revised）、事件不同（different）区分。 |
+| `ashboard_anomaly_overlap_checks_total` | 按市场、前后两次读取重叠行的节点是否变化（same / changed）及校验结果（match / mismatch）计数。使用命令成功后的节点，不导出地址。 |
 | `ashboard_anomaly_appended_rows_total` | 增量轮询和续页推进游标的行数，含板块等原始记录，排除重叠行、探测和重定位。跨重定位不保证事件唯一。 |
 | `ashboard_http_requests_total`、`ashboard_http_request_duration_seconds`、`ashboard_http_response_bytes_total` | 按 `/api/` 路由统计次数、耗时分布和响应体字节数。耗时覆盖服务端处理和发送，响应体按实际编码计量，gzip 响应取压缩后的大小。 |
 | `ashboard_cache_lookups_total` | 每批按去重后的键统计。免上游命中包括内存 `memory`、磁盘 `disk` 和共享在途请求 `wait`。复用过期序列补尾记为 `refresh`，首次加载或全量重读（含 ETF 复盘）记为 `load`。分价按交易日计数，一次请求可同时包含几种结果。 |
