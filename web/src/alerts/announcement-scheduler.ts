@@ -6,7 +6,7 @@ import { fallbackAnomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import type { Detection, IntradayCandidate, MarketAnomalyNotice } from './alert-engine'
 import { mergedSpeech, type Notice } from './alert-notice.ts'
 import { recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
-import { marketNow } from '../market/market-time.ts'
+import { marketClock, marketNow } from '../market/market-time.ts'
 
 export function noticeSpeechKey(notice: Notice) {
   return notice.speechKey ?? notice.episode ?? notice.security?.symbol ?? notice.name
@@ -123,7 +123,7 @@ export class AnnouncementScheduler {
     // The engine supplies all current candidates, including revisions and removals.
     this.waiting = candidates.toSorted((a, b) => a.dueAt - b.dueAt)
     if (marketAnomalies.length) this.marketWaiting.push(...marketAnomalies)
-    if (!this.voice) return this.flush(immediate)
+    if (!this.voice || marketClock?.seeking) return this.flush(immediate)
     this.publish(immediate.toSorted((a, b) => a.at - b.at).map(item => item.notice))
     this.release()
   }
@@ -165,6 +165,7 @@ export class AnnouncementScheduler {
   /** 直接发布已确定的通知。是否记入历史和是否播报可以分别控制。 */
   publish(notices: Notice[], { record = true, audible = this.voice } = {}) {
     if (!notices.length) return
+    if (marketClock?.seeking) audible = false
     const incoming = notices.map(notice => ({ ...notice, id: ++this.sequence }))
     this.output.notices(incoming)
     const at = marketNow()

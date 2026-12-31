@@ -14,18 +14,20 @@ export function subscribeMarket(
   connection: (state: Connection) => void,
 ) {
   const events = openApiStream('/api/events', 'clock', 'calendar', 'snapshot', 'update', 'alerts', 'wave')
-  events.addEventListener('clock', (event: MessageEvent<string>) => syncMarketTime(Number(event.data)))
-  events.addEventListener('calendar', (event: MessageEvent<string>) => {
-    marketMeta.changes = JSON.parse(event.data)
+  function onData(type: string, receive: (data: string) => void) {
+    events.addEventListener(type, event => receive((event as MessageEvent<string>).data))
+  }
+  onData('clock', data => syncMarketTime(Number(data)))
+  onData('calendar', data => {
+    marketMeta.changes = JSON.parse(data)
   })
   events.addEventListener('error', () => connection('reconnecting'))
-  events.addEventListener('snapshot', (event: MessageEvent<string>) => {
-    const data: MarketState = JSON.parse(event.data)
-    snapshot(data)
+  onData('snapshot', data => {
+    snapshot(JSON.parse(data))
     connection('connected')
   })
-  events.addEventListener('update', (event: MessageEvent<string>) => update(JSON.parse(event.data)))
-  events.addEventListener('wave', (event: MessageEvent<string>) => alerts(JSON.parse(event.data)))
-  events.addEventListener('alerts', (event: MessageEvent<string>) => alerts(JSON.parse(event.data)))
+  onData('update', data => update(JSON.parse(data)))
+  onData('wave', data => alerts(JSON.parse(data)))
+  onData('alerts', data => alerts(JSON.parse(data)))
   return () => events.close()
 }

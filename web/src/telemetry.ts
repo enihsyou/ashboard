@@ -1,6 +1,7 @@
 import { endpointLabels, streamEventLabels } from './diagnostic-labels.js'
 import { profilePeriods } from './charts/profile-data.ts'
-import { clockSample } from './market/market-time.ts'
+import { transport } from './api-transport.ts'
+import { clockSample, marketClock } from './market/market-time.ts'
 import { createStore, isObject } from './storage.ts'
 
 const cacheLabels = {
@@ -17,6 +18,7 @@ const flushInterval = 2000
 const inBrowser = typeof window !== 'undefined' && typeof document !== 'undefined'
 const storage = createStore<Counters>({
   key,
+  scope: 'runtime',
   version: 2,
   fallback: {},
   validate: (data): data is Counters =>
@@ -129,7 +131,7 @@ export async function fetchApi(url: string, options?: RequestInit) {
   const route = routeOf(options?.method ?? 'GET', url)
   const start = performance.now()
   try {
-    const response = await fetch(url, options)
+    const response = await transport.fetch(url, options)
     if (!response.ok) add(route + '.failed')
     return response
   } catch (error) {
@@ -160,7 +162,7 @@ export function recordProfileDraw(period: number, drawMs: number, totalMs: numbe
 export function openApiStream(url: string, ...eventTypes: string[]) {
   const route = routeOf('GET', url)
   add(route)
-  const stream = new EventSource(url)
+  const stream = transport.stream(url)
   for (const type of eventTypes) {
     const name = route + ' · ' + type
     stream.addEventListener(type, () => add(name))
@@ -221,7 +223,12 @@ export function getTelemetry() {
     summary.push(
       `画中画 ${data.frames} 帧 · 平均 ${((data.frameMs ?? 0) / data.frames).toFixed(2)} ms · 最长 ${(data.maxFrameMs ?? 0).toFixed(2)} ms`,
     )
-  if (clock) summary.push(`设备时钟偏差 ${clock.deviceOffset} ms`)
+  if (marketClock) {
+    let status = marketClock.running ? '运行中' : '已暂停'
+    if (marketClock.seeking) status = '快进中'
+    const time = new Date(marketClock.now).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
+    summary.push('模拟市场 · ' + time + ' · ' + status)
+  } else if (clock) summary.push(`设备时钟偏差 ${clock.deviceOffset} ms`)
   return {
     summary,
     tables: [

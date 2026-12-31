@@ -2,7 +2,7 @@ import { AlertBook } from '../alerts/alert-book.ts'
 import { periods } from '../alerts/breakout.ts'
 import { maxClockLead } from '../alerts/alert-constants.ts'
 import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from '../market/subscription-plan.ts'
-import { beijingTime, clockMinute, clockSample, marketNow } from '../market/market-time.ts'
+import { afterMarketDelay, marketElapsed, beijingTime, clockMinute, clockSample, marketNow } from '../market/market-time.ts'
 import { barTime, mainlandHours, morningOpen } from '../market/trading-time.ts'
 import type { AnomalyPage, PriceSeries, EtfSeries, MinutePricePoint, VolumeCandle, SecurityQuote } from '../contract'
 import { openApiStream, recordCacheLookup } from '../telemetry.ts'
@@ -21,9 +21,14 @@ const views = new Set<ViewDemand>()
 const liveSeries = new Map<string, () => void>()
 let alerts: { plan: SubscriptionPlan; symbols: Set<string>; notify: () => void } | undefined
 let syncPending = false
-let stream: EventSource | undefined
+let stream: ReturnType<typeof openApiStream> | undefined
 let streamVersion = 0
 let codes = ''
+
+/** 在市场时间倒退前丢弃旧报价及其时间戳，重新建立订阅基线。 */
+export function resetSecuritySession() {
+  selectDay('')
+}
 
 function selectDay(day: string) {
   if (day === session) return
@@ -193,17 +198,17 @@ function tradingMinuteEnd(stamp: string, day: string) {
 
 // One timer drains all due charts. Browsers run microtasks between individual timer callbacks.
 const scheduled = new Map<SecuritySeries, number>()
-let wakeup: number | undefined
+let cancelWakeup: (() => void) | undefined
 
 function scheduleReads() {
-  clearTimeout(wakeup)
+  cancelWakeup?.()
   if (!scheduled.size) return
   const due = Math.min(...scheduled.values())
-  wakeup = window.setTimeout(readDueCharts, Math.max(0, Math.ceil(due - performance.now())))
+  cancelWakeup = afterMarketDelay(due - marketElapsed(), readDueCharts)
 }
 
 function readDueCharts() {
-  const now = performance.now()
+  const now = marketElapsed()
   for (const [entry, due] of scheduled) {
     if (due > now) continue
     scheduled.delete(entry)
@@ -339,7 +344,7 @@ class SecuritySeries {
 
   private refresh(reason: 'refresh' | 'finish' = 'refresh') {
     if (this.queued !== 'finish') this.queued = reason
-    this.next = performance.now()
+    this.next = marketElapsed()
     this.schedule()
   }
 
@@ -353,7 +358,7 @@ class SecuritySeries {
   }
 
   async read() {
-    const now = performance.now()
+    const now = marketElapsed()
     const delay = auctionDelay(this.day)
     if (delay > 0) {
       this.next = now + delay
@@ -383,7 +388,7 @@ class SecuritySeries {
       this.pending = undefined
       // Expiry only matters on re-entry. A loaded chart waits for the next quote minute.
       if (!this.queued) {
-        this.next = performance.now() + interval
+        this.next = marketElapsed() + interval
         if (!this.chart) this.queued = 'retry'
       }
       this.publish(this.view.quote, this.chart ? 'ready' : 'failed')
