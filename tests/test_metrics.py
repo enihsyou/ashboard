@@ -34,6 +34,30 @@ class MetricsTests(IsolatedAsyncioTestCase):
         self.app = create_app()
         self.client = TestClient(self.app)
 
+    def test_only_successful_metrics_scrapes_are_silent(self):
+        logger = logging.getLogger("uvicorn.access")
+        with self.assertLogs(logger, level="INFO") as output:
+            for method, path, status in [
+                ("GET", "/metrics", 200),
+                ("GET", "/metrics?x=1", 200),
+                ("GET", "/metrics", 500),
+                ("GET", "/api/meta", 200),
+                ("GET", "/metrics-extra", 200),
+                ("POST", "/metrics", 405),
+            ]:
+                logger.info(
+                    '%s - "%s %s HTTP/%s" %d', "local", method, path, "1.1", status
+                )
+        self.assertEqual(
+            [r.args for r in output.records],
+            [
+                ("local", "GET", "/metrics", "1.1", 500),
+                ("local", "GET", "/api/meta", "1.1", 200),
+                ("local", "GET", "/metrics-extra", "1.1", 200),
+                ("local", "POST", "/metrics", "1.1", 405),
+            ],
+        )
+
     def test_opt_in_and_idle_scrapes(self):
         with patch.object(metrics, "enabled", False):
             self.assertEqual(TestClient(create_app()).get("/metrics").status_code, 404)

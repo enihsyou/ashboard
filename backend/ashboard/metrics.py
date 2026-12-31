@@ -63,7 +63,17 @@ class _CountLogs(logging.Handler):
 _log_handler = _CountLogs()
 
 
+def _keep_access_log(record: logging.LogRecord) -> bool:
+    """只省略 Uvicorn 成功抓取指标的访问记录，保留抓取失败及其他请求。"""
+    match record.args:
+        case (_, "GET", str(path), _, 200):
+            return path.partition("?")[0] != "/metrics"
+        case _:
+            return True
+
+
 def _observe_logs() -> None:
+    logging.getLogger("uvicorn.access").addFilter(_keep_access_log)
     for level in ("DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"):
         _log_records.labels(level)
     for name in ("ashboard", "uvicorn.error"):

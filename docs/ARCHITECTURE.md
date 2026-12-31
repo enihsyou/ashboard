@@ -197,7 +197,7 @@ uv run uvicorn ashboard.app:app --port 8000
 
 ### Prometheus 性能指标
 
-启动前设置 `ASHBOARD_METRICS=1`，Prometheus 即可从服务端口的 `GET /metrics` 抓取指标。默认关闭。该路径没有内置鉴权，只应开放给可信采集端。若反向代理对外提供看板，请单独限制此路径。
+启动前设置 `ASHBOARD_METRICS=1`，Prometheus 即可从服务端口的 `GET /metrics` 抓取指标。默认关闭。开启时通过 Python 日志过滤器省略 Uvicorn 的成功抓取记录，抓取失败和其他访问仍保留。该路径没有内置鉴权，只应开放给可信采集端。若反向代理对外提供看板，请单独限制此路径。
 
 [metrics.py](../backend/ashboard/metrics.py) 在单进程内累计，重启后重新计数。抓取只读取现有指标，不订阅或查询行情。标签用路由模板、状态码类别和固定的缓存及行情源名称，不记录原始 URL、股票代码或配对凭据。
 
