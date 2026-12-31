@@ -2,13 +2,14 @@ import { chartTitles, copy } from '../copy'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ReviewCandles } from '../charts/ReviewCandles'
 import type { MarketView } from '../market/market-sync'
-import type { Candle, MarketState } from '../contract'
+import type { Candle } from '../contract'
 import { fetchJson } from '../fetch-json'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from '../telemetry'
-import { marketMeta } from '../market/market-meta'
-import { reviewCharts } from '../market/market-sync'
+import { visibleCandleCount } from '../charts/geometry'
+import { reviewMarket } from '../market/market-sync'
 import '../styles/review.css'
 
+const reviewPrefetchCount = visibleCandleCount * 2 // 多取一屏，平移时无需重新请求。
 let cachedDays: { rows: Candle[]; expires: number } | undefined
 
 export function Review({
@@ -19,7 +20,7 @@ export function Review({
 }: {
   anchor: HTMLButtonElement
   selected?: string
-  onSelect: (snapshot: MarketView) => void
+  onSelect: (snapshot: MarketView | undefined) => void
   onClose: () => void
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -58,12 +59,11 @@ export function Review({
     const { signal } = request
     async function loadReview() {
       if (query.date) {
-        const state = await fetchJson<MarketState>(`/api/state/${query.date}`, signal)
-        const snapshot = await reviewCharts(state, signal)
+        const snapshot = await reviewMarket(query.date, signal)
         if (!signal.aborted) onSelect(snapshot)
         return
       }
-      const rows = await fetchJson<Candle[]>(`/api/candles/sh000001?closed=true&limit=${marketMeta.review_days}`, signal)
+      const rows = await fetchJson<Candle[]>(`/api/candles/sh000001?limit=${reviewPrefetchCount}`, signal)
       cachedDays = { rows, expires: performance.now() + 300_000 }
       setCacheBytes('reviewDays', payloadBytes(JSON.stringify(rows)))
       setCandles(rows)

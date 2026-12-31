@@ -15,7 +15,7 @@ from ashboard.calendar import (
     mainland_bar_time,
     minute_bar_count,
 )
-from ashboard.constants import REVIEW_LOOKBACK
+from ashboard.constants import REVIEW_DAYS
 from ashboard.instruments import SHANGHAI_INDEX
 from ashboard.metrics import upstream
 from ashboard.models import MinutePricePoint
@@ -27,6 +27,8 @@ from ashboard.sources.totals import (
 
 log = logging.getLogger(__name__)
 
+OFFSET_LOOKBACK = REVIEW_DAYS + 2  # Cover the previous session and a partial day.
+
 
 @upstream("tdx")
 def historical_offset(client: TdxClient, day: date) -> int | None:
@@ -34,7 +36,7 @@ def historical_offset(client: TdxClient, day: date) -> int | None:
     daily = cast(
         KlineSeries,
         client.bars.get(
-            SHANGHAI_INDEX, kind="index", period="day", count=REVIEW_LOOKBACK
+            SHANGHAI_INDEX, kind="index", period="day", count=OFFSET_LOOKBACK
         ),
     )
     dates = [bar.time.date() for bar in daily.bars]

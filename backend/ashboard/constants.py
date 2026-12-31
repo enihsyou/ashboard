@@ -9,6 +9,5 @@ CLOCK_INTERVAL = 60
 
 HTTP_TIMEOUT = 10
 
-REVIEW_DAYS = 50  # 25 visible sessions plus one screen for panning.
-REVIEW_LOOKBACK = REVIEW_DAYS + 2  # Include the previous close and a partial day.
+REVIEW_DAYS = 50  # Closed sessions available for snapshot reconstruction.
 DAILY_COUNT = 120 + 23  # The first displayed session needs 23 earlier closes for BBI.

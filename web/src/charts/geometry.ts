@@ -232,6 +232,8 @@ export function chartDomain(values: readonly number[], reference?: number, paddi
   return [min - padding, max + padding]
 }
 
+export const visibleCandleCount = 25
+
 /** 缩放日线并重算横向滚动距离，使指针下的日期保持不动。滚动距离和指针偏移均以像素计。 */
 export function zoomCandles(scale: number, left: number, pointer: number, delta: number, minimum = 1) {
   const next = Math.max(minimum, Math.min(5, scale * Math.exp(-delta / 400)))

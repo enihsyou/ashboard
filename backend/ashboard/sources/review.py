@@ -17,7 +17,7 @@ from ashboard.calendar import (
     SHANGHAI,
     trade_minute,
 )
-from ashboard.constants import REVIEW_DAYS, REVIEW_LOOKBACK
+from ashboard.constants import REVIEW_DAYS
 from ashboard.history import DaySeriesLog
 from ashboard.incremental import IncrementalEngine
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, SHANGHAI_INDEX, make_quote
@@ -60,6 +60,7 @@ from ashboard.sources.totals import (
     turnover_points,
 )
 
+REVIEW_LOOKBACK = REVIEW_DAYS + 2  # Include the previous close and a partial day.
 REVIEW_SESSIONS = 3  # Requested day, previous day and a possibly partial session.
 REVIEW_CLOSE_TOLERANCE = 0.02
 

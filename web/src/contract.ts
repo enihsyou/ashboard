@@ -157,7 +157,6 @@ export interface MarketMeta {
    */
   auction: [number, number];
   closing_auction: number;
-  review_days: number;
   quote_delay_ms: number;
   indexes: IndexMeta[];
 }

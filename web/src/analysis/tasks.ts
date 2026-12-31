@@ -1,6 +1,16 @@
-import type { AnalysisRequest, AnalysisReportEntry, AnalysisState, AnalysisTask } from '../contract'
+import { mainlandClosed } from '../market/trading-time.ts'
+import { marketNow } from '../market/market-time.ts'
+import type { VolumeCandle, AnalysisRequest, AnalysisReportEntry, AnalysisState, AnalysisTask } from '../contract'
 import { createStore, isObject } from '../storage.ts'
 import { fetchApi, openApiStream } from '../telemetry.ts'
+
+export const analysisDays = 20
+export const analysisFetchCount = analysisDays + 1 // 盘中最后一根可能还没收盘。
+
+/** 预览和分析截止日共用同一批已收盘日 K。 */
+export function analysisCandles(rows: VolumeCandle[], now = marketNow()) {
+  return rows.filter(row => mainlandClosed(row.date, now)).slice(-analysisDays)
+}
 
 export const root = '/api/analysis'
 export const horizons = ([1, 5, 10] as const).map(key => ({ key, title: String(key) }))

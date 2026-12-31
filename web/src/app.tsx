@@ -50,7 +50,7 @@ export function App() {
   }, [])
   const [review, setReview] = useState<MarketView>()
   const [reviewButton, setReviewButton] = useState<HTMLButtonElement>()
-  function selectReview(snapshot: MarketView) {
+  function selectReview(snapshot: MarketView | undefined) {
     setReview(snapshot)
     setReviewButton(undefined)
   }

@@ -5,7 +5,7 @@ import { defaultCandleIndicators, readConfig, updateConfig } from '../config/pre
 import { chartTitles } from '../copy'
 import { formatAmount } from '../market/amount'
 import { formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
-import { seriesPath, candlesWithIndicators, zoomCandles } from './geometry'
+import { seriesPath, candlesWithIndicators, visibleCandleCount, zoomCandles } from './geometry'
 import './review-candles.css'
 
 import type { Candle, SecurityRef, VolumeCandle } from '../contract'
@@ -62,7 +62,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
 
   const drag = useRef<{ x: number; left: number } | null>(null)
   const moved = useRef(false)
-  const visible = Math.min(25, candles.length)
+  const visible = Math.min(visibleCandleCount, candles.length)
   const [view, setView] = useState({ start: candles.length - visible, end: candles.length })
 
   useLayoutEffect(() => {

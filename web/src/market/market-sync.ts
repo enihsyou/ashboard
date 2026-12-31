@@ -1,3 +1,6 @@
+import { fetchJson } from '../fetch-json.ts'
+import { marketNow } from './market-time.ts'
+import { mainlandClosed } from './trading-time.ts'
 import type {
   BreadthCounts,
   BreadthPoint,
@@ -128,7 +131,7 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
   }
 }
 
-/** 接收实时快照和补丁，先发布行情，再按需补齐分时。复盘用 reviewCharts。 */
+/** 接收实时快照和补丁，先发布行情，再按需补齐分时。复盘用 reviewMarket。 */
 export class MarketSyncEngine {
   state?: MarketState
   private view?: MarketView
@@ -230,7 +233,10 @@ export class MarketSyncEngine {
   }
 }
 
-export async function reviewCharts(state: MarketState, signal: AbortSignal) {
+/** 选择未收盘的今天时返回 undefined，交给看板恢复实时行情。 */
+export async function reviewMarket(day: string, signal: AbortSignal, now = marketNow()) {
+  if (!mainlandClosed(day, now)) return
+  const state = await fetchJson<MarketState>(`/api/state/${day}`, signal)
   const keys = symbols.filter(key => state.charts[key]?.state === 'ready')
   const rows = keys.length && state.trade_date ? await fetchSeries(state.trade_date, keys, { review: true, signal }) : {}
   return projectMarket(state, rows)

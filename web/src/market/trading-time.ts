@@ -46,6 +46,11 @@ export const mainlandSession = {
   close: beijingTime(afternoonClose),
 }
 
+/** 按北京时间判断已有的内地日 K 是否已收盘。 */
+export function mainlandClosed(day: string, now: number) {
+  return now >= Date.parse(`${day}T${mainlandSession.close}+08:00`)
+}
+
 /** 交易分钟序号转北京时间。休市两端共用一个坐标，取前一段收盘时刻。 */
 export function barTime(index: number, hours: TradingHours = mainlandHours) {
   for (const [open, close] of hours) {

@@ -11,11 +11,27 @@ import { Candles, Profile } from './Charts'
 import { Analysts } from './Analysts'
 import type { ReportMark } from './report-links'
 import { ReportBody } from './ReportBody'
-import { change, horizons, initialTask, pending, preference, root, stages } from './tasks'
+import {
+  analysisCandles,
+  analysisDays,
+  analysisFetchCount,
+  change,
+  horizons,
+  initialTask,
+  pending,
+  preference,
+  root,
+  stages,
+} from './tasks'
 import './report.css'
 
 type Props = { target: SecurityRef; reportId?: string; onClose: () => void }
 const pollDelay = 3000
+
+async function readAnalysisCandles(symbol: string, signal: AbortSignal) {
+  const rows = await fetchJson<VolumeCandle[]>(`/api/candles/${symbol}?limit=${analysisFetchCount}`, signal)
+  return analysisCandles(rows)
+}
 
 async function readReport(url: string, signal: AbortSignal) {
   return [await fetchJson<AnalysisTask>(url, signal)]
@@ -48,7 +64,7 @@ function Analysis({ target, onClose, initial, reportId }: Props & { initial: Ana
   const services = useJson<AnalystList>(!task ? root + '/analysts' : undefined)
   const analysts = services.data?.analysts ?? []
   const analyst = analysts.find(a => a.id === choice.analyst_id) ?? analysts[0]
-  const live = useJson<VolumeCandle[]>(!report ? '/api/candles/' + target.symbol + '?closed=true&limit=20' : undefined)
+  const live = useResource(report ? undefined : target.symbol, readAnalysisCandles)
   const snapshot = useJson<AnalysisInput>(report ? root + '/tasks/' + task.id + '/snapshot' : undefined)
   const [view, changeView] = useState<'candles' | 'profile'>('candles')
   const [manual, changeStep] = useState<number>()
@@ -180,7 +196,11 @@ function Analysis({ target, onClose, initial, reportId }: Props & { initial: Ana
           value={choice.horizon}
           onChange={horizon => choose({ ...choice, horizon })}
         />
-        {cutoff && <p>截至 {cutoff} 收盘 · 近 20 个交易日</p>}
+        {cutoff && (
+          <p>
+            截至 {cutoff} 收盘 · 近 {analysisDays} 个交易日
+          </p>
+        )}
         <button className='ad-primary' disabled={busy || !cutoff}>
           开始分析
         </button>

@@ -1,7 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { filterReports, initialTask, pending, change, watchAnalyses } from '../src/analysis/tasks.ts'
+import { analysisCandles, filterReports, initialTask, pending, change, watchAnalyses } from '../src/analysis/tasks.ts'
 import { dashboardDialog } from '../src/dashboard-dialog.ts'
+
+test('分析预览在收盘前后都保留最近 20 根已收盘日 K', () => {
+  const rows = Array.from({ length: 21 }, (_, i) => ({ date: '2026-12-' + String(i + 1).padStart(2, '0') }))
+  const close = Date.parse('2026-12-21T15:00:00+08:00')
+  assert.deepEqual(analysisCandles(rows, close - 1), rows.slice(0, 20))
+  assert.deepEqual(analysisCandles(rows, close), rows.slice(1))
+  assert.deepEqual(analysisCandles(rows.slice(0, 20), close - 1), rows.slice(0, 20))
+})
 
 test('重开分析优先显示未完成任务，结束后回到最近一条记录', () => {
   const report = { state: 'completed' }

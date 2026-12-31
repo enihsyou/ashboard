@@ -13,7 +13,7 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ashboard.api.profile_response import profile_response
 from ashboard.api.shared import available, market, source, upstream
-from ashboard.calendar import CALENDARS, MAINLAND, SHANGHAI, market_schedule
+from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.instruments import (
     DOMESTIC_INDEXES,
     INDEXES,
@@ -89,13 +89,11 @@ def require_symbol(symbol: str) -> None:
 async def candles(
     symbol: str,
     response: Response,
-    closed: bool = False,
     limit: Annotated[int | None, Query(ge=1)] = None,
 ) -> list[VolumeCandle | Candle]:
-    clock = MAINLAND
+    """返回标的最近的日 K，包含数据源已提供的盘中日线。"""
     if symbol in INDEXES and symbol not in DOMESTIC_INDEXES:
         instrument = INDEXES[symbol]
-        clock = CALENDARS[instrument.session_key]
         rows = available(
             await asyncio.to_thread(read_index_candles, secid_for(instrument))
         )
@@ -103,9 +101,6 @@ async def candles(
         if symbol not in DOMESTIC_INDEXES:
             require_symbol(symbol)
         rows = available(await source.queries.series.get(symbol).candles())
-    if closed:
-        now = datetime.now(SHANGHAI)
-        rows = [row for row in rows if clock.is_closed_day(row.date, now)]
     if not rows:
         raise HTTPException(status_code=404)
     response.headers["Cache-Control"] = "no-store"

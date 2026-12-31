@@ -328,7 +328,6 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_http_calendar_and_discriminated_deltas(self):
         meta = await self.get("/api/meta")
-        self.assertEqual(meta["review_days"], 50)
         self.assertEqual(meta["quote_delay_ms"], 120_000)
         self.assertEqual(meta["sessions"]["HK"], [[570, 720], [780, 960]])
         self.assertEqual(
@@ -671,23 +670,19 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertNotIn("sh600001", self.service.snapshot.charts)
 
-    async def test_candle_limit_applies_after_filtering_closed_sessions(self):
-        now = datetime(2026, 12, 11, 15, 30, tzinfo=SHANGHAI)
-        days = [str(now.date() - timedelta(days=i)) for i in range(65, -1, -1)]
+    async def test_candle_limit_includes_latest_bar(self):
+        latest = date(2026, 12, 11)
+        days = [str(latest - timedelta(days=i)) for i in range(65, -1, -1)]
         sample = {
             "rc": 0,
             "data": {"klines": [f"{day},100,101,102,99" for day in days]},
         }
         path = "/api/candles/HZ5017"
-        with (
-            patch("ashboard.http.get_json", return_value=sample),
-            patch("ashboard.api.securities.datetime") as clock,
-        ):
-            clock.now.return_value = now
+        with patch("ashboard.http.get_json", return_value=sample):
             self.assertEqual((await self.get(path, "limit=1"))[0]["date"], days[-1])
-            rows = await self.get(path, "closed=true&limit=60")
-            self.assertEqual([row["date"] for row in rows], days[-61:-1])
-            self.assertEqual(len(await self.get(path, "closed=true")), 65)
+            rows = await self.get(path, "limit=60")
+            self.assertEqual([row["date"] for row in rows], days[-60:])
+            self.assertEqual(len(await self.get(path)), 66)
 
     async def test_overseas_daily_bars_do_not_invent_volume(self):
         sample = {"rc": 0, "data": {"klines": ["2026-12-11,100,101,102,99"]}}

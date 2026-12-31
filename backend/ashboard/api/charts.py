@@ -29,7 +29,7 @@ from ashboard.calendar import (
     minute_of_day,
     session_changes,
 )
-from ashboard.constants import MINUTE, REVIEW_DAYS
+from ashboard.constants import MINUTE
 from ashboard.history import complete_session, merge_series
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
 from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
@@ -103,7 +103,6 @@ def meta() -> MarketMeta:
         sessions={key: clock.sessions_minutes() for key, clock in CALENDARS.items()},
         auction=AUCTION.minutes,
         closing_auction=minute_of_day(MAINLAND.close) - CLOSING_AUCTION_MINUTES,
-        review_days=REVIEW_DAYS,
         quote_delay_ms=int(QUOTE_DELAY.total_seconds() * 1000),
         indexes=[
             IndexMeta.model_validate(item, from_attributes=True)
