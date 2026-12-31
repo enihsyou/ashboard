@@ -10,7 +10,7 @@ import { SimulationTime } from '../simulation/SimulationTime'
 export function MarketClock({ connection }: { connection: Connection }) {
   const { now: timestamp, paused } = useDashboardTime()
   const simulation = useSimulation()
-  const now = new Date(simulation && !paused ? simulation.displayTime : timestamp)
+  const now = new Date(timestamp)
   const iso = now.toISOString()
   const clock = formatMarketTime(iso)
   const session = marketSession(now)
@@ -28,15 +28,15 @@ export function MarketClock({ connection }: { connection: Connection }) {
           style={
             warning && {
               fontWeight: 600 + Math.min(50, 60 - remaining) * 2,
+              transitionDuration: simulation && `calc(var(--motion-second) / ${simulation.speed})`,
               // Aim one tick ahead so the fill reaches the right edge at the deadline.
               backgroundPositionX: `${Math.min(100, (remaining - 1) * 10)}%`,
             }
           }
         >
-          {simulation && !paused ? <SimulationTime simulation={simulation} /> : clock}
+          {simulation && !paused ? <SimulationTime simulation={simulation} clock={clock} /> : clock}
         </time>
       </span>
-      {simulation && <span className='simulation-label'>模拟</span>}
       {paused ? (
         <span className='clock-status'>已暂停</span>
       ) : connection === 'reconnecting' ? (

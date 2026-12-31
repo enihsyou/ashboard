@@ -7,11 +7,11 @@ import type { SimulationController } from './controller'
 const wheelDelay = 180
 
 /** 时分秒共用一份草稿，连续滚动结束或离开整组输入后只推进一次。 */
-export function SimulationTime({ simulation }: { simulation: SimulationController }) {
+export function SimulationTime({ simulation, clock }: { simulation: SimulationController; clock: string }) {
   const group = useRef<HTMLSpanElement>(null)
   const [draft, edit] = useState<string[]>()
   const timer = useRef<number>(undefined)
-  const parts = draft ?? formatMarketTime(new Date(simulation.displayTime).toISOString()).split(':')
+  const parts = draft ?? clock.split(':')
   useEffect(
     () => () => {
       clearTimeout(timer.current)
@@ -43,7 +43,8 @@ export function SimulationTime({ simulation }: { simulation: SimulationControlle
   }
 
   useWheelStep(group, (event, up) => {
-    if (event.target instanceof HTMLInputElement) adjust(Number(event.target.dataset.part), up)
+    const part = event.target instanceof Element && event.target.closest('label')
+    if (part) adjust(Number(part.dataset.part), up)
   })
 
   function move(index: number) {
@@ -77,19 +78,17 @@ export function SimulationTime({ simulation }: { simulation: SimulationControlle
         if (!event.currentTarget.contains(event.relatedTarget)) commit()
       }}
     >
-      <span aria-hidden='true'>{parts.map(part => part.padStart(2, '0')).join(':')}</span>
-      <span className='simulation-edit'>
-        {clockParts.map(({ label, max }, index) => (
-          <Fragment key={label}>
-            {index > 0 && ':'}
+      {clockParts.map(({ label, max }, index) => (
+        <Fragment key={label}>
+          {index > 0 && ':'}
+          <label data-part={index} title={`${label}，向上滚动快进或输入更晚的时间后按回车`}>
+            <span aria-hidden='true'>{parts[index]!.padStart(2, '0')}</span>
             <input
               aria-label={label}
-              title={`${label}，向上滚动快进或输入更晚的时间后按回车`}
               role='spinbutton'
               aria-valuemin={0}
               aria-valuemax={max}
               aria-valuenow={Number(parts[index])}
-              data-part={index}
               inputMode='numeric'
               maxLength={2}
               value={parts[index]}
@@ -98,9 +97,9 @@ export function SimulationTime({ simulation }: { simulation: SimulationControlle
               onChange={event => change(index, event.target.value)}
               onKeyDown={event => navigate(event, index)}
             />
-          </Fragment>
-        ))}
-      </span>
+          </label>
+        </Fragment>
+      ))}
     </span>
   )
 }

@@ -1,55 +1,23 @@
-.simulation-label {
-  font-size: var(--font-caption);
-  color: var(--accent);
-  white-space: nowrap;
-}
-
-.simulation-time {
-  display: inline-grid;
-  align-items: baseline;
-  font-variant-numeric: tabular-nums;
-}
-.simulation-time > span {
-  grid-area: 1 / 1;
-}
-/* 悬停只画底色，数字始终由原时钟绘制，保留倒计时渐变和基线。 */
-.simulation-edit {
-  -webkit-text-fill-color: transparent;
+/* 原时钟的行内文字也是滚轮热区。输入框只接收键盘操作，不参与倒计时渐变和排版。 */
+.simulation-time label {
+  border-radius: var(--radius-small);
+  cursor: text;
 }
 .simulation-time input {
-  width: 2ch;
+  position: absolute;
+  width: 1px;
+  height: 1px;
   padding: 0;
   border: 0;
-  border-radius: var(--radius-small);
-  color: inherit;
-  background: transparent;
-  font: inherit;
-  line-height: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: center;
+  clip-path: inset(50%);
 }
-
-.simulation-time input:hover,
+.simulation-time label:hover,
 .simulation-quote input:is(:hover, :focus) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
-.simulation-time input:focus {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  -webkit-text-fill-color: currentColor;
-}
-
-@container clock (width < 225px) {
-  .clock-display:has(.simulation-label) {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    gap: 0;
-    line-height: var(--font-caption);
-    text-align: end;
-  }
-  .clock-display:has(.simulation-label) .clock-time {
-    grid-row: span 2;
-    text-align: start;
-  }
+.simulation-time label:focus-within {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  outline: 1px solid var(--accent);
 }
 
 .simulation-controls {
@@ -62,7 +30,7 @@
   top: clamp(8px, var(--simulation-y, 64px), 100dvh - 8px - var(--panel-height));
   width: var(--panel-width);
   height: var(--panel-height);
-  grid-template-columns: minmax(0, 1fr) 54px repeat(3, 30px);
+  grid-template-columns: minmax(0, 1fr) 44px repeat(3, 30px);
   grid-template-rows: 30px auto;
   gap: var(--space-control) var(--space-xs);
   padding: var(--space-lg);
@@ -91,11 +59,16 @@
   color: var(--muted);
 }
 .simulation-speed {
-  appearance: none;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
   font: inherit;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   text-align: center;
+}
+.simulation-speed::picker-icon {
+  display: none;
 }
 .simulation-speed option {
   color: var(--ink);
