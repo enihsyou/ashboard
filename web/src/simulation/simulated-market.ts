@@ -1,176 +1,218 @@
-import { barTime, mainlandSession } from '../market/trading-time.ts'
-import { clockSeconds } from '../market/market-time.ts'
-import type { MarketView, MainlandQuote } from '../market/market-sync'
-import type { Feed, IndexFunding, IndexOrders, TurnoverPoint } from '../contract'
-import { mainlandIndexes } from '../market/index-catalog.ts'
+import type {
+  Anomaly,
+  BreadthPoint,
+  EtfFrame,
+  Feed,
+  FlowPoint,
+  IndexMeta,
+  LimitWave,
+  MarketState,
+  Quote,
+  SecurityQuote,
+  SecurityRef,
+  Series,
+  TurnoverPoint,
+} from '../contract'
+import { minute, shanghaiOffset } from '../alerts/alert-constants.ts'
+import { simulationPresets } from '../alerts/anomaly-types.ts'
+import { marketMeta } from '../market/market-meta.ts'
+import { beijingTime } from '../market/market-time.ts'
+import { afternoonClose, afternoonOpen, mainlandSession, morningClose, morningOpen } from '../market/trading-time.ts'
+import { appendTurnover, breadth, distribution, nextFlow, rankings } from './indicators.ts'
+import { etfMean, Instrument, previousWeekday, randomSequence, type Trend } from './prices.ts'
 
-const baseline: Record<string, number> = {
-  sh000001: 4000,
-  sz399001: 13000,
-  sz399006: 3000,
-  sh000688: 1400,
+function phaseAt(clock: number) {
+  if (clock < morningOpen) return 'preopen'
+  if (clock >= afternoonClose) return 'closed'
+  if (clock >= morningClose && clock < afternoonOpen) return 'break'
+  return 'open'
 }
 
-export type SimulatedMarket = Omit<MarketView, 'quotes'> & { quotes: Record<string, MainlandQuote>; comparisonPoints: TurnoverPoint[] }
+function tickAt(clock: number, key: IndexMeta['session_key']) {
+  const hours = marketMeta.sessions[key]!
+  return clock === hours[0]![0] || hours.some(([open, close]) => clock > open && clock <= close)
+}
 
-export function createSimulation(date: string, source?: MarketView): SimulatedMarket {
-  const feed: Feed = { state: 'live', as_of: null }
-  return {
-    previous_trade_date: null,
-    comparisonPoints: [],
-    source: 'simulation',
-    trade_date: date,
-    generated_at: date + 'T' + barTime(0) + ':00+08:00',
-    phase: 'preopen',
-    quotes: Object.fromEntries(
-      mainlandIndexes.map(({ symbol, name }) => {
-        const close = source?.quotes[symbol]?.previous_close ?? baseline[symbol]!
-        return [
-          symbol,
-          {
-            symbol,
-            kind: 'index' as const,
-            name,
-            previous_close: close,
-            price: close,
-            change: 0,
-            change_pct: 0,
-            feed,
-            chart_feed: feed,
-            chart_state: 'ready',
-            points: [],
-          },
-        ]
-      }),
-    ),
-    charts: {},
-    index_funding: {},
-    breadth: {
-      feed,
-      points: [],
-      points_state: 'ready',
-    },
-    turnover: { feed, points: [] },
-    funding: { feed, current: null, points: [] },
-    stocks: {},
-    rankings: { feed, rising: [], falling: [], rising_state: 'ready', falling_state: 'ready' },
-    anomalies: { feed, trade_date: date, items: [], history_cursor: null },
+const anomalyChance = 0.4
+const volumeChance = 0.02
+const hitAmount = etfMean * 5
+const waveChance = 0.015
+
+/** 一个北京时间交易日。推进和人工改价才会修改市场，任意顺序查询都不消耗行情随机数。 */
+export class SimulatedMarket {
+  readonly day: string
+  private readonly midnight: number
+  private readonly previous: string
+  private readonly instruments = new Map<string, Instrument>()
+  private readonly indexes: Instrument[]
+  private readonly securities: Instrument[]
+  private readonly stocks: Instrument[]
+  private readonly etf?: SecurityRef
+  private readonly volumes = new Map<number, number>()
+  private readonly anomalies: Anomaly[] = []
+  private readonly turnover: TurnoverPoint[] = []
+  private readonly comparison: TurnoverPoint[] = []
+  private readonly flows: FlowPoint[] = []
+  private readonly counts: BreadthPoint[] = []
+  private readonly random = randomSequence(2027)
+  private leaders = rankings([])
+  private breadthRev = 0
+  private latestWave?: LimitWave
+  now: number
+
+  constructor(day: string, catalog: SecurityRef[]) {
+    this.day = day
+    this.now = this.midnight = Date.parse(day + 'T00:00:00+08:00')
+    this.previous = previousWeekday(Temporal.PlainDate.from(day)).toString()
+    this.indexes = marketMeta.indexes.map(ref => new Instrument(ref))
+    this.securities = catalog.map(ref => new Instrument(ref))
+    this.stocks = this.securities.filter(item => item.kind === 'stock')
+    this.etf = catalog.find(item => item.symbol === 'sh510300') ?? catalog.find(item => item.kind === 'etf')
+    for (const item of [...this.indexes, ...this.securities]) this.instruments.set(item.ref.symbol, item)
+    const random = randomSequence(2026)
+    while (this.comparison.length < mainlandSession.duration) appendTurnover(this.comparison, random)
   }
-}
 
-const random = (min: number, max: number) => min + (max - min) * Math.random()
-const roundPrice = (value: number) => Math.round(value * 100) / 100
-const flow = (previous?: number | null) => (previous ?? 0) + Math.round(random(-5e8, 5e8))
-
-function nextTurnover(points: TurnoverPoint[]): TurnoverPoint {
-  const last = points.at(-1)
-  const minute = Math.round(random(3e9, 14e9))
-  return {
-    time: barTime(points.length),
-    minute,
-    total: (last?.total ?? 0) + minute,
-    minute_change: !last || points.length === mainlandSession.morningMinutes + 1 ? null : minute - last.minute,
+  /** 逐分钟推进到 Unix 毫秒时间戳；未指定标的时对全市场施加趋势。回退由控制器重新生成。 */
+  advanceTo(now: number, symbol: string | undefined, trend: Trend) {
+    if (now < this.now) throw new RangeError('模拟行情只能向前推进')
+    const advance = (item: Instrument) => item.advance(!symbol || item.ref.symbol === symbol ? trend : 'random')
+    const until = (now - this.midnight) / minute
+    for (let clock = Math.floor((this.now - this.midnight) / minute) + 1; clock <= until; clock++) {
+      for (const index of this.indexes) if (tickAt(clock, index.session)) advance(index)
+      if (!tickAt(clock, 'CN')) continue
+      for (const security of this.securities) advance(security)
+      const time = beijingTime(clock)
+      this.updateCounts(time)
+      if (clock === morningOpen) continue
+      appendTurnover(this.turnover, this.random)
+      this.flows.push(nextFlow(this.flows.at(-1), this.turnover.at(-1)!, clock * 60, this.random))
+      this.events(time)
+    }
+    this.now = now
   }
-}
 
-function previousSessionTurnover() {
-  const points: TurnoverPoint[] = []
-  while (points.length <= mainlandSession.duration) points.push(nextTurnover(points))
-  return points
-}
-
-/** 将模拟行情推进一个交易分钟，跳过午休。到收盘后继续调用会返回原快照。 */
-export function advanceSimulation(current: SimulatedMarket, direction: 'up' | 'down' | 'random'): SimulatedMarket {
-  if (current.phase === 'closed') return current
-
-  const index = current.turnover.points.length
-  const turnover = nextTurnover(current.turnover.points)
-  const { time, minute } = turnover
-  const generated_at = current.trade_date + 'T' + time + ':00+08:00'
-  const phase = time === mainlandSession.close ? 'closed' : index === mainlandSession.morningMinutes ? 'break' : 'open'
-  const feed: Feed = { state: phase === 'closed' ? 'closed' : 'live', as_of: generated_at }
-
-  const shanghai = Math.round(minute * random(0.32, 0.48))
-  const amounts: Record<string, number> = {
-    sh000001: shanghai,
-    sz399001: minute - shanghai,
-    sh000688: Math.round(shanghai * random(0.08, 0.25)),
-    sz399006: Math.round((minute - shanghai) * random(0.2, 0.45)),
+  private updateCounts(time: string) {
+    if (this.counts.at(-1)?.time === time) this.counts.pop()
+    this.counts.push(breadth(this.stocks, time))
+    this.breadthRev++
+    this.leaders = rankings(this.stocks)
   }
-  const indexFunding: Record<string, IndexFunding> = {}
-  const index_orders: Record<string, IndexOrders> = {}
-  const lastFlow = current.funding.points.at(-1)
-  const sampled_at = clockSeconds(time)
-  for (const [symbol, amount] of Object.entries({ ...amounts, sh000300: minute * 0.35 })) {
-    const prior = lastFlow?.index_orders?.[symbol]
-    index_orders[symbol] = {
-      sampled_at,
-      amount: (prior?.amount ?? 0) + amount,
-      inflow: (prior?.inflow ?? 0) + amount * random(0.2, 0.45),
-      outflow: (prior?.outflow ?? 0) + amount * random(0.2, 0.45),
+
+  private events(time: string) {
+    if (this.random() < waveChance)
+      this.latestWave = {
+        at: this.day + 'T' + time + ':00+08:00',
+        label: this.random() < 0.5 ? '炸板潮' : '翘板潮',
+        count: 5 + Math.floor(this.random() * 10),
+      }
+    if (this.etf && this.random() < volumeChance) this.volumes.set(this.turnover.length - 1, hitAmount)
+    if (!this.stocks.length || this.random() >= anomalyChance) return
+    const { symbol, name } = this.stocks[Math.floor(this.random() * this.stocks.length)]!.ref
+    const preset = simulationPresets[Math.floor(this.random() * simulationPresets.length)]!
+    this.anomalies.unshift({ id: `sim-${time}-${symbol}`, symbol, name, kind: 'stock', time: time + ':00', ...preset, value: null })
+  }
+
+  /** 开板潮只在发生的这一分钟有效，同一分钟重复推送由正式报警引擎去重。 */
+  wave() {
+    if (this.latestWave && this.now - Date.parse(this.latestWave.at) < minute) return this.latestWave
+  }
+
+  /** 修订当前报价和末点，不额外增加交易分钟。 */
+  setPrice(symbol: string, price: number) {
+    const item = this.instruments.get(symbol)
+    if (!item || !Number.isFinite(price) || price <= 0) throw new RangeError('无效的模拟报价')
+    item.setPrice(price)
+    const latest = this.counts.at(-1)
+    if (item.kind === 'stock' && latest) this.updateCounts(latest.time)
+  }
+
+  private feed(session: IndexMeta['session_key'] = 'CN'): Feed {
+    const close = marketMeta.sessions[session]!.at(-1)![1]
+    const state = this.now >= this.midnight + close * minute ? 'closed' : 'live'
+    const as_of = new Date(this.now + shanghaiOffset).toISOString().replace('Z', '+08:00')
+    return { state, as_of }
+  }
+
+  quote(symbol: string): Quote | SecurityQuote | undefined {
+    const item = this.instruments.get(symbol)
+    const extra = symbol === this.etf?.symbol ? this.volumes.size * (hitAmount - etfMean) : 0
+    return item?.quote(this.feed(item.session), extra)
+  }
+
+  /** 公共快照只携带榜单和异动股票。其余报价由独立证券订阅按需提取。 */
+  snapshot(): MarketState {
+    const feed = this.feed()
+    const charts: MarketState['charts'] = {}
+    const quotes: MarketState['quotes'] = {}
+    const chart = { trade_date: this.day, state: 'ready' as const, feed }
+    for (const item of this.indexes) {
+      const { symbol } = item.ref
+      const quote = item.quote(this.feed(item.session))
+      quotes[symbol] = quote
+      charts[symbol] = { ...chart, feed: quote.feed, rev: item.rev }
+    }
+    charts.breadth = { ...chart, rev: this.breadthRev }
+    charts.turnover = { ...chart, rev: this.turnover.length }
+    charts.funding = { ...chart, rev: this.flows.length }
+    const stocks: Record<string, SecurityQuote> = {}
+    const { rising, falling } = this.leaders
+    for (const { symbol } of [...rising, ...falling, ...this.anomalies]) {
+      const quote = this.quote(symbol)
+      if (quote && 'kind' in quote) stocks[symbol] = quote
+    }
+    const current = this.flows.at(-1)
+    const index_funding: MarketState['index_funding'] = {}
+    for (const [symbol, orders] of Object.entries(current?.index_orders ?? {})) {
+      const net = orders.inflow - orders.outflow
+      index_funding[symbol] = { main_net: net, main_buy_net: net * 0.7 }
+    }
+    const { movers, limits } = this.counts.at(-1) ?? {}
+    const flat = movers ? this.stocks.length - movers.up - movers.down : this.stocks.length
+    return {
+      source: 'simulation',
+      generated_at: feed.as_of!,
+      trade_date: this.day,
+      previous_trade_date: this.previous,
+      phase: phaseAt((this.now - this.midnight) / minute),
+      quotes,
+      charts,
+      stocks,
+      index_funding,
+      breadth: { feed, movers, limits, flat },
+      funding: { feed, current: current?.market ?? null },
+      rankings: { feed, rising, falling, rising_state: 'ready', falling_state: 'ready' },
+      anomalies: { feed, trade_date: this.day, items: [...this.anomalies], history_cursor: null },
     }
   }
-  const quotes = Object.fromEntries(
-    Object.values(current.quotes).map(quote => {
-      const close = quote.previous_close!
-      const rising = direction === 'random' ? Math.random() < 0.5 : direction === 'up'
-      const step = (rising ? 1 : -1) * close * random(0.0001, 0.0012)
-      const price = roundPrice(quote.price! + step)
-      const change = roundPrice(price - close)
-      const lastPoint = quote.points.at(-1)
-      const leading = (lastPoint?.leading_value ?? close) + step * 0.75 + close * random(-0.0006, 0.0006)
-      const point = {
-        time,
-        price,
-        high: Math.max(price, lastPoint?.price ?? price),
-        low: Math.min(price, lastPoint?.price ?? price),
-        ...(index > 0 && {
-          leading_value: roundPrice(leading),
-          amount: amounts[quote.symbol]!,
-          momentum: roundPrice((lastPoint?.momentum ?? 0) * 0.7 + step),
-        }),
-      }
-      const prior = current.index_funding?.[quote.symbol]
-      indexFunding[quote.symbol] = { main_net: flow(prior?.main_net), main_buy_net: flow(prior?.main_buy_net) }
-      return [
-        quote.symbol,
-        { ...quote, feed, chart_feed: feed, price, change, change_pct: (change / close) * 100, points: [...quote.points, point] },
-      ]
-    }),
-  )
 
-  const up = Math.min(4900, Math.max(100, (current.breadth.movers?.up ?? 2500) + Math.round(random(-200, 200))))
-  const flat = Math.round(random(50, 180))
-  const down = 5200 - up - flat
-  const movers = { up, down }
-  const previous = current.funding.current
-  const super_large_net = flow(previous?.super_large_net)
-  const large_net = flow(previous?.large_net)
-  const main_net = super_large_net + large_net
-  const medium_net = flow(previous?.medium_net)
-  const hs300_net = index_orders.sh000300!.inflow - index_orders.sh000300!.outflow
-  const funding = { super_large_net, large_net, main_net, medium_net, small_net: -main_net - medium_net }
+  /** 返回本交易日的完整分时，上一交易日只提供成交额对照。 */
+  series(symbol: string, day: string): Series | undefined {
+    const base = { symbol, trade_date: day, cursor: null, replace_from: null }
+    if (day === this.previous && symbol === 'turnover') return { ...base, kind: 'turnover', points: [...this.comparison] }
+    if (day !== this.day) return
+    if (symbol === 'turnover') return { ...base, kind: 'turnover', points: [...this.turnover] }
+    if (symbol === 'breadth') return { ...base, kind: 'breadth', points: [...this.counts] }
+    if (symbol === 'funding') return { ...base, kind: 'funding', points: [...this.flows] }
+    return this.instruments.get(symbol)?.series(day, index => {
+      if (symbol === this.etf?.symbol) return this.volumes.get(index)
+      const current = this.flows[index]?.index_orders?.[symbol]
+      if (current) return current.amount - (this.flows[index - 1]?.index_orders?.[symbol]?.amount ?? 0)
+    })
+  }
 
-  return {
-    ...current,
-    generated_at,
-    phase,
-    quotes,
-    index_funding: indexFunding,
-    turnover: { feed, points: [...current.turnover.points, turnover] },
-    comparisonPoints: index === 0 ? previousSessionTurnover() : current.comparisonPoints,
-    breadth: {
-      ...current.breadth,
-      feed,
-      movers,
-      flat,
-      points: [...current.breadth.points, { time, movers }],
-    },
-    funding: {
-      ...current.funding,
-      feed,
-      current: funding,
-      points: [...current.funding.points, { time, market: funding, hs300_net, index_orders }],
-    },
+  distribution() {
+    return distribution(this.stocks, this.feed())
+  }
+
+  /** 只让一只固定宽基 ETF 随机放量，分钟序号从 09:31 的 0 开始。 */
+  etfs(): EtfFrame {
+    if (!this.etf) return { rows: [], surges: [] }
+    const hits = Array.from(this.volumes, ([index, amount]) => ({ index, amount, minutes: 1, minimum: amount, ratio: amount / etfMean }))
+    return { rows: [{ target: this.etf, latest: this.turnover.length - 1, hits }], surges: [] }
+  }
+
+  candles(symbol: string, limit: number) {
+    return this.instruments.get(symbol)?.candles(this.day, limit) ?? []
   }
 }

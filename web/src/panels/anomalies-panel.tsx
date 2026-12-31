@@ -68,7 +68,7 @@ export function AnomaliesPanel({
   watchlist: SecurityRef[]
   anomalyRules: ReadonlyMap<string, Rule>
   onWatchlistChange: (watchlist: SecurityRef[]) => void
-  onTogglePause?: () => void
+  onTogglePause: () => void
 }) {
   const { paused } = use(DashboardCapabilities)
   const pauseLabel = paused ? '恢复看板更新' : '暂停看板更新'
@@ -81,20 +81,18 @@ export function AnomaliesPanel({
   )
   const tools = (
     <div className='anomaly-tools'>
-      {onTogglePause && (
-        <button
-          type='button'
-          className='anomaly-pause'
-          data-paused={paused}
-          aria-label={pauseLabel}
-          title={pauseLabel}
-          onClick={onTogglePause}
-        >
-          <svg width='17' height='17' viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'>
-            <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
-          </svg>
-        </button>
-      )}
+      <button
+        type='button'
+        className='anomaly-pause'
+        data-paused={paused}
+        aria-label={pauseLabel}
+        title={pauseLabel}
+        onClick={onTogglePause}
+      >
+        <svg width='17' height='17' viewBox='0 0 24 24' fill='currentColor' aria-hidden='true'>
+          <path d={paused ? 'M8 5v14l11-7z' : 'M7 5h3v14H7zM14 5h3v14h-3z'} />
+        </svg>
+      </button>
       <Watchlist hidden={hidden} watchlist={watchlist} anomalyRules={anomalyRules} onChange={onWatchlistChange} />
     </div>
   )

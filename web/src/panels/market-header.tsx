@@ -1,3 +1,4 @@
+import { analysisEnabled } from '../analysis/tasks'
 import { copy, dialogs } from '../copy'
 import { configLabels, layouts, themes, type Layout, type Theme } from '../config/config-labels'
 import { HelpIcon } from '../ui/Icon'
@@ -14,6 +15,7 @@ import { alertSettings, useDashboardDialogs, type DashboardDialog } from '../das
 import { HelpDialog } from '../HelpDialog'
 import { usePopoverDismiss } from '../ui/use-popover-dismiss'
 import favicon from '../favicon.svg?no-inline'
+import { simulationMode } from '../simulation/mode'
 import { MarketClock } from './market-clock'
 import '../styles/clock.css'
 
@@ -26,7 +28,6 @@ const commit = import.meta.env.ASHBOARD_GIT_COMMIT
 
 export function MarketHeader({
   connection,
-  simulationClock,
   theme,
   onThemeChange,
   layout,
@@ -38,7 +39,6 @@ export function MarketHeader({
   pip,
   developerMenu,
 }: {
-  simulationClock?: ReactNode
   connection: Connection
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -57,7 +57,7 @@ export function MarketHeader({
   const [media, setMedia] = useState(false)
   const [brand, setBrand] = useState(false)
   const clockRef = useRef<HTMLDivElement>(null)
-  const showBrand = brand && !simulationClock
+  const showBrand = brand && !simulationMode
   usePopoverDismiss(showBrand, clockRef, () => setBrand(false))
   const headerRef = useRef<HTMLElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
@@ -83,17 +83,15 @@ export function MarketHeader({
   return (
     <header ref={headerRef} className='market-header' onBlur={leaveHeader}>
       <div className='market-clock' ref={clockRef} data-brand={showBrand}>
-        {simulationClock ?? (
-          <span
-            className='clock-display'
-            onPointerUp={event => {
-              if (event.pointerType !== 'mouse') setBrand(value => !value)
-            }}
-          >
-            <MarketClock connection={connection} />
-          </span>
-        )}
-        {!simulationClock && (
+        <span
+          className='clock-display'
+          onPointerUp={event => {
+            if (!simulationMode && event.pointerType !== 'mouse') setBrand(value => !value)
+          }}
+        >
+          <MarketClock connection={connection} />
+        </span>
+        {!simulationMode && (
           <h1 className='clock-brand'>
             <img src={favicon} width='22' height='22' alt='' />
             {copy.brand}
@@ -174,9 +172,11 @@ export function MarketHeader({
             <button type='button' aria-haspopup='dialog' onClick={() => openFromMenu({ kind: 'config' })}>
               {dialogs.config}
             </button>
-            <button type='button' aria-haspopup='dialog' onClick={() => openFromMenu({ kind: 'analysts' })}>
-              {dialogs.analysts}
-            </button>
+            {analysisEnabled && (
+              <button type='button' aria-haspopup='dialog' onClick={() => openFromMenu({ kind: 'analysts' })}>
+                {dialogs.analysts}
+              </button>
+            )}
           </div>
           <div className='clock-build'>
             <span>

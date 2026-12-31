@@ -1,5 +1,5 @@
 import { copy } from '../copy'
-import { watchAnalyses } from '../analysis/tasks'
+import { analysisEnabled, watchAnalyses } from '../analysis/tasks'
 import '../analysis/ring.css'
 import { alertSettings, useOpenDialog } from '../dashboard-dialog'
 import { Icon } from '../ui/Icon'
@@ -92,7 +92,7 @@ export function Watchlist({
   usePopoverDismiss(open, container, () => setOpen(false))
 
   useEffect(() => {
-    if (hasStocks) return watchAnalyses(showAnalyses)
+    if (hasStocks && analysisEnabled) return watchAnalyses(showAnalyses)
   }, [hasStocks])
 
   useEffect(() => {

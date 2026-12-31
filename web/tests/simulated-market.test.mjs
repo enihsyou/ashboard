@@ -1,90 +1,167 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { advanceSimulation, createSimulation } from '../src/simulation/simulated-market.ts'
-import { mainlandIndexes } from '../src/market/index-catalog.ts'
+import { AlertBook } from '../src/alerts/alert-book.ts'
+import { AlertEngine } from '../src/alerts/alert-engine.ts'
+import { etfOverlay } from '../src/etf/etf.ts'
+import { projectMarket } from '../src/market/market-sync.ts'
 import { forecastTurnover, turnoverByTime } from '../src/market/turnover.ts'
+import { SimulatedMarket } from '../src/simulation/simulated-market.ts'
 
-const date = '2026-12-15'
+const day = '2026-12-14'
+const at = time => Date.parse(day + 'T' + time + '+08:00')
+const stock = { kind: 'stock', symbol: 'sh600601', name: '方正科技' }
+const etf = { kind: 'etf', symbol: 'sh510300', name: '沪深300ETF' }
+const catalog = [
+  stock,
+  etf,
+  ...Array.from({ length: 64 }, (_, i) => ({ kind: 'stock', symbol: 'sz' + String(i + 1).padStart(6, '0'), name: '股票' + i })),
+]
+const create = () => new SimulatedMarket(day, catalog)
 
-test('simulation starts from quoted closes with offline defaults and no live history', () => {
-  const source = {
-    quotes: { sz399001: { symbol: 'sz399001', price: 11000, previous_close: 10999.12, points: [{ time: '10:00' }] } },
-    anomalies: { items: [{ id: 'live' }] },
+test('模拟器遵守各市场时段，内地开盘点没有成交额，240 个分钟和上日对照分别对齐', () => {
+  const market = create()
+  const points = (symbol, date = day) => market.series(symbol, date).points
+  const go = time => market.advanceTo(at(time), undefined, 'random')
+  go('09:29:50')
+  const before = market.snapshot()
+  assert.equal(before.phase, 'preopen')
+  assert.equal(before.previous_trade_date, '2026-12-11')
+  assert.equal(points('sh000001').length, 0)
+  assert.equal(points('N225').at(-1).time, '09:29')
+  assert.equal(market.series('N225', day).kind, 'overseas')
+  go('09:30')
+  assert.equal(market.snapshot().phase, 'open')
+  for (const symbol of ['sh000001', stock.symbol]) {
+    const [open] = points(symbol)
+    assert.deepEqual(open, { time: '09:30', price: open.price, high: open.price, low: open.price })
   }
-  const start = createSimulation(date, source)
+  assert.equal(points('turnover').length, 0)
+  assert.equal(market.series(etf.symbol, day).opening.time, '09:30')
+  const previous = points('turnover', before.previous_trade_date)
+  assert.equal(previous.length, 240)
+  go('11:30')
+  const lunch = market.snapshot()
+  assert.equal(lunch.phase, 'break')
+  const comparison = turnoverByTime(points('turnover'), previous)
+  assert.ok(forecastTurnover('break', comparison.get('11:30'), comparison).total > comparison.get('11:30').today)
+  go('12:59')
+  assert.equal(points('sh000001').at(-1).time, '11:30')
+  assert.equal(points('HZ5017').at(-1).time, '12:00')
+  assert.equal(points('N225').at(-1).time, '12:59')
+  go('15:00')
+  const state = market.snapshot()
+  assert.equal(state.phase, 'closed')
+  assert.equal(state.quotes.HZ5017.feed.state, 'live')
+  assert.equal(state.quotes.sh000001.feed.state, 'closed')
+  assert.ok(Number.isFinite(state.index_funding.sh000001.main_net))
+  assert.equal(points('sh000001').length, 241)
+  assert.ok(Number.isFinite(points('sh000001').at(-1).leading_value))
+  const bars = points('turnover')
   assert.deepEqual(
-    Object.values(start.quotes).map(q => q.symbol),
-    mainlandIndexes.map(q => q.symbol),
+    bars.map(bar => bar.time),
+    previous.map(bar => bar.time),
   )
-  assert.equal(start.quotes.sz399001.price, 10999.12)
-  assert.ok(Object.values(start.quotes).every(q => q.price === q.previous_close && q.price > 0 && !q.points.length))
-  assert.deepEqual(start.anomalies.items, [])
-  assert.equal(start.phase, 'preopen')
+  assert.deepEqual(
+    bars.slice(119, 121).map(bar => bar.time),
+    ['11:30', '13:01'],
+  )
+  assert.equal(bars[120].minute_change, null)
+  assert.equal(
+    bars.at(-1).total,
+    bars.reduce((sum, bar) => sum + bar.minute, 0),
+  )
+  assert.deepEqual(points('funding').at(-1).market, state.funding.current)
+  const indexTotal = points('sh000001').reduce((sum, point) => sum + (point.amount ?? 0), 0)
+  assert.ok(Math.abs(indexTotal - points('funding').at(-1).index_orders.sh000001.amount) < 0.01)
+  go('16:00')
+  assert.equal(points('HZ5017').at(-1).time, '16:00')
+  assert.deepEqual(points('turnover'), bars)
 })
 
-test('direction moves all four quotes from the last tick and leaves the previous snapshot intact', () => {
-  const start = createSimulation(date)
-  const up = advanceSimulation(start, 'up')
-  const down = advanceSimulation(up, 'down')
-  assert.equal(start.turnover.points.length, 0)
-  assert.equal(up.turnover.points.length, 1)
-  assert.equal(down.turnover.points.length, 2)
-  for (const [i, quote] of Object.entries(down.quotes)) {
-    const opening = up.quotes[i].points[0]
-    assert.deepEqual(opening, { time: '09:30', price: opening.price, high: opening.price, low: opening.price })
-    assert.ok(quote.points[1].amount > 0)
-    assert.ok(up.quotes[i].price > start.quotes[i].price)
-    assert.ok(quote.price < up.quotes[i].price)
-    assert.equal(quote.points.at(-1).price, quote.price)
-    assert.equal(quote.change_pct, (quote.change / quote.previous_close) * 100)
-    assert.ok(Number.isFinite(quote.points.at(-1).leading_value))
-    assert.ok(Number.isFinite(quote.points.at(-1).momentum))
-    assert.ok(Number.isFinite(down.index_funding[quote.symbol].main_net))
-    assert.ok(Number.isFinite(down.index_funding[quote.symbol].main_buy_net))
-    assert.ok(down.funding.points.at(-1).index_orders[quote.symbol].amount > 0)
+test('相同种子下，一步快进和多次推进完全一致，查看详情不影响后续行情', () => {
+  const fast = create(),
+    slow = create()
+  fast.advanceTo(at('14:57'), 'sh000001', 'up')
+  for (const time of ['09:30', '10:00:23.001', '11:29', '12:00', '13:30', '14:57']) {
+    slow.advanceTo(at(time), 'sh000001', 'up')
+    slow.snapshot()
+    slow.candles(stock.symbol, 20)
+    slow.series(stock.symbol, day)
+    slow.distribution()
   }
-  const reset = createSimulation(date, down)
-  assert.deepEqual(reset, start)
+  assert.deepEqual(slow.snapshot(), fast.snapshot())
+  assert.deepEqual(slow.etfs(), fast.etfs())
+  const random = create()
+  random.advanceTo(at('14:57'), undefined, 'random')
+  assert.deepEqual(fast.series(stock.symbol, day), random.series(stock.symbol, day))
+  assert.ok(fast.quote('sh000001').price > random.quote('sh000001').price)
+  const line = fast.series('sh000001', day).points
+  assert.ok(line.some((p, i) => i && p.price < line[i - 1].price))
+  const candles = fast.candles(stock.symbol, 20)
+  assert.deepEqual(candles.slice(-5), fast.candles(stock.symbol, 5))
+  assert.equal(candles.at(-1).close, fast.quote(stock.symbol).previous_close)
 })
 
-test('simulated turnover uses the same complete previous session from the first comparable minute through lunch', () => {
-  let snapshot = createSimulation(date)
-  const forecast = () => {
-    const { turnover, comparisonPoints, phase } = snapshot
-    const points = turnoverByTime(turnover.points, comparisonPoints, turnover.feed.as_of)
-    return forecastTurnover(phase, points.get(turnover.points.at(-1)?.time), points)?.total
+test('手动报价走正式上穿规则，修订末点、涨跌家数和涨速榜，不增加分钟数量', () => {
+  const market = create()
+  const engine = new AlertEngine()
+  const book = new AlertBook([{ id: 'cross', kind: 'above', target: stock, enabled: true, threshold: 10, minutes: 1 }], [])
+  function edit(time, price) {
+    market.advanceTo(at(time), undefined, 'random')
+    market.setPrice(stock.symbol, price)
+    const snapshot = projectMarket(market.snapshot())
+    const quote = market.quote(stock.symbol)
+    assert.equal(Date.parse(quote.feed.as_of), market.now)
+    return engine.evaluate(book, snapshot, { now: market.now, quotes: [quote] }).immediate
   }
-  snapshot = advanceSimulation(snapshot, 'up')
-  assert.equal(forecast(), undefined)
-  snapshot = advanceSimulation(snapshot, 'down')
-  assert.ok(forecast() > snapshot.turnover.points.at(-1).total)
-  const previous = snapshot.comparisonPoints
-  assert.equal(previous.at(-1).time, '15:00')
-  while (snapshot.phase === 'open') snapshot = advanceSimulation(snapshot, 'random')
-  assert.equal(snapshot.phase, 'break')
-  assert.equal(snapshot.comparisonPoints, previous)
-  assert.ok(forecast() > snapshot.turnover.points.at(-1).total)
-  assert.deepEqual(createSimulation(date, snapshot).comparisonPoints, [])
+  assert.equal(edit('10:00:00', 9.8).length, 0)
+  assert.equal(edit('10:00:00.001', 10.01).length, 1)
+  const points = market.series(stock.symbol, day).points
+  assert.equal(points.length, 31)
+  assert.equal(points.at(-1).price, 10.01)
+  market.setPrice(stock.symbol, market.quote(stock.symbol).previous_close * 2)
+  const { breadth, rankings, stocks } = market.snapshot()
+  assert.equal(rankings.rising[0].symbol, stock.symbol)
+  assert.deepEqual(stocks[stock.symbol], market.quote(stock.symbol))
+  const { bins } = market.distribution()
+  assert.equal(
+    bins.reduce((n, b) => n + b.count, 0),
+    catalog.length - 1,
+  )
+  for (const side of ['up', 'down']) {
+    assert.equal(
+      bins.filter(b => b.direction === side).reduce((n, b) => n + b.count, 0),
+      breadth.movers[side],
+    )
+  }
+  assert.deepEqual(market.series('breadth', day).points.at(-1).movers, breadth.movers)
+  market.setPrice(etf.symbol, 1.234)
+  assert.equal(market.quote(etf.symbol).price, 1.234)
 })
 
-test('a random trading day advances in sync across lunch and stops at close', () => {
-  let snapshot = createSimulation(date)
-  for (let i = 0; i <= 240; i++) {
-    const before = snapshot.turnover.points.at(-1)?.total ?? 0
-    snapshot = advanceSimulation(snapshot, 'random')
-    const bar = snapshot.turnover.points.at(-1)
-    assert.equal(bar.total, before + bar.minute)
-    assert.ok(bar.total > before)
-    assert.equal(snapshot.breadth.points.at(-1).time, bar.time)
-    assert.equal(snapshot.funding.points.at(-1).time, bar.time)
-    assert.equal(snapshot.breadth.movers.up + snapshot.breadth.movers.down + snapshot.breadth.flat, 5200)
-    assert.ok(Object.values(snapshot.quotes).every(q => q.points.at(-1).time === bar.time))
-    if (i === 120) assert.equal(snapshot.phase, 'break')
+test('模拟日有个股异动、开板潮和少量单 ETF 放量，真实报警引擎能识别', () => {
+  const market = create()
+  const engine = new AlertEngine()
+  const waves = [],
+    notices = []
+  for (let now = at('09:30'); now <= at('15:00'); now += 60000) {
+    market.advanceTo(now, undefined, 'random')
+    if (market.wave()) waves.push(engine.evaluateWave(market.wave(), day, now))
+    const { rows, surges } = market.etfs()
+    notices.push(...engine.evaluateEtfs(etfOverlay(day, rows, surges), day, now))
   }
-  const times = snapshot.turnover.points.map(p => p.time)
-  assert.equal(times[0], '09:30')
-  assert.deepEqual(times.slice(120, 122), ['11:30', '13:01'])
-  assert.equal(times.at(-1), '15:00')
-  assert.equal(snapshot.phase, 'closed')
-  assert.equal(advanceSimulation(snapshot, 'up'), snapshot)
+  assert.ok(waves.length && waves.every(Boolean))
+  const state = market.snapshot()
+  assert.ok(state.anomalies.items.length)
+  for (const item of state.anomalies.items) assert.equal(state.stocks[item.symbol].kind, 'stock')
+  const { rows } = market.etfs()
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].latest, 239)
+  assert.ok(notices.length && notices.length < 20)
+  const line = market.series(etf.symbol, day)
+  assert.equal(
+    line.points.reduce((sum, point) => sum + point.amount, 0),
+    market.quote(etf.symbol).amount,
+  )
+  for (const hit of rows[0].hits) assert.equal(line.points[hit.index].amount, hit.amount)
 })

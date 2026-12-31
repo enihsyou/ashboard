@@ -1,0 +1,150 @@
+import type { Feed, IndexMeta, IndexPricePoint, Quote, SecurityQuote, SecurityRef, Series, VolumeCandle } from '../contract'
+import { marketMeta } from '../market/market-meta.ts'
+import { barTime, mainlandSession, tradingAxis } from '../market/trading-time.ts'
+import { priceDecimals } from '../securities/security-catalog.ts'
+
+export type Trend = 'up' | 'down' | 'random'
+
+/** Park–Miller，独立序列保证打开图表、增减订阅不会改变后续行情。 */
+export function randomSequence(seed: number) {
+  return () => (seed = (seed * 48271) % 2147483647) / 2147483647
+}
+
+/** 模拟交易日只跳过周末。 */
+export function previousWeekday(day: Temporal.PlainDate) {
+  do day = day.subtract({ days: 1 })
+  while (day.dayOfWeek > 5)
+  return day
+}
+
+const labels = Object.fromEntries(
+  Object.entries(marketMeta.sessions).map(([key, hours]) => [
+    key,
+    Array.from({ length: tradingAxis(hours).duration + 1 }, (_, i) => barTime(i, hours)),
+  ]),
+)
+
+const priceRange = { index: 12000, stock: 80, etf: 6 }
+const volatility = { index: 0.001, stock: 0.004, etf: 0.002 }
+const bias = { up: 0.35, down: -0.35, random: 0 }
+export const etfMean = 10_000_000
+
+/** 全市场只保存逐分钟的价格。收到分时请求后才按标的类型组装契约。 */
+export class Instrument {
+  readonly ref: SecurityRef | IndexMeta
+  readonly kind: 'index' | SecurityRef['kind']
+  readonly session: IndexMeta['session_key']
+  readonly close: number
+  private readonly random: () => number
+  private readonly minuteAmount: number
+  private readonly scale: number
+  private readonly prices: number[] = []
+  price: number
+  speed = 0
+  rev = 0
+
+  constructor(ref: SecurityRef | IndexMeta) {
+    this.ref = ref
+    this.kind = 'kind' in ref ? ref.kind : 'index'
+    this.session = 'session_key' in ref ? ref.session_key : 'CN'
+    this.scale = 10 ** priceDecimals(this.kind)
+    let seed = 1
+    for (const digit of ref.symbol) seed = (seed * 31 + digit.charCodeAt(0)) % 2147483647
+    this.random = randomSequence(seed)
+    this.price = this.close = this.round((0.1 + this.random()) * priceRange[this.kind])
+    this.minuteAmount = this.kind === 'etf' ? etfMean : Math.round(100_000 * this.close)
+  }
+
+  private round(value: number) {
+    return Math.max(1, Math.round(value * this.scale)) / this.scale
+  }
+
+  private get change() {
+    return Math.round((this.price - this.close) * this.scale) / this.scale
+  }
+
+  get changePct() {
+    return (this.change / this.close) * 100
+  }
+
+  /** 给随机涨跌加偏移，指定方向仍允许出现反向波动。 */
+  advance(trend: Trend) {
+    const step = (this.random() * 2 - 1 + bias[trend]) * volatility[this.kind]
+    this.prices.push(this.price)
+    this.setPrice(this.price * (1 + step))
+  }
+
+  setPrice(value: number) {
+    this.price = this.round(value)
+    const prior = this.prices.at(-2) ?? this.close
+    this.speed = (this.price / prior - 1) * 100
+    if (this.prices.length) this.prices[this.prices.length - 1] = this.price
+    this.rev++
+  }
+
+  quote(feed: Feed, extraAmount = 0): Quote | SecurityQuote {
+    const { name, symbol } = this.ref
+    const quote = { name, symbol, price: this.price, previous_close: this.close, change: this.change, change_pct: this.changePct, feed }
+    if (this.kind === 'index') return quote
+    const bars = Math.max(0, this.prices.length - 1)
+    return {
+      ...quote,
+      kind: this.kind,
+      amount: bars * this.minuteAmount + extraAmount,
+      turnover_pct: (bars / mainlandSession.duration) * 5,
+    }
+  }
+
+  series(trade_date: string, amountAt: (index: number) => number | undefined): Series {
+    const base = { symbol: this.ref.symbol, trade_date, cursor: null, replace_from: null }
+    const times = labels[this.session]!
+    const points = this.prices.map<IndexPricePoint>((price, i) => {
+      const previous = this.prices[i - 1] ?? price
+      const bar = { time: times[i]!, price, high: Math.max(price, previous), low: Math.min(price, previous) }
+      if (!i) return bar
+      const amount = amountAt(i - 1) ?? this.minuteAmount
+      if (this.kind !== 'index') return { ...bar, amount }
+      return { ...bar, amount, leading_value: (price + this.close) / 2, momentum: price - previous }
+    })
+    if (this.kind === 'etf') {
+      const minutes = points.slice(1).map(({ price, high, low, amount }, index) => ({
+        index,
+        price,
+        high,
+        low,
+        amount: amount!,
+        volume_lots: Math.round(amount! / (price * 100)),
+      }))
+      return {
+        ...base,
+        kind: 'etf',
+        points: minutes,
+        opening: points[0],
+        means: Array(mainlandSession.duration).fill(etfMean),
+        floor: etfMean,
+      }
+    }
+    const previous_close = this.close
+    if (this.session !== 'CN')
+      return { ...base, kind: 'overseas', previous_close, points: points.map(({ time, price }) => ({ time, price })) }
+    return { ...base, kind: this.kind === 'index' ? 'index' : 'price', previous_close, points }
+  }
+
+  /** 从昨收反向生成已收盘日 K，短查询始终是完整查询的后缀。 */
+  candles(day: string, limit: number): VolumeCandle[] {
+    const rows: VolumeCandle[] = []
+    const random = randomSequence(Math.round(this.close * this.scale))
+    let date = Temporal.PlainDate.from(day)
+    let close = this.close
+    while (rows.length < limit) {
+      date = previousWeekday(date)
+      const open = this.round(close * (0.97 + random() * 0.06))
+      const high = this.round(Math.max(open, close) * (1 + random() * 0.02))
+      const low = this.round(Math.min(open, close) * (1 - random() * 0.02))
+      const volume_lots = Math.round(100_000 + random() * 900_000)
+      rows.push({ date: date.toString(), open, high, low, close, volume_lots, amount: volume_lots * 100 * close })
+      close = open
+    }
+    return rows.reverse()
+  }
+}

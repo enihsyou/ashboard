@@ -1,3 +1,4 @@
+import { analysisEnabled } from '../analysis/tasks'
 import { StockChartViews } from './StockChartViews'
 import { chartTitles, copy } from '../copy'
 import { HelpIcon } from '../ui/Icon'
@@ -243,7 +244,7 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
             {target.kind === 'etf' && ` · ${chartTitles.candles}`}
           </span>
           {target.kind === 'stock' && <StockChartViews value={topic} onChange={changeView} />}
-          {target.kind === 'stock' && (
+          {target.kind === 'stock' && analysisEnabled && (
             <button
               className='analysis-entry'
               title={chartTitles.analysis}

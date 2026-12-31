@@ -54,7 +54,7 @@ export const breadthLabels = {
 export const copy = {
   brand: 'A 股行情看板',
   settings: '看板设置',
-  simulation: '模拟分时',
+  simulation: '模拟市场',
   speech: '语音播报',
   chartHelp: '图表帮助',
   pipLimit: '同屏上限',

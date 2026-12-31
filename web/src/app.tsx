@@ -1,5 +1,5 @@
 import { Analysts } from './analysis/Analysts'
-import { copy, panels } from './copy'
+import { copy } from './copy'
 import type { SecurityRef } from './contract'
 import { ActiveDialog, DialogDispatch, dashboardDialog, useDashboardDialogs } from './dashboard-dialog'
 import { dashboardKey } from './keyboard-nav'
@@ -8,9 +8,9 @@ import { AlertHistory } from './alerts/AlertHistory'
 import { SecurityCharts } from './securities/SecurityChart'
 import { Activity, memo, useEffect, useLayoutEffect, useReducer, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './market/index-catalog'
-import { useDashboardView, type DashboardView } from './use-dashboard-view'
+import { useDashboardView } from './use-dashboard-view'
 import { SimulationControls } from './simulation/SimulationControls'
-import { Panel } from './panels/shared'
+import { simulationMode, enterSimulation } from './simulation/mode'
 import { mainlandQuote } from './market/market-sync.ts'
 import { AlertDialog } from './alerts/AlertDialog'
 import { RuleBatch } from './alerts/alert-batch'
@@ -55,25 +55,6 @@ export function App() {
   )
 }
 
-function Unavailable({ title, message }: { title: string; message: string }) {
-  return (
-    <Panel title={title}>
-      <div className='empty-state'>{message}</div>
-    </Panel>
-  )
-}
-
-function simulationClock({ simulation, exit }: DashboardView) {
-  if (simulation)
-    return (
-      <span className='clock-display simulation-clock'>
-        <strong>{copy.simulation}</strong>
-        <time>{simulation.turnover.points.at(-1)?.time ?? '开盘前'}</time>
-        <button onClick={exit}>退出模拟</button>
-      </span>
-    )
-}
-
 // Hidden Activity cleans up subscriptions but still renders new props. Freeze the cards too.
 const DisplayOnly = memo(
   function DisplayOnly({ suspended, children }: { suspended: boolean; children: React.ReactNode }) {
@@ -90,7 +71,7 @@ function Dashboard() {
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity(setActivity), [])
   const view = useDashboardView(watchlist, hidden, marketAnomalies, suspended)
-  const { capabilities, alerts, live, snapshot, simulation, etfs, events, anomalies } = view
+  const { capabilities, alerts, live, snapshot, etfs, anomalies } = view
   const anomalyRules = alerts.plan.book.anomalies
   const { dialog, closeCurrent, closeIfActive } = useDashboardDialogs()
 
@@ -153,10 +134,10 @@ function Dashboard() {
   const developerMenu = (
     <DeveloperMenu
       stocks={watchlist.filter(stock => stock.kind === 'stock')}
-      quotes={events?.stocks}
+      quotes={live?.stocks}
       events={anomalies?.items}
       onSend={alerts.simulate}
-      onSimulateMarket={view.startSimulation}
+      onSimulateMarket={simulationMode ? undefined : enterSimulation}
       onDelayPreview={view.setDelayPreview}
     />
   )
@@ -166,7 +147,6 @@ function Dashboard() {
       <div className='header-dock'>
         <MarketHeader
           connection={view.connection}
-          simulationClock={simulationClock(view)}
           voice={alerts.voice}
           speed={alerts.speed}
           onVoiceChange={voice => alerts.configure({ voice })}
@@ -182,7 +162,6 @@ function Dashboard() {
           <MarketIndexes
             snapshot={snapshot}
             indexes={indexes.slice(1)}
-            controls={simulation && <SimulationControls snapshot={simulation} onChange={view.simulate} />}
             onSelect={position => setIndexes(current => swapMainIndex(current, position + 1))}
           />
         </DisplayOnly>
@@ -207,32 +186,25 @@ function Dashboard() {
       />
     ),
     funding: <FundingPanel key={day} data={snapshot?.funding} tradeDate={day} />,
-    rankings: simulation ? (
-      <Unavailable title={panels.rankings} message={`${copy.simulation}不含${copy.rankingList}`} />
-    ) : (
-      <RankingsPanel live={snapshot?.phase === 'open'} day={day} data={snapshot?.rankings} watchlist={watchlist} />
-    ),
+    rankings: <RankingsPanel live={snapshot?.phase === 'open'} day={day} data={snapshot?.rankings} watchlist={watchlist} />,
     turnover: (
       <TurnoverPanel
         key={day}
-        etfs={capabilities.showEtfs ? etfs : undefined}
+        etfs={etfs}
         turnover={snapshot?.turnover}
         tradeDate={day}
         previousDate={snapshot?.previous_trade_date}
-        comparisonPoints={simulation?.comparisonPoints}
         phase={snapshot?.phase}
       />
     ),
-    anomalies: simulation ? (
-      <Unavailable title={panels.anomalies} message={`${copy.simulation}不含${panels.anomalies}`} />
-    ) : (
+    anomalies: (
       <AnomaliesPanel
         hidden={hidden}
         data={anomalies}
-        quotes={events?.stocks}
+        quotes={live?.stocks}
         intradayItems={view.intradayItems}
-        tradeDate={events?.trade_date}
-        phase={events?.phase}
+        tradeDate={live?.trade_date}
+        phase={live?.phase}
         onTogglePause={view.togglePause}
         watchlist={watchlist}
         anomalyRules={anomalyRules}
@@ -248,7 +220,7 @@ function Dashboard() {
       {dialog?.kind === 'alerts' && (
         <AlertDialog
           initialSymbol={dialog.symbol}
-          snapshot={view.editorSnapshot}
+          snapshot={snapshot}
           book={alerts.plan.book}
           history={alerts.alertHistory}
           onChange={rules => alerts.configure({ rules })}
@@ -311,6 +283,7 @@ function Dashboard() {
             {screen.name} · 配对码<strong>{screen.pairing}</strong>
           </div>
         )}
+        {simulationMode && <SimulationControls watchlist={watchlist} />}
         <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
       </DashboardPausedAt>
     </DashboardCapabilities>

@@ -3,10 +3,9 @@ import test from 'node:test'
 import { dashboardCapabilities } from '../src/dashboard-view.ts'
 
 test('开市时切换主屏和节能都保留实盘报警与画中画，只有前台实时主屏刷新图表', () => {
-  for (const [mode, quotes, charts, interactive, animation, canPause] of [
-    ['live', true, true, true, true, true],
-    ['paused', false, false, true, false, true],
-    ['simulation', false, false, false, true, false],
+  for (const [mode, quotes, charts, interactive, animation] of [
+    ['live', true, true, true, true],
+    ['paused', false, false, true, false],
   ]) {
     const screen = suspended => dashboardCapabilities(mode, suspended, 'connected', 'open')
     const foreground = screen(false)
@@ -22,7 +21,6 @@ test('开市时切换主屏和节能都保留实盘报警与画中画，只有�
       assert.equal(view.pipLive, true, mode)
       assert.equal(view.liveQuotes, quotes, mode)
       assert.equal(view.showQuoteDelay, quotes, mode)
-      assert.equal(view.canPause, canPause, mode)
     }
   }
 })
@@ -52,10 +50,8 @@ test('休市仍能预览单项和多项延迟，实盘订阅和报警保持原�
   }
 })
 
-test('暂停、分时模拟和失去连接时退出延迟预览', () => {
-  for (const mode of ['paused', 'simulation']) {
-    assert.equal(dashboardCapabilities(mode, false, 'connected', 'open', 'multiple').delayPreview, 'off')
-  }
+test('暂停和失去连接时退出延迟预览', () => {
+  assert.equal(dashboardCapabilities('paused', false, 'connected', 'open', 'multiple').delayPreview, 'off')
   for (const connection of ['connecting', 'reconnecting']) {
     assert.equal(dashboardCapabilities('live', false, connection, 'open', 'single').delayPreview, 'off')
   }

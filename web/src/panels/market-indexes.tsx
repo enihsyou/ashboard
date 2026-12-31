@@ -1,5 +1,4 @@
 import { ignoreKey } from '../keyboard-nav'
-import { type ReactNode } from 'react'
 import { type mainlandIndexes } from '../market/index-catalog'
 import { QuoteSparkline } from '../charts'
 import type { MarketView } from '../market/market-sync'
@@ -12,9 +11,7 @@ export function MarketIndexes({
   snapshot,
   indexes,
   onSelect,
-  controls,
 }: {
-  controls?: ReactNode
   snapshot?: MarketView
   indexes: typeof mainlandIndexes
   onSelect: (position: number) => void
@@ -56,7 +53,7 @@ export function MarketIndexes({
           </article>
         )
       })}
-      {controls ?? <OverseasCarousel snapshot={snapshot} />}
+      <OverseasCarousel snapshot={snapshot} />
     </section>
   )
 }

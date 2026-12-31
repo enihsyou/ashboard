@@ -1,7 +1,7 @@
+import { analysisEnabled } from './analysis/tasks'
 import { breadthLabels, chartTitles, copy, dialogs, panels } from './copy'
 import { ProfileExample } from './charts/ProfileExample'
-import { use, type ReactNode } from 'react'
-import { DashboardCapabilities } from './dashboard-view'
+import type { ReactNode } from 'react'
 import { alertSettings, useOpenDialog, type DashboardDialog } from './dashboard-dialog'
 import type { Card } from './app'
 import { BreakoutExample } from './alerts/BreakoutExample'
@@ -78,7 +78,6 @@ export function HelpDialog({
   pipSupported: boolean
   onClose: () => void
 }) {
-  const { showMarketEvents } = use(DashboardCapabilities)
   return (
     <SettingsDialog title={dialogs.help} onClose={onClose}>
       <div className='help-content' data-tv={tv}>
@@ -102,51 +101,43 @@ export function HelpDialog({
           <Guide title={panels.funding} target='funding' icon='M3 12h18M6 9V4m4 5V6m4 9v5m4-5v2'>
             双击展开各档净流入曲线，再双击收起。
           </Guide>
-          {showMarketEvents && (
-            <div className='help-entry'>
-              <span>
-                <strong>
-                  <span className='market-delayed'>{copy.delayed}</span>
-                </strong>
-                盘中数据落后超过 {Math.round(marketMeta.quote_delay_ms / 60_000)} 分钟时，指标名显示橙色斜纹。
-                <span className='help-pointer'>悬停查看数据截至时间。</span>
-              </span>
-            </div>
+          <div className='help-entry'>
+            <span>
+              <strong>
+                <span className='market-delayed'>{copy.delayed}</span>
+              </strong>
+              盘中数据落后超过 {Math.round(marketMeta.quote_delay_ms / 60_000)} 分钟时，指标名显示橙色斜纹。
+              <span className='help-pointer'>悬停查看数据截至时间。</span>
+            </span>
+          </div>
+        </div>
+
+        <div className='help-heading'>
+          <h3>关注个股</h3>
+          <DocLink page='ALERTS.md#添加自选关注'>自选与画中画</DocLink>
+        </div>
+        <div className='help-grid'>
+          <Guide title={`${copy.rankingList}与${chartTitles.candles}`} target='rankings' icon='M4 5h16M4 12h12M4 19h8'>
+            点击股票名查看{chartTitles.candles}，左右拖动查看历史走势。
+          </Guide>
+          <Guide
+            title={`${copy.watchlist}与异动`}
+            icon='M3 7h18M3 17h18M9 4v6m6 4v6'
+            target={() => {
+              const toggle = document.querySelector<HTMLButtonElement>('#anomalies .watchlist-toggle')!
+              toggle.scrollIntoView({ block: 'center' })
+              toggle.click()
+            }}
+          >
+            按代码或名称添加股票和 ETF，自选异动会高亮。
+          </Guide>
+          {pipSupported && (
+            <Guide title={dialogs.pipLayout} target={{ kind: 'pipLayout' }} icon='M3 4h18v16H3zM11 11h7v6h-7z'>
+              拖动行首手柄换屏，用行尾按钮置顶或隐藏。
+            </Guide>
           )}
         </div>
-        {(showMarketEvents || pipSupported) && (
-          <>
-            <div className='help-heading'>
-              <h3>关注个股</h3>
-              <DocLink page='ALERTS.md#添加自选关注'>自选与画中画</DocLink>
-            </div>
-            <div className='help-grid'>
-              {showMarketEvents && (
-                <Guide title={`${copy.rankingList}与${chartTitles.candles}`} target='rankings' icon='M4 5h16M4 12h12M4 19h8'>
-                  点击股票名查看{chartTitles.candles}，左右拖动查看历史走势。
-                </Guide>
-              )}
-              {showMarketEvents && (
-                <Guide
-                  title={`${copy.watchlist}与异动`}
-                  icon='M3 7h18M3 17h18M9 4v6m6 4v6'
-                  target={() => {
-                    const toggle = document.querySelector<HTMLButtonElement>('#anomalies .watchlist-toggle')!
-                    toggle.scrollIntoView({ block: 'center' })
-                    toggle.click()
-                  }}
-                >
-                  按代码或名称添加股票和 ETF，自选异动会高亮。
-                </Guide>
-              )}
-              {pipSupported && (
-                <Guide title={dialogs.pipLayout} target={{ kind: 'pipLayout' }} icon='M3 4h18v16H3zM11 11h7v6h-7z'>
-                  拖动行首手柄换屏，用行尾按钮置顶或隐藏。
-                </Guide>
-              )}
-            </div>
-          </>
-        )}
+
         <div className='help-heading'>
           <h3>看盘工具</h3>
           <DocLink page='ALERTS.md'>报警指南</DocLink>
@@ -169,9 +160,11 @@ export function HelpDialog({
           <Guide title={dialogs.config} target={{ kind: 'config' }} icon='M4 15v5h16v-5M12 3v12m-5-5 5 5 5-5'>
             备份或恢复配置，向已配对的大屏发送自选和报警规则。
           </Guide>
-          <Guide title={dialogs.analysts} target={{ kind: 'analysts' }} icon='M10 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6'>
-            接入外部分析师后，点击股票名打开「{chartTitles.analysis}」。分析期间，自选股名周围会亮起彩色光圈。
-          </Guide>
+          {analysisEnabled && (
+            <Guide title={dialogs.analysts} target={{ kind: 'analysts' }} icon='M10 3q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9ZM19 2v6m-3-3h6'>
+              接入外部分析师后，点击股票名打开「{chartTitles.analysis}」。分析期间，自选股名周围会亮起彩色光圈。
+            </Guide>
+          )}
           <Guide title={dialogs.shortcuts} target={{ kind: 'shortcuts' }} icon='M2 5h20v14H2zM6 9h1m4 0h2m4 0h1M6 12h1m4 0h2m4 0h1M8 15h8'>
             按 <kbd>?</kbd> 查看移动焦点、切换图表等快捷键。
           </Guide>

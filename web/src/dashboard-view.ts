@@ -1,9 +1,9 @@
-import { marketNow } from './market/market-time.ts'
+import { marketClock, marketNow } from './market/market-time.ts'
 import { createContext, use, useEffect, useState, useSyncExternalStore } from 'react'
 import type { Connection } from './market/market-stream'
 import type { MarketView } from './market/market-sync'
 
-type Mode = 'live' | 'paused' | 'simulation'
+type Mode = 'live' | 'paused'
 export type DelayPreview = 'off' | 'single' | 'multiple'
 
 /** 根据看板模式、页面活动和连接状态决定各功能是否启用。后台报警独立于当前显示模式。 */
@@ -16,26 +16,20 @@ export function dashboardCapabilities(
 ) {
   const live = mode === 'live'
   const paused = mode === 'paused'
-  const simulation = mode === 'simulation'
-  const canPause = live || paused
   const showQuoteDelay = live && connection === 'connected'
   return {
     paused,
-    canPause,
-    liveClock: live,
     liveQuotes: live,
     showQuoteDelay,
     delayPreview: showQuoteDelay ? delayPreview : ('off' as const),
     liveCharts: live && !suspended,
     backgroundAlerts: connection === 'connected',
     pipLive: phase === 'open',
-    streamFailed: canPause && connection === 'reconnecting',
-    animateNumbers: !suspended && (live || simulation),
-    interactiveCharts: canPause && !suspended,
+    streamFailed: connection === 'reconnecting',
+    animateNumbers: !suspended && live,
+    interactiveCharts: !suspended,
     rotateMarkets: live,
     loadComparison: live,
-    showMarketEvents: !simulation,
-    showEtfs: !simulation,
   }
 }
 
@@ -48,6 +42,11 @@ export function useDashboardTime() {
   const [now, setNow] = useState(marketNow)
   useEffect(() => {
     if (pausedAt !== undefined) return
+    if (marketClock) {
+      const tick = () => setNow(marketNow())
+      tick()
+      return marketClock.subscribe(tick)
+    }
     let timer: number
     function tick() {
       const current = marketNow()
@@ -77,6 +76,7 @@ function scheduleCheck() {
 }
 
 export function subscribeMarketCheck(notify: () => void) {
+  if (marketClock) return marketClock.subscribe(notify)
   listeners.add(notify)
   if (listeners.size === 1) scheduleCheck()
   return () => {

@@ -1,0 +1,195 @@
+.simulation-label {
+  font-size: var(--font-caption);
+  color: var(--accent);
+  white-space: nowrap;
+}
+
+.simulation-time {
+  position: relative;
+}
+/* 默认让原时钟绘制完整的倒计时渐变，悬停和编辑时再显示分段输入框。 */
+.simulation-edit {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.simulation-time:is(:hover, :focus-within) .simulation-edit {
+  opacity: 1;
+  background: var(--surface);
+  -webkit-text-fill-color: currentColor;
+}
+.simulation-time input {
+  width: 2ch;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-small);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.simulation-time input:is(:hover, :focus),
+.simulation-quote input:is(:hover, :focus) {
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+@container clock (width < 225px) {
+  .clock-display:has(.simulation-label) {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 0;
+    line-height: var(--font-caption);
+    text-align: end;
+  }
+  .clock-display:has(.simulation-label) .clock-time {
+    grid-row: span 2;
+    text-align: start;
+  }
+}
+
+.simulation-controls {
+  --panel-width: min(328px, 100dvw - 16px);
+  --panel-height: 146px;
+  display: grid;
+  position: fixed;
+  z-index: 25;
+  left: clamp(8px, var(--simulation-x, 100dvw - 16px - var(--panel-width)), 100dvw - 8px - var(--panel-width));
+  top: clamp(8px, var(--simulation-y, 64px), 100dvh - 8px - var(--panel-height));
+  width: var(--panel-width);
+  height: var(--panel-height);
+  grid-template-columns: minmax(0, 1fr) repeat(3, 30px);
+  grid-template-rows: 30px auto;
+  gap: var(--space-control) var(--space-xs);
+  padding: var(--space-lg);
+  font-size: var(--font-label);
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-dialog);
+  box-shadow:
+    0 8px 24px #0002,
+    0 2px 5px #0001;
+}
+
+.simulation-controls > header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.simulation-controls > header:active {
+  cursor: grabbing;
+}
+.simulation-controls > header svg {
+  color: var(--muted);
+}
+.simulation-controls > button {
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: var(--ink);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  cursor: pointer;
+}
+.simulation-controls > button:first-of-type,
+.simulation-controls > button:enabled:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, currentColor 12%, var(--surface));
+}
+.simulation-controls > button:disabled,
+.simulation-controls > fieldset:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.simulation-controls > fieldset {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: var(--space-md);
+  grid-template-rows: 36px 36px;
+  min-width: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.simulation-controls .segmented-control > label {
+  flex: 1;
+  height: 100%;
+  color: var(--segment-color, var(--ink));
+  gap: var(--space-xs);
+  font-size: var(--font-row);
+}
+.simulation-controls .segmented-control svg {
+  order: -1;
+}
+.simulation-controls .segmented-control label:has([value='down']) {
+  --segment-color: var(--down);
+}
+.simulation-controls .segmented-control label:has([value='up']) {
+  --segment-color: var(--up);
+}
+.simulation-controls .segmented-control label:has(:checked) {
+  background: color-mix(in srgb, currentColor 12%, var(--surface));
+  box-shadow: none;
+}
+
+.simulation-target {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+  anchor-name: --simulation-target;
+}
+
+.simulation-target .security-picker > svg {
+  position: absolute;
+  right: var(--space-xs);
+  top: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.simulation-target .security-picker input {
+  text-overflow: ellipsis;
+  padding-right: 22px;
+}
+
+.simulation-target .security-picker[data-inline='false'] :is(.security-options, [role='status']) {
+  position: fixed;
+  position-anchor: --simulation-target;
+  top: anchor(bottom);
+  left: anchor(left);
+  width: anchor-size(width);
+  position-try-fallbacks: flip-block;
+  max-height: min(320px, 50dvh - 28px);
+  overscroll-behavior: contain;
+}
+.simulation-target [role='status'] {
+  z-index: 1;
+  padding: var(--space-md);
+  color: var(--muted);
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-control);
+}
+
+.simulation-quote {
+  display: flex;
+  flex: none;
+  font-feature-settings: 'ss01';
+}
+.simulation-quote input {
+  width: 9ch;
+  padding: var(--space-sm) 0;
+  border: 0;
+  border-radius: var(--radius-field);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: var(--font-row);
+  text-align: center;
+}

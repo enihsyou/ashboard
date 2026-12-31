@@ -10,7 +10,7 @@ const meta = execFileSync(
 
 // Isolate the SSE clock, canvas globals and telemetry counters. Explicit runner
 // options keep Node's native file boundaries for name filters and sharding.
-const isolated = new Set(['audio-player', 'market-cache', 'market-stream', 'telemetry', 'watch-pip'])
+const isolated = new Set(['audio-player', 'market-cache', 'market-stream', 'simulation-session', 'telemetry', 'watch-pip'])
 const options = process.argv.slice(2)
 const shared = []
 const files = []

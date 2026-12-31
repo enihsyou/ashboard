@@ -11,7 +11,7 @@
 | 采集与调度 | [sources/eltdx.py](../backend/ashboard/sources/eltdx.py)、[scheduler.py](../backend/ashboard/scheduler.py) 与 [calendar.py](../backend/ashboard/calendar.py) | 数据源只声明采集任务、时段与连接释放；五个市场的时钟与标的精度分别由 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py) 管理。 |
 | 发布与增量 | [service.py](../backend/ashboard/service.py)、[incremental.py](../backend/ashboard/incremental.py) 与 [intraday.py](../backend/ashboard/intraday.py) | 采集结果以 [Observation](../backend/ashboard/models.py) 进入 [IncrementalEngine](../backend/ashboard/incremental.py)。标量状态 [MarketState](../backend/ashboard/models.py) 与内存点列 [SeriesStore](../backend/ashboard/intraday.py) 分离，所有映射按 `symbol` 键控，[MarketPatch](../backend/ashboard/models.py) 只推变化字段或单个标的。 |
 | 推送与接口 | [api/events.py](../backend/ashboard/api/events.py)、[api/charts.py](../backend/ashboard/api/charts.py) 与 [api/securities.py](../backend/ashboard/api/securities.py) | SSE `/api/events` 只推标量状态和 `charts[key].rev`，曲线统一走 `GET /api/series` 增量游标，慢客户端按自身版本一次追齐。 |
-| 同步与视图 | [market-stream.ts](../web/src/market/market-stream.ts)、[market-sync.ts](../web/src/market/market-sync.ts) 与 [use-dashboard-view.ts](../web/src/use-dashboard-view.ts) | [MarketSyncEngine](../web/src/market/market-sync.ts) 合并补丁并按 `rev` 补拉分时，未变化分区保持引用稳定；[dashboard-view.ts](../web/src/dashboard-view.ts) 用 `DashboardCapabilities` 统一驱动实时、暂停与模拟。 |
+| 同步与视图 | [market-stream.ts](../web/src/market/market-stream.ts)、[market-sync.ts](../web/src/market/market-sync.ts) 与 [use-dashboard-view.ts](../web/src/use-dashboard-view.ts) | [MarketSyncEngine](../web/src/market/market-sync.ts) 合并补丁并按 `rev` 补拉分时，未变化分区保持引用稳定；[dashboard-view.ts](../web/src/dashboard-view.ts) 用 `DashboardCapabilities` 统一驱动实时与暂停。 |
 | 显示与交互 | [app.tsx](../web/src/app.tsx)、[panels](../web/src/panels) 与 [charts](../web/src/charts) | 卡片读取自己的分区与能力开关；图表遵守三层边界，主题颜色、间距和动效收敛在 [theme.css](../web/src/styles/theme.css)。 |
 
 ## 订阅与缓存
@@ -61,7 +61,11 @@
 
 ## 看板状态、布局与本地存储
 
-[use-dashboard-view.ts](../web/src/use-dashboard-view.ts) 和 [dashboard-view.ts](../web/src/dashboard-view.ts) 统一管理实时（`live`）、暂停（`paused`）和分时模拟（`simulation`），通过 `DashboardCapabilities` 向各面板下发能力开关。暂停时保留主画面，异动列表仍接收新条目并保持阅读位置。分时模拟在浏览器内生成行情。两种情况下，报警、语音和画中画继续使用实盘数据，`selectCharts` 只保留报警所需的主屏分时，返回实时后补齐主图。
+[use-dashboard-view.ts](../web/src/use-dashboard-view.ts) 和 [dashboard-view.ts](../web/src/dashboard-view.ts) 统一管理实时（`live`）与暂停（`paused`）。暂停时保留主画面，异动列表仍接收新条目并保持阅读位置。报警、语音和画中画继续使用当前数据源，`selectCharts` 只保留报警所需的主屏分时，恢复后补齐主图。
+
+[模拟市场](../web/src/simulation/start.tsx) 在加载看板前替换 [HTTP 与事件流](../web/src/api-transport.ts) 和[市场时钟](../web/src/market/market-time.ts)。市场时段、指数和证券名录来自后端，浏览器按分钟生成行情。模拟订阅沿用正式的快照、补丁和按需分时请求。快进逐分钟提交行情，回拨用固定种子和目标时刻之前的控制操作重建市场，重新挂载看板以清除旧订阅、报价和报警基线。
+
+[存储](../web/src/storage.ts) 按用途隔离数据。模拟页面的行情快照、上日成交额、报警历史与诊断写入页面内存。自选、规则和偏好仍保存在浏览器中。诊断显示模拟时间及运行状态，请求和绘制耗时继续用真实经过时间。
 
 卡片 ID 与 [layout.css](../web/src/styles/layout.css) 的网格区域同名，调整顺序只需修改对应宽度下的 `grid-template-areas`。看板宽度上限为 2460px。电视模式按 1920 × 460 等比缩放，自动模式随可用空间切换为单列、双列、三列或五列。
 
@@ -314,7 +318,7 @@ Instrument（行情标的）
 
 - [market](../web/src/market) 管行情同步、交易时段和订阅计划，[securities](../web/src/securities) 管股票和 ETF 共用的搜索、行情和详情，[etf](../web/src/etf) 管 ETF 分钟数据、放量和规则编辑。
 - [alerts](../web/src/alerts) 管报警设置、检测、播报和历史，[config](../web/src/config) 管偏好、配置传输和设备配对。
-- [pip](../web/src/pip) 管画中画布局、绘制和会话，[simulation](../web/src/simulation) 管分时模拟。
+- [pip](../web/src/pip) 管画中画布局、绘制和会话，[simulation](../web/src/simulation) 管模拟市场。
 
 | 领域 | 后端入口 | 前端入口 |
 | --- | --- | --- |

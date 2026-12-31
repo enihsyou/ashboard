@@ -3,7 +3,6 @@ import { memo, use, useEffect, useState } from 'react'
 import type { EtfOverlay } from '../etf/etf'
 import { TurnoverChart } from '../charts'
 import type { MarketView, Turnover } from '../market/market-sync'
-import type { TurnoverPoint } from '../contract'
 import { DashboardCapabilities } from '../dashboard-view'
 import { fetchLine } from '../market/intraday'
 import { readTurnover, saveTurnover } from '../market/market-cache'
@@ -18,7 +17,6 @@ export const TurnoverPanel = memo(function TurnoverPanel({
   turnover,
   tradeDate,
   previousDate,
-  comparisonPoints,
   phase,
   etfs,
 }: {
@@ -26,7 +24,6 @@ export const TurnoverPanel = memo(function TurnoverPanel({
   turnover?: Turnover
   tradeDate?: string | null
   previousDate?: string | null
-  comparisonPoints?: TurnoverPoint[]
   phase?: MarketView['phase']
 }) {
   const [previous, setPrevious] = useState(() => readTurnover(previousDate))
@@ -56,7 +53,7 @@ export const TurnoverPanel = memo(function TurnoverPanel({
     }
   }, [loadComparison, previousDate, previous?.date])
 
-  const previousPoints = comparisonPoints ?? (previous && previous.date === previousDate ? previous.points : [])
+  const previousPoints = previous && previous.date === previousDate ? previous.points : []
   const points = turnoverByTime(turnover?.points ?? [], previousPoints, turnover?.feed.as_of)
   const chartPoints = [...points.values()].sort((a, b) => a.time.localeCompare(b.time))
   const latest = chartPoints.findLast(point => point.today != null)
