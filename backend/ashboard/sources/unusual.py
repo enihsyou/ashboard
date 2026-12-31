@@ -15,8 +15,7 @@ from eltdx.mac.commands import UnusualCmd
 from eltdx.mac.models import UnusualItem
 
 from ashboard import metrics
-from ashboard.calendar import AFTERNOON, MAINLAND
-from ashboard.constants import MINUTE
+from ashboard.calendar import AFTERNOON, MAINLAND, MINUTE
 from ashboard.instruments import MAINLAND_MARKETS, MARKET_PREFIXES, STOCK_SYMBOL
 from ashboard.models import Anomalies, Anomaly, Direction, Feed, LimitWave
 from ashboard.sources.clients import record_mac_read

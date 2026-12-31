@@ -1,11 +1,6 @@
 """Shared backend constants. Numeric durations are in seconds unless noted."""
 
-from datetime import timedelta
-
-MINUTE = timedelta(minutes=1)
-SETTLEMENT_DELAY = MINUTE
 REVISION_BARS = 2  # Refresh the forming minute and the previous close.
-CLOCK_INTERVAL = 60
 
 HTTP_TIMEOUT = 10
 

@@ -1,7 +1,6 @@
 from datetime import date, datetime
 
-from ashboard.calendar import MAINLAND
-from ashboard.constants import MINUTE
+from ashboard.calendar import MAINLAND, MINUTE
 from ashboard.models import BreadthPoint, Observation
 
 

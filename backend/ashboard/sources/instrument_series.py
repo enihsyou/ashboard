@@ -13,10 +13,11 @@ from ashboard.calendar import (
     MAINLAND,
     MAINLAND_MINUTES,
     MAINLAND_PRICE_POINTS,
+    SETTLEMENT_DELAY,
     SHANGHAI,
     minute_bar_count,
 )
-from ashboard.constants import DAILY_COUNT, REVISION_BARS, SETTLEMENT_DELAY
+from ashboard.constants import DAILY_COUNT, REVISION_BARS
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, series_work, upstream, upstream_op
 from ashboard.models import MinutePricePoint, VolumeCandle

@@ -9,13 +9,14 @@ from typing import Any
 
 from ashboard.calendar import (
     MAINLAND,
+    MINUTE,
     SHANGHAI,
     mainland_bar_time,
     minute_label,
     minute_of_day,
     order_sample_time,
 )
-from ashboard.constants import DAILY_COUNT, MINUTE
+from ashboard.constants import DAILY_COUNT
 from ashboard.http import MirrorJsonClient
 from ashboard.instruments import DOMESTIC_INDEXES
 from ashboard.metrics import cache_lookup, upstream_op

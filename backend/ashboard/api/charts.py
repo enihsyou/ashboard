@@ -23,13 +23,13 @@ from ashboard.calendar import (
     CALENDARS,
     MAINLAND,
     MAINLAND_MINUTES,
+    MINUTE,
     OPENING_TIME,
     QUOTE_DELAY,
     SHANGHAI,
     minute_of_day,
     session_changes,
 )
-from ashboard.constants import MINUTE
 from ashboard.history import complete_session, merge_series
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
 from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta

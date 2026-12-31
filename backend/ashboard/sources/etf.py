@@ -12,8 +12,15 @@ from eltdx.mac import Category, PresetField, SortOrder, SortType
 from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache_utils import SingleFlightCache
-from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, MORNING, SHANGHAI, bar_index
-from ashboard.constants import MINUTE, REVISION_BARS
+from ashboard.calendar import (
+    MAINLAND,
+    MAINLAND_MINUTES,
+    MINUTE,
+    MORNING,
+    SHANGHAI,
+    bar_index,
+)
+from ashboard.constants import REVISION_BARS
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
 from ashboard.metrics import upstream, upstream_op

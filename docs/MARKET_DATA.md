@@ -52,7 +52,7 @@ A 股统计、异动、榜单、搜索、自选和个股报警覆盖沪深两市
 
 ### 采集实现
 
-各数据源的采集周期在 [eltdx.py](../backend/ashboard/sources/eltdx.py) 中定义，跨模块共用的时间间隔等参数见 [constants.py](../backend/ashboard/constants.py)。采集任务由 [EltdxSource.collectors](../backend/ashboard/sources/eltdx.py) 声明并交给 [CollectorScheduler](../backend/ashboard/scheduler.py) 调度；五个市场的交易时段与标的精度分别定义在 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py)，经 `GET /api/meta` 统一下发给前端。服务生命周期与浏览器协议见[架构说明](ARCHITECTURE.md)。
+各数据源的采集周期在 [eltdx.py](../backend/ashboard/sources/eltdx.py) 中定义，预热、行情延迟和收盘结算等待时间见 [calendar.py](../backend/ashboard/calendar.py)。采集任务由 [EltdxSource.collectors](../backend/ashboard/sources/eltdx.py) 声明并交给 [CollectorScheduler](../backend/ashboard/scheduler.py) 调度；五个市场的交易时段与标的精度分别定义在 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py)，经 `GET /api/meta` 统一下发给前端。服务生命周期与浏览器协议见[架构说明](ARCHITECTURE.md)。
 
 - 通达信行情通过 [eltdx](https://github.com/electkismet/eltdx) 采集，入口过滤非正数和非法价格，按标的类别处理小数精度。部分行情协议解析参考 [gotdx](https://github.com/bensema/gotdx/blob/c01a48c3d3da60c1242b8a6ef86c72e018ac5483/proto/get_unusual.go#L239-L243)。
 - [东方财富采集](../backend/ashboard/sources/eastmoney.py)每轮并行读取两市分钟净额、沪深 300 分钟净额和一份多指数快照。三组请求分别切换镜像，两个站点都发生传输错误时各自冷却 5 分钟。暂时取不到两市分钟净额时保留同日最近一次成功读取的曲线。复盘直接使用归档中 15:00 的累计值。缺少该记录时才读取最近 60 个交易日的两市收盘汇总，在内存复用。分钟曲线按实际归档展示，日汇总不填补分钟缺口。

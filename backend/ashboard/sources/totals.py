@@ -11,8 +11,7 @@ from eltdx.models.kline import KlineBar
 from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
 
-from ashboard.calendar import mainland_label, opening_auction, quote_status
-from ashboard.constants import MINUTE
+from ashboard.calendar import MINUTE, mainland_label, opening_auction, quote_status
 from ashboard.instruments import MAINLAND_MARKETS, price_change
 from ashboard.models import (
     BreadthBin,

@@ -10,10 +10,11 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ashboard.api.shared import market
 from ashboard.calendar import SHANGHAI, session_changes
-from ashboard.constants import CLOCK_INTERVAL
 from ashboard.incremental import patch_adapter
 from ashboard.models import MarketState, SessionChange
 from ashboard.service import MarketStream
+
+CLOCK_INTERVAL = 60  # Seconds between SSE clock updates.
 
 router = APIRouter(prefix="/api")
 

@@ -4,8 +4,7 @@ from datetime import date, datetime
 from functools import partial
 from time import monotonic
 
-from ashboard.calendar import SHANGHAI, market_schedule, trading_phase
-from ashboard.constants import MINUTE
+from ashboard.calendar import MINUTE, SHANGHAI, market_schedule, trading_phase
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
 from ashboard.metrics import upstream_op

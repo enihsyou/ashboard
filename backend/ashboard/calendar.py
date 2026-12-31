@@ -4,18 +4,21 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
-from ashboard.constants import MINUTE, REVISION_BARS
+from ashboard.constants import REVISION_BARS
 from ashboard.holidays import scheduled_holiday
 from ashboard.instruments import INDEXES, SessionKey
 from ashboard.models import Availability, MarketPhase, SessionChange
 
+MINUTE = timedelta(minutes=1)
+DAY = timedelta(days=1)
+
+SETTLEMENT_DELAY = MINUTE
 PREWARM = timedelta(seconds=30)
 QUOTE_DELAY = timedelta(minutes=2)
 PROFILE_INTERVAL = 5  # Minutes per continuous trading bucket.
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 SATURDAY = 5
-DAY = timedelta(days=1)
 
 
 def minute_of_day(clock: time) -> int:

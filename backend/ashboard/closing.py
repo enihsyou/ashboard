@@ -8,12 +8,12 @@ from datetime import datetime
 from ashboard.calendar import (
     DAY,
     OPENING_TIME,
+    SETTLEMENT_DELAY,
     SHANGHAI,
     feed_key,
     hours,
     next_weekday,
 )
-from ashboard.constants import CLOCK_INTERVAL, SETTLEMENT_DELAY
 from ashboard.history import DaySeriesLog, complete_session
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES, index_series
 from ashboard.metrics import upstream_op
@@ -23,6 +23,7 @@ from ashboard.service import MarketService
 from ashboard.sources.eastmoney import read_dashboard_flow
 from ashboard.sources.eltdx import EltdxSource
 
+DEADLINE_RECHECK_INTERVAL = 60  # Seconds.
 MARKETS = ("funding", "index charts", *APAC_SYMBOLS)
 
 
@@ -101,8 +102,8 @@ async def run_closing(market: MarketService) -> None:
         stamp, names = min(deadlines(now).items())
         # A first intraday response can move the next close while we are asleep.
         delay = (stamp - now).total_seconds()
-        if delay > CLOCK_INTERVAL:
-            await asyncio.sleep(CLOCK_INTERVAL)
+        if delay > DEADLINE_RECHECK_INTERVAL:
+            await asyncio.sleep(DEADLINE_RECHECK_INTERVAL)
             continue
         await asyncio.sleep(delay)
         for name in names:
