@@ -8,7 +8,14 @@ from pydantic_core import to_json
 
 from ashboard.constants import CURSOR_DIGEST_BYTES, CURSOR_KEY_BYTES
 from ashboard.instruments import INDEXES
-from ashboard.models import BreadthPoint, BreadthSeries, EtfSeries, Series
+from ashboard.metrics import index_revisions, series_work
+from ashboard.models import (
+    BreadthPoint,
+    BreadthSeries,
+    EtfSeries,
+    IndexPriceSeries,
+    Series,
+)
 
 MARKET_SERIES = INDEXES.keys() | {"breadth", "funding", "turnover"}
 _cursor_key = token_bytes(CURSOR_KEY_BYTES)
@@ -20,8 +27,13 @@ class SeriesStore:
 
     def put(self, chart: Series) -> bool:
         """按标的整条替换分时序列，返回内容是否变化。"""
-        if chart == self.rows.get(chart.symbol):
+        previous = self.rows.get(chart.symbol)
+        if chart == previous:
             return False
+        if isinstance(previous, IndexPriceSeries) and isinstance(
+            chart, IndexPriceSeries
+        ):
+            index_revisions(previous, chart)
         self.rows[chart.symbol] = chart
         return True
 
@@ -51,11 +63,13 @@ def series_delta[T: Series](chart: T, cursor: str | None) -> T:
 
     # The last minute can still change. Only fingerprint points the client keeps.
     def fingerprint(count: int) -> str:
-        prefix = to_json((identity, chart.points[:count]))
-        digest = blake2s(
-            prefix, key=_cursor_key, digest_size=CURSOR_DIGEST_BYTES
-        ).hexdigest()
-        return f"{count}.{digest}"
+        # 若前缀计算占比高，可按曲线版本复用历史指纹，修订时从首个变化点失效。
+        with series_work("fingerprint", chart.kind, count):
+            prefix = to_json((identity, chart.points[:count]))
+            digest = blake2s(
+                prefix, key=_cursor_key, digest_size=CURSOR_DIGEST_BYTES
+            ).hexdigest()
+            return f"{count}.{digest}"
 
     last = max(0, len(chart.points) - 1)
     token = fingerprint(last)

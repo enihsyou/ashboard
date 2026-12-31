@@ -42,6 +42,7 @@ from ashboard.models import (
 )
 from ashboard.service import MarketService
 from tests.market_fixtures import market_flow
+from tests.metric_samples import expect_metric
 
 
 def etf_session(day: date) -> EtfSeries:
@@ -147,7 +148,79 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             cursor = result[key].cursor if mode == "full" else "invalid"
             assert cursor
 
+    async def test_batch_times_distinct_stock_reads_and_excludes_singletons_from_serial(
+        self,
+    ):
+        for name, delta in (
+            ("batch_size_sum", 3),
+            ("batch_duration_seconds_count", 2),
+            ("batch_duration_seconds_sum", 11),
+            ("stock_duration_seconds_count", 3),
+            ("stock_duration_seconds_sum", 7),
+            ("stock_serial_seconds_count", 1),
+            ("stock_serial_seconds_sum", 2),
+        ):
+            expect_metric(self, "series_" + name, delta, mode="live")
+        # First batch reads for 3 s and 2 s; the second reads one stock for 2 s.
+        with (
+            patch.object(
+                api.source.queries.series.get("sh600000"), "minutes", return_value=[]
+            ),
+            patch.object(
+                api.source.queries.series.get("sh600001"), "minutes", return_value=[]
+            ),
+            patch.object(
+                metrics, "monotonic", side_effect=[0, 1, 4, 4, 6, 7, 10, 11, 13, 14]
+            ),
+        ):
+            await api.series("sh600000,sh600001,sh600000", self.day, Response())
+            await api.series("sh600001", self.day, Response())
+
+    async def test_failed_review_read_still_records_stock_and_batch_time(self):
+        expect_metric(self, "series_batch_duration_seconds_count", 1, mode="review")
+        expect_metric(self, "series_stock_duration_seconds_count", 1, mode="review")
+        expect_metric(self, "series_stock_serial_seconds_count", 0, mode="review")
+        with (
+            patch.object(
+                api.source.queries.series.get("sh600000"),
+                "historical_minutes",
+                side_effect=OSError("offline"),
+            ),
+            self.assertLogs("ashboard.api.shared", level="WARNING"),
+            self.assertRaises(HTTPException) as caught,
+        ):
+            await api.series("sh600000", self.day, Response(), review=True)
+        self.assertEqual(caught.exception.status_code, 503)
+
+    async def test_revisions_count_each_prefix_field_once_and_skip_misaligned_values(
+        self,
+    ):
+        for field, count in (("time", 2), ("price", 1), ("momentum", 1), ("high", 0)):
+            expect_metric(self, "index_prefix_revisions_total", count, field=field)
+        store = self.service.series
+        line = store.rows["sh000001"]
+        assert isinstance(line, IndexPriceSeries)
+        longer = line.model_copy(deep=True)
+        longer.points[-1].high += 1
+        longer.points.append(longer.points[-1].model_copy(update={"time": "10:02"}))
+        store.put(longer)
+        revised = longer.model_copy(deep=True)
+        for point in revised.points:
+            point.price += 1
+            point.momentum = 3
+        store.put(revised)
+        shifted = longer.model_copy(deep=True)
+        shifted.points[1].time = "09:59"
+        store.put(shifted)
+        store.put(line)
+        store.put(line.model_copy(update={"trade_date": date(2026, 12, 14)}))
+
     async def test_revised_prefix_rejects_cursor_and_increments_only_changed_line(self):
+        # Fresh token, then the extended curve and the shorter retained prefix, then fallback.
+        labels = dict(stage="fingerprint", kind="index")
+        expect_metric(self, "series_work_duration_seconds_count", 4, **labels)
+        expect_metric(self, "series_work_points_total", 1 + 2 + 1 + 2, **labels)
+        expect_metric(self, "index_prefix_revisions_total", 1, field="leading_value")
         key = self.chart.quote.symbol
         store = self.service.series
         first = store.delta(key, self.day)

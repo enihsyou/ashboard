@@ -3,6 +3,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from math import isfinite
 from threading import Condition
+from time import monotonic
 from typing import Any
 
 from eltdx import MacClient as BaseMacClient
@@ -16,8 +17,10 @@ from eltdx.exceptions import (
 from eltdx.mac.codec import HEADER_SIZE, decompress_mac_body, parse_mac_header
 from eltdx.mac.commands import BaseCommand
 from eltdx.mac.transport import MacConnection, SocketFactory
+from eltdx.transport.actor import TcpState
 from eltdx.transport.pool import PooledSocketTransport
 
+from ashboard import metrics
 from ashboard.constants import (
     MAC_POOL_LIMIT,
     TDX_POOL_SIZE,
@@ -87,7 +90,8 @@ class MacClient(BaseMacClient):
                 socket_factory=self._socket_factory,
             )
             try:
-                conn.connect()
+                with metrics.mac_connection(idx + 1):
+                    conn.connect()
             except TransportError as exc:
                 last_exc = exc
                 conn.close()
@@ -110,14 +114,14 @@ class MacClient(BaseMacClient):
             self.connect()
             return self._execute_once(cmd)
 
-    @upstream("mac")
     def _execute_once(self, cmd: Any) -> Any:
         assert self._conn is not None
-        try:
-            return self._conn.execute(cmd)
-        except Exception:
-            self.close()
-            raise
+        with upstream("mac", mac_node=self._host_index + 1):
+            try:
+                return self._conn.execute(cmd)
+            except Exception:
+                self.close()
+                raise
 
 
 def finite_metric(symbol: str, field: str, value: float | None) -> float | None:
@@ -164,6 +168,7 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
     @contextmanager
     def borrow(self, name: str | None = None) -> Generator[T]:
         """借用连接。传入采集器名称可在归还后保持连接，停采时须调用 release。"""
+        wait = None
         with self._condition:
             if self._limit is None:
                 # The 7709 transport schedules concurrent requests internally.
@@ -171,18 +176,23 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
                     self._shared = self._factory()
                 client = self._shared
             else:
-                while self._active >= self._limit:
+                limit = self._limit
+                if self._active >= limit:
+                    started = monotonic()
                     self._waiting += 1
                     try:
-                        self._condition.wait()
+                        self._condition.wait_for(lambda: self._active < limit)
                     finally:
                         self._waiting -= 1
+                    wait = monotonic() - started
                 client = self._idle.pop() if self._idle else self._factory()
             self._active += 1
             if name is not None:
                 self._owners.add(name)
         broken = False
         try:
+            if self._limit is not None:
+                metrics.mac_borrow(wait)
             yield client
         except Exception:
             broken = self._limit is not None
@@ -199,20 +209,26 @@ class ClientPool[T: (TdxClient, BaseMacClient)]:
             for item in expired:
                 request("close", item.close)
 
-    def occupancy(self) -> tuple[int, int]:
+    def occupancy(self) -> metrics.PoolUsage:
         """返回已占用槽位和排队数。共享 TDX 客户端的借用次数与底层连接数无关。"""
         with self._condition:
             if self._limit is not None:
-                return self._active, self._waiting
-            if not self._active or self._shared is None:
-                return 0, 0
+                return metrics.PoolUsage(self._active, self._waiting)
+            # 具名采集器归还共享客户端后，TCP 仍可保持就绪。
+            if self._shared is None:
+                return metrics.PoolUsage()
             assert isinstance(self._shared, TdxClient)
             transport = self._shared.transport
             assert isinstance(transport, PooledSocketTransport)
-            broker = transport.diagnostics.broker
-            if broker is None:
-                return 0, 0
-            return broker.active_leases, broker.waiter_count + broker.pin_waiter_count
+            snapshot = transport.diagnostics
+            broker = snapshot.broker
+            return metrics.PoolUsage(
+                busy=broker.active_leases if broker else 0,
+                waiting=broker.waiter_count + broker.pin_waiter_count if broker else 0,
+                ready=sum(
+                    actor.tcp_state is TcpState.READY for actor in snapshot.actors
+                ),
+            )
 
     def _drain_unused(self) -> list[T]:
         if self._owners:

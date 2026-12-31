@@ -182,6 +182,7 @@ def _read(
     client: MacClient, market: int, start: int, count: int, purpose: metrics.AnomalyRead
 ) -> list[UnusualItem]:
     rows = read_rows(client, market, start, count)
+    metrics.mac_route(client, market)
     metrics.anomaly_read(market, purpose, len(rows))
     return rows
 

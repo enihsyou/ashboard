@@ -19,7 +19,7 @@ from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.api import charts
-from ashboard.metrics import upstream_op
+from ashboard.metrics import PoolUsage, upstream_op
 from ashboard.models import (
     Anomalies,
     Feed,
@@ -52,7 +52,7 @@ from ashboard.sources.totals import (
     market_feed,
     percent_distribution,
 )
-from tests.metric_samples import expect_lookups, expect_upstream
+from tests.metric_samples import expect_lookups, expect_metric, expect_upstream
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
@@ -90,20 +90,29 @@ class MarketFeedTests(unittest.TestCase):
     def test_mac_pool_counts_queued_borrowers_until_release(self):
         pool = ClientPool[MacClient](lambda: Mock(), limit=1)
 
+        expect_metric(
+            self, "mac_pool_borrows_total", 1, op="rankings", result="immediate"
+        )
+        expect_metric(
+            self, "mac_pool_borrows_total", 1, op="anomalies", result="waited"
+        )
+        expect_metric(self, "mac_pool_wait_duration_seconds_count", 1, op="anomalies")
+        expect_metric(self, "mac_pool_wait_duration_seconds_count", 0, op="rankings")
+
         def borrow():
-            with pool.borrow():
+            with upstream_op("anomalies"), pool.borrow():
                 return pool.occupancy()
 
         with ThreadPoolExecutor(max_workers=1) as worker:
-            with pool.borrow():
-                self.assertEqual(pool.occupancy(), (1, 0))
+            with upstream_op("rankings"), pool.borrow():
+                self.assertEqual(pool.occupancy(), PoolUsage(1, 0))
                 waiting = worker.submit(borrow)
                 deadline = monotonic() + 1
-                while pool.occupancy() == (1, 0) and monotonic() < deadline:
+                while pool.occupancy() == PoolUsage(1, 0) and monotonic() < deadline:
                     sleep(0.001)
-                self.assertEqual(pool.occupancy(), (1, 1))
-            self.assertEqual(waiting.result(timeout=1), (1, 0))
-        self.assertEqual(pool.occupancy(), (0, 0))
+                self.assertEqual(pool.occupancy(), PoolUsage(1, 1))
+            self.assertEqual(waiting.result(timeout=1), PoolUsage(1, 0))
+        self.assertEqual(pool.occupancy(), PoolUsage())
 
     def test_mac_pool_discards_exclusive_client_after_exception(self):
         first, second = Mock(), Mock()
@@ -190,6 +199,13 @@ class MarketFeedTests(unittest.TestCase):
             socket_factory=factory,
         )
         expect_upstream(self, "mac", "index_charts", success=1, error=1)
+        expect_metric(self, "mac_node_connections_total", 1, node="1", result="error")
+        expect_metric(self, "mac_node_connections_total", 1, node="2", result="success")
+        expect_metric(self, "mac_node_connections_total", 1, node="3", result="success")
+        for node, result in (("2", "error"), ("3", "success")):
+            labels = dict(op="index_charts", node=node)
+            expect_metric(self, "mac_node_requests_total", 1, result=result, **labels)
+            expect_metric(self, "mac_node_request_duration_seconds_count", 1, **labels)
         with upstream_op("index_charts"):
             info = client.get_kline_offset(0, 1)
         self.assertEqual((info.total, info.returned), (1, 2))

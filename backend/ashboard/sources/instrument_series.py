@@ -25,7 +25,7 @@ from ashboard.constants import (
     STOCK_MINUTE_TTL,
 )
 from ashboard.instruments import DOMESTIC_INDEXES
-from ashboard.metrics import cache_lookup, upstream, upstream_op
+from ashboard.metrics import cache_lookup, series_work, upstream, upstream_op
 from ashboard.models import MinutePricePoint, VolumeCandle
 from ashboard.series import coalesce_series, merge_minutes
 from ashboard.sources.clients import MarketPools, request
@@ -57,7 +57,9 @@ class _MinuteCache:
         return self.settled or monotonic() - self.updated < STOCK_MINUTE_TTL
 
     def points(self) -> list[MinutePricePoint]:
-        return _minute_codec.validate_json(self.payload)
+        # 若还原成本高，先试只解码尾部，再对比dataclass(slots=True)、NamedTuple 和 struct。
+        with series_work("decode", "price", self.count):
+            return _minute_codec.validate_json(self.payload)
 
 
 class InstrumentSeries:
@@ -139,9 +141,10 @@ class InstrumentSeries:
     def _remember(
         self, day: date, points: list[MinutePricePoint], settled: bool
     ) -> None:
-        self._minutes = _MinuteCache(
-            day, monotonic(), len(points), _minute_codec.dump_json(points), settled
-        )
+        updated = monotonic()
+        with series_work("encode", "price", len(points)):
+            payload = _minute_codec.dump_json(points)
+        self._minutes = _MinuteCache(day, updated, len(points), payload, settled)
 
     @upstream_op("stock_minutes")
     def historical_minutes(self, day: date) -> list[MinutePricePoint]:

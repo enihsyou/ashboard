@@ -16,10 +16,12 @@ from ashboard.constants import IDLE_GRACE
 from ashboard.models import BreadthCounts, Observation, Quote, UpDownCount
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
+from ashboard.sources.clients import MarketPools
 
 
 class SampleSource:
     def __init__(self):
+        self.pools = MarketPools()
         self.loop = asyncio.get_running_loop()
         self.started = asyncio.Queue()
         self.released = asyncio.Queue()
@@ -215,6 +217,10 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_startup_warms_snapshot_and_pauses_without_sse(self):
+        self.enterContext(patch.object(metrics, "enabled", True))
+        before = (
+            metrics.registry.get_sample_value("ashboard_tdx_ready_slots_count") or 0
+        )
         self.enterContext(patch("ashboard.scheduler.IDLE_GRACE", 0))
         messages = []
 
@@ -226,6 +232,11 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
 
         async with app.router.lifespan_context(app):
             await asyncio.wait_for(self.source.started.get(), 1)
+            self.assertGreater(
+                metrics.registry.get_sample_value("ashboard_tdx_ready_slots_count")
+                or 0,
+                before,
+            )
             await asyncio.wait_for(self.market.after(0), 1)
             await asyncio.wait_for(self.market.scheduler._warmed.wait(), 1)
             assert self.market.scheduler._worker is not None

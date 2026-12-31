@@ -214,6 +214,10 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_idle_cleanup_total` | 主行情最后一个订阅者离开并经过 5 分钟宽限期后，实际完成的清理次数。收盘本身不触发，清理后 RSS 不一定立即下降。 |
 | `ashboard_collector_delay_seconds` | 每轮采集相对计划启动时间的延迟，单位为秒。首轮不计，连续订阅只统计重新启动，不统计每条推送。 |
 | `ashboard_series_responses_total`、`ashboard_series_points_total` | `/api/series` 按曲线类型和返回方式计序列与点数，一次批量请求可含多条。无游标为 `full`，通过前缀校验为 `delta`，校验失败为 `fallback`，无点为 `empty`。在构造响应时统计，传输字节另看 HTTP。 |
+| `ashboard_series_batch_size`、`ashboard_series_batch_duration_seconds` | 每次 `/api/series` 通过参数校验后统计去重标的数与整批处理耗时，含指数、股票和 ETF，覆盖读取、组装和游标处理，截止到返回模型。区分当前交易日实时读取（`mode="live"`）与复盘或其他日期（`review`）。失败也记录已花时间。 |
+| `ashboard_series_stock_duration_seconds`、`ashboard_series_stock_serial_seconds` | 按相同模式统计单只股票分钟线读取耗时，含内存命中和等待共享任务，排除整条归档直接复用、指数和 ETF。实际读取至少两只股票才记录一次串行耗时，取各只耗时之和减去最慢一只。 |
+| `ashboard_series_work_duration_seconds`、`ashboard_series_work_points_total` | 按 `stage`、`kind` 统计成功处理的累计秒数、次数和点数。个股内存 JSON 写入（`encode`）与还原（`decode`）仅计 `price`。游标指纹（`fingerprint`）含所有曲线的前缀切片、序列化和摘要，每次实际计算都计数，旧游标可能再算一次较短前缀。 |
+| `ashboard_index_prefix_revisions_total` | 内地指数同日曲线更新时，对比前一帧除末点外的历史前缀。按 `field` 统计价格、高低价、成交额、领先值、动量变化，每字段每条曲线一次更新至多计一次。曲线缩短或历史时间错位时只计 `time`。多个字段可同时变化，不能相加当作回退条数。 |
 | `ashboard_anomaly_reads_total`、`ashboard_anomaly_rows_total` | 按深市（0）、沪市（1）和用途统计成功的逻辑读取与原始行数，包含探测、尾页、轮询、续页和历史回读。原始行可重叠，传输层重试看上游调用。 |
 | `ashboard_anomaly_cursor`、`ashboard_anomaly_cursor_resets_total` | 各市场最近成功读取后的游标位置，以及重叠行失配触发的重新定位次数。首次定位和正常跨日不计为失配。按原位置无数据（empty）、同标的同时同类异动的其他字段变化（revised）、事件不同（different）区分。 |
 | `ashboard_anomaly_overlap_checks_total` | 按市场、前后两次读取重叠行的节点是否变化（same / changed）及校验结果（match / mismatch）计数。使用命令成功后的节点，不导出地址。 |
@@ -222,12 +226,22 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_cache_lookups_total` | 每批按去重后的键统计。免上游命中包括内存 `memory`、磁盘 `disk` 和共享在途请求 `wait`。复用过期序列补尾记为 `refresh`，首次加载或全量重读（含 ETF 复盘）记为 `load`。分价按交易日计数，一次请求可同时包含几种结果。 |
 | `ashboard_pool_capacity`、`ashboard_pool_in_use_sum`、`ashboard_pool_in_use_count` | 共享行情池配置容量、各次采样占用槽位数之和、采样次数。分别对后两者取同一时段的增量，相除得到平均占用数，再除以容量得到使用率。 |
 | `ashboard_pool_full_samples_total`、`ashboard_pool_queued_samples_total` | 分别统计占满全部槽位、有至少一个等待者的样本数。两者可以重叠，分别除以同一时段的采样次数增量得到占比。 |
+| `ashboard_pool_waiters`、`ashboard_tdx_ready_slots` | 各池每次采样的等待请求数、共享 TDX 池中 TCP 状态为 READY 的连接数。分别用 `_sum` 和 `_count` 的同窗口增量相除得到平均数。就绪连接可以空闲，也可以正在使用。 |
+| `ashboard_tdx_pool_busy_total` | 按 `source` 和 `op` 统计 TDX 调用明确抛出的 `PoolBusyError`，同时计入上游失败。区分普通调用 `tdx` 与逐笔调用 `tdx_trades`。超时不计作池拒绝。 |
+| `ashboard_mac_pool_borrows_total`、`ashboard_mac_pool_wait_duration_seconds` | 按业务 `op` 统计取得 MAC 客户端时是否等过槽位（`immediate`、`waited`）。仅实际排队的借用记录耗时，从首次等待到获得槽位，重复唤醒合为一次，排除建连和握手。 |
+| `ashboard_mac_node_connections_total` | 按候选节点 `node` 统计每次 TCP 建连和握手的整体结果（`success`、`error`）。尚未发命令的失败也会记录。 |
+| `ashboard_mac_node_requests_total`、`ashboard_mac_node_request_duration_seconds` | 按 `op` 和实际尝试的 `node` 拆分 MAC 命令次数、成败与时延，重试分别计入各节点。连接预热探测单列为 `preconnect`。命令成功指执行和解析成功，业务校验另计。 |
+| `ashboard_mac_node_transitions_total` | 逐指数（`index_charts`）或逐异动市场（`anomalies`）比较连续两次成功读取的最终节点，再按业务汇总 `same`、`changed`。首次不计，含异动探测与续页，排除独立复盘和历史查询。正常轮换也会使节点变化。 |
 | `ashboard_upstream_requests_total`、`ashboard_upstream_request_duration_seconds` | 按来源 `source` 与业务入口 `op` 统计次数、成败和耗时。`mac` 按单次命令执行计数，断连后切节点重试成功会留下 1 次失败和 1 次成功，连接握手不计入。`eastmoney` 每次镜像尝试单列。`tdx` 和 `tdx_trades` 按客户端调用计数，含库内重试，后者包括分价成交和复盘逐笔补查。`minimax` 覆盖一次语音合成流，直到完成或失败。 |
 | `ashboard_sse_connections`、`ashboard_sse_events_total` | 记录当前连接数和累计发送的事件数，排除保活注释。已建立的事件流不计入普通请求耗时。 |
 
 缓存统计覆盖个股分时和日 K、股票目录、ETF 目录与宽基筛选、ETF 分时与放量、复盘、分价成交、涨跌幅分布、全市场日线资金和语音。语音按合成键计数，内存和磁盘 MP3 均可复用。行情归档与纯计算缓存不单列。
 
-启用指标后，每 100 毫秒采样一次共享行情池。TDX 从 eltdx 的本地诊断快照读取租用数及普通、固定连接两种等待数。MAC 统计正在独占借用的客户端和等待借用的请求。两者都按配置容量计算，空闲时计零，不创建连接，不含独立的推送和分价成交池。快照刷新和采样均有间隔，短暂排队可能漏采，排队占比不代表等待过的请求比例。
+启用指标后，每 100 毫秒采样一次共享行情池，不创建连接，不含独立的推送和分价成交池。TDX 读取 eltdx 本地快照中的租用数、普通和固定连接等待数及 TCP 状态。具名采集器归还客户端后，仍可有就绪连接。MAC 统计正在独占借用的客户端和等待借用的请求。两者都按配置容量计算使用率。快照刷新与采样均有间隔，短暂排队可能漏采。eltdx 3.4.3 不公开 TDX 每次排队的起止时间或每条命令使用的节点，无法由快照推算逐次等待、节点时延或服务端限流。
+
+MAC 的 `node` 是候选列表从 1 开始的序号，不导出地址。更换候选列表或依赖版本时需重新核对编号。判断有多少次借用等过槽位，用 `waited` 借用增量除以全部借用增量。判断多少时间存在队列，使用排队样本占比。连接故障、业务换节点与异动重叠行失配分别看，不能互相替代。
+
+分时耗时均为经过时间。单只读取可包含解码，整批又包含单只读取和指纹计算，各层不能相加。串行耗时用来筛选值得做批内并发实验的场景，实际收益还受连接池竞争、共享请求和本地计算影响。
 
 上游业务名由采集器或按需查询入口指定。四个境外指数合并为 `overseas`，收盘补采用相同业务名。实时推送仅统计订阅激活，等待推送时的本地超时检查不计数。只为实际使用的来源和入口组合预建序列。
 

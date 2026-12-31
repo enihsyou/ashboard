@@ -6,6 +6,19 @@ from unittest.mock import patch
 from ashboard import metrics
 
 
+def expect_metric(test: TestCase, name: str, delta: float, **labels: str) -> None:
+    """核对单条指标在测试期间的增量，支持尚未安装监控路由的单元测试。"""
+    test.enterContext(patch.object(metrics, "enabled", True))
+
+    def value() -> float:
+        return metrics.registry.get_sample_value("ashboard_" + name, labels) or 0
+
+    before = value()
+    test.addCleanup(
+        lambda: test.assertAlmostEqual(value() - before, delta, msg=(name, labels))
+    )
+
+
 def expect_lookups(test: TestCase, cache: metrics.Cache, **expected: int) -> None:
     """统计本测试期间该缓存的实际计数增量，未列出的路径应保持不变。"""
 
@@ -29,24 +42,9 @@ def expect_upstream(
     test: TestCase, source: metrics.Source, op: str, *, success: int = 0, error: int = 0
 ) -> None:
     """同时核对该业务入口的成功、失败和直方图样本增量。"""
-    test.enterContext(patch.object(metrics, "enabled", True))
-
-    def expect(name: str, delta: int, **labels: str):
-        def value():
-            return (
-                metrics.registry.get_sample_value(
-                    "ashboard_upstream_" + name, {"source": source, "op": op, **labels}
-                )
-                or 0
-            )
-
-        before = value()
-        test.addCleanup(
-            lambda: test.assertEqual(
-                value() - before, delta, (source, op, name, labels)
-            )
-        )
-
-    expect("requests_total", success, result="success")
-    expect("requests_total", error, result="error")
-    expect("request_duration_seconds_count", success + error)
+    labels = {"source": source, "op": op}
+    expect_metric(test, "upstream_requests_total", success, **labels, result="success")
+    expect_metric(test, "upstream_requests_total", error, **labels, result="error")
+    expect_metric(
+        test, "upstream_request_duration_seconds_count", success + error, **labels
+    )

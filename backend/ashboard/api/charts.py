@@ -44,7 +44,7 @@ from ashboard.constants import (
 from ashboard.history import complete_session, merge_series
 from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
 from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
-from ashboard.metrics import cache_lookup, series_response
+from ashboard.metrics import SeriesBatch, cache_lookup, series_batch, series_response
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -167,7 +167,9 @@ async def market_line(key: str, day: date, review: bool) -> Series | None:
     return (await review_day(day))[1].rows.get(key)
 
 
-async def security_lines(day: date, codes: list[str], live: bool) -> dict[str, Series]:
+async def security_lines(
+    day: date, codes: list[str], live: bool, batch: SeriesBatch
+) -> dict[str, Series]:
     """批量读取股票和 ETF 分时。复盘时优先使用归档，再补取缺失或不完整的序列。"""
     saved = {} if live else await asyncio.to_thread(archive.read, day)
     result = {key: saved[key] for key in codes if key in saved}
@@ -181,14 +183,15 @@ async def security_lines(day: date, codes: list[str], live: bool) -> dict[str, S
             etfs.append(key)
             continue
         stock = source.queries.series.get(key)
-        if live:
-            points = available(await stock.minutes(day))
-        else:
-            points = []
-            with upstream(allow_partial=allow_partial):
-                points = await asyncio.to_thread(stock.historical_minutes, day)
-            if not points:
-                continue
+        with batch.stock():
+            if live:
+                points = available(await stock.minutes(day))
+            else:
+                points = []
+                with upstream(allow_partial=allow_partial):
+                    points = await asyncio.to_thread(stock.historical_minutes, day)
+                if not points:
+                    continue
         quote = market.snapshot.stocks.get(key) if live else prior
         line = PriceSeries(
             symbol=key,
@@ -237,20 +240,27 @@ async def series(
     for key in securities:
         require_symbol(key)
     live = market.snapshot.trade_date == trade_date and not review
-    rows = await security_lines(trade_date, securities, live) if securities else {}
-    result: dict[str, Series] = {}
-    for key in requested:
-        line = (
-            rows.get(key)
-            if key in securities
-            else await market_line(key, trade_date, review)
+    with series_batch(live, len(requested)) as batch:
+        rows = (
+            await security_lines(trade_date, securities, live, batch)
+            if securities
+            else {}
         )
-        if line and line.trade_date == trade_date:
-            cursor = previous.get(key)
-            delta = series_delta(line, cursor)
-            series_response(delta.kind, cursor, delta.replace_from, len(delta.points))
-            result[key] = delta
-    return result
+        result: dict[str, Series] = {}
+        for key in requested:
+            line = (
+                rows.get(key)
+                if key in securities
+                else await market_line(key, trade_date, review)
+            )
+            if line and line.trade_date == trade_date:
+                cursor = previous.get(key)
+                delta = series_delta(line, cursor)
+                series_response(
+                    delta.kind, cursor, delta.replace_from, len(delta.points)
+                )
+                result[key] = delta
+        return result
 
 
 @router.get("/anomalies/{trade_date}/history")

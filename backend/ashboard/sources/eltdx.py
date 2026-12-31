@@ -14,6 +14,7 @@ from ashboard.constants import (
 )
 from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
+from ashboard.metrics import upstream_op
 from ashboard.models import (
     Anomalies,
     Feed,
@@ -85,7 +86,7 @@ class EltdxSource:
             with self.pools.tdx.borrow(name) as client:
                 client.connect()
         if name in {"index funding", "index charts"}:
-            with self.pools.mac.borrow(name) as mac:
+            with upstream_op("preconnect"), self.pools.mac.borrow(name) as mac:
                 mac.ensure_connected()
         log.info(
             "%s 预连接完成，时间 %s，耗时 %.3f 秒",
