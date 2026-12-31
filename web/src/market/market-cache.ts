@@ -1,7 +1,6 @@
 import { alertHistory } from '../alerts/alert-history.ts'
 import type { MarketState, TurnoverPoint } from '../contract'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from '../telemetry.ts'
-import { intradayHistory } from './intraday-history.ts'
 import { marketNow } from './market-time.ts'
 import { DatedLog, isObject } from '../storage.ts'
 
@@ -69,12 +68,11 @@ const turnover = marketCache(
     ),
 )
 
-/** 清除行情快照和上日成交额，同时删除本地报警及盘中异动历史。 */
+/** 清除行情快照和上日成交额，同时删除本地报警历史。 */
 export function clearMarketCache() {
   snapshots.clear()
   turnover.clear()
   alertHistory.clear()
-  intradayHistory.clear()
 }
 
 export function readSnapshot() {

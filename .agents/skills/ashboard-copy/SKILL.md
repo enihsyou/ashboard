@@ -30,7 +30,7 @@ description: 新增、改名或审查界面文案、报警播报和行情数字�
 
 - 状态用业务键或联合类型，选项传 `{ key, title }`。例如[交易时段](../../../web/src/market/market-session.ts)按 `phase` 判断，最后才取 `sessionLabels[phase]`。涨跌方向和缺值判断用原始数字。
 - 查比较、分组、去重、过滤、存储校验和导入导出。固定报警标的按 `kind` 和 `symbol` 识别。行情源的 `Anomaly.label` 是接口值，保留协议语义。需要另起显示名时在展示端映射。
-- 本地报警按[事件键](../../../web/src/alerts/rule-events.ts)合并和去重。[个股异动](../../../web/src/market/intraday-history.ts)保存事件键，[播报结果](../../../web/src/alerts/speech-status.ts)保存状态键，展示时再取文案。改名时不保留旧称映射或旧格式转换分支。
+- 本地报警按[事件键](../../../web/src/alerts/rule-events.ts)合并和去重。[播报结果](../../../web/src/alerts/speech-status.ts)保存状态键，展示时再取文案。改名时不保留旧称映射或旧格式转换分支。
 - 改弹窗返回路径或焦点时另看 [ashboard-dialogs](../ashboard-dialogs/SKILL.md)。
 
 ## 按风险验证

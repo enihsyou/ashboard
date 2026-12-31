@@ -150,7 +150,6 @@ export function createVersionedRawStore({ prefix, version }: { prefix: string; v
   }
 }
 
-// Match the 50-session review window. Days with no records consume no buckets.
 export const historyDays = 50
 
 /** 按 YYYY-MM-DD 分日存储，写入新日期时清理旧记录。maxDays 只计算有记录的日期。 */

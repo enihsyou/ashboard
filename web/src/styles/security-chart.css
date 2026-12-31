@@ -118,7 +118,7 @@ header.security-heading span {
 .security-chart[data-expanded='true'] .candle-plot {
   --plot-height: clamp(130px, 56dvh, 540px);
 }
-.security-chart[data-expanded='true'] .review-candles {
+.security-chart[data-expanded='true'] .security-candles {
   padding: var(--space-xl);
   font-size: var(--font-label);
 }

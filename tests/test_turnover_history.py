@@ -12,7 +12,6 @@ from eltdx import TdxClient
 from eltdx.models.kline import KlineBar
 
 from ashboard.calendar import minute_bar_count
-from ashboard.history import DaySeriesLog
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars, normalized_bars
 from ashboard.sources.totals import MARKET_INDEXES
@@ -91,8 +90,7 @@ class TurnoverHistoryTests(unittest.TestCase):
                 bar(today, 31, 40),
             ]
         )
-        directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        source = EltdxSource(archive=DaySeriesLog(directory))
+        source = EltdxSource()
         with patch.object(TdxClient, "from_hosts", return_value=client):
             points = source.queries.read_turnover(earlier)
         assert points is not None
@@ -103,9 +101,6 @@ class TurnoverHistoryTests(unittest.TestCase):
         )
         self.assertEqual(source.queries.read_turnover(earlier), points)
         self.assertEqual(client.calls, [(list(MARKET_INDEXES), 500)])
-        restarted = EltdxSource(archive=DaySeriesLog(directory))
-        with patch.object(TdxClient, "from_hosts", side_effect=AssertionError):
-            self.assertEqual(restarted.queries.read_turnover(earlier), points)
 
     def test_daily_turnover_rejects_a_truncated_or_missing_day(self):
         stamp = datetime(2026, 12, 11, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
@@ -116,7 +111,6 @@ class TurnoverHistoryTests(unittest.TestCase):
             self.assertIsNone(
                 source.queries.read_turnover(stamp.date() - timedelta(days=1))
             )
-        self.assertIsNone(source.queries.archive.turnover(stamp.date()))
 
     def test_minute_cache_refreshes_tail_and_retains_earlier_bars(self):
         now = datetime(2026, 12, 14, 10, tzinfo=ZoneInfo("Asia/Shanghai"))
@@ -245,7 +239,6 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
         restored = pool.get("sh600519")
         with patch.object(restored, "_read_bars", side_effect=AssertionError):
             self.assertEqual(await restored.minutes(day), final)
-            self.assertEqual(restored.historical_minutes(day), final)
 
     async def test_cached_curve_preserves_values_without_retaining_point_models(self):
         stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))

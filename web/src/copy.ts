@@ -54,8 +54,6 @@ export const breadthLabels = {
 export const copy = {
   brand: 'A 股行情看板',
   settings: '看板设置',
-  review: '行情复盘与回放',
-  replay: '分时回放',
   simulation: '模拟分时',
   speech: '语音播报',
   chartHelp: '图表帮助',
@@ -79,7 +77,6 @@ export const copy = {
   riseSpeed: '涨速',
   fallSpeed: '跌速',
   delayed: '行情延迟',
-  historyUnavailable: '历史行情不可用',
   candlesUnavailable: `${chartTitles.candles} 暂不可用`,
   noData: '暂无数据',
   loadingIntraday: '正在加载分时图…',

@@ -61,15 +61,13 @@ function EtfDetail({ hits }: { hits: EtfHit[] }) {
 }
 
 function EtfMinutes({ selected }: { selected: EtfHit }) {
-  const { date, target, point, review, until, latest } = selected
-  const { data: rows } = useJson<Record<string, EtfSeries>>(seriesUrl(date, [target.symbol], [], review))
+  const { date, target, point, latest } = selected
+  const { data: rows } = useJson<Record<string, EtfSeries>>(seriesUrl(date, [target.symbol]))
   if (rows === undefined) return <div>{copy.loadingIntraday}</div>
   const unavailable = <div>分时暂不可用</div>
   const data = rows?.[target.symbol]
   if (data?.kind !== 'etf') return unavailable
-  const minutes = data.points
-    .map(bar => ({ ...bar, time: etfTime(bar.index) }))
-    .filter(bar => bar.index <= latest && (!until || bar.time <= until))
+  const minutes = data.points.map(bar => ({ ...bar, time: etfTime(bar.index) })).filter(bar => bar.index <= latest)
   const bar = minutes.find(bar => bar.index === point.index)
   if (!bar) return unavailable
   return (

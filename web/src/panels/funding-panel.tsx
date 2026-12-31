@@ -11,7 +11,7 @@ import { MarketLabel } from './market-label'
 import { Empty, Panel } from './shared'
 
 export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { data?: Funding; tradeDate?: string | null }) {
-  const { historicalEmptyState, delayPreview } = use(DashboardCapabilities)
+  const { delayPreview } = use(DashboardCapabilities)
   const [showOrders, setShowOrders] = useState(false)
   const current = data?.current
   const net = current?.main_net
@@ -57,7 +57,7 @@ export const FundingPanel = memo(function FundingPanel({ data, tradeDate }: { da
       {data?.points.length ? (
         <FundingChart points={data.points} showOrders={showOrders} onToggle={() => setShowOrders(current => !current)} />
       ) : (
-        <Empty feed={data?.feed} label={historicalEmptyState ? '历史分时不可用' : undefined} />
+        <Empty feed={data?.feed} />
       )}
     </Panel>
   )

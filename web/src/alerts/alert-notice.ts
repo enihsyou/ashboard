@@ -10,7 +10,7 @@ import { anomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
 
 export type Notice = {
-  tag?: '回放' | '测试'
+  tag?: '测试'
   episode?: string
   mergedEpisodes?: string[]
   speechKey?: string

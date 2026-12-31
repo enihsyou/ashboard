@@ -1,17 +1,16 @@
-"""Persist recent market snapshots across process restarts."""
+"""Restore the current market and its public charts across restarts."""
 
 import logging
 import os
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from pathlib import Path
+from typing import Annotated
+
+from pydantic import BaseModel, Field
 
 from ashboard.cache_utils import atomic_write
-from ashboard.calendar import SHANGHAI
-from ashboard.intraday import MARKET_SERIES
-from ashboard.models import Feed, MarketState
-
-SNAPSHOT_MAX_AGE = timedelta(days=7)
-SNAPSHOT_FILES = 2
+from ashboard.calendar import SHANGHAI, previous_trading_day
+from ashboard.models import Feed, MarketState, Series
 
 log = logging.getLogger(__name__)
 CACHE_DIR = Path(os.environ.get("ASHBOARD_CACHE_DIR", Path.home() / ".cache/ashboard"))
@@ -22,13 +21,9 @@ def _mark_delayed(feed: Feed | None) -> None:
         feed.state = "delayed"
 
 
-def _restore(snapshot: MarketState) -> MarketState:
+def _restore(snapshot: MarketState) -> None:
     # This object was just deserialized. Preserve the original observation times.
     snapshot.phase = "unknown"
-    # Older snapshots also carried charts opened by individual viewers.
-    snapshot.charts = {
-        key: meta for key, meta in snapshot.charts.items() if key in MARKET_SERIES
-    }
     for section in (
         snapshot.breadth,
         snapshot.funding,
@@ -43,67 +38,45 @@ def _restore(snapshot: MarketState) -> MarketState:
         _mark_delayed(quote.feed)
     for chart in snapshot.charts.values():
         _mark_delayed(chart.feed)
-    return snapshot
+
+
+class CachedMarket(BaseModel):
+    """当前看板的一致快照，分时曲线只随缓存保存，不进入 SSE。"""
+
+    state: MarketState
+    series: dict[str, Annotated[Series, Field(discriminator="kind")]]
+
+
+def _current(day: date | None) -> bool:
+    today = datetime.now(SHANGHAI).date()
+    return day == today or day == previous_trading_day(today)
 
 
 class SnapshotCache:
     def __init__(self, directory: Path) -> None:
-        self.directory = directory
+        self.path = directory / "market.json"
 
-    def _files(self, today: date) -> list[tuple[date, Path]]:
-        files = []
-        for path in self.directory.glob("state-????-??-??.json"):
-            try:
-                trade_date = date.fromisoformat(path.stem.removeprefix("state-"))
-            except ValueError as error:
-                log.warning("Invalid snapshot filename %s: %s", path, error)
-                continue
-            if trade_date <= today and today - trade_date <= SNAPSHOT_MAX_AGE:
-                files.append((trade_date, path))
-            else:
-                try:
-                    path.unlink()
-                except OSError as error:
-                    log.warning("Cannot expire snapshot %s: %s", path, error)
-        return sorted(files, reverse=True)
-
-    def read_day(self, source: str, day: date) -> MarketState | None:
-        """按来源和交易日读取原始快照。启动时恢复行情用 load。"""
-        path = self.directory / f"state-{day}.json"
+    def load(self, source: str) -> CachedMarket | None:
+        """恢复同来源的当前或上一交易日行情，保留各市场曲线自己的交易日。"""
         try:
-            snapshot = MarketState.model_validate_json(path.read_bytes())
+            cached = CachedMarket.model_validate_json(self.path.read_bytes())
         except FileNotFoundError:
             return None
         except (OSError, ValueError) as error:
-            log.warning("Cannot read %s snapshot %s: %s", source, path, error)
+            log.warning("Cannot read %s snapshot %s: %s", source, self.path, error)
             return None
-        if snapshot.source == source and snapshot.trade_date == day:
-            return snapshot
-        return None
+        state = cached.state
+        if state.source != source or not _current(state.trade_date):
+            return None
+        _restore(state)
+        for key, meta in state.charts.items():
+            line = cached.series.get(key)
+            if not line or line.trade_date != meta.trade_date:
+                meta.state = "loading"
+                cached.series.pop(key, None)
+        return cached
 
-    def load(self, source: str) -> MarketState | None:
-        """启动时清理日期越界的文件，恢复同来源最近的有效快照并调整行情状态。"""
-        if not self.directory.is_dir():
-            return None
-        try:
-            files = self._files(datetime.now(SHANGHAI).date())
-        except OSError as error:
-            log.warning("Cannot scan cache %s: %s", self.directory, error)
-            return None
-        for trade_date, _ in files:
-            if snapshot := self.read_day(source, trade_date):
-                return _restore(snapshot)
-        return None
-
-    def store(self, snapshot: MarketState) -> None:
-        """保存保留期内的快照，写入后清理超龄和超出数量限制的文件。"""
-        if snapshot.trade_date is None:
-            return
-        trade_date = snapshot.trade_date
-        today = datetime.now(SHANGHAI).date()
-        if trade_date > today or today - trade_date > SNAPSHOT_MAX_AGE:
-            return
-        path = self.directory / f"state-{trade_date}.json"
-        atomic_write(path, snapshot.model_dump_json(exclude_defaults=True).encode())
-        for _, old in self._files(today)[SNAPSHOT_FILES:]:
-            old.unlink()
+    def store(self, cached: CachedMarket) -> None:
+        """原子替换单份缓存，避免重启时读到不同版本的快照与分时。"""
+        if _current(cached.state.trade_date):
+            atomic_write(self.path, cached.model_dump_json().encode())

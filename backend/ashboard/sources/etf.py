@@ -21,7 +21,6 @@ from ashboard.calendar import (
     SHANGHAI,
     bar_index,
 )
-from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
 from ashboard.metrics import upstream, upstream_op
 from ashboard.models import (
@@ -35,7 +34,7 @@ from ashboard.models import (
 )
 from ashboard.series import coalesce_series
 from ashboard.sources.clients import market_pools
-from ashboard.sources.minute_bars import extremes, historical_offset, opening_point
+from ashboard.sources.minute_bars import extremes, opening_point
 
 ETF_INDEXES = {
     "000300": "沪深300",
@@ -67,13 +66,12 @@ ETF_COMPLETE_TTL = timedelta(hours=12)
 log = logging.getLogger(__name__)
 _catalog = SingleFlightCache[date, dict[str, str]]("etf_catalog", 1)
 _broad = SingleFlightCache[date, dict[str, EtfProduct]]("etf_broad", 1)
-# A review of today's session needs the historical window even if a live tail is cached.
-type EtfKey = tuple[date, str, bool]
+type EtfKey = tuple[date, str]
 _cache = SingleFlightCache[EtfKey, EtfSeries]("etf_series", ETF_CACHE_SIZE)
 
 
 def cached_points() -> int:
-    """返回实盘及复盘 ETF 缓存的分钟点数。"""
+    """返回ETF 缓存的分钟点数。"""
     return _cache.count_points(lambda line: len(line.points))
 
 
@@ -213,12 +211,13 @@ def summarize(
             amounts = (value for session in complete for value in session.values())
             percentile = quantiles(amounts, n=100, method="inclusive")
             floor = max(ETF_MIN_AMOUNT, percentile[ETF_AMOUNT_PERCENTILE - 1])
+    points = coalesce_series(
+        previous.points if previous else [], current, key=lambda p: p.index
+    )
     return EtfSeries(
         symbol=symbol,
         trade_date=day,
-        points=coalesce_series(
-            previous.points if previous else [], current, key=lambda p: p.index
-        ),
+        points=points,
         opening=opening,
         means=means,
         floor=floor,
@@ -291,7 +290,7 @@ def synchronous_volume(
     if not starts:
         return []
 
-    # Rebuild from confirmed starts so late bars and historical reviews agree.
+    # Rebuild from confirmed starts so late bars are reflected.
     result: list[EtfSurge] = []
     recent: dict[str, int] = {}
     morning = MORNING.minutes[1] - MORNING.minutes[0]
@@ -321,7 +320,7 @@ def synchronous_volume(
 
 
 def _minute_bars(
-    client: TdxClient, codes: list[str], offset: int, count: int
+    client: TdxClient, codes: list[str], count: int
 ) -> dict[str, list[KlineBar]]:
     rows: dict[str, list[KlineBar]] = defaultdict(list)
     for start in range(0, count, ETF_PAGE):
@@ -332,7 +331,7 @@ def _minute_bars(
                     codes,
                     kind="stock",
                     period="1min",
-                    start=offset + start,
+                    start=start,
                     count=min(ETF_PAGE, count - start),
                 ),
             )
@@ -344,14 +343,14 @@ def _minute_bars(
 def _expires_at(data: EtfSeries, completed: int, now: datetime) -> datetime:
     if completed and (not data.points or data.points[-1].index < completed - 1):
         return now + ETF_RETRY
-    if complete_session(data):
+    if len(data.points) == len(data.means) == MAINLAND_MINUTES:
         return now + ETF_COMPLETE_TTL
     return now.replace(second=0, microsecond=0) + MINUTE
 
 
 @upstream_op("etf_series")
-def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSeries]:
-    """批量读取 ETF 分时。复盘即使选中今天也要开启 historical，单独加载历史窗口。"""
+def etf_days(day: date, symbols: list[str]) -> dict[str, EtfSeries]:
+    """批量读取当前交易日 ETF 分时和计算放量所需的近期均值。"""
     names = catalog()
     now = datetime.now(SHANGHAI)
     completed = MAINLAND.completed_count(day, now)
@@ -361,16 +360,13 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSe
     ) -> dict[EtfKey, EtfSeries]:
         cold = []
         warm = {}
-        for (_, symbol, _), data in missing.items():
+        for (_, symbol), data in missing.items():
             if data is None:
                 cold.append(symbol)
             else:
                 warm[symbol] = data
         result = {}
         with market_pools.tdx.borrow() as client:
-            offset = historical_offset(client, day) if historical else 0
-            if offset is None:
-                return {}
             start_count = min((len(data.points) for data in warm.values()), default=0)
             refresh = min(
                 MAINLAND_MINUTES, max(0, completed - start_count) + MINUTE_REVISION_BARS
@@ -381,22 +377,21 @@ def etf_days(day: date, symbols: list[str], historical: bool) -> dict[str, EtfSe
             ):
                 if not codes:
                     continue
-                rows = _minute_bars(client, codes, offset, count)
+                rows = _minute_bars(client, codes, count)
                 for symbol in codes:
                     if symbol not in rows:
                         log.warning(
                             "eltdx ETF minutes missing for %s on %s", symbol, day
                         )
                         continue
-                    result[day, symbol, historical] = summarize(
+                    result[day, symbol] = summarize(
                         rows[symbol], day, now, warm.get(symbol), symbol=symbol
                     )
         return result
 
     data = _cache.get_many(
-        ((day, symbol, historical) for symbol in symbols if symbol in names),
+        ((day, symbol) for symbol in symbols if symbol in names),
         load,
-        reuse_previous=not historical,
         ttl=lambda value: (
             _expires_at(value, completed, now) - datetime.now(SHANGHAI)
         ).total_seconds(),

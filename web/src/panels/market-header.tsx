@@ -1,10 +1,9 @@
 import { copy, dialogs } from '../copy'
 import { configLabels, layouts, themes, type Layout, type Theme } from '../config/config-labels'
-import { HelpIcon, HistoryIcon } from '../ui/Icon'
+import { HelpIcon } from '../ui/Icon'
 import { speechSpeed } from '../alerts/alert-constants'
 import { SegmentedControl } from '../ui/SegmentedControl'
 import { Switch } from '../ui/Switch'
-import type { Card } from '../app'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
 import { useRef, useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
@@ -26,14 +25,8 @@ const tag = import.meta.env.ASHBOARD_BUILD_VERSION
 const commit = import.meta.env.ASHBOARD_GIT_COMMIT
 
 export function MarketHeader({
-  unavailable,
   connection,
-  reviewDate,
-  reviewOpen,
-  onReplay,
-  playback,
-  onReview,
-  onExit,
+  simulationClock,
   theme,
   onThemeChange,
   layout,
@@ -45,13 +38,7 @@ export function MarketHeader({
   pip,
   developerMenu,
 }: {
-  reviewDate?: string | null
-  reviewOpen: boolean
-  onReplay?: () => void
-  playback?: ReactNode
-  onReview: (button: HTMLButtonElement) => void
-  onExit: () => void
-  unavailable: Partial<Record<Card, ReactNode>>
+  simulationClock?: ReactNode
   connection: Connection
   theme: Theme
   onThemeChange: (theme: Theme) => void
@@ -68,24 +55,14 @@ export function MarketHeader({
   const modes = pipModes()
   const { dialog, openDialog, closeCurrent } = useDashboardDialogs()
   const [media, setMedia] = useState(false)
-  const [choosing, setChoosing] = useState(false)
   const [brand, setBrand] = useState(false)
   const clockRef = useRef<HTMLDivElement>(null)
-  const reviewTrigger = useRef<HTMLButtonElement>(null)
-  const choices = useRef<HTMLDivElement>(null)
-  usePopoverDismiss(choosing, choices, () => setChoosing(false), reviewTrigger)
-  const showBrand = brand && !reviewDate && !playback
+  const showBrand = brand && !simulationClock
   usePopoverDismiss(showBrand, clockRef, () => setBrand(false))
   const headerRef = useRef<HTMLElement>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
 
   usePopoverDismiss(open, headerRef, () => setOpen(false), buttonRef)
-
-  function toggleReview() {
-    setBrand(false)
-    setOpen(false)
-    setChoosing(!choosing)
-  }
 
   function dismissMenu() {
     setOpen(false)
@@ -100,81 +77,29 @@ export function MarketHeader({
   function leaveHeader(event: React.FocusEvent<HTMLElement>) {
     if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) {
       setOpen(false)
-      setChoosing(false)
     }
   }
 
   return (
     <header ref={headerRef} className='market-header' onBlur={leaveHeader}>
       <div className='market-clock' ref={clockRef} data-brand={showBrand}>
-        {playback ?? (
+        {simulationClock ?? (
           <span
             className='clock-display'
             onPointerUp={event => {
-              if (event.pointerType !== 'mouse' && !reviewDate) setBrand(value => !value)
+              if (event.pointerType !== 'mouse') setBrand(value => !value)
             }}
           >
-            {reviewDate ? (
-              <>
-                <time className='clock-time review-date' dateTime={reviewDate}>
-                  {reviewDate}
-                </time>
-                <button className='review-return' aria-label='返回实时' onClick={onExit}>
-                  返回<span>实时</span>
-                </button>
-              </>
-            ) : (
-              <MarketClock connection={connection} />
-            )}
+            <MarketClock connection={connection} />
           </span>
         )}
-        {!reviewDate && !playback && (
+        {!simulationClock && (
           <h1 className='clock-brand'>
             <img src={favicon} width='22' height='22' alt='' />
             {copy.brand}
           </h1>
         )}
         <div className='clock-tools'>
-          {!playback && (
-            <button
-              type='button'
-              className='review-trigger'
-              aria-expanded={reviewOpen || choosing}
-              data-active={!!reviewDate}
-              aria-label={copy.review}
-              onClick={toggleReview}
-              ref={reviewTrigger}
-            >
-              <HistoryIcon />
-              <span role='tooltip'>{copy.review}</span>
-            </button>
-          )}
-          {choosing && (
-            <div className='review-choices' ref={choices}>
-              <button
-                type='button'
-                aria-haspopup='dialog'
-                onClick={() => {
-                  setChoosing(false)
-                  reviewTrigger.current!.focus()
-                  onReview(reviewTrigger.current!)
-                }}
-              >
-                历史行情复盘
-              </button>
-              <button
-                type='button'
-                disabled={!onReplay}
-                onClick={() => {
-                  setChoosing(false)
-                  onReplay?.()
-                }}
-              >
-                {reviewDate ? '当日' : '今日'}
-                {copy.replay}
-              </button>
-            </div>
-          )}
           <button
             ref={buttonRef}
             type='button'
@@ -319,9 +244,7 @@ export function MarketHeader({
       {dialog?.kind === 'help' &&
         createPortal(
           <HelpDialog
-            reviewing={!!reviewDate}
             onClose={closeCurrent}
-            unavailable={unavailable}
             tv={layout === 'tv'}
             pipSupported={modes.document || modes.video}
             onMedia={() => {
@@ -329,14 +252,6 @@ export function MarketHeader({
               setMedia(true)
               setOpen(true)
             }}
-            onReview={
-              playback
-                ? undefined
-                : () => {
-                    reviewTrigger.current!.focus()
-                    toggleReview()
-                  }
-            }
           />,
           document.body,
         )}

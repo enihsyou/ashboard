@@ -5,7 +5,6 @@ import { followsAnomaly, anomalyLabels, intradayAnomalyPrefix } from '../alerts/
 import { SecurityName } from '../securities/SecurityChart'
 import { memo, use, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { createPortal } from 'react-dom'
-import { Sparkline } from '../charts'
 import { StockSparkline } from './stock-sparkline'
 import type { MarketView } from '../market/market-sync'
 import type { SecurityRef, Anomalies, Anomaly, SecurityQuote } from '../contract'
@@ -144,7 +143,7 @@ const AnomalyList = memo(function AnomalyList({
   phase?: MarketView['phase']
   watchlist: SecurityRef[]
 }) {
-  const { paused, snapshotQuotes } = use(DashboardCapabilities)
+  const { paused } = use(DashboardCapabilities)
   const list = useRef<HTMLOListElement>(null)
   const detailsId = useId()
   const [focusedId, setFocusedId] = useState<string>()
@@ -154,7 +153,7 @@ const AnomalyList = memo(function AnomalyList({
   if (arrival.items !== data.items) {
     const previous = new Set(arrival.items.map(item => item.id))
     const fresh = new Set<string>()
-    if (!paused && !snapshotQuotes) {
+    if (!paused) {
       for (const { id } of data.items) if (!previous.has(id) || arrival.fresh.has(id)) fresh.add(id)
     }
     setArrival({ items: data.items, fresh })
@@ -287,36 +286,16 @@ const AnomalyList = memo(function AnomalyList({
           >
             <time dateTime={item.time}>{item.time}</time>
             <SecurityName kind='stock' tabIndex={-1} symbol={item.symbol} name={name} className={watched ? 'watched-name' : undefined} />
-            {snapshotQuotes ? (
-              <div className='anomaly-chart'>
-                {!!quote?.points?.length && (
-                  <Sparkline
-                    preset='compact'
-                    points={quote.points}
-                    previousClose={quote.previous_close}
-                    label={name + '分时'}
-                    session='CN'
-                  />
-                )}
-              </div>
-            ) : (
-              <StockSparkline
-                source='anomalies'
-                className='anomaly-chart'
-                key={data.trade_date + item.symbol}
-                name={name}
-                symbol={item.symbol}
-                tradeDate={data.trade_date}
-                live={phase === 'open'}
-              />
-            )}
-            <AnomalyChange
-              item={item}
-              fallback={quote}
-              day={snapshotQuotes ? undefined : data.trade_date}
-              detailsId={detailsId}
-              detailStyle={detailStyle}
+            <StockSparkline
+              source='anomalies'
+              className='anomaly-chart'
+              key={data.trade_date + item.symbol}
+              name={name}
+              symbol={item.symbol}
+              tradeDate={data.trade_date}
+              live={phase === 'open'}
             />
+            <AnomalyChange item={item} fallback={quote} day={data.trade_date} detailsId={detailsId} detailStyle={detailStyle} />
             <span className='anomaly-type'>{item.label}</span>
           </li>
         )

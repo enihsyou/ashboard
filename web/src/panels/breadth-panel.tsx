@@ -26,12 +26,10 @@ function BreadthCount({ value, label, tone }: { value?: number | null; label: st
 
 export const BreadthPanel = memo(function BreadthPanel({
   data,
-  showFlat,
   interactiveCharts,
   polling,
 }: {
   data?: Breadth
-  showFlat: boolean
   interactiveCharts: boolean
   polling: boolean
 }) {
@@ -45,7 +43,7 @@ export const BreadthPanel = memo(function BreadthPanel({
     <>
       <BreadthCount value={changes?.up} label={breadthLabels.up} tone='positive' />
       <BreadthCount value={changes?.down} label={breadthLabels.down} tone='negative' />
-      {showFlat && <BreadthCount value={flat} label={breadthLabels.flat} tone='neutral' />}
+      <BreadthCount value={flat} label={breadthLabels.flat} tone='neutral' />
     </>
   )
 

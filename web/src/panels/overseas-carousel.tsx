@@ -1,5 +1,5 @@
 import { ignoreKey } from '../keyboard-nav'
-import { memo, use, useEffect, useMemo, useState, type Touch } from 'react'
+import { memo, use, useEffect, useState, type Touch } from 'react'
 import { QuoteSparkline } from '../charts'
 import { timePositions } from '../charts/geometry'
 import type { MarketView, PlottedQuote as Quote } from '../market/market-sync'
@@ -43,34 +43,30 @@ const MarketSlide = memo(function MarketSlide({ market, quote, switching }: { ma
 })
 
 export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
-  const { historicalEmptyState, rotateMarkets } = use(DashboardCapabilities)
-  const markets = useMemo(
-    () => (historicalEmptyState ? overseasIndexes.filter(m => snapshot?.quotes[m.symbol]) : overseasIndexes),
-    [historicalEmptyState, snapshot],
-  )
+  const { rotateMarkets } = use(DashboardCapabilities)
   const [selection, setSelection] = useState<{ market: Market; direction: 'next' | 'previous' }>()
   const [switching, setSwitching] = useState(false)
   const [locked, setLocked] = useState(false)
   const [hovering, setHovering] = useState(false)
   const [keyboardFocus, setKeyboardFocus] = useState(false)
   const [touchStart, setTouchStart] = useState<Touch>()
-  const current = selection?.market ?? markets[0]!
-  const active = markets.indexOf(current)
-  const rotating = markets.length > 1 && !locked && rotateMarkets && !hovering && !keyboardFocus && !touchStart
+  const current = selection?.market ?? overseasIndexes[0]!
+  const active = overseasIndexes.indexOf(current)
+  const rotating = overseasIndexes.length > 1 && !locked && rotateMarkets && !hovering && !keyboardFocus && !touchStart
   const action = locked ? '恢复轮播' : '锁定当前指数'
 
   function step(delta: number) {
-    const market = markets[(active + delta + markets.length) % markets.length]!
+    const market = overseasIndexes[(active + delta + overseasIndexes.length) % overseasIndexes.length]!
     setSelection({ market, direction: delta > 0 ? 'next' : 'previous' })
   }
 
   useEffect(() => {
     if (!rotating) return
     const timer = window.setTimeout(() => {
-      setSelection({ market: markets[(active + 1) % markets.length]!, direction: 'next' })
+      setSelection({ market: overseasIndexes[(active + 1) % overseasIndexes.length]!, direction: 'next' })
     }, rotationMs)
     return () => window.clearTimeout(timer)
-  }, [active, rotating, markets])
+  }, [active, rotating])
 
   function navigate(event: React.KeyboardEvent<HTMLElement>) {
     if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
@@ -130,7 +126,7 @@ export function OverseasCarousel({ snapshot }: { snapshot?: MarketView }) {
         <MarketSlide key={current.symbol} market={current} quote={snapshot?.quotes[current.symbol]} switching={!!selection} />
       </div>
       <div className='carousel-segments' role='group' aria-label='切换海外市场'>
-        {markets.map((item, index) => (
+        {overseasIndexes.map((item, index) => (
           <button
             tabIndex={-1}
             key={item.symbol}

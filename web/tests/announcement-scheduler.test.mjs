@@ -243,7 +243,7 @@ for (const i of [0, 1]) {
   })
 }
 
-test('separate anomaly batches form a group while ETF episodes, replay and config speech survive replacement', async t => {
+test('separate anomaly batches form a group while ETF episodes, test and config speech survive replacement', async t => {
   const { scheduler, requests, history, audio } = setup(t)
   scheduler.publish([anomaly(0, '甲')])
   await requests[0].finish()
@@ -253,7 +253,7 @@ test('separate anomaly batches form a group while ETF episodes, replay and confi
     { ...normal, episode: 'first' },
     { ...normal, episode: 'second' },
   ])
-  scheduler.publish([{ ...normal, tag: '回放' }, normal], { record: false })
+  scheduler.publish([{ ...normal, tag: '测试' }, normal], { record: false })
   scheduler.publish([anomaly(1, '丙')])
   assert.equal(requests[1].signal.aborted, true)
   assert.equal(history().length, 5)

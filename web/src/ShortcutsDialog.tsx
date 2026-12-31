@@ -24,7 +24,6 @@ const groups = {
     ['← →', '逐分钟或逐档查看'],
     ['Home End', '跳到首尾'],
     ['P', '暂停或恢复实时更新'],
-    ['R', copy.review],
     [',', copy.settings],
     ['?', `打开或关闭${dialogs.shortcuts}`],
   ],

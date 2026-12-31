@@ -42,7 +42,7 @@ class MarketSource(Protocol):
 
 
 def collector_op(name: str) -> str:
-    """日常采集和收盘补采共用业务名，海外指数合并为一项。"""
+    """获取采集业务名，海外指数合并为一项。"""
     return "overseas" if name in APAC_SYMBOLS else name.replace(" ", "_")
 
 

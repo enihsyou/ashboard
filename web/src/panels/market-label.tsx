@@ -14,9 +14,9 @@ export function MarketLabel({
   preview?: boolean
   sessionKey?: string
 }) {
-  const { snapshotQuotes, showQuoteDelay } = use(DashboardCapabilities)
+  const { showQuoteDelay } = use(DashboardCapabilities)
   const timestamp = asOf && showQuoteDelay ? Date.parse(asOf) : undefined
-  const status = useMarketFlag(now => (snapshotQuotes ? '' : marketIndicator(now, timestamp, sessionKey)))
+  const status = useMarketFlag(now => marketIndicator(now, timestamp, sessionKey))
 
   const delayed = status === 'delayed' && asOf
   if (delayed || preview) {

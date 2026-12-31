@@ -5,7 +5,6 @@ from functools import partial
 from time import monotonic
 
 from ashboard.calendar import MINUTE, SHANGHAI, market_schedule, trading_phase
-from ashboard.history import DaySeriesLog
 from ashboard.instruments import APAC_SYMBOLS, DOMESTIC_INDEXES
 from ashboard.metrics import upstream_op
 from ashboard.models import (
@@ -13,7 +12,6 @@ from ashboard.models import (
     Feed,
     FlowPoint,
     Funding,
-    FundingSeries,
     FundingState,
     Observation,
 )
@@ -44,12 +42,10 @@ source_log = logging.getLogger(__name__)
 
 
 class EltdxSource:
-    def __init__(
-        self, *, archive: DaySeriesLog | None = None, pools: MarketPools | None = None
-    ) -> None:
+    def __init__(self, *, pools: MarketPools | None = None) -> None:
         self.pools = pools or MarketPools()
         self.session = SessionState()
-        self.queries = MarketQueries(self.pools, archive)
+        self.queries = MarketQueries(self.pools)
 
     def collectors(self) -> dict[str, Collector]:
         return {
@@ -186,8 +182,7 @@ class EltdxSource:
         cached = self.session.last_funding
         if cached.state.feed.as_of and cached.state.feed.as_of.date() == day:
             return cached.points
-        saved = self.queries.archive.read(day).get("funding")
-        return saved.points if isinstance(saved, FundingSeries) else []
+        return []
 
     def _funding(self) -> Observation | None:
         trade_date, _ = self.session.history.session_dates()

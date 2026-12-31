@@ -4,7 +4,7 @@ import { AlertSources } from './alert-sources'
 import type { AnnouncementScheduler } from './announcement-scheduler'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
 import type { StockAnomaly } from './rule-events'
-import { compactIntradayAnomalies, recordIntradayAnomalies } from '../market/intraday-history'
+import { compactIntradayAnomalies } from '../market/intraday-history'
 import type { MarketAlert } from '../market/market-stream'
 import type { MarketView } from '../market/market-sync'
 import { marketNow } from '../market/market-time'
@@ -27,7 +27,7 @@ export function useMarketAlerts(
   useEffect(() => {
     session.current = connected && tradeDate ? { engine: new AlertEngine(), sources: new AlertSources() } : undefined
   }, [connected, tradeDate])
-  const etfs = useEtfs(snapshot, connected ? 'live' : 'offline', analysis => {
+  const etfs = useEtfs(connected ? tradeDate : undefined, analysis => {
     if (!session.current || !tradeDate) return
     const notices = session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow())
     scheduler.publish(notices, marketAnomalies.etfVoice ? undefined : { audible: false })
@@ -53,7 +53,6 @@ export function useMarketAlerts(
     scheduler.accept(result)
     const items = result.anomalies
     if (day && items.length) {
-      recordIntradayAnomalies(day, items)
       setIntraday(previous => {
         const existing = previous?.date === day ? previous.items : []
         const recent = compactIntradayAnomalies([...existing, ...items])

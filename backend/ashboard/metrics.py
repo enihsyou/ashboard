@@ -453,9 +453,8 @@ def index_revisions(previous: IndexPriceSeries, current: IndexPriceSeries) -> No
 
 @dataclass(slots=True)
 class SeriesBatch:
-    """逐批统计实际串行读取的股票，排除直接使用归档的曲线和批量读取的 ETF。"""
+    """逐批统计实际串行读取的股票，排除批量读取的 ETF。"""
 
-    mode: str
     reads: int = 0
     total: float = 0
     longest: float = 0
@@ -474,13 +473,13 @@ class SeriesBatch:
             self.reads += 1
             self.total += elapsed
             self.longest = max(self.longest, elapsed)
-            _stock_duration.labels(self.mode).observe(elapsed)
+            _stock_duration.labels("live").observe(elapsed)
 
 
 @contextmanager
-def series_batch(live: bool, size: int) -> Generator[SeriesBatch]:
+def series_batch(size: int) -> Generator[SeriesBatch]:
     """计量通过参数校验后的整批处理，含失败前已经执行的读取。"""
-    batch = SeriesBatch("live" if live else "review")
+    batch = SeriesBatch()
     if not enabled:
         yield batch
         return
@@ -488,10 +487,10 @@ def series_batch(live: bool, size: int) -> Generator[SeriesBatch]:
     try:
         yield batch
     finally:
-        _batch_duration.labels(batch.mode).observe(monotonic() - started)
-        _batch_size.labels(batch.mode).observe(size)
+        _batch_duration.labels("live").observe(monotonic() - started)
+        _batch_size.labels("live").observe(size)
         if batch.reads >= 2:
-            _stock_serial.labels(batch.mode).observe(batch.total - batch.longest)
+            _stock_serial.labels("live").observe(batch.total - batch.longest)
 
 
 @contextmanager
@@ -588,7 +587,7 @@ def mac_connection(node: int) -> Generator[None]:
 
 
 def mac_route(client: MacClient, key: str | int) -> None:
-    """用重试成功后的节点比较同一指数或市场，排除复盘和历史回读。"""
+    """用重试成功后的节点比较同一指数或市场，排除历史回读。"""
     if not enabled:
         return
     op = _operation.get()
@@ -642,13 +641,12 @@ _operations: dict[Source, tuple[str, ...]] = {
         "stock_catalog",
         "etf_series",
         "etf_broad",
-        "review",
         "distribution",
         "anomaly_history",
         "limits",
         "turnover",
     ),
-    "tdx_trades": ("price_profile", "review"),
+    "tdx_trades": ("price_profile",),
     "mac": (
         "preconnect",
         "index_charts",
@@ -656,18 +654,15 @@ _operations: dict[Source, tuple[str, ...]] = {
         "rankings",
         "anomalies",
         "etf_catalog",
-        "review",
         "anomaly_history",
     ),
-    "eastmoney": ("funding", "overseas", "stock_candles", "review"),
+    "eastmoney": ("funding", "overseas", "stock_candles"),
     "minimax": ("speech",),
 }
 
 type Cache = Literal[
     "price_profile",
-    "review",
     "etf_activity",
-    "etf_roster",
     "etf_catalog",
     "etf_broad",
     "etf_series",
@@ -676,7 +671,6 @@ type Cache = Literal[
     "speech",
     "stock_catalog",
     "breadth_distribution",
-    "daily_flow",
 ]
 type Lookup = Literal["memory", "disk", "wait", "refresh", "load"]
 
@@ -729,11 +723,10 @@ def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
     for component, reason in (*_log_categories.values(), ("other", "other")):
         for level in ("WARNING", "ERROR", "CRITICAL"):
             _log_reasons.labels(level, component, reason)
-    for mode in ("live", "review"):
-        _batch_size.labels(mode)
-        _batch_duration.labels(mode)
-        _stock_duration.labels(mode)
-        _stock_serial.labels(mode)
+    _batch_size.labels("live")
+    _batch_duration.labels("live")
+    _stock_duration.labels("live")
+    _stock_serial.labels("live")
     for field in ("time", *_index_values):
         _index_revisions.labels(field)
     for stage in ("encode", "decode"):

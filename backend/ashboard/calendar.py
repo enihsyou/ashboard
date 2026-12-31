@@ -179,8 +179,6 @@ MAINLAND_MINUTES = MAINLAND.duration
 MAINLAND_PRICE_POINTS = MAINLAND_MINUTES + 1
 OPENING_TIME = minute_label(minute_of_day(MORNING.start))
 FIRST_BAR = minute_label(minute_of_day(MORNING.start) + 1)
-CLOSING_AUCTION_GAP = minute_label(minute_of_day(MAINLAND.close) - 1)
-LAST_CONTINUOUS_PRINT = minute_label(minute_of_day(MAINLAND.close) - 2)
 MAINLAND_FEEDS = {
     "index quotes",
     "index charts",
@@ -220,7 +218,7 @@ def mainland_bar_time(stamp: datetime) -> datetime | None:
 
 
 def mainland_label(label: str) -> str | None:
-    """按内地分钟线结束时间整理标签。逐笔成交归档用 trade_minute。"""
+    """按内地分钟线结束时间整理标签。逐笔成交用 trade_minute。"""
     clock = _bar_end(time.fromisoformat(label))
     return clock.strftime("%H:%M") if clock else None
 
@@ -277,6 +275,14 @@ def continuous_open(now: datetime) -> datetime:
     """返回当天上午或下午的连续交易开始时间，上午收盘起取下午场。"""
     start = MORNING.start if now.time() < MORNING.end else AFTERNOON.start
     return datetime.combine(now.date(), start, SHANGHAI)
+
+
+def previous_trading_day(day: date) -> date:
+    """返回指定日期之前最近的内地交易日，跳过周末和休市日。"""
+    day -= DAY
+    while day.weekday() >= SATURDAY or hours("CN", day) is None:
+        day -= DAY
+    return day
 
 
 def next_weekday(day: date) -> date:

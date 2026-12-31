@@ -4,7 +4,6 @@ import { AlertBook } from '../src/alerts/alert-book.ts'
 import { subscriptionPlan } from '../src/market/subscription-plan.ts'
 import { AlertSources } from '../src/alerts/alert-sources.ts'
 import {
-  subscribeChart,
   finishSecuritySession,
   securitySeries,
   loadQuotes,
@@ -12,7 +11,6 @@ import {
   subscribeView,
   fetchAnomalyPage,
   receiveSecurityQuotes,
-  replayStockQuotes,
 } from '../src/securities/security-series.ts'
 
 const day = '2026-12-16'
@@ -279,7 +277,7 @@ test('public and paged quotes share display data without creating alert ticks or
   assert.equal(series.view.quote.price, 11)
   assert.equal(series.liveQuote, undefined)
   await series.read()
-  assert.deepEqual(replayStockQuotes(snapshot)[symbol].points, chart.points)
+  assert.deepEqual(series.officialPoints, chart.points)
   const pending = fetchAnomalyPage(day, '2,3')
   const next = securitySeries('2026-12-17', symbol)
   await assert.rejects(pending, /session/)
@@ -498,22 +496,6 @@ test('visible rows share one read with the alert baseline and release after the 
   assert.equal(urls.length, 2)
 })
 
-test('复盘查看另一日分时不切走实盘报警和画中画的共享行情池', async t => {
-  const historyDay = '2026-12-10'
-  const { series, urls } = setup(t, [{ ...chart, trade_date: historyDay }])
-  series.receive(quote('10:00:00', 12), true)
-  let historical
-  const stop = subscribeChart(historyDay, 'history', symbol, false, view => {
-    historical = view
-  })
-  await flush()
-  assert.equal(historical.points[0].price, 10)
-  assert.equal(securitySeries(day, symbol), series)
-  assert.equal(series.liveQuote.price, 12)
-  assert.deepEqual(urls, ['/api/series?date=' + historyDay + '&symbols=' + symbol + '&review=true'])
-  stop()
-})
-
 test('同轮首读与分钟校正每批最多十只，缺失项保留游标空位', async t => {
   setup(t, [])
   const batches = []
@@ -554,25 +536,20 @@ test('同轮首读与分钟校正每批最多十只，缺失项保留游标空�
   for (const stop of stops) stop()
 })
 
-test('竞价期间实盘不刷分时，复盘照常读取，开盘只恢复仍在订阅的标的', async t => {
+test('竞价期间实盘不刷分时，开盘只恢复仍在订阅的标的', async t => {
   const { series, urls } = setup(t, [chart, chart])
   t.mock.timers.setTime(Date.parse(day + 'T09:15:00+08:00'))
   const stop = series.subscribe('live', () => {})
   const leave = securitySeries(day, 'sz000001').subscribe('live', () => {})
   await flush()
   assert.deepEqual(urls, [])
-  const review = subscribeChart(day, 'history', symbol, false, () => {})
-  await flush()
-  assert.equal(urls.length, 1)
-  assert.match(urls[0], /review=true$/)
   leave()
   t.mock.timers.tick(899_999)
   await series.read()
-  assert.equal(urls.length, 1)
+  assert.equal(urls.length, 0)
   t.mock.timers.tick(1)
   await flush()
-  assert.deepEqual(urls.slice(1), ['/api/series?date=' + day + '&symbols=' + symbol])
+  assert.deepEqual(urls, ['/api/series?date=' + day + '&symbols=' + symbol])
   assert.equal(series.view.state, 'ready')
-  review()
   stop()
 })

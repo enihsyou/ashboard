@@ -9,12 +9,9 @@ import { SecurityCharts } from './securities/SecurityChart'
 import { Activity, memo, useEffect, useLayoutEffect, useReducer, useState } from 'react'
 import { mainlandIndexes, swapMainIndex } from './market/index-catalog'
 import { useDashboardView, type DashboardView } from './use-dashboard-view'
-import { SimulationControls } from './playback/SimulationControls'
-import { ReplayControls } from './playback/ReplayControls'
-import { replayNotices } from './playback/replay'
-import { Review } from './playback/Review'
+import { SimulationControls } from './simulation/SimulationControls'
 import { Panel } from './panels/shared'
-import { mainlandQuote, type MarketView } from './market/market-sync.ts'
+import { mainlandQuote } from './market/market-sync.ts'
 import { AlertDialog } from './alerts/AlertDialog'
 import { RuleBatch } from './alerts/alert-batch'
 import { configLabels } from './config/config-labels'
@@ -48,31 +45,17 @@ export function App() {
     document.addEventListener('keydown', navigate)
     return () => document.removeEventListener('keydown', navigate)
   }, [])
-  const [review, setReview] = useState<MarketView>()
-  const [reviewButton, setReviewButton] = useState<HTMLButtonElement>()
-  function selectReview(snapshot: MarketView | undefined) {
-    setReview(snapshot)
-    setReviewButton(undefined)
-  }
 
   return (
     <DialogDispatch value={dispatch}>
       <ActiveDialog value={dialog}>
-        <Dashboard review={review} reviewOpen={!!reviewButton} onReview={setReviewButton} onExit={() => setReview(undefined)} />
+        <Dashboard />
       </ActiveDialog>
-      {reviewButton && (
-        <Review
-          anchor={reviewButton}
-          selected={review?.trade_date ?? undefined}
-          onClose={() => setReviewButton(undefined)}
-          onSelect={selectReview}
-        />
-      )}
     </DialogDispatch>
   )
 }
 
-function Unavailable({ title, message = copy.historyUnavailable }: { title: string; message?: string }) {
+function Unavailable({ title, message }: { title: string; message: string }) {
   return (
     <Panel title={title}>
       <div className='empty-state'>{message}</div>
@@ -80,46 +63,15 @@ function Unavailable({ title, message = copy.historyUnavailable }: { title: stri
   )
 }
 
-function unavailableCards({ capabilities, source, snapshot, intradayItems }: DashboardView) {
-  const cards: Partial<Record<Card, React.ReactElement>> = {}
-  if (!capabilities.showMarketEvents) {
-    cards.rankings = <Unavailable title={panels.rankings} message={`${copy.simulation}不含${copy.rankingList}`} />
-    cards.anomalies = <Unavailable title={panels.anomalies} message={`${copy.simulation}不含${panels.anomalies}`} />
-    return cards
-  }
-  if (!capabilities.showRankings) cards.rankings = <Unavailable title={panels.rankings} />
-  if (!capabilities.historicalEmptyState || !source) return cards
-  if (!intradayItems?.length) cards.anomalies = <Unavailable title={panels.anomalies} />
-
-  if (!source.funding.points.length && !snapshot?.funding.current) cards.funding = <Unavailable title={panels.funding} />
-  if (!source.breadth.points.length) cards.breadth = <Unavailable title={panels.breadth} />
-  if (!source.turnover.points.length) cards.turnover = <Unavailable title={panels.turnover} />
-  return cards
-}
-
-function playbackControls(view: DashboardView, audible: boolean) {
-  const { simulation, replay, frame, seek, exit, alerts, etfs } = view
+function simulationClock({ simulation, exit }: DashboardView) {
   if (simulation)
     return (
       <span className='clock-display simulation-clock'>
         <strong>{copy.simulation}</strong>
         <time>{simulation.turnover.points.at(-1)?.time ?? '开盘前'}</time>
-        <button className='review-return' onClick={exit}>
-          退出模拟
-        </button>
+        <button onClick={exit}>退出模拟</button>
       </span>
     )
-  if (!replay) return null
-  const { times } = replay
-  return (
-    <ReplayControls
-      times={times}
-      index={frame}
-      seek={seek}
-      exit={exit}
-      onFrame={() => alerts.showToasts(replayNotices(etfs, times[frame]!), { audible })}
-    />
-  )
 }
 
 // Hidden Activity cleans up subscriptions but still renders new props. Freeze the cards too.
@@ -130,24 +82,14 @@ const DisplayOnly = memo(
   (previous, next) => previous.suspended && next.suspended,
 )
 
-function Dashboard({
-  review,
-  reviewOpen,
-  onReview,
-  onExit,
-}: {
-  review?: MarketView
-  reviewOpen: boolean
-  onReview: (button: HTMLButtonElement) => void
-  onExit: () => void
-}) {
+function Dashboard() {
   const [config, setConfig] = useState(readConfig)
   const { theme, layout, hiddenAnomalies: hidden, marketAnomalies, watchlist, watchTemplate } = config
   const [indexes, setIndexes] = useState(mainlandIndexes)
   const mainIndex = indexes[0]!
   const [{ suspended, pip }, setActivity] = useState(pageActivity)
   useEffect(() => observePageActivity(setActivity), [])
-  const view = useDashboardView(review, watchlist, hidden, marketAnomalies, suspended)
+  const view = useDashboardView(watchlist, hidden, marketAnomalies, suspended)
   const { capabilities, alerts, live, snapshot, simulation, etfs, events, anomalies } = view
   const anomalyRules = alerts.plan.book.anomalies
   const { dialog, closeCurrent, closeIfActive } = useDashboardDialogs()
@@ -208,7 +150,6 @@ function Dashboard({
 
   const screen = useConfigScreen(receiveConfig, () => notifyConfig(copy.paired, '已允许此设备发送配置'))
 
-  const unavailable = unavailableCards(view)
   const developerMenu = (
     <DeveloperMenu
       stocks={watchlist.filter(stock => stock.kind === 'stock')}
@@ -224,14 +165,8 @@ function Dashboard({
     overview: (
       <div className='header-dock'>
         <MarketHeader
-          unavailable={unavailable}
           connection={view.connection}
-          reviewDate={view.reviewDate}
-          reviewOpen={reviewOpen}
-          onReplay={view.startReplay}
-          playback={playbackControls(view, alerts.voice && marketAnomalies.etfVoice)}
-          onReview={onReview}
-          onExit={onExit}
+          simulationClock={simulationClock(view)}
           voice={alerts.voice}
           speed={alerts.speed}
           onVoiceChange={voice => alerts.configure({ voice })}
@@ -245,7 +180,6 @@ function Dashboard({
         />
         <DisplayOnly suspended={suspended}>
           <MarketIndexes
-            key={view.reviewDate}
             snapshot={snapshot}
             indexes={indexes.slice(1)}
             controls={simulation && <SimulationControls snapshot={simulation} onChange={view.simulate} />}
@@ -264,20 +198,21 @@ function Dashboard({
         flows={snapshot?.funding.points}
       />
     ),
-    breadth: unavailable.breadth ?? (
+    breadth: (
       <BreadthPanel
         key={day}
         data={snapshot?.breadth}
-        showFlat={!view.source || view.source.breadth.flat != null}
         interactiveCharts={capabilities.interactiveCharts}
         polling={capabilities.liveQuotes && (snapshot?.phase === 'preopen' || snapshot?.phase === 'open')}
       />
     ),
-    funding: unavailable.funding ?? <FundingPanel key={day} data={snapshot?.funding} tradeDate={day} />,
-    rankings: unavailable.rankings ?? (
+    funding: <FundingPanel key={day} data={snapshot?.funding} tradeDate={day} />,
+    rankings: simulation ? (
+      <Unavailable title={panels.rankings} message={`${copy.simulation}不含${copy.rankingList}`} />
+    ) : (
       <RankingsPanel live={snapshot?.phase === 'open'} day={day} data={snapshot?.rankings} watchlist={watchlist} />
     ),
-    turnover: unavailable.turnover ?? (
+    turnover: (
       <TurnoverPanel
         key={day}
         etfs={capabilities.showEtfs ? etfs : undefined}
@@ -288,14 +223,15 @@ function Dashboard({
         phase={snapshot?.phase}
       />
     ),
-    anomalies: unavailable.anomalies ?? (
+    anomalies: simulation ? (
+      <Unavailable title={panels.anomalies} message={`${copy.simulation}不含${panels.anomalies}`} />
+    ) : (
       <AnomaliesPanel
         hidden={hidden}
         data={anomalies}
         quotes={events?.stocks}
         intradayItems={view.intradayItems}
         tradeDate={events?.trade_date}
-        key={capabilities.snapshotQuotes ? 'snapshot' : 'stream'}
         phase={events?.phase}
         onTogglePause={view.togglePause}
         watchlist={watchlist}

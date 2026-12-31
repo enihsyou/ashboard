@@ -1,8 +1,6 @@
-import { copy } from '../copy'
 import { ignoreKey } from '../keyboard-nav'
-import { DashboardCapabilities } from '../dashboard-view'
-import { use, type ReactNode } from 'react'
-import { overseasIndexes, type mainlandIndexes } from '../market/index-catalog'
+import { type ReactNode } from 'react'
+import { type mainlandIndexes } from '../market/index-catalog'
 import { QuoteSparkline } from '../charts'
 import type { MarketView } from '../market/market-sync'
 import { oldestQuoteTimestamp } from '../presentation'
@@ -21,8 +19,6 @@ export function MarketIndexes({
   indexes: typeof mainlandIndexes
   onSelect: (position: number) => void
 }) {
-  const { historicalEmptyState } = use(DashboardCapabilities)
-  const missingOverseas = historicalEmptyState && !overseasIndexes.some(m => snapshot?.quotes[m.symbol])
   function navigateIndex(event: React.KeyboardEvent<HTMLElement>, position: number) {
     if (event.target !== event.currentTarget || ignoreKey(event.nativeEvent)) return
     if (event.key === ' ') {
@@ -55,29 +51,12 @@ export function MarketIndexes({
               <IndexQuote quote={quote} fitRows />
             </div>
             <div className='index-chart'>
-              {historicalEmptyState && !quote?.points.length ? (
-                <div className='empty-state'>{copy.historyUnavailable}</div>
-              ) : (
-                <QuoteSparkline key={symbol} preset='spark' quote={quote} label={`${name}分时`} session='CN' />
-              )}
+              <QuoteSparkline key={symbol} preset='spark' quote={quote} label={`${name}分时`} session='CN' />
             </div>
           </article>
         )
       })}
-      {controls ??
-        (missingOverseas ? (
-          <article className='index-tile'>
-            <div className='index-quote-column'>
-              <h2>
-                <span>海外指数</span>
-              </h2>
-              <IndexQuote fitRows />
-            </div>
-            <div className='index-chart empty-state'>{copy.historyUnavailable}</div>
-          </article>
-        ) : (
-          <OverseasCarousel snapshot={snapshot} />
-        ))}
+      {controls ?? <OverseasCarousel snapshot={snapshot} />}
     </section>
   )
 }

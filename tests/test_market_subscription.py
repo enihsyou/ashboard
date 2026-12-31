@@ -189,7 +189,7 @@ class MarketSubscriptionTests(unittest.IsolatedAsyncioTestCase):
             voice = speech.configured_voice()
         assert voice
         speech.cache.put((voice, "异动"), b"audio")
-        cache = SingleFlightCache[str, int]("review", 2)
+        cache = SingleFlightCache[str, int]("price_profile", 2)
         cache.get("fresh", lambda: 1)
         cache.get("expired", lambda: 2, ttl=lambda _: 0)
         scheduler = MarketService(

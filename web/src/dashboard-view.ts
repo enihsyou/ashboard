@@ -3,13 +3,12 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from 'r
 import type { Connection } from './market/market-stream'
 import type { MarketView } from './market/market-sync'
 
-type Mode = 'live' | 'paused' | 'review' | 'replay' | 'simulation'
+type Mode = 'live' | 'paused' | 'simulation'
 export type DelayPreview = 'off' | 'single' | 'multiple'
 
 /** 根据看板模式、页面活动和连接状态决定各功能是否启用。后台报警独立于当前显示模式。 */
 export function dashboardCapabilities(
   mode: Mode,
-  historical: boolean,
   suspended: boolean,
   connection: Connection,
   phase?: MarketView['phase'],
@@ -23,7 +22,6 @@ export function dashboardCapabilities(
   return {
     paused,
     canPause,
-    canReplay: canPause || mode === 'review',
     liveClock: live,
     liveQuotes: live,
     showQuoteDelay,
@@ -34,17 +32,14 @@ export function dashboardCapabilities(
     streamFailed: canPause && connection === 'reconnecting',
     animateNumbers: !suspended && (live || simulation),
     interactiveCharts: canPause && !suspended,
-    rotateMarkets: live || mode === 'review',
-    loadComparison: live || mode === 'review',
-    historicalEmptyState: historical,
-    snapshotQuotes: historical || mode === 'replay',
-    showRankings: canPause,
+    rotateMarkets: live,
+    loadComparison: live,
     showMarketEvents: !simulation,
     showEtfs: !simulation,
   }
 }
 
-export const DashboardCapabilities = createContext(dashboardCapabilities('live', false, false, 'connecting'))
+export const DashboardCapabilities = createContext(dashboardCapabilities('live', false, 'connecting'))
 export const DashboardPausedAt = createContext<number | undefined>(undefined)
 
 /** 读取按秒刷新的看板时间，单位为毫秒。暂停时冻结，实时任务用 marketNow。 */

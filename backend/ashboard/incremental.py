@@ -127,18 +127,17 @@ class IncrementalEngine:
         current = self.state.trade_date
         return day is not None and current is not None and day < current
 
-    def apply(self, read: Observation, now: datetime) -> list[Series]:
-        """合并一次采集并更新版本，返回待归档的序列。忽略早于当前交易日的数据。"""
+    def apply(self, read: Observation, now: datetime) -> None:
+        """合并一次采集并更新版本。忽略早于当前交易日的数据。"""
         if self.is_stale(read.trade_date):
-            return []
+            return
         if read.trade_date and read.trade_date != self.state.trade_date:
             state = self._roll(read.trade_date)
         else:
             state = self.state.model_copy()
         _merge_summary(state, read)
-        changed = self._apply_quotes_and_charts(state, read)
+        self._apply_quotes_and_charts(state, read)
         self._record(state, now, bool(read.alerts or read.waves))
-        return changed
 
     def _index_charts(
         self, state: MarketState, charts: list[IndexRead]
@@ -163,11 +162,8 @@ class IncrementalEngine:
                 continue
             yield index, feed, day
 
-    def _apply_quotes_and_charts(
-        self, state: MarketState, read: Observation
-    ) -> list[Series]:
+    def _apply_quotes_and_charts(self, state: MarketState, read: Observation) -> None:
         quotes = {q.symbol: q for q in read.quotes}
-        changed: list[Series] = []
         charts: dict[str, ChartMeta] = {}
 
         def chart(
@@ -177,7 +173,6 @@ class IncrementalEngine:
             rev = previous.rev if previous else 0
             if rows is not None and self.series.put(rows):
                 rev += 1
-                changed.append(rows)
             charts[key] = ChartMeta(
                 state=status or ("failed" if feed.state == "unavailable" else "ready"),
                 feed=feed,
@@ -216,8 +211,6 @@ class IncrementalEngine:
             )
         if charts:
             state.charts = state.charts | charts
-
-        return changed
 
     def _record(self, state: MarketState, now: datetime, alerts: bool) -> None:
         old = self.state

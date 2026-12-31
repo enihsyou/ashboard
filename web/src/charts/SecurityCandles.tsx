@@ -6,14 +6,17 @@ import { chartTitles } from '../copy'
 import { formatAmount } from '../market/amount'
 import { formatDelta, formatInteger, formatPrice as defaultPrice, tone } from '../presentation'
 import { seriesPath, candlesWithIndicators, visibleCandleCount, zoomCandles } from './geometry'
-import './review-candles.css'
+import './security-candles.css'
 
-import type { Candle, SecurityRef, VolumeCandle } from '../contract'
+import type { SecurityRef, VolumeCandle } from '../contract'
 
 type Props = {
   selected: string
   onSelect: (date: string) => void
-} & ({ kind: 'index'; candles: Candle[]; expanded?: never } | { kind: SecurityRef['kind']; candles: VolumeCandle[]; expanded: boolean })
+  kind: SecurityRef['kind']
+  candles: VolumeCandle[]
+  expanded: boolean
+}
 
 function wheelPixels(event: WheelEvent, pageWidth: number) {
   // Convert line and page scrolling to the same units as a trackpad.
@@ -28,15 +31,13 @@ function wheelPixels(event: WheelEvent, pageWidth: number) {
 }
 
 const chartLabels = {
-  index: `上证指数${chartTitles.candles}，选择复盘日期`,
   stock: `个股${chartTitles.candles}`,
   etf: `ETF ${chartTitles.candles}`,
 }
 
-export function ReviewCandles({ kind, candles: history, selected, onSelect, expanded }: Props) {
+export function SecurityCandles({ kind, candles: history, selected, onSelect, expanded }: Props) {
   const formatPrice = kind === 'etf' ? formatEtfPrice : defaultPrice
-  const isSecurity = kind !== 'index'
-  const [{ ma, bbi }, setIndicators] = useState(() => (isSecurity ? readConfig().stockIndicators : defaultCandleIndicators))
+  const [{ ma, bbi }, setIndicators] = useState(() => readConfig().stockIndicators)
   function toggleIndicator(indicator: keyof typeof defaultCandleIndicators) {
     const current = { ma, bbi }
     const next = { ...current, [indicator]: !current[indicator] }
@@ -45,7 +46,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
   }
 
   const { candles, indicators } = useMemo(() => {
-    const data = isSecurity ? candlesWithIndicators(history) : { candles: history, indicators: {} }
+    const data = candlesWithIndicators(history)
     const offset = history.length - data.candles.length
     const candles = data.candles.map((candle, index) => {
       const previous = history[offset + index - 1]?.close
@@ -53,7 +54,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
       return { ...candle, percent, changeLabel: `涨跌幅 ${formatDelta(percent, '%')}` }
     })
     return { candles, indicators: data.indicators }
-  }, [history, isSecurity])
+  }, [history])
   const lines = Object.entries(indicators).filter(([name]) => expanded && (name === 'BBI' ? bbi : ma))
   const [preview, setPreview] = useState<string>()
   const viewport = useRef<HTMLDivElement>(null)
@@ -83,7 +84,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
     const observer = new ResizeObserver(() => {
       if (!box.clientWidth) return
       // On shrink the browser clamps scrollLeft before the resize callback.
-      if (isSecurity && firstDay !== undefined) {
+      if (firstDay !== undefined) {
         box.scrollLeft = (firstDay * box.scrollWidth) / candles.length
       } else {
         const current = box.querySelector<HTMLButtonElement>('[aria-pressed=true]')
@@ -97,7 +98,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
       event.preventDefault()
       const delta = wheelPixels(event, box.clientWidth)
       const pointer = event.clientX - box.getBoundingClientRect().left
-      const next = zoomCandles(scale, box.scrollLeft, pointer, delta, isSecurity ? visible / candles.length : 1)
+      const next = zoomCandles(scale, box.scrollLeft, pointer, delta, visible / candles.length)
       scale = next.scale
       box.style.setProperty('--day-width', `${(100 * scale) / visible}%`)
       box.scrollLeft = next.left
@@ -110,7 +111,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
       box.removeEventListener('wheel', zoom)
       box.removeEventListener('scroll', updateRange)
     }
-  }, [candles.length, visible, isSecurity])
+  }, [candles.length, visible])
 
   function startPan(event: React.PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0) return
@@ -165,7 +166,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
   })
 
   return (
-    <div className='review-candles'>
+    <div className='security-candles'>
       {active && (
         <div className='candle-detail'>
           <strong>{active.date}</strong>
@@ -174,7 +175,7 @@ export function ReviewCandles({ kind, candles: history, selected, onSelect, expa
           <span>低 {formatPrice(active.low)}</span>
           <span className={tone(active.close - active.open)}>收 {formatPrice(active.close)}</span>
           <span className={tone(active.percent)}>{active.changeLabel}</span>
-          {expanded && 'volume_lots' in active && (
+          {expanded && (
             <>
               <span>量 {formatInteger(active.volume_lots)} 手</span>
               <span>额 {formatAmount(active.amount)}</span>

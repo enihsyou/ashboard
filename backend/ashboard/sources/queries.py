@@ -8,7 +8,6 @@ from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.cache import CACHE_DIR
 from ashboard.calendar import SHANGHAI
-from ashboard.history import DaySeriesLog
 from ashboard.instruments import MAINLAND_MARKETS
 from ashboard.metrics import upstream, upstream_op
 from ashboard.models import (
@@ -45,9 +44,9 @@ log = logging.getLogger(__name__)
 class MarketQueries:
     """On-demand reads share connections, never a collector's session gate."""
 
-    def __init__(self, pools: MarketPools, archive: DaySeriesLog | None = None) -> None:
+    def __init__(self, pools: MarketPools) -> None:
         self.pools = pools
-        self.archive = archive or DaySeriesLog(None)
+        self._turnover: tuple[date, list[TurnoverPoint]] | None = None
         self.series = InstrumentSeriesPool(pools, CACHE_DIR / "stock-minutes")
         self.profiles = PriceProfiles(CACHE_DIR / "price-profile")
         self.quotes = SecurityQuotePool()
@@ -84,10 +83,9 @@ class MarketQueries:
 
     @upstream_op("turnover")
     def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
-        """优先读取归档，未命中时只接受并保存完整交易日的成交额序列。"""
-        cached = self.archive.turnover(trade_date)
-        if cached is not None:
-            return cached
+        """仅缓存上一交易日的完整成交额，供实时看板同期对比。"""
+        if self._turnover and self._turnover[0] == trade_date:
+            return self._turnover[1]
         with self.pools.tdx.borrow() as client:
             prior = request(
                 "daily turnover",
@@ -97,7 +95,7 @@ class MarketQueries:
         if not prior:
             return None
         points = turnover_points(prior)
-        self.archive.remember(trade_date, points)
+        self._turnover = trade_date, points
         return points
 
     def read_distribution(self) -> BreadthDistribution:

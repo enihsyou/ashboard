@@ -7,7 +7,6 @@ const cacheLabels = {
   snapshot: '行情快照',
   previousTurnover: '上日成交额',
   securityCatalog: '证券名录',
-  reviewDays: '复盘日 K',
   speech: '语音音频',
   pendingCharts: '个股分时复用',
 }

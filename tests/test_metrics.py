@@ -190,7 +190,7 @@ class MetricsTests(IsolatedAsyncioTestCase):
             with metrics.upstream_op("index_charts"):
                 read_index_ticks(first, "sh000001", day)
                 read_index_ticks(second, "sz399001", day)
-                with metrics.upstream_op("review"):
+                with metrics.upstream_op("anomaly_history"):
                     read_index_ticks(second, "sh000001", day)
                 read_index_ticks(first, "sh000001", day)
                 read_index_ticks(second, "sh000001", day)

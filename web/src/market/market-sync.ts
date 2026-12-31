@@ -1,6 +1,3 @@
-import { fetchJson } from '../fetch-json.ts'
-import { marketNow } from './market-time.ts'
-import { mainlandClosed } from './trading-time.ts'
 import type {
   BreadthCounts,
   BreadthPoint,
@@ -12,10 +9,8 @@ import type {
   MarketState,
   IndexPriceSeries,
   OverseasPriceSeries,
-  MinutePricePoint,
   Quote,
   Series,
-  SecurityQuote,
   TurnoverPoint,
 } from '../contract'
 import { fetchSeries } from './intraday.ts'
@@ -35,9 +30,8 @@ export type Breadth = BreadthCounts & { points: BreadthPoint[]; points_state: Lo
 export type Funding = FundingState & { points: FlowPoint[] }
 export type Turnover = { feed: Feed; points: TurnoverPoint[] }
 
-export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding' | 'stocks'> & {
+export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding'> & {
   quotes: Record<string, PlottedQuote>
-  stocks: Record<string, SecurityQuote & { points?: MinutePricePoint[] }>
   breadth: Breadth
   funding: Funding
   turnover: Turnover
@@ -131,7 +125,7 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
   }
 }
 
-/** 接收实时快照和补丁，先发布行情，再按需补齐分时。复盘用 reviewMarket。 */
+/** 接收实时快照和补丁，先发布行情，再按需补齐分时。 */
 export class MarketSyncEngine {
   state?: MarketState
   private view?: MarketView
@@ -231,13 +225,4 @@ export class MarketSyncEngine {
       for (const key of group) if (this.requests.get(key) === controller) this.requests.delete(key)
     }
   }
-}
-
-/** 选择未收盘的今天时返回 undefined，交给看板恢复实时行情。 */
-export async function reviewMarket(day: string, signal: AbortSignal, now = marketNow()) {
-  if (!mainlandClosed(day, now)) return
-  const state = await fetchJson<MarketState>(`/api/state/${day}`, signal)
-  const keys = symbols.filter(key => state.charts[key]?.state === 'ready')
-  const rows = keys.length && state.trade_date ? await fetchSeries(state.trade_date, keys, { review: true, signal }) : {}
-  return projectMarket(state, rows)
 }

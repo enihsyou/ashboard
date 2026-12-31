@@ -7,9 +7,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from time import monotonic
 
-from ashboard.cache import SnapshotCache
+from ashboard.cache import CachedMarket, SnapshotCache
 from ashboard.calendar import SHANGHAI
-from ashboard.history import DaySeriesLog
 from ashboard.incremental import IncrementalEngine
 from ashboard.intraday import SeriesStore
 from ashboard.limits import LimitHistory
@@ -74,25 +73,18 @@ class MarketService:
         source_name: str,
         cache_dir: Path | None = None,
         *,
-        archive: DaySeriesLog | None = None,
         preconnect: Callable[[str], None] | None = None,
         read_limits: Callable[[], dict[str, UpDownCount]] | None = None,
         on_idle: Callable[[], None] | None = None,
     ) -> None:
-        self.archive = archive or DaySeriesLog(None)
         self._cache = SnapshotCache(cache_dir) if cache_dir else None
         restored = self._cache.load(source_name) if self._cache else None
-        state = restored or MarketState(
-            source=source_name, generated_at=datetime.now(UTC)
-        )
         self.series = SeriesStore()
-        days = {meta.trade_date for meta in state.charts.values() if meta.trade_date}
-        saved = {day: self.archive.read(day) for day in days}
-        for key, meta in state.charts.items():
-            if meta.trade_date and (rows := saved[meta.trade_date].get(key)):
-                self.series.put(rows)
-            else:
-                meta.state = "loading"
+        if restored:
+            state = restored.state
+            self.series.rows = restored.series
+        else:
+            state = MarketState(source=source_name, generated_at=datetime.now(UTC))
         self.engine = IncrementalEngine(state, self.series)
         self._streams: set[MarketStream] = set()
         self._read_limits = read_limits
@@ -137,7 +129,8 @@ class MarketService:
             if revision == self._stored_revision:
                 return
             try:
-                await asyncio.to_thread(self._cache.store, self.snapshot)
+                cached = CachedMarket(state=self.snapshot, series=self.series.rows)
+                await asyncio.to_thread(self._cache.store, cached)
             except OSError:
                 log.exception("Could not persist market snapshot")
             else:
@@ -183,15 +176,13 @@ class MarketService:
             self._session_confirmed |= update.trade_date is not None
             revision = self.revision
             day = self.snapshot.trade_date
-            changed = self.engine.apply(update, now)
+            self.engine.apply(update, now)
             if revision == self.revision:
                 return
             rollover = day != self.snapshot.trade_date
             for stream in self._streams:
                 stream.enqueue(update, rollover=rollover)
             self.updated.notify_all()
-        if changed and self.archive.directory:
-            await asyncio.to_thread(self.archive.append, changed)
         if self._cache_due():
             await self.flush_cache()
 

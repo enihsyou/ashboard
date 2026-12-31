@@ -22,11 +22,11 @@ function groupKinds(group: Group['id']) {
   return ruleKinds.filter((kind): kind is Kind => ruleSpecs[kind].editor === group)
 }
 
-const replayTitle = () => copy.replay
+const intradayTitle = () => '分时走势'
 const relative = {
   initial: () => '1',
   invalid: '请填写有效的报警条件',
-  previewTitle: replayTitle,
+  previewTitle: intradayTitle,
   axis: { baseline: 0, suffix: '%' },
 }
 
@@ -71,7 +71,7 @@ export function quoteGroups(kind: 'index' | 'stock' | 'etf'): Group[] {
       axis: { suffix: '' },
       initial: price => price?.toFixed(decimals) ?? '',
       invalid: '请输入穿越阈值',
-      previewTitle: replayTitle,
+      previewTitle: intradayTitle,
     },
     daily,
     speed,

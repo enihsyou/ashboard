@@ -51,18 +51,11 @@
 
 @media (hover: hover), (pointer: fine), (pointer: none) {
   .market-clock:has(.clock-brand) {
-    .review-trigger {
-      position: absolute;
-      right: 100%;
-      opacity: 0;
-    }
-
-    &:is(:hover, :has(:focus-visible), :has(.review-trigger[aria-expanded='true'])) {
+    &:is(:hover, :has(:focus-visible)) {
       .clock-display {
         opacity: 0;
       }
-      .clock-brand,
-      .review-trigger {
+      .clock-brand {
         opacity: 1;
       }
     }
@@ -70,12 +63,6 @@
 }
 
 @container clock (width < 215px) {
-  .review-return span {
-    display: none;
-  }
-  .clock-time.review-date {
-    font-size: var(--font-input);
-  }
   .clock-brand {
     font-size: var(--font-label);
   }
@@ -201,8 +188,7 @@
   visibility: visible;
 }
 .clock-display,
-.clock-brand,
-.review-trigger {
+.clock-brand {
   transition: opacity var(--motion-fast) ease-out;
 }
 .clock-options {

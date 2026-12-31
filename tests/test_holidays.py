@@ -9,7 +9,6 @@ from ashboard.calendar import (
     quote_status,
     session_changes,
 )
-from ashboard.closing import deadlines
 from ashboard.holidays import scheduled_holiday
 from ashboard.scheduler import _CollectionSchedule
 
@@ -27,13 +26,6 @@ class HolidayTests(TestCase):
         changes = session_changes(noon.date())
         self.assertEqual(changes["HK"].sessions, [(570, 720)])
         self.assertEqual(changes["HK"].holiday, "平安夜")
-        self.assertIn("HZ5017", deadlines(noon)[noon.replace(minute=1)])
-        self.assertFalse(
-            any(
-                "HZ5017" in names and stamp.date() < monday.date()
-                for stamp, names in deadlines(noon.replace(minute=2)).items()
-            )
-        )
         friday = noon.replace(day=25, hour=10)
         self.assertTrue(market_schedule("index quotes", friday)[0])
         self.assertTrue(market_schedule("N225", friday)[0])

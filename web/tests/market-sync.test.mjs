@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyMarketPatch, MarketSyncEngine, reviewMarket } from '../src/market/market-sync.ts'
+import { applyMarketPatch, MarketSyncEngine } from '../src/market/market-sync.ts'
 
 const day = '2026-12-11'
 const meta = { trade_date: day, state: 'ready', feed: { state: 'live' }, rev: 1 }
@@ -112,22 +112,4 @@ test('background keeps enabled alert history and resumes only the paused charts'
   sync.select()
   await flush()
   assert.deepEqual(requests, ['/api/series?date=' + day + '&symbols=sh000001', '/api/series?date=' + day + '&symbols=breadth'])
-})
-
-test('盘中选择今天直接回到实时看板，不读取复盘快照或分时', async t => {
-  const request = t.mock.method(globalThis, 'fetch')
-  const view = await reviewMarket(day, new AbortController().signal, Date.parse(day + 'T14:59:59+08:00'))
-  assert.equal(view, undefined)
-  assert.equal(request.mock.callCount(), 0)
-})
-
-test('review joins all available lines in one request even when another is absent', async t => {
-  t.mock.method(globalThis, 'fetch', async url => {
-    if (url === '/api/state/' + day) return Response.json(state)
-    assert.equal(url, '/api/series?date=' + day + '&symbols=sh000001,breadth&review=true')
-    return Response.json({ sh000001: line })
-  })
-  const view = await reviewMarket(day, new AbortController().signal, Date.parse(day + 'T15:00:00+08:00'))
-  assert.deepEqual(view.quotes.sh000001.points, line.points)
-  assert.deepEqual(view.breadth.points, [])
 })
