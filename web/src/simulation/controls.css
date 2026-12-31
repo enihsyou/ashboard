@@ -5,18 +5,16 @@
 }
 
 .simulation-time {
-  position: relative;
+  display: inline-grid;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
 }
-/* 默认让原时钟绘制完整的倒计时渐变，悬停和编辑时再显示分段输入框。 */
+.simulation-time > span {
+  grid-area: 1 / 1;
+}
+/* 悬停只画底色，数字始终由原时钟绘制，保留倒计时渐变和基线。 */
 .simulation-edit {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-}
-.simulation-time:is(:hover, :focus-within) .simulation-edit {
-  opacity: 1;
-  background: var(--surface);
-  -webkit-text-fill-color: currentColor;
+  -webkit-text-fill-color: transparent;
 }
 .simulation-time input {
   width: 2ch;
@@ -26,13 +24,18 @@
   color: inherit;
   background: transparent;
   font: inherit;
+  line-height: inherit;
   font-variant-numeric: tabular-nums;
   text-align: center;
 }
 
-.simulation-time input:is(:hover, :focus),
+.simulation-time input:hover,
 .simulation-quote input:is(:hover, :focus) {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.simulation-time input:focus {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  -webkit-text-fill-color: currentColor;
 }
 
 @container clock (width < 225px) {
@@ -59,7 +62,7 @@
   top: clamp(8px, var(--simulation-y, 64px), 100dvh - 8px - var(--panel-height));
   width: var(--panel-width);
   height: var(--panel-height);
-  grid-template-columns: minmax(0, 1fr) repeat(3, 30px);
+  grid-template-columns: minmax(0, 1fr) 54px repeat(3, 30px);
   grid-template-rows: 30px auto;
   gap: var(--space-control) var(--space-xs);
   padding: var(--space-lg);
@@ -87,7 +90,19 @@
 .simulation-controls > header svg {
   color: var(--muted);
 }
-.simulation-controls > button {
+.simulation-speed {
+  appearance: none;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.simulation-speed option {
+  color: var(--ink);
+  background: var(--surface);
+}
+.simulation-controls > button,
+.simulation-speed {
   display: grid;
   place-items: center;
   background: transparent;
@@ -98,11 +113,13 @@
   cursor: pointer;
 }
 .simulation-controls > button:first-of-type,
+.simulation-speed:enabled:hover,
 .simulation-controls > button:enabled:hover {
   color: var(--accent);
   background: color-mix(in srgb, currentColor 12%, var(--surface));
 }
 .simulation-controls > button:disabled,
+.simulation-speed:disabled,
 .simulation-controls > fieldset:disabled {
   opacity: 0.6;
   cursor: default;

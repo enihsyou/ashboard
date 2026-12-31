@@ -227,7 +227,7 @@ export function getTelemetry() {
     let status = marketClock.running ? '运行中' : '已暂停'
     if (marketClock.seeking) status = '快进中'
     const time = new Date(marketClock.now).toLocaleString('zh-CN', { timeZone: 'Asia/Shanghai', hour12: false })
-    summary.push('模拟市场 · ' + time + ' · ' + status)
+    summary.push(`模拟市场 · ${time} · ${status} · ${marketClock.speed}×`)
   } else if (clock) summary.push(`设备时钟偏差 ${clock.deviceOffset} ms`)
   return {
     summary,

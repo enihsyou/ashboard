@@ -63,7 +63,9 @@
 
 [use-dashboard-view.ts](../web/src/use-dashboard-view.ts) 和 [dashboard-view.ts](../web/src/dashboard-view.ts) 统一管理实时（`live`）与暂停（`paused`）。暂停时保留主画面，异动列表仍接收新条目并保持阅读位置。报警、语音和画中画继续使用当前数据源，`selectCharts` 只保留报警所需的主屏分时，恢复后补齐主图。
 
-[模拟市场](../web/src/simulation/start.tsx) 在加载看板前替换 [HTTP 与事件流](../web/src/api-transport.ts) 和[市场时钟](../web/src/market/market-time.ts)。市场时段、指数和证券名录来自后端，浏览器按分钟生成行情。模拟订阅沿用正式的快照、补丁和按需分时请求。快进逐分钟提交行情，回拨用固定种子和目标时刻之前的控制操作重建市场，重新挂载看板以清除旧订阅、报价和报警基线。
+[模拟市场](../web/src/simulation/start.tsx) 在加载看板前替换 [HTTP 与事件流](../web/src/api-transport.ts) 和[市场时钟](../web/src/market/market-time.ts)。市场时段、指数和证券名录来自后端，浏览器按分钟生成行情。模拟订阅沿用正式的快照、补丁和按需分时请求。
+
+[模拟时钟](../web/src/simulation/session.ts) 只向前推进。倍速播放按本次开始或换档时的单调时钟计算下一次刷新期限，逐个经过整分钟。手动快进时，左上角显示目标时间，行情订阅和报警仍按每一分钟的市场时间处理。只有重置才重建市场、清空模拟行情和报警历史，重新挂载看板。
 
 [存储](../web/src/storage.ts) 按用途隔离数据。模拟页面的行情快照、上日成交额、报警历史与诊断写入页面内存。自选、规则和偏好仍保存在浏览器中。诊断显示模拟时间及运行状态，请求和绘制耗时继续用真实经过时间。
 

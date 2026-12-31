@@ -42,8 +42,8 @@ export function timeFromParts(now: number, parts: string[]) {
   return at
 }
 
-/** 滚轮按自然时间进退，可跨午休，但不跨模拟交易日。 */
-export function stepTime(now: number, delta: number) {
-  const start = midnight(now)
-  return Math.max(start, Math.min(now + delta, start + dayMs - 1000))
+/** 草稿可反向微调，最早为当前模拟时间，最晚为当日最后一秒。 */
+export function stepTime(now: number, draft: number, delta: number) {
+  const current = Math.floor(now / 1000) * 1000
+  return Math.max(current, Math.min(draft + delta, midnight(now) + dayMs - 1000))
 }

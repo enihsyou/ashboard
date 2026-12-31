@@ -4,6 +4,8 @@ interface MarketClock {
   readonly now: number
   readonly running: boolean
   readonly seeking: boolean
+  readonly speed: number
+  readonly accelerated: boolean
   subscribe(notify: () => void): () => void
 }
 

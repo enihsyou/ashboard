@@ -17,6 +17,7 @@ const { recordAlerts, readAlertHistory } = await import('../src/alerts/alert-his
 const { createStore } = await import('../src/storage.ts')
 const { AlertBook } = await import('../src/alerts/alert-book.ts')
 const { AlertEngine } = await import('../src/alerts/alert-engine.ts')
+const { AnnouncementScheduler } = await import('../src/alerts/announcement-scheduler.ts')
 const { subscriptionPlan } = await import('../src/market/subscription-plan.ts')
 
 const day = '2026-12-14'
@@ -103,7 +104,7 @@ test('模拟快进逐分钟经过真实订阅和分时同步，关闭后停止�
   assert.equal(frames.at(-1).rows[0].latest, 1)
 })
 
-test('暂停时连续改价经过正式报价订阅触发上穿，回退保留此前的操作并舍弃未来', async t => {
+test('暂停时连续改价经过正式报价订阅触发上穿，向后调时不重建市场，重置才从头开始', async t => {
   const c = session(t)
   await c.seek(at('09:31'))
   const book = new AlertBook([{ id: 'above', kind: 'above', target: stock, minutes: 1, enabled: true, threshold: 10 }], [])
@@ -127,20 +128,35 @@ test('暂停时连续改价经过正式报价订阅触发上穿，回退保留�
   assert.equal(marketNow(), at('09:31:00.002'))
   stop()
   await c.seek(at('09:34'))
-  const expected = c.quote(stock.symbol)
   await c.seek(at('09:35'))
   c.setPrice(100)
   c.select(etf.symbol)
+  const transport = c.transport
   await c.seek(at('09:34'))
-  assert.deepEqual(c.quote(stock.symbol), expected)
-  assert.equal(c.symbol, stock.symbol)
-  assert.equal(c.trend, 'up')
-  await c.seek(at('09:36'))
-  assert.ok(c.quote(stock.symbol).price < 11)
+  assert.equal(marketNow(), at('09:35:00.001'))
+  assert.equal(c.transport, transport)
+  assert.equal(c.quote(stock.symbol).price, 100)
+  assert.equal(c.symbol, etf.symbol)
   c.reset()
   assert.equal(c.symbol, undefined)
   assert.equal(c.trend, 'random')
   assert.equal(marketNow(), at('09:29:50'))
+})
+
+test('小时快进期间时钟始终显示目标，追加滚动不会丢失', async t => {
+  const c = session(t)
+  const first = at('10:29:50')
+  const last = at('10:30:50')
+  const displays = new Set()
+  c.subscribe(() => displays.add(c.displayTime))
+  const advancing = c.seek(first)
+  assert.equal(c.seeking, true)
+  assert.equal(c.displayTime, first)
+  await c.seek(last)
+  await advancing
+  assert.deepEqual([...displays], [first, last])
+  assert.equal(marketNow(), last)
+  assert.equal(c.seeking, false)
 })
 
 test('快进中途上穿后回落，规则仍在上穿的那一分钟触发', async t => {
@@ -166,16 +182,81 @@ test('快进中途上穿后回落，规则仍在上穿的那一分钟触发', as
   stop()
 })
 
+function mockClock(t) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'] })
+  t.mock.method(performance, 'now', () => Date.now())
+  return ms => {
+    for (let i = 0; i < ms; i++) t.mock.timers.tick(1)
+  }
+}
+
+test('各档倍速运行中切换不叠加定时器，编辑时间时播放不会越过草稿', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const tick = mockClock(t)
+  assert.deepEqual(c.speeds, [1, 3, 10, 30, 60, 300])
+  c.toggle()
+  for (const speed of c.speeds) {
+    const start = c.now
+    c.setSpeed(speed)
+    tick(1000)
+    assert.equal(c.now - start, speed * 1000)
+  }
+  const previous = c.now
+  c.editTime(true)
+  tick(500)
+  assert.equal(c.now, previous)
+  c.editTime(false)
+  tick(1000)
+  assert.equal(c.now - previous, 300000)
+  c.toggle()
+  assert.match(diagnosticReport(), /已暂停 · 300×/)
+  tick(1000)
+  assert.equal(c.now - previous, 300000)
+})
+
+test('300 倍速每秒发布五个交易分钟，静默记录报警且不请求语音', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const requests = t.mock.method(globalThis, 'fetch')
+  const scheduler = new AnnouncementScheduler([], { notices() {}, history() {}, failure: assert.fail })
+  scheduler.configure(true, 1)
+  const stream = c.transport.stream('/api/stock-quotes/events?symbols=sh600601')
+  await settle()
+  const minutes = []
+  stream.onmessage = () => {
+    minutes.push(marketNow())
+    scheduler.publish([{ name: '上证指数', event: '日内新高', speech: '上证指数，日内新高' }])
+  }
+  const tick = mockClock(t)
+  c.setSpeed(300)
+  c.toggle()
+  tick(1000)
+  c.toggle()
+  assert.deepEqual(minutes, ['09:31', '09:32', '09:33', '09:34', '09:35'].map(at))
+  c.setSpeed(1)
+  assert.equal(c.accelerated, false)
+  stream.onmessage = () => queueMicrotask(() => scheduler.publish([{ name: '上证指数', event: '日内新高' }]))
+  await c.seek(at('09:36'))
+  assert.equal(c.accelerated, false)
+  assert.deepEqual(
+    readAlertHistory().map(row => row.status),
+    Array(6).fill('accelerated'),
+  )
+  assert.equal(requests.mock.callCount(), 0)
+  scheduler.dispose()
+  stream.close()
+})
+
 test('时钟可暂停，市场定时任务在快进中到期，真实计时不推进模拟行情', async t => {
   const c = session(t)
-  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const tick = mockClock(t)
   const calls = []
   afterMarketDelay(10000, () => calls.push(marketNow()))
-  t.mock.timers.tick(5000)
+  tick(5000)
   assert.equal(marketNow(), at('09:29:50'))
   c.toggle()
-  t.mock.timers.tick(1000)
-  t.mock.timers.tick(1000)
+  tick(2000)
   c.toggle()
   assert.equal(marketNow(), at('09:29:52'))
   await c.seek(at('09:30'))

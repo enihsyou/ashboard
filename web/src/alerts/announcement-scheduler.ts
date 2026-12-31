@@ -123,7 +123,7 @@ export class AnnouncementScheduler {
     // The engine supplies all current candidates, including revisions and removals.
     this.waiting = candidates.toSorted((a, b) => a.dueAt - b.dueAt)
     if (marketAnomalies.length) this.marketWaiting.push(...marketAnomalies)
-    if (!this.voice || marketClock?.seeking) return this.flush(immediate)
+    if (!this.voice || marketClock?.accelerated) return this.flush(immediate)
     this.publish(immediate.toSorted((a, b) => a.at - b.at).map(item => item.notice))
     this.release()
   }
@@ -165,16 +165,19 @@ export class AnnouncementScheduler {
   /** 直接发布已确定的通知。是否记入历史和是否播报可以分别控制。 */
   publish(notices: Notice[], { record = true, audible = this.voice } = {}) {
     if (!notices.length) return
-    if (marketClock?.seeking) audible = false
+    const accelerated = marketClock?.accelerated
     const incoming = notices.map(notice => ({ ...notice, id: ++this.sequence }))
     this.output.notices(incoming)
     const at = marketNow()
     if (record) {
       recordAlertCount(incoming.length)
-      this.history = recordAlerts(this.history, incoming, at, item => (audible ? item.quiet : 'stopped'))
+      this.history = recordAlerts(this.history, incoming, at, item => {
+        if (!audible) return 'stopped'
+        return item.quiet ?? (accelerated ? 'accelerated' : undefined)
+      })
       this.output.history(this.history)
     }
-    if (!audible) return
+    if (!audible || accelerated) return
     const incomingAnomalies = incoming.filter(item => item.anomaly && !item.quiet)
     if (incomingAnomalies.length) {
       this.replaceBacklog(Math.min(...incomingAnomalies.map(item => noticePriority(item, record))) as AlertPriority)

@@ -73,7 +73,7 @@ export class SimulatedMarket {
     while (this.comparison.length < mainlandSession.duration) appendTurnover(this.comparison, random)
   }
 
-  /** 逐分钟推进到 Unix 毫秒时间戳；未指定标的时对全市场施加趋势。回退由控制器重新生成。 */
+  /** 逐分钟推进到 Unix 毫秒时间戳；未指定标的时对全市场施加趋势。 */
   advanceTo(now: number, symbol: string | undefined, trend: Trend) {
     if (now < this.now) throw new RangeError('模拟行情只能向前推进')
     const advance = (item: Instrument) => item.advance(!symbol || item.ref.symbol === symbol ? trend : 'random')

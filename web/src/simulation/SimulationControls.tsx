@@ -136,7 +136,7 @@ function movePanel(event: React.PointerEvent<HTMLElement>) {
   const y = event.clientY - top
   handle.setPointerCapture(event.pointerId)
   handle.onpointermove = pointer => {
-    // 回拨会重新挂载看板，面板的位置随本页保留。
+    // 重置会重新挂载看板，面板的位置随本页保留。
     document.documentElement.style.setProperty('--simulation-x', pointer.clientX - x + 'px')
     document.documentElement.style.setProperty('--simulation-y', pointer.clientY - y + 'px')
   }
@@ -158,6 +158,20 @@ export function SimulationControls({ watchlist }: { watchlist: SecurityRef[] }) 
         </Icon>
         <strong>{seeking ? '快进中…' : copy.simulation}</strong>
       </header>
+      <select
+        className='simulation-speed'
+        title='模拟倍速'
+        aria-label='模拟倍速'
+        value={simulation.speed}
+        disabled={seeking}
+        onChange={event => simulation.setSpeed(Number(event.target.value))}
+      >
+        {simulation.speeds.map(speed => (
+          <option key={speed} value={speed}>
+            {speed}×
+          </option>
+        ))}
+      </select>
       <button type='button' disabled={seeking} title={play} aria-label={play} onClick={() => simulation.toggle()}>
         <Icon>
           <path d={running ? 'M8 5v14m8-14v14' : 'M6 4l13 8-13 8Z'} />

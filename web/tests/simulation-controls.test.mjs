@@ -11,7 +11,7 @@ test('失焦或取消不提交舍入后的涨跌幅，滚轮沿用原始报价',
   assert.equal(editedPrice('-2.01%', 9.8, 0), -2.01)
 })
 
-test('模拟时钟按北京时间编辑，允许往回调，未输完或越界不提交', () => {
+test('模拟时钟按北京时间解析草稿，未输完或越界不提交', () => {
   const now = at('14:01:55')
   assert.equal(timeFromParts(now, ['09', '29', '59']), at('09:29:59'))
   assert.equal(timeFromParts(now, ['0', '0', '0']), at('00:00:00'))
@@ -21,11 +21,13 @@ test('模拟时钟按北京时间编辑，允许往回调，未输完或越界�
   }
 })
 
-test('模拟时钟滚轮按自然时间进退，不越过交易日边界', () => {
-  assert.equal(stepTime(at('09:29:59'), 1000), at('09:30:00'))
-  assert.equal(stepTime(at('13:00:00'), -60000), at('12:59:00'))
-  assert.equal(stepTime(at('23:55:12'), 3600000), at('23:59:59'))
-  assert.equal(stepTime(at('00:00:01'), -60000), at('00:00:00'))
+test('滚轮可反向微调草稿，不能早于当前时间，也不能跨日', () => {
+  const now = at('09:29:59')
+  assert.equal(stepTime(now, now, 1000), at('09:30:00'))
+  assert.equal(stepTime(now, at('13:00:00'), -60000), at('12:59:00'))
+  assert.equal(stepTime(now, at('23:55:12'), 3600000), at('23:59:59'))
+  assert.equal(stepTime(now, now, -60000), now)
+  assert.equal(stepTime(now + 1, now, -3600000), now)
 })
 
 test('模拟选择器支持亚太指数、境内指数、股票和 ETF，自选不重复', () => {
