@@ -25,6 +25,15 @@ test('开市时切换主屏和节能都保留实盘报警与画中画，只有�
   }
 })
 
+test('手动快进冻结卡片和展示订阅，保留报警并在到达后恢复刷新', () => {
+  const seek = dashboardCapabilities('seeking', false, 'connected', 'open')
+  assert.ok(seek.freezeCards)
+  assert.ok(seek.backgroundAlerts)
+  assert.ok(!seek.paused && !seek.liveQuotes && !seek.liveCharts && !seek.showQuoteDelay)
+  const live = dashboardCapabilities('live', false, 'connected', 'open')
+  assert.ok(!live.freezeCards && live.liveQuotes && live.liveCharts && live.animateNumbers)
+})
+
 test('开市重连暂停报警并提示断流，午休保持连接但画中画停采', () => {
   const reconnect = dashboardCapabilities('live', false, 'reconnecting', 'open')
   assert.equal(reconnect.backgroundAlerts, false)

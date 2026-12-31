@@ -122,6 +122,30 @@ test('相同种子下，一步快进和多次推进完全一致，查看详情�
   assert.equal(candles.at(-1).close, fast.quote(stock.symbol).previous_close)
 })
 
+test('午休按各市场时段报价，分钟内的现价不影响已完成的分时和后续随机序列', () => {
+  const market = create()
+  const fast = create()
+  function sample(time) {
+    market.advanceTo(at(time), undefined, 'random')
+    market.sampleQuotes(undefined, 'random')
+  }
+  sample('11:30')
+  const lunch = market.quote(stock.symbol)
+  const hongKong = market.quote('HZ5017')
+  const counts = market.series('breadth', day)
+  sample('11:30:30')
+  assert.equal(market.quote(stock.symbol).price, lunch.price)
+  assert.notEqual(market.quote('HZ5017').price, hongKong.price)
+  sample('13:00:30')
+  assert.notEqual(market.quote(stock.symbol).price, lunch.price)
+  assert.deepEqual(market.series('breadth', day), counts)
+  assert.equal(market.series(stock.symbol, day).points.at(-1).price, lunch.price)
+  sample('13:02')
+  fast.advanceTo(at('13:02'), undefined, 'random')
+  assert.deepEqual(market.snapshot(), fast.snapshot())
+  assert.deepEqual(market.series(stock.symbol, day), fast.series(stock.symbol, day))
+})
+
 test('手动报价走正式上穿规则，修订末点、涨跌家数和涨速榜，不增加分钟数量', () => {
   const market = create()
   const engine = new AlertEngine()

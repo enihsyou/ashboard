@@ -39,6 +39,7 @@ export class Instrument {
   private readonly minuteAmount: number
   private readonly scale: number
   private readonly prices: number[] = []
+  private movement: number
   price: number
   speed = 0
   rev = 0
@@ -52,6 +53,7 @@ export class Instrument {
     for (const digit of ref.symbol) seed = (seed * 31 + digit.charCodeAt(0)) % 2147483647
     this.random = randomSequence(seed)
     this.price = this.close = this.round((0.1 + this.random()) * priceRange[this.kind])
+    this.movement = this.random() * 2 - 1
     this.minuteAmount = this.kind === 'etf' ? etfMean : Math.round(100_000 * this.close)
   }
 
@@ -67,11 +69,16 @@ export class Instrument {
     return (this.change / this.close) * 100
   }
 
-  /** 给随机涨跌加偏移，指定方向仍允许出现反向波动。 */
-  advance(trend: Trend) {
-    const step = (this.random() * 2 - 1 + bias[trend]) * volatility[this.kind]
+  /** 分钟内沿本分钟的随机涨跌更新现价。只在整分钟消耗随机数，换档不改变后续走势。 */
+  advance(trend: Trend, fraction: number) {
+    const start = this.prices.at(-1) ?? this.price
+    const step = (this.movement + bias[trend]) * volatility[this.kind]
+    this.price = this.round(start * (1 + step * fraction))
+    this.speed = (this.price / start - 1) * 100
+    if (fraction < 1) return
+    this.movement = this.random() * 2 - 1
     this.prices.push(this.price)
-    this.setPrice(this.price * (1 + step))
+    this.rev++
   }
 
   setPrice(value: number) {

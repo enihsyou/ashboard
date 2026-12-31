@@ -1,7 +1,7 @@
 import type { MarketAnomalyAlertConfig } from './config/config-transfer'
 import type { SecurityRef } from './contract'
 import { useEffect, useMemo, useState } from 'react'
-import { dashboardCapabilities, type DelayPreview } from './dashboard-view'
+import { dashboardCapabilities, useDashboardMode, type DelayPreview } from './dashboard-view'
 import { simulationDuration } from './alerts/alert-constants'
 import type { EtfOverlay } from './etf/etf'
 import type { MarketView } from './market/market-sync'
@@ -19,7 +19,7 @@ export function useDashboardView(
   suspended: boolean,
 ) {
   const [pause, setPause] = useState<Pause>()
-  const mode = pause ? 'paused' : 'live'
+  const mode = useDashboardMode(!!pause)
 
   const { snapshot: live, connection, selectCharts, alertListenerRef } = useMarketStream()
   const [delayPreview, setDelayPreview] = useState<DelayPreview>('off')

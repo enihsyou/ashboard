@@ -56,6 +56,7 @@ export class SimulatedMarket {
   private readonly counts: BreadthPoint[] = []
   private readonly random = randomSequence(2027)
   private leaders = rankings([])
+  private currentCounts?: BreadthPoint
   private breadthRev = 0
   private latestWave?: LimitWave
   now: number
@@ -76,27 +77,38 @@ export class SimulatedMarket {
   /** 逐分钟推进到 Unix 毫秒时间戳；未指定标的时对全市场施加趋势。 */
   advanceTo(now: number, symbol: string | undefined, trend: Trend) {
     if (now < this.now) throw new RangeError('模拟行情只能向前推进')
-    const advance = (item: Instrument) => item.advance(!symbol || item.ref.symbol === symbol ? trend : 'random')
     const until = (now - this.midnight) / minute
     for (let clock = Math.floor((this.now - this.midnight) / minute) + 1; clock <= until; clock++) {
-      for (const index of this.indexes) if (tickAt(clock, index.session)) advance(index)
-      if (!tickAt(clock, 'CN')) continue
-      for (const security of this.securities) advance(security)
-      const time = beijingTime(clock)
-      this.updateCounts(time)
-      if (clock === morningOpen) continue
+      this.updatePrices(clock, symbol, trend)
+      if (clock === morningOpen || !tickAt(clock, 'CN')) continue
       appendTurnover(this.turnover, this.random)
       this.flows.push(nextFlow(this.flows.at(-1), this.turnover.at(-1)!, clock * 60, this.random))
-      this.events(time)
+      this.events(beijingTime(clock))
     }
     this.now = now
   }
 
-  private updateCounts(time: string) {
-    if (this.counts.at(-1)?.time === time) this.counts.pop()
-    this.counts.push(breadth(this.stocks, time))
-    this.breadthRev++
+  /** 报价在两个整分钟之间变化，不改写开盘点和已经完成的分钟线。 */
+  sampleQuotes(symbol: string | undefined, trend: Trend) {
+    if (this.now % minute) this.updatePrices((this.now - this.midnight) / minute, symbol, trend)
+  }
+
+  private updatePrices(clock: number, symbol: string | undefined, trend: Trend) {
+    const fraction = clock % 1 || 1
+    const advance = (item: Instrument) => item.advance(!symbol || item.ref.symbol === symbol ? trend : 'random', fraction)
+    for (const index of this.indexes) if (tickAt(clock, index.session)) advance(index)
+    if (!tickAt(clock, 'CN')) return
+    for (const security of this.securities) advance(security)
+    this.updateCounts(beijingTime(Math.ceil(clock)), Number.isInteger(clock))
+  }
+
+  private updateCounts(time: string, record = true) {
+    this.currentCounts = breadth(this.stocks, time)
     this.leaders = rankings(this.stocks)
+    if (!record) return
+    if (this.counts.at(-1)?.time === time) this.counts.pop()
+    this.counts.push(this.currentCounts)
+    this.breadthRev++
   }
 
   private events(time: string) {
@@ -167,7 +179,7 @@ export class SimulatedMarket {
       const net = orders.inflow - orders.outflow
       index_funding[symbol] = { main_net: net, main_buy_net: net * 0.7 }
     }
-    const { movers, limits } = this.counts.at(-1) ?? {}
+    const { movers, limits } = this.currentCounts ?? {}
     const flat = movers ? this.stocks.length - movers.up - movers.down : this.stocks.length
     return {
       source: 'simulation',

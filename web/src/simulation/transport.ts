@@ -47,7 +47,7 @@ function request(url: string) {
 /** 模拟行情只对已订阅的标的发报价，图表仍由看板按版本请求。 */
 export class MarketTransport implements ApiTransport {
   private readonly market: SimulatedMarket
-  private readonly listeners = new Set<() => void>()
+  private readonly listeners = new Set<(quotesOnly?: boolean) => void>()
 
   constructor(market: SimulatedMarket) {
     this.market = market
@@ -90,9 +90,12 @@ export class MarketTransport implements ApiTransport {
     const stream = new LocalStream()
     const market = this.market
     let previous: MarketState | undefined
-    const publish = () => {
+    const publish = (quotesOnly = false) => {
       if (pathname === '/api/stock-quotes/events') return stream.send('message', quotes(market, symbols))
-      if (pathname === '/api/etf-activity/events') return stream.send('message', market.etfs())
+      if (pathname === '/api/etf-activity/events') {
+        if (!quotesOnly) stream.send('message', market.etfs())
+        return
+      }
       const state = market.snapshot()
       stream.send('clock', market.now)
       if (!previous) {
@@ -102,7 +105,9 @@ export class MarketTransport implements ApiTransport {
         const stocks: Record<string, SecurityQuote | null> = { ...state.stocks }
         for (const key of Object.keys(previous.stocks)) if (!stocks[key]) stocks[key] = null
         const { source: _source, trade_date: _day, ...summary } = state
-        stream.send('update', { ...summary, stocks } satisfies MarketPatch)
+        const { generated_at, phase, quotes, rankings, breadth } = summary
+        const patch: MarketPatch = quotesOnly ? { generated_at, phase, quotes, rankings, breadth, stocks } : { ...summary, stocks }
+        stream.send('update', patch)
         const wave = market.wave()
         if (wave && wave.at !== previousWave) {
           previousWave = wave.at
@@ -126,7 +131,7 @@ export class MarketTransport implements ApiTransport {
     return stream
   }
 
-  publish() {
-    for (const notify of this.listeners) notify()
+  publish(quotesOnly = false) {
+    for (const notify of this.listeners) notify(quotesOnly)
   }
 }

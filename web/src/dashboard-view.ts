@@ -3,7 +3,7 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from 'r
 import type { Connection } from './market/market-stream'
 import type { MarketView } from './market/market-sync'
 
-type Mode = 'live' | 'paused'
+type Mode = 'live' | 'paused' | 'seeking'
 export type DelayPreview = 'off' | 'single' | 'multiple'
 
 /** 根据看板模式、页面活动和连接状态决定各功能是否启用。后台报警独立于当前显示模式。 */
@@ -19,6 +19,7 @@ export function dashboardCapabilities(
   const showQuoteDelay = live && connection === 'connected'
   return {
     paused,
+    freezeCards: mode === 'seeking',
     liveQuotes: live,
     showQuoteDelay,
     delayPreview: showQuoteDelay ? delayPreview : ('off' as const),
@@ -26,7 +27,7 @@ export function dashboardCapabilities(
     backgroundAlerts: connection === 'connected',
     pipLive: phase === 'open',
     streamFailed: connection === 'reconnecting',
-    animateNumbers: !suspended && live,
+    animateNumbers: !suspended && !paused,
     interactiveCharts: !suspended,
     rotateMarkets: live,
     loadComparison: live,
@@ -36,17 +37,17 @@ export function dashboardCapabilities(
 export const DashboardCapabilities = createContext(dashboardCapabilities('live', false, 'connecting'))
 export const DashboardPausedAt = createContext<number | undefined>(undefined)
 
-/** 读取按秒刷新的看板时间，单位为毫秒。暂停时冻结，实时任务用 marketNow。 */
+const pausedSubscription = () => () => {}
+const displayTime = () => marketClock?.displayTime
+const beforeDestination = () => marketClock?.displayTime !== marketClock?.now
+
+/** 读取看板显示的时间，单位为毫秒。暂停时冻结，快进时显示目标，实时任务用 marketNow。 */
 export function useDashboardTime() {
   const pausedAt = use(DashboardPausedAt)
+  const simulated = useSyncExternalStore(marketClock?.subscribe ?? pausedSubscription, displayTime, displayTime)
   const [now, setNow] = useState(marketNow)
   useEffect(() => {
-    if (pausedAt !== undefined) return
-    if (marketClock) {
-      const tick = () => setNow(marketNow())
-      tick()
-      return marketClock.subscribe(tick)
-    }
+    if (pausedAt !== undefined || marketClock) return
     let timer: number
     function tick() {
       const current = marketNow()
@@ -57,7 +58,7 @@ export function useDashboardTime() {
     return () => window.clearTimeout(timer)
   }, [pausedAt])
 
-  return { now: pausedAt ?? now, paused: pausedAt !== undefined }
+  return { now: pausedAt ?? simulated ?? now, paused: pausedAt !== undefined }
 }
 
 const listeners = new Set<() => void>()
@@ -85,7 +86,12 @@ export function subscribeMarketCheck(notify: () => void) {
   }
 }
 
-const pausedSubscription = () => () => {}
+/** 快进只在开始和结束时切换显示模式，报警订阅仍跟随每个市场分钟。 */
+export function useDashboardMode(paused: boolean): Mode {
+  const advancing = useSyncExternalStore(marketClock?.subscribe ?? pausedSubscription, beforeDestination, beforeDestination)
+  if (paused) return 'paused'
+  return advancing ? 'seeking' : 'live'
+}
 
 /** 每 3 秒共用一次时钟检查，暂停时按冻结时间求值。逐秒显示用 useDashboardTime。 */
 export function useMarketFlag<T extends boolean | string>(check: (now: number) => T) {

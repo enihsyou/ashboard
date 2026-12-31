@@ -9,7 +9,13 @@ import { MarketTransport } from './transport.ts'
 import type { Trend } from './prices'
 
 const countdown = 10_000
-const refreshInterval = 100 // 倍速下时钟每 100 毫秒刷新一次，另在整分钟推送行情。
+const refreshInterval = 100 // 倍速下的时钟刷新间隔，单位为真实毫秒。
+const quoteInterval = 3000 // 常速每 3 秒报价一次。
+const rollInterval = 500 // 给数字滚动留出半秒，整分钟行情始终推送。
+
+function nextBoundary(now: number, step: number) {
+  return now + step - (now % step)
+}
 
 /** 管理只向前推进的模拟交易日。重置时才重建市场和订阅。 */
 export class SimulationController {
@@ -51,10 +57,6 @@ export class SimulationController {
 
   get displayTime() {
     return this.destination ?? this.now
-  }
-
-  private get nextMinute() {
-    return this.now + minute - (this.now % minute)
   }
 
   get accelerated() {
@@ -129,21 +131,28 @@ export class SimulationController {
   }
 
   private schedule(marketStart: number, realStart: number) {
-    const step = Math.max(1000, refreshInterval * this.speed)
-    const refresh = this.now + step - ((this.now - marketStart) % step)
-    const next = Math.min(this.end, this.nextMinute, refresh)
+    const clockStep = Math.max(1000, refreshInterval * this.speed)
+    const quoteStep = Math.max(quoteInterval, rollInterval * this.speed)
+    const refresh = marketStart + nextBoundary(this.now - marketStart, clockStep)
+    const quote = nextBoundary(this.now, Math.min(minute, quoteStep))
+    const next = Math.min(this.end, refresh, quote)
     // 始终从本次播放或换档起点算期限，避免行情生成和渲染耗时逐次累积。
     const due = realStart + (next - marketStart) / this.speed
     this.timer = setTimeout(
       () => {
         this.advance(next)
-        if (next % minute === 0) this.transport.publish()
+        if (next === quote) this.publish()
         if (next === this.end) this.running = false
         else this.schedule(marketStart, realStart)
         this.notify()
       },
       Math.ceil(due - performance.now()),
     )
+  }
+
+  private publish() {
+    this.market.sampleQuotes(this.symbol, this.trend)
+    this.transport.publish(this.now % minute !== 0)
   }
 
   /** 快进时只让时钟显示目标。行情和报警仍逐分钟提交，再次滚动可更新目标。 */
@@ -159,10 +168,10 @@ export class SimulationController {
     const channel = new MessageChannel()
     try {
       while (this.now < this.destination) {
-        const next = Math.min(this.destination, this.nextMinute)
+        const next = Math.min(this.destination, nextBoundary(this.now, minute))
         this.advance(next)
         flushSync(() => {
-          this.transport.publish()
+          this.publish()
           this.notify()
         })
         await yieldToDashboard(channel)

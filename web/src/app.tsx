@@ -55,12 +55,12 @@ export function App() {
   )
 }
 
-// Hidden Activity cleans up subscriptions but still renders new props. Freeze the cards too.
+// 快进时保留卡片的上一帧，直到目标时刻才让图表和数字动画接收新值。
 const DisplayOnly = memo(
-  function DisplayOnly({ suspended, children }: { suspended: boolean; children: React.ReactNode }) {
+  function DisplayOnly({ suspended, children }: { suspended: boolean; frozen?: boolean; children: React.ReactNode }) {
     return <Activity mode={suspended ? 'hidden' : 'visible'}>{children}</Activity>
   },
-  (previous, next) => previous.suspended && next.suspended,
+  (previous, next) => previous.suspended === next.suspended && (next.suspended || !!next.frozen),
 )
 
 function Dashboard() {
@@ -158,7 +158,7 @@ function Dashboard() {
           layout={layout}
           onLayoutChange={layout => changeConfig({ layout })}
         />
-        <DisplayOnly suspended={suspended}>
+        <DisplayOnly suspended={suspended} frozen={capabilities.freezeCards}>
           <MarketIndexes
             snapshot={snapshot}
             indexes={indexes.slice(1)}
@@ -261,7 +261,13 @@ function Dashboard() {
                   tabIndex={card === 'mainIndex' ? -1 : undefined}
                   style={{ gridArea: card }}
                 >
-                  {card === 'overview' ? content : <DisplayOnly suspended={suspended}>{content}</DisplayOnly>}
+                  {card === 'overview' ? (
+                    content
+                  ) : (
+                    <DisplayOnly suspended={suspended} frozen={capabilities.freezeCards}>
+                      {content}
+                    </DisplayOnly>
+                  )}
                 </div>
               ))}
             </div>
