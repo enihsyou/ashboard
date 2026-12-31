@@ -21,10 +21,11 @@ from eltdx.transport.actor import TcpState
 from eltdx.transport.pool import PooledSocketTransport
 
 from ashboard import metrics
-from ashboard.constants import MAC_POOL_LIMIT, TDX_POOL_SIZE
 from ashboard.metrics import Source, upstream
 
 TDX_TIMEOUT = 3  # Seconds.
+TDX_POOL_SIZE = 6
+MAC_POOL_LIMIT = 4
 
 log = logging.getLogger(__name__)
 
@@ -308,6 +309,11 @@ class MarketPools:
         self.mac = ClientPool(
             lambda: MacClient(timeout=TDX_TIMEOUT), limit=MAC_POOL_LIMIT
         )
+
+    def sample_metrics(self) -> None:
+        """按各池的容量记录当前占用，不建立连接。"""
+        metrics.sample_pool("tdx", TDX_POOL_SIZE, self.tdx.occupancy())
+        metrics.sample_pool("mac", MAC_POOL_LIMIT, self.mac.occupancy())
 
     def release(self, name: str | None = None) -> None:
         for pool in (self.tdx, self.mac):

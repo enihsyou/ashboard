@@ -18,6 +18,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from ashboard.analysis import (
     ACTIVE,
+    ANALYSIS_DAYS,
     ANALYSIS_DIR,
     AnalysisError,
     AnalysisStore,
@@ -26,7 +27,7 @@ from ashboard.analysis import (
 )
 from ashboard.api.shared import source
 from ashboard.calendar import MAINLAND, SHANGHAI
-from ashboard.constants import ANALYSIS_DAYS, HTTP_TIMEOUT
+from ashboard.constants import HTTP_TIMEOUT
 from ashboard.instruments import SHANGHAI_INDEX, STOCK_SYMBOL
 from ashboard.models import (
     AnalysisInput,

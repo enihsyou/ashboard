@@ -13,7 +13,7 @@ from eltdx.models.kline import KlineBar, KlineSeries
 
 from ashboard.cache_utils import SingleFlightCache
 from ashboard.calendar import MAINLAND, MAINLAND_MINUTES, MORNING, SHANGHAI, bar_index
-from ashboard.constants import ETF_RETRY, MINUTE, REVISION_BARS
+from ashboard.constants import MINUTE, REVISION_BARS
 from ashboard.history import complete_session
 from ashboard.instruments import MARKET_PREFIXES
 from ashboard.metrics import upstream, upstream_op
@@ -54,6 +54,7 @@ ETF_MULTIPLIER = 5
 ETF_SPARE_DAYS = 3  # Allow for incomplete sessions in the rolling sample.
 
 ETF_CACHE_SIZE = 256
+ETF_RETRY = timedelta(seconds=5)
 ETF_COMPLETE_TTL = timedelta(hours=12)
 
 log = logging.getLogger(__name__)

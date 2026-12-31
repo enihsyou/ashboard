@@ -14,7 +14,6 @@ from ashboard.api.shared import market, source
 from ashboard.cache_utils import resident_entries
 from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.closing import run_closing
-from ashboard.constants import MAC_POOL_LIMIT, TDX_POOL_SIZE
 from ashboard.sources.eastmoney import cached_flow_days
 from ashboard.sources.etf import cached_points
 
@@ -24,8 +23,7 @@ POOL_SAMPLE_INTERVAL = 0.1  # Sample local occupancy between Prometheus scrapes.
 async def _sample_pools() -> None:
     """只采样共享行情池的本地状态，不创建连接或触发行情读取。"""
     while True:
-        metrics.sample_pool("tdx", TDX_POOL_SIZE, source.pools.tdx.occupancy())
-        metrics.sample_pool("mac", MAC_POOL_LIMIT, source.pools.mac.occupancy())
+        source.pools.sample_metrics()
         await asyncio.sleep(POOL_SAMPLE_INTERVAL)
 
 

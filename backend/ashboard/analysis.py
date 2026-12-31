@@ -15,7 +15,6 @@ from pydantic import TypeAdapter
 
 from ashboard.cache_utils import atomic_write
 from ashboard.calendar import SHANGHAI
-from ashboard.constants import ANALYSIS_DAYS
 from ashboard.models import (
     AnalysisDay,
     AnalysisInput,
@@ -29,6 +28,7 @@ from ashboard.models import (
     VolumeCandle,
 )
 
+ANALYSIS_DAYS = 20
 ANALYSIS_RECENT = 5
 ANALYSIS_TIMEOUT = timedelta(minutes=30)
 

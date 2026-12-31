@@ -8,13 +8,13 @@ from typing import Literal, Protocol
 
 from ashboard.calendar import (
     MAINLAND_FEEDS,
+    PREWARM,
     SATURDAY,
     SHANGHAI,
     continuous_open,
     hours,
     market_schedule,
 )
-from ashboard.constants import PREWARM
 from ashboard.instruments import APAC_SYMBOLS, HSTECH, NIKKEI
 from ashboard.metrics import collector_delay, upstream_op
 from ashboard.models import Observation

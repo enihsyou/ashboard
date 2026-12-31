@@ -134,7 +134,7 @@ class MetricsTests(IsolatedAsyncioTestCase):
         ):
             self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage(ready=1))
             expect_metric(self, "tdx_ready_slots_sum", 1)
-            metrics.sample_pool("tdx", 6, pools.tdx.occupancy())
+            pools.sample_metrics()
             pools.release()
             self.assertEqual(pools.tdx.occupancy(), metrics.PoolUsage())
 
