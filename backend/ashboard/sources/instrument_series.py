@@ -1,16 +1,26 @@
 import asyncio
 from dataclasses import dataclass
 from datetime import date, datetime, time
+from pathlib import Path
 from time import monotonic
 from typing import cast
 
 from eltdx.models.kline import KlineSeries
 from pydantic import TypeAdapter
 
-from ashboard.calendar import MAINLAND_MINUTES, SHANGHAI, minute_bar_count
+from ashboard.cache_utils import HistoryFiles, LruCache
+from ashboard.calendar import (
+    MAINLAND,
+    MAINLAND_MINUTES,
+    MAINLAND_PRICE_POINTS,
+    SHANGHAI,
+    minute_bar_count,
+)
 from ashboard.constants import (
     DAILY_COUNT,
     REVISION_BARS,
+    SETTLEMENT_DELAY,
+    STOCK_CACHE_SIZE,
     STOCK_DAILY_INTERVAL,
     STOCK_MINUTE_TTL,
 )
@@ -26,6 +36,8 @@ from ashboard.sources.minute_bars import (
     session_price_bars,
 )
 
+type MinuteKey = tuple[str, date]
+type MinuteFiles = HistoryFiles[MinuteKey, list[MinutePricePoint]]
 _minute_codec = TypeAdapter(list[MinutePricePoint])
 
 
@@ -37,20 +49,20 @@ class _MinuteCache:
     updated: float
     count: int
     payload: bytes
+    settled: bool
 
     def fresh(self, day: date) -> bool:
         if self.day != day:
             return False
-        if self.count and day < datetime.now(SHANGHAI).date():
-            return True
-        return monotonic() - self.updated < STOCK_MINUTE_TTL
+        return self.settled or monotonic() - self.updated < STOCK_MINUTE_TTL
 
     def points(self) -> list[MinutePricePoint]:
         return _minute_codec.validate_json(self.payload)
 
 
 class InstrumentSeries:
-    def __init__(self, symbol: str, pools: MarketPools) -> None:
+    def __init__(self, symbol: str, pools: MarketPools, files: MinuteFiles) -> None:
+        self._files = files
         self.symbol = symbol
         self.pools = pools
         self._minutes: _MinuteCache | None = None
@@ -74,15 +86,22 @@ class InstrumentSeries:
 
     async def _load_minutes(self, day: date) -> list[MinutePricePoint] | None:
         try:
+            now = datetime.now(SHANGHAI)
+            settled = (
+                now
+                >= datetime.combine(day, MAINLAND.close, SHANGHAI) + SETTLEMENT_DELAY
+            )
+            key = (self.symbol, day)
             cached = self._minutes
             previous = cached.points() if cached and cached.day == day else []
-            cache_lookup("stock_minutes", "refresh" if previous else "load")
-            count = MAINLAND_MINUTES
-            if previous:
-                last = datetime.combine(
-                    day, time.fromisoformat(previous[-1].time), SHANGHAI
-                )
-                count = minute_bar_count(last, datetime.now(SHANGHAI), count)
+            if settled and not previous:
+                saved = await asyncio.to_thread(self._files.read, key)
+                if saved is not None:
+                    cache_lookup("stock_minutes", "disk")
+                    self._remember(day, saved, True)
+                    return saved
+
+            count = self._minute_count(day, now, previous, settled)
             with upstream_op("stock_minutes"):
                 series = await asyncio.to_thread(self._read_bars, "1min", count)
             if series is None:
@@ -90,16 +109,46 @@ class InstrumentSeries:
             bars = session_price_bars(normalized_bars(series.bars), day, self.symbol)
             fresh = minute_price_points(bars, self.symbol, MinutePricePoint)
             points = merge_minutes(previous, fresh)
-            self._minutes = _MinuteCache(
-                day, monotonic(), len(points), _minute_codec.dump_json(points)
+            complete = (
+                settled
+                and bool(fresh)
+                and fresh[-1].time == MAINLAND.close.strftime("%H:%M")
+                and len(points) == MAINLAND_PRICE_POINTS
             )
+            if complete and day == now.date():
+                await asyncio.to_thread(self._files.store, key, points)
+            self._remember(day, points, complete)
             return points
         finally:
             self._minute_reads.pop(day)
 
+    @staticmethod
+    def _minute_count(
+        day: date, now: datetime, previous: list[MinutePricePoint], settled: bool
+    ) -> int:
+        """首读只覆盖已交易分钟和修订窗口，结算后整日回读以修复中间缺口。"""
+        if previous and (not settled or len(previous) == MAINLAND_PRICE_POINTS):
+            cache_lookup("stock_minutes", "refresh")
+            last = datetime.combine(
+                day, time.fromisoformat(previous[-1].time), SHANGHAI
+            )
+            return minute_bar_count(last, now, MAINLAND_MINUTES)
+        cache_lookup("stock_minutes", "load")
+        return min(MAINLAND_MINUTES, MAINLAND.completed_count(day, now) + REVISION_BARS)
+
+    def _remember(
+        self, day: date, points: list[MinutePricePoint], settled: bool
+    ) -> None:
+        self._minutes = _MinuteCache(
+            day, monotonic(), len(points), _minute_codec.dump_json(points), settled
+        )
+
     @upstream_op("stock_minutes")
     def historical_minutes(self, day: date) -> list[MinutePricePoint]:
         """在工作线程按交易日偏移回读分时，超出日线回溯范围时返回空列表。"""
+        if (saved := self._files.read((self.symbol, day))) is not None:
+            cache_lookup("stock_minutes", "disk")
+            return saved
         with self.pools.tdx.borrow() as client:
             offset = historical_offset(client, day)
             if offset is None:
@@ -183,9 +232,15 @@ class InstrumentSeries:
 
 
 class InstrumentSeriesPool:
-    def __init__(self, pools: MarketPools) -> None:
+    def __init__(self, pools: MarketPools, directory: Path) -> None:
+        # One file per symbol, with the date inside the key to reject stale sessions.
+        self._files = HistoryFiles[MinuteKey, list[MinutePricePoint]](
+            lambda key: directory / f"{key[0]}.json.gz",
+            TypeAdapter(tuple[MinuteKey, list[MinutePricePoint]]),
+            lambda _, points: len(points) == MAINLAND_PRICE_POINTS,
+        )
         self._pools = pools
-        self._entries: dict[str, InstrumentSeries] = {}
+        self._entries = LruCache[str, InstrumentSeries](STOCK_CACHE_SIZE)
         self._date: date | None = None
 
     def minute_entries(self) -> int:
@@ -220,6 +275,7 @@ class InstrumentSeriesPool:
         if self._date != today:
             self.clear()
             self._date = today
-        if symbol not in self._entries:
-            self._entries[symbol] = InstrumentSeries(symbol, self._pools)
-        return self._entries[symbol]
+        if (entry := self._entries.get(symbol)) is None:
+            entry = InstrumentSeries(symbol, self._pools, self._files)
+            self._entries.put(symbol, entry)
+        return entry

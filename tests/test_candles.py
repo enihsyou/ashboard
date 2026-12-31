@@ -1,6 +1,8 @@
 import asyncio
+import tempfile
 import unittest
 from datetime import datetime, timedelta
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import call, patch
 
@@ -64,7 +66,9 @@ class VolumeCandleTests(unittest.IsolatedAsyncioTestCase):
     async def test_shared_reads_refresh_tail_then_reload_next_day(self):
         expect_upstream(self, "tdx", "stock_candles", success=3)
         expect_lookups(self, "stock_candles", load=2, wait=1, memory=1, refresh=1)
-        pool = InstrumentSeriesPool(MarketPools())
+        pool = InstrumentSeriesPool(
+            MarketPools(), Path(self.enterContext(tempfile.TemporaryDirectory()))
+        )
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
 
         def bar(days: int, price: float):

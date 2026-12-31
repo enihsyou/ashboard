@@ -49,7 +49,7 @@ class MarketQueries:
     def __init__(self, pools: MarketPools, archive: DaySeriesLog | None = None) -> None:
         self.pools = pools
         self.archive = archive or DaySeriesLog(None)
-        self.series = InstrumentSeriesPool(pools)
+        self.series = InstrumentSeriesPool(pools, CACHE_DIR / "stock-minutes")
         self.profiles = PriceProfiles(CACHE_DIR / "price-profile")
         self.quotes = SecurityQuotePool()
 

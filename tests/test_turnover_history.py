@@ -149,6 +149,104 @@ class TurnoverHistoryTests(unittest.TestCase):
 
 
 class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
+    def test_series_pool_evicts_least_recently_used_symbol(self):
+        pool = EltdxSource().queries.series
+        first, second = pool.get("sh600000"), pool.get("sh600001")
+        for i in range(2, 1000):
+            pool.get(f"sh{600000 + i}")
+        self.assertIs(pool.get("sh600000"), first)
+        pool.get("sh601000")
+        self.assertIs(pool.get("sh600000"), first)
+        self.assertIsNot(pool.get("sh600001"), second)
+
+    async def test_first_read_excludes_lunch_and_retries_incomplete_close(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("ashboard.sources.queries.CACHE_DIR", folder))
+        clock = self.enterContext(
+            patch("ashboard.sources.instrument_series.datetime", wraps=datetime)
+        )
+        stamp = datetime(2026, 12, 15, 9, 30, tzinfo=ZoneInfo("Asia/Shanghai"))
+        pool = EltdxSource().queries.series
+        for hour, minute, count in [
+            (9, 30, 2),
+            (11, 30, 122),
+            (12, 40, 122),
+            (13, 3, 125),
+            (14, 59, 240),
+        ]:
+            clock.now.return_value = stamp.replace(hour=hour, minute=minute)
+            pool.clear()
+            entry = pool.get("sh600519")
+            with patch.object(
+                entry, "_read_bars", return_value=SimpleNamespace(bars=[])
+            ) as read:
+                await entry.minutes(stamp.date())
+                read.assert_called_once_with("1min", count)
+        clock.now.return_value = stamp.replace(hour=15, minute=2)
+        pool.clear()
+        entry = pool.get("sh600519")
+        last = SimpleNamespace(
+            time=stamp.replace(hour=15, minute=0), high=2, low=1, close=1, amount=123
+        )
+        with (
+            patch.object(
+                entry, "_read_bars", return_value=SimpleNamespace(bars=[last])
+            ) as read,
+            patch(
+                "ashboard.sources.instrument_series.monotonic", return_value=0
+            ) as elapsed,
+        ):
+            await entry.minutes(stamp.date())
+            elapsed.return_value = 4
+            await entry.minutes(stamp.date())
+            self.assertEqual(read.call_count, 2)
+            read.assert_called_with("1min", 240)
+            self.assertFalse(list(folder.rglob("*.gz")))
+
+    async def test_closed_minutes_survive_idle_cleanup_only_after_final_read(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("ashboard.sources.queries.CACHE_DIR", folder))
+        clock = self.enterContext(
+            patch("ashboard.sources.instrument_series.datetime", wraps=datetime)
+        )
+        stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
+        day = stamp.date()
+        bars = [
+            SimpleNamespace(
+                time=stamp + timedelta(minutes=i + (90 if i >= 120 else 0)),
+                open=1,
+                high=2,
+                low=1,
+                close=1,
+                amount=123,
+            )
+            for i in range(240)
+        ]
+        pool = EltdxSource().queries.series
+        entry = pool.get("sh600519")
+        clock.now.return_value = stamp.replace(hour=14, minute=59)
+        elapsed = self.enterContext(
+            patch("ashboard.sources.instrument_series.monotonic", return_value=0)
+        )
+        with patch.object(
+            entry, "_read_bars", return_value=SimpleNamespace(bars=bars)
+        ) as read:
+            await entry.minutes(day)
+            bars[-1].close = 2
+            clock.now.return_value = stamp.replace(hour=15, minute=2)
+            elapsed.return_value = 10
+            final = await entry.minutes(day)
+            assert final
+            self.assertEqual(final[-1].price, 2)
+            elapsed.return_value = 20
+            self.assertEqual(await entry.minutes(day), final)
+            self.assertEqual(read.call_count, 2)
+        pool.clear()
+        restored = pool.get("sh600519")
+        with patch.object(restored, "_read_bars", side_effect=AssertionError):
+            self.assertEqual(await restored.minutes(day), final)
+            self.assertEqual(restored.historical_minutes(day), final)
+
     async def test_cached_curve_preserves_values_without_retaining_point_models(self):
         stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
         bar = SimpleNamespace(
@@ -210,7 +308,7 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
             first = await source.queries.series.get("sh600519").minutes(stamp.date())
             assert first is not None
             self.assertEqual([point.price for point in first], [0.9, 1, 2])
-            self.assertEqual(client.calls, [("sh600519", 240)])
+            self.assertEqual(client.calls, [("sh600519", 4)])
             client.rows[-1] = SimpleNamespace(
                 time=stamp + timedelta(minutes=1), high=3, low=2, close=3, amount=500
             )
