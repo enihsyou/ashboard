@@ -314,6 +314,21 @@ class LimitWaves:
         return before < LIMIT_WAVE_COUNT <= len(latest)
 
 
+def _reset_reason(last: UnusualItem, rows: list[UnusualItem]) -> metrics.AnomalyReset:
+    """按异动 ID 的字段区分同一事件被修订和原位置已换成其他事件。"""
+    if not rows:
+        return "empty"
+    first = rows[0]
+    if (first.market, first.code, first.time, first.desc) == (
+        last.market,
+        last.code,
+        last.time,
+        last.desc,
+    ):
+        return "revised"
+    return "different"
+
+
 class EventWindow:
     def __init__(self) -> None:
         self.session: date | None = None
@@ -351,14 +366,15 @@ class EventWindow:
             return self._latest_market(client, market, session)
         # Re-read the last row once to detect a server whose event stream has reset.
         start = max(0, state.cursor - 1)
-        overlap = 1 if state.last is not None else 0
+        last = state.last
         purpose: metrics.AnomalyRead = "poll"
         while start <= MAX_OFFSET:
             count = min(PAGE_SIZE, MAX_OFFSET + 1 - start)
             rows = _read(client, market, start, count, purpose)
-            if overlap and (not rows or rows[0] != state.last):
-                metrics.anomaly_reset(market)
+            if last is not None and (not rows or rows[0] != last):
+                metrics.anomaly_reset(market, _reset_reason(last, rows))
                 return self._latest_market(client, market, session)
+            overlap = int(last is not None)
             for offset, event in stock_events(rows[overlap:], start + overlap, session):
                 state.stocks.append((offset, event))
                 fresh.append(event)
@@ -366,9 +382,10 @@ class EventWindow:
                 state.last = rows[-1]
             start += len(rows)
             state.cursor = start
+            metrics.anomaly_appended(market, len(rows) - overlap)
             if len(rows) < count:
                 break
-            overlap = 0
+            last = None
             purpose = "page"
         return state
 

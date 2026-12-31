@@ -130,10 +130,17 @@ _anomaly_rows = Counter(
     ("market", "purpose"),
     registry=registry,
 )
+type AnomalyReset = Literal["empty", "revised", "different"]
+_appended = Counter(
+    "ashboard_anomaly_appended_rows_total",
+    "New raw rows consumed by incremental polls excluding the overlap.",
+    ("market",),
+    registry=registry,
+)
 _resets = Counter(
     "ashboard_anomaly_cursor_resets_total",
     "Lost overlap with the last row.",
-    ("market",),
+    ("market", "reason"),
     registry=registry,
 )
 _cursor = Gauge(
@@ -148,10 +155,16 @@ def anomaly_read(market: int, purpose: AnomalyRead, rows: int) -> None:
         _anomaly_rows.labels(market, purpose).inc(rows)
 
 
-def anomaly_reset(market: int) -> None:
+def anomaly_appended(market: int, rows: int) -> None:
+    """记录游标向前消费的原始行数，不含初始化和重新定位。"""
+    if enabled and rows:
+        _appended.labels(market).inc(rows)
+
+
+def anomaly_reset(market: int, reason: AnomalyReset) -> None:
     """只统计重叠行失配触发的重新定位，排除首次定位。"""
     if enabled:
-        _resets.labels(market).inc()
+        _resets.labels(market, reason).inc()
 
 
 def anomaly_cursor(market: int, offset: int) -> None:
@@ -292,7 +305,9 @@ def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
     _observe_logs()
 
     for market in MAINLAND_MARKETS:
-        _resets.labels(market)
+        _appended.labels(market)
+        for reason in get_args(AnomalyReset.__value__):
+            _resets.labels(market, reason)
         _cursor.labels(market)
         for purpose in get_args(AnomalyRead.__value__):
             _anomaly_reads.labels(market, purpose)

@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 from datetime import date, datetime, time, timedelta
 from struct import pack
 from types import SimpleNamespace
@@ -169,17 +170,28 @@ class UnusualTests(unittest.TestCase):
         self.enterContext(patch.object(metrics, "enabled", True))
         self.enterContext(patch("ashboard.sources.unusual.read_rows", side_effect=read))
         window, client = EventWindow(), Mock(spec=MacClient)
-        resets = count("cursor_resets_total")
+        resets = count("cursor_resets_total", reason="empty")
+        appended = count("appended_rows_total")
         polls = count("reads_total", purpose="poll")
         window.read(client, now.date(), now, closed=False)
         window.read(client, now.date(), now, closed=False)
-        self.assertEqual(count("cursor_resets_total"), resets)
+        self.assertEqual(count("cursor_resets_total", reason="empty"), resets)
         self.assertEqual(count("cursor"), 1)
+        self.assertEqual(count("appended_rows_total"), appended)
+        rows.append(replace(rows[0], index=1, code="600002"))
+        window.read(client, now.date(), now, closed=False)
+        self.assertEqual(count("appended_rows_total"), appended + 1)
+        for reason, code in [("revised", "600002"), ("different", "600003")]:
+            before = count("cursor_resets_total", reason=reason)
+            rows[-1] = replace(rows[-1], code=code, value="2.13%")
+            window.read(client, now.date(), now, closed=False)
+            self.assertEqual(count("cursor_resets_total", reason=reason), before + 1)
+            self.assertEqual(count("appended_rows_total"), appended + 1)
         rows.clear()
         window.read(client, now.date(), now, closed=False)
-        self.assertEqual(count("cursor_resets_total"), resets + 1)
+        self.assertEqual(count("cursor_resets_total", reason="empty"), resets + 1)
         self.assertEqual(count("cursor"), 0)
-        self.assertEqual(count("reads_total", purpose="poll"), polls + 2)
+        self.assertEqual(count("reads_total", purpose="poll"), polls + 5)
 
     def test_initial_window_reuses_last_block_and_only_fetches_older_rows(self):
         now = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
