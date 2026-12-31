@@ -24,7 +24,8 @@ class Response(BytesIO):
     headers = {"Content-Encoding": "gzip"}
 
     def __init__(self, payload):
-        super().__init__(gzip.compress(json.dumps(payload).encode()))
+        body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        super().__init__(gzip.compress(body))
 
 
 def payload(price: float = 58744.18, previous: float = 57564.61) -> dict:
@@ -138,7 +139,7 @@ class EastmoneyTests(TestCase):
                 self.assertEqual(chart.quote.feed.state, expected)
                 self.assertEqual(chart.quote.change_pct, 0.01)
 
-    def test_bad_responses_do_not_trigger_cooldown(self):
+    def test_invalid_trends_do_not_retry_or_cool_down(self):
         bad = [
             {"rc": 100},
             {"rc": 102},
@@ -162,8 +163,16 @@ class EastmoneyTests(TestCase):
                 self.assertIsNone(eastmoney.read_trends("100.KS11"))
                 self.assertIn("100.KS11", logs.output[0])
                 self.assertIn("invalid response", logs.output[0])
-                self.assertEqual(fetch.call_count, len(eastmoney.TRENDS_ROUTES))
+                fetch.assert_called_once()
                 self.assertEqual(eastmoney._trends.cooldown_until, 0)
+
+    def test_decode_error_and_disconnect_do_not_cool_down(self):
+        with patch.object(
+            http, "urlopen", side_effect=[Response(b"{"), RemoteDisconnected("closed")]
+        ) as fetch:
+            self.assertIsNone(eastmoney.read_trends("100.N225"))
+        self.assertEqual(fetch.call_count, 2)
+        self.assertEqual(eastmoney._trends.cooldown_until, 0)
 
     def test_shared_cooldown(self):
         error = RemoteDisconnected("closed")
@@ -217,8 +226,7 @@ class EastmoneyTests(TestCase):
         ):
             for chart in pool.map(collect, APAC_SYMBOLS):
                 self.assertEqual(chart.chart_state, "failed")
-            calls_per_symbol = len(eastmoney.TRENDS_ROUTES)
-            self.assertEqual(http.call_count, calls_per_symbol * len(APAC_SYMBOLS))
+            self.assertEqual(http.call_count, len(APAC_SYMBOLS))
             self.assertEqual(peak, 1)
 
 
@@ -315,6 +323,14 @@ class MarketFlowTests(TestCase):
         self.assertIn("push2.eastmoney.com", first)
         self.assertEqual(second, first.replace("push2.", "pushguest."))
         self.assertEqual(eastmoney._flow.cooldown_until, 0)
+
+    def test_flow_retries_undecodable_responses(self):
+        for body in (b"<html>", b"\xff"):
+            with self.subTest(body=body):
+                good = Response({"rc": 0, "data": {"klines": self.rows}})
+                with patch.object(http, "urlopen", side_effect=[Response(body), good]):
+                    self.assertIsNotNone(self.read())
+                self.assertEqual(eastmoney._flow.cooldown_until, 0)
 
     def test_flow_invalid_payload_does_not_retry_or_cool_down(self):
         for result in [

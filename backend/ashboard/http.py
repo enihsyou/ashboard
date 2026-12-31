@@ -16,6 +16,7 @@ from ashboard.metrics import upstream
 log = logging.getLogger(__name__)
 USER_AGENT = f"ashboard/{version('ashboard')}"
 TRANSPORT_ERRORS = (OSError, EOFError, HTTPException)
+DECODE_ERRORS = (json.JSONDecodeError, UnicodeDecodeError)
 PARSE_ERRORS = (
     ValueError,
     TypeError,
@@ -53,12 +54,10 @@ class MirrorJsonClient:
         routes: tuple[str, ...],
         *,
         referer: str,
-        retry_invalid: bool = False,
     ):
         self.name = name
         self.routes = routes
         self.referer = referer
-        self.retry_invalid = retry_invalid
         self.cooldown_until = 0.0
         self._lock = Lock()
 
@@ -75,7 +74,7 @@ class MirrorJsonClient:
     def read[T](
         self, key: str, path: str, parse: Callable[[dict[str, Any]], T]
     ) -> T | None:
-        """串行尝试组内镜像，全部传输失败时整组冷却。冷却中或读取失败返回 None。"""
+        """传输或 JSON 解码失败时切换镜像，仅全部传输失败时冷却。业务数据无效直接返回 None。"""
         with self._lock:
             if monotonic() < self.cooldown_until:
                 return None
@@ -105,7 +104,7 @@ class MirrorJsonClient:
                         urlsplit(route).netloc,
                         error,
                     )
-                    if not self.retry_invalid:
+                    if not isinstance(error, DECODE_ERRORS):
                         return None
             if failed == len(self.routes):
                 self.pause(key, "all mirrors failed")

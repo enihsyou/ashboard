@@ -70,9 +70,7 @@ TRENDS_QUERY = (
     "fields1=f1,f2,f3,f4,f5,f6,f7,f8,f14"
     "&fields2=f51,f52,f53,f54,f55,f56,f57,f58&ndays=1&iscr=0"
 )
-_trends = MirrorJsonClient(
-    "东方财富分时", TRENDS_ROUTES, referer=REFERER, retry_invalid=True
-)
+_trends = MirrorJsonClient("东方财富分时", TRENDS_ROUTES, referer=REFERER)
 _flow = MirrorJsonClient("东方财富大盘资金", GUEST_ROUTES, referer=REFERER)
 _hs300 = MirrorJsonClient("东方财富沪深 300 资金", GUEST_ROUTES, referer=REFERER)
 _orders = MirrorJsonClient(
