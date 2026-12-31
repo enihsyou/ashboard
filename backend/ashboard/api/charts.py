@@ -271,7 +271,13 @@ async def anomaly_history(
 
 
 # Subscribers share the same computation, including the initial historical backfill.
-_activity = SingleFlightCache[tuple[date, int], EtfFrame](
+@dataclass(slots=True)
+class _ActivitySnapshot:
+    frame: EtfFrame
+    lines: dict[str, EtfSeries]
+
+
+_activity = SingleFlightCache[date, _ActivitySnapshot](
     "etf_activity", REVIEW_CACHE_SIZE
 )
 _rosters = SingleFlightCache[date, dict[str, EtfProduct]](
@@ -291,7 +297,9 @@ def _roster(day: date) -> dict[str, EtfProduct]:
     return result
 
 
-def _read_activity(day: date) -> EtfFrame:
+def _read_activity(
+    day: date, previous: _ActivitySnapshot | None = None
+) -> _ActivitySnapshot:
     names = _rosters.get(day, lambda: _roster(day))
     saved = archive.read(day)
     lines = {
@@ -309,6 +317,9 @@ def _read_activity(day: date) -> EtfFrame:
             raise ValueError(f"No ETF minutes for {day}")
         lines.update(fetched)
         archive.append([line for line in fetched.values() if complete_session(line)])
+    prior_hits = (
+        {row.target.symbol: row.hits for row in previous.frame.rows} if previous else {}
+    )
     activity = []
     for symbol, product in names.items():
         line = lines.get(symbol)
@@ -316,10 +327,19 @@ def _read_activity(day: date) -> EtfFrame:
             EtfActivity(
                 target=SecurityRef(symbol=symbol, name=product.name, kind="etf"),
                 latest=line.points[-1].index if line and line.points else -1,
-                hits=volume_hits(line) if line else [],
+                hits=volume_hits(
+                    line,
+                    previous.lines.get(symbol) if previous else None,
+                    prior_hits.get(symbol),
+                )
+                if line
+                else [],
             )
         )
-    return EtfFrame(rows=activity, surges=synchronous_volume(activity, names))
+    frame = EtfFrame(rows=activity, surges=synchronous_volume(activity, names))
+    return _ActivitySnapshot(
+        frame, {} if MAINLAND.is_closed_day(day, datetime.now(SHANGHAI)) else lines
+    )
 
 
 def _activity_late(frame: EtfFrame, count: int) -> bool:
@@ -333,18 +353,41 @@ async def etf_activity(trade_date: date) -> EtfFrame:
         raise HTTPException(status_code=404)
     count = MAINLAND.completed_count(trade_date, now)
 
-    def lifetime(rows: EtfFrame) -> float:
-        if _activity_late(rows, count):
-            return ETF_RETRY.total_seconds()
-        return REVIEW_TTL
+    def lifetime(snapshot: _ActivitySnapshot) -> float:
+        ttl = (
+            ETF_RETRY.total_seconds()
+            if _activity_late(snapshot.frame, count)
+            else REVIEW_TTL
+        )
+        if count == MAINLAND_MINUTES:
+            return ttl
+        due = _next_etf_minute(now)
+        return min(ttl, (due - datetime.now(SHANGHAI)).total_seconds())
 
     with upstream():
-        return await asyncio.to_thread(
-            _activity.get,
-            (trade_date, count),
-            lambda: _read_activity(trade_date),
+        snapshots = await asyncio.to_thread(
+            _activity.get_many,
+            [trade_date],
+            lambda missing: {
+                trade_date: _read_activity(trade_date, missing[trade_date])
+            },
             ttl=lifetime,
         )
+    return snapshots[trade_date].frame
+
+
+def _next_etf_minute(now: datetime) -> datetime:
+    """盘前和午休跳到下一场的首根收线，收盘后不再调用。"""
+    start = next(
+        session.start for session in MAINLAND.continuous if session.end > now.time()
+    )
+    return (
+        max(
+            now.replace(second=0, microsecond=0),
+            datetime.combine(now.date(), start, SHANGHAI),
+        )
+        + MINUTE
+    )
 
 
 @dataclass(slots=True)
@@ -375,15 +418,7 @@ class _ActivityStream:
         """计算下一次读取前的等待秒数，正常轮询跳过竞价和午休，收到最终事件后停止调用。"""
         if self.retry:
             return ETF_RETRY.total_seconds()
-        # Wait through pre-open and lunch without querying the upstream.
-        start = next(
-            session.start for session in MAINLAND.continuous if session.end > now.time()
-        )
-        boundary = max(
-            now.replace(second=0, microsecond=0),
-            datetime.combine(self.day, start, SHANGHAI),
-        )
-        due = boundary + MINUTE + timedelta(seconds=ETF_PUBLISH_DELAY)
+        due = _next_etf_minute(now) + timedelta(seconds=ETF_PUBLISH_DELAY)
         return (due - now).total_seconds()
 
 

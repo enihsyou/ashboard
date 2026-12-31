@@ -325,6 +325,50 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(update["phase"], "break")
         self.assertNotIn("charts", update)
 
+    async def test_etf_activity_reuses_hits_and_revises_from_the_first_changed_bar(
+        self,
+    ):
+        day = self.day
+        line = etf_session(day)
+        line.floor = 1
+        line.points = line.points[:30]
+        revised = line.model_copy(
+            update={
+                "points": [
+                    *line.points[:25],
+                    line.points[25].model_copy(update={"amount": 0}),
+                    *line.points[26:],
+                    etf_session(day).points[30],
+                ]
+            }
+        )
+        now = datetime(2026, 12, 11, 10, 0, tzinfo=SHANGHAI)
+        with (
+            patch.object(api, "datetime", wraps=datetime) as clock,
+            patch("ashboard.cache_utils.monotonic", return_value=0) as elapsed,
+            patch.object(api, "_activity", SingleFlightCache("etf_activity", 2)),
+            patch.object(api, "_rosters", SingleFlightCache("etf_roster", 2)),
+            patch.object(
+                api,
+                "broad_etfs",
+                return_value={line.symbol: EtfProduct(name="沪深300ETF")},
+            ),
+            patch.object(
+                api,
+                "etf_days",
+                side_effect=[{line.symbol: line}, {line.symbol: revised}],
+            ),
+        ):
+            clock.now.return_value = now
+            initial = await api.etf_activity(day)
+            clock.now.return_value = now.replace(minute=1)
+            elapsed.return_value = 61
+            current = await api.etf_activity(day)
+            self.assertEqual(current.rows[0].hits, api.volume_hits(revised))
+            self.assertIs(current.rows[0].hits[0], initial.rows[0].hits[0])
+            self.assertEqual(initial.rows[0].hits, api.volume_hits(line))
+            self.assertIs(await api.etf_activity(day), current)
+
     async def test_etf_stream_shares_computation_and_restores_archived_baseline(self):
         day = self.day
         previous = etf_session(day)
@@ -364,7 +408,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
                 patch.object(api, "archive", restored),
                 patch.object(api, "_rosters", SingleFlightCache("etf_roster", 2)),
             ):
-                self.assertEqual(api._read_activity(day), a.data)
+                self.assertEqual(api._read_activity(day).frame, a.data)
             roster.assert_called_once()
             load.assert_called_once()
 

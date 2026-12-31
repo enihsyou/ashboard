@@ -290,6 +290,13 @@ class EtfTests(TestCase):
         self.assertEqual(hits[2].amount, 45_000_000)
         self.assertEqual(hits[2].ratio, 5)
 
+        filled = summarize([bar(day, 121, 0)], day, now, data, symbol=data.symbol)
+        self.assertEqual(volume_hits(filled, data, hits), volume_hits(filled))
+        self.assertNotIn(122, [hit.index for hit in volume_hits(filled)])
+        for change in ({"floor": 31_000_000}, {"means": [9_000_000.0] * 240}):
+            revised = data.model_copy(update=change)
+            self.assertEqual(volume_hits(revised, data, hits), volume_hits(revised))
+
     def test_series_delta_checks_retained_minutes_and_means_without_mutating_cache(
         self,
     ):

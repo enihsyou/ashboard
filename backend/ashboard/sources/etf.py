@@ -209,16 +209,39 @@ def summarize(
     )
 
 
-def volume_hits(line: EtfSeries) -> list[EtfHit]:
-    """按连续交易分钟检测放量，缺分钟时重置窗口，窗口内每分钟成交额都须严格超过门槛。"""
+def volume_hits(
+    line: EtfSeries,
+    previous: EtfSeries | None = None,
+    previous_hits: list[EtfHit] | None = None,
+) -> list[EtfHit]:
+    """复用同日同标的未变前缀的放量结果，从首个补点或修订处重建连续窗口。"""
     if line.floor is None:
         return []
+    start = 0
     hits = []
+    if (
+        previous is not None
+        and previous_hits is not None
+        and previous.floor == line.floor
+        and previous.means == line.means
+    ):
+        # coalesce_series 保留未替换的分钟对象，补缺或修订都会打断共享前缀。
+        for old, new in zip(previous.points, line.points, strict=False):
+            if old is not new:
+                break
+            start += 1
+        if start:
+            last = line.points[start - 1].index
+            hits = [hit for hit in previous_hits if hit.index <= last]
+
     window: deque[EtfMinute] = deque(maxlen=ETF_WINDOW)
-    for point in line.points:
+    for offset in range(max(0, start - ETF_WINDOW + 1), len(line.points)):
+        point = line.points[offset]
         if window and point.index != window[-1].index + 1:
             window.clear()
         window.append(point)
+        if offset < start:
+            continue
         minimum = min(bar.amount for bar in window)
         if minimum <= line.floor:
             continue
@@ -249,11 +272,15 @@ def synchronous_volume(
                 starts[hit.index].append(row.target.symbol)
             previous = hit.index
 
+    if not starts:
+        return []
+
     # Rebuild from confirmed starts so late bars and historical reviews agree.
     result: list[EtfSurge] = []
     recent: dict[str, int] = {}
     morning = MORNING.minutes[1] - MORNING.minutes[0]
-    for index in range(max((r.latest for r in rows), default=-1) + 1):
+    stop = min(max(r.latest for r in rows) + 1, max(starts) + ETF_SYNC_MINUTES)
+    for index in range(min(starts), stop):
         if index == morning:
             recent.clear()
         recent = {s: at for s, at in recent.items() if index - at < ETF_SYNC_MINUTES}
