@@ -1,10 +1,15 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SecurityRef } from '../contract'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
+import { pickerCode } from './security-catalog'
 import type { useSecuritySearch } from './use-security-search'
 import '../styles/security-picker.css'
 
-export function SecurityPicker({
+type Choice = Pick<SecurityRef, 'symbol' | 'name'>
+type Search = ReturnType<typeof useSecuritySearch>
+
+/** 复用证券与模拟指数的搜索交互。已在本地备齐的名录无需提供重试操作。 */
+export function SecurityPicker<T extends Choice>({
   label,
   placeholder,
   children,
@@ -19,9 +24,9 @@ export function SecurityPicker({
   label: string
   placeholder?: string
   children?: ReactNode
-  search: ReturnType<typeof useSecuritySearch>
-  onSelect: (security: SecurityRef) => void
-  value?: SecurityRef
+  search: Pick<Search, 'query' | 'setQuery' | 'empty'> & Partial<Pick<Search, 'failed' | 'retry'>> & { choices: T[] }
+  onSelect: (security: T) => void
+  value?: T
   count?: (symbol: string) => number
   inputRef?: RefObject<HTMLInputElement | null>
   onQuery?: (query: string) => void
@@ -59,7 +64,7 @@ export function SecurityPicker({
     else commitQuery(text)
   }
 
-  function choose(item: SecurityRef) {
+  function choose(item: T) {
     commitQuery('')
     onSelect(item)
     if (inline) input.current?.focus()
@@ -109,7 +114,7 @@ export function SecurityPicker({
   }
 
   const total = value && count?.(value.symbol)
-  const selected = value && value.name + ' ' + value.symbol.slice(2) + (total ? ' (' + total + ')' : '')
+  const selected = value && value.name + ' ' + pickerCode(value) + (total ? ' (' + total + ')' : '')
   return (
     <div className='security-picker' data-inline={inline} data-selected={!!value}>
       {children}
@@ -159,8 +164,8 @@ export function SecurityPicker({
               >
                 <span className='security-name-text'>{item.name}</span>
                 <span className='security-code'>
-                  {item.kind === 'etf' && inline && <small>ETF </small>}
-                  {item.symbol.slice(2)}
+                  {inline && 'kind' in item && item.kind === 'etf' && <small>ETF </small>}
+                  {pickerCode(item)}
                 </span>
                 {!!rules && <small>({rules})</small>}
               </button>

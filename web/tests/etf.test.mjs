@@ -109,7 +109,7 @@ test('server ETF surges speak once and preserve each product, ignoring reconnect
   const surge = { index: 2, end: 3, starts: { sh510300: 0, sz159915: 1, sh510330: 2 }, benchmarks: ['沪深300', '创业板指'] }
   const at = Date.parse(date + 'T09:33:03+08:00')
   const before = etfOverlay(date, [row(first, 1, [0]), row(second, 1, [1]), row(third, 1, [])])
-  const after = etfOverlay(date, [row(first, 2, [0]), row(second, 2, [1]), row(third, 2, [2])], false, undefined, [surge])
+  const after = etfOverlay(date, [row(first, 2, [0]), row(second, 2, [1]), row(third, 2, [2])], [surge])
   const engine = new AlertEngine()
   const opening = etfOverlay(
     date,

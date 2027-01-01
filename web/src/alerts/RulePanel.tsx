@@ -72,12 +72,13 @@ function RuleList({
   const [editingId, setEditingId] = useState<string>()
   const editor = useRef<HTMLDivElement>(null)
   const rows = rulesForTarget(rules, target.symbol, groups)
-  const editing = rows.find(row => row.rule.id === editingId)?.rule
+  const current = rows.find(row => row.rule.id === editingId)
+  const editing = current && !('label' in current) ? current.rule : undefined
 
-  function select(next: Group | 'breakout', rule?: ThresholdRule) {
+  function select(next: Group | 'breakout', id?: string) {
     if (groups.length) setGroup(next)
-    setEditingId(rule?.id)
-    if (rule) editor.current?.scrollIntoView({ block: 'nearest' })
+    setEditingId(id)
+    if (id) editor.current?.scrollIntoView({ block: 'nearest' })
   }
 
   function save(next: ThresholdRule[]) {
@@ -88,7 +89,7 @@ function RuleList({
   function editorPanel() {
     if (group !== 'breakout')
       return (
-        <div ref={editor} className='alert-editor'>
+        <div className='alert-editor'>
           <RuleEditor
             key={editing?.id ?? group.id}
             {...source}
@@ -105,15 +106,19 @@ function RuleList({
   return (
     <section>
       {target.kind !== 'etf' && <RuleTabs groups={groups} group={group} onChange={select} />}
-      {editorPanel()}
+      <div ref={editor}>{editorPanel()}</div>
       {rows.length > 0 && (
         <ul>
-          {rows.map(({ rule, group: tab }) => {
-            const { period, label, description } = ruleDescription(rule, tab)
+          {rows.map(row => {
+            const { rule } = row
+            const breakout = 'label' in row
+            const { period, label, description } = breakout
+              ? { period: '涨跌平', label: row.label, description: row.label }
+              : ruleDescription(row.rule, row.group)
             return (
               <li key={rule.id} className='alert-rule' data-enabled={rule.enabled}>
-                <button className='alert-card' aria-label={'编辑 ' + description} onClick={() => select(tab, rule)}>
-                  <AlertSparkline rule={rule} group={tab} points={points} previousClose={previousClose} />
+                <button className='alert-card' aria-label={'编辑 ' + description} onClick={() => select(row.group, rule.id)}>
+                  {!breakout && <AlertSparkline rule={row.rule} group={row.group} points={points} previousClose={previousClose} />}
                   <span>
                     {period && <small>{period}</small>}
                     <strong>{label}</strong>

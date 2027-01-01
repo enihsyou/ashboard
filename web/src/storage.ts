@@ -1,15 +1,35 @@
+import { simulationMode } from './simulation/mode.ts'
+
+function memoryStorage() {
+  const data = new Map<string, string>()
+  return {
+    get length() {
+      return data.size
+    },
+    key: (index: number) => [...data.keys()][index] ?? null,
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => data.set(key, value),
+    removeItem: (key: string) => data.delete(key),
+  }
+}
+
+// 设置与规则始终持久化。模拟行情、报警历史和诊断仅在当前页面有效。
+const transient = simulationMode ? memoryStorage() : undefined
+const persistent = () => globalThis.localStorage
+const runtime = () => transient ?? persistent()
+
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 type Validator<T> = (value: unknown) => value is T
 
-function envelopeStore<T>(storageKey: string, version: number, fallback: T, validate: Validator<T>) {
+function envelopeStore<T>(storageKey: string, version: number, fallback: T, validate: Validator<T>, store: typeof runtime = persistent) {
   // Read-modify-write callers must distinguish an unavailable store from an empty one.
   function load() {
     let raw: string | null
     try {
-      raw = globalThis.localStorage?.getItem(storageKey)
+      raw = store()?.getItem(storageKey)
     } catch (error) {
       console.warn('无法读取本地数据', storageKey, error)
       return
@@ -36,7 +56,7 @@ function envelopeStore<T>(storageKey: string, version: number, fallback: T, vali
     },
     write(data: T) {
       try {
-        const storage = globalThis.localStorage
+        const storage = store()
         if (!storage) return
         const raw = JSON.stringify({ version, data })
         storage.setItem(storageKey, raw)
@@ -47,7 +67,7 @@ function envelopeStore<T>(storageKey: string, version: number, fallback: T, vali
     },
     remove() {
       try {
-        globalThis.localStorage?.removeItem(storageKey)
+        store()?.removeItem(storageKey)
       } catch (error) {
         console.warn('无法移除本地数据', storageKey, error)
       }
@@ -61,13 +81,15 @@ export function createStore<T>({
   version,
   fallback,
   validate,
+  scope,
 }: {
+  scope?: 'runtime' | 'preferences'
   key: string
   version: number
   fallback: T
   validate: Validator<T>
 }) {
-  return envelopeStore(`${key}:v${version}`, version, fallback, validate)
+  return envelopeStore(`${key}:v${version}`, version, fallback, validate, scope === 'runtime' ? runtime : persistent)
 }
 
 export type VersionedRawEntry = {
@@ -150,10 +172,9 @@ export function createVersionedRawStore({ prefix, version }: { prefix: string; v
   }
 }
 
-// Match the 50-session review window. Days with no records consume no buckets.
 export const historyDays = 50
 
-/** 按 YYYY-MM-DD 分日存储，写入新日期时清理旧记录。maxDays 只计算有记录的日期。 */
+/** 按 YYYY-MM-DD 分日存储运行记录，写入新日期时清理旧记录。maxDays 只计算有记录的日期。 */
 export function DatedLog<T>({
   prefix,
   maxDays,
@@ -167,13 +188,13 @@ export function DatedLog<T>({
 }) {
   const namespace = prefix + ':'
   const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date))
-  const bucket = (date: string) => envelopeStore<T | undefined>(namespace + date, 1, undefined, validate)
+  const bucket = (date: string) => envelopeStore<T | undefined>(namespace + date, 1, undefined, validate, runtime)
   let latestWrite: string | undefined
 
   function storedDates() {
     const days: string[] = []
     try {
-      const storage = globalThis.localStorage
+      const storage = runtime()
       if (!storage) return days
       for (let i = 0; i < storage.length; i++) {
         const key = storage.key(i)

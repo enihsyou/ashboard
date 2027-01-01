@@ -1,3 +1,4 @@
+import { analysisEnabled } from '../analysis/tasks'
 import { StockChartViews } from './StockChartViews'
 import { chartTitles, copy } from '../copy'
 import { HelpIcon } from '../ui/Icon'
@@ -8,7 +9,7 @@ import { lazy, Suspense, createContext, use, useEffectEvent, useLayoutEffect, us
 import { addToWatchlist } from './security-catalog'
 import { ConfirmButton } from '../ui/ConfirmButton'
 import { readCandles } from './security-series'
-import { ReviewCandles } from '../charts/ReviewCandles'
+import { SecurityCandles } from '../charts/SecurityCandles'
 import { useResource } from '../use-json'
 import '../styles/security-chart.css'
 
@@ -243,7 +244,7 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
             {target.kind === 'etf' && ` · ${chartTitles.candles}`}
           </span>
           {target.kind === 'stock' && <StockChartViews value={topic} onChange={changeView} />}
-          {target.kind === 'stock' && (
+          {target.kind === 'stock' && analysisEnabled && (
             <button
               className='analysis-entry'
               title={chartTitles.analysis}
@@ -281,7 +282,7 @@ function SecurityChart({ target, close }: { target: Target; close: (value?: unde
         </header>
         <div hidden={profile}>
           {rows?.length ? (
-            <ReviewCandles
+            <SecurityCandles
               kind={target.kind}
               candles={rows}
               expanded={expanded}

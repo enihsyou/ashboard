@@ -11,14 +11,14 @@
 | 采集与调度 | [sources/eltdx.py](../backend/ashboard/sources/eltdx.py)、[scheduler.py](../backend/ashboard/scheduler.py) 与 [calendar.py](../backend/ashboard/calendar.py) | 数据源只声明采集任务、时段与连接释放；五个市场的时钟与标的精度分别由 [calendar.py](../backend/ashboard/calendar.py) 和 [instruments.py](../backend/ashboard/instruments.py) 管理。 |
 | 发布与增量 | [service.py](../backend/ashboard/service.py)、[incremental.py](../backend/ashboard/incremental.py) 与 [intraday.py](../backend/ashboard/intraday.py) | 采集结果以 [Observation](../backend/ashboard/models.py) 进入 [IncrementalEngine](../backend/ashboard/incremental.py)。标量状态 [MarketState](../backend/ashboard/models.py) 与内存点列 [SeriesStore](../backend/ashboard/intraday.py) 分离，所有映射按 `symbol` 键控，[MarketPatch](../backend/ashboard/models.py) 只推变化字段或单个标的。 |
 | 推送与接口 | [api/events.py](../backend/ashboard/api/events.py)、[api/charts.py](../backend/ashboard/api/charts.py) 与 [api/securities.py](../backend/ashboard/api/securities.py) | SSE `/api/events` 只推标量状态和 `charts[key].rev`，曲线统一走 `GET /api/series` 增量游标，慢客户端按自身版本一次追齐。 |
-| 同步与视图 | [market-stream.ts](../web/src/market/market-stream.ts)、[market-sync.ts](../web/src/market/market-sync.ts) 与 [use-dashboard-view.ts](../web/src/use-dashboard-view.ts) | [MarketSyncEngine](../web/src/market/market-sync.ts) 合并补丁并按 `rev` 补拉分时，未变化分区保持引用稳定；[dashboard-view.ts](../web/src/dashboard-view.ts) 用 `DashboardCapabilities` 统一驱动实时、暂停、复盘、回放与模拟。 |
+| 同步与视图 | [market-stream.ts](../web/src/market/market-stream.ts)、[market-sync.ts](../web/src/market/market-sync.ts) 与 [use-dashboard-view.ts](../web/src/use-dashboard-view.ts) | [MarketSyncEngine](../web/src/market/market-sync.ts) 合并补丁并按 `rev` 补拉分时，未变化分区保持引用稳定；[dashboard-view.ts](../web/src/dashboard-view.ts) 用 `DashboardCapabilities` 统一驱动实时与暂停。 |
 | 显示与交互 | [app.tsx](../web/src/app.tsx)、[panels](../web/src/panels) 与 [charts](../web/src/charts) | 卡片读取自己的分区与能力开关；图表遵守三层边界，主题颜色、间距和动效收敛在 [theme.css](../web/src/styles/theme.css)。 |
 
 ## 订阅与缓存
 
-服务启动时在后台预热，每个采集任务尝试读取一次；预热期间接入的 `/api/events` SSE 客户端共享同一组采集任务。[CollectorScheduler](../backend/ashboard/scheduler.py) 管理任务生命周期：预热结束后无人接入或最后一个 `/api/events` 客户端断开时，常规采集继续按市场时段运行 5 分钟。期间重连会取消倒计时，复用原采集任务、连接和缓存。连续空闲满 5 分钟后停止派发读取，已派发的同步读取完成后释放 TDX 和 MAC 连接。进程关闭时跳过宽限期。各市场的收盘归档独立运行。
+服务启动时在后台预热，每个采集任务尝试读取一次；预热期间接入的 `/api/events` SSE 客户端共享同一组采集任务。[CollectorScheduler](../backend/ashboard/scheduler.py) 管理任务生命周期：预热结束后无人接入或最后一个 `/api/events` 客户端断开时，常规采集继续按市场时段运行 5 分钟。期间重连会取消倒计时，复用原采集任务、连接和缓存。连续空闲满 5 分钟后停止派发读取，已派发的同步读取完成后释放 TDX 和 MAC 连接。进程关闭时跳过宽限期。
 
-空闲到期时清空标的分时与日 K 池、语音内存缓存及所有 `SingleFlightCache` 的过期条目。保留磁盘 MP3、行情快照、归档和仍有效的 ETF、复盘等缓存。客户端重连后先收到内存快照，上一轮同步读取结束后恢复采集，并通过 `update` 事件推送增量补丁。宽基 ETF 放量同样由后端按需共享一分钟 K 线采集与检测：首个订阅者加入后启动并推送放量区间，最后一个订阅者离开后停采；客户端重连只补齐已有放量区间，不补发起点提醒。
+空闲到期时清空标的分时与日 K 池、语音内存缓存及所有 `SingleFlightCache` 的过期条目。保留磁盘 MP3、行情快照、公共分时和仍有效的 ETF 等缓存。客户端重连后先收到内存快照，上一轮同步读取结束后恢复采集，并通过 `update` 事件推送增量补丁。宽基 ETF 放量同样由后端按需共享一分钟 K 线采集与检测：首个订阅者加入后启动并推送放量区间，最后一个订阅者离开后停采；客户端重连只补齐已有放量区间，不补发起点提醒。
 
 配置接收统一使用 WebSocket `/api/config/ws`（后端 [api/transfer.py](../backend/ashboard/api/transfer.py)，前端 [config-socket.ts](../web/src/config/config-socket.ts)），首帧指定接收模式。临时模式 `temporary` 的 6 位接收码 120 秒内可用一次，断线失效；大屏模式 `trusted` 在首帧携带密钥与设备名，断线后自动重连并重新注册。首帧非法或超时以 `1008` 关闭并记录日志，服务端用 `asyncio.TaskGroup` 实时感知断线并清理在线会话。
 
@@ -26,41 +26,58 @@
 
 同一交易日内，[IncrementalEngine](../backend/ashboard/incremental.py) 为每个标量分区及 `quotes`、`charts`、`stocks`、`index_funding` 映射中的单个标的记录修订号，落后的订阅者按自己的起点一次补齐变化。交易日切换时重发 `snapshot`，让客户端清除旧日行情。
 
-[SnapshotCache](../backend/ashboard/cache.py) 常规采集时每 5 分钟至多保存一次，预热结束、交易时段结束一分钟后及正常关闭时另行保存有变化的标量快照 `state-YYYY-MM-DD.json`（不含点列，通过 [cache_utils.py](../backend/ashboard/cache_utils.py) 原子替换写入）。写入只锁定磁盘操作，其他采集器可以继续发布；写完只记录本次落盘的版本，后续更新仍待保存。快照按交易日保留最近两份，超过 7 个自然日过期。重启时先恢复标量快照并将数据源标记为延迟，再从 [DaySeriesLog](../backend/ashboard/history.py)（`series-YYYY-MM-DD.jsonl`）回填已有曲线，尚未落盘的曲线保持 `loading` 状态等待补采。完整 240 分钟的成交额历史直接作为 `TurnoverSeries` 存在 `DaySeriesLog` 中，不再维护单独的 `turnover.json`。
+[SnapshotCache](../backend/ashboard/cache.py) 将当前市场快照和公共分时一起写入缓存目录的 `market.json`，通过 [cache_utils.py](../backend/ashboard/cache_utils.py) 原子替换。交易日确认后，常规采集每 5 分钟至多保存一次，预热结束和正常关闭时另行保存有变化的版本。写入期间其他采集器可以继续发布。
+
+重启时只读取同一数据源的这一份缓存，按内地交易日历接受当天或上一交易日的行情，长假期间也能先展示最近一次行情。恢复时保留原采样时间，将已有数据标记为延迟。各市场的曲线按各自的交易日核对，缺失或日期不符的曲线保持 `loading`，等待后台预热补齐。
 
 ## 分时与按需查询
 
-[api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供元数据、统一分时、涨跌幅分布、复盘状态和异动历史。[api/securities.py](../backend/ashboard/api/securities.py) 提供股票与 ETF 名录、统一日 K、分价成交、股票与 ETF 的报价快照与订阅。
+[api/shared.py](../backend/ashboard/api/shared.py) 创建共用行情实例。[api/charts.py](../backend/ashboard/api/charts.py) 提供元数据、统一分时、涨跌幅分布和当日异动历史。[api/securities.py](../backend/ashboard/api/securities.py) 提供股票与 ETF 名录、统一日 K、分价成交、股票与 ETF 的报价快照与订阅。
 
 - `GET /api/meta`：下发五个市场（`CN`/`HK`/`JP`/`KR`/`TW`）的交易时段、集合竞价窗口、收盘集合竞价起点、统一的报价延迟阈值 `quote_delay_ms`（120000 毫秒）和指数名录。前端启动后同步刷新本地市场元信息，不再在两边重复硬编码时段和延迟阈值。
-- `GET /api/etf-activity/events?trade_date=YYYY-MM-DD` 订阅宽基放量，首包和后续更新均以 `rows` 提供各标的最新分钟序号和当日达标分钟，以 `surges` 提供同步放量区间、起点成员和跟踪指数，收盘后以 `final` 结束。复盘通过 `GET /api/etf-activity?trade_date=YYYY-MM-DD` 一次读取。启用归档时，`etfs-YYYY-MM-DD.json` 保存首次查询的当日名单和跟踪指数。旧归档缺少跟踪关系时只汇总产品数量。缺少当日名单时只能按最新可得规模回推，无法还原历史规模。
-- `GET /api/series?symbols=...&date=YYYY-MM-DD&cursors=...&review=false`：统一批量分时入口，支持所有指数代码、`breadth`、`turnover`、`funding`、沪深个股与 ETF，返回按代码键控的 `Series` 字典。海内外指数、涨跌家数、资金流向和累计成交额的点列都留在服务端内存 [SeriesStore](../backend/ashboard/intraday.py) 中，SSE 快照和增量补丁只推标量状态与 `charts[key].rev`，浏览器看到 `rev`、日期或状态变化后按需补拉。
+- `GET /api/etf-activity/events?trade_date=YYYY-MM-DD` 订阅宽基放量，首包和后续更新均以 `rows` 提供各标的最新分钟序号和当日达标分钟，以 `surges` 提供同步放量区间、起点成员和跟踪指数，收盘后以 `final` 结束。
+- `GET /api/series?symbols=...&date=YYYY-MM-DD&cursors=...`：统一批量分时入口，支持所有指数代码、`breadth`、`turnover`、`funding`、沪深个股与 ETF，返回按代码键控的 `Series` 字典。各条分时取对应市场当前交易日，成交额另支持上一交易日对比。海内外指数、涨跌家数、资金流向和累计成交额的点列都留在服务端内存 [SeriesStore](../backend/ashboard/intraday.py) 中，SSE 快照和增量补丁只推标量状态与 `charts[key].rev`，浏览器看到 `rev`、日期或状态变化后按需补拉。
 - `GET /api/candles/{symbol}`：统一日 K 入口，覆盖个股、ETF 以及海内外指数。可选正整数 `limit` 从结果末尾取指定根数，按实际可用的日 K 计数。多日报警复用完整图表或用 `limit=20` 一次覆盖所有周期，短序列不替代图表缓存。日 K 包含数据源已提供的盘中行情。AI 分析预览多取一根，按内地收盘时刻筛出最近 20 根完整日 K。
 - `GET /api/price-profile/{symbol}?days=20` 仅接受沪深个股和 5、10、20、30 日窗口。按上证指数已收盘日期对齐，最早到个股首根可用日 K。缺日 K、零成交、缺明细和校验失败分别保留日期和状态，近 5 日不会因此向前补位。
-- `GET /api/state/{trade_date}`：按交易日读取复盘标量快照 `MarketState`（响应头 `Cache-Control: no-store`）。
 - `GET /api/catalog?q=...&kind=...&limit=...`：统一返回带 `kind`（`stock` / `etf`）的 `SecurityRef` 名录，服务端按上海交易日缓存，支持按代码或名称过滤。
 
 价格曲线按 `kind` 区分。境外指数 `overseas` 只带时间、价格和可选成交额，个股 `price` 还带分钟高低价，内地指数 `index` 可再附领先值和动量。内地完整价格曲线含 09:30 开盘点和 240 个分钟收盘点。ETF 放量序列 `etf` 保留从 0 开始的 240 个分钟序号，`opening` 单独保存开盘点，展示和报警时拼到曲线开头。成交额、涨跌家数和放量基线仍按 240 根分钟线计算。
 
-涨跌家数 `movers` 与涨跌停家数 `limits` 各自包含 `up`、`down`，平盘家数 `flat` 单列。实时快照等三个板块的两组计数齐备再更新。分时按分钟回填涨跌停家数，优先保留盘中采样，复盘没有记录时省略 `limits`。
+涨跌家数 `movers` 与涨跌停家数 `limits` 各自包含 `up`、`down`，平盘家数 `flat` 单列。实时快照等三个板块的两组计数齐备再更新。分时按分钟回填涨跌停家数，优先保留盘中采样，没有记录时省略 `limits`。
 
 资金分时点的 `market` 与快照的 `funding.current` 共用五项净额，主力、超大单、大单、中单和小单同时到齐才采纳。沪深 300 净额与指数大单样本按分钟另行对齐，缺失时省略。
 
-累计成交额和上日对比都通过 `GET /api/series` 读取（`symbols=turnover`），首帧提供 `trade_date` 和 `previous_trade_date`，后者为空时只展示当日。单点结构为 `total`（截至该分钟累计金额）、`minute`（单分钟金额）和 `minute_change`（较前一分钟变化）。后端在入库阶段通过 [calendar.py](../backend/ashboard/calendar.py) 将内地上午末点 `13:00` 统一归整为 `11:30`，实盘与复盘共用同一条时间轴。
+累计成交额和上日对比都通过 `GET /api/series` 读取（`symbols=turnover`），首帧提供 `trade_date` 和 `previous_trade_date`，后者为空时只展示当日。服务端按需向通达信读取上一交易日的完整成交额曲线，在内存中保留一份供后续请求复用。单点结构为 `total`（截至该分钟累计金额）、`minute`（单分钟金额）和 `minute_change`（较前一分钟变化）。后端在入库阶段通过 [calendar.py](../backend/ashboard/calendar.py) 将内地上午末点 `13:00` 统一归整为 `11:30`。
 
-盘中刷新时，浏览器可把同一交易日、同一标的的上次响应 `cursor` 按 `symbols` 顺序拼成逗号分隔的 `cursors` 传回（新标的留空）。响应中的 `replace_from` 为从 0 开始的替换位置，浏览器保留此前的点，后面全部换成返回的 `points`。服务端用带进程随机密钥的 BLAKE2s 校验保留前缀、标的、日期和曲线类型，始终重发上一条曲线的最后一分钟。首次请求、复盘、前段修正、点列缩短或游标失效时，`replace_from` 为 `null`，返回整条曲线，服务端无需保存各浏览器的历史版本。
+盘中刷新时，浏览器可把同一交易日、同一标的的上次响应 `cursor` 按 `symbols` 顺序拼成逗号分隔的 `cursors` 传回（新标的留空）。响应中的 `replace_from` 为从 0 开始的替换位置，浏览器保留此前的点，后面全部换成返回的 `points`。服务端用带进程随机密钥的 BLAKE2s 校验保留前缀、标的、日期和曲线类型，始终重发上一条曲线的最后一分钟。首次请求、前段修正、点列缩短或游标失效时，`replace_from` 为 `null`，返回整条曲线，服务端无需保存各浏览器的历史版本。
 
-个股分时和宽基 ETF 详情分时只返回给请求方，服务端复用各自的行情缓存，查询不写入公共 `charts`，也不触发 SSE 更新。个股分时由浏览器按报价跨分钟校准，午休和收盘时补拉末点。宽基 ETF 放量由后端按每日筛选名单与前 10 个完整交易日基线统一检测并推送放量区间，前端不再为放量检测轮询多只 ETF 分钟线，仅在点击放量明细中的具体标的或历史复盘时按需载入对应分时；复盘时即使选中当天也传 `review=true`。
+个股分时和宽基 ETF 详情分时只返回给请求方，服务端复用各自的行情缓存，查询不写入公共 `charts`，也不触发 SSE 更新。个股分时由浏览器按报价跨分钟校准，午休和收盘时补拉末点。宽基 ETF 放量由后端按每日筛选名单与前 10 个完整交易日基线统一检测并推送放量区间，前端不再为放量检测轮询多只 ETF 分钟线，仅在点击放量明细中的具体标的时按需载入对应分时。
 
 首次采集个股异动时，后端定位通达信当天记录的末尾，复用已读尾页，个股记录不足时再向前补读，推送最近 24 条。每轮新增但未进入前 24 条的个股异动通过独立的 SSE `alerts` 事件交给报警引擎，不为这些记录额外查询报价。列表滚到末尾时，浏览器通过 `GET /api/anomalies/{trade_date}/history` 按页请求更早的异动。
 
-股票和 ETF 的报价与分时由 [security-series.ts](../web/src/securities/security-series.ts) 按交易日和证券代码共享，并与 [subscription-plan.ts](../web/src/market/subscription-plan.ts) 配合决定实际订阅集合。公共行情的 `snapshot` 和 `update` 用 `stocks` 按代码传送报价。异动历史页将事件和翻页游标放在 `anomalies`，随页报价放在 `stock_quotes`，异动与榜单行只保留事件或排名信息，入口层把报价交给共享池。两个采集器命中同股时取较新的价格，并保留榜单提供的换手率。缓存和历史分页只用于显示，个人订阅的实时报价独立驱动价格报警。已到达的正式分时与游标会被保留，避免较慢的旧请求覆盖更新的曲线。可见的涨跌速榜和异动行按交易日订阅分时，休市只读一次，暂停或离开可见区域时停止订阅。仅查看报价不会拉取分时。报价按分钟结束时间更新临时点，跨分钟时增量校准一次，午休和收盘时各补一次。同股请求至少间隔 5 秒，换交易日清空。首读和到期校正按交易日与复盘模式合批，每批最多 10 只，游标按代码顺序留空补位。北京时间 09:15 至 09:30 暂停当日实盘分时请求，开盘后自动恢复仍活跃的订阅，报价和复盘照常读取。后端继续按标的共享在途读取，分时内存缓存有效期为 3 秒。临时点只用于展示，正式分时返回后覆盖对应分钟，报警引擎读取正式分钟点作为涨速基线。
+股票和 ETF 的报价与分时由 [security-series.ts](../web/src/securities/security-series.ts) 按交易日和证券代码共享，并与 [subscription-plan.ts](../web/src/market/subscription-plan.ts) 配合决定实际订阅集合。公共行情的 `snapshot` 和 `update` 用 `stocks` 按代码传送报价。异动历史页将事件和翻页游标放在 `anomalies`，随页报价放在 `stock_quotes`，异动与榜单行只保留事件或排名信息，入口层把报价交给共享池。两个采集器命中同股时取较新的价格，并保留榜单提供的换手率。缓存和历史分页只用于显示，个人订阅的实时报价独立驱动价格报警。已到达的正式分时与游标会被保留，避免较慢的旧请求覆盖更新的曲线。可见的涨跌速榜和异动行按交易日订阅分时，休市只读一次，暂停或离开可见区域时停止订阅。仅查看报价不会拉取分时。报价按分钟结束时间更新临时点，跨分钟时增量校准一次，午休和收盘时各补一次。同股请求至少间隔 5 秒，换交易日清空。首读和到期校正按交易日合批，每批最多 10 只，游标按代码顺序留空补位。北京时间 09:15 至 09:30 暂停当日实盘分时请求，开盘后自动恢复仍活跃的订阅，报价照常读取。后端继续按标的共享在途读取，分时内存缓存有效期为 3 秒。临时点只用于展示，正式分时返回后覆盖对应分钟，报警引擎读取正式分钟点作为涨速基线。
 
-服务端首次读取个股分钟 K 线时，按已完成的交易分钟数加 2 根余量取数，排除午休，最多 240 根。后续按交易分钟缺口补齐并覆盖末尾两根。个股分时和日 K 共用 1,000 个标的的 LRU 池，按北京时间自然日清空。个股分时按标的保留完整曲线的 JSON 字节，读取或补尾时才还原分钟点，避免全天访问过的每个点都常驻一个 Pydantic 模型。盘中 3 秒内复用同股分时结果。收盘结算后（15:01 起）首次到期请求确认末点，缺少分钟时回读全天。只有收到收盘分钟且含开盘点共 241 点的当日曲线才写入 `ASHBOARD_CACHE_DIR/stock-minutes`，每个标的保留一份带日期的压缩文件。完整曲线在内存中不再按 3 秒刷新，逐出或空闲清理后以及复盘时可按交易日从磁盘恢复。不会主动补采所有浏览过的股票。浏览器不额外缓存分时响应，增量游标始终基于正式分时。
+服务端首次读取个股分钟 K 线时，按已完成的交易分钟数加 2 根余量取数，排除午休，最多 240 根。后续按交易分钟缺口补齐并覆盖末尾两根。个股分时和日 K 共用 1,000 个标的的 LRU 池，按北京时间自然日清空。个股分时按标的保留完整曲线的 JSON 字节，读取或补尾时才还原分钟点，避免全天访问过的每个点都常驻一个 Pydantic 模型。盘中 3 秒内复用同股分时结果。收盘结算后（15:01 起）首次到期请求确认末点，缺少分钟时回读全天。只有收到收盘分钟且含开盘点共 241 点的当日曲线才写入 `ASHBOARD_CACHE_DIR/stock-minutes`，每个标的保留一份带日期的压缩文件。完整曲线在内存中不再按 3 秒刷新，逐出或空闲清理后可按交易日从磁盘恢复。不会主动补采所有浏览过的股票。浏览器不额外缓存分时响应，增量游标始终基于正式分时。
 
 ## 看板状态、布局与本地存储
 
-[use-dashboard-view.ts](../web/src/use-dashboard-view.ts) 和 [dashboard-view.ts](../web/src/dashboard-view.ts) 统一管理实时（`live`）、暂停（`paused`）、历史复盘（`review`）、分时回放（`replay`）和分时模拟（`simulation`）五种模式，并通过 `DashboardCapabilities` 向所有面板下发能力开关，避免面板层拼接模式布尔条件。暂停、回放、模拟和复盘互斥，退出后回到最新行情。暂停时保留主画面，异动列表仍接收新条目并保持阅读位置；复盘与回放不再卸载主看板，也不中断后台实时连接——实时报警、语音播报和画中画继续使用真实行情，同时通过 `selectCharts` 将主屏分时拉取收缩到仅满足实时报警所需的曲线，返回实时后立即补齐主图。
+[use-dashboard-view.ts](../web/src/use-dashboard-view.ts) 和 [dashboard-view.ts](../web/src/dashboard-view.ts) 统一管理实时（`live`）、高速播放（`fast`）、暂停（`paused`）和模拟快进（`seeking`）。高速播放沿用实时订阅，报价直接显示最新数字。暂停时保留主画面，异动列表仍接收新条目并保持阅读位置。报警、语音和画中画继续使用当前数据源，`selectCharts` 只保留报警所需的主屏分时，恢复后补齐主图。
+
+[模拟市场](../web/src/simulation/start.tsx) 在加载看板前替换 [HTTP 与事件流](../web/src/api-transport.ts) 和[市场时钟](../web/src/market/market-time.ts)。启动时并行请求市场元数据和股票名录。放量只模拟 `sh510300`，自选和规则中的 ETF 可直接使用，完整 ETF 名录在后台加载。
+
+涨跌家数、涨跌分布、涨跌速榜和随机异动使用同一批最多 500 只股票。优先选入启动时的自选和规则标的，其余从目录等距抽取。指数、股票和 ETF 共用每分钟一次的随机涨跌，分钟内按进度计算现价。样本外证券首次使用时根据代码种子和逐分钟的市场偏向补齐分时。切换倍速和查询顺序都不影响后续走势。
+
+指数和涨跌家数的[图尾](../web/src/simulation/intraday.ts)随报价更新，只在画面中追加当前分钟。已完成的分时和 ETF 活动按整分钟更新，续取分时沿用看板的游标协议，只传上次末点和新增分钟。播放期间涨跌速榜每隔约 5 个真实秒重排，手动改价、快进到位和切换交易时段时立即重排。已有榜单和异动个股的公共报价最多每个真实秒更新一次，新异动立即带上报价。内地收盘集合竞价期间保留连续交易的末价，收盘撮合时再补齐中间零成交的分钟，海外指数沿用各自的交易时段。
+
+手动改价不推进时钟。同一秒内连续改价时，用报价时间的毫秒位区分同一标的的多笔报价。恰好在分钟结算时改价会修订末点。在分钟内改价只更新现价和预览，接下来从新价走完这一分钟，已结算的价格和涨跌家数保持不变。
+
+[模拟时钟](../web/src/simulation/session.ts) 只向前推进。倍速播放按本次开始或换档时的单调时钟计算下一次刷新期限。60× 和 300× 时跟随浏览器绘制帧显示秒数，最多每秒更新 60 次。停帧时由报价定时器唤醒。如果结算下一分钟后仍落后至少一个模拟分钟，就从刚结算的时刻重新计时，避免回到前台时集中追赶。报警和证券订阅跟随每笔行情切换交易时段。
+
+模拟报警直接读取[行情同步](../web/src/market/market-sync.ts)发布的最新数据。60× 和 300× 时，看板、ETF 标记和个股小图合并相邻的报价和分时更新，每个订阅只显示最新结果。正常播放时两次刷新至少间隔约 300 毫秒，300× 下通常一次画出两个交易分钟。卡片按所显示的行情时间判断延迟。切换交易时段和进入收盘集合竞价时优先刷新，暂停、换档和手动改价时立即显示最后一笔。
+
+手动快进时，时钟显示目标时间，卡片保留快进前的画面。行情订阅和报警逐分钟处理，期间只拉取报警需要的分时，到达目标后补齐展示用的分时并更新卡片。只有重置才重建市场、清空模拟行情和报警历史，重新挂载看板。
+
+[存储](../web/src/storage.ts) 按用途隔离数据。模拟页面的行情快照、上日成交额、报警历史与诊断写入页面内存。自选、规则和偏好仍保存在浏览器中。诊断显示模拟时间及运行状态，请求和绘制耗时继续用真实经过时间。
 
 卡片 ID 与 [layout.css](../web/src/styles/layout.css) 的网格区域同名，调整顺序只需修改对应宽度下的 `grid-template-areas`。看板宽度上限为 2460px。电视模式按 1920 × 460 等比缩放，自动模式随可用空间切换为单列、双列、三列或五列。
 
@@ -73,9 +90,9 @@
 - 全部可导入导出的用户配置（主题、布局、自选关注、异动类型、全市场异动（含宽基 ETF 放量、炸板潮和翘板潮播报）、报警规则、新加自选模板、语音播报、个股指标）合并保存在单一版本键 `ashboard:config:v5` 中，内容与导入导出 JSON 完全一致，读取或导入 `v5` 时会自动忽略已移除的旧 ETF 逐只放量规则，保留 ETF 自选关注及其他报警；版本升级时，首次读取自动将最新旧键（如 `ashboard:config:v4`）中仍通过当前模块校验的模块移入新版，旧键原封不动留存至用户在「配置管理 → 旧版」手动清除，并支持查看原文或一键复制附带当前源码链接的转换提示交给 AI 处理；
 - 运行统计（`ashboard:diagnostics:v2`）、画中画设置、大屏接收与配对凭据等设备私有状态各自使用独立的 `createStore<T>`（键名带 `:v<N>`）；
 - 行情快照与上日成交额各保留最近 1 个有效交易日（8 天内有效），快照每 15 秒及离开页面时写入，重新打开时先显示未过期缓存，再接收服务端快照与补丁；
-- [报警历史](../web/src/alerts/alert-history.ts)按北京时间日期保存，[本地个股异动](../web/src/market/intraday-history.ts)按交易日保存。两者使用 `DatedLog<T>`，各自保留最近 50 个有记录的日期，不限单日条数。实时列表只显示当前交易日，复盘时可查看本浏览器保留的所选日期条目。个股异动写入时按事件键去重，复盘时从事件表取名称和方向。播报结果直接保存状态键，展示时再取文案和颜色。
+- [报警历史](../web/src/alerts/alert-history.ts)按北京时间日期保存，保留最近 50 个有记录的日期，不限单日条数。播报结果保存状态键，展示时再取文案和颜色。
 
-在时钟设置中展开「开发模式」，点击「清理并刷新」会清除本地快照、上日成交额、报警历史和新高新低记录，并随页面刷新释放内存中的证券名录与语音缓存；自选关注、报警规则、偏好设置、运行统计和服务端缓存均保留。
+在时钟设置中展开「开发模式」，点击「清理并刷新」会清除本地快照、上日成交额和报警历史，并随页面刷新释放内存中的证券名录与语音缓存；自选关注、报警规则、偏好设置、运行统计和服务端缓存均保留。
 
 ### 轻量运行统计与节能
 
@@ -106,7 +123,7 @@
 
 1. **数学核** [charts/kernel.ts](../web/src/charts/kernel.ts)：只提供 `linearScale`（线性映射）、`relaxPositions`（重叠标签避让，保持原索引顺序）和 `diffSeriesPoints`（路径前缀比较），不碰 DOM、Canvas 或业务状态；
 2. **通用分时图** [SeriesPlot.tsx](../web/src/charts/SeriesPlot.tsx) 按 [预设样式](../web/src/charts/plot-presets.ts) 绘制图形。[series-layout.ts](../web/src/charts/series-layout.ts) 先采样，再用 [plot-layout.ts](../web/src/charts/plot-layout.ts) 计算坐标轴和柱高，最后生成路径与极值标签。[useInspection.ts](../web/src/charts/useInspection.ts) 管理选点和固定状态。
-3. **独立绘制器** 各自管理交互，包括 [报警阈值拖动](../web/src/alerts/AlertPlot.tsx)、[突破预览](../web/src/alerts/BreakoutEditor.tsx)、[日 K 缩放](../web/src/charts/ReviewCandles.tsx) 和 [画中画](../web/src/pip/pip-canvas.ts)。分时图与报警预览共用 [geometry.ts](../web/src/charts/geometry.ts) 的连线规则。午休前后的相邻交易分钟可以相连，缺分钟时断线。日 K 的均线按交易日排列，无需传入分钟坐标。
+3. **独立绘制器** 各自管理交互，包括 [报警阈值拖动](../web/src/alerts/AlertPlot.tsx)、[突破预览](../web/src/alerts/BreakoutEditor.tsx)、[日 K 缩放](../web/src/charts/SecurityCandles.tsx) 和 [画中画](../web/src/pip/pip-canvas.ts)。分时图与报警预览共用 [geometry.ts](../web/src/charts/geometry.ts) 的连线规则。午休前后的相邻交易分钟可以相连，缺分钟时断线。日 K 的均线按交易日排列，无需传入分钟坐标。
 
 日内交易坐标和间隔统一用 [trading-time.ts](../web/src/market/trading-time.ts) 的 `tradingMinute`、`tradingSeconds` 或 `tradingMs` 按有序时段累计，开盘前为零，休市期间停在上一段收盘位置。判断时段和排列跨夜时间轴时用 [market-time.ts](../web/src/market/market-time.ts) 的自然整分钟 `clockMinute`。[models.py](../backend/ashboard/models.py) 校验分时键 `TimedPoint.time`（`HH:mm`）和异动时刻 `Anomaly.time`（`HH:mm:ss`，可带小数秒），格式说明随契约生成到前端。`market-time.ts` 用原生 `Temporal.PlainTime` 解析两种时刻，`beijingTime` 将整分钟写回分时键。海外分时图按 `marketMeta.sessions` 的常规时段铺满横轴，半日市收盘后保留空白。休市和延迟提示按 `marketMeta.changes` 中当日生效的时段判断。
 
@@ -138,11 +155,9 @@
 | 累计成交额双线 | 零轴自适应 | 当日、上日和预计成交额共用纵轴，预计值只用于绘图，不计入同刻差额柱和分钟明细 |
 | 大盘资金 | 零轴自适应 | 两市主力净流入蓝线与沪深 300 黄线共用坐标，柱子表示两市主力每分钟净流入。[两线差额估算其余股票净流入](MARKET_DATA.md#指数资金与放量) |
 
-### 历史复盘与个股日 K
+### 股票与 ETF 日 K
 
-复盘选日通过 `GET /api/candles/sh000001?limit=50` 预取两屏上证日 K，每屏 25 根，平移无需重新请求。盘中选择今天直接返回实时看板。后端支持重建最近 50 个已收盘交易日的快照。选中已收盘日期后，通过 `GET /api/state/{trade_date}` 读取当日标量摘要，并经 `GET /api/series?symbols=...&date=YYYY-MM-DD&review=true` 补齐当日曲线，确保即使选中刚收盘的当日也使用复盘补齐的分时。摘要与分时共用一次按日批量读取，服务端通过 [SingleFlightCache](../backend/ashboard/cache_utils.py) 最多保留 8 个交易日，黄线与资金完整时缓存 1 小时，缺失或当日复盘仅缓存 30 秒。四个 A 股指数的动量优先从当日归档恢复，黄线和缺失的动量从同日快照、通达信 MAC 单日分时补齐；MAC 按分钟起点标记时间，合并前向后移一分钟与分钟 K 线终点对齐。历史动量全天为零时视为缺失，底部成交额柱仍使用分钟 K 线的成交额；黄线缺点时用同日对应指数的逐笔行情补齐。上证复盘日 K 在浏览器内存缓存 5 分钟，复盘状态响应带 `Cache-Control: no-store`。
-
-点击股票或 ETF 名称时，[SecurityChart.tsx](../web/src/securities/SecurityChart.tsx) 通过 `GET /api/candles/{symbol}` 按需加载日 K 线。后端从通达信读取最多 143 根日 K 线，前端最多展示 120 根，额外的 23 根为可见窗口起点的 BBI 计算提供收盘价。个股日 K 与整板复盘的上证日 K 共用 [ReviewCandles.tsx](../web/src/charts/ReviewCandles.tsx)。
+点击股票或 ETF 名称时，[SecurityChart.tsx](../web/src/securities/SecurityChart.tsx) 通过 `GET /api/candles/{symbol}` 按需加载日 K 线。后端从通达信读取最多 143 根日 K 线，前端最多展示 120 根，额外的 23 根为可见窗口起点的 BBI 计算提供收盘价。
 
 个股详情首次切入「分价成交」才加载[独立图表](../web/src/charts/PriceProfile.tsx)和数据。窗口缩短时截取已加载的日期，切回日 K 保留两图各自的选择。[价档计算](../web/src/charts/price-profile.ts)始终以分为单位，默认按 1、2、5 的十进制倍数合成最多 40 档。自动档的最小档宽按当前窗口末次收盘价的万分之一向下取标准档，最低 0.01 元。手动仍可选 0.01 元。切换档宽保持图高，价档多于像素时，每个像素行绘制该行内所选指标最高的一档，方向键仍可逐档查看。左轴标档底，顶部显示完整区间。成交量和成交额按单格数值的平方根映射颜色，右侧横条以可见档最大累计值为满格。菱形标记当前档宽下的峰值，虚线标记区间末次收盘。点击只定位，不改变档宽。
 
@@ -172,7 +187,7 @@
 - [breakout-view.ts](../web/src/alerts/breakout-view.ts) 为报警预览准备分时、日 K 和参考线。[breakout-monitor.ts](../web/src/alerts/breakout-monitor.ts) 跟踪实时极值和待播提醒。两者共用 [breakout.ts](../web/src/alerts/breakout.ts) 的周期与突破判定，预览不改动实时状态。
 - [subscription-plan.ts](../web/src/market/subscription-plan.ts) 汇总 `AlertBook` 与排行榜、异动、自选和画中画的可见需求，输出统一的报价、分时和日 K 订阅清单；
 - 规则在 `ruleSpecs`、异动在 [anomaly-types.ts](../web/src/alerts/anomaly-types.ts) 声明 `silence`。默认 `none`，`atOpen` 表示开盘静默，`atOpenExceptMultiDay` 只对实际命中的日内周期生效。[announcement-policy.ts](../web/src/alerts/announcement-policy.ts) 按事件发生时的交易时间判断静默。延后结算的极值保留突破时间。静默提醒更新行情状态、弹窗和历史，跳过全市场播报冷却和语音排队。
-- [alert-engine.ts](../web/src/alerts/alert-engine.ts) 检测报警并应用静默策略，[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts) 按优先级调度和合并播报，[audio-player.ts](../web/src/alerts/audio-player.ts) 负责流式合成与播放。本地规则按 [rule-events.ts](../web/src/alerts/rule-events.ts) 的事件键合并，行情源异动按接口中的 `label` 合并。两类汇总语音分别带 `merged` 和 `merged-anomaly` 前缀，避免和已排队的领衔股去重。[use-market-alerts.ts](../web/src/alerts/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/alerts/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹、今日回放，以及点击明细时按需载入分时。
+- [alert-engine.ts](../web/src/alerts/alert-engine.ts) 检测报警并应用静默策略，[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts) 按优先级调度和合并播报，[audio-player.ts](../web/src/alerts/audio-player.ts) 负责流式合成与播放。本地规则按 [rule-events.ts](../web/src/alerts/rule-events.ts) 的事件键合并，行情源异动按接口中的 `label` 合并。两类汇总语音分别带 `merged` 和 `merged-anomaly` 前缀，避免和已排队的领衔股去重。[use-market-alerts.ts](../web/src/alerts/use-market-alerts.ts) 与 [use-alerts.ts](../web/src/alerts/use-alerts.ts) 负责连接状态与行情分发，同股多条涨跌速规则共享同一份分时。宽基 ETF 放量由后端在有订阅者时共享一分钟 K 线并统一计算放量区间，向前端推送区间；单只和同步放量共用宽基语音开关，关闭后仍弹窗和记录，同时保留成交额图黄色高亮底纹以及点击明细时按需载入分时。
 
 新增报警时先看数据需求。已有报价和分时能直接计算的规则留在浏览器。只缺少历史数据时，优先扩展通用行情接口。需要多步查询、跨标的统计或维护公共基准的事件由后端按需统一检测。各设备独立保存个人阈值，决定如何展示、合并与播报。接入时同步当前状态，不补播过期事件。
 
@@ -180,7 +195,7 @@
 
 报警配置复用快照里的指数分时和主力净流入。个股与 ETF 优先复用已有报价，缺少新鲜报价时通过 `/api/stock-quotes?symbols=sz000001,sh600000` 批量获取快照；预填价格可取自分时末点。规则预览使用独立状态，和实时引擎共用阈值、越界及冷却逻辑，不触发播报。配置导入导出（v5）直接携带完整 `SecurityRef`、`Rule` 与自选模板结构，由 [config-transfer.ts](../web/src/config/config-transfer.ts) 与 `alert-book.ts` 同步校验，导入时零网络请求，读取与导入时自动忽略已移除的旧 ETF 逐只放量规则并保留 ETF 自选与其余规则。
 
-浏览器通过 `POST /api/speech` 提交短句，后端将 MiniMax SSE 音频块转成 MP3 流，在首块到达后发送响应头。支持 MP3 MediaSource 的浏览器将分块依次追加到 SourceBuffer。播报短句与屏幕文案分开生成，行情数字变化时可复用同一音频。页面内按短句缓存最近使用的 1024 条音频，后端进程缓存 8192 条。磁盘文件名取服务、模型、音色和短句的 SHA-256，不含密钥和日期，进程重启后按需读回内存。并发请求共享一次合成，中途加入的客户端从第一块开始读取。只有完整合成才会写入缓存，命中后直接返回完整 MP3。配置通知和 ETF 分时回放共用语音队列，不写入报警历史。实盘报警和模拟异动在浏览器确认开始播放后标记「已播报」，未开始播放时记录可识别的静音、取消、去重或失败原因。语速由播放器控制。底部最多显示 3 条提示，每条显示约 5 秒。
+浏览器通过 `POST /api/speech` 提交短句，后端将 MiniMax SSE 音频块转成 MP3 流，在首块到达后发送响应头。支持 MP3 MediaSource 的浏览器将分块依次追加到 SourceBuffer。播报短句与屏幕文案分开生成，行情数字变化时可复用同一音频。页面内按短句缓存最近使用的 1024 条音频，后端进程缓存 8192 条。磁盘文件名取服务、模型、音色和短句的 SHA-256，不含密钥和日期，进程重启后按需读回内存。并发请求共享一次合成，中途加入的客户端从第一块开始读取。只有完整合成才会写入缓存，命中后直接返回完整 MP3。配置通知使用同一语音队列，不写入报警历史。实盘看板的报警和异动试听在浏览器确认开始播放后标记「已播报」，未开始播放时记录可识别的静音、取消、去重或失败原因。模拟市场保留弹窗和报警历史，跳过语音队列，不请求合成或播放倒计时提示音。语速由播放器控制。底部最多显示 3 条提示，每条显示约 5 秒。
 
 ## 单服务运行与缓存
 
@@ -207,15 +222,15 @@ uv run uvicorn ashboard.app:app --port 8000
 | --- | --- |
 | `ashboard_log_records_total` | 按 `level` 统计 `ashboard` 和 `uvicorn.error` 的日志条数。异动单边读取失败仍返回 `partial`，具体市场见警告日志。 |
 | `ashboard_log_reasons_total` | 对 WARNING 及以上日志按级别、组件和原因计数。按固定日志模板归类，未知模板归入 `other`，不导出原文和参数。 |
-| `ashboard_cache_entries`、`ashboard_cache_points` | 抓取时读取驻留键数，过期未淘汰的条目仍计入。分时、日 K、大盘和 ETF 另计持有的点数。目录整表算一个键，日线资金按交易日计。 |
+| `ashboard_cache_entries`、`ashboard_cache_points` | 抓取时读取驻留键数，过期未淘汰的条目仍计入。分时、日 K、大盘和 ETF 另计持有的点数。目录整表算一个键。 |
 | `ashboard_cache_payload_bytes` | 个股分时（`stock_minutes`）的 JSON 和语音（`speech`）的 MP3 字节数，不含键与容器开销。抓取时不解码。 |
 | `ashboard_process_resident_memory_bytes`、`ashboard_python_allocated_blocks` | 进程 RSS 取自 Linux `/proc/self/statm`，包含共享页，与容器 RSS 口径不同。CPython 已分配的内存块只计个数，大小不一。 |
 | `ashboard_idle_resident_memory_bytes`、`ashboard_idle_python_allocated_blocks` | 最近一次空闲清理前（`phase="before"`）和清理后（`phase="after"`）的即时读数，首次清理前没有样本。对照缓存点数和块数，可观察释放对象后进程是否仍保留内存页。 |
 | `ashboard_idle_cleanup_total` | 主行情最后一个订阅者离开并经过 5 分钟宽限期后，实际完成的清理次数。收盘本身不触发，清理后 RSS 不一定立即下降。 |
 | `ashboard_collector_delay_seconds` | 每轮采集相对计划启动时间的延迟，单位为秒。首轮不计，连续订阅只统计重新启动，不统计每条推送。 |
 | `ashboard_series_responses_total`、`ashboard_series_points_total` | `/api/series` 按曲线类型和返回方式计序列与点数，一次批量请求可含多条。无游标为 `full`，通过前缀校验为 `delta`，校验失败为 `fallback`，无点为 `empty`。在构造响应时统计，传输字节另看 HTTP。 |
-| `ashboard_series_batch_size`、`ashboard_series_batch_duration_seconds` | 每次 `/api/series` 通过参数校验后统计去重标的数与整批处理耗时，含指数、股票和 ETF，覆盖读取、组装和游标处理，截止到返回模型。区分当前交易日实时读取（`mode="live"`）与复盘或其他日期（`review`）。失败也记录已花时间。 |
-| `ashboard_series_stock_duration_seconds`、`ashboard_series_stock_serial_seconds` | 按相同模式统计单只股票分钟线读取耗时，含内存命中和等待共享任务，排除整条归档直接复用、指数和 ETF。实际读取至少两只股票才记录一次串行耗时，取各只耗时之和减去最慢一只。 |
+| `ashboard_series_batch_size`、`ashboard_series_batch_duration_seconds` | 每次 `/api/series` 通过参数校验后统计去重标的数与整批处理耗时，含指数、股票和 ETF，覆盖读取、组装和游标处理，截止到返回模型。失败也记录已花时间。 |
+| `ashboard_series_stock_duration_seconds`、`ashboard_series_stock_serial_seconds` | 统计单只股票分钟线读取耗时，含内存命中和等待共享任务，排除指数和 ETF。实际读取至少两只股票才记录一次串行耗时，取各只耗时之和减去最慢一只。 |
 | `ashboard_series_work_duration_seconds`、`ashboard_series_work_points_total` | 按 `stage`、`kind` 统计成功处理的累计秒数、次数和点数。个股内存 JSON 写入（`encode`）与还原（`decode`）仅计 `price`。游标指纹（`fingerprint`）含所有曲线的前缀切片、序列化和摘要，每次实际计算都计数，旧游标可能再算一次较短前缀。 |
 | `ashboard_index_prefix_revisions_total` | 内地指数同日曲线更新时，对比前一帧除末点外的历史前缀。按 `field` 统计价格、高低价、成交额、领先值、动量变化，每字段每条曲线一次更新至多计一次。曲线缩短或历史时间错位时只计 `time`。多个字段可同时变化，不能相加当作回退条数。 |
 | `ashboard_anomaly_reads_total`、`ashboard_anomaly_rows_total` | 按深市（0）、沪市（1）和用途统计成功的逻辑读取与原始行数，包含探测、尾页、轮询、续页和历史回读。原始行可重叠，传输层重试看上游调用。 |
@@ -223,7 +238,7 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_anomaly_overlap_checks_total` | 按市场、前后两次读取重叠行的节点是否变化（same / changed）及校验结果（match / mismatch）计数。使用命令成功后的节点，不导出地址。 |
 | `ashboard_anomaly_appended_rows_total` | 增量轮询和续页推进游标的行数，含板块等原始记录，排除重叠行、探测和重定位。跨重定位不保证事件唯一。 |
 | `ashboard_http_requests_total`、`ashboard_http_request_duration_seconds`、`ashboard_http_response_bytes_total` | 按 `/api/` 路由统计次数、耗时分布和响应体字节数。耗时覆盖服务端处理和发送，响应体按实际编码计量，gzip 响应取压缩后的大小。 |
-| `ashboard_cache_lookups_total` | 每批按去重后的键统计。免上游命中包括内存 `memory`、磁盘 `disk` 和共享在途请求 `wait`。复用过期序列补尾记为 `refresh`，首次加载或全量重读（含 ETF 复盘）记为 `load`。分价按交易日计数，一次请求可同时包含几种结果。 |
+| `ashboard_cache_lookups_total` | 每批按去重后的键统计。免上游命中包括内存 `memory`、磁盘 `disk` 和共享在途请求 `wait`。复用过期序列补尾记为 `refresh`，首次加载或全量重读记为 `load`。分价按交易日计数，一次请求可同时包含几种结果。 |
 | `ashboard_pool_capacity`、`ashboard_pool_in_use_sum`、`ashboard_pool_in_use_count` | 共享行情池配置容量、各次采样占用槽位数之和、采样次数。分别对后两者取同一时段的增量，相除得到平均占用数，再除以容量得到使用率。 |
 | `ashboard_pool_full_samples_total`、`ashboard_pool_queued_samples_total` | 分别统计占满全部槽位、有至少一个等待者的样本数。两者可以重叠，分别除以同一时段的采样次数增量得到占比。 |
 | `ashboard_pool_waiters`、`ashboard_tdx_ready_slots` | 各池每次采样的等待请求数、共享 TDX 池中 TCP 状态为 READY 的连接数。分别用 `_sum` 和 `_count` 的同窗口增量相除得到平均数。就绪连接可以空闲，也可以正在使用。 |
@@ -231,11 +246,11 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_mac_pool_borrows_total`、`ashboard_mac_pool_wait_duration_seconds` | 按业务 `op` 统计取得 MAC 客户端时是否等过槽位（`immediate`、`waited`）。仅实际排队的借用记录耗时，从首次等待到获得槽位，重复唤醒合为一次，排除建连和握手。 |
 | `ashboard_mac_node_connections_total` | 按候选节点 `node` 统计每次 TCP 建连和握手的整体结果（`success`、`error`）。尚未发命令的失败也会记录。 |
 | `ashboard_mac_node_requests_total`、`ashboard_mac_node_request_duration_seconds` | 按 `op` 和实际尝试的 `node` 拆分 MAC 命令次数、成败与时延，重试分别计入各节点。连接预热探测单列为 `preconnect`。命令成功指执行和解析成功，业务校验另计。 |
-| `ashboard_mac_node_transitions_total` | 逐指数（`index_charts`）或逐异动市场（`anomalies`）比较连续两次成功读取的最终节点，再按业务汇总 `same`、`changed`。首次不计，含异动探测与续页，排除独立复盘和历史查询。正常轮换也会使节点变化。 |
-| `ashboard_upstream_requests_total`、`ashboard_upstream_request_duration_seconds` | 按来源 `source` 与业务入口 `op` 统计次数、成败和耗时。`mac` 按单次命令执行计数，断连后切节点重试成功会留下 1 次失败和 1 次成功，连接握手不计入。`eastmoney` 每次镜像尝试单列。`tdx` 和 `tdx_trades` 按客户端调用计数，含库内重试，后者包括分价成交和复盘逐笔补查。`minimax` 覆盖一次语音合成流，直到完成或失败。 |
+| `ashboard_mac_node_transitions_total` | 逐指数（`index_charts`）或逐异动市场（`anomalies`）比较连续两次成功读取的最终节点，再按业务汇总 `same`、`changed`。首次不计，含异动探测与续页。正常轮换也会使节点变化。 |
+| `ashboard_upstream_requests_total`、`ashboard_upstream_request_duration_seconds` | 按来源 `source` 与业务入口 `op` 统计次数、成败和耗时。`mac` 按单次命令执行计数，断连后切节点重试成功会留下 1 次失败和 1 次成功，连接握手不计入。`eastmoney` 每次镜像尝试单列。`tdx` 和 `tdx_trades` 按客户端调用计数，含库内重试，后者用于分价成交。`minimax` 覆盖一次语音合成流，直到完成或失败。 |
 | `ashboard_sse_connections`、`ashboard_sse_events_total` | 记录当前连接数和累计发送的事件数，排除保活注释。已建立的事件流不计入普通请求耗时。 |
 
-缓存统计覆盖个股分时和日 K、股票目录、ETF 目录与宽基筛选、ETF 分时与放量、复盘、分价成交、涨跌幅分布、全市场日线资金和语音。语音按合成键计数，内存和磁盘 MP3 均可复用。行情归档与纯计算缓存不单列。
+缓存统计覆盖个股分时和日 K、股票目录、ETF 目录与宽基筛选、ETF 分时与放量、分价成交、涨跌幅分布和语音。语音按合成键计数，内存和磁盘 MP3 均可复用。纯计算缓存不单列。
 
 启用指标后，每 100 毫秒采样一次共享行情池，不创建连接，不含独立的推送和分价成交池。TDX 读取 eltdx 本地快照中的租用数、普通和固定连接等待数及 TCP 状态。具名采集器归还客户端后，仍可有就绪连接。MAC 统计正在独占借用的客户端和等待借用的请求。两者都按配置容量计算使用率。快照刷新与采样均有间隔，短暂排队可能漏采。eltdx 3.4.3 不公开 TDX 每次排队的起止时间或每条命令使用的节点，无法由快照推算逐次等待、节点时延或服务端限流。
 
@@ -243,7 +258,7 @@ MAC 的 `node` 是候选列表从 1 开始的序号，不导出地址。更换�
 
 分时耗时均为经过时间。单只读取可包含解码，整批又包含单只读取和指纹计算，各层不能相加。串行耗时用来筛选值得做批内并发实验的场景，实际收益还受连接池竞争、共享请求和本地计算影响。
 
-上游业务名由采集器或按需查询入口指定。四个境外指数合并为 `overseas`，收盘补采用相同业务名。实时推送仅统计订阅激活，等待推送时的本地超时检查不计数。只为实际使用的来源和入口组合预建序列。
+上游业务名由采集器或按需查询入口指定。四个境外指数合并为 `overseas`。实时推送仅统计订阅激活，等待推送时的本地超时检查不计数。只为实际使用的来源和入口组合预建序列。
 
 Grafana 中的免上游命中率、增量刷新占比和冷加载占比使用同一分母，即该缓存最近 5 分钟查过的键数。没有查询时不展示比例。旧版将 ETF 分时补尾计入 `load`，跨版本回看时要注意这处差异。
 
@@ -256,18 +271,6 @@ histogram_quantile(0.95, sum by (le, route) (rate(ashboard_http_request_duration
 ```promql
 histogram_quantile(0.95, sum by (le, source, op) (rate(ashboard_upstream_request_duration_seconds_bucket{op!=""}[5m])))
 ```
-
-### 分时归档
-
-[DaySeriesLog](../backend/ashboard/history.py) 是一个独立于实盘状态的可插拔追加日志，默认写入 `~/.local/share/ashboard/history`，可用 `ASHBOARD_HISTORY_DIR` 指定目录（置空可完全关闭磁盘归档而不影响实时看板）。Docker 使用 `/data/ashboard-history`。原有的 `/data` 卷会同时保留缓存和归档，也可单独将 `/data/ashboard-cache` 挂到 tmpfs。
-
-每个交易日一个 `series-YYYY-MM-DD.jsonl`，每行是一次变化的 `Series` 增量（由 Pydantic `TypeAdapter(Series)` 校验，缺失或损坏行会记录告警并跳过）。除东方财富五档资金净流入、沪深 300 净额和指数大单快照、四个内地指数的动量、四个海外指数分时外，完整的 240 分钟两市成交额也统一归档于此。海外数据按各自市场交易日分文件，内存中最多同时保持 5 个打开日期（`HISTORY_OPEN_DAYS`），更早日期按需从磁盘读取。归档不压缩、不自动清理，删除后可随采集重新积累。
-
-普通个股分时不再写入归档，旧记录仍可读取。宽基 ETF 的历史复盘与放量详情按需载入分时并保留放量区间；归档或上游数据不完整时展示已知区间，复盘与回放均不补发实盘历史提醒。
-
-归档在内存中合并新旧点列（通过 [series.py](../backend/ashboard/series.py) 的 `coalesce_series` 与 `prefer_present`），只向磁盘追加发生变化的点，重启或上游补回缺口时按交易日、标的与分钟自动去重。重启时先加载 `state-YYYY-MM-DD.json`，过滤旧快照中按需查询留下的标的，再从 `DaySeriesLog` 恢复公共曲线，预热完成前即可展示已有快照。缺少归档时，实时看板照常预热，历史复盘只展示已知区间，整项缺失时显示「历史行情不可用」。
-
-[收盘任务](../backend/ashboard/closing.py) 复用 [calendar.py](../backend/ashboard/calendar.py) 中各市场的工作日时段。午休一分钟后只保存已取得的收尾数据，收盘一分钟后若仍有缺失，每个相关数据源再尝试采集一次。没有客户端连接时也会执行。服务停机错过收盘后，启动预热仍可保存上游当时提供的分时。历史页点复盘按钮可切换日期或选择「当日分时回放」，播放按 A 股交易时间推进。
 
 ### 构建版本
 
@@ -327,14 +330,14 @@ Instrument（行情标的）
 
 - [market](../web/src/market) 管行情同步、交易时段和订阅计划，[securities](../web/src/securities) 管股票和 ETF 共用的搜索、行情和详情，[etf](../web/src/etf) 管 ETF 分钟数据、放量和规则编辑。
 - [alerts](../web/src/alerts) 管报警设置、检测、播报和历史，[config](../web/src/config) 管偏好、配置传输和设备配对。
-- [pip](../web/src/pip) 管画中画布局、绘制和会话，[playback](../web/src/playback) 管历史复盘、分时回放和模拟。
+- [pip](../web/src/pip) 管画中画布局、绘制和会话，[simulation](../web/src/simulation) 管模拟市场。
 
 | 领域 | 后端入口 | 前端入口 |
 | --- | --- | --- |
 | 时钟与标的 | [calendar.py](../backend/ashboard/calendar.py)、[instruments.py](../backend/ashboard/instruments.py) | [market-meta.ts](../web/src/market/market-meta.ts)、[market-time.ts](../web/src/market/market-time.ts)、[trading-time.ts](../web/src/market/trading-time.ts)、[index-catalog.ts](../web/src/market/index-catalog.ts) |
 | 契约模型与增量 | [models.py](../backend/ashboard/models.py)、[schema.py](../backend/ashboard/schema.py)、[incremental.py](../backend/ashboard/incremental.py)、[intraday.py](../backend/ashboard/intraday.py) | [contract.ts](../web/src/contract.ts)（生成物）、[market-sync.ts](../web/src/market/market-sync.ts)、[intraday.ts](../web/src/market/intraday.ts) |
 | 采集、连接池与镜像 | [scheduler.py](../backend/ashboard/scheduler.py)、[http.py](../backend/ashboard/http.py)、[cache_utils.py](../backend/ashboard/cache_utils.py)、[sources/](../backend/ashboard/sources) | [market-stream.ts](../web/src/market/market-stream.ts)、[security-series.ts](../web/src/securities/security-series.ts)、[fetch-json.ts](../web/src/fetch-json.ts) |
-| 缓存与历史归档 | [cache.py](../backend/ashboard/cache.py)、[history.py](../backend/ashboard/history.py)、[closing.py](../backend/ashboard/closing.py) | [storage.ts](../web/src/storage.ts)、[market-cache.ts](../web/src/market/market-cache.ts) |
+| 行情缓存 | [cache.py](../backend/ashboard/cache.py) | [storage.ts](../web/src/storage.ts)、[market-cache.ts](../web/src/market/market-cache.ts) |
 | 视图模式与交互 | — | [dashboard-view.ts](../web/src/dashboard-view.ts)、[use-dashboard-view.ts](../web/src/use-dashboard-view.ts)、[page-activity.ts](../web/src/page-activity.ts) |
 | 报警与语音 | [api/speech.py](../backend/ashboard/api/speech.py)、[api/securities.py](../backend/ashboard/api/securities.py) | [target-catalog.ts](../web/src/alerts/target-catalog.ts)、[alert-book.ts](../web/src/alerts/alert-book.ts)、[subscription-plan.ts](../web/src/market/subscription-plan.ts)、[alert-engine.ts](../web/src/alerts/alert-engine.ts)、[announcement-scheduler.ts](../web/src/alerts/announcement-scheduler.ts)、[audio-player.ts](../web/src/alerts/audio-player.ts)、[etf.ts](../web/src/etf/etf.ts) |
 | 远程配置 | [api/transfer.py](../backend/ashboard/api/transfer.py) | [config-transfer.ts](../web/src/config/config-transfer.ts)、[config-socket.ts](../web/src/config/config-socket.ts)、[use-config-screen.ts](../web/src/config/use-config-screen.ts) |
@@ -368,7 +371,7 @@ Instrument（行情标的）
 - 不静默吞掉上游解析、网络或存储异常；失败必须带上下文记录日志，不得伪造零值或空成功状态掩盖错误。
 - 不把分钟 `points` 数组放进 SSE `snapshot` 或 `update` 补丁，也不把实时公告列表与报警溢出流重新揉回同一字段。
 - 不绕过 [storage.ts](../web/src/storage.ts) 直接调用 `localStorage`，不添加无语义的装饰性 key 后缀（版本键统一由 `storage.ts` 生成 `:v<N>`），也不为已废弃的旧格式保留自动迁移兼容层。
-- 不在组件层拼接 `isReview || isPaused || isReplay` 这类布尔网，也不靠 CSS `display: none` 隐藏图表却让后台继续轮询分时。
+- 不在组件层拼接 显示模式布尔条件，也不靠 CSS `display: none` 隐藏图表却让后台继续轮询分时。
 - 不把 `/api/events`、`/api/stock-quotes/events` 与 `WS /api/config/ws` 强行抽象成一个大传输层，也不把分时、日 K、拖拽报警与画中画强行塞进一套渲染基类。
 
 ### 已定型的架构决策
@@ -377,7 +380,7 @@ Instrument（行情标的）
 - **标量补丁（Scheme β）+ 独立 `alerts` 事件**：`MarketState` 只保存标量快照和 `charts[key].rev`，单个指数跳价补丁只传变化标的（约 268 字节）；前端合并函数 `applyMarketPatch` 保持极简，点列统一走 `/api/series` 游标增量拉取。
 - **无状态 BLAKE2s 游标**：服务端用进程随机密钥对曲线前缀摘要签名，重发末尾形成中的一分钟，既支持前段修正回退全量，又无需为每个浏览器维护历史版本内存。
 - **`SecurityRef` 与 `TargetCatalog` 统一身份**：配置导入导出直接携带完整标的与规则对象，消除异步查表和移除自选时丢失规则标的的问题。读取配置时，大盘指标和指数按 `kind`、`symbol` 匹配当前目录并更新名称。股票和 ETF 保留配置中的名称。
-- **可插拔 `DaySeriesLog` 取代数据库**：延续单实例无数据库定位，按日追加的 JSONL 与原子替换的 `state-{day}.json` 职责清晰、易于排查和容器卷挂载。
+- **市场快照和公共分时一起缓存**。单实例只需一份可原子替换的 `market.json`，重启时快照中的曲线版本与实际点列保持一致。
 - **轻量节流统计取代逐帧采样**：热路径只记内存计数并按 2000 毫秒合并落盘，只在展开面板时渲染，保持诊断模块极简且不干扰主线程。
 
 ## 开发检查
@@ -411,7 +414,7 @@ Python 源码包和 wheel 随包提供 `LICENSE`。前端构建将本项目和�
 
 ```sh
 pnpm --dir web screenshots --list
-ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots" pnpm --dir web screenshots stock review turnover
+ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots" pnpm --dir web screenshots stock turnover
 ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots" pnpm --dir web screenshots http://127.0.0.1:8000/ --all
 ```
 
@@ -423,8 +426,6 @@ ASHBOARD_SCREENSHOT_DIR="$PWD/.cache/screenshots" pnpm --dir web screenshots htt
 | `menu`、`alerts` | 悬停时钟后打开设置菜单，以及指数报警的分时预览。 |
 | `watchlist`、`types-preview` | 自选股菜单和异动类型的第一组。示例自选股只在截图页面生效。 |
 | `stock` | 从自选股打开贵州茅台日 K，放大并叠加 MA 和 BBI。 |
-| `review` | 打开历史复盘选日窗口，显示上证指数日 K。 |
-| `replay` | 将分时回放拖到已有进度的 60%，保留控制条和第一条指数走势。今日回放不可用时，选择复盘窗口最近的交易日并打印日期。 |
 | `breadth` | 点击涨跌家数展开分布。右上角常驻涨跌停家数，与涨跌平家数同批推送。双击分时图切换折线图和涨跌平占比面积图。面积图按当日参与交易总数推算每分钟的平盘家数，中间留白。悬停或按住右上角家数时临时叠加涨跌停曲线。两条叠加线共用独立的自适应比例，不显示纵轴，原图布局和比例保持不变。盘中复用每 5 秒的实时快照更新当前分钟，按分钟结束时间对齐。首次加载或重连后有缺口时，服务端在后台读取通达信 `sh880016`、`sh880036`、`sh880046` 当天分时的价格与均价字段，仅补齐缺失分钟。 |
 | `turnover` | 在出现宽基 ETF 放量区间时切换到两日累计成交额，固定最宽放量区间首分钟的明细并按需载入对应 ETF 分时，截到分时图下沿。 |
 

@@ -154,7 +154,7 @@ class EtfTests(TestCase):
         self.assertEqual(updated.points[120].amount, 33)
 
     def test_etf_requests_share_catalog_and_refresh_only_the_tail(self):
-        expect_lookups(self, "etf_series", memory=2, load=3, refresh=1)
+        expect_lookups(self, "etf_series", memory=1, load=1, refresh=1)
         now = datetime(2026, 12, 14, 9, 31, tzinfo=SHANGHAI)
         day = now.date()
         symbol = "sh510300"
@@ -173,34 +173,24 @@ class EtfTests(TestCase):
             ]
             bars = tdx.return_value.__enter__.return_value.bars.get
             bars.return_value = {symbol: SimpleNamespace(bars=[bar(day, 0, 10)])}
-            first = etf.etf_days(day, [symbol, symbol, "sz159999"], False)
+            first = etf.etf_days(day, [symbol, symbol, "sz159999"])
             self.assertEqual(list(first), [symbol])
             self.assertEqual(first[symbol].points[0].amount, 10)
             pages = bars.call_count
             self.assertGreater(pages, 1)
-            self.assertIs(etf.etf_days(day, [symbol], False)[symbol], first[symbol])
+            self.assertIs(etf.etf_days(day, [symbol])[symbol], first[symbol])
             self.assertEqual(bars.call_count, pages)
             elapsed.return_value = 60
             clock.now.return_value = now.replace(minute=32)
             bars.return_value = {
                 symbol: SimpleNamespace(bars=[bar(day, 0, 20), bar(day, 1, 30)])
             }
-            revised = etf.etf_days(day, [symbol], False)[symbol]
+            revised = etf.etf_days(day, [symbol])[symbol]
             self.assertEqual([p.amount for p in revised.points], [20, 30])
             self.assertEqual(first[symbol].points[0].amount, 10)
             self.assertEqual(bars.call_args.kwargs["count"], 3)
             self.assertEqual(bars.call_count, pages + 1)
             names.assert_called_once()
-            with patch.object(etf, "historical_offset", return_value=0) as offset:
-                reviewed = etf.etf_days(day, [symbol], True)[symbol]
-            offset.assert_called_once()
-            self.assertEqual(reviewed.points, revised.points)
-            self.assertIs(etf.etf_days(day, [symbol], False)[symbol], revised)
-            elapsed.return_value = 120
-            bars.reset_mock()
-            with patch.object(etf, "historical_offset", return_value=0):
-                etf.etf_days(day, [symbol], True)
-            self.assertEqual(bars.call_count, pages)
 
     def test_complete_history_only(self):
         now = datetime(2026, 12, 14, 15, 0, tzinfo=SHANGHAI)

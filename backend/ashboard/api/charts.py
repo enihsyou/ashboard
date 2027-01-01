@@ -10,7 +10,6 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ashboard.api.securities import require_symbol
 from ashboard.api.shared import (
-    archive,
     available,
     market,
     require_session,
@@ -24,47 +23,38 @@ from ashboard.calendar import (
     MAINLAND,
     MAINLAND_MINUTES,
     MINUTE,
-    OPENING_TIME,
     QUOTE_DELAY,
     SHANGHAI,
     minute_of_day,
     session_changes,
 )
-from ashboard.history import complete_session, merge_series
-from ashboard.instruments import DOMESTIC_INDEXES, INDEXES, security
-from ashboard.intraday import MARKET_SERIES, SeriesStore, series_delta
+from ashboard.instruments import INDEXES, security
+from ashboard.intraday import MARKET_SERIES, series_delta
 from ashboard.metrics import SeriesBatch, cache_lookup, series_batch, series_response
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
     EtfActivity,
     EtfFrame,
-    EtfProduct,
     EtfSeries,
     IndexMeta,
-    IndexPriceSeries,
     MarketMeta,
-    MarketState,
     PriceSeries,
-    SecurityQuote,
     SecurityRef,
     Series,
     TurnoverSeries,
 )
 from ashboard.sources.etf import (
+    ETF_COMPLETE_TTL,
     ETF_RETRY,
     broad_etfs,
     etf_days,
     synchronous_volume,
     volume_hits,
 )
-from ashboard.sources.review import review as read_review
 from ashboard.sources.unusual import MAX_OFFSET
 
 CLOSING_AUCTION_MINUTES = 3
-REVIEW_CACHE_SIZE = 8
-REVIEW_TTL = 3600  # Seconds.
-PARTIAL_REVIEW_TTL = 30
 DISTRIBUTION_TTL = 60
 ETF_PUBLISH_DELAY = 3  # Allow minute bars to settle.
 SERIES_SYMBOLS_MAX_LENGTH = 576
@@ -111,113 +101,44 @@ def meta() -> MarketMeta:
     )
 
 
-_reviews = SingleFlightCache[date, tuple[MarketState, SeriesStore]](
-    "review", REVIEW_CACHE_SIZE
-)
-
-
-async def review_day(day: date) -> tuple[MarketState, SeriesStore]:
-    """按交易日共享复盘快照和分时，当天或数据不完整时缩短缓存时间。"""
-
-    def load() -> tuple[MarketState, SeriesStore]:
-        result = read_review(day, archive)
-        if not result:
-            raise HTTPException(status_code=404)
-        return result
-
-    def lifetime(result: tuple[MarketState, SeriesStore]) -> float:
-        state, series = result
-        complete = (
-            day < datetime.now(SHANGHAI).date()
-            and state.funding.current
-            and all(
-                isinstance(line := series.rows.get(symbol), IndexPriceSeries)
-                and complete_session(line)
-                and all(
-                    p.leading_value is not None
-                    for p in line.points
-                    if p.time != OPENING_TIME
-                )
-                for symbol in DOMESTIC_INDEXES
-            )
-        )
-        return REVIEW_TTL if complete else PARTIAL_REVIEW_TTL
-
-    with upstream():
-        return await asyncio.to_thread(_reviews.get, day, load, ttl=lifetime)
-
-
-@router.get("/state/{trade_date}")
-async def state(trade_date: date, response: Response) -> MarketState:
-    response.headers["Cache-Control"] = "no-store"
-    return (await review_day(trade_date))[0]
-
-
-async def market_line(key: str, day: date, review: bool) -> Series | None:
-    """读取市场或指数分时，复盘时跳过实时缓存，即使选择当天也一样。"""
+async def market_line(key: str, day: date) -> Series | None:
+    """按各市场当前交易日取分时，成交额另支持上一交易日对比。"""
     current = market.series.rows.get(key)
-    if not review:
-        if current and current.trade_date == day:
-            return current
-        if market.snapshot.trade_date == day:
-            return None
-    if key == "turnover":
-        async with turnover_lock:
-            points = await asyncio.to_thread(archive.turnover, day)
-            if not points and not review and day == market.snapshot.previous_trade_date:
-                points = await asyncio.to_thread(source.queries.read_turnover, day)
-        if points:
-            return TurnoverSeries(trade_date=day, points=points)
-    return (await review_day(day))[1].rows.get(key)
+    if current and current.trade_date == day:
+        return current
+    if day == market.snapshot.trade_date:
+        return None
+    if key != "turnover" or day != market.snapshot.previous_trade_date:
+        raise HTTPException(status_code=404)
+    async with turnover_lock:
+        points = await asyncio.to_thread(source.queries.read_turnover, day)
+    return TurnoverSeries(trade_date=day, points=available(points))
 
 
 async def security_lines(
-    day: date, codes: list[str], live: bool, batch: SeriesBatch
+    day: date, codes: list[str], batch: SeriesBatch
 ) -> dict[str, Series]:
-    """批量读取股票和 ETF 分时。复盘时优先使用归档，再补取缺失或不完整的序列。"""
-    saved = {} if live else await asyncio.to_thread(archive.read, day)
-    result = {key: saved[key] for key in codes if key in saved}
-    allow_partial = bool(result)
+    """从行情池读取当前交易日的股票和 ETF 分时。"""
+    require_session(day)
+    result: dict[str, Series] = {}
     etfs: list[str] = []
     for key in codes:
-        prior = saved.get(key)
-        if prior and complete_session(prior):
-            continue
         if security(key, key).kind == "etf":
             etfs.append(key)
             continue
         stock = source.queries.series.get(key)
         with batch.stock():
-            if live:
-                points = available(await stock.minutes(day))
-            else:
-                points = []
-                with upstream(allow_partial=allow_partial):
-                    points = await asyncio.to_thread(stock.historical_minutes, day)
-                if not points:
-                    continue
-        quote = market.snapshot.stocks.get(key) if live else prior
-        line = PriceSeries(
+            points = available(await stock.minutes(day))
+        quote = market.snapshot.stocks.get(key)
+        result[key] = PriceSeries(
             symbol=key,
             trade_date=day,
             points=points,
-            previous_close=quote.previous_close
-            if isinstance(quote, (SecurityQuote, PriceSeries))
-            else None,
+            previous_close=quote.previous_close if quote else None,
         )
-        result[key] = merge_series(prior, line)
     if etfs:
-        fetched: dict[str, EtfSeries] = {}
-        with upstream(allow_partial=allow_partial):
-            fetched = await asyncio.to_thread(etf_days, day, etfs, not live)
-        complete: list[Series] = []
-        for key, data in fetched.items():
-            line = merge_series(saved.get(key), data)
-            result[key] = line
-            if complete_session(line):
-                complete.append(line)
-        if complete and archive.directory:
-            await asyncio.to_thread(archive.append, complete)
+        with upstream():
+            result.update(await asyncio.to_thread(etf_days, day, etfs))
     return result
 
 
@@ -234,7 +155,6 @@ async def series(
     trade_date: Annotated[date, Query(alias="date")],
     response: Response,
     cursors: Annotated[str, Query(max_length=SERIES_CURSORS_MAX_LENGTH)] = "",
-    review: bool = False,
 ) -> dict[str, Series]:
     response.headers["Cache-Control"] = "no-store"
     codes = symbols.split(",")
@@ -243,19 +163,14 @@ async def series(
     securities = [key for key in requested if key not in MARKET_SERIES]
     for key in securities:
         require_symbol(key)
-    live = market.snapshot.trade_date == trade_date and not review
-    with series_batch(live, len(requested)) as batch:
-        rows = (
-            await security_lines(trade_date, securities, live, batch)
-            if securities
-            else {}
-        )
+    with series_batch(len(requested)) as batch:
+        rows = await security_lines(trade_date, securities, batch) if securities else {}
         result: dict[str, Series] = {}
         for key in requested:
             line = (
                 rows.get(key)
                 if key in securities
-                else await market_line(key, trade_date, review)
+                else await market_line(key, trade_date)
             )
             if line and line.trade_date == trade_date:
                 cursor = previous.get(key)
@@ -284,53 +199,23 @@ async def anomaly_history(
     return available(page)
 
 
-# Subscribers share the same computation, including the initial historical backfill.
+# Subscribers share the same computation, including the initial intraday backfill.
 @dataclass(slots=True)
 class _ActivitySnapshot:
     frame: EtfFrame
     lines: dict[str, EtfSeries]
 
 
-_activity = SingleFlightCache[date, _ActivitySnapshot](
-    "etf_activity", REVIEW_CACHE_SIZE
-)
-_rosters = SingleFlightCache[date, dict[str, EtfProduct]](
-    "etf_roster", REVIEW_CACHE_SIZE
-)
-
-
-def _roster(day: date) -> dict[str, EtfProduct]:
-    saved = archive.etf_roster(day)
-    if saved is not None:
-        return saved
-    today = datetime.now(SHANGHAI).date()
-    result = broad_etfs(today)
-    # F10 only exposes current assets. Never persist today's list as a past observation.
-    if day == today:
-        archive.remember_etfs(day, result)
-    return result
+_activity = SingleFlightCache[date, _ActivitySnapshot]("etf_activity", 1)
 
 
 def _read_activity(
     day: date, previous: _ActivitySnapshot | None = None
 ) -> _ActivitySnapshot:
-    names = _rosters.get(day, lambda: _roster(day))
-    saved = archive.read(day)
-    lines = {
-        key: line
-        for key, line in saved.items()
-        if key in names
-        and isinstance(line, EtfSeries)
-        and line.floor is not None
-        and complete_session(line)
-    }
-    missing = [symbol for symbol in names if symbol not in lines]
-    if missing:
-        fetched = etf_days(day, missing, day < datetime.now(SHANGHAI).date())
-        if not fetched and not lines:
-            raise ValueError(f"No ETF minutes for {day}")
-        lines.update(fetched)
-        archive.append([line for line in fetched.values() if complete_session(line)])
+    names = broad_etfs(day)
+    lines = etf_days(day, list(names))
+    if names and not lines:
+        raise ValueError(f"No ETF minutes for {day}")
     prior_hits = (
         {row.target.symbol: row.hits for row in previous.frame.rows} if previous else {}
     )
@@ -360,18 +245,15 @@ def _activity_late(frame: EtfFrame, count: int) -> bool:
     return any(row.latest + 1 < count for row in frame.rows)
 
 
-@router.get("/etf-activity")
 async def etf_activity(trade_date: date) -> EtfFrame:
     now = datetime.now(SHANGHAI)
-    if trade_date > now.date():
-        raise HTTPException(status_code=404)
     count = MAINLAND.completed_count(trade_date, now)
 
     def lifetime(snapshot: _ActivitySnapshot) -> float:
         ttl = (
             ETF_RETRY.total_seconds()
             if _activity_late(snapshot.frame, count)
-            else REVIEW_TTL
+            else ETF_COMPLETE_TTL.total_seconds()
         )
         if count == MAINLAND_MINUTES:
             return ttl

@@ -75,33 +75,6 @@ async function selectedCandle(page) {
   })
 }
 
-async function reviewChoices(page) {
-  await hoverClock(page)
-  await click(page, '.review-trigger')
-}
-
-async function reviewCalendar(page) {
-  await click(page, '.review-choices button[aria-haspopup="dialog"]')
-  await selectedCandle(page)
-}
-
-async function startReplay(page) {
-  await page.waitForSelector('.index-switch .charts-series')
-  await reviewChoices(page)
-  const replay = '.review-choices button:not([aria-haspopup])'
-  await page.waitForSelector(replay)
-  // Before the open and on holidays the live snapshot can belong to a prior day.
-  if (await page.evaluate(selector => document.querySelector(selector).disabled, replay)) {
-    await reviewCalendar(page)
-    await click(page, '.review-dialog .candle-days button[aria-pressed="true"]')
-    await page.waitForSelector('.review-date')
-    console.log('历史分时回放', await page.evaluate(() => document.querySelector('.review-date').dateTime))
-    await reviewChoices(page)
-  }
-  await click(page, replay + ':enabled')
-  await page.waitForSelector('.replay-controls input')
-}
-
 async function overview(page) {
   // SSE never becomes idle. Wait for visible charts, excluding lazy rows below the fold.
   await page.waitForFunction(
@@ -186,31 +159,6 @@ export const scenes = {
       await click(page, '.candle-indicators button[aria-pressed="false"]')
       await page.waitForFunction(() => !!document.querySelector('.candle-lines .BBI path'))
       await selectedCandle(page)
-    },
-  },
-  review: {
-    target: '.review-dialog',
-    padding: 14,
-    async prepare(page) {
-      await reviewChoices(page)
-      await reviewCalendar(page)
-    },
-  },
-  replay: {
-    target: '.header-dock',
-    bottom: '.index-tile',
-    padding: 6,
-    async prepare(page) {
-      await startReplay(page)
-      await page.evaluate(() => {
-        const slider = document.querySelector('.replay-controls input')
-        // Use the native setter so React sees the seek and pauses playback.
-        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
-        setter.call(slider, Math.round(Number(slider.max) * 0.6))
-        slider.dispatchEvent(new Event('input', { bubbles: true }))
-      })
-      await page.waitForSelector('.replay-controls [aria-label="继续回放"]')
-      await page.waitForSelector('.index-tile .charts-series')
     },
   },
   breadth: {

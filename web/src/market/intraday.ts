@@ -18,9 +18,9 @@ export function applySeriesDelta<T extends Series>(base: Series | undefined, del
   return { ...delta, replace_from: null, points, ...(base.kind === 'etf' && { means: base.means }) }
 }
 
-/** 按标的顺序拼接分时游标，缺项要留空位。复盘请求忽略游标。 */
-export function seriesUrl(day: string, symbols: string[], cursors: (string | null | undefined)[] = [], review = false) {
-  const suffix = review ? '&review=true' : cursors.some(Boolean) ? '&cursors=' + cursors.join(',') : ''
+/** 按标的顺序拼接分时游标，缺项要留空位。 */
+export function seriesUrl(day: string, symbols: string[], cursors: (string | null | undefined)[] = []) {
+  const suffix = cursors.some(Boolean) ? '&cursors=' + cursors.join(',') : ''
   return '/api/series?date=' + day + '&symbols=' + symbols.join(',') + suffix
 }
 
@@ -28,10 +28,10 @@ export function seriesUrl(day: string, symbols: string[], cursors: (string | nul
 export async function fetchSeries(
   day: string,
   symbols: string[],
-  { signal, review, previous = {} }: { signal?: AbortSignal; review?: boolean; previous?: Record<string, Series> } = {},
+  { signal, previous = {} }: { signal?: AbortSignal; previous?: Record<string, Series> } = {},
 ) {
   const cursors = symbols.map(key => (previous[key]?.trade_date === day ? previous[key]?.cursor : null))
-  const rows = await fetchJson<Record<string, Series>>(seriesUrl(day, symbols, cursors, review), signal)
+  const rows = await fetchJson<Record<string, Series>>(seriesUrl(day, symbols, cursors), signal)
   for (const [symbol, delta] of Object.entries(rows)) {
     if (!symbols.includes(symbol) || delta.symbol !== symbol || delta.trade_date !== day) throw new Error('Unexpected series')
     rows[symbol] = applySeriesDelta(previous[symbol], delta)
@@ -44,7 +44,6 @@ export async function fetchLine(
   day: string,
   options: {
     signal?: AbortSignal
-    review?: boolean
     previous?: Series
   } = {},
 ) {

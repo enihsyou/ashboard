@@ -4,11 +4,9 @@ from contextvars import copy_context
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from math import isclose, isfinite
-from threading import Lock
 from typing import Any
 
 from ashboard.calendar import (
-    MAINLAND,
     MINUTE,
     SHANGHAI,
     mainland_bar_time,
@@ -18,7 +16,7 @@ from ashboard.calendar import (
 )
 from ashboard.http import MirrorJsonClient
 from ashboard.instruments import DOMESTIC_INDEXES
-from ashboard.metrics import cache_lookup, upstream_op
+from ashboard.metrics import upstream_op
 from ashboard.models import (
     Candle,
     FlowPoint,
@@ -28,8 +26,6 @@ from ashboard.models import (
     IndexOrders,
 )
 from ashboard.sources.totals import market_feed
-
-DAILY_FLOW_DAYS = 60
 
 log = logging.getLogger(__name__)
 FLOW_TOLERANCE = 0.0001  # Below one cent, allows binary rounding in large yuan sums.
@@ -56,17 +52,9 @@ FLOW_QUERY = (
     "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56"
     "&ut=b2884a393a59ad64002292a3e90d46a5"
 )
-# push2his has no /webguest route and /webguest daykline only returns the latest
-# session, so historical daily closes use push2his with a mirror fallback and an
-# in-memory cache (60 trading days covers the 50-day review window in one fetch).
-DAILY_FLOW_ROUTES = (
+CANDLE_ROUTES = (
     "https://push2his.eastmoney.com/api/qt/stock",
     "https://33.push2his.eastmoney.com/api/qt/stock",
-)
-DAILY_FLOW_QUERY = (
-    f"fflow/daykline/get?lmt={DAILY_FLOW_DAYS}&klt=101&secid={MARKET_IDS}"
-    "&fields1=f1,f2,f3,f7&fields2=f51,f52,f53,f54,f55,f56"
-    "&ut=b2884a393a59ad64002292a3e90d46a5"
 )
 TRENDS_QUERY = (
     "fields1=f1,f2,f3,f4,f5,f6,f7,f8,f14"
@@ -80,12 +68,7 @@ _orders = MirrorJsonClient(
     tuple(route.removesuffix("stock") + "ulist.np" for route in GUEST_ROUTES),
     referer=REFERER,
 )
-_daily_flow = MirrorJsonClient(
-    "东方财富大盘日线资金", DAILY_FLOW_ROUTES, referer=REFERER
-)
-_candles = MirrorJsonClient("东方财富指数日 K", DAILY_FLOW_ROUTES, referer=REFERER)
-_daily_flow_lock = Lock()
-_daily_flow_cache: dict[date, FlowValues] = {}
+_candles = MirrorJsonClient("东方财富指数日 K", CANDLE_ROUTES, referer=REFERER)
 
 
 @dataclass(frozen=True)
@@ -302,36 +285,3 @@ def read_dashboard_flow(
         point.hs300_net = amounts.get(point.time)
         point.index_orders = pending.samples.pop(point.time, None)
     return market
-
-
-def cached_flow_days() -> int:
-    """统计内存中的资金流交易日数，抓取时不等待在途网络请求。"""
-    return len(_daily_flow_cache)
-
-
-def read_daily_market_flow(trade_date: date, now: datetime) -> FlowValues | None:
-    """读取并缓存已收盘的全市场资金流总额，供复盘缺少收盘点时使用。"""
-
-    def parse(payload: dict[str, Any]) -> dict[date, FlowValues]:
-        days = {}
-        for row in _flow_rows(payload):
-            raw_day, *fields = row.split(",")
-            day = date.fromisoformat(raw_day)
-            if MAINLAND.is_closed_day(day, now):
-                days[day] = _flow_values(fields)
-        return days
-
-    waiting = _daily_flow_lock.locked()
-    with _daily_flow_lock:
-        if (cached := _daily_flow_cache.get(trade_date)) is not None:
-            cache_lookup("daily_flow", "wait" if waiting else "memory")
-            return cached
-        cache_lookup("daily_flow", "load")
-        days = _daily_flow.read(str(trade_date), f"/{DAILY_FLOW_QUERY}", parse)
-        if days is None:
-            return None
-        _daily_flow_cache.clear()
-        _daily_flow_cache.update(days)
-        if trade_date not in days:
-            _daily_flow.pause(str(trade_date), "requested close absent")
-        return days.get(trade_date)

@@ -34,8 +34,7 @@ export function ignoreKey(event: KeyboardEvent) {
   return event.defaultPrevented || event.isComposing || event.ctrlKey || event.metaKey || event.altKey
 }
 
-const menus =
-  '.clock-options[data-open=true], #media-options:not([hidden]), .review-choices, .watchlist-popover[data-open=true], :popover-open'
+const menus = '.clock-options[data-open=true], #media-options:not([hidden]), .watchlist-popover[data-open=true], :popover-open'
 const rows = '.rank-row, li[data-event-id]'
 
 export function initialStop(stops: HTMLElement[]) {
@@ -70,7 +69,7 @@ export function dashboardKey(event: KeyboardEvent, showHelp: () => void) {
   if (!frame || target?.closest('input, textarea, select, [contenteditable], ' + menus)) return
   const active = target instanceof HTMLElement && frame.contains(target) ? target : null
   const key = event.key.toLowerCase()
-  const selector = key === 'r' ? '.review-trigger' : key === ',' ? '.clock-settings' : key === 'p' ? '.anomaly-pause' : undefined
+  const selector = key === ',' ? '.clock-settings' : key === 'p' ? '.anomaly-pause' : undefined
   const button = selector && frame.querySelector<HTMLButtonElement>(selector)
   if (document.querySelector(menus) && !(button && button === active && button.ariaExpanded === 'true')) return
 

@@ -68,7 +68,7 @@ export function DeveloperMenu({
           <>
             {onSimulateMarket && (
               <div className='clock-voice developer-action'>
-                <h3>分时模拟</h3>
+                <h3>{copy.simulation}</h3>
                 <button type='button' onClick={onSimulateMarket}>
                   开始模拟
                 </button>

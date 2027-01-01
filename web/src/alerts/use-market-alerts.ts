@@ -4,9 +4,9 @@ import { AlertSources } from './alert-sources'
 import type { AnnouncementScheduler } from './announcement-scheduler'
 import type { MarketAnomalyAlertConfig } from '../config/config-transfer'
 import type { StockAnomaly } from './rule-events'
-import { compactIntradayAnomalies, recordIntradayAnomalies } from '../market/intraday-history'
+import { compactIntradayAnomalies } from './intraday-anomalies'
 import type { MarketAlert } from '../market/market-stream'
-import type { MarketView } from '../market/market-sync'
+import type { MarketUpdates, MarketView } from '../market/market-sync'
 import { marketNow } from '../market/market-time'
 import { useEtfs } from '../etf/use-etfs'
 import type { SubscriptionPlan } from '../market/subscription-plan'
@@ -19,23 +19,21 @@ export function useMarketAlerts(
   hidden: string[],
   marketAnomalies: MarketAnomalyAlertConfig,
   scheduler: AnnouncementScheduler,
-  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>,
+  updates: MarketUpdates,
 ) {
   const tradeDate = snapshot?.trade_date
-  const day = connected && snapshot?.phase === 'open' ? tradeDate : undefined
   const session = useRef<{ engine: AlertEngine; sources: AlertSources } | undefined>(undefined)
-  useEffect(() => {
-    session.current = connected && tradeDate ? { engine: new AlertEngine(), sources: new AlertSources() } : undefined
-  }, [connected, tradeDate])
-  const etfs = useEtfs(snapshot, connected ? 'live' : 'offline', analysis => {
+  const etfs = useEtfs(connected ? tradeDate : undefined, analysis => {
     if (!session.current || !tradeDate) return
     const notices = session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow())
     scheduler.publish(notices, marketAnomalies.etfVoice ? undefined : { audible: false })
   })
   const [intraday, setIntraday] = useState<{ date: string; items: StockAnomaly[] }>()
   const evaluate = useEffectEvent((alerts?: MarketAlert) => {
-    if (!session.current || !snapshot) return
+    const current = updates.latest ?? snapshot
+    if (!session.current || !current) return
     const { engine, sources } = session.current
+    const day = sources.sync(current, plan)
     if (alerts && !Array.isArray(alerts)) {
       if (!day) return
       const notice = engine.evaluateWave(alerts, day, marketNow())
@@ -43,7 +41,7 @@ export function useMarketAlerts(
       return
     }
     const inputs = sources.inputs(day, plan)
-    const result = engine.evaluate(plan.book, snapshot, {
+    const result = engine.evaluate(plan.book, current, {
       ...inputs,
       now: marketNow(),
       hidden,
@@ -53,7 +51,6 @@ export function useMarketAlerts(
     scheduler.accept(result)
     const items = result.anomalies
     if (day && items.length) {
-      recordIntradayAnomalies(day, items)
       setIntraday(previous => {
         const existing = previous?.date === day ? previous.items : []
         const recent = compactIntradayAnomalies([...existing, ...items])
@@ -64,22 +61,24 @@ export function useMarketAlerts(
     }
   })
   useEffect(() => {
-    alertListenerRef.current = items => evaluate(items)
+    if (!connected || !tradeDate) return
+    const sources = new AlertSources(() => evaluate())
+    session.current = { engine: new AlertEngine(), sources }
     return () => {
-      alertListenerRef.current = undefined
+      sources.stop()
+      session.current = undefined
     }
-  }, [alertListenerRef])
-  useEffect(() => {
-    if (day) return session.current?.sources.observe(day, plan, () => evaluate())
-  }, [day, plan])
+  }, [connected, tradeDate])
+  useEffect(() => updates.subscribe(items => evaluate(items)), [updates])
 
   // Keep the anomaly page as a baseline even before the first stock is added.
-  const indexes = plan.indexes ? snapshot?.quotes : undefined
-  const breadth = plan.breadth ? snapshot?.breadth : undefined
-  const funding = plan.funding ? snapshot?.funding : undefined
+  const live = snapshot?.source === 'simulation' ? undefined : snapshot
+  const indexes = plan.indexes ? live?.quotes : undefined
+  const breadth = plan.breadth ? live?.breadth : undefined
+  const funding = plan.funding ? live?.funding : undefined
   useEffect(() => {
     if (session.current) evaluate()
     else scheduler.clear()
-  }, [connected, tradeDate, plan, scheduler, snapshot?.phase, indexes, funding, breadth, snapshot?.anomalies])
+  }, [connected, tradeDate, plan, scheduler, snapshot?.phase, indexes, funding, breadth, live?.anomalies])
   return { etfs, intradayAnomalies: intraday && intraday.date === tradeDate ? intraday.items : undefined }
 }

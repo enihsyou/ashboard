@@ -1,4 +1,5 @@
 import { clockSample, marketNow } from '../market/market-time.ts'
+import { simulationMode } from '../simulation/mode.ts'
 import { useEffect, useRef } from 'react'
 
 /** 按音频上下文的秒数安排三声提示，让最后一声恰好在截止时刻结束。 */
@@ -19,12 +20,13 @@ export function countdownTones(deadlineTime: number, color: 'open' | 'close') {
   })
 }
 
-/** 按市场时钟的毫秒时间戳安排倒计时提示，需先完成校时并由用户点击解锁音频。 */
+/** 实盘按市场时钟的毫秒时间戳安排倒计时提示，需先完成校时并由用户点击解锁音频。 */
 export function useCountdownSound(deadline: number | undefined, color: 'open' | 'close' | undefined) {
   const synced = clockSample() !== undefined
   const audio = useRef<AudioContext | null>(null)
 
   useEffect(() => {
+    if (simulationMode) return
     function unlock() {
       const context = (audio.current ??= new AudioContext())
       if (context.state === 'suspended') void context.resume().catch(() => {})
@@ -38,7 +40,7 @@ export function useCountdownSound(deadline: number | undefined, color: 'open' | 
   }, [])
 
   useEffect(() => {
-    if (deadline === undefined || !color || !synced) return
+    if (simulationMode || deadline === undefined || !color || !synced) return
     const tones: OscillatorNode[] = []
     const timer = window.setTimeout(
       () => {

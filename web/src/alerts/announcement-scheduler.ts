@@ -7,6 +7,7 @@ import type { Detection, IntradayCandidate, MarketAnomalyNotice } from './alert-
 import { mergedSpeech, type Notice } from './alert-notice.ts'
 import { recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
 import { marketNow } from '../market/market-time.ts'
+import { simulationMode } from '../simulation/mode.ts'
 
 export function noticeSpeechKey(notice: Notice) {
   return notice.speechKey ?? notice.episode ?? notice.security?.symbol ?? notice.name
@@ -103,7 +104,7 @@ export class AnnouncementScheduler {
   }
 
   unlock() {
-    this.player.unlock()
+    if (!simulationMode) this.player.unlock()
   }
   dismiss(id: number) {
     this.player.dismiss(id)
@@ -123,7 +124,7 @@ export class AnnouncementScheduler {
     // The engine supplies all current candidates, including revisions and removals.
     this.waiting = candidates.toSorted((a, b) => a.dueAt - b.dueAt)
     if (marketAnomalies.length) this.marketWaiting.push(...marketAnomalies)
-    if (!this.voice) return this.flush(immediate)
+    if (!this.voice || simulationMode) return this.flush(immediate)
     this.publish(immediate.toSorted((a, b) => a.at - b.at).map(item => item.notice))
     this.release()
   }
@@ -170,10 +171,13 @@ export class AnnouncementScheduler {
     const at = marketNow()
     if (record) {
       recordAlertCount(incoming.length)
-      this.history = recordAlerts(this.history, incoming, at, item => (audible ? item.quiet : 'stopped'))
+      this.history = recordAlerts(this.history, incoming, at, item => {
+        if (!audible) return 'stopped'
+        return item.quiet ?? (simulationMode ? 'simulation' : undefined)
+      })
       this.output.history(this.history)
     }
-    if (!audible) return
+    if (!audible || simulationMode) return
     const incomingAnomalies = incoming.filter(item => item.anomaly && !item.quiet)
     if (incomingAnomalies.length) {
       this.replaceBacklog(Math.min(...incomingAnomalies.map(item => noticePriority(item, record))) as AlertPriority)

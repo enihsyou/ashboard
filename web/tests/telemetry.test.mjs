@@ -47,7 +47,6 @@ test('counts HTTP failures and latency without storing symbols, trade dates, scr
   await assert.rejects(stats.fetchApi('/api/series', { signal: AbortSignal.abort() }))
   await stats.fetchApi('/api/candles/sh600000')
   await stats.fetchApi('/api/price-profile/sh600000?days=20')
-  await stats.fetchApi('/api/state/2026-12-10')
   await stats.fetchApi('/api/anomalies/2026-12-10/history')
   for (const path of ['tv/request', 'tv/pair', 'tv/send', 'office/send']) {
     await stats.fetchApi('/api/config/screens/' + path, { method: 'POST' })
@@ -56,7 +55,6 @@ test('counts HTTP failures and latency without storing symbols, trade dates, scr
   assert.match(report, /分时走势与成交额 · 4 · 2 · 25\.0/)
   assert.match(report, /个股、ETF 与指数日 K · 1/)
   assert.match(report, /个股分价成交 · 1/)
-  assert.match(report, /复盘行情 · 1/)
   assert.match(report, /历史异动 · 1/)
   assert.match(report, /向大屏发送配置 · 2/)
   stats.flushTelemetry()

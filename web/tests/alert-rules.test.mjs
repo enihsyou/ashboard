@@ -51,6 +51,23 @@ test('each target accepts only its own threshold rules and preserves their order
   )
 })
 
+test('指数默认列表包含日内新高、多日新低和反转，保留停用状态和规则顺序', () => {
+  const target = { symbol: 'sh000001', kind: 'index', name: '上证指数' }
+  const high = { target, id: 'high', kind: 'newHigh', enabled: true, threshold: 0, minutes: 1 }
+  const low = { ...high, id: 'low', kind: 'newLow', enabled: false, periods: [1, 5] }
+  const flip = { ...high, id: 'flip', kind: 'flip' }
+  const rows = rulesForTarget([high, rule, low, flip], target.symbol, quoteGroups('index'))
+  assert.deepEqual(
+    rows.map(row => row.rule),
+    [high, low, flip],
+  )
+  assert.deepEqual(
+    rows.map(row => row.label),
+    ['日内新高', '日内新低、5日新低', '涨跌反转'],
+  )
+  assert.ok(rows.every(row => row.group === 'breakout'))
+})
+
 test('a new pair shares edits, keeps separate thresholds when unlinked and relinks from the active side', () => {
   let fields = changeThreshold(initialFields(speed), 'rise', '2')
   assert.deepEqual(

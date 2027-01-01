@@ -54,6 +54,7 @@ class AnomalyChartTests(unittest.IsolatedAsyncioTestCase):
         self.enterContext(
             patch.object(dashboard, "market", MarketService(dashboard.source, "test"))
         )
+        self.enterContext(patch("ashboard.api.shared.market", dashboard.market))
         self.enterContext(
             patch.object(
                 dashboard.market.engine,

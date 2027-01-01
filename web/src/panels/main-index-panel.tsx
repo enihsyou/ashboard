@@ -1,6 +1,5 @@
 import { copy } from '../copy'
-import { DashboardCapabilities } from '../dashboard-view'
-import { memo, use, useMemo } from 'react'
+import { memo, useMemo } from 'react'
 import type { SeriesColor } from '../charts/series-layout'
 import { SeriesPlot, type Series } from '../charts/SeriesPlot'
 import type { MainlandQuote as Quote } from '../market/market-sync'
@@ -114,9 +113,7 @@ const IndexChart = memo(function IndexChart({
   }
   const change = close ? (price: number) => formatDelta(((price - close) / close) * 100, '%') : undefined
   const hasLeading = points.some(point => point.leading_value != null)
-  return use(DashboardCapabilities).historicalEmptyState && !points.length ? (
-    <div className='empty-state'>{copy.historyUnavailable}</div>
-  ) : (
+  return (
     <SeriesPlot
       preset='full'
       label={name + '分时'}

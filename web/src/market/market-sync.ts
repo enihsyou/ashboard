@@ -1,6 +1,3 @@
-import { fetchJson } from '../fetch-json.ts'
-import { marketNow } from './market-time.ts'
-import { mainlandClosed } from './trading-time.ts'
 import type {
   BreadthCounts,
   BreadthPoint,
@@ -12,14 +9,14 @@ import type {
   MarketState,
   IndexPriceSeries,
   OverseasPriceSeries,
-  MinutePricePoint,
   Quote,
   Series,
-  SecurityQuote,
   TurnoverPoint,
 } from '../contract'
 import { fetchSeries } from './intraday.ts'
 import { marketMeta } from './market-meta.ts'
+import { marketFrame } from './market-time.ts'
+import type { MarketAlert } from './market-stream'
 
 type IndexChart = Pick<IndexPriceSeries, 'kind' | 'points'> | Pick<OverseasPriceSeries, 'kind' | 'points'>
 export type PlottedQuote = Quote & { chart_state: LoadState; chart_feed?: Feed } & IndexChart
@@ -32,15 +29,48 @@ export function mainlandQuote(snapshot: MarketView | undefined, symbol: string) 
 }
 
 export type Breadth = BreadthCounts & { points: BreadthPoint[]; points_state: LoadState }
-export type Funding = FundingState & { points: FlowPoint[] }
+export type Funding = FundingState & { points: FlowPoint[]; snapshotHs300?: number | null }
 export type Turnover = { feed: Feed; points: TurnoverPoint[] }
 
-export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding' | 'stocks'> & {
+export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding'> & {
   quotes: Record<string, PlottedQuote>
-  stocks: Record<string, SecurityQuote & { points?: MinutePricePoint[] }>
   breadth: Breadth
   funding: Funding
   turnover: Turnover
+}
+
+/** 模拟盘的报警直接读取最新行情，显示端可以合并相邻报价和分时回包。 */
+export class MarketUpdates {
+  latest?: MarketView
+  private readonly frame
+  private listener?: (items?: MarketAlert) => void
+
+  constructor(display: (view: MarketView) => void) {
+    this.frame = marketFrame(display)
+  }
+
+  /** 订阅独立推送的异动，以及不等待看板重绘的模拟行情。 */
+  subscribe(listener: (items?: MarketAlert) => void) {
+    this.listener = listener
+    return () => {
+      this.listener = undefined
+    }
+  }
+
+  alert = (items: MarketAlert) => this.listener?.(items)
+
+  receive(view: MarketView) {
+    if (view.source === 'simulation') {
+      this.latest = view
+      this.listener?.()
+    }
+    this.frame.push(view)
+  }
+
+  cancel() {
+    this.frame.cancel()
+    this.latest = undefined
+  }
 }
 
 function mergeEntries<T>(base: Record<string, T>, changes?: Record<string, T | null>) {
@@ -126,12 +156,14 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
         ? old.funding
         : {
             ...state.funding,
+            // 只有模拟盘的指数资金和大盘净额取自同一个分时点，实盘两者来自不同数据源。
+            snapshotHs300: state.source === 'simulation' ? state.index_funding.sh000300?.main_net : undefined,
             points: funding?.kind === 'funding' ? funding.points : [],
           },
   }
 }
 
-/** 接收实时快照和补丁，先发布行情，再按需补齐分时。复盘用 reviewMarket。 */
+/** 接收实时快照和补丁，先发布行情，再按需补齐分时。 */
 export class MarketSyncEngine {
   state?: MarketState
   private view?: MarketView
@@ -231,13 +263,4 @@ export class MarketSyncEngine {
       for (const key of group) if (this.requests.get(key) === controller) this.requests.delete(key)
     }
   }
-}
-
-/** 选择未收盘的今天时返回 undefined，交给看板恢复实时行情。 */
-export async function reviewMarket(day: string, signal: AbortSignal, now = marketNow()) {
-  if (!mainlandClosed(day, now)) return
-  const state = await fetchJson<MarketState>(`/api/state/${day}`, signal)
-  const keys = symbols.filter(key => state.charts[key]?.state === 'ready')
-  const rows = keys.length && state.trade_date ? await fetchSeries(state.trade_date, keys, { review: true, signal }) : {}
-  return projectMarket(state, rows)
 }

@@ -5,7 +5,7 @@ from unittest.mock import patch
 from ashboard import http
 from ashboard.calendar import SHANGHAI
 from ashboard.metrics import upstream_op
-from ashboard.models import FlowPoint, Funding, FundingSeries, IndexOrders
+from ashboard.models import FlowPoint, IndexOrders
 from ashboard.series import merge_minutes
 from ashboard.sources import eastmoney
 from ashboard.sources.eltdx import EltdxSource
@@ -160,7 +160,7 @@ class IndexOrderTests(TestCase):
         pending.collect(NOW.replace(day=30).date(), {})
         self.assertFalse(pending.samples)
 
-    def test_snapshots_survive_refresh_and_archive_restore(self):
+    def test_snapshots_survive_refresh(self):
         source = EltdxSource()
         source.session.history.loaded.set()
         source.session.history.dates = (NOW.date(), None)
@@ -181,10 +181,6 @@ class IndexOrderTests(TestCase):
             clock.now.return_value = NOW
             first = source._funding()
             assert first and first.funding
-            source.queries.archive.append(
-                [FundingSeries(trade_date=NOW.date(), points=first.funding.points)]
-            )
-            source.session.last_funding = Funding()
             source._funding()
             third = source._funding()
         assert third and third.funding

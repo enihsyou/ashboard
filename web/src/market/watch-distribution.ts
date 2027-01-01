@@ -1,3 +1,4 @@
+import { afterMarketDelay } from './market-time.ts'
 import type { BreadthDistribution } from '../contract'
 import { fetchJson } from '../fetch-json.ts'
 
@@ -5,7 +6,7 @@ import { fetchJson } from '../fetch-json.ts'
 export function watchDistribution(polling: boolean, update: (data?: BreadthDistribution) => void) {
   const controller = new AbortController()
   const { signal } = controller
-  let timer: ReturnType<typeof setTimeout> | undefined
+  let cancel: (() => void) | undefined
   async function refresh() {
     try {
       const data = await fetchJson<BreadthDistribution>('/api/breadth/distribution', signal)
@@ -13,12 +14,12 @@ export function watchDistribution(polling: boolean, update: (data?: BreadthDistr
     } catch {
       if (!signal.aborted) update()
     } finally {
-      if (polling && !signal.aborted) timer = setTimeout(refresh, 60_000)
+      if (polling && !signal.aborted) cancel = afterMarketDelay(60_000, refresh)
     }
   }
   void refresh()
   return () => {
-    clearTimeout(timer)
+    cancel?.()
     controller.abort()
   }
 }

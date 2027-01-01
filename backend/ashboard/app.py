@@ -13,8 +13,6 @@ from ashboard.api import analysis, charts, events, securities, speech, transfer
 from ashboard.api.shared import market, source
 from ashboard.cache_utils import resident_entries
 from ashboard.calendar import SHANGHAI, market_schedule
-from ashboard.closing import run_closing
-from ashboard.sources.eastmoney import cached_flow_days
 from ashboard.sources.etf import cached_points
 
 POOL_SAMPLE_INTERVAL = 0.1  # Sample local occupancy between Prometheus scrapes.
@@ -42,7 +40,6 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
         "交易中" if active else "休市",
     )
     warmup = asyncio.create_task(market.warmup())
-    closing = asyncio.create_task(run_closing(market))
     sampler = asyncio.create_task(_sample_pools()) if metrics.enabled else None
     try:
         yield
@@ -51,9 +48,6 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None]:
             sampler.cancel()
             with suppress(asyncio.CancelledError):
                 await sampler
-        closing.cancel()
-        with suppress(asyncio.CancelledError):
-            await closing
         warmup.cancel()
         with suppress(asyncio.CancelledError):
             await warmup
@@ -101,7 +95,6 @@ def _observe_caches() -> None:
     metrics.observe_cache(
         "breadth_distribution", lambda: int(charts.distribution_cache is not None)
     )
-    metrics.observe_cache("daily_flow", cached_flow_days)
     metrics.observe_cache(
         "market",
         lambda: len(market.series.rows),
@@ -112,9 +105,7 @@ def _observe_caches() -> None:
     )
     for name in (
         "price_profile",
-        "review",
         "etf_activity",
-        "etf_roster",
         "etf_catalog",
         "etf_broad",
     ):

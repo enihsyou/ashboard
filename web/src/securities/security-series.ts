@@ -2,9 +2,8 @@ import { AlertBook } from '../alerts/alert-book.ts'
 import { periods } from '../alerts/breakout.ts'
 import { maxClockLead } from '../alerts/alert-constants.ts'
 import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from '../market/subscription-plan.ts'
-import { beijingTime, clockMinute, clockSample, marketNow } from '../market/market-time.ts'
+import { afterMarketDelay, marketElapsed, beijingTime, clockMinute, clockSample, marketFrame, marketNow } from '../market/market-time.ts'
 import { barTime, mainlandHours, morningOpen } from '../market/trading-time.ts'
-import type { MarketView } from '../market/market-sync'
 import type { AnomalyPage, PriceSeries, EtfSeries, MinutePricePoint, VolumeCandle, SecurityQuote } from '../contract'
 import { openApiStream, recordCacheLookup } from '../telemetry.ts'
 import { fetchJson } from '../fetch-json.ts'
@@ -22,9 +21,14 @@ const views = new Set<ViewDemand>()
 const liveSeries = new Map<string, () => void>()
 let alerts: { plan: SubscriptionPlan; symbols: Set<string>; notify: () => void } | undefined
 let syncPending = false
-let stream: EventSource | undefined
+let stream: ReturnType<typeof openApiStream> | undefined
 let streamVersion = 0
 let codes = ''
+
+/** 在市场时间倒退前丢弃旧报价及其时间戳，重新建立订阅基线。 */
+export function resetSecuritySession() {
+  selectDay('')
+}
 
 function selectDay(day: string) {
   if (day === session) return
@@ -39,13 +43,12 @@ function selectDay(day: string) {
   session = day
 }
 
-/** 取实时行情池里的共享序列。切换日期会清空整个池并断开订阅，复盘请用 subscribeChart 的 history 来源。 */
+/** 取实时行情池里的共享序列。切换日期会清空整个池并断开订阅。 */
 export function securitySeries(day: string, symbol: string) {
   selectDay(day)
   return currentSecuritySeries(symbol)
 }
 
-// Opening a daily chart must not switch the live quote session to a replay date.
 function currentSecuritySeries(symbol: string) {
   let entry = pool.get(symbol)
   if (!entry) {
@@ -55,7 +58,7 @@ function currentSecuritySeries(symbol: string) {
   return entry
 }
 
-/** 读取完整日线图，复用当前行情池，不因查看复盘而切换实盘日期。 */
+/** 读取完整日线图，复用当前行情池。 */
 export function readCandles(symbol: string) {
   return currentSecuritySeries(symbol).readCandles()
 }
@@ -77,16 +80,6 @@ export async function fetchAnomalyPage(day: string, cursor: string) {
   if (page.anomalies.trade_date !== day || day !== session) throw new Error('Unexpected anomaly session')
   receiveSecurityQuotes(day, page.stock_quotes)
   return page
-}
-
-/** 给快照补入同日正式分时，排除实时报价生成的临时点。 */
-export function replayStockQuotes(snapshot: MarketView) {
-  return Object.fromEntries(
-    Object.entries(snapshot.stocks).map(([symbol, quote]) => [
-      symbol,
-      { ...quote, points: session === snapshot.trade_date ? (pool.get(symbol)?.officialPoints ?? []) : [] },
-    ]),
-  )
 }
 
 // Reconcile once after all same-turn mounts and unmounts, including PiP page turns.
@@ -176,16 +169,15 @@ export interface SecurityView {
 
 type Listener = (view: SecurityView) => void
 
-/** 订阅单个图表并立即回传当前视图。history 使用独立序列，其他来源共用行情池，卸载时需退订。 */
+/** 订阅单个图表并立即回传当前视图。共用行情池，卸载时需退订。 */
 export function subscribeChart(
   day: string,
-  source: 'rankings' | 'anomalies' | 'watchlist' | 'history',
+  source: 'rankings' | 'anomalies' | 'watchlist',
   symbol: string,
   live: boolean,
   listener: Listener,
 ) {
-  if (source === 'history') return new SecuritySeries(day, symbol).subscribe('review', listener)
-  const stop = securitySeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
+  const stop = securitySeries(day, symbol).display(live ? 'passive' : 'once', listener)
   if (!live) return stop
   const leave = subscribeView(day, { source, symbol })
   return () => {
@@ -206,17 +198,17 @@ function tradingMinuteEnd(stamp: string, day: string) {
 
 // One timer drains all due charts. Browsers run microtasks between individual timer callbacks.
 const scheduled = new Map<SecuritySeries, number>()
-let wakeup: number | undefined
+let cancelWakeup: (() => void) | undefined
 
 function scheduleReads() {
-  clearTimeout(wakeup)
+  cancelWakeup?.()
   if (!scheduled.size) return
   const due = Math.min(...scheduled.values())
-  wakeup = window.setTimeout(readDueCharts, Math.max(0, Math.ceil(due - performance.now())))
+  cancelWakeup = afterMarketDelay(due - marketElapsed(), readDueCharts)
 }
 
 function readDueCharts() {
-  const now = performance.now()
+  const now = marketElapsed()
   for (const [entry, due] of scheduled) {
     if (due > now) continue
     scheduled.delete(entry)
@@ -233,22 +225,21 @@ type Batch = {
 }
 const batches = new Map<string, Batch>()
 
-function requestChart(day: string, symbol: string, review: boolean, previous?: Chart) {
-  const key = review ? day + '-review' : day
-  let batch = batches.get(key)
+function requestChart(day: string, symbol: string, previous?: Chart) {
+  let batch = batches.get(day)
   if (!batch) {
     const symbols: string[] = []
     const baselines: Record<string, Chart> = {}
     const rows = Promise.resolve().then(() => {
-      if (batches.get(key)?.symbols === symbols) batches.delete(key)
-      return fetchSeries(day, symbols, { previous: baselines, review })
+      if (batches.get(day)?.symbols === symbols) batches.delete(day)
+      return fetchSeries(day, symbols, { previous: baselines })
     })
     batch = { symbols, previous: baselines, rows }
-    batches.set(key, batch)
+    batches.set(day, batch)
   }
   batch.symbols.push(symbol)
   if (previous) batch.previous[symbol] = previous
-  if (batch.symbols.length === batchSize) batches.delete(key)
+  if (batch.symbols.length === batchSize) batches.delete(day)
   return batch.rows.then(rows => rows[symbol])
 }
 
@@ -323,12 +314,24 @@ class SecuritySeries {
     return this.tick?.version === streamVersion ? this.tick.quote : undefined
   }
 
+  /** 新挂载的小图立即读缓存，后续报价和分时随看板一起更新。 */
+  display(mode: 'once' | 'passive', listener: Listener) {
+    const frame = marketFrame(listener)
+    let initial = true
+    const stop = this.subscribe(mode, view => (initial ? listener(view) : frame.push(view)))
+    initial = false
+    return () => {
+      stop()
+      frame.cancel()
+    }
+  }
+
   /** 先同步通知当前视图。passive 只监听，once 触发首读后仍保留监听，live 还会调度刷新。 */
-  subscribe(mode: 'live' | 'once' | 'passive' | 'review', listener: Listener) {
+  subscribe(mode: 'live' | 'once' | 'passive', listener: Listener) {
     const active = this.active
     this.listeners.set(listener, mode === 'live')
     listener(this.view)
-    if (mode !== 'passive' && !active) void this.read(mode === 'review')
+    if (mode !== 'passive' && !active) void this.read()
     if (mode === 'live') this.schedule()
     return () => {
       this.listeners.delete(listener)
@@ -353,7 +356,7 @@ class SecuritySeries {
 
   private refresh(reason: 'refresh' | 'finish' = 'refresh') {
     if (this.queued !== 'finish') this.queued = reason
-    this.next = performance.now()
+    this.next = marketElapsed()
     this.schedule()
   }
 
@@ -366,9 +369,9 @@ class SecuritySeries {
     scheduleReads()
   }
 
-  async read(review = false) {
-    const now = performance.now()
-    const delay = review ? 0 : auctionDelay(this.day)
+  async read() {
+    const now = marketElapsed()
+    const delay = auctionDelay(this.day)
     if (delay > 0) {
       this.next = now + delay
       this.queued = 'retry'
@@ -381,15 +384,15 @@ class SecuritySeries {
       this.queued = undefined
       this.lastAttempt = now
       this.next = Infinity
-      this.pending = this.loadChart(review)
+      this.pending = this.loadChart()
     }
     await this.pending
     return this.officialPoints
   }
 
-  private async loadChart(review: boolean) {
+  private async loadChart() {
     try {
-      const chart = await requestChart(this.day, this.symbol, review, this.chart)
+      const chart = await requestChart(this.day, this.symbol, this.chart)
       if (chart?.kind === 'price' || chart?.kind === 'etf') this.setChart(chart)
     } catch {
       // Keep the last successful chart until the next refresh.
@@ -397,7 +400,7 @@ class SecuritySeries {
       this.pending = undefined
       // Expiry only matters on re-entry. A loaded chart waits for the next quote minute.
       if (!this.queued) {
-        this.next = performance.now() + interval
+        this.next = marketElapsed() + interval
         if (!this.chart) this.queued = 'retry'
       }
       this.publish(this.view.quote, this.chart ? 'ready' : 'failed')
