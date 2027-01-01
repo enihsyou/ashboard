@@ -213,8 +213,8 @@ uv run uvicorn ashboard.app:app --port 8000
 | `ashboard_idle_cleanup_total` | 主行情最后一个订阅者离开并经过 5 分钟宽限期后，实际完成的清理次数。收盘本身不触发，清理后 RSS 不一定立即下降。 |
 | `ashboard_collector_delay_seconds` | 每轮采集相对计划启动时间的延迟，单位为秒。首轮不计，连续订阅只统计重新启动，不统计每条推送。 |
 | `ashboard_series_responses_total`、`ashboard_series_points_total` | `/api/series` 按曲线类型和返回方式计序列与点数，一次批量请求可含多条。无游标为 `full`，通过前缀校验为 `delta`，校验失败为 `fallback`，无点为 `empty`。在构造响应时统计，传输字节另看 HTTP。 |
-| `ashboard_series_batch_size`、`ashboard_series_batch_duration_seconds` | 每次 `/api/series` 通过参数校验后统计去重标的数与整批处理耗时，含指数、股票和 ETF，覆盖读取、组装和游标处理，截止到返回模型。模式标签为 `mode="live"`。失败也记录已花时间。 |
-| `ashboard_series_stock_duration_seconds`、`ashboard_series_stock_serial_seconds` | 按相同模式统计单只股票分钟线读取耗时，含内存命中和等待共享任务，排除指数和 ETF。实际读取至少两只股票才记录一次串行耗时，取各只耗时之和减去最慢一只。 |
+| `ashboard_series_batch_size`、`ashboard_series_batch_duration_seconds` | 每次 `/api/series` 通过参数校验后统计去重标的数与整批处理耗时，含指数、股票和 ETF，覆盖读取、组装和游标处理，截止到返回模型。失败也记录已花时间。 |
+| `ashboard_series_stock_duration_seconds`、`ashboard_series_stock_serial_seconds` | 统计单只股票分钟线读取耗时，含内存命中和等待共享任务，排除指数和 ETF。实际读取至少两只股票才记录一次串行耗时，取各只耗时之和减去最慢一只。 |
 | `ashboard_series_work_duration_seconds`、`ashboard_series_work_points_total` | 按 `stage`、`kind` 统计成功处理的累计秒数、次数和点数。个股内存 JSON 写入（`encode`）与还原（`decode`）仅计 `price`。游标指纹（`fingerprint`）含所有曲线的前缀切片、序列化和摘要，每次实际计算都计数，旧游标可能再算一次较短前缀。 |
 | `ashboard_index_prefix_revisions_total` | 内地指数同日曲线更新时，对比前一帧除末点外的历史前缀。按 `field` 统计价格、高低价、成交额、领先值、动量变化，每字段每条曲线一次更新至多计一次。曲线缩短或历史时间错位时只计 `time`。多个字段可同时变化，不能相加当作回退条数。 |
 | `ashboard_anomaly_reads_total`、`ashboard_anomaly_rows_total` | 按深市（0）、沪市（1）和用途统计成功的逻辑读取与原始行数，包含探测、尾页、轮询、续页和历史回读。原始行可重叠，传输层重试看上游调用。 |

@@ -149,7 +149,7 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             ("stock_serial_seconds_count", 1),
             ("stock_serial_seconds_sum", 2),
         ):
-            expect_metric(self, "series_" + name, delta, mode="live")
+            expect_metric(self, "series_" + name, delta)
         # First batch reads for 3 s and 2 s; the second reads one stock for 2 s.
         with (
             patch.object(
@@ -166,9 +166,9 @@ class SeriesTests(unittest.IsolatedAsyncioTestCase):
             await api.series("sh600001", self.day, Response())
 
     async def test_failed_stock_read_still_records_stock_and_batch_time(self):
-        expect_metric(self, "series_batch_duration_seconds_count", 1, mode="live")
-        expect_metric(self, "series_stock_duration_seconds_count", 1, mode="live")
-        expect_metric(self, "series_stock_serial_seconds_count", 0, mode="live")
+        expect_metric(self, "series_batch_duration_seconds_count", 1)
+        expect_metric(self, "series_stock_duration_seconds_count", 1)
+        expect_metric(self, "series_stock_serial_seconds_count", 0)
         with (
             patch.object(
                 api.source.queries.series.get("sh600000"),

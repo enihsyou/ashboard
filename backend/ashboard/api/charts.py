@@ -247,8 +247,6 @@ def _activity_late(frame: EtfFrame, count: int) -> bool:
 
 async def etf_activity(trade_date: date) -> EtfFrame:
     now = datetime.now(SHANGHAI)
-    if trade_date > now.date():
-        raise HTTPException(status_code=404)
     count = MAINLAND.completed_count(trade_date, now)
 
     def lifetime(snapshot: _ActivitySnapshot) -> float:

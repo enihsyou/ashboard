@@ -38,7 +38,7 @@ market = MarketService(
 )
 
 
-def _restore_funding() -> None:
+def _restore_funding(market: MarketService, source: EltdxSource) -> None:
     # 上游补尾时仍需合并重启前采到的指数大单。
     line = market.series.rows.get("funding")
     if isinstance(line, FundingSeries):
@@ -47,7 +47,7 @@ def _restore_funding() -> None:
         )
 
 
-_restore_funding()
+_restore_funding(market, source)
 
 
 def require_session(trade_date: date) -> None:

@@ -129,7 +129,9 @@ class MarketService:
             if revision == self._stored_revision:
                 return
             try:
-                cached = CachedMarket(state=self.snapshot, series=self.series.rows)
+                cached = CachedMarket.model_construct(
+                    state=self.snapshot, series=dict(self.series.rows)
+                )
                 await asyncio.to_thread(self._cache.store, cached)
             except OSError:
                 log.exception("Could not persist market snapshot")

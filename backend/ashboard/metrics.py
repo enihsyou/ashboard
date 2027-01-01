@@ -383,28 +383,24 @@ _series_buckets = (
 _batch_size = Histogram(
     "ashboard_series_batch_size",
     "Distinct symbols in a validated series request.",
-    ("mode",),
     buckets=(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 16, 32, 64),
     registry=registry,
 )
 _batch_duration = Histogram(
     "ashboard_series_batch_duration_seconds",
     "Series reads and cursor processing before HTTP response serialization.",
-    ("mode",),
     buckets=_series_buckets,
     registry=registry,
 )
 _stock_duration = Histogram(
     "ashboard_series_stock_duration_seconds",
     "Wall time per stock minute read including cache hits and shared waits.",
-    ("mode",),
     buckets=_series_buckets,
     registry=registry,
 )
 _stock_serial = Histogram(
     "ashboard_series_stock_serial_seconds",
     "Sum minus longest read for batches with at least two stock reads.",
-    ("mode",),
     buckets=_series_buckets,
     registry=registry,
 )
@@ -473,7 +469,7 @@ class SeriesBatch:
             self.reads += 1
             self.total += elapsed
             self.longest = max(self.longest, elapsed)
-            _stock_duration.labels("live").observe(elapsed)
+            _stock_duration.observe(elapsed)
 
 
 @contextmanager
@@ -487,10 +483,10 @@ def series_batch(size: int) -> Generator[SeriesBatch]:
     try:
         yield batch
     finally:
-        _batch_duration.labels("live").observe(monotonic() - started)
-        _batch_size.labels("live").observe(size)
+        _batch_duration.observe(monotonic() - started)
+        _batch_size.observe(size)
         if batch.reads >= 2:
-            _stock_serial.labels("live").observe(batch.total - batch.longest)
+            _stock_serial.observe(batch.total - batch.longest)
 
 
 @contextmanager
@@ -723,10 +719,6 @@ def install(app: FastAPI, routers: tuple[APIRouter, ...]) -> None:
     for component, reason in (*_log_categories.values(), ("other", "other")):
         for level in ("WARNING", "ERROR", "CRITICAL"):
             _log_reasons.labels(level, component, reason)
-    _batch_size.labels("live")
-    _batch_duration.labels("live")
-    _stock_duration.labels("live")
-    _stock_serial.labels("live")
     for field in ("time", *_index_values):
         _index_revisions.labels(field)
     for stage in ("encode", "decode"):

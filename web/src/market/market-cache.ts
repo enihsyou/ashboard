@@ -73,6 +73,7 @@ export function clearMarketCache() {
   snapshots.clear()
   turnover.clear()
   alertHistory.clear()
+  DatedLog({ prefix: 'ashboard:intraday-anomalies', maxDays: 0, validate: Array.isArray }).clear()
 }
 
 export function readSnapshot() {

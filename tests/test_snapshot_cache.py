@@ -7,6 +7,7 @@ from threading import Event
 from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
+from ashboard.api.shared import _restore_funding
 from ashboard.cache import CachedMarket, SnapshotCache
 from ashboard.calendar import previous_trading_day
 from ashboard.models import (
@@ -14,7 +15,13 @@ from ashboard.models import (
     Anomaly,
     BreadthCounts,
     BreadthPoint,
+    ChartMeta,
     Feed,
+    FlowPoint,
+    Funding,
+    FundingSeries,
+    FundingState,
+    IndexOrders,
     IndexPricePoint,
     IndexPriceSeries,
     IndexRead,
@@ -29,6 +36,8 @@ from ashboard.models import (
 )
 from ashboard.scheduler import Collector
 from ashboard.service import MarketService
+from ashboard.sources.eltdx import EltdxSource
+from tests.market_fixtures import market_flow
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 
@@ -266,6 +275,70 @@ class SnapshotCacheTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(restored.series.breadth, [])
             self.assertIsNone(restored.snapshot.breadth.movers)
             self.assertEqual(len(list(path.glob("*.json"))), 1)
+
+    async def test_restart_keeps_index_orders_when_market_flow_is_revised(self):
+        path = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        now = datetime.now(SHANGHAI).replace(hour=9, minute=31)
+        feed = Feed(state="live", as_of=now)
+        orders = IndexOrders(amount=100, inflow=35, outflow=5, sampled_at=34254)
+        point = FlowPoint(
+            time="09:31", market=market_flow(10), index_orders={"sh000001": orders}
+        )
+        first = MarketService(EmptySource(), "eltdx", cache_dir=path)
+        funding = Funding(
+            state=FundingState(feed=feed, current=point.market), points=[point]
+        )
+        await first._publish(Observation(trade_date=now.date(), funding=funding))
+        await first.close()
+
+        source = EltdxSource()
+        restored = MarketService(source, "eltdx", cache_dir=path)
+        _restore_funding(restored, source)
+        self.assertEqual(restored.snapshot.funding.current, point.market)
+        self.assertEqual(restored.snapshot.funding.feed.state, "delayed")
+        self.assertEqual(source.session.last_funding.points, [point])
+
+        source.session.history.dates = now.date(), None
+        source.session.history.loaded.set()
+        revised = FlowPoint(time=point.time, market=market_flow(15))
+        refresh = Funding(
+            state=FundingState(feed=feed, current=revised.market), points=[revised]
+        )
+        with patch("ashboard.sources.eltdx.read_dashboard_flow", return_value=refresh):
+            update = source.collectors()["funding"].read()
+        assert update is not None
+        await restored._publish(update)
+        self.assertEqual(restored.snapshot.funding.current, revised.market)
+        line = restored.series.rows["funding"]
+        assert isinstance(line, FundingSeries)
+        self.assertEqual(
+            line.points,
+            [revised.model_copy(update={"index_orders": point.index_orders})],
+        )
+
+    def test_load_discards_orphaned_and_wrong_day_series(self):
+        cache = SnapshotCache(Path(self.enterContext(tempfile.TemporaryDirectory())))
+        now = datetime.now(SHANGHAI)
+        day = now.date()
+        meta = ChartMeta(state="ready", feed=Feed(), rev=1, trade_date=day)
+        state = MarketState(
+            source="test", generated_at=now, trade_date=day, charts={"funding": meta}
+        )
+        line = FundingSeries(trade_date=day - timedelta(days=1), points=[])
+        cache.store(
+            CachedMarket(
+                state=state,
+                series={
+                    "funding": line,
+                    "orphan": line.model_copy(update={"trade_date": day}),
+                },
+            )
+        )
+
+        restored = cache.load("test")
+        assert restored is not None
+        self.assertEqual(restored.series, {})
+        self.assertEqual(restored.state.charts["funding"].state, "loading")
 
     async def test_restart_uses_each_markets_own_session_for_public_charts(self):
         path = Path(self.enterContext(tempfile.TemporaryDirectory()))

@@ -69,11 +69,14 @@ class SnapshotCache:
         if state.source != source or not _current(state.trade_date):
             return None
         _restore(state)
+        series: dict[str, Series] = {}
         for key, meta in state.charts.items():
             line = cached.series.get(key)
-            if not line or line.trade_date != meta.trade_date:
+            if line is not None and line.trade_date == meta.trade_date:
+                series[key] = line
+            else:
                 meta.state = "loading"
-                cached.series.pop(key, None)
+        cached.series = series
         return cached
 
     def store(self, cached: CachedMarket) -> None:

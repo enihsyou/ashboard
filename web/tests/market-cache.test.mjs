@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { flushTelemetry } from '../src/telemetry.ts'
 import { clearMarketCache, readTurnover, readSnapshot, saveTurnover, saveSnapshot } from '../src/market/market-cache.ts'
-import { compactIntradayAnomalies } from '../src/market/intraday-history.ts'
+import { compactIntradayAnomalies } from '../src/alerts/intraday-anomalies.ts'
 import { DatedLog } from '../src/storage.ts'
 
 test.beforeEach(t => {
@@ -50,7 +50,7 @@ test('clearing market data removes dated histories but leaves preferences, legac
   localStorage.setItem('ashboard:config:v4', '{"version":4,"theme":"light"}')
   saveSnapshot(friday)
   saveTurnover(tradeDate, [point])
-  const historyKeys = ['ashboard:alert-history:2026-12-11']
+  const historyKeys = ['ashboard:alert-history:2026-12-11', 'ashboard:intraday-anomalies:2026-12-11']
   for (const key of historyKeys) localStorage.setItem(key, '{}')
   localStorage.setItem('ashboard:diagnostics:v2', '{}')
   clearMarketCache()

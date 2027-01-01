@@ -1,6 +1,6 @@
-import { intradayInterval } from '../alerts/alert-constants.ts'
-import { tradingMs } from './trading-time.ts'
-import type { StockAnomaly } from '../alerts/rule-events.ts'
+import { intradayInterval } from './alert-constants.ts'
+import { tradingMs } from '../market/trading-time.ts'
+import type { StockAnomaly } from './rule-events.ts'
 
 /** 合并同日异动并按时间倒序返回。同股同向的日内新高或新低按交易时间限频。 */
 export function compactIntradayAnomalies<T extends StockAnomaly>(items: readonly T[]): T[] {
