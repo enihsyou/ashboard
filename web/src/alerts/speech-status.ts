@@ -1,12 +1,12 @@
 import type { QuietReason } from './announcement-policy.ts'
 import type { AudioStatus } from './audio-player'
 
-export type SpeechStatus = AudioStatus | QuietReason | 'accelerated'
+export type SpeechStatus = AudioStatus | QuietReason | 'simulation'
 type StatusView = { text: string; tone?: 'error' | 'warning' | 'success' }
 
 const statusViews: Record<SpeechStatus, StatusView> = {
   opening: { text: '开盘静默' },
-  accelerated: { text: '模拟加速静默' },
+  simulation: { text: '模拟市场静音' },
   small: { text: '幅度过小' },
   merged: { text: '合并播报' },
   started: { text: '已播报', tone: 'success' },

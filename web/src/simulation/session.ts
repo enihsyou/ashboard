@@ -104,10 +104,6 @@ export class SimulationController {
     return this.destination ?? this.now
   }
 
-  get accelerated() {
-    return this.seeking || this.speed > 1
-  }
-
   private get batchFrames() {
     return this.running && this.speed >= clockFrames && !this.seeking && !this.editing
   }

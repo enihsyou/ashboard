@@ -6,7 +6,6 @@ interface MarketClock {
   readonly running: boolean
   readonly seeking: boolean
   readonly speed: number
-  readonly accelerated: boolean
   frame<T>(display: (value: T) => void): { push(value: T): void; cancel(): void }
   subscribe(notify: () => void): () => void
 }

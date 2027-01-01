@@ -6,7 +6,8 @@ import { fallbackAnomalyPriority, type AlertPriority } from './anomaly-types.ts'
 import type { Detection, IntradayCandidate, MarketAnomalyNotice } from './alert-engine'
 import { mergedSpeech, type Notice } from './alert-notice.ts'
 import { recordAlerts, setSpeechStatus, type AlertEntry } from './alert-history.ts'
-import { marketClock, marketNow } from '../market/market-time.ts'
+import { marketNow } from '../market/market-time.ts'
+import { simulationMode } from '../simulation/mode.ts'
 
 export function noticeSpeechKey(notice: Notice) {
   return notice.speechKey ?? notice.episode ?? notice.security?.symbol ?? notice.name
@@ -103,7 +104,7 @@ export class AnnouncementScheduler {
   }
 
   unlock() {
-    this.player.unlock()
+    if (!simulationMode) this.player.unlock()
   }
   dismiss(id: number) {
     this.player.dismiss(id)
@@ -123,7 +124,7 @@ export class AnnouncementScheduler {
     // The engine supplies all current candidates, including revisions and removals.
     this.waiting = candidates.toSorted((a, b) => a.dueAt - b.dueAt)
     if (marketAnomalies.length) this.marketWaiting.push(...marketAnomalies)
-    if (!this.voice || marketClock?.accelerated) return this.flush(immediate)
+    if (!this.voice || simulationMode) return this.flush(immediate)
     this.publish(immediate.toSorted((a, b) => a.at - b.at).map(item => item.notice))
     this.release()
   }
@@ -165,7 +166,6 @@ export class AnnouncementScheduler {
   /** 直接发布已确定的通知。是否记入历史和是否播报可以分别控制。 */
   publish(notices: Notice[], { record = true, audible = this.voice } = {}) {
     if (!notices.length) return
-    const accelerated = marketClock?.accelerated
     const incoming = notices.map(notice => ({ ...notice, id: ++this.sequence }))
     this.output.notices(incoming)
     const at = marketNow()
@@ -173,11 +173,11 @@ export class AnnouncementScheduler {
       recordAlertCount(incoming.length)
       this.history = recordAlerts(this.history, incoming, at, item => {
         if (!audible) return 'stopped'
-        return item.quiet ?? (accelerated ? 'accelerated' : undefined)
+        return item.quiet ?? (simulationMode ? 'simulation' : undefined)
       })
       this.output.history(this.history)
     }
-    if (!audible || accelerated) return
+    if (!audible || simulationMode) return
     const incomingAnomalies = incoming.filter(item => item.anomaly && !item.quiet)
     if (incomingAnomalies.length) {
       this.replaceBacklog(Math.min(...incomingAnomalies.map(item => noticePriority(item, record))) as AlertPriority)

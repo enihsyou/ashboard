@@ -21,6 +21,8 @@ const { AlertBook } = await import('../src/alerts/alert-book.ts')
 const { AlertEngine } = await import('../src/alerts/alert-engine.ts')
 const { AlertSources } = await import('../src/alerts/alert-sources.ts')
 const { AnnouncementScheduler } = await import('../src/alerts/announcement-scheduler.ts')
+const { AudioPlayer } = await import('../src/alerts/audio-player.ts')
+const { speechStatusView } = await import('../src/alerts/speech-status.ts')
 const { subscriptionPlan } = await import('../src/market/subscription-plan.ts')
 
 const day = '2026-12-14'
@@ -678,6 +680,35 @@ test('10 倍速下分钟内更新指数和证券报价，分时和 ETF 只在整
   stream.close()
 })
 
+test('模拟市场所有倍速、手动试听和配置提示都保留弹窗，不解锁或播放音频', async t => {
+  const c = session(t)
+  const play = t.mock.method(AudioPlayer.prototype, 'play', async () => {})
+  const unlock = t.mock.method(AudioPlayer.prototype, 'unlock', () => {})
+  const notices = []
+  const scheduler = new AnnouncementScheduler([], { notices: items => notices.push(...items), history() {}, failure: assert.fail })
+  const notice = { name: '上证指数', event: '日内新高', speech: '上证指数，日内新高' }
+  scheduler.configure(true, 1)
+  scheduler.unlock()
+  for (const speed of c.speeds) {
+    c.setSpeed(speed)
+    scheduler.accept({ immediate: [{ at: c.now, notice }], candidates: [] })
+  }
+  scheduler.configure(false, 1)
+  scheduler.publish([notice])
+  scheduler.publish([{ ...notice, tag: '测试' }], { audible: true })
+  scheduler.publish([notice], { audible: true, record: false })
+  assert.equal(notices.length, c.speeds.length + 3)
+  assert.equal(unlock.mock.callCount(), 0)
+  assert.equal(play.mock.callCount(), 0)
+  const history = readAlertHistory()
+  assert.equal(history.length, c.speeds.length + 2)
+  assert.equal(speechStatusView(history[0].status).text, '模拟市场静音')
+  assert.equal(history[1].status, 'stopped')
+  assert.ok(history.slice(2).every(row => row.status === 'simulation'))
+  assert.equal((await c.transport.fetch('/api/speech', { method: 'POST' })).status, 404)
+  scheduler.dispose()
+})
+
 test('300 倍速每秒发布五个交易分钟，静默记录报警且不请求语音', async t => {
   const c = session(t)
   await c.seek(at('09:30'))
@@ -698,13 +729,11 @@ test('300 倍速每秒发布五个交易分钟，静默记录报警且不请求�
   c.toggle()
   assert.deepEqual(minutes, ['09:31', '09:32', '09:33', '09:34', '09:35'].map(at))
   c.setSpeed(1)
-  assert.equal(c.accelerated, false)
   stream.onmessage = () => queueMicrotask(() => scheduler.publish([{ name: '上证指数', event: '日内新高' }]))
   await c.seek(at('09:36'))
-  assert.equal(c.accelerated, false)
   assert.deepEqual(
     readAlertHistory().map(row => row.status),
-    Array(6).fill('accelerated'),
+    Array(6).fill('simulation'),
   )
   assert.equal(requests.mock.callCount(), 0)
   scheduler.dispose()

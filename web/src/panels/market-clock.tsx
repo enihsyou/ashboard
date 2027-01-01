@@ -16,8 +16,7 @@ export function MarketClock({ connection }: { connection: Connection }) {
   const session = marketSession(now)
   const warning = paused ? undefined : session.warning
   const remaining = warning?.remaining ?? 0
-  const audible = !simulation || (simulation.running && !simulation.accelerated)
-  useCountdownSound(warning && audible ? timestamp + remaining * 1000 - (timestamp % 1000) : undefined, warning?.color)
+  useCountdownSound(warning ? timestamp + remaining * 1000 - (timestamp % 1000) : undefined, warning?.color)
   return (
     <>
       <span className='clock-time'>

@@ -90,7 +90,6 @@ export class MarketTransport implements ApiTransport {
         return Response.json(market.etfs())
       case '/api/catalog':
       case '/api/meta':
-      case '/api/speech':
         return network.fetch(url, options)
     }
     const symbol = pathname.split('/').at(-1)!
