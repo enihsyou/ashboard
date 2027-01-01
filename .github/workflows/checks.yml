@@ -4,7 +4,18 @@ on:
   push:
     branches:
       - '**'
+    paths: &inputs
+      - '.github/workflows/checks.yml'
+      - '.python-version'
+      - 'pyproject.toml'
+      - 'uv.lock'
+      - 'backend/**'
+      - 'tests/**'
+      - 'scripts/**'
+      - 'web/**'
+      - '!web/**/*.md'
   pull_request:
+    paths: *inputs
   workflow_call:
 
 permissions:
