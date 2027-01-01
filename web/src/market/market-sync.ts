@@ -27,7 +27,7 @@ export function mainlandQuote(snapshot: MarketView | undefined, symbol: string) 
 }
 
 export type Breadth = BreadthCounts & { points: BreadthPoint[]; points_state: LoadState }
-export type Funding = FundingState & { points: FlowPoint[] }
+export type Funding = FundingState & { points: FlowPoint[]; snapshotHs300?: number | null }
 export type Turnover = { feed: Feed; points: TurnoverPoint[] }
 
 export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding'> & {
@@ -120,6 +120,8 @@ export function projectMarket(state: MarketState, lines: Record<string, Series> 
         ? old.funding
         : {
             ...state.funding,
+            // 只有模拟盘的指数资金和大盘净额取自同一个分时点，实盘两者来自不同数据源。
+            snapshotHs300: state.source === 'simulation' ? state.index_funding.sh000300?.main_net : undefined,
             points: funding?.kind === 'funding' ? funding.points : [],
           },
   }

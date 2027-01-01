@@ -36,7 +36,7 @@ const breadthBias = { up: 0.05, down: -0.05, random: 0 }
 const sampleSize = 500
 export const activityEtf: SecurityRef = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
 const anomalyChance = 0.4
-const volumeChance = 0.02
+const volumeChance = 0.005
 const hitAmount = etfMean * 5
 const waveChance = 0.015
 
@@ -70,6 +70,7 @@ export class SimulatedMarket {
   private readonly counts: BreadthPoint[] = []
   private readonly random = randomSequence(2027)
   private readonly sentiment = randomSequence(42)
+  private readonly volumeRandom = randomSequence(510300)
   private drift = 0
   private currentCounts?: BreadthPoint
   private breadthRev = 0
@@ -178,7 +179,7 @@ export class SimulatedMarket {
         label: this.random() < 0.5 ? '炸板潮' : '翘板潮',
         count: 5 + Math.floor(this.random() * 10),
       }
-    if (this.random() < volumeChance) this.volumes.set(this.turnover.length - 1, hitAmount)
+    if (this.volumeRandom() < volumeChance) this.volumes.set(this.turnover.length - 1, hitAmount)
     if (!this.stocks.length || this.random() >= anomalyChance) return
     const { symbol, name } = this.stocks[Math.floor(this.random() * this.stocks.length)]!.ref
     const preset = simulationPresets[Math.floor(this.random() * simulationPresets.length)]!

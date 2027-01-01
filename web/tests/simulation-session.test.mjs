@@ -10,6 +10,7 @@ const { fetchJson } = await import('../src/fetch-json.ts')
 const { diagnosticReport, flushTelemetry, resetTelemetry } = await import('../src/telemetry.ts')
 const { subscribeMarket } = await import('../src/market/market-stream.ts')
 const { MarketSyncEngine } = await import('../src/market/market-sync.ts')
+const { matchingHs300 } = await import('../src/market/funding.ts')
 const { fetchSeries } = await import('../src/market/intraday.ts')
 const { watchEtfActivity } = await import('../src/etf/etf-minutes.ts')
 const { subscribeAlertPlan, securitySeries, resetSecuritySession } = await import('../src/securities/security-series.ts')
@@ -320,6 +321,38 @@ test('300 倍速保留每分钟行情，涨跌速榜至少停留五个真实秒�
   await c.seek(at('10:30'))
   assert.notDeepEqual(rows(updates.at(-1).rankings), rows(last.rankings))
   stop()
+})
+
+test('300 倍速从连续交易到收盘后，每次发布的沪深 300 净额都和同一份资金快照一致', async t => {
+  const c = session(t)
+  await c.seek(at('14:56'))
+  const frames = []
+  const sync = new MarketSyncEngine(view => {
+    frames.push([matchingHs300(view.funding, day), view.index_funding.sh000300.main_net])
+  })
+  const stop = subscribeMarket(
+    state => sync.snapshot(state),
+    patch => sync.update(patch),
+    () => {},
+    () => {},
+  )
+  await settle()
+  const tick = mockClock(t)
+  c.setSpeed(300)
+  c.toggle()
+  const net = []
+  for (let i = 0; i < 5; i++) {
+    tick(200)
+    await settle()
+    net.push(frames.at(-1)[0])
+  }
+  c.toggle()
+  stop()
+  assert.equal(c.now, at('15:01'))
+  assert.ok(frames.length > net.length)
+  for (const [shown, current] of frames) assert.equal(shown, current)
+  assert.deepEqual(net, [net[0], net[0], net[0], net[3], net[3]])
+  assert.notEqual(net[0], net[3])
 })
 
 test('快进和倍速都不在收盘集合竞价中推送证券、ETF 或榜单个股的新成交', async t => {

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
+import { pickerCode } from '../src/securities/security-catalog.ts'
 import { editedPrice, simulationChoices, stepTime, timeFromParts } from '../src/simulation/control-values.ts'
 
 const at = clock => Date.parse('2026-12-31T' + clock + '+08:00')
@@ -38,6 +39,12 @@ test('模拟选择器支持亚太指数、境内指数、股票和 ETF，自选�
   assert.ok(choices('').includes(stock))
   assert.equal(choices('n225')[0].symbol, 'N225')
   assert.equal(choices(' 上证指数 ')[0].symbol, 'sh000001')
+  assert.equal(pickerCode(choices('sh000001')[0]), '000001')
+  assert.equal(pickerCode({ symbol: 'sz399001' }), '399001')
+  assert.equal(pickerCode(choices('n225')[0]), 'N225')
+  assert.equal(pickerCode({ symbol: 'HZ5017' }), 'HZ5017')
+  assert.equal(pickerCode(stock), '600601')
+  assert.equal(pickerCode(etf), '510300')
   assert.deepEqual(choices('600601'), [stock])
   assert.deepEqual(choices('方正'), [stock])
   assert.deepEqual(choices('ETF'), [etf])

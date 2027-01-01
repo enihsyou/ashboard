@@ -61,7 +61,7 @@ export function rankings(stocks: Instrument[]) {
 /** 与正式成交额一样从 09:31 开始，午后首根没有上一分钟差额。 */
 export function appendTurnover(points: TurnoverPoint[], random: () => number) {
   const last = points.at(-1)
-  const minute = Math.round(3e9 + random() * 11e9)
+  const minute = Math.round(6e9 + random() * 5e9)
   points.push({
     time: barTime(points.length + 1),
     minute,
@@ -72,16 +72,21 @@ export function appendTurnover(points: TurnoverPoint[], random: () => number) {
 
 const orderSymbols = [...mainlandIndexes.map(index => index.symbol), 'sh000300']
 
+// 买卖各占成交额的 11%～39%，避免常态下大单均额频繁翻倍。
+function orderShare(random: () => number) {
+  return 0.11 + random() * 0.28
+}
+
 export function nextFlow(last: FlowPoint | undefined, bar: TurnoverPoint, sampled_at: number, random: () => number): FlowPoint {
   const index_orders: Record<string, IndexOrders> = {}
   for (const symbol of orderSymbols) {
     const prior = last?.index_orders?.[symbol]
-    const amount = bar.minute * (0.2 + random() * 0.2)
+    const amount = bar.minute * (0.25 + random() * 0.1)
     index_orders[symbol] = {
       sampled_at,
       amount: (prior?.amount ?? 0) + amount,
-      inflow: (prior?.inflow ?? 0) + (amount * random()) / 2,
-      outflow: (prior?.outflow ?? 0) + (amount * random()) / 2,
+      inflow: (prior?.inflow ?? 0) + amount * orderShare(random),
+      outflow: (prior?.outflow ?? 0) + amount * orderShare(random),
     }
   }
   const flow = (value = 0) => value + Math.round((random() - 0.5) * 1e9)

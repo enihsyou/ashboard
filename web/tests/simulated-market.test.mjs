@@ -2,7 +2,10 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 import { AlertBook } from '../src/alerts/alert-book.ts'
 import { AlertEngine } from '../src/alerts/alert-engine.ts'
+import { indexActivity, orderBubbles } from '../src/charts/index-orders.ts'
 import { etfOverlay } from '../src/etf/etf.ts'
+import { mainlandIndexes } from '../src/market/index-catalog.ts'
+import { matchingHs300 } from '../src/market/funding.ts'
 import { projectMarket } from '../src/market/market-sync.ts'
 import { forecastTurnover, turnoverByTime } from '../src/market/turnover.ts'
 import { SimulatedMarket } from '../src/simulation/simulated-market.ts'
@@ -329,6 +332,31 @@ test('手动报价走正式上穿规则，修订末点、涨跌家数和涨速�
   assert.equal(market.quote(etf.symbol).price, 1.234)
 })
 
+test('实盘仍须等到同一分钟、同一版主力净额的分时才显示沪深 300', () => {
+  const market = create()
+  market.advanceTo(at('10:00'), undefined, 'random')
+  const state = { ...market.snapshot(), source: 'live' }
+  const funding = market.series('funding', day)
+  const read = () => matchingHs300(projectMarket(state, { funding }).funding, day)
+  const last = funding.points.at(-1)
+  assert.equal(read(), last.hs300_net)
+  funding.points = [{ ...last, market: { ...last.market, main_net: last.market.main_net + 1 } }]
+  assert.equal(read(), undefined)
+  funding.points = [{ ...last, time: '09:59' }]
+  assert.equal(read(), undefined)
+})
+
+test('模拟日各主图只有少量大单放量气泡', () => {
+  const market = create()
+  market.advanceTo(at('15:00'), undefined, 'random')
+  const flows = market.series('funding', day).points
+  const frame = { top: 0, bottom: 200, x: i => i, y: price => price }
+  for (const { symbol } of mainlandIndexes) {
+    const bubbles = orderBubbles(indexActivity(flows, symbol), market.series(symbol, day).points, frame)
+    assert.ok(bubbles.length > 0 && bubbles.length <= 6, symbol + ' ' + bubbles.length)
+  }
+})
+
 test('模拟日有个股异动、开板潮和少量单 ETF 放量，真实报警引擎能识别', () => {
   const market = create()
   const engine = new AlertEngine()
@@ -347,7 +375,8 @@ test('模拟日有个股异动、开板潮和少量单 ETF 放量，真实报警
   const { rows } = market.etfs()
   assert.equal(rows.length, 1)
   assert.equal(rows[0].latest, 239)
-  assert.ok(notices.length && notices.length < 20)
+  assert.ok(notices.length && notices.length <= 2)
+  assert.ok(rows[0].hits.length <= 2)
   const line = market.series(etf.symbol, day)
   assert.equal(
     line.points.reduce((sum, point) => sum + point.amount, 0),

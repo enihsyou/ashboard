@@ -1,5 +1,6 @@
 import type { SecurityRef } from '../contract'
 import { dayMs, shanghaiOffset } from '../alerts/alert-constants.ts'
+import { marketMeta } from '../market/market-meta.ts'
 import { marketNow } from '../market/market-time.ts'
 import { payloadBytes, recordCacheLookup, setCacheBytes } from '../telemetry.ts'
 import { fetchJson } from '../fetch-json.ts'
@@ -9,6 +10,12 @@ export function priceDecimals(kind: SecurityRef['kind'] | 'index' | 'funding' | 
 }
 
 export type WatchCategory = SecurityRef['kind'] | 'all'
+
+/** 选择器中仅境内证券和指数省略交易所前缀，亚太指数保留原代码。 */
+export function pickerCode(item: Pick<SecurityRef, 'symbol'>) {
+  const domestic = 'kind' in item || marketMeta.indexes.some(index => index.symbol === item.symbol && index.session_key === 'CN')
+  return domestic ? item.symbol.slice(2) : item.symbol
+}
 
 /** 根据输入前缀缩小搜索范围。选中后的证券类型以目录中的 kind 为准。 */
 export function watchCategory(query: string) {

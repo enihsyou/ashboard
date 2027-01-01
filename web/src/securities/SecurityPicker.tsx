@@ -1,15 +1,12 @@
 import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { SecurityRef } from '../contract'
 import { OverlayScrollbar } from '../ui/OverlayScrollbar'
+import { pickerCode } from './security-catalog'
 import type { useSecuritySearch } from './use-security-search'
 import '../styles/security-picker.css'
 
 type Choice = Pick<SecurityRef, 'symbol' | 'name'>
 type Search = ReturnType<typeof useSecuritySearch>
-
-function code(item: Choice) {
-  return 'kind' in item ? item.symbol.slice(2) : item.symbol
-}
 
 /** 复用证券与模拟指数的搜索交互。已在本地备齐的名录无需提供重试操作。 */
 export function SecurityPicker<T extends Choice>({
@@ -117,7 +114,7 @@ export function SecurityPicker<T extends Choice>({
   }
 
   const total = value && count?.(value.symbol)
-  const selected = value && value.name + ' ' + code(value) + (total ? ' (' + total + ')' : '')
+  const selected = value && value.name + ' ' + pickerCode(value) + (total ? ' (' + total + ')' : '')
   return (
     <div className='security-picker' data-inline={inline} data-selected={!!value}>
       {children}
@@ -168,7 +165,7 @@ export function SecurityPicker<T extends Choice>({
                 <span className='security-name-text'>{item.name}</span>
                 <span className='security-code'>
                   {inline && 'kind' in item && item.kind === 'etf' && <small>ETF </small>}
-                  {code(item)}
+                  {pickerCode(item)}
                 </span>
                 {!!rules && <small>({rules})</small>}
               </button>
