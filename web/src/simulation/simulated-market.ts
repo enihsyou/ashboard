@@ -19,7 +19,7 @@ import { marketMeta } from '../market/market-meta.ts'
 import { beijingTime } from '../market/market-time.ts'
 import { afternoonClose, afternoonOpen, mainlandSession, morningClose, morningOpen } from '../market/trading-time.ts'
 import { appendTurnover, breadth, distribution, nextFlow, rankings } from './indicators.ts'
-import { closingAuction, tickAt } from './intraday.ts'
+import { closingAuction, seriesWindow, tickAt } from './intraday.ts'
 import { etfMean, Instrument, previousWeekday, randomSequence, type Trend } from './prices.ts'
 
 function phaseAt(clock: number) {
@@ -31,12 +31,25 @@ function phaseAt(clock: number) {
 
 const stockDrift = 0.25
 const bias = { up: 0.35, down: -0.35, random: 0 }
-// 全市场方向作用于几千只股票，沿用单股强度会很快变成全涨或全跌。
+// 全市场沿用单股强度会很快变成全涨或全跌。
 const breadthBias = { up: 0.05, down: -0.05, random: 0 }
+const sampleSize = 500
+export const activityEtf: SecurityRef = { symbol: 'sh510300', name: '沪深300ETF', kind: 'etf' }
 const anomalyChance = 0.4
 const volumeChance = 0.02
 const hitAmount = etfMean * 5
 const waveChance = 0.015
+
+/** 先留出自选和规则标的的位置，再从整份目录等距取样，避免只取到一个板块。 */
+function stockSample(catalog: SecurityRef[], preferred: Set<string>) {
+  const stocks = catalog.filter(item => item.kind === 'stock')
+  if (stocks.length <= sampleSize) return stocks
+  const selected = stocks.filter(item => preferred.has(item.symbol)).slice(0, sampleSize)
+  const rest = stocks.filter(item => !preferred.has(item.symbol))
+  const count = sampleSize - selected.length
+  for (let i = 0; i < count; i++) selected.push(rest[Math.floor((i * rest.length) / count)]!)
+  return selected
+}
 
 /** 一个北京时间交易日。推进和人工改价才会修改市场，任意顺序查询都不消耗行情随机数。 */
 export class SimulatedMarket {
@@ -44,10 +57,11 @@ export class SimulatedMarket {
   private readonly midnight: number
   private readonly previous: string
   private readonly instruments = new Map<string, Instrument>()
+  private readonly catalog: SecurityRef[]
+  private readonly biases: { stock: number; etf: number; fraction: number }[] = []
   private readonly indexes: Instrument[]
   private readonly securities: Instrument[]
   private readonly stocks: Instrument[]
-  private readonly etf?: SecurityRef
   private readonly volumes = new Map<number, number>()
   private readonly anomalies: Anomaly[] = []
   private readonly turnover: TurnoverPoint[] = []
@@ -62,17 +76,30 @@ export class SimulatedMarket {
   private latestWave?: LimitWave
   now: number
 
-  constructor(day: string, catalog: SecurityRef[]) {
+  constructor(day: string, catalog: SecurityRef[], preferred = new Set<string>()) {
     this.day = day
     this.now = this.midnight = Date.parse(day + 'T00:00:00+08:00')
     this.previous = previousWeekday(Temporal.PlainDate.from(day)).toString()
     this.indexes = marketMeta.indexes.map(ref => new Instrument(ref))
-    this.securities = catalog.map(ref => new Instrument(ref))
-    this.stocks = this.securities.filter(item => item.kind === 'stock')
-    this.etf = catalog.find(item => item.symbol === 'sh510300') ?? catalog.find(item => item.kind === 'etf')
+    this.catalog = catalog
+    this.stocks = stockSample(catalog, preferred).map(ref => new Instrument(ref))
+    this.securities = [...this.stocks, new Instrument(activityEtf)]
     for (const item of [...this.indexes, ...this.securities]) this.instruments.set(item.ref.symbol, item)
     const random = randomSequence(2026)
     while (this.comparison.length < mainlandSession.duration) appendTurnover(this.comparison, random)
+  }
+
+  /** 样本外的证券第一次被查看或订阅时才补分时，不改变已公布的涨跌家数。 */
+  private instrument(symbol: string) {
+    const existing = this.instruments.get(symbol)
+    if (existing) return existing
+    const ref = this.catalog.find(item => item.symbol === symbol)
+    if (!ref) return
+    const item = new Instrument(ref)
+    for (const step of this.biases) item.advance(step.fraction, step[ref.kind])
+    this.instruments.set(symbol, item)
+    this.securities.push(item)
+    return item
   }
 
   /** 逐分钟推进到 Unix 毫秒时间戳；未指定标的时对全市场施加趋势。 */
@@ -119,15 +146,19 @@ export class SimulatedMarket {
 
   private updatePrices(clock: number, symbol: string | undefined, trend: Trend) {
     const fraction = clock % 1 || 1
-    const advance = (item: Instrument) => {
-      const direction = !symbol || item.ref.symbol === symbol ? bias[trend] : 0
-      if (item.kind !== 'stock') return item.advance(fraction, direction)
-      item.advance(fraction, this.drift + (symbol ? direction : breadthBias[trend]))
+    const direction = symbol ? 0 : bias[trend]
+    const selected = symbol ? this.instrument(symbol) : undefined
+    for (const index of this.indexes) {
+      if (tickAt(clock, index.session)) index.advance(fraction, index === selected ? bias[trend] : direction)
     }
-    for (const index of this.indexes) if (tickAt(clock, index.session)) advance(index)
     if (!tickAt(clock, 'CN')) return
-    for (const security of this.securities) advance(security)
-    // 数千只股票各自独立涨跌会互相抵消。下一分钟共用一个小偏向，家数仍逐只统计。
+    const stock = this.drift + (symbol ? 0 : breadthBias[trend])
+    for (const security of this.securities) {
+      const base = security.kind === 'stock' ? stock : direction
+      security.advance(fraction, base + (security === selected ? bias[trend] : 0))
+    }
+    if (this.biases.at(-1)?.fraction !== 1) this.biases.pop()
+    this.biases.push({ stock, etf: direction, fraction })
     if (fraction === 1) this.drift = (this.sentiment() * 2 - 1) * stockDrift
     this.updateCounts(beijingTime(Math.ceil(clock)), Number.isInteger(clock))
   }
@@ -147,7 +178,7 @@ export class SimulatedMarket {
         label: this.random() < 0.5 ? '炸板潮' : '翘板潮',
         count: 5 + Math.floor(this.random() * 10),
       }
-    if (this.etf && this.random() < volumeChance) this.volumes.set(this.turnover.length - 1, hitAmount)
+    if (this.random() < volumeChance) this.volumes.set(this.turnover.length - 1, hitAmount)
     if (!this.stocks.length || this.random() >= anomalyChance) return
     const { symbol, name } = this.stocks[Math.floor(this.random() * this.stocks.length)]!.ref
     const preset = simulationPresets[Math.floor(this.random() * simulationPresets.length)]!
@@ -161,11 +192,11 @@ export class SimulatedMarket {
 
   /** 修订当前报价和末点，不额外增加交易分钟。 */
   setPrice(symbol: string, price: number) {
-    const item = this.instruments.get(symbol)
+    const item = this.instrument(symbol)
     if (!item || !Number.isFinite(price) || price <= 0) throw new RangeError('无效的模拟报价')
     item.setPrice(price)
     const latest = this.counts.at(-1)
-    if (item.kind === 'stock' && latest) this.updateCounts(latest.time)
+    if (latest && this.stocks.includes(item)) this.updateCounts(latest.time)
   }
 
   private feed(session: IndexMeta['session_key'] = 'CN'): Feed {
@@ -176,8 +207,8 @@ export class SimulatedMarket {
   }
 
   quote(symbol: string): Quote | SecurityQuote | undefined {
-    const item = this.instruments.get(symbol)
-    const extra = symbol === this.etf?.symbol ? this.volumes.size * (hitAmount - etfMean) : 0
+    const item = this.instrument(symbol)
+    const extra = symbol === activityEtf.symbol ? this.volumes.size * (hitAmount - etfMean) : 0
     return item?.quote(this.feed(item.session), extra)
   }
 
@@ -235,19 +266,26 @@ export class SimulatedMarket {
     }
   }
 
-  /** 返回本交易日的完整分时，上一交易日只提供成交额对照。 */
-  series(symbol: string, day: string): Series | undefined {
-    const base = { symbol, trade_date: day, cursor: null, replace_from: null }
-    if (day === this.previous && symbol === 'turnover') return { ...base, kind: 'turnover', points: [...this.comparison] }
+  /** 首次返回完整分时，续取时只组装末点和新分钟。上一交易日只提供成交额对照。 */
+  series(symbol: string, day: string, cursor?: string): Series | undefined {
+    function tail<T>(rows: T[]) {
+      const range = seriesWindow(rows.length, cursor)
+      return { symbol, trade_date: day, ...range, points: rows.slice(range.replace_from ?? 0) }
+    }
+    if (day === this.previous && symbol === 'turnover') return { ...tail(this.comparison), kind: 'turnover' }
     if (day !== this.day) return
-    if (symbol === 'turnover') return { ...base, kind: 'turnover', points: [...this.turnover] }
-    if (symbol === 'breadth') return { ...base, kind: 'breadth', points: [...this.counts] }
-    if (symbol === 'funding') return { ...base, kind: 'funding', points: [...this.flows] }
-    return this.instruments.get(symbol)?.series(day, index => {
-      if (symbol === this.etf?.symbol) return this.volumes.get(index)
-      const current = this.flows[index]?.index_orders?.[symbol]
-      if (current) return current.amount - (this.flows[index - 1]?.index_orders?.[symbol]?.amount ?? 0)
-    })
+    if (symbol === 'turnover') return { ...tail(this.turnover), kind: 'turnover' }
+    if (symbol === 'breadth') return { ...tail(this.counts), kind: 'breadth' }
+    if (symbol === 'funding') return { ...tail(this.flows), kind: 'funding' }
+    return this.instrument(symbol)?.series(
+      day,
+      index => {
+        if (symbol === activityEtf.symbol) return this.volumes.get(index)
+        const current = this.flows[index]?.index_orders?.[symbol]
+        if (current) return current.amount - (this.flows[index - 1]?.index_orders?.[symbol]?.amount ?? 0)
+      },
+      cursor,
+    )
   }
 
   distribution() {
@@ -256,12 +294,11 @@ export class SimulatedMarket {
 
   /** 只让一只固定宽基 ETF 随机放量，分钟序号从 09:31 的 0 开始。 */
   etfs(): EtfFrame {
-    if (!this.etf) return { rows: [], surges: [] }
     const hits = Array.from(this.volumes, ([index, amount]) => ({ index, amount, minutes: 1, minimum: amount, ratio: amount / etfMean }))
-    return { rows: [{ target: this.etf, latest: this.turnover.length - 1, hits }], surges: [] }
+    return { rows: [{ target: activityEtf, latest: this.turnover.length - 1, hits }], surges: [] }
   }
 
   candles(symbol: string, limit: number) {
-    return this.instruments.get(symbol)?.candles(this.day, limit) ?? []
+    return this.instrument(symbol)?.candles(this.day, limit) ?? []
   }
 }

@@ -5,22 +5,25 @@ import { setTransport } from '../api-transport'
 import { clearMarketCache } from '../market/market-cache'
 import { marketMeta } from '../market/market-meta'
 import { setMarketClock } from '../market/market-time'
+import type { SecurityRef } from '../contract'
+import { TargetCatalog } from '../alerts/target-catalog'
+import { readConfig } from '../config/preferences'
 import { loadCatalog } from '../securities/security-catalog'
 import { resetSecuritySession } from '../securities/security-series'
 import { installSimulation } from './controller'
-import { previousWeekday } from './prices'
 import { SimulationController } from './session'
 
-/** 元数据已就绪后再加载模拟市场。休市日也提供完整的常规交易时段。 */
-export async function startSimulation(root: Root) {
-  const today = Temporal.Now.plainDateISO('Asia/Shanghai')
-  const day = (today.dayOfWeek > 5 ? previousWeekday(today) : today).toString()
-  const now = Date.parse(day + 'T00:00:00+08:00')
-  const [stocks, etfs] = await Promise.all([loadCatalog('stock', now), loadCatalog('etf', now)])
+/** 先用股票目录和本机配置开盘，其他 ETF 只用于搜索，不阻塞首屏。 */
+export function startSimulation(root: Root, day: string, stocks: SecurityRef[]) {
   marketMeta.changes = {}
-  const session = new SimulationController(day, [...stocks, ...etfs], restart)
+  const { watchlist, rules } = readConfig()
+  const preferred = new TargetCatalog(watchlist, rules)
+  const session = new SimulationController(day, [...stocks, ...preferred.etf], restart, new Set(preferred.securities.keys()))
   installSimulation(session)
   mount()
+  void loadCatalog('etf')
+    .then(rows => session.addEtfs(rows))
+    .catch(error => console.warn('模拟市场加载 ETF 名录失败', error))
 
   function mount() {
     setTransport(session.transport)

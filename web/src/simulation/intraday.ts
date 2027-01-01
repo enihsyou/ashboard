@@ -4,6 +4,13 @@ import type { MarketView } from '../market/market-sync'
 import { beijingTime } from '../market/market-time.ts'
 import { afternoonClose, type TradingSession } from '../market/trading-time.ts'
 
+/** 模拟日内只有末点可修订。沿用看板的分时增量协议，游标即上次返回的总点数。 */
+export function seriesWindow(length: number, cursor?: string) {
+  const size = Number(cursor)
+  const replace_from = Number.isInteger(size) && size > 0 && size <= length ? size - 1 : null
+  return { cursor: String(length), replace_from }
+}
+
 /** 14:57 仍须结算连续交易的最后一分钟，下一笔成交在 15:00。 */
 export function closingAuction(clock: number) {
   return clock > marketMeta.closing_auction && clock < afternoonClose

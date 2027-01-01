@@ -10,6 +10,7 @@ const { fetchJson } = await import('../src/fetch-json.ts')
 const { diagnosticReport, flushTelemetry, resetTelemetry } = await import('../src/telemetry.ts')
 const { subscribeMarket } = await import('../src/market/market-stream.ts')
 const { MarketSyncEngine } = await import('../src/market/market-sync.ts')
+const { fetchSeries } = await import('../src/market/intraday.ts')
 const { watchEtfActivity } = await import('../src/etf/etf-minutes.ts')
 const { subscribeAlertPlan, securitySeries, resetSecuritySession } = await import('../src/securities/security-series.ts')
 const { clearMarketCache, saveSnapshot, readSnapshot } = await import('../src/market/market-cache.ts')
@@ -189,6 +190,41 @@ function mockClock(t) {
     for (let i = 0; i < ms; i++) t.mock.timers.tick(1)
   }
 }
+
+test('模拟续取只传末点和新增分钟，混合首次请求、改价和收盘撮合后与完整分时一致', async t => {
+  const c = session(t)
+  const symbols = ['sh000001', 'HZ5017', stock.symbol, etf.symbol, 'breadth', 'funding', 'turnover']
+  await c.seek(at('14:55'))
+  const initial = await fetchSeries(day, symbols)
+  c.select(stock.symbol)
+  c.setPrice(12.34)
+  await c.seek(at('14:56'))
+  const cursors = symbols.map(key => initial[key].cursor)
+  const delta = await fetchJson('/api/series?date=' + day + '&symbols=' + symbols + '&cursors=' + cursors)
+  for (const key of symbols) {
+    assert.equal(delta[key].replace_from, initial[key].points.length - 1, key)
+    assert.equal(delta[key].points.length, 2, key)
+  }
+  delete initial.HZ5017
+  const next = await fetchSeries(day, symbols, { previous: initial })
+  assert.deepEqual(next, await fetchSeries(day, symbols))
+  assert.equal(next[stock.symbol].points.at(-2).price, 12.34)
+  await c.seek(at('15:00'))
+  assert.deepEqual(await fetchSeries(day, symbols, { previous: next }), await fetchSeries(day, symbols))
+})
+
+test('不等 ETF 目录也能模拟放量，迟到的搜索结果沿用已有分时，不重复添加', async () => {
+  const c = new SimulationController(day, [stock], () => {})
+  const other = { ...etf, symbol: 'sz159915' }
+  await c.seek(at('10:00'))
+  const before = c.quote(etf.symbol)
+  assert.ok(before.price > 0)
+  c.addEtfs([etf, other])
+  assert.deepEqual(c.catalog, [stock, etf, other])
+  assert.deepEqual(c.quote(etf.symbol), before)
+  const series = await c.transport.fetch('/api/series?date=' + day + '&symbols=' + other.symbol)
+  assert.equal((await series.json())[other.symbol].points.length, 30)
+})
 
 test('300 倍速保留每分钟行情，涨跌速榜至少停留五个真实秒，手动快进到位立即重排', async t => {
   const c = session(t)

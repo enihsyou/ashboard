@@ -4,7 +4,7 @@ import { dayMs, minute } from '../alerts/alert-constants.ts'
 import { morningOpen } from '../market/trading-time.ts'
 import { syncMarketTime } from '../market/market-time.ts'
 import { exitSimulation } from './mode.ts'
-import { SimulatedMarket } from './simulated-market.ts'
+import { activityEtf, SimulatedMarket } from './simulated-market.ts'
 import { MarketTransport } from './transport.ts'
 import type { Trend } from './prices'
 
@@ -28,6 +28,7 @@ export class SimulationController {
   private destination?: number
   private editing = false
   readonly catalog: SecurityRef[]
+  private readonly preferred: Set<string>
   readonly speeds = [1, 3, 10, 30, 60, 300]
   speed = 1
   transport: MarketTransport
@@ -37,14 +38,23 @@ export class SimulationController {
   running = false
   exit = exitSimulation
 
-  constructor(day: string, catalog: SecurityRef[], remount: () => void) {
-    this.catalog = catalog
+  constructor(day: string, catalog: SecurityRef[], remount: () => void, preferred = new Set<string>()) {
+    this.catalog = [...catalog]
+    if (!catalog.some(item => item.symbol === activityEtf.symbol)) this.catalog.push(activityEtf)
+    this.preferred = preferred
     this.remount = remount
-    this.market = new SimulatedMarket(day, catalog)
+    this.market = new SimulatedMarket(day, this.catalog, preferred)
     this.start = this.market.now + morningOpen * minute - countdown
     this.end = this.market.now + dayMs - 1
     this.market.advanceTo(this.start, undefined, 'random')
     this.transport = new MarketTransport(this.market)
+  }
+
+  /** 补齐搜索名录，已经订阅的自选和规则沿用原有报价。 */
+  addEtfs(rows: SecurityRef[]) {
+    const known = new Set(this.catalog.filter(item => item.kind === 'etf').map(item => item.symbol))
+    this.catalog.push(...rows.filter(item => !known.has(item.symbol)))
+    this.notify()
   }
 
   get now() {
@@ -194,7 +204,7 @@ export class SimulationController {
     clearTimeout(this.timer)
     this.running = false
     this.editing = false
-    this.market = new SimulatedMarket(this.market.day, this.catalog)
+    this.market = new SimulatedMarket(this.market.day, this.catalog, this.preferred)
     this.symbol = undefined
     this.trend = 'random'
     this.advance(this.start)

@@ -2,7 +2,7 @@ import type { Feed, IndexMeta, IndexPricePoint, Quote, SecurityQuote, SecurityRe
 import { marketMeta } from '../market/market-meta.ts'
 import { barTime, mainlandSession, tradingAxis, tradingMinute } from '../market/trading-time.ts'
 import { priceDecimals } from '../securities/security-catalog.ts'
-import { indexPoint } from './intraday.ts'
+import { indexPoint, seriesWindow } from './intraday.ts'
 
 export type Trend = 'up' | 'down' | 'random'
 
@@ -108,10 +108,13 @@ export class Instrument {
     }
   }
 
-  series(trade_date: string, amountAt: (index: number) => number | undefined): Series {
-    const base = { symbol: this.ref.symbol, trade_date, cursor: null, replace_from: null }
+  series(trade_date: string, amountAt: (index: number) => number | undefined, cursor?: string): Series {
+    const length = this.kind === 'etf' ? Math.max(0, this.prices.length - 1) : this.prices.length
+    const base = { symbol: this.ref.symbol, trade_date, ...seriesWindow(length, cursor) }
+    const offset = base.replace_from ?? 0
     const times = labels[this.session]!
-    const points = this.prices.map<IndexPricePoint>((price, i) => {
+    const point = (i: number): IndexPricePoint => {
+      const price = this.prices[i]!
       const previous = this.prices[i - 1] ?? price
       const time = times[i]!
       const bar =
@@ -122,25 +125,23 @@ export class Instrument {
       const empty = this.session === 'CN' && i > auctionStart && i < mainlandSession.duration
       const amount = empty ? 0 : (amountAt(i - 1) ?? this.minuteAmount)
       return { ...bar, amount }
-    })
+    }
     if (this.kind === 'etf') {
-      const minutes = points.slice(1).map(({ price, high, low, amount }, index) => ({
-        index,
-        price,
-        high,
-        low,
-        amount: amount!,
-        volume_lots: Math.round(amount! / (price * 100)),
-      }))
+      const minutes = Array.from({ length: length - offset }, (_, i) => {
+        const index = offset + i
+        const { price, high, low, amount } = point(index + 1)
+        return { index, price, high, low, amount: amount!, volume_lots: Math.round(amount! / (price * 100)) }
+      })
       return {
         ...base,
         kind: 'etf',
         points: minutes,
-        opening: points[0],
-        means: Array(mainlandSession.duration).fill(etfMean),
+        opening: this.prices.length ? point(0) : undefined,
+        means: base.replace_from === null ? Array(mainlandSession.duration).fill(etfMean) : [],
         floor: etfMean,
       }
     }
+    const points = Array.from({ length: length - offset }, (_, i) => point(offset + i))
     const previous_close = this.close
     if (this.session !== 'CN')
       return { ...base, kind: 'overseas', previous_close, points: points.map(({ time, price }) => ({ time, price })) }

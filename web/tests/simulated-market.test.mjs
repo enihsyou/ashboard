@@ -115,16 +115,21 @@ test('收盘集合竞价期间内地停在最后一次连续成交，港股照�
   assert.deepEqual(points('breadth').at(-2).movers, before.breadth.movers)
 })
 
-test('全市场随机走势下涨跌家数有明显起伏，涨跌分布与现价逐只相符', () => {
+test('全市场取 500 只股票，涨跌家数有明显起伏，涨跌分布与样本逐只相符', () => {
   const stocks = Array.from({ length: 6000 }, (_, i) => ({ ...stock, symbol: 'sh' + (600000 + i) }))
+  const sample = stocks.filter((_, i) => i % 12 === 0)
   const market = new SimulatedMarket(day, stocks)
   market.advanceTo(at('14:57'), undefined, 'random')
   const rising = market
     .series('breadth', day)
     .points.slice(30)
     .map(p => p.movers.up)
-  assert.ok(Math.max(...rising) - Math.min(...rising) > stocks.length * 0.1)
-  const quotes = stocks.map(item => market.quote(item.symbol))
+  assert.ok(Math.max(...rising) - Math.min(...rising) > sample.length * 0.1)
+  const quotes = sample.map(item => market.quote(item.symbol))
+  assert.equal(
+    market.distribution().bins.reduce((sum, bin) => sum + bin.count, 0),
+    500,
+  )
   assert.equal(rising.at(-1), quotes.filter(q => q.price > q.previous_close).length)
   assert.equal(
     rising.at(-1),
@@ -133,6 +138,30 @@ test('全市场随机走势下涨跌家数有明显起伏，涨跌分布与现�
       .bins.filter(b => b.direction === 'up')
       .reduce((n, b) => n + b.count, 0),
   )
+})
+
+test('优先取自选和报警标的，临时点开的样本外股票和 ETF 能补齐走势和改价，不改变统计范围', () => {
+  const stocks = Array.from({ length: 1000 }, (_, i) => ({ ...stock, symbol: 'sh' + (600000 + i) }))
+  const outside = stocks.at(-1)
+  const other = { ...etf, symbol: 'sz159915' }
+  const market = new SimulatedMarket(day, [...stocks, etf, other], new Set([stock.symbol]))
+  const reference = new SimulatedMarket(day, [outside, etf, other])
+  reference.quote(other.symbol)
+  for (const m of [market, reference]) {
+    m.advanceTo(at('10:00'), undefined, 'up')
+    m.advanceTo(at('14:00:30'), undefined, 'down')
+    m.sampleQuotes(undefined, 'down')
+  }
+  const counts = market.distribution()
+  for (const { symbol } of [outside, other]) {
+    assert.deepEqual(market.quote(symbol), reference.quote(symbol))
+    assert.deepEqual(market.series(symbol, day), reference.series(symbol, day))
+    market.setPrice(symbol, 200)
+    assert.equal(market.quote(symbol).price, 200)
+  }
+  assert.deepEqual(market.distribution(), counts)
+  market.setPrice(stock.symbol, 200)
+  assert.equal(market.snapshot().rankings.rising[0].symbol, stock.symbol)
 })
 
 test('上证指数模拟新高只在本机规则开启时触发，停用或删除后不再触发', () => {

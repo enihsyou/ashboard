@@ -75,7 +75,8 @@ export class MarketTransport implements ApiTransport {
         return Response.json(quotes(market, symbols))
       case '/api/series': {
         const day = query.get('date')!
-        return Response.json(Object.fromEntries(symbols.map(key => [key, market.series(key, day)])))
+        const cursors = query.get('cursors')?.split(',')
+        return Response.json(Object.fromEntries(symbols.map((key, i) => [key, market.series(key, day, cursors?.[i])])))
       }
       case '/api/breadth/distribution':
         return Response.json(market.distribution())
