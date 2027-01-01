@@ -3,7 +3,7 @@ import { createContext, use, useEffect, useState, useSyncExternalStore } from 'r
 import type { Connection } from './market/market-stream'
 import type { MarketView } from './market/market-sync'
 
-type Mode = 'live' | 'paused' | 'seeking'
+type Mode = 'live' | 'fast' | 'paused' | 'seeking'
 export type DelayPreview = 'off' | 'single' | 'multiple'
 
 /** 根据看板模式、页面活动和连接状态决定各功能是否启用。后台报警独立于当前显示模式。 */
@@ -14,7 +14,7 @@ export function dashboardCapabilities(
   phase?: MarketView['phase'],
   delayPreview: DelayPreview = 'off',
 ) {
-  const live = mode === 'live'
+  const live = mode === 'live' || mode === 'fast'
   const paused = mode === 'paused'
   const showQuoteDelay = live && connection === 'connected'
   return {
@@ -27,7 +27,7 @@ export function dashboardCapabilities(
     backgroundAlerts: connection === 'connected',
     pipLive: phase === 'open',
     streamFailed: connection === 'reconnecting',
-    animateNumbers: !suspended && !paused,
+    animateNumbers: !suspended && !paused && mode !== 'fast',
     interactiveCharts: !suspended,
     rotateMarkets: live,
     loadComparison: live,
@@ -39,7 +39,13 @@ export const DashboardPausedAt = createContext<number | undefined>(undefined)
 
 const pausedSubscription = () => () => {}
 const displayTime = () => marketClock?.displayTime
-const beforeDestination = () => marketClock?.displayTime !== marketClock?.now
+
+function playbackMode(): Mode {
+  if (!marketClock) return 'live'
+  if (marketClock.displayTime !== marketClock.now) return 'seeking'
+  // 每秒走完一个交易分钟时，上一轮报价数字还没滚完就会被打断。
+  return marketClock.running && marketClock.speed >= 60 ? 'fast' : 'live'
+}
 
 /** 读取看板显示的时间，单位为毫秒。暂停时冻结，快进时显示目标，实时任务用 marketNow。 */
 export function useDashboardTime() {
@@ -88,9 +94,8 @@ export function subscribeMarketCheck(notify: () => void) {
 
 /** 快进只在开始和结束时切换显示模式，报警订阅仍跟随每个市场分钟。 */
 export function useDashboardMode(paused: boolean): Mode {
-  const advancing = useSyncExternalStore(marketClock?.subscribe ?? pausedSubscription, beforeDestination, beforeDestination)
-  if (paused) return 'paused'
-  return advancing ? 'seeking' : 'live'
+  const mode = useSyncExternalStore(marketClock?.subscribe ?? pausedSubscription, playbackMode, playbackMode)
+  return paused ? 'paused' : mode
 }
 
 /** 每 3 秒共用一次时钟检查，暂停时按冻结时间求值。逐秒显示用 useDashboardTime。 */

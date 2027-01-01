@@ -9,12 +9,42 @@ import { MarketTransport } from './transport.ts'
 import type { Trend } from './prices'
 
 const countdown = 10_000
-const clockFrames = 30 // 每个真实秒最多绘制 30 次秒针。
+const clockFrames = 60 // 60 倍速下每个模拟秒都能显示，300 倍速下每次走 5 秒。
 const quoteInterval = 3000 // 常速每 3 秒报价一次。
 const quoteFrames = 3 // 高倍速每个真实秒约三次，整分钟行情始终推送。
 
 function nextBoundary(now: number, step: number) {
   return now + step - (now % step)
+}
+
+/** 高倍速按绘制帧取时间。页面切到后台停帧后，定时器仍会在下一笔报价时唤醒。 */
+function waitForTick(due: number, quoteDue: number, speed: number, tick: (time: number) => void) {
+  let frame: number | undefined
+  const byFrame = speed >= clockFrames && typeof requestAnimationFrame === 'function'
+  if (byFrame) frame = requestAnimationFrame(draw)
+  const wake = byFrame ? quoteDue : due
+  const timer = setTimeout(
+    () => {
+      cancel()
+      tick(performance.now())
+    },
+    Math.ceil(wake - performance.now()),
+  )
+
+  function draw(time: number) {
+    if (time < due) {
+      frame = requestAnimationFrame(draw)
+      return
+    }
+    clearTimeout(timer)
+    tick(time)
+  }
+
+  function cancel() {
+    if (frame !== undefined) cancelAnimationFrame(frame)
+    clearTimeout(timer)
+  }
+  return cancel
 }
 
 /** 管理只向前推进的模拟交易日。重置时才重建市场和订阅。 */
@@ -24,7 +54,7 @@ export class SimulationController {
   private readonly end: number
   private readonly remount: () => void
   private readonly listeners = new Set<() => void>()
-  private timer?: ReturnType<typeof setTimeout>
+  private cancelTick?: () => void
   private destination?: number
   private editing = false
   readonly catalog: SecurityRef[]
@@ -132,7 +162,7 @@ export class SimulationController {
   }
 
   private restartTimer() {
-    clearTimeout(this.timer)
+    this.cancelTick?.()
     if (this.running && !this.seeking && !this.editing) {
       syncMarketTime(this.now)
       this.schedule(this.now, performance.now())
@@ -144,24 +174,21 @@ export class SimulationController {
     const clockStep = 1000 * Math.ceil(this.speed / clockFrames)
     const quoteStep = Math.max(quoteInterval, 1000 * Math.floor(this.speed / quoteFrames))
     const refresh = marketStart + nextBoundary(this.now - marketStart, clockStep)
-    const quote = nextBoundary(this.now, Math.min(minute, quoteStep))
-    const next = Math.min(this.end, refresh, quote)
+    const quote = Math.min(this.end, nextBoundary(this.now, Math.min(minute, quoteStep)))
+    const next = Math.min(refresh, quote)
     // 始终从本次播放或换档起点算期限，避免行情生成和渲染耗时逐次累积。
-    const due = realStart + (next - marketStart) / this.speed
-    this.timer = setTimeout(
-      () => {
-        // 主线程忙过了几个刻度时，直接显示当前秒。整分钟仍逐个提交给报警。
-        const elapsed = (performance.now() - realStart) * this.speed
-        const current = marketStart + Math.floor(elapsed / clockStep) * clockStep
-        this.advance(Math.min(this.end, nextBoundary(this.now, minute), Math.max(next, current)))
-        const quoted = this.now >= quote
-        if (quoted) this.publish()
-        if (this.now === this.end) this.running = false
-        else this.schedule(marketStart, realStart)
-        this.notify(!this.running || (quoted && !!this.symbol))
-      },
-      Math.ceil(due - performance.now()),
-    )
+    const due = (at: number) => realStart + (at - marketStart) / this.speed
+    this.cancelTick = waitForTick(due(next), due(quote), this.speed, time => {
+      // 主线程忙过了几个刻度时，直接显示当前秒。整分钟仍逐个提交给报警。
+      const elapsed = (time - realStart) * this.speed
+      const current = marketStart + Math.floor(elapsed / clockStep) * clockStep
+      this.advance(Math.min(this.end, nextBoundary(this.now, minute), Math.max(next, current)))
+      const quoted = this.now >= quote
+      if (quoted) this.publish()
+      if (this.now === this.end) this.running = false
+      else this.schedule(marketStart, realStart)
+      this.notify(!this.running || (quoted && !!this.symbol))
+    })
   }
 
   private publish() {
@@ -178,7 +205,7 @@ export class SimulationController {
       this.notify()
       return
     }
-    clearTimeout(this.timer)
+    this.cancelTick?.()
     this.destination = target
     const channel = new MessageChannel()
     try {
@@ -201,7 +228,7 @@ export class SimulationController {
   }
 
   reset() {
-    clearTimeout(this.timer)
+    this.cancelTick?.()
     this.running = false
     this.editing = false
     this.market = new SimulatedMarket(this.market.day, this.catalog, this.preferred)

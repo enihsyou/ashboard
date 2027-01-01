@@ -5,6 +5,7 @@ import { dashboardCapabilities } from '../src/dashboard-view.ts'
 test('开市时切换主屏和节能都保留实盘报警与画中画，只有前台实时主屏刷新图表', () => {
   for (const [mode, quotes, charts, interactive, animation] of [
     ['live', true, true, true, true],
+    ['fast', true, true, true, false],
     ['paused', false, false, true, false],
   ]) {
     const screen = suspended => dashboardCapabilities(mode, suspended, 'connected', 'open')

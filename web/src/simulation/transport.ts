@@ -6,6 +6,7 @@ import { mainlandSession } from '../market/trading-time.ts'
 const candleDays = 250 // 模拟日 K 约一个交易年。
 const profileMinutes = 5
 const rankingInterval = 5000 // 真实毫秒。换榜也会替换十张个股分时。
+const listInterval = 1000 // 榜单和历史异动中的个股小图每个真实秒刷新一次。
 type Update = 'quote' | 'minute' | 'seek' | 'destination' | 'manual'
 
 /** 按日 K 的价格区间和成交量生成分价图，每个时段一笔。 */
@@ -46,13 +47,18 @@ function request(url: string) {
   return { pathname, query, symbols }
 }
 
-function marketPatch(previous: MarketState, state: MarketState, update: Update, auction: boolean): MarketPatch {
-  const { source: _source, trade_date: _day, stocks: current, ...summary } = state
-  // 竞价时保持行情源在线，国内分时版本不变，不给榜单个股补出新成交。
-  if (auction) return summary
-  const stocks: Record<string, SecurityQuote | null> = { ...current }
-  for (const key of Object.keys(previous.stocks)) if (!stocks[key]) stocks[key] = null
-  if (update !== 'quote') return { ...summary, stocks }
+function marketPatch(previous: MarketState, state: MarketState, update: Update, refreshList: boolean): MarketPatch {
+  const { source: _source, trade_date: _day, stocks: current, anomalies, ...summary } = state
+  const patch: MarketPatch = summary
+  if (anomalies.items.length !== previous.anomalies.items.length) patch.anomalies = anomalies
+  // 新异动随事件补报价，原有小图等下次列表刷新，竞价时只保持行情源在线。
+  if (!refreshList && !patch.anomalies) return patch
+  const stocks: Record<string, SecurityQuote | null> = {}
+  for (const [key, quote] of Object.entries(current)) {
+    if (refreshList || !previous.stocks[key]) stocks[key] = quote
+  }
+  for (const key of Object.keys(previous.stocks)) if (!current[key]) stocks[key] = null
+  if (update !== 'quote') return { ...patch, stocks }
   const { generated_at, phase, quotes, rankings, breadth } = summary
   return { generated_at, phase, quotes, rankings, breadth, stocks }
 }
@@ -105,6 +111,7 @@ export class MarketTransport implements ApiTransport {
     const market = this.market
     let previous: MarketState | undefined
     let nextRanking = 0
+    let nextList = 0
     let previousWave: string | undefined
 
     function refreshRanking(update: Update, now: number) {
@@ -130,11 +137,13 @@ export class MarketTransport implements ApiTransport {
       }
       const state = market.snapshot(refresh ? undefined : previous?.rankings)
       if (refresh) nextRanking = now + rankingInterval
+      const refreshList = refresh || (!auction && market.phase === 'open' && update !== 'seek' && now >= nextList)
+      if (refreshList) nextList = now + listInterval
       if (!previous) {
         stream.send('calendar', {})
         stream.send('snapshot', state)
       } else {
-        stream.send('update', marketPatch(previous, state, update, auction))
+        stream.send('update', marketPatch(previous, state, update, refreshList))
         const wave = market.wave()
         if (wave && wave.at !== previousWave) {
           previousWave = wave.at

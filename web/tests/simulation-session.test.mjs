@@ -226,6 +226,71 @@ test('不等 ETF 目录也能模拟放量，迟到的搜索结果沿用已有分
   assert.equal((await series.json())[other.symbol].points.length, 30)
 })
 
+test('高速播放对齐绘制帧，停帧后仍逐分钟发报价，暂停取消两种唤醒', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const tick = mockClock(t)
+  const frames = new Map()
+  let id = 0
+  globalThis.requestAnimationFrame = draw => {
+    frames.set(++id, draw)
+    return id
+  }
+  globalThis.cancelAnimationFrame = key => frames.delete(key)
+  t.after(() => {
+    delete globalThis.requestAnimationFrame
+    delete globalThis.cancelAnimationFrame
+  })
+  const draw = () => {
+    assert.equal(frames.size, 1)
+    const [key, callback] = frames.entries().next().value
+    frames.delete(key)
+    callback(performance.now())
+  }
+  const quotes = []
+  const stream = c.transport.stream('/api/stock-quotes/events?symbols=sh600601')
+  await settle()
+  stream.onmessage = () => quotes.push(c.now)
+  c.setSpeed(300)
+  c.toggle()
+  tick(8)
+  draw()
+  assert.equal(c.now, at('09:30'))
+  tick(10)
+  draw()
+  assert.equal(c.now, at('09:30:05'))
+  tick(50)
+  draw()
+  assert.equal(c.now, at('09:30:20'))
+  tick(332)
+  assert.deepEqual(quotes, [at('09:31'), at('09:32')])
+  c.toggle()
+  tick(500)
+  assert.equal(frames.size, 0)
+  assert.equal(c.now, at('09:32'))
+  stream.close()
+})
+
+test('60 倍速每秒走完 60 个刻度，300 倍速每次走 5 秒', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const tick = mockClock(t)
+  for (const speed of [60, 300]) {
+    c.setSpeed(speed)
+    c.toggle()
+    const start = c.now
+    const times = []
+    const stop = c.subscribe(() => times.push(c.now - start))
+    tick(1000)
+    stop()
+    c.toggle()
+    assert.deepEqual(
+      times,
+      Array.from({ length: 60 }, (_, i) => (i + 1) * (speed / 60) * 1000),
+    )
+  }
+})
+
 test('300 倍速保留每分钟行情，涨跌速榜至少停留五个真实秒，手动快进到位立即重排', async t => {
   const c = session(t)
   await c.seek(at('09:30'))
@@ -249,6 +314,7 @@ test('300 倍速保留每分钟行情，涨跌速榜至少停留五个真实秒�
   for (const patch of updates) assert.deepEqual(rows(patch.rankings), rows(initial))
   tick(1)
   assert.notDeepEqual(rows(updates.at(-1).rankings), rows(initial))
+  assert.equal(updates.filter(patch => patch.stocks?.[stock.symbol]).length, 5)
   c.toggle()
   const last = updates.at(-1)
   await c.seek(at('10:30'))
