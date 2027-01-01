@@ -15,6 +15,8 @@ import type {
 } from '../contract'
 import { fetchSeries } from './intraday.ts'
 import { marketMeta } from './market-meta.ts'
+import { marketFrame } from './market-time.ts'
+import type { MarketAlert } from './market-stream'
 
 type IndexChart = Pick<IndexPriceSeries, 'kind' | 'points'> | Pick<OverseasPriceSeries, 'kind' | 'points'>
 export type PlottedQuote = Quote & { chart_state: LoadState; chart_feed?: Feed } & IndexChart
@@ -35,6 +37,40 @@ export type MarketView = Omit<MarketState, 'quotes' | 'breadth' | 'funding'> & {
   breadth: Breadth
   funding: Funding
   turnover: Turnover
+}
+
+/** 模拟盘的报警直接读取最新行情，显示端可以合并相邻报价和分时回包。 */
+export class MarketUpdates {
+  latest?: MarketView
+  private readonly frame
+  private listener?: (items?: MarketAlert) => void
+
+  constructor(display: (view: MarketView) => void) {
+    this.frame = marketFrame(display)
+  }
+
+  /** 订阅独立推送的异动，以及不等待看板重绘的模拟行情。 */
+  subscribe(listener: (items?: MarketAlert) => void) {
+    this.listener = listener
+    return () => {
+      this.listener = undefined
+    }
+  }
+
+  alert = (items: MarketAlert) => this.listener?.(items)
+
+  receive(view: MarketView) {
+    if (view.source === 'simulation') {
+      this.latest = view
+      this.listener?.()
+    }
+    this.frame.push(view)
+  }
+
+  cancel() {
+    this.frame.cancel()
+    this.latest = undefined
+  }
 }
 
 function mergeEntries<T>(base: Record<string, T>, changes?: Record<string, T | null>) {

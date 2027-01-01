@@ -7,7 +7,7 @@ export function useSecurityView(day: string | null | undefined, symbol: string) 
   const { liveQuotes } = use(DashboardCapabilities)
   const [view, setView] = useState<SecurityView>()
   useLayoutEffect(() => {
-    if (day && liveQuotes) return securitySeries(day, symbol).subscribe('passive', setView)
+    if (day && liveQuotes) return securitySeries(day, symbol).display('passive', setView)
   }, [day, symbol, liveQuotes])
   return day && view?.symbol === symbol ? view : undefined
 }

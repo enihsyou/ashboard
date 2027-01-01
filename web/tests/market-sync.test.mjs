@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { applyMarketPatch, MarketSyncEngine } from '../src/market/market-sync.ts'
+import { applyMarketPatch, MarketSyncEngine, MarketUpdates } from '../src/market/market-sync.ts'
 
 const day = '2026-12-11'
 const meta = { trade_date: day, state: 'ready', feed: { state: 'live' }, rev: 1 }
@@ -17,6 +17,23 @@ const state = {
 }
 const line = { symbol: index.symbol, trade_date: day, kind: 'index', cursor: '0.abc', points: [{ price: 3001 }] }
 const flush = () => new Promise(resolve => setImmediate(resolve))
+
+test('实盘快照立即交给看板，独立事件只推送一次，退订后不再接收', () => {
+  const shown = []
+  const events = []
+  const updates = new MarketUpdates(view => shown.push(view))
+  const stop = updates.subscribe(items => events.push(items))
+  const wave = { label: '炸板潮', count: 6 }
+  updates.receive(state)
+  const next = applyMarketPatch(state, { phase: 'open' })
+  updates.receive(next)
+  updates.alert(wave)
+  stop()
+  updates.alert(wave)
+  assert.deepEqual(shown, [state, next])
+  assert.equal(updates.latest, undefined)
+  assert.deepEqual(events, [wave])
+})
 
 test('one price update preserves other markets, unrelated references and the original state', () => {
   const next = applyMarketPatch(state, { quotes: { sh000001: { ...index, price: 3004 } } })

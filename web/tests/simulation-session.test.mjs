@@ -4,12 +4,12 @@ import assert from 'node:assert/strict'
 // 模拟页面在首个模块加载前选定存储，独立进程避免影响其他用例。
 globalThis.location = new URL('http://localhost/?simulate=1')
 const { SimulationController } = await import('../src/simulation/session.ts')
-const { marketNow, setMarketClock, afterMarketDelay } = await import('../src/market/market-time.ts')
+const { marketNow, setMarketClock, afterMarketDelay, marketFrame } = await import('../src/market/market-time.ts')
 const { setTransport, network } = await import('../src/api-transport.ts')
 const { fetchJson } = await import('../src/fetch-json.ts')
 const { diagnosticReport, flushTelemetry, resetTelemetry } = await import('../src/telemetry.ts')
 const { subscribeMarket } = await import('../src/market/market-stream.ts')
-const { MarketSyncEngine } = await import('../src/market/market-sync.ts')
+const { MarketSyncEngine, MarketUpdates } = await import('../src/market/market-sync.ts')
 const { matchingHs300 } = await import('../src/market/funding.ts')
 const { fetchSeries } = await import('../src/market/intraday.ts')
 const { watchEtfActivity } = await import('../src/etf/etf-minutes.ts')
@@ -292,6 +292,108 @@ test('60 倍速每秒走完 60 个刻度，300 倍速每次走 5 秒', async t =
   }
 })
 
+test('300 倍速合并看板和 ETF 绘制，中间一分钟的上穿仍触发报警并保留分时点', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const target = { symbol: 'sz399001', kind: 'index', name: '深证成指' }
+  const threshold = 8969.5
+  const book = new AlertBook([{ id: 'cross', kind: 'above', target, minutes: 1, enabled: true, threshold }], [])
+  const engine = new AlertEngine()
+  const views = []
+  const updates = new MarketUpdates(view => views.push(view))
+  const hits = []
+  const minutes = new Set()
+  const stopAlerts = updates.subscribe(() => {
+    const now = marketNow()
+    minutes.add(now)
+    hits.push(...engine.evaluate(book, updates.latest, { now }).immediate)
+  })
+  const sync = new MarketSyncEngine(view => updates.receive(view))
+  const stop = subscribeMarket(
+    state => sync.snapshot(state),
+    patch => sync.update(patch),
+    updates.alert,
+    () => {},
+  )
+  const etfs = []
+  const overlay = marketFrame(value => etfs.push(value))
+  const stopEtfs = watchEtfActivity(day, data => overlay.push(data.rows[0].latest))
+  await settle()
+  minutes.clear()
+  views.length = etfs.length = 0
+  const tick = mockClock(t)
+  c.setSpeed(300)
+  c.toggle()
+  for (let i = 0; i < 5; i++) {
+    tick(200)
+    await settle()
+  }
+  assert.deepEqual([...minutes], ['09:31', '09:32', '09:33', '09:34', '09:35'].map(at))
+  assert.deepEqual(
+    hits.map(hit => hit.at),
+    [at('09:32'), at('09:34')],
+  )
+  assert.deepEqual(etfs, [0, 2])
+  assert.deepEqual(
+    views.map(view => Date.parse(view.generated_at)),
+    [at('09:31'), at('09:33')],
+  )
+  assert.ok(views.every(view => view.quotes[target.symbol].price < threshold))
+  const points = views.at(-1).quotes[target.symbol].points
+  assert.deepEqual(
+    points.map(point => point.time),
+    ['09:30', '09:31', '09:32', '09:33'],
+  )
+  assert.ok(points[2].price > threshold)
+  c.toggle()
+  assert.deepEqual(etfs, [0, 2, 4])
+  assert.equal(views.length, 3)
+  assert.equal(views.at(-1).turnover.points.at(-1).time, '09:35')
+  stopAlerts()
+  stopEtfs()
+  stop()
+  sync.stop()
+  updates.cancel()
+  overlay.cancel()
+})
+
+test('高速播放的末笔在改价、换档、编辑时立即显示，解除订阅或重置丢弃待画数据', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const tick = mockClock(t)
+  const prices = []
+  const frame = marketFrame(price => prices.push(price))
+  c.select(stock.symbol)
+  const stream = c.transport.stream('/api/stock-quotes/events?symbols=' + stock.symbol)
+  await settle()
+  stream.onmessage = event => frame.push(JSON.parse(event.data)[0].price)
+  c.setSpeed(300)
+  c.toggle()
+  tick(200)
+  assert.deepEqual(prices, [])
+  c.setPrice(12.34)
+  assert.deepEqual(prices, [12.34])
+  tick(200)
+  c.setSpeed(60)
+  assert.deepEqual(prices, [12.34, c.quote(stock.symbol).price])
+  tick(334)
+  assert.equal(prices.length, 2)
+  c.editTime(true)
+  assert.equal(prices.length, 3)
+  c.editTime(false)
+  tick(334)
+  frame.cancel()
+  tick(20)
+  assert.equal(prices.length, 3)
+  tick(312)
+  c.reset()
+  c.toggle()
+  tick(100)
+  c.toggle()
+  assert.equal(prices.length, 3)
+  stream.close()
+})
+
 test('300 倍速保留每分钟行情，涨跌速榜至少停留五个真实秒，手动快进到位立即重排', async t => {
   const c = session(t)
   await c.seek(at('09:30'))
@@ -325,10 +427,13 @@ test('300 倍速保留每分钟行情，涨跌速榜至少停留五个真实秒�
 
 test('300 倍速从连续交易到收盘后，每次发布的沪深 300 净额都和同一份资金快照一致', async t => {
   const c = session(t)
-  await c.seek(at('14:56'))
+  await c.seek(at('14:55'))
   const frames = []
+  const shown = []
+  const updates = new MarketUpdates(view => shown.push([Date.parse(view.generated_at), matchingHs300(view.funding, day)]))
   const sync = new MarketSyncEngine(view => {
     frames.push([matchingHs300(view.funding, day), view.index_funding.sh000300.main_net])
+    updates.receive(view)
   })
   const stop = subscribeMarket(
     state => sync.snapshot(state),
@@ -337,22 +442,30 @@ test('300 倍速从连续交易到收盘后，每次发布的沪深 300 净额�
     () => {},
   )
   await settle()
+  shown.length = 0
   const tick = mockClock(t)
   c.setSpeed(300)
   c.toggle()
   const net = []
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     tick(200)
     await settle()
     net.push(frames.at(-1)[0])
   }
+  assert.deepEqual(shown, [
+    [at('14:56'), net[0]],
+    [at('14:57'), net[1]],
+    [at('14:59'), net[3]],
+    [at('15:00'), net[4]],
+  ])
   c.toggle()
   stop()
+  updates.cancel()
   assert.equal(c.now, at('15:01'))
   assert.ok(frames.length > net.length)
   for (const [shown, current] of frames) assert.equal(shown, current)
-  assert.deepEqual(net, [net[0], net[0], net[0], net[3], net[3]])
-  assert.notEqual(net[0], net[3])
+  assert.deepEqual(net, [net[0], net[1], net[1], net[1], net[4], net[4]])
+  assert.notEqual(net[1], net[4])
 })
 
 test('快进和倍速都不在收盘集合竞价中推送证券、ETF 或榜单个股的新成交', async t => {

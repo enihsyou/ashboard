@@ -12,6 +12,7 @@ const countdown = 10_000
 const clockFrames = 60 // 60 倍速下每个模拟秒都能显示，300 倍速下每次走 5 秒。
 const quoteInterval = 3000 // 常速每 3 秒报价一次。
 const quoteFrames = 3 // 高倍速每个真实秒约三次，整分钟行情始终推送。
+const frameInterval = 300 // 真实毫秒。60× 每轮报价都能显示，300× 通常合并两个交易分钟。
 
 function nextBoundary(now: number, step: number) {
   return now + step - (now % step)
@@ -57,6 +58,9 @@ export class SimulationController {
   private cancelTick?: () => void
   private destination?: number
   private editing = false
+  private readonly frames = new Set<() => void>()
+  private nextFrame = 0
+  private drawPending = false
   readonly catalog: SecurityRef[]
   private readonly preferred: Set<string>
   readonly speeds = [1, 3, 10, 30, 60, 300]
@@ -103,6 +107,30 @@ export class SimulationController {
     return this.seeking || this.speed > 1
   }
 
+  private get batchFrames() {
+    return this.running && this.speed >= clockFrames && !this.seeking && !this.editing
+  }
+
+  /** 同一轮内每个展示订阅只画最后一个值。停播或手动操作时立即交付。 */
+  frame<T>(display: (value: T) => void) {
+    let latest: T
+    const draw = () => display(latest)
+    return {
+      push: (value: T) => {
+        if (!this.batchFrames) return display(value)
+        latest = value
+        this.frames.add(draw)
+      },
+      cancel: () => this.frames.delete(draw),
+    }
+  }
+
+  private drawFrame() {
+    this.drawPending = false
+    for (const draw of this.frames) draw()
+    this.frames.clear()
+  }
+
   quote(symbol: string): Quote | SecurityQuote | undefined {
     return this.market.quote(symbol)
   }
@@ -140,6 +168,7 @@ export class SimulationController {
     this.advance(this.now + 1)
     this.market.setPrice(this.symbol, price)
     this.transport.publish()
+    this.drawFrame()
     this.notify()
   }
 
@@ -163,6 +192,8 @@ export class SimulationController {
 
   private restartTimer() {
     this.cancelTick?.()
+    this.drawFrame()
+    this.nextFrame = 0
     if (this.running && !this.seeking && !this.editing) {
       syncMarketTime(this.now)
       this.schedule(this.now, performance.now())
@@ -179,16 +210,30 @@ export class SimulationController {
     // 始终从本次播放或换档起点算期限，避免行情生成和渲染耗时逐次累积。
     const due = (at: number) => realStart + (at - marketStart) / this.speed
     this.cancelTick = waitForTick(due(next), due(quote), this.speed, time => {
+      // 上一笔报价的分时和 ETF 已在两次唤醒之间补齐，交给同一次绘制。
+      if (this.drawPending) this.drawFrame()
       // 主线程忙过了几个刻度时，直接显示当前秒。整分钟仍逐个提交给报警。
       const elapsed = (time - realStart) * this.speed
       const current = marketStart + Math.floor(elapsed / clockStep) * clockStep
-      this.advance(Math.min(this.end, nextBoundary(this.now, minute), Math.max(next, current)))
-      const quoted = this.now >= quote
-      if (quoted) this.publish()
-      if (this.now === this.end) this.running = false
-      else this.schedule(marketStart, realStart)
-      this.notify(!this.running || (quoted && !!this.symbol))
+      const at = Math.min(this.end, nextBoundary(this.now, minute), Math.max(next, current))
+      if (at >= quote) this.quoteAt(at, time)
+      else this.advance(at)
+      if (this.now === this.end) {
+        this.running = false
+        this.drawFrame()
+      } else this.schedule(marketStart, realStart)
+      this.notify(!this.running || (at >= quote && !!this.symbol))
     })
+  }
+
+  private quoteAt(at: number, time: number) {
+    const phase = this.market.phase
+    this.advance(at)
+    this.publish()
+    if (!this.batchFrames) return
+    if (time < this.nextFrame && phase === this.market.phase && !this.market.lastContinuousTick) return
+    this.drawPending = true
+    this.nextFrame = time + frameInterval
   }
 
   private publish() {
@@ -206,6 +251,7 @@ export class SimulationController {
       return
     }
     this.cancelTick?.()
+    this.drawFrame()
     this.destination = target
     const channel = new MessageChannel()
     try {
@@ -229,6 +275,8 @@ export class SimulationController {
 
   reset() {
     this.cancelTick?.()
+    this.frames.clear()
+    this.drawPending = false
     this.running = false
     this.editing = false
     this.market = new SimulatedMarket(this.market.day, this.catalog, this.preferred)

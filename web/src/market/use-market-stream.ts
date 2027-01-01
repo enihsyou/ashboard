@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MarketState } from '../contract'
-import { subscribeMarket, type Connection, type MarketAlert } from './market-stream'
-import { MarketSyncEngine, projectMarket, type MarketView } from './market-sync'
+import { subscribeMarket, type Connection } from './market-stream'
+import { MarketSyncEngine, MarketUpdates, projectMarket } from './market-sync'
 import { readSnapshot, saveSnapshot } from './market-cache'
 import { finishSecuritySession, receiveSecurityQuotes } from '../securities/security-series'
 
@@ -11,7 +11,13 @@ export function useMarketStream() {
   const [snapshot, setSnapshot] = useState(() => initial && projectMarket(initial))
   const [connection, setConnection] = useState<Connection>('connecting')
 
-  const alertListenerRef = useRef<((items: MarketAlert) => void) | undefined>(undefined)
+  const [updates] = useState(
+    () =>
+      new MarketUpdates(next => {
+        // An empty warmup response must not erase a populated browser snapshot.
+        setSnapshot(previous => (previous?.trade_date && !next.trade_date && next.breadth.points_state === 'loading' ? previous : next))
+      }),
+  )
   const selectCharts = useRef<((symbols?: Set<string>) => void) | undefined>(undefined)
 
   useEffect(() => {
@@ -24,14 +30,12 @@ export function useMarketStream() {
       if (pending) saveSnapshot(pending)
       pending = undefined
     }
-    function display(next: MarketView) {
-      // An empty warmup response must not erase a populated browser snapshot.
-      setSnapshot(previous => (previous?.trade_date && !next.trade_date && next.breadth.points_state === 'loading' ? previous : next))
+    const sync = new MarketSyncEngine(next => {
+      updates.receive(next)
       if (!next.trade_date) return
       pending = sync.state
       timer ??= window.setTimeout(flush, 15_000)
-    }
-    const sync = new MarketSyncEngine(display)
+    })
     selectCharts.current = symbols => sync.select(symbols)
     window.addEventListener('pagehide', flush)
     const disconnect = subscribeMarket(
@@ -45,7 +49,7 @@ export function useMarketStream() {
         if (day && sync.state?.phase === 'open' && (patch.phase === 'break' || patch.phase === 'closed')) finishSecuritySession(day)
         sync.update(patch)
       },
-      items => alertListenerRef.current?.(items),
+      updates.alert,
       setConnection,
     )
 
@@ -53,10 +57,11 @@ export function useMarketStream() {
       selectCharts.current = undefined
       disconnect()
       sync.stop()
+      updates.cancel()
       window.removeEventListener('pagehide', flush)
       flush()
     }
-  }, [initial])
+  }, [initial, updates])
 
-  return { snapshot, connection, selectCharts, alertListenerRef }
+  return { snapshot, connection, selectCharts, updates }
 }

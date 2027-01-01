@@ -20,7 +20,7 @@ import { useConfigScreen } from './config/use-config-screen'
 import { ConfigDialog } from './config/ConfigDialog'
 import { AlertStack } from './alerts/AlertStack'
 import './styles/alert-stack.css'
-import { DashboardCapabilities, DashboardPausedAt } from './dashboard-view'
+import { DashboardCapabilities, DashboardTiming } from './dashboard-view'
 import { AnomaliesPanel } from './panels/anomalies-panel'
 import { BreadthPanel } from './panels/breadth-panel'
 import { DeveloperMenu } from './panels/developer-menu'
@@ -244,7 +244,7 @@ function Dashboard() {
 
   return (
     <DashboardCapabilities value={capabilities}>
-      <DashboardPausedAt value={view.pausedAt}>
+      <DashboardTiming value={view.timing}>
         <SecurityCharts
           watchlist={watchlist}
           onChange={updateWatchlist}
@@ -291,7 +291,7 @@ function Dashboard() {
         )}
         {simulationMode && <SimulationControls watchlist={watchlist} />}
         <AlertStack toasts={alerts.toasts} dismiss={alerts.dismiss} expire={alerts.expire} />
-      </DashboardPausedAt>
+      </DashboardTiming>
     </DashboardCapabilities>
   )
 }

@@ -22,7 +22,7 @@ export function useDashboardView(
   const [pause, setPause] = useState<Pause>()
   const mode = useDashboardMode(!!pause)
 
-  const { snapshot: live, connection, selectCharts, alertListenerRef } = useMarketStream()
+  const { snapshot: live, connection, selectCharts, updates } = useMarketStream()
   const [delayPreview, setDelayPreview] = useState<DelayPreview>('off')
   const capabilities = useMemo(
     () => dashboardCapabilities(mode, suspended, connection, live?.phase, delayPreview),
@@ -34,13 +34,15 @@ export function useDashboardView(
     const timer = window.setTimeout(() => setDelayPreview('off'), simulationDuration)
     return () => window.clearTimeout(timer)
   }, [delayPreview])
-  const alerts = useAlerts(live, capabilities.backgroundAlerts, watchlist, hidden, marketAnomalies, alertListenerRef)
+  const alerts = useAlerts(live, capabilities.backgroundAlerts, watchlist, hidden, marketAnomalies, updates)
   const { plan } = alerts
   useEffect(() => {
     selectCharts.current?.(capabilities.liveCharts ? undefined : plan.charts)
   }, [selectCharts, capabilities.liveCharts, plan])
 
   const current = pause ? pause.snapshot : live
+  const frameAt = current?.source === 'simulation' && !capabilities.freezeCards ? Date.parse(current.generated_at) : undefined
+  const timing = useMemo(() => ({ pausedAt: pause?.at, frameAt }), [pause, frameAt])
   const snapshot = useMemo(
     () => (current?.source === 'simulation' && !capabilities.freezeCards ? previewIntraday(current) : current),
     [current, capabilities.freezeCards],
@@ -57,7 +59,7 @@ export function useDashboardView(
     snapshot,
     anomalies: !anomalies?.trade_date || anomalies.trade_date === live?.trade_date ? anomalies : undefined,
     intradayItems: alerts.intradayAnomalies,
-    pausedAt: pause?.at,
+    timing,
     etfs: pause?.etfs ?? alerts.etfs,
     togglePause: () => setPause(pause ? undefined : { at: marketNow(), snapshot: live, etfs: alerts.etfs }),
   }

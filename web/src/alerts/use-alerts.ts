@@ -5,8 +5,7 @@ import { anomalyNotice, type Notice } from './alert-notice'
 import { readAlertHistory } from './alert-history'
 import { AnnouncementScheduler } from './announcement-scheduler'
 import type { SecurityRef, Anomaly } from '../contract'
-import type { MarketAlert } from '../market/market-stream'
-import type { MarketView } from '../market/market-sync'
+import type { MarketUpdates, MarketView } from '../market/market-sync'
 import { marketNow } from '../market/market-time'
 import type { Config, MarketAnomalyAlertConfig } from '../config/config-transfer'
 import { readConfig, updateConfig } from '../config/preferences'
@@ -23,7 +22,7 @@ export function useAlerts(
   watchlist: SecurityRef[],
   hidden: string[],
   marketAnomalies: MarketAnomalyAlertConfig,
-  alertListenerRef: React.RefObject<((items: MarketAlert) => void) | undefined>,
+  updates: MarketUpdates,
 ) {
   const [settings, setSettings] = useState(() => {
     const { speech, rules } = readConfig()
@@ -53,7 +52,7 @@ export function useAlerts(
     return () => document.removeEventListener('click', unlock, true)
   }, [scheduler, voice])
 
-  const { etfs, intradayAnomalies } = useMarketAlerts(snapshot, connected, plan, hidden, marketAnomalies, scheduler, alertListenerRef)
+  const { etfs, intradayAnomalies } = useMarketAlerts(snapshot, connected, plan, hidden, marketAnomalies, scheduler, updates)
 
   function simulate(source: Simulation) {
     scheduler.unlock()

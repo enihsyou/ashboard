@@ -7,10 +7,16 @@ interface MarketClock {
   readonly seeking: boolean
   readonly speed: number
   readonly accelerated: boolean
+  frame<T>(display: (value: T) => void): { push(value: T): void; cancel(): void }
   subscribe(notify: () => void): () => void
 }
 
 export let marketClock: MarketClock | undefined
+
+/** 只合并展示用的更新。每个订阅保留最后一个值，报警和行情缓存直接消费原始数据。 */
+export function marketFrame<T>(display: (value: T) => void) {
+  return marketClock?.frame(display) ?? { push: display, cancel() {} }
+}
 
 /** 注入可暂停、可跳时的市场时钟。未指定时跟随 SSE 校时。 */
 export function setMarketClock(clock?: MarketClock) {

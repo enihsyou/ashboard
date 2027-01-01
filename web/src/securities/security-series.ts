@@ -2,7 +2,7 @@ import { AlertBook } from '../alerts/alert-book.ts'
 import { periods } from '../alerts/breakout.ts'
 import { maxClockLead } from '../alerts/alert-constants.ts'
 import { subscriptionPlan, type SubscriptionPlan, type ViewDemand } from '../market/subscription-plan.ts'
-import { afterMarketDelay, marketElapsed, beijingTime, clockMinute, clockSample, marketNow } from '../market/market-time.ts'
+import { afterMarketDelay, marketElapsed, beijingTime, clockMinute, clockSample, marketFrame, marketNow } from '../market/market-time.ts'
 import { barTime, mainlandHours, morningOpen } from '../market/trading-time.ts'
 import type { AnomalyPage, PriceSeries, EtfSeries, MinutePricePoint, VolumeCandle, SecurityQuote } from '../contract'
 import { openApiStream, recordCacheLookup } from '../telemetry.ts'
@@ -177,7 +177,7 @@ export function subscribeChart(
   live: boolean,
   listener: Listener,
 ) {
-  const stop = securitySeries(day, symbol).subscribe(live ? 'passive' : 'once', listener)
+  const stop = securitySeries(day, symbol).display(live ? 'passive' : 'once', listener)
   if (!live) return stop
   const leave = subscribeView(day, { source, symbol })
   return () => {
@@ -312,6 +312,18 @@ class SecuritySeries {
   // Snapshot prices are display-only. Only stream ticks may advance an alert baseline.
   get liveQuote() {
     return this.tick?.version === streamVersion ? this.tick.quote : undefined
+  }
+
+  /** 新挂载的小图立即读缓存，后续报价和分时随看板一起更新。 */
+  display(mode: 'once' | 'passive', listener: Listener) {
+    const frame = marketFrame(listener)
+    let initial = true
+    const stop = this.subscribe(mode, view => (initial ? listener(view) : frame.push(view)))
+    initial = false
+    return () => {
+      stop()
+      frame.cancel()
+    }
   }
 
   /** 先同步通知当前视图。passive 只监听，once 触发首读后仍保留监听，live 还会调度刷新。 */

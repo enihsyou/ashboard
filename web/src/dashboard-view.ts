@@ -35,7 +35,7 @@ export function dashboardCapabilities(
 }
 
 export const DashboardCapabilities = createContext(dashboardCapabilities('live', false, 'connecting'))
-export const DashboardPausedAt = createContext<number | undefined>(undefined)
+export const DashboardTiming = createContext<{ pausedAt?: number; frameAt?: number }>({})
 
 const pausedSubscription = () => () => {}
 const displayTime = () => marketClock?.displayTime
@@ -49,7 +49,7 @@ function playbackMode(): Mode {
 
 /** 读取看板显示的时间，单位为毫秒。暂停时冻结，快进时显示目标，实时任务用 marketNow。 */
 export function useDashboardTime() {
-  const pausedAt = use(DashboardPausedAt)
+  const { pausedAt } = use(DashboardTiming)
   const simulated = useSyncExternalStore(marketClock?.subscribe ?? pausedSubscription, displayTime, displayTime)
   const [now, setNow] = useState(marketNow)
   useEffect(() => {
@@ -83,7 +83,7 @@ function scheduleCheck() {
 }
 
 export function subscribeMarketCheck(notify: () => void) {
-  if (marketClock) return marketClock.subscribe(notify)
+  if (marketClock) return pausedSubscription()
   listeners.add(notify)
   if (listeners.size === 1) scheduleCheck()
   return () => {
@@ -98,9 +98,9 @@ export function useDashboardMode(paused: boolean): Mode {
   return paused ? 'paused' : mode
 }
 
-/** 每 3 秒共用一次时钟检查，暂停时按冻结时间求值。逐秒显示用 useDashboardTime。 */
+/** 实盘每 3 秒共用一次检查。模拟盘按画面时间检查，避免秒针先走导致旧画面短暂报延迟。 */
 export function useMarketFlag<T extends boolean | string>(check: (now: number) => T) {
-  const pausedAt = use(DashboardPausedAt)
-  const snapshot = () => check(pausedAt ?? marketNow())
+  const { pausedAt, frameAt } = use(DashboardTiming)
+  const snapshot = () => check(pausedAt ?? frameAt ?? marketNow())
   return useSyncExternalStore(pausedAt === undefined ? subscribeMarketCheck : pausedSubscription, snapshot, snapshot)
 }

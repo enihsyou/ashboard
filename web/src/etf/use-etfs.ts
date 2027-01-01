@@ -1,6 +1,7 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { etfOverlay, type EtfOverlay } from './etf'
 import { watchEtfActivity } from './etf-minutes'
+import { marketFrame } from '../market/market-time'
 
 const empty = etfOverlay('', [])
 
@@ -10,12 +11,17 @@ export function useEtfs(date: string | null | undefined, detect: (analysis?: Etf
   const announce = useEffectEvent((data?: EtfOverlay) => detect(data))
   useEffect(() => {
     if (!date) return
-    return watchEtfActivity(date, frame => {
+    const display = marketFrame<EtfOverlay>(setResult)
+    const stop = watchEtfActivity(date, frame => {
       if (!frame) return announce()
       const overlay = etfOverlay(date, frame.rows, frame.surges)
-      setResult(overlay)
+      display.push(overlay)
       announce(overlay)
     })
+    return () => {
+      stop()
+      display.cancel()
+    }
   }, [date])
   return result.date === date ? result : empty
 }
