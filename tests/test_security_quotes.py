@@ -1,6 +1,6 @@
 import asyncio
 import unittest
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -15,6 +15,7 @@ from ashboard.models import MarketState, Quote, SecurityQuote
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.live_quotes import live_quotes
 from ashboard.sources.security_quotes import SecurityQuotePool
+from tests.metric_samples import cache_waiter, expect_lookups, expect_upstream
 
 
 class SecurityQuoteTests(unittest.IsolatedAsyncioTestCase):
@@ -188,15 +189,81 @@ class SecurityQuoteTests(unittest.IsolatedAsyncioTestCase):
             subscription.close.assert_called_once()
             client.close.assert_called_once()
 
+    @staticmethod
+    def snapshot(symbol):
+        return SimpleNamespace(
+            full_code=symbol, last_price=11, pre_close_price=10, amount=0, total_hand=0
+        )
+
+    def test_snapshots_retry_missing_symbols_and_refresh_at_three_seconds(self):
+        expect_lookups(self, "stock_quotes", load=4, memory=2)
+        expect_upstream(self, "tdx", "stock_quotes", success=3)
+        read = EltdxSource().queries.read_security_quotes
+        a, b = "sh600000", "sz000001"
+        with (
+            patch.object(TdxClient, "from_hosts") as factory,
+            patch("ashboard.sources.queries.datetime", wraps=datetime) as clock,
+            patch("ashboard.cache_utils.monotonic", return_value=0) as elapsed,
+        ):
+            clock.now.return_value = datetime(2026, 12, 11, 10, tzinfo=SHANGHAI)
+            snapshots = factory.return_value.quotes.get_snapshots
+            snapshots.side_effect = [
+                [self.snapshot(a)],
+                [self.snapshot(b)],
+                [self.snapshot(a)],
+            ]
+            self.assertEqual(read([]), [])
+            factory.assert_not_called()
+            with self.assertLogs("ashboard.sources.quotes"):
+                (first,) = read([a, b])
+            elapsed.return_value = 2
+            clock.now.return_value += timedelta(seconds=2)
+            second, cached = read([b, a, b])
+            self.assertIs(first, cached)
+            self.assertEqual(second.symbol, b)
+            elapsed.return_value = 3
+            clock.now.return_value += timedelta(seconds=1)
+            fresh, cached = read([a, b])
+            self.assertIs(second, cached)
+            self.assertNotEqual(fresh.feed.as_of, first.feed.as_of)
+            self.assertEqual(
+                [call.args[0] for call in snapshots.call_args_list],
+                [(a, b), (b,), (a,)],
+            )
+
+    async def test_snapshots_share_lunch_read_until_afternoon_open(self):
+        expect_lookups(self, "stock_quotes", load=2, memory=1, wait=1)
+        waiting = cache_waiter(self, "stock_quotes")
+        read = EltdxSource().queries.read_security_quotes
+        symbol = "sh600000"
+        noon = datetime(2026, 12, 11, 12, tzinfo=SHANGHAI)
+        with (
+            patch.object(TdxClient, "from_hosts") as factory,
+            patch("ashboard.sources.queries.datetime", wraps=datetime) as clock,
+            patch("ashboard.cache_utils.monotonic", return_value=0) as elapsed,
+            patch("ashboard.sources.queries.monotonic", elapsed),
+        ):
+            clock.now.return_value = noon
+            snapshots = factory.return_value.quotes.get_snapshots
+            snapshots.side_effect = lambda *args, **kwargs: (
+                waiting.wait(2) and [self.snapshot(symbol)]
+            )
+            first, shared = await asyncio.gather(
+                asyncio.to_thread(read, [symbol]), asyncio.to_thread(read, [symbol])
+            )
+            self.assertEqual(first, shared)
+            elapsed.return_value = 3599
+            clock.now.return_value = noon + timedelta(seconds=3599)
+            self.assertEqual(read([symbol])[0].feed.as_of, noon)
+            snapshots.assert_called_once()
+            elapsed.return_value = 3600
+            clock.now.return_value = noon + timedelta(hours=1)
+            self.assertEqual(read([symbol])[0].feed.as_of, clock.now.return_value)
+            self.assertEqual(snapshots.call_count, 2)
+
     async def test_alert_snapshots_keep_successful_batches_when_another_fails(self):
         symbols = [f"sh{600000 + i}" for i in range(81)]
-        row = SimpleNamespace(
-            full_code=symbols[-1],
-            last_price=11,
-            pre_close_price=10,
-            amount=0,
-            total_hand=0,
-        )
+        row = self.snapshot(symbols[-1])
         with (
             patch.object(TdxClient, "from_hosts") as factory,
             self.assertLogs("ashboard.sources.clients"),

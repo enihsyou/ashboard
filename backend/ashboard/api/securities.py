@@ -2,7 +2,7 @@ import asyncio
 import logging
 from collections.abc import AsyncGenerator
 from contextlib import aclosing
-from datetime import date, datetime
+from datetime import date, datetime, time
 from itertools import islice
 from re import fullmatch
 from typing import Annotated, Literal
@@ -13,7 +13,8 @@ from fastapi.sse import EventSourceResponse, ServerSentEvent
 
 from ashboard.api.profile_response import profile_response
 from ashboard.api.shared import available, market, source, upstream
-from ashboard.calendar import SHANGHAI, market_schedule
+from ashboard.cache_utils import SingleFlightCache
+from ashboard.calendar import DAY, SHANGHAI, market_schedule
 from ashboard.instruments import (
     DOMESTIC_INDEXES,
     INDEXES,
@@ -21,7 +22,6 @@ from ashboard.instruments import (
     SHANGHAI_INDEX,
     STOCK_SYMBOL,
 )
-from ashboard.metrics import cache_lookup
 from ashboard.models import Candle, PriceDay, SecurityQuote, SecurityRef, VolumeCandle
 from ashboard.sources.eastmoney import read_index_candles
 from ashboard.sources.etf import catalog as etf_catalog
@@ -33,26 +33,26 @@ SECURITY_SEARCH_LIMIT = 8
 SECURITY_SYMBOLS_MAX_LENGTH = 7200
 
 router = APIRouter(prefix="/api")
-stock_list_lock = asyncio.Lock()
-stock_list: list[SecurityRef] | None = None
-stock_list_date: date | None = None
+_stock_catalog = SingleFlightCache[date, list[SecurityRef]]("stock_catalog", 1)
 
 
 async def stock_catalog() -> list[SecurityRef]:
     """按北京时间自然日共享股票目录，空结果不缓存，后续请求可重试。"""
-    global stock_list, stock_list_date
-    waiting = stock_list_lock.locked()
-    async with stock_list_lock:
-        today = datetime.now(SHANGHAI).date()
-        if stock_list is not None and stock_list_date == today:
-            cache_lookup("stock_catalog", "wait" if waiting else "memory")
-            return stock_list
-        cache_lookup("stock_catalog", "load")
-        rows = await asyncio.to_thread(source.queries.read_stock_list)
+    today = datetime.now(SHANGHAI).date()
+    midnight = datetime.combine(today + DAY, time.min, SHANGHAI)
+
+    def load() -> list[SecurityRef]:
+        rows = source.queries.read_stock_list()
         if not rows:
             raise HTTPException(status_code=503)
-        stock_list, stock_list_date = rows, today
         return rows
+
+    return await asyncio.to_thread(
+        _stock_catalog.get,
+        today,
+        load,
+        ttl=lambda _: (midnight - datetime.now(SHANGHAI)).total_seconds(),
+    )
 
 
 @router.get("/catalog")

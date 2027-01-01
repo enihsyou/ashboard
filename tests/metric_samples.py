@@ -1,4 +1,5 @@
 from collections import Counter
+from threading import Event
 from typing import get_args
 from unittest import TestCase
 from unittest.mock import patch
@@ -48,3 +49,16 @@ def expect_upstream(
     expect_metric(
         test, "upstream_request_duration_seconds_count", success + error, **labels
     )
+
+
+def cache_waiter(test: TestCase, cache: metrics.Cache) -> Event:
+    """第二个请求已加入同一在途读取后，允许首个请求完成。"""
+    waiting = Event()
+
+    def observe(name, result, count):
+        metrics.cache_lookup(name, result, count)
+        if name == cache and result == "wait" and count:
+            waiting.set()
+
+    test.enterContext(patch("ashboard.cache_utils.cache_lookup", observe))
+    return waiting

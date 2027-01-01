@@ -2,7 +2,6 @@ import asyncio
 from collections.abc import AsyncGenerator
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
-from time import monotonic
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query, Response
@@ -30,7 +29,7 @@ from ashboard.calendar import (
 )
 from ashboard.instruments import INDEXES, security
 from ashboard.intraday import MARKET_SERIES, series_delta
-from ashboard.metrics import SeriesBatch, cache_lookup, series_batch, series_response
+from ashboard.metrics import SeriesBatch, series_batch, series_response
 from ashboard.models import (
     AnomalyPage,
     BreadthDistribution,
@@ -62,28 +61,18 @@ SERIES_CURSORS_MAX_LENGTH = 1856
 
 router = APIRouter(prefix="/api")
 anomaly_history_lock = asyncio.Lock()
-turnover_lock = asyncio.Lock()
-distribution_lock = asyncio.Lock()
-distribution_cache: tuple[str, float, BreadthDistribution] | None = None
+_distribution = SingleFlightCache[str, BreadthDistribution]("breadth_distribution", 1)
 
 
 @router.get("/breadth/distribution")
 async def breadth_distribution() -> BreadthDistribution:
-    global distribution_cache
-    waiting = distribution_lock.locked()
-    async with distribution_lock:
-        now = monotonic()
-        phase = market.snapshot.phase
-        if distribution_cache is not None:
-            cached_phase, until, result = distribution_cache
-            if phase == cached_phase and now < until:
-                cache_lookup("breadth_distribution", "wait" if waiting else "memory")
-                return result
-        cache_lookup("breadth_distribution", "load")
-        with upstream():
-            result = await asyncio.to_thread(source.queries.read_distribution)
-        distribution_cache = phase, now + DISTRIBUTION_TTL, result
-        return result
+    with upstream():
+        return await asyncio.to_thread(
+            _distribution.get,
+            market.snapshot.phase,
+            source.queries.read_distribution,
+            ttl=lambda _: DISTRIBUTION_TTL,
+        )
 
 
 @router.get("/meta")
@@ -110,8 +99,7 @@ async def market_line(key: str, day: date) -> Series | None:
         return None
     if key != "turnover" or day != market.snapshot.previous_trade_date:
         raise HTTPException(status_code=404)
-    async with turnover_lock:
-        points = await asyncio.to_thread(source.queries.read_turnover, day)
+    points = await asyncio.to_thread(source.queries.read_turnover, day)
     return TurnoverSeries(trade_date=day, points=available(points))
 
 

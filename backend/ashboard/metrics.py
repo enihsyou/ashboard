@@ -666,6 +666,8 @@ type Cache = Literal[
     "stock_candles",
     "speech",
     "stock_catalog",
+    "stock_quotes",
+    "turnover",
     "breadth_distribution",
 ]
 type Lookup = Literal["memory", "disk", "wait", "refresh", "load"]

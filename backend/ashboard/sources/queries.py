@@ -2,12 +2,15 @@ import logging
 from collections.abc import AsyncGenerator
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime
+from math import inf
+from time import monotonic
 
 from eltdx.api.quotes import QuoteApi
 from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.cache import CACHE_DIR
-from ashboard.calendar import SHANGHAI
+from ashboard.cache_utils import SingleFlightCache
+from ashboard.calendar import SHANGHAI, market_schedule
 from ashboard.instruments import MAINLAND_MARKETS
 from ashboard.metrics import upstream, upstream_op
 from ashboard.models import (
@@ -37,6 +40,8 @@ DISTRIBUTION_LIMIT = 6_400
 DISTRIBUTION_PAGE = 80
 DISTRIBUTION_WORKERS = 4
 TURNOVER_BARS = 500
+QUOTE_CAPACITY = 1_000
+QUOTE_TTL = 3  # Seconds during active sessions.
 
 log = logging.getLogger(__name__)
 
@@ -46,7 +51,10 @@ class MarketQueries:
 
     def __init__(self, pools: MarketPools) -> None:
         self.pools = pools
-        self._turnover: tuple[date, list[TurnoverPoint]] | None = None
+        self._turnover = SingleFlightCache[date, list[TurnoverPoint]]("turnover", 1)
+        self._snapshots = SingleFlightCache[str, SecurityQuote](
+            "stock_quotes", QUOTE_CAPACITY
+        )
         self.series = InstrumentSeriesPool(pools, CACHE_DIR / "stock-minutes")
         self.profiles = PriceProfiles(CACHE_DIR / "price-profile")
         self.quotes = SecurityQuotePool()
@@ -81,22 +89,25 @@ class MarketQueries:
             log.warning("eltdx stock catalog returned no named securities")
         return result
 
-    @upstream_op("turnover")
     def read_turnover(self, trade_date: date) -> list[TurnoverPoint] | None:
         """仅缓存上一交易日的完整成交额，供实时看板同期对比。"""
-        if self._turnover and self._turnover[0] == trade_date:
-            return self._turnover[1]
+        rows = self._turnover.get_many(
+            [trade_date], self._load_turnover, ttl=lambda _: inf, reuse_previous=False
+        )
+        return rows.get(trade_date)
+
+    @upstream_op("turnover")
+    def _load_turnover(
+        self, missing: dict[date, list[TurnoverPoint] | None]
+    ) -> dict[date, list[TurnoverPoint]]:
+        (trade_date,) = missing
         with self.pools.tdx.borrow() as client:
             prior = request(
                 "daily turnover",
                 lambda: read_market_bars(client, TURNOVER_BARS, target=trade_date),
                 source="tdx",
             )
-        if not prior:
-            return None
-        points = turnover_points(prior)
-        self._turnover = trade_date, points
-        return points
+        return {trade_date: turnover_points(prior)} if prior else {}
 
     def read_distribution(self) -> BreadthDistribution:
         """分页汇总沪深 A 股涨跌幅，缺少任一市场或达到读取上限时标为部分数据。"""
@@ -138,15 +149,30 @@ class MarketQueries:
             feed.state = "partial"
         return percent_distribution(quotes, feed)
 
-    @upstream_op("stock_quotes")
     def read_security_quotes(self, symbols: list[str]) -> list[SecurityQuote]:
-        """一次性读取去重后的股票和 ETF 快照，持续更新用 stream_security_quotes。"""
+        """按标的共享股票和 ETF 快照，持续更新用 stream_security_quotes。"""
+        if not symbols:
+            return []
+        active, boundary = market_schedule("security quotes", datetime.now(SHANGHAI))
+        # 休市时扣除连接和读取耗时，跨过开盘边界的请求只再保留 1 毫秒。
+        opens_at = monotonic() + boundary
+        quotes = self._snapshots.get_many(
+            symbols,
+            self._load_snapshots,
+            ttl=lambda _: QUOTE_TTL if active else max(0.001, opens_at - monotonic()),
+            reuse_previous=False,
+        )
+        return [quotes[key] for key in dict.fromkeys(symbols) if key in quotes]
+
+    @upstream_op("stock_quotes")
+    def _load_snapshots(
+        self, missing: dict[str, SecurityQuote | None]
+    ) -> dict[str, SecurityQuote]:
         with self.pools.tdx.borrow() as client:
             now = datetime.now(SHANGHAI)
-            quotes = security_quotes(
-                client, {symbol: symbol for symbol in symbols}, market_feed(now, now)
+            return security_quotes(
+                client, {symbol: symbol for symbol in missing}, market_feed(now, now)
             )
-            return list(quotes.values())
 
     def stream_security_quotes(
         self, symbols: list[str], deadline: float

@@ -90,12 +90,6 @@ def _observe_caches() -> None:
         payload_bytes=lambda: sum(map(len, speech.cache.values())),
     )
     metrics.observe_cache(
-        "stock_catalog", lambda: int(securities.stock_list is not None)
-    )
-    metrics.observe_cache(
-        "breadth_distribution", lambda: int(charts.distribution_cache is not None)
-    )
-    metrics.observe_cache(
         "market",
         lambda: len(market.series.rows),
         lambda: sum(len(line.points) for line in market.series.rows.values()),
@@ -104,6 +98,10 @@ def _observe_caches() -> None:
         "etf_series", partial(resident_entries, "etf_series"), cached_points
     )
     for name in (
+        "stock_quotes",
+        "stock_catalog",
+        "breadth_distribution",
+        "turnover",
         "price_profile",
         "etf_activity",
         "etf_catalog",

@@ -4,7 +4,6 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date, datetime, timedelta
-from threading import Event
 from time import monotonic, sleep
 from types import SimpleNamespace
 from typing import cast
@@ -19,6 +18,7 @@ from eltdx.models.minute import MinuteSeries
 from eltdx.models.quote import CategoryQuoteRecord
 
 from ashboard.api import charts
+from ashboard.cache_utils import SingleFlightCache
 from ashboard.metrics import PoolUsage, upstream_op
 from ashboard.models import (
     Anomalies,
@@ -53,7 +53,12 @@ from ashboard.sources.totals import (
     percent_distribution,
 )
 from ashboard.sources.unusual import EventWindow
-from tests.metric_samples import expect_lookups, expect_metric, expect_upstream
+from tests.metric_samples import (
+    cache_waiter,
+    expect_lookups,
+    expect_metric,
+    expect_upstream,
+)
 
 SHANGHAI = ZoneInfo("Asia/Shanghai")
 NOW = datetime(2026, 12, 11, 10, 15, tzinfo=SHANGHAI)
@@ -777,19 +782,19 @@ class DistributionTests(unittest.IsolatedAsyncioTestCase):
         expect_lookups(self, "breadth_distribution", memory=1, wait=1, load=3)
         self.assertNotIn("distribution", charts.source.collectors())
         with (
-            patch.object(charts, "distribution_cache", None),
-            patch.object(charts, "monotonic", return_value=121) as clock,
+            patch.object(
+                charts, "_distribution", SingleFlightCache("breadth_distribution", 1)
+            ),
+            patch("ashboard.cache_utils.monotonic", return_value=121) as clock,
             patch.object(charts, "market") as market,
-            patch.object(charts, "distribution_lock", asyncio.Lock()),
             patch.object(charts.source.queries, "read_distribution") as read,
         ):
             market.snapshot.phase = "open"
-            release = Event()
+            release = cache_waiter(self, "breadth_distribution")
             read.side_effect = lambda: release.wait(2) and read.return_value
             requests = asyncio.gather(
                 charts.breadth_distribution(), charts.breadth_distribution()
             )
-            asyncio.get_running_loop().call_soon(release.set)
             first, second = await requests
             self.assertIs(first, second)
             read.assert_called_once()

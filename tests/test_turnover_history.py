@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -15,7 +16,7 @@ from ashboard.calendar import minute_bar_count
 from ashboard.sources.eltdx import EltdxSource
 from ashboard.sources.minute_bars import MinuteBars, normalized_bars
 from ashboard.sources.totals import MARKET_INDEXES
-from tests.metric_samples import expect_lookups, expect_upstream
+from tests.metric_samples import cache_waiter, expect_lookups, expect_upstream
 
 
 @dataclass
@@ -67,6 +68,8 @@ class TurnoverHistoryTests(unittest.TestCase):
         self.assertEqual(bars[2].time.hour, 13)
 
     def test_previous_session_is_loaded_separately_and_cached(self):
+        expect_lookups(self, "turnover", load=1, wait=1, memory=1)
+        waiting = cache_waiter(self, "turnover")
         today = datetime.now(ZoneInfo("Asia/Shanghai")).date()
         earlier = today - timedelta(days=1)
         old = today - timedelta(days=2)
@@ -91,8 +94,16 @@ class TurnoverHistoryTests(unittest.TestCase):
             ]
         )
         source = EltdxSource()
-        with patch.object(TdxClient, "from_hosts", return_value=client):
-            points = source.queries.read_turnover(earlier)
+        with (
+            patch.object(
+                TdxClient,
+                "from_hosts",
+                side_effect=lambda **kwargs: waiting.wait(2) and client,
+            ),
+            ThreadPoolExecutor(2) as pool,
+        ):
+            points, shared = pool.map(source.queries.read_turnover, [earlier, earlier])
+            self.assertIs(points, shared)
         assert points is not None
         self.assertTrue(client.closed)
         self.assertEqual(points[-1].total, 2880)
@@ -103,11 +114,13 @@ class TurnoverHistoryTests(unittest.TestCase):
         self.assertEqual(client.calls, [(list(MARKET_INDEXES), 500)])
 
     def test_daily_turnover_rejects_a_truncated_or_missing_day(self):
+        expect_lookups(self, "turnover", load=3)
         stamp = datetime(2026, 12, 11, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
         client = BarsClient([Minute(stamp, 10)])
         source = EltdxSource()
         with patch.object(TdxClient, "from_hosts", return_value=client):
-            self.assertIsNone(source.queries.read_turnover(stamp.date()))
+            for _ in range(2):
+                self.assertIsNone(source.queries.read_turnover(stamp.date()))
             self.assertIsNone(
                 source.queries.read_turnover(stamp.date() - timedelta(days=1))
             )
@@ -197,15 +210,9 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
             read.assert_called_with("1min", 240)
             self.assertFalse(list(folder.rglob("*.gz")))
 
-    async def test_closed_minutes_survive_idle_cleanup_only_after_final_read(self):
-        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(patch("ashboard.sources.queries.CACHE_DIR", folder))
-        clock = self.enterContext(
-            patch("ashboard.sources.instrument_series.datetime", wraps=datetime)
-        )
-        stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
-        day = stamp.date()
-        bars = [
+    @staticmethod
+    def session_bars(stamp):
+        return [
             SimpleNamespace(
                 time=stamp + timedelta(minutes=i + (90 if i >= 120 else 0)),
                 open=1,
@@ -216,6 +223,36 @@ class AnomalyChartCacheTests(unittest.IsolatedAsyncioTestCase):
             )
             for i in range(240)
         ]
+
+    async def test_saturday_restores_friday_close_after_idle_cleanup(self):
+        expect_lookups(self, "stock_minutes", load=1, disk=1)
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("ashboard.sources.queries.CACHE_DIR", folder))
+        clock = self.enterContext(
+            patch("ashboard.sources.instrument_series.datetime", wraps=datetime)
+        )
+        friday = datetime(2026, 12, 11, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
+        clock.now.return_value = friday + timedelta(days=1)
+        pool = EltdxSource().queries.series
+        client = BarsClient(self.session_bars(friday))
+        with patch.object(TdxClient, "from_hosts", return_value=client) as connect:
+            points = await pool.get("sh600519").minutes(friday.date())
+            assert points
+            self.assertEqual(len(points), 241)
+            self.assertEqual(len(list(folder.rglob("*.gz"))), 1)
+            pool.clear()
+            self.assertEqual(await pool.get("sh600519").minutes(friday.date()), points)
+            connect.assert_called_once()
+
+    async def test_closed_minutes_survive_idle_cleanup_only_after_final_read(self):
+        folder = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch("ashboard.sources.queries.CACHE_DIR", folder))
+        clock = self.enterContext(
+            patch("ashboard.sources.instrument_series.datetime", wraps=datetime)
+        )
+        stamp = datetime(2026, 12, 15, 9, 31, tzinfo=ZoneInfo("Asia/Shanghai"))
+        day = stamp.date()
+        bars = self.session_bars(stamp)
         pool = EltdxSource().queries.series
         entry = pool.get("sh600519")
         clock.now.return_value = stamp.replace(hour=14, minute=59)

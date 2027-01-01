@@ -117,7 +117,7 @@ class InstrumentSeries:
                 and fresh[-1].time == MAINLAND.close.strftime("%H:%M")
                 and len(points) == MAINLAND_PRICE_POINTS
             )
-            if complete and day == now.date():
+            if complete:
                 await asyncio.to_thread(self._files.store, key, points)
             self._remember(day, points, complete)
             return points

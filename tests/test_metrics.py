@@ -19,7 +19,7 @@ from ashboard import metrics
 from ashboard.api import shared, speech
 from ashboard.api.profile_response import profile_response
 from ashboard.app import create_app
-from ashboard.cache_utils import LruCache
+from ashboard.cache_utils import LruCache, SingleFlightCache
 from ashboard.calendar import SHANGHAI
 from ashboard.instruments import APAC_SYMBOLS
 from ashboard.models import PriceDay
@@ -41,6 +41,21 @@ class MetricsTests(IsolatedAsyncioTestCase):
         self.enterContext(patch.object(metrics, "enabled", True))
         self.app = create_app()
         self.client = TestClient(self.app)
+
+    def test_shared_cache_gauges_track_resident_entries(self):
+        for name in (
+            "stock_catalog",
+            "breadth_distribution",
+            "turnover",
+            "stock_quotes",
+        ):
+            with self.subTest(cache=name):
+                cache = SingleFlightCache[str, int](name, 1)
+                before = sample("cache_entries", cache=name)
+                cache.get("key", lambda: 1)
+                self.assertEqual(sample("cache_entries", cache=name), before + 1)
+                cache.expire(float("inf"))
+                self.assertEqual(sample("cache_entries", cache=name), before)
 
     def test_only_successful_metrics_scrapes_are_silent(self):
         logger = logging.getLogger("uvicorn.access")
