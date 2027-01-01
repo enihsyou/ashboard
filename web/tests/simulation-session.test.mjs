@@ -19,6 +19,7 @@ const { recordAlerts, readAlertHistory } = await import('../src/alerts/alert-his
 const { createStore } = await import('../src/storage.ts')
 const { AlertBook } = await import('../src/alerts/alert-book.ts')
 const { AlertEngine } = await import('../src/alerts/alert-engine.ts')
+const { AlertSources } = await import('../src/alerts/alert-sources.ts')
 const { AnnouncementScheduler } = await import('../src/alerts/announcement-scheduler.ts')
 const { subscriptionPlan } = await import('../src/market/subscription-plan.ts')
 
@@ -127,7 +128,7 @@ test('暂停时连续改价经过正式报价订阅触发上穿，向后调时�
   c.setPrice(9.8)
   c.setPrice(10.01)
   assert.equal(hits.length, 1)
-  assert.equal(marketNow(), at('09:31:00.002'))
+  assert.equal(marketNow(), at('09:31'))
   stop()
   await c.seek(at('09:34'))
   await c.seek(at('09:35'))
@@ -135,7 +136,7 @@ test('暂停时连续改价经过正式报价订阅触发上穿，向后调时�
   c.select(etf.symbol)
   const transport = c.transport
   await c.seek(at('09:34'))
-  assert.equal(marketNow(), at('09:35:00.001'))
+  assert.equal(marketNow(), at('09:35'))
   assert.equal(c.transport, transport)
   assert.equal(c.quote(stock.symbol).price, 100)
   assert.equal(c.symbol, etf.symbol)
@@ -143,6 +144,26 @@ test('暂停时连续改价经过正式报价订阅触发上穿，向后调时�
   assert.equal(c.symbol, undefined)
   assert.equal(c.trend, 'random')
   assert.equal(marketNow(), at('09:29:50'))
+})
+
+test('分钟末连续改价不提前结算，下一分钟仍有独立的报价时间', async t => {
+  const c = session(t)
+  await c.seek(at('09:31:59.999'))
+  c.select(stock.symbol)
+  const stamps = []
+  const stream = c.transport.stream('/api/stock-quotes/events?symbols=' + stock.symbol)
+  stream.onmessage = event => stamps.push(Date.parse(JSON.parse(event.data)[0].feed.as_of))
+  await settle()
+  c.setPrice(12)
+  c.setPrice(13)
+  assert.equal(c.now, at('09:31:59.999'))
+  assert.equal((await fetchSeries(day, [stock.symbol]))[stock.symbol].points.at(-1).time, '09:31')
+  await c.seek(at('09:32'))
+  assert.equal(stamps.length, 4)
+  assert.ok(stamps.slice(1).every((stamp, i) => stamp > stamps[i]))
+  assert.equal(stamps.at(-1), at('09:32'))
+  assert.equal(c.quote(stock.symbol).price, 13)
+  stream.close()
 })
 
 test('小时快进期间时钟始终显示目标，追加滚动不会丢失', async t => {
@@ -290,6 +311,51 @@ test('60 倍速每秒走完 60 个刻度，300 倍速每次走 5 秒', async t =
       Array.from({ length: 60 }, (_, i) => (i + 1) * (speed / 60) * 1000),
     )
   }
+})
+
+test('300 倍速开盘和复市的首笔证券报警订阅先于看板刷新，午休和收盘同步解除', async t => {
+  const c = session(t)
+  const sources = new AlertSources(evaluate)
+  const plan = subscriptionPlan(
+    new AlertBook([{ id: 'cross', kind: 'above', target: stock, minutes: 1, enabled: true, threshold: 86 }], []),
+  )
+  let shown, activeDay
+  const updates = new MarketUpdates(view => (shown = view.phase))
+  const sync = new MarketSyncEngine(view => updates.receive(view))
+  function evaluate() {
+    activeDay = sources.sync(updates.latest, plan)
+  }
+  updates.subscribe(evaluate)
+  const stop = subscribeMarket(
+    state => sync.snapshot(state),
+    patch => sync.update(patch),
+    updates.alert,
+    () => {},
+  )
+  await settle()
+  const tick = mockClock(t)
+  c.setSpeed(300)
+  for (const [time, previous, open] of [
+    ['09:29:50', 'preopen', true],
+    ['11:29:50', 'open', false],
+    ['12:59:50', 'break', true],
+    ['14:59:50', 'open', false],
+  ]) {
+    await c.seek(at(time))
+    await settle()
+    c.toggle()
+    tick(34)
+    await settle()
+    assert.equal(shown, previous)
+    assert.equal(activeDay, open ? day : undefined)
+    const quotes = sources.inputs(activeDay, plan).quotes
+    assert.deepEqual(quotes, open ? [c.quote(stock.symbol)] : [])
+    c.toggle()
+  }
+  sources.stop()
+  stop()
+  sync.stop()
+  updates.cancel()
 })
 
 test('300 倍速合并看板和 ETF 绘制，中间一分钟的上穿仍触发报警并保留分时点', async t => {
@@ -523,6 +589,25 @@ test('主线程忙时跳过过期的秒针帧，跨过的整分钟仍按顺序�
     ticks.filter(t => t % 60000 === 0),
     [at('09:31'), at('09:32')],
   )
+  c.toggle()
+  stream.close()
+})
+
+test('300 倍速停帧一分钟后从下一交易分钟继续，不密集追赶后台时间', async t => {
+  const c = session(t)
+  await c.seek(at('09:30'))
+  const tick = mockClock(t)
+  const quotes = []
+  const stream = c.transport.stream('/api/stock-quotes/events?symbols=' + stock.symbol)
+  await settle()
+  stream.onmessage = () => quotes.push(c.now)
+  c.setSpeed(300)
+  c.toggle()
+  t.mock.timers.tick(60_000)
+  tick(199)
+  assert.deepEqual(quotes, [at('09:31')])
+  tick(1)
+  assert.deepEqual(quotes, [at('09:31'), at('09:32')])
   c.toggle()
   stream.close()
 })

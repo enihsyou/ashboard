@@ -40,6 +40,10 @@ const volumeChance = 0.005
 const hitAmount = etfMean * 5
 const waveChance = 0.015
 
+function timestamp(at: number) {
+  return new Date(at + shanghaiOffset).toISOString().replace('Z', '+08:00')
+}
+
 /** 先留出自选和规则标的的位置，再从整份目录等距取样，避免只取到一个板块。 */
 function stockSample(catalog: SecurityRef[], preferred: Set<string>) {
   const stocks = catalog.filter(item => item.kind === 'stock')
@@ -75,6 +79,7 @@ export class SimulatedMarket {
   private currentCounts?: BreadthPoint
   private breadthRev = 0
   private latestWave?: LimitWave
+  private readonly revisions = new Map<string, number>()
   now: number
 
   constructor(day: string, catalog: SecurityRef[], preferred = new Set<string>()) {
@@ -115,6 +120,7 @@ export class SimulatedMarket {
       this.flows.push(nextFlow(this.flows.at(-1), this.turnover.at(-1)!, clock * 60, this.random))
       this.events(beijingTime(clock))
     }
+    if (Math.floor(now / 1000) !== Math.floor(this.now / 1000)) this.revisions.clear()
     this.now = now
   }
 
@@ -191,37 +197,46 @@ export class SimulatedMarket {
     if (this.latestWave && this.now - Date.parse(this.latestWave.at) < minute) return this.latestWave
   }
 
-  /** 修订当前报价和末点，不额外增加交易分钟。 */
+  /** 改价不推进时钟。只有当前时刻恰好结算时，才同步修订价格和家数的末点。 */
   setPrice(symbol: string, price: number) {
     const item = this.instrument(symbol)
     if (!item || !Number.isFinite(price) || price <= 0) throw new RangeError('无效的模拟报价')
-    item.setPrice(price)
-    const latest = this.counts.at(-1)
-    if (latest && this.stocks.includes(item)) this.updateCounts(latest.time)
+    const clock = (this.now - this.midnight) / minute
+    const fraction = tickAt(clock, item.session) ? clock % 1 || 1 : 0
+    this.revise(symbol)
+    item.setPrice(price, fraction)
+    if (!this.currentCounts || !this.stocks.includes(item)) return
+    this.revise('breadth')
+    this.updateCounts(beijingTime(Math.ceil(clock)), fraction === 1)
   }
 
-  private feed(session: IndexMeta['session_key'] = 'CN'): Feed {
+  private revise(symbol: string) {
+    this.revisions.set(symbol, (this.revisions.get(symbol) ?? 0) + 1)
+  }
+
+  private feed(symbol: string, session: IndexMeta['session_key'] = 'CN'): Feed {
     const close = marketMeta.sessions[session]!.at(-1)![1]
     const state = this.now >= this.midnight + close * minute ? 'closed' : 'live'
-    const as_of = new Date(this.now + shanghaiOffset).toISOString().replace('Z', '+08:00')
-    return { state, as_of }
+    // 播放和调时精确到秒，秒内毫秒留给同一标的连续改价的报价去重。
+    const stamp = this.now - (this.now % 1000) + (this.revisions.get(symbol) ?? 0)
+    return { state, as_of: timestamp(stamp) }
   }
 
   quote(symbol: string): Quote | SecurityQuote | undefined {
     const item = this.instrument(symbol)
     const extra = symbol === activityEtf.symbol ? this.volumes.size * (hitAmount - etfMean) : 0
-    return item?.quote(this.feed(item.session), extra)
+    return item?.quote(this.feed(symbol, item.session), extra)
   }
 
   /** 分钟内只组装指数和涨跌统计，避免重复遍历当日异动和资金。 */
   quotePatch() {
-    const feed = this.feed()
+    const feed = this.feed('breadth')
     const { movers, limits } = this.currentCounts ?? {}
     const flat = movers ? this.stocks.length - movers.up - movers.down : this.stocks.length
     const quotes: MarketState['quotes'] = {}
-    for (const item of this.indexes) quotes[item.ref.symbol] = item.quote(this.feed(item.session))
+    for (const item of this.indexes) quotes[item.ref.symbol] = item.quote(this.feed(item.ref.symbol, item.session))
     return {
-      generated_at: feed.as_of!,
+      generated_at: timestamp(this.now),
       phase: this.phase,
       quotes,
       breadth: { feed, movers, limits, flat },
@@ -231,14 +246,14 @@ export class SimulatedMarket {
   /** 公共快照只携带榜单和异动股票。其余报价由独立证券订阅按需提取。 */
   snapshot(held?: MarketState['rankings']): MarketState {
     const patch = this.quotePatch()
-    const feed = patch.breadth.feed
+    const feed = { state: patch.breadth.feed.state, as_of: patch.generated_at }
     const charts: MarketState['charts'] = {}
     const chart = { trade_date: this.day, state: 'ready' as const, feed }
     for (const item of this.indexes) {
       const { symbol } = item.ref
       charts[symbol] = { ...chart, feed: patch.quotes[symbol]!.feed, rev: item.rev }
     }
-    charts.breadth = { ...chart, rev: this.breadthRev }
+    charts.breadth = { ...chart, feed: patch.breadth.feed, rev: this.breadthRev }
     charts.turnover = { ...chart, rev: this.turnover.length }
     charts.funding = { ...chart, rev: this.flows.length }
     const stocks: Record<string, SecurityQuote> = {}
@@ -290,7 +305,7 @@ export class SimulatedMarket {
   }
 
   distribution() {
-    return distribution(this.stocks, this.feed())
+    return distribution(this.stocks, this.feed('breadth'))
   }
 
   /** 只让一只固定宽基 ETF 随机放量，分钟序号从 09:31 的 0 开始。 */

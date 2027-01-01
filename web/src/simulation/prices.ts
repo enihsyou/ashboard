@@ -41,6 +41,7 @@ export class Instrument {
   private readonly minuteAmount: number
   private readonly scale: number
   private readonly prices: number[] = []
+  private manual?: { price: number; fraction: number }
   private movement: number
   price: number
   speed = 0
@@ -75,9 +76,12 @@ export class Instrument {
   advance(fraction: number, bias: number) {
     const start = this.prices.at(-1) ?? this.price
     const step = (this.movement + bias) * volatility[this.kind]
-    this.price = this.round(start * (1 + step * fraction))
+    const base = this.manual?.price ?? start
+    const elapsed = fraction - (this.manual?.fraction ?? 0)
+    this.price = this.round(base * (1 + step * elapsed))
     this.speed = (this.price / start - 1) * 100
     if (fraction < 1) return
+    this.manual = undefined
     this.movement = this.random() * 2 - 1
     // 收盘撮合才补齐竞价期间的空分钟，保持 ETF 和资金的分钟序号一致。
     if (this.session === 'CN' && this.prices.length === auctionStart + 1) {
@@ -87,11 +91,16 @@ export class Instrument {
     this.rev++
   }
 
-  setPrice(value: number) {
+  /** 整分钟可修订刚结算的末点，其余时间从新价格走完本分钟剩余的部分。 */
+  setPrice(value: number, fraction: number) {
     this.price = this.round(value)
-    const prior = this.prices.at(-2) ?? this.close
+    const prior = this.prices.at(fraction === 1 ? -2 : -1) ?? this.close
     this.speed = (this.price / prior - 1) * 100
-    if (this.prices.length) this.prices[this.prices.length - 1] = this.price
+    if (fraction < 1) {
+      this.manual = { price: this.price, fraction }
+      return
+    }
+    this.prices[this.prices.length - 1] = this.price
     this.rev++
   }
 

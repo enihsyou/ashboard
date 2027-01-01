@@ -295,7 +295,27 @@ test('午休按各市场时段报价，分钟内的现价不影响已完成的�
   assert.deepEqual(market.series(stock.symbol, day), fast.series(stock.symbol, day))
 })
 
-test('手动报价走正式上穿规则，修订末点、涨跌家数和涨速榜，不增加分钟数量', () => {
+test('分钟内改价只改变预览和后续走势，保留已结算的价格和家数', () => {
+  const market = create()
+  const symbols = ['sh000001', 'HZ5017', stock.symbol, etf.symbol, 'breadth']
+  const series = () => Object.fromEntries(symbols.map(key => [key, market.series(key, day)]))
+  market.advanceTo(at('10:00:30'), undefined, 'random')
+  const before = series()
+  for (const symbol of symbols.slice(0, -1)) market.setPrice(symbol, 200)
+  const preview = previewIntraday(projectMarket(market.snapshot(), series()))
+  assert.deepEqual(series(), before)
+  assert.equal(preview.quotes.sh000001.points.at(-1).time, '10:01')
+  assert.equal(preview.quotes.sh000001.points.at(-1).price, 200)
+  assert.equal(preview.breadth.points.at(-1).time, '10:01')
+  market.advanceTo(at('10:00:45'), undefined, 'random')
+  market.sampleQuotes(undefined, 'random')
+  for (const symbol of symbols.slice(0, -1)) assert.ok(Math.abs(market.quote(symbol).price - 200) < 1)
+  market.advanceTo(at('10:01'), undefined, 'random')
+  for (const symbol of symbols.slice(0, -1)) assert.ok(Math.abs(market.series(symbol, day).points.at(-1).price - 200) < 1)
+  assert.equal(market.series('breadth', day).points.at(-1).time, '10:01')
+})
+
+test('整分钟改价走正式上穿规则，修订末点、涨跌家数和涨速榜，不增加分钟数量', () => {
   const market = create()
   const engine = new AlertEngine()
   const book = new AlertBook([{ id: 'cross', kind: 'above', target: stock, enabled: true, threshold: 10, minutes: 1 }], [])
@@ -304,11 +324,10 @@ test('手动报价走正式上穿规则，修订末点、涨跌家数和涨速�
     market.setPrice(stock.symbol, price)
     const snapshot = projectMarket(market.snapshot())
     const quote = market.quote(stock.symbol)
-    assert.equal(Date.parse(quote.feed.as_of), market.now)
     return engine.evaluate(book, snapshot, { now: market.now, quotes: [quote] }).immediate
   }
   assert.equal(edit('10:00:00', 9.8).length, 0)
-  assert.equal(edit('10:00:00.001', 10.01).length, 1)
+  assert.equal(edit('10:00:00', 10.01).length, 1)
   const points = market.series(stock.symbol, day).points
   assert.equal(points.length, 31)
   assert.equal(points.at(-1).price, 10.01)

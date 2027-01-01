@@ -469,11 +469,11 @@ test('visible rows share one read with the alert baseline and release after the 
   const target = { symbol, name: '浦发银行', kind: 'stock' }
   const high = { id: 'high', kind: 'newHigh', target, enabled: true, threshold: 0, minutes: 1 }
   const plan = subscriptionPlan(new AlertBook([high], []))
-  const sources = new AlertSources()
   let evaluations = 0
-  const stop = sources.observe(day, plan, () => {
+  const sources = new AlertSources(() => {
     evaluations++
   })
+  sources.sync({ phase: 'open', trade_date: day }, plan)
   assert.deepEqual(sources.inputs(day, plan).rules, [])
   await flush()
   assert.equal(evaluations, 1)
@@ -488,7 +488,7 @@ test('visible rows share one read with the alert baseline and release after the 
   t.mock.timers.tick(0)
   await flush()
   assert.equal(urls.length, 2)
-  stop()
+  sources.stop()
   await flush()
   t.mock.timers.tick(5000)
   series.receive(quote('10:02:00', 14), true)

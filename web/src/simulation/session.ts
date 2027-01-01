@@ -87,6 +87,7 @@ export class SimulationController {
   /** 补齐搜索名录，已经订阅的自选和规则沿用原有报价。 */
   addEtfs(rows: SecurityRef[]) {
     const known = new Set(this.catalog.filter(item => item.kind === 'etf').map(item => item.symbol))
+    // SimulatedMarket 按需从同一份目录创建标的，迟到的 ETF 要原地追加。
     this.catalog.push(...rows.filter(item => !known.has(item.symbol)))
     this.notify()
   }
@@ -164,8 +165,6 @@ export class SimulationController {
 
   setPrice(price: number) {
     if (!this.symbol || this.now >= this.end || !Number.isFinite(price) || price <= 0) return
-    // 同一秒连续改价也要有递增的报价时间，才能通过行情和报警的去重检查。
-    this.advance(this.now + 1)
     this.market.setPrice(this.symbol, price)
     this.transport.publish()
     this.drawFrame()
@@ -221,6 +220,9 @@ export class SimulationController {
       if (this.now === this.end) {
         this.running = false
         this.drawFrame()
+      } else if (this.speed >= clockFrames && current >= at + minute) {
+        // 后台限流可能积压数百分钟。从刚结算的分钟重新计时，避免零延迟连续唤醒。
+        this.schedule(at, time)
       } else this.schedule(marketStart, realStart)
       this.notify(!this.running || (at >= quote && !!this.symbol))
     })

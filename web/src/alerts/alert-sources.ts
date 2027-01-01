@@ -4,13 +4,35 @@ import { dailyRanges, type DailyRanges } from './breakout.ts'
 import type { MinutePricePoint, Quote } from '../contract'
 import { securitySeries, subscribeAlertPlan } from '../securities/security-series.ts'
 import { needsDaily, type SubscriptionPlan } from '../market/subscription-plan.ts'
+import type { MarketView } from '../market/market-sync'
 
 /** 为同一交易日的报警准备分时和日线。午休时解除监听并保留已读数据，换日时重建实例。 */
 export class AlertSources {
   private daily = new Map<string, DailyRanges | undefined>()
   private loaded = new Set<Rule>()
+  private subscription?: { day: string; plan: SubscriptionPlan; stop: () => void }
+  private readonly evaluate: () => void
 
-  observe(day: string, plan: SubscriptionPlan, evaluate: () => void) {
+  constructor(evaluate: () => void) {
+    this.evaluate = evaluate
+  }
+
+  /** 跟随正在评估的行情切换证券订阅，返回本次报警使用的交易日。模拟看板可能还在显示上一帧。 */
+  sync(current: MarketView, plan: SubscriptionPlan) {
+    const day = current.phase === 'open' ? current.trade_date : undefined
+    if (this.subscription?.plan === plan && this.subscription.day === day) return day
+    this.stop()
+    if (day) this.subscription = { day, plan, stop: this.observe(day, plan) }
+    return day
+  }
+
+  stop() {
+    this.subscription?.stop()
+    this.subscription = undefined
+  }
+
+  private observe(day: string, plan: SubscriptionPlan) {
+    const { evaluate } = this
     const stop = subscribeAlertPlan(day, plan, evaluate)
     const retries = new Map<string, number>()
     let active = true

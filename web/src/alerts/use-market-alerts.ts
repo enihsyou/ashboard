@@ -22,11 +22,7 @@ export function useMarketAlerts(
   updates: MarketUpdates,
 ) {
   const tradeDate = snapshot?.trade_date
-  const day = connected && snapshot?.phase === 'open' ? tradeDate : undefined
   const session = useRef<{ engine: AlertEngine; sources: AlertSources } | undefined>(undefined)
-  useEffect(() => {
-    session.current = connected && tradeDate ? { engine: new AlertEngine(), sources: new AlertSources() } : undefined
-  }, [connected, tradeDate])
   const etfs = useEtfs(connected ? tradeDate : undefined, analysis => {
     if (!session.current || !tradeDate) return
     const notices = session.current.engine.evaluateEtfs(analysis, tradeDate, marketNow())
@@ -37,6 +33,7 @@ export function useMarketAlerts(
     const current = updates.latest ?? snapshot
     if (!session.current || !current) return
     const { engine, sources } = session.current
+    const day = sources.sync(current, plan)
     if (alerts && !Array.isArray(alerts)) {
       if (!day) return
       const notice = engine.evaluateWave(alerts, day, marketNow())
@@ -63,10 +60,16 @@ export function useMarketAlerts(
       })
     }
   })
-  useEffect(() => updates.subscribe(items => evaluate(items)), [updates])
   useEffect(() => {
-    if (day) return session.current?.sources.observe(day, plan, () => evaluate())
-  }, [day, plan])
+    if (!connected || !tradeDate) return
+    const sources = new AlertSources(() => evaluate())
+    session.current = { engine: new AlertEngine(), sources }
+    return () => {
+      sources.stop()
+      session.current = undefined
+    }
+  }, [connected, tradeDate])
+  useEffect(() => updates.subscribe(items => evaluate(items)), [updates])
 
   // Keep the anomaly page as a baseline even before the first stock is added.
   const live = snapshot?.source === 'simulation' ? undefined : snapshot
